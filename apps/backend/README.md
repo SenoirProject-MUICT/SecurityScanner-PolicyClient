@@ -23,14 +23,13 @@ Keep route handlers thin: validate HTTP input and delegate to a service. Policy 
 
 ## Local development
 
-Install Python 3.12 or newer, then run from the repository root:
+Follow [First installation](../../README.md#first-installation); from the repository root it is one command:
 
 ```sh
-pnpm install:all
-pnpm dev:all
+pnpm start
 ```
 
-The install command creates `apps/backend/.venv` and installs the API with pip. You can also use `uv sync --project apps/backend` if you prefer uv.
+It creates `apps/backend/.venv`, installs the API with pip, starts local Supabase, fills in missing settings, applies migrations, and runs the API and web client. You can also use `uv sync --project apps/backend` if you prefer uv.
 
 The API is available at `http://127.0.0.1:8000`; interactive docs are at `/docs`. Configure optional settings in `apps/backend/.env` based on `.env.example`. CORS defaults to the Vite development origin.
 

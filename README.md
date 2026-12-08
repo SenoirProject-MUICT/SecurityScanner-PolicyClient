@@ -1,6 +1,114 @@
 # Policy Desk monorepo
 
-This repository contains the Policy Desk web client, FastAPI backend, and Supabase database project.
+Policy Desk is a place for a team to write, approve, and manage its policies. This repository contains the web client, FastAPI backend, and Supabase database project, and you can run all of it on your own computer.
+
+- [First installation](#first-installation) — everything local, no cloud account needed.
+- [Use a hosted Supabase instead](#use-a-hosted-supabase-instead)
+
+## First installation
+
+### 1. Install the prerequisites
+
+| Tool | Version | Notes |
+| --- | --- | --- |
+| [Git](https://git-scm.com/downloads) | any recent | |
+| [Node.js](https://nodejs.org/) | 22.12 or newer (22.22+ or 24 LTS recommended) | |
+| [pnpm](https://pnpm.io/installation) | 10 | `npm install -g pnpm@10` |
+| [Python](https://www.python.org/downloads/) | 3.12 or newer | On Debian or Ubuntu also install `python3-venv`. |
+| Docker | running | [Docker Desktop](https://www.docker.com/products/docker-desktop/) (macOS, Windows), OrbStack (macOS), or Docker Engine (Linux, with your user allowed to run `docker`). |
+
+Allow about 4 GB of free disk space. You do not need to install the Supabase CLI: it comes with the project.
+
+### 2. Clone and start
+
+```sh
+git clone https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient.git
+cd SecurityScanner-PolicyClient
+pnpm start
+```
+
+`pnpm start` is the only command you need, the first time and every time after. It:
+
+1. installs the JavaScript packages, and the Python packages into `apps/backend/.venv`;
+2. starts the local Supabase database in Docker;
+3. writes any missing settings to `apps/backend/.env` and `apps/client/.env` (values already there are never changed, and keys are never printed);
+4. applies pending database migrations;
+5. runs the API and the web client.
+
+The first run downloads packages and about 1.5 GB of Docker images, so give it several minutes. It is ready when you see:
+
+```text
+Policy Desk is ready:  http://localhost:5173
+```
+
+### 3. Create the first account and workspace
+
+1. Open <http://localhost:5173> (use `localhost`, not `127.0.0.1`).
+2. Click **Create an account**, enter your name, email address, and a password of at least 8 characters, then click **Create account**. A local installation does not send a confirmation email.
+3. Click **Create a workspace**, name it, and click **Create workspace**.
+4. On **Choose a workspace**, click your new workspace.
+
+You are the workspace admin. To add a teammate who uses this same installation, open **Team**, click **Create join code**, and share the code; they create an account and choose **Join with a code**. Email invitations are not delivered by a local installation: they stop in the local test mailbox whose address `pnpm start` prints.
+
+### 4. Connect GitHub (optional)
+
+Each installation uses its own GitHub App. With Policy Desk installed, run this once in a second terminal:
+
+```sh
+pnpm github:setup                  # your personal account
+pnpm github:setup --org <name>     # an organization
+pnpm github:setup --public         # several accounts without an organization
+```
+
+Then stop `pnpm start` with Ctrl+C, run it again, and click **Connect GitHub** on the Repositories page. A local API cannot receive GitHub webhooks, so use **Sync now** to pick up changes. Details and production steps are in [`apps/backend/README.md`](apps/backend/README.md#github-repository-integration).
+
+## Stop, restart, update, reset
+
+| To | Run | Your data |
+| --- | --- | --- |
+| Stop the API and web client | Ctrl+C in the `pnpm start` terminal | kept (the database keeps running) |
+| Stop the database too | `pnpm stop` | kept |
+| Start again | `pnpm start` | |
+| Update to a newer version | `git pull`, then `pnpm start` | kept; new migrations are applied |
+| **Erase the local database** | `pnpm stop --delete-data`, then `pnpm start` | **deleted for good**: accounts, workspaces, policies |
+
+The database lives in Docker volumes named after `project_id` in [`apps/backend/supabase/config.toml`](apps/backend/supabase/config.toml), so two copies of this repository on one computer share it unless you give each a different `project_id` and different ports.
+
+## Local installations and security
+
+The local setup is meant for one computer. Local Supabase uses well-known default keys and database password, and Docker publishes its ports on all network interfaces. Keep a firewall on, do not expose these ports, and use a [hosted or properly secured Supabase](#use-a-hosted-supabase-instead) for real company data or a shared server.
+
+## Troubleshooting
+
+**"Docker was not found" or "Docker is not running"** — Start Docker Desktop (or OrbStack) and wait until it reports it is running, then run `pnpm start` again. On Linux, `docker info` must work without `sudo`.
+
+### Ports already in use
+
+Policy Desk uses these ports:
+
+| Port | Used by | Where to change it |
+| --- | --- | --- |
+| 5173 | web client | `POLICYDESK_APP_BASE_URL` **and** `POLICYDESK_CORS_ORIGINS` in `apps/backend/.env` |
+| 8000 | API | `VITE_API_BASE_URL` in `apps/client/.env` |
+| 54321 | Supabase API | `[api] port` in `apps/backend/supabase/config.toml` |
+| 54322 | database | `[db] port` in the same file |
+| 54324 | test mailbox | `[local_smtp] port` in the same file |
+
+- Another Supabase project is the usual owner of the 543xx ports. Stop it with `pnpm supabase stop --project-id <its name>` (its data is kept), or change the ports here.
+- After changing `[api] port`, delete the `POLICYDESK_SUPABASE_URL` line from `apps/backend/.env` so that `pnpm start` writes the new one.
+- If you moved the web client or API and use GitHub, run `pnpm github:setup --force --api-url http://localhost:<api port> --app-url http://localhost:<web port>` to create an app with the new addresses.
+
+**"does not match the running local Supabase"** — A key or address in `apps/backend/.env` is from somewhere else. Delete the line named in the warning and run `pnpm start` again.
+
+**Python was not found, or the environment could not be created** — Check `python3 --version` (Windows: `py -3 --version`) shows 3.12 or newer. On Debian or Ubuntu install `python3-venv`.
+
+**The page says it cannot reach the API** — Open exactly the address `pnpm start` printed, and check the terminal for an API error.
+
+**The first start fails while downloading images** — Check your network or proxy and free disk space, then run `pnpm start` again; finished downloads are reused.
+
+## Use a hosted Supabase instead
+
+You do not need Docker for this. Put your project's settings in `apps/backend/.env`, apply the migrations yourself, then run `pnpm start`. When `POLICYDESK_SUPABASE_URL` is not a local address, `pnpm start` runs only the API and web client and never changes the database. Follow [`docs/supabase-setup.md`](docs/supabase-setup.md).
 
 ## Structure
 
@@ -9,29 +117,20 @@ This repository contains the Policy Desk web client, FastAPI backend, and Supaba
 - [`apps/backend/supabase`](apps/backend/supabase) — Supabase schema, versioned migrations, and local CLI configuration.
 - [`docs`](docs) — setup and feature planning notes.
 
-## Install and run
-
-```sh
-pnpm install:all
-pnpm dev:all
-```
-
-`pnpm install:all` installs the JavaScript workspace packages, creates `apps/backend/.venv`, and installs the FastAPI dependencies with pip. It requires Python 3.12 or newer; `uv` is optional. `pnpm dev:all` starts the Vite client and FastAPI backend together. Configure `apps/backend/.env` from [`apps/backend/.env.example`](apps/backend/.env.example), and configure `apps/client/.env` from [`apps/client/.env.example`](apps/client/.env.example). Production API mode is the default; set `VITE_DATA_MODE=mock` to use local sample data.
-
-## Connect GitHub (optional)
-
-Each installation uses its own GitHub App. Whoever installs Policy Desk creates it once with `pnpm github:setup` (add `--org <name>` for an organization, or `--public` for a group without one) and restarts the API. After that, workspace admins only click **Connect GitHub** on the Repositories page. See [`apps/backend/README.md`](apps/backend/README.md#github-repository-integration), including the steps for production.
-
 ## Common commands
 
-- `pnpm dev` — run the client dev server.
-- `pnpm dev:all` — run the client and FastAPI backend together.
-- `pnpm install:all` — install frontend and backend dependencies.
+- `pnpm start` — set up as needed and run the whole application.
+- `pnpm start --setup-only` — set up and start the database without running the API and web client.
+- `pnpm stop` — stop the local database and keep its data.
+- `pnpm dev:all` — run the client and API only, with the settings already in the `.env` files.
+- `pnpm dev` — run the client dev server. Set `VITE_DATA_MODE=mock` to use sample data with no backend.
+- `pnpm install:all` — install frontend and backend dependencies without starting anything.
 - `pnpm lint` — lint the client.
 - `pnpm build` — type-check and build the client.
-- `pnpm --filter @policydesk/backend supabase status` — inspect the local Supabase CLI project.
-- `pnpm --filter @policydesk/backend db:push` — apply pending Supabase migrations (review the target before running).
+- `pnpm supabase status` — inspect the local Supabase stack. It prints local keys.
+- `pnpm supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor` — run after `pnpm stop` to also get Supabase Studio at <http://localhost:54323>. It downloads about 1.4 GB more and prints local keys.
+- `pnpm --filter @policydesk/backend db:push` — apply pending migrations to a linked hosted project (review the target before running).
 - `uv sync --project apps/backend` — optional alternative for installing FastAPI dependencies with uv.
 - `pnpm --filter @policydesk/backend api:dev` — run the FastAPI development server.
 
-For backend boundaries and local API setup, see [`apps/backend/README.md`](apps/backend/README.md). For production Supabase setup and migration safety, see [`docs/supabase-setup.md`](docs/supabase-setup.md).
+For backend boundaries and local API setup, see [`apps/backend/README.md`](apps/backend/README.md).
