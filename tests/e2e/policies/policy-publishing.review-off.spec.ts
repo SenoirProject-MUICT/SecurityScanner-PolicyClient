@@ -1,0 +1,91 @@
+import { editSummary, heading, horizontalOverflow, openNewPolicy, openPolicy } from '../support/app'
+import { expect, test, type Role, type Team } from '../support/fixtures'
+
+const state = (team: Team, name: string) => async () => {
+  const policy = await team.policy(name)
+  return policy && `${policy.status} v${policy.version}`
+}
+
+test.describe('saving publishes', () => {
+  for (const role of ['admin', 'member'] satisfies Role[]) {
+    test(`${role === 'admin' ? 'an' : 'a'} ${role} publishes directly with no approval step @smoke`, async ({ team }) => {
+      const page = await team.as(role)
+      const dialog = await openNewPolicy(page, team, 'Direct')
+      await expect(dialog.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0)
+      await dialog.getByRole('button', { name: 'Publish policy' }).click()
+      await expect(heading(page, 'Published')).toBeVisible()
+      await expect(page.getByRole('button', { name: /Submit for approval|Approve|Reject/ })).toHaveCount(0)
+      await expect.poll(state(team, 'Direct')).toBe('active v1')
+    })
+  }
+
+  test('a draft can be published later, and focus stays on the card @a11y', async ({ team }) => {
+    const page = await team.as('member')
+    const dialog = await openNewPolicy(page, team, 'Later')
+    await dialog.getByRole('button', { name: 'Save as draft' }).click()
+    await expect(heading(page, 'Not published')).toBeVisible()
+    await expect.poll(state(team, 'Later')).toBe('draft v1')
+    await page.getByRole('button', { name: 'Publish', exact: true }).press('Enter')
+    await expect(heading(page, 'Published')).toBeVisible()
+    await expect(page.locator('#approval-summary')).toBeFocused()
+    await expect.poll(state(team, 'Later')).toBe('active v1')
+  })
+})
+
+test.describe('editing a published policy', () => {
+  test('it stays active, with no way back to draft @regression', async ({ team }) => {
+    const id = await team.createPolicy('member', 'Live')
+    const page = await team.as('member')
+    await openPolicy(page, team, id)
+    const dialog = await editSummary(page, 'Edited while review is off.')
+    await expect(dialog.getByRole('button', { name: 'Save as draft' })).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Save changes' }).click()
+    await expect(dialog).toBeHidden()
+    await expect.poll(state(team, 'Live')).toBe('active v2')
+  })
+
+  test('a turned-off policy stays off, and only an admin has the switch @regression', async ({ team }) => {
+    const id = await team.createPolicy('member', 'Switched')
+    const admin = await team.as('admin')
+    await openPolicy(admin, team, id)
+    await admin.getByRole('switch', { name: 'Turn policy off' }).click()
+    await expect(admin.getByRole('switch', { name: 'Turn policy on' })).toBeVisible()
+
+    const member = await team.as('member')
+    await openPolicy(member, team, id)
+    await expect(member.getByText('This policy is switched off.')).toBeVisible()
+    await expect(member.getByRole('switch', { name: /Turn policy/ })).toHaveCount(0)
+    const dialog = await editSummary(member, 'Edited while turned off.')
+    await expect(dialog).toContainText('Saving keeps it off until an admin turns it on.')
+    await dialog.getByRole('button', { name: 'Save changes' }).click()
+    await expect(dialog).toBeHidden()
+    await expect.poll(state(team, 'Switched')).toBe('inactive v2')
+  })
+})
+
+test.describe('approval UI is hidden', () => {
+  test('no pending banner, chart entry, or status filter @regression', async ({ team }) => {
+    await team.createPolicy('member', 'One', 'draft')
+    const page = await team.as('admin')
+    await page.goto(`/${team.workspaceId}`)
+    const legend = page.locator('.status-legend')
+    await expect(legend.getByText('Draft')).toBeVisible()
+    await expect(legend.getByText(/Pending|Rejected/)).toHaveCount(0)
+    await expect(page.getByText(/waiting for approval/)).toHaveCount(0)
+
+    await page.goto(`/${team.workspaceId}/policies?status=pending`)
+    await page.getByRole('button', { name: 'Filter by status: All statuses' }).click()
+    await expect(page.getByRole('option', { name: 'Draft' })).toBeVisible()
+    await expect(page.getByRole('option', { name: /Pending|Rejected/ })).toHaveCount(0)
+  })
+})
+
+test.describe('small screens', () => {
+  test('the editor’s publish and draft buttons fit at 360px @mobile', async ({ team }) => {
+    const page = await team.as('member')
+    const dialog = await openNewPolicy(page, team, 'Phone')
+    await expect(dialog.getByRole('button', { name: 'Publish policy' })).toBeInViewport()
+    await expect(dialog.getByRole('button', { name: 'Save as draft' })).toBeInViewport()
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+  })
+})

@@ -1,6 +1,6 @@
 # Policy approval
 
-Policy review is a per-workspace setting that is **off by default**. With it off, saving a policy publishes it and there is no submit/approve/reject step (see `policy-review-setting`). The approval flow below needs it on: `/<workspaceId>/settings` → switch `Policy review`.
+Policy review is a per-workspace setting that is **off by default**. With it off, saving a policy publishes it and there is no submit/approve/reject step (see `policy-review-setting`). The approval flow below needs it on: sidebar **Settings** (`/<workspaceId>/workspace-management`) → section `Policy review` → switch `Policy review`.
 
 With review on, a workspace member creates a policy and either saves it as a draft or submits it for approval. A workspace admin approves or rejects it. Approved policies become `Active` and can be turned off or on by admins, and every step is recorded in the policy's activity history.
 

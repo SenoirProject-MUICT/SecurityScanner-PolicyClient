@@ -1,0 +1,71 @@
+import type { Page } from '@playwright/test'
+import type { Role, Team } from './fixtures'
+import { uniqueId } from './fixtures'
+
+// The mock client keeps everything in localStorage; these mirror its keys and shapes.
+export const mockKeys = {
+  auth: 'policy-desk.mock-auth.v1',
+  workspaces: 'policy-desk.mock-workspaces.v1',
+  policies: 'policy-desk.policies.v2',
+  history: 'policy-desk.approval-history.v1',
+}
+
+export async function createMockTeam(page: Page): Promise<Team> {
+  const workspaceId = `mock-workspace-${uniqueId()}`
+  const now = new Date().toISOString()
+  const users = {
+    admin: { id: 'mock-e2e-admin', name: 'Alex Admin', email: 'alex@example.com' },
+    member: { id: 'mock-e2e-member', name: 'Sam Member', email: 'sam@example.com' },
+  }
+  const members = (['admin', 'member'] as const).map((role) => ({ id: `membership-${role}`, workspaceId, userId: users[role].id, email: users[role].email, name: users[role].name, role, status: 'active', isDefault: true, createdAt: now }))
+
+  await page.goto('/login')
+  await page.evaluate(({ mockKeys, workspaces }) => {
+    localStorage.setItem(mockKeys.workspaces, JSON.stringify(workspaces))
+    localStorage.setItem(mockKeys.policies, '[]')
+  }, { mockKeys, workspaces: { workspaces: [{ id: workspaceId, name: 'E2E workspace', createdAt: now }], members, joinCodes: [] } })
+
+  const read = <T>(key: string) => page.evaluate((name) => JSON.parse(localStorage.getItem(name) ?? '[]'), key) as Promise<T>
+  const write = (key: string, value: unknown) => page.evaluate(([name, json]) => localStorage.setItem(name, json), [key, JSON.stringify(value)] as const)
+  const signIn = (role: Role) => write(mockKeys.auth, users[role])
+  const reviewEnabled = async () => (await read<{ workspaces: { policyReviewEnabled?: boolean }[] }>(mockKeys.workspaces)).workspaces[0].policyReviewEnabled === true
+  const addEvent = async (policyId: string, action: string, note = '') => {
+    const events = await read<object[]>(mockKeys.history)
+    await write(mockKeys.history, [{ id: uniqueId(), workspaceId, policyId, policyName: '', policyVersion: 1, action, actorId: users.admin.id, actorName: users.admin.name, note, selfApproved: false, occurredAt: new Date().toISOString() }, ...events])
+  }
+
+  return {
+    workspaceId,
+    async as(role) { await signIn(role); return page },
+    async setReview(enabled) {
+      const data = await read<{ workspaces: { policyReviewEnabled?: boolean }[] }>(mockKeys.workspaces)
+      data.workspaces[0].policyReviewEnabled = enabled
+      await write(mockKeys.workspaces, data)
+    },
+    async createPolicy(role, name, save = 'publish') {
+      const id = `policy-${uniqueId()}`
+      const status = save === 'draft' ? 'draft' : (await reviewEnabled()) ? 'pending' : 'active'
+      const submitted = status === 'pending'
+      const policy = { id, workspaceId, name, description: '', labels: [], status, effectiveFrom: null, effectiveUntil: null, ownerId: users[role].id, createdBy: users[role].name, createdAt: now, updatedAt: now, version: 1, submittedBy: submitted ? users[role].id : null, submittedAt: submitted ? now : null }
+      await write(mockKeys.policies, [policy, ...(await read<object[]>(mockKeys.policies))])
+      if (submitted) await addEvent(id, 'submitted')
+      return id
+    },
+    async reject(policyId, reason) {
+      const policies = await read<{ id: string; status: string }[]>(mockKeys.policies)
+      await write(mockKeys.policies, policies.map((item) => item.id === policyId ? { ...item, status: 'rejected' } : item))
+      await addEvent(policyId, 'rejected', reason)
+    },
+    async promoteMember() {
+      const data = await read<{ members: { userId: string; role: string }[] }>(mockKeys.workspaces)
+      data.members.find((item) => item.userId === users.member.id)!.role = 'admin'
+      await write(mockKeys.workspaces, data)
+    },
+    async policy(name) {
+      return (await read<{ id: string; name: string; status: never; version: number }[]>(mockKeys.policies)).find((item) => item.name === name)
+    },
+    async history(policyId) {
+      return (await read<{ policyId: string; action: string }[]>(mockKeys.history)).filter((event) => event.policyId === policyId).map((event) => event.action).reverse()
+    },
+  }
+}

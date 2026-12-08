@@ -86,9 +86,15 @@ export async function createWorkspace(page, name) {
   return new URL(page.url()).pathname.split('/')[1]
 }
 
+/** Sidebar "Settings" → "Policy review" section. */
+export async function openReviewSettings(page, workspaceId) {
+  await page.goto(`/${workspaceId}/workspace-management`)
+  await page.getByRole('button', { name: 'Policy review' }).click()
+}
+
 /** Turns on the workspace's policy review setting (off by default) as the signed-in admin. */
 export async function enableReview(page, workspaceId) {
-  await page.goto(`/${workspaceId}/settings`)
+  await openReviewSettings(page, workspaceId)
   await page.getByRole('switch', { name: 'Policy review' }).click()
   await page.getByText('Policy review turned on').waitFor()
 }

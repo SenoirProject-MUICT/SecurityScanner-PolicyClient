@@ -2,7 +2,7 @@
 // off by default (publish directly) → on (submit/approve/reject) → off with work waiting
 // (back to draft). Also checks the API and the database refuse what the UI hides.
 import { readFileSync } from 'node:fs'
-import { assert, createWorkspace, runJourney, signUp, sql, uniqueUser } from '../lib.mjs'
+import { assert, createWorkspace, openReviewSettings, runJourney, signUp, sql, uniqueUser } from '../lib.mjs'
 
 const anonKey = readFileSync(new URL('../../../../../.verify/run/api.env', import.meta.url), 'utf8').match(/POLICYDESK_SUPABASE_ANON_KEY=(\S+)/)[1]
 
@@ -54,12 +54,12 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
 
   // ---------- Default: off ----------
   assert(sql(`select policy_review_enabled from public.workspaces where id = '${ws}'`) === 'f', 'a new workspace has review off')
-  await admin.goto(`/${ws}/settings`)
+  await openReviewSettings(admin, ws)
   await reviewSwitch(admin).waitFor()
   assert(await reviewSwitch(admin).getAttribute('aria-checked') === 'false', 'admin sees the switch off')
   await shot('admin-settings-default-off')
 
-  await member.goto(`/${ws}/settings`)
+  await openReviewSettings(member, ws)
   await member.getByText('Only workspace admins can change this.').waitFor()
   assert(await reviewSwitch(member).getAttribute('aria-readonly') === 'true', 'member switch is read-only')
   await reviewSwitch(member).focus()
@@ -168,13 +168,13 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
   assert(sql(`select labels from public.policies where id = '${labelled.id}'`) === '{After}', 'label rename reaches policies')
 
   // ---------- Turn on, by keyboard ----------
-  await admin.goto(`/${ws}/settings`)
+  await openReviewSettings(admin, ws)
   await reviewSwitch(admin).focus()
   await admin.keyboard.press('Space')
   await admin.getByText('Policy review turned on').waitFor()
   assert(await reviewSwitch(admin).getAttribute('aria-checked') === 'true', 'switch is on')
   await shot('admin-settings-on')
-  await member.goto(`/${ws}/settings`)
+  await openReviewSettings(member, ws)
   await member.getByText('New and edited policies wait until a workspace admin approves them.').waitFor()
   await memberShot('settings-on-read-only')
   assert(row(adminLive) === 'active\t1' && row(memberLive) === 'inactive\t3', 'turning on leaves published policies alone')
@@ -205,7 +205,7 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
   await shot('on-overview')
 
   // ---------- ON → OFF with work waiting ----------
-  await admin.goto(`/${ws}/settings`)
+  await openReviewSettings(admin, ws)
   await reviewSwitch(admin).focus()
   await admin.keyboard.press('Space')
   const confirm = admin.getByRole('alertdialog', { name: 'Turn off policy review?' })
@@ -242,7 +242,7 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
     for (const [name, page] of [['admin', admin], ['member', member]]) {
       await page.setViewportSize({ width: 360, height: 780 })
       await page.evaluate((value) => localStorage.setItem('zentra-theme', value), theme)
-      await page.goto(`/${ws}/settings`)
+      await openReviewSettings(page, ws)
       await reviewSwitch(page).waitFor()
       await page.waitForTimeout(600)
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
@@ -250,7 +250,7 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
       await page.screenshot({ path: `${evidenceDir}/360-${theme}-${name}-settings.png`, fullPage: true })
     }
     await admin.setViewportSize({ width: 1440, height: 900 })
-    await admin.goto(`/${ws}/settings`)
+    await openReviewSettings(admin, ws)
     await reviewSwitch(admin).waitFor()
     await admin.waitForTimeout(600)
     await shot(`desktop-${theme}-settings`)
@@ -264,7 +264,7 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
   await reviewSwitchOnAndConfirmShot()
 
   async function reviewSwitchOnAndConfirmShot() {
-    await admin.goto(`/${ws}/settings`)
+    await openReviewSettings(admin, ws)
     await reviewSwitch(admin).click()
     await admin.getByText('Policy review turned on').waitFor()
     await reviewSwitch(admin).click()

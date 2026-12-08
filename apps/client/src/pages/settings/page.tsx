@@ -9,7 +9,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { SectionHeading } from '@/components/app-shell'
-import { PolicyReviewSettings } from '@/components/policy-review-settings'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import { apiBaseUrl } from '@/libs/api/client'
@@ -46,7 +45,7 @@ export function SettingsPage() {
   }
 
   return <>
-    <SectionHeading eyebrow="YOUR WORKSPACE" title="Settings" description="Manage your profile, how this workspace reviews policies, and its connections." />
+    <SectionHeading eyebrow="YOUR WORKSPACE" title="Settings" description="Manage your profile and see how this workspace connects to policy data." />
     <div className="settings-grid">
       <Card className="settings-card">
         <CardHeader className="settings-card-heading"><CardTitle>Profile</CardTitle><CardDescription>Update the name shown beside policies you create.</CardDescription></CardHeader>
@@ -60,8 +59,6 @@ export function SettingsPage() {
           </form>
         </CardContent>
       </Card>
-
-      <PolicyReviewSettings />
 
       <Card className="settings-card connection-settings">
         <CardHeader className="settings-card-heading"><CardTitle>Data connection</CardTitle><CardDescription>Policy data and login are handled by the {BRAND.name} API.</CardDescription></CardHeader>

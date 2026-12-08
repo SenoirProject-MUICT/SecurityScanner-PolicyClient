@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ClipboardCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -28,8 +29,8 @@ export function PolicyReviewSettings() {
     setConfirmOff(true)
   }
 
-  return <Card className="settings-card">
-    <CardHeader className="settings-card-heading"><CardTitle>Policy review</CardTitle><CardDescription>Applies to everyone in this workspace.</CardDescription></CardHeader>
+  return <Card className="workspace-management-card">
+    <CardHeader><div className="workspace-management-card-title"><span className="workspace-management-icon"><ClipboardCheck aria-hidden="true" /></span><div><CardTitle>Policy review</CardTitle><CardDescription>Applies to everyone in this workspace.</CardDescription></div></div></CardHeader>
     <CardContent>
       {!settings ? error ? <p className="muted-copy" role="alert">Could not load this setting: {error}</p> : <Skeleton className="loading-detail-copy" aria-label="Loading policy review setting" /> : <>
         <div className="policy-review-row">

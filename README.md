@@ -50,7 +50,7 @@ Policy Desk is ready:  http://localhost:5173
 
 You are the workspace admin. To add a teammate who uses this same installation, open **Team**, click **Create join code**, and share the code; they create an account and choose **Join with a code**. Email invitations are not delivered by a local installation: they stop in the local test mailbox whose address `pnpm start` prints.
 
-Saving a policy publishes it right away. If your team wants an admin to approve policies first, open **Settings** and turn on **Policy review**; see [Policy review](#policy-review).
+Saving a policy publishes it right away. If your team wants an admin to approve policies first, open **Settings** in the sidebar, choose **Policy review**, and turn it on; see [Policy review](#policy-review).
 
 ### 4. Connect GitHub (optional)
 
@@ -129,7 +129,7 @@ Policy Desk uses these ports:
 
 ## Policy review
 
-**Policy review** is a per-workspace setting under **Settings**. It is off by default, including for workspaces that existed before the setting was added. Only workspace admins can change it; members see its current state.
+**Policy review** is a per-workspace setting under **Settings** (in the sidebar) → **Policy review**. It is off by default, including for workspaces that existed before the setting was added. Only workspace admins can change it; members see its current state.
 
 | | Review off (default) | Review on |
 | --- | --- | --- |

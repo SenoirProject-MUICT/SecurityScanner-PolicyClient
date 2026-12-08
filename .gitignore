@@ -44,3 +44,8 @@ __pycache__/
 
 # Local verification runs: screenshots, local keys, logs
 .verify/
+
+# Playwright Test reports and artifacts
+test-results/
+playwright-report/
+blob-report/
