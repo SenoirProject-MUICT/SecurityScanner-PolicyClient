@@ -13,6 +13,7 @@ import { PolicyDetail } from '@/components/policy-detail'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { usePolicies, usePolicyHistory } from '@/libs/policies/hooks'
 import { useWorkspaceMembers, useWorkspaces } from '@/libs/workspaces/hooks'
+import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { useAuth } from '@/stores/auth-store'
 import type { Policy, PolicyDraftInput, PolicyToggleStatus } from '@/libs/policies'
 
@@ -29,7 +30,8 @@ export function PolicyDetailPage() {
   const { user } = useAuth()
   const { workspaces, selectedWorkspaceId } = useWorkspaces()
   const { members } = useWorkspaceMembers()
-  const { policies, isLoading, error, update, remove, setStatus, isStatusUpdating, statusUpdatingPolicyId, submit, approve, reject, isWorkflowUpdating } = usePolicies()
+  const { policies, isLoading, error, update, remove, setStatus, isStatusUpdating, statusUpdatingPolicyId, publish, submit, approve, reject, isWorkflowUpdating } = usePolicies()
+  const { reviewEnabled } = useWorkspaceSettings()
   const history = usePolicyHistory(policyId)
   const [editorOpen, setEditorOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -46,7 +48,9 @@ export function PolicyDetailPage() {
     try {
       const saved = await update(policy.id, input)
       setEditorOpen(false)
-      toast.success(saved.status === 'pending' && (policy.status !== 'pending' || saved.version !== policy.version) ? 'Policy submitted for approval' : 'Policy updated', { description: saved.name })
+      const submitted = saved.status === 'pending' && (policy.status !== 'pending' || saved.version !== policy.version)
+      const published = saved.status === 'active' && policy.status === 'draft'
+      toast.success(submitted ? 'Policy submitted for approval' : published ? 'Policy published' : 'Policy updated', { description: saved.name })
       return saved
     } catch (cause) { toast.error('Could not update policy', { description: getMessage(cause) }); throw cause }
   }
@@ -55,6 +59,16 @@ export function PolicyDetailPage() {
     if (!policy) return
     try { const updated = await setStatus(policy.id, status); toast.success(status === 'active' ? 'Policy turned on' : 'Policy turned off', { description: updated.name }) }
     catch (cause) { toast.error('Could not update policy status', { description: getMessage(cause) }) }
+  }
+
+  async function publishCurrent() {
+    if (!policy) return
+    try {
+      const updated = await publish(policy.id)
+      toast.success('Policy published', { description: updated.name })
+      // The Publish button is gone now, so keep keyboard focus on the card.
+      document.getElementById('approval-summary')?.focus()
+    } catch (cause) { toast.error('Could not publish policy', { description: getMessage(cause) }) }
   }
 
   function openDecision(next: Decision) { decidedRef.current = false; setDecision(next); setNote(''); setNoteError('') }
@@ -82,9 +96,9 @@ export function PolicyDetailPage() {
   if (!policy) return <section className="page-empty"><h1>Policy not found</h1><p>It may have been removed or you may not have access to it.</p><Button variant="outline" onClick={() => navigate('/policies')}>Back to policies</Button></section>
 
   const copy = decision ? decisionCopy[decision] : null
-  const approval = <PolicyApprovalCard policy={policy} events={history.events} isLoading={history.isLoading} error={history.error} access={access} isBusy={isWorkflowUpdating} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onEdit={() => setEditorOpen(true)} />
+  const approval = <PolicyApprovalCard policy={policy} reviewEnabled={reviewEnabled} events={history.events} isLoading={history.isLoading} error={history.error} access={access} isBusy={isWorkflowUpdating} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onEdit={() => setEditorOpen(true)} />
   return <><PolicyDetail policy={policy} policies={policies} approval={approval} canToggle={isAdmin} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} onBack={() => navigate('/policies')} onOpenPolicy={(item) => navigate(`/policies/${item.id}`)} onEdit={() => setEditorOpen(true)} onDelete={() => setConfirmDelete(true)} onToggle={(status) => void toggle(status)} /><PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} />
-    <Dialog open={decision !== null} onOpenChange={(open) => { if (!open) setDecision(null) }}><DialogContent className="approval-dialog" finalFocus={() => decidedRef.current ? document.getElementById('approval-summary') : true}>{copy && <form onSubmit={(event) => { event.preventDefault(); void confirmDecision() }} noValidate>
+    <Dialog open={decision !== null && reviewEnabled === true} onOpenChange={(open) => { if (!open) setDecision(null) }}><DialogContent className="approval-dialog" finalFocus={() => decidedRef.current ? document.getElementById('approval-summary') : true}>{copy && <form onSubmit={(event) => { event.preventDefault(); void confirmDecision() }} noValidate>
       <DialogHeader><DialogTitle>{copy.title}</DialogTitle><DialogDescription>“{policy.name}” · {copy.description}</DialogDescription></DialogHeader>
       <Field data-invalid={Boolean(noteError)} className="approval-note-field"><FieldLabel htmlFor="approval-note">{copy.label} {decision !== 'reject' && <span className="optional-label">Optional</span>}</FieldLabel><Textarea id="approval-note" value={note} onChange={(event) => { setNote(event.target.value); if (noteError) setNoteError('') }} aria-invalid={Boolean(noteError)} placeholder={copy.placeholder} rows={4} maxLength={1000} />{noteError ? <FieldError>{noteError}</FieldError> : <FieldDescription>Saved in the policy’s activity history.</FieldDescription>}</Field>
       <DialogFooter className="approval-dialog-footer"><Button type="button" variant="outline" onClick={() => setDecision(null)}>Cancel</Button><Button type="submit" disabled={isWorkflowUpdating} className={decision === 'reject' ? 'confirm-delete' : 'dialog-submit'}>{isWorkflowUpdating ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : copy.confirm}</Button></DialogFooter>

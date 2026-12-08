@@ -19,3 +19,9 @@ class WorkspaceAction(BaseModel):
     member_id: str | None = None
     code_id: str | None = None
     expires_in_days: int | None = None
+
+
+class WorkspaceSettingsInput(BaseModel):
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+    policy_review_enabled: bool

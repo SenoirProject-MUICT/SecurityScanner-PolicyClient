@@ -33,18 +33,19 @@ for port in "${ports[@]}"; do
 done
 mkdir -p "$RUN" "$ROOT/.verify/evidence"
 
+echo "$SUPABASE_WORKDIR" >"$RUN/supabase-workdir"
 cd "$ROOT/apps/backend"
-if ! supabase --workdir . status >/dev/null 2>&1; then
+if ! supabase --workdir "$SUPABASE_WORKDIR" status >/dev/null 2>&1; then
   echo "Starting local Supabase (applies supabase/migrations on first start)…"
   # The app only uses Postgres, Auth, and the REST gateway; skipping the rest saves several GB of images.
-  supabase --workdir . start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+  supabase --workdir "$SUPABASE_WORKDIR" start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
   touch "$RUN/started-supabase"
 fi
 if [[ "${1:-}" == "--reset" ]]; then
   echo "Resetting local database and re-applying migrations…"
-  supabase --workdir . db reset --local
+  supabase --workdir "$SUPABASE_WORKDIR" db reset --local
 fi
-eval "$(supabase --workdir . status -o env | sed -n 's/^\([A-Z_]*\)=/SB_\1=/p')"
+eval "$(supabase --workdir "$SUPABASE_WORKDIR" status -o env | sed -n 's/^\([A-Z_]*\)=/SB_\1=/p')"
 : "${SB_API_URL:?supabase status did not report API_URL}"
 
 # Env vars beat apps/backend/.env, so set every GitHub setting unless the run asked for the real App.
@@ -99,6 +100,7 @@ cat >"$RUN/env" <<EOF
 VERIFY_API_URL=http://127.0.0.1:$API_PORT/api/v1
 VERIFY_WEB_URL=$WEB_ORIGIN
 VERIFY_SUPABASE_URL=$SB_API_URL
+VERIFY_DB_CONTAINER=$SUPABASE_DB_CONTAINER
 VERIFY_GITHUB=$GITHUB_MODE
 VERIFY_GITHUB_URL=http://127.0.0.1:$GITHUB_PORT
 EOF

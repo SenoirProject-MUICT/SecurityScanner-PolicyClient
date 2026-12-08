@@ -17,7 +17,7 @@ const member = (id, workspaceId, role) => ({ id, workspaceId, userId: admin.id, 
 const policy = (id, name, status, extra = {}) => ({ id, workspaceId: WS, name, description: 'x'.repeat(200), labels: [longLabel, 'Security'], status, effectiveFrom: day(-1), effectiveUntil: day(5), ownerId: admin.id, createdBy: admin.name, createdAt: now, updatedAt: now, version: 1, submittedBy: null, submittedAt: null, ...extra })
 const seed = {
   'policy-desk.mock-auth.v1': admin,
-  'policy-desk.mock-workspaces.v1': { workspaces: [{ id: WS, name: 'Acme Security', createdAt: now }, { id: 'second', name: 'Second team', createdAt: now }], members: [member('m1', WS, 'admin'), member('m2', 'second', 'admin')], joinCodes: [] },
+  'policy-desk.mock-workspaces.v1': { workspaces: [{ id: WS, name: 'Acme Security', createdAt: now, policyReviewEnabled: true }, { id: 'second', name: 'Second team', createdAt: now }], members: [member('m1', WS, 'admin'), member('m2', 'second', 'admin')], joinCodes: [] },
   'policy-desk.policies.v2': [policy('long', longName, 'active'), policy('pending', 'Accessible design', 'pending')],
   'policy-desk.labels.v1': [longLabel, 'Security'].map((name, i) => ({ id: `l${i}`, workspaceId: WS, name, ownerId: admin.id, createdBy: 'Zentra', createdAt: now })),
 }

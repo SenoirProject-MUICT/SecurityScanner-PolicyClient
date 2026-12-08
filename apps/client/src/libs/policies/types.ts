@@ -18,13 +18,13 @@ export type Policy = {
 }
 
 export type PolicyStatus = 'draft' | 'pending' | 'active' | 'inactive' | 'rejected'
-/** Authors keep a draft or submit it; only an admin decision makes a policy active. */
-export type PolicySubmitStatus = Extract<PolicyStatus, 'draft' | 'pending'>
+/** Authors keep a draft or save it. With review on, saving submits it; with review off, it publishes. */
+export type PolicySubmitStatus = Extract<PolicyStatus, 'draft' | 'pending' | 'active'>
 /** Admins switch approved policies on and off. */
 export type PolicyToggleStatus = Extract<PolicyStatus, 'active' | 'inactive'>
 export type PolicyActivityType = 'added' | 'removed' | 'draft' | 'scheduled'
 export type PolicyActivity = { id: string; workspaceId: string; policyId: string; policyName: string; type: PolicyActivityType; occurredAt: string }
-export type PolicyApprovalAction = 'submitted' | 'approved' | 'rejected' | 'reopened' | 'deactivated' | 'reactivated'
+export type PolicyApprovalAction = 'submitted' | 'approved' | 'rejected' | 'reopened' | 'deactivated' | 'reactivated' | 'published' | 'returned_to_draft'
 export type PolicyApprovalEvent = {
   id: string
   workspaceId: string
@@ -47,6 +47,7 @@ export type PolicyRepository = {
   update(id: string, input: PolicyInput): Promise<Policy>
   delete(id: string, workspaceId: string): Promise<void>
   setStatus(id: string, status: PolicyToggleStatus, workspaceId: string): Promise<Policy>
+  publish(id: string, workspaceId: string): Promise<Policy>
   submit(id: string, workspaceId: string, note: string): Promise<Policy>
   approve(id: string, workspaceId: string, note: string): Promise<Policy>
   reject(id: string, workspaceId: string, note: string): Promise<Policy>

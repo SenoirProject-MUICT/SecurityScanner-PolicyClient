@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { workspaceSettingsQueryKeys } from '@/libs/workspace-settings/query-keys'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { policyMutationKeys, policyQueryKeys } from './query-keys'
-import { approvePolicy, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, recordPolicyActivity, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyActivityType, type PolicyDraftInput, type PolicyToggleStatus } from './index'
+import { approvePolicy, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, recordPolicyActivity, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyActivityType, type PolicyDraftInput, type PolicyToggleStatus } from './index'
 
 export function usePolicies() {
   const queryClient = useQueryClient()
@@ -29,6 +30,9 @@ export function usePolicies() {
     queryClient.invalidateQueries({ queryKey: policyQueryKeys.allHistory(workspaceId) }),
   ])
 
+  // A refused change usually means an admin switched policy review while this page was open.
+  const refreshSettings = () => queryClient.invalidateQueries({ queryKey: workspaceSettingsQueryKeys.detail(workspaceId) })
+
   const createMutation = useMutation({
     mutationKey: policyMutationKeys.create(workspaceId),
     mutationFn: async (input: PolicyDraftInput) => {
@@ -40,6 +44,7 @@ export function usePolicies() {
       else if (isScheduled(policy)) await recordActivity(policy, 'scheduled')
       return policy
     },
+    onError: refreshSettings,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
   })
   const updateMutation = useMutation({
@@ -52,6 +57,7 @@ export function usePolicies() {
       else if (isScheduled(policy)) await recordActivity(policy, 'scheduled')
       return policy
     },
+    onError: refreshSettings,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
   })
   const removeMutation = useMutation({
@@ -80,6 +86,7 @@ export function usePolicies() {
       if (!workspaceId) throw new Error('Choose a workspace before submitting a policy.')
       return submitPolicy(id, workspaceId, note)
     },
+    onError: refreshSettings,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
   })
   const reviewMutation = useMutation({
@@ -91,6 +98,19 @@ export function usePolicies() {
       if (isScheduled(policy)) await recordActivity(policy, 'scheduled')
       return policy
     },
+    onError: refreshSettings,
+    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
+  })
+
+  const publishMutation = useMutation({
+    mutationKey: policyMutationKeys.publish(workspaceId),
+    mutationFn: async (id: string) => {
+      if (!workspaceId) throw new Error('Choose a workspace before publishing a policy.')
+      const policy = await publishPolicy(id, workspaceId)
+      if (isScheduled(policy)) await recordActivity(policy, 'scheduled')
+      return policy
+    },
+    onError: refreshSettings,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
   })
 
@@ -108,7 +128,8 @@ export function usePolicies() {
     submit: (id: string, note = '') => submitMutation.mutateAsync({ id, note }),
     approve: (id: string, note = '') => reviewMutation.mutateAsync({ id, decision: 'approve', note }),
     reject: (id: string, note: string) => reviewMutation.mutateAsync({ id, decision: 'reject', note }),
-    isWorkflowUpdating: submitMutation.isPending || reviewMutation.isPending,
+    publish: publishMutation.mutateAsync,
+    isWorkflowUpdating: submitMutation.isPending || reviewMutation.isPending || publishMutation.isPending,
   }
 }
 

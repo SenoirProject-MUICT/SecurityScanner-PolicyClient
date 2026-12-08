@@ -1,16 +1,19 @@
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
+from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import policies as repository
-from policydesk_api.services.workspace_access import require_admin
+from policydesk_api.services.workspace_access import require_admin, require_member
 
 # Changing any of these after review invalidates the approval decision.
 MATERIAL_FIELDS = ("name", "description", "labels", "effective_from", "effective_until")
 APPROVED_STATUSES = ("active", "inactive")
+REVIEW_OFF = "Policy review is turned off for this workspace."
 
 
 def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
@@ -18,43 +21,76 @@ def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
 
 
 def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> dict:
+    require_member(user.supabase, workspace_id, user.id)
     values = payload.model_dump(by_alias=False)
+    values["status"] = _resolve_status(user, workspace_id, values["status"])
     values.update({"workspace_id": workspace_id, "owner_id": user.id, "created_by": user.name, "version": 1})
     if values["status"] == "pending":
         values.update({"submitted_by": user.id, "submitted_at": _now()})
-    policy = repository.create_policy_row(user.supabase, values)
+    policy = _write(lambda: repository.create_policy_row(get_admin_client(), values))
     if policy["status"] == "pending":
         _record_event(user, policy, "submitted")
+    elif policy["status"] == "active":
+        _record_event(user, policy, "published")
     return _map_policy(policy)
 
 
 def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, payload: Any) -> dict:
+    require_member(user.supabase, workspace_id, user.id)
     existing = _get_policy(user, workspace_id, policy_id)
     values = payload.model_dump(by_alias=False)
     requested_status = values.pop("status")
+    review_enabled = repository.get_review_enabled(user.supabase, workspace_id)
+    was_approved = existing["status"] in APPROVED_STATUSES
     material = _material_values(existing) != _material_values(values)
-    if existing["status"] in APPROVED_STATUSES and not material:
+    if was_approved and not material:
         # Nothing reviewed has changed, so the existing approval still stands.
         return _map_policy(existing)
 
-    updates = dict(values, status=requested_status)
+    if review_enabled:
+        status = "draft" if requested_status == "draft" else "pending"
+    elif was_approved:
+        # Without review an edit never turns a policy on or off; only admins do that.
+        if requested_status == "draft":
+            raise HTTPException(status_code=409, detail="Policy review is off, so a published policy can't go back to draft. Save your changes, or ask an admin to turn the policy off.")
+        status = existing["status"]
+    else:
+        status = "draft" if requested_status == "draft" else "active"
+
+    updates = dict(values, status=status)
     if material:
         updates["version"] = existing["version"] + 1
-    is_new_submission = requested_status == "pending" and (existing["status"] != "pending" or material)
+    is_new_submission = status == "pending" and (existing["status"] != "pending" or material)
     if is_new_submission:
         updates.update({"submitted_by": user.id, "submitted_at": _now()})
-    elif requested_status == "draft":
+    elif status == "draft":
         updates.update({"submitted_by": None, "submitted_at": None})
-    policy = repository.update_policy_row(user.supabase, policy_id, workspace_id, updates)
+    policy = _write(lambda: repository.update_policy_row(get_admin_client(), policy_id, workspace_id, updates))
 
-    if material and existing["status"] in APPROVED_STATUSES:
+    if review_enabled and material and was_approved:
         _record_event(user, policy, "reopened", "Edited after approval; the policy no longer applies until it is approved again.")
     if is_new_submission:
         _record_event(user, policy, "submitted")
+    if not review_enabled and status != "draft":
+        _record_event(user, policy, "published")
+    return _map_policy(policy)
+
+
+def publish_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> dict:
+    require_member(user.supabase, workspace_id, user.id)
+    if repository.get_review_enabled(user.supabase, workspace_id):
+        raise HTTPException(status_code=409, detail="Policy review is on for this workspace. Submit the policy for approval instead.")
+    existing = _get_policy(user, workspace_id, policy_id)
+    if existing["status"] != "draft":
+        raise HTTPException(status_code=409, detail="Only draft policies can be published.")
+    policy = _transition(user, existing, ["draft"], {"status": "active"})
+    _record_event(user, policy, "published")
     return _map_policy(policy)
 
 
 def submit_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, note: str) -> dict:
+    require_member(user.supabase, workspace_id, user.id)
+    _require_review(user, workspace_id)
     existing = _get_policy(user, workspace_id, policy_id)
     if existing["status"] not in ("draft", "rejected"):
         raise HTTPException(status_code=409, detail="Only draft or rejected policies can be submitted for approval.")
@@ -65,6 +101,7 @@ def submit_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, no
 
 def approve_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, note: str) -> dict:
     _require_admin(user, workspace_id)
+    _require_review(user, workspace_id)
     existing = _get_policy(user, workspace_id, policy_id)
     if existing["status"] != "pending":
         raise HTTPException(status_code=409, detail="Only policies waiting for approval can be approved.")
@@ -79,6 +116,7 @@ def approve_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, n
 
 def reject_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, note: str) -> dict:
     _require_admin(user, workspace_id)
+    _require_review(user, workspace_id)
     reason = note.strip()
     if not reason:
         raise HTTPException(status_code=422, detail="Explain why the policy is rejected so the author can fix it.")
@@ -134,10 +172,32 @@ def _get_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> d
 
 
 def _transition(user: AuthenticatedUser, existing: dict, from_statuses: list[str], values: dict) -> dict:
-    policy = repository.transition_policy_row(user.supabase, existing["id"], existing["workspace_id"], from_statuses, existing["version"], values)
+    policy = _write(lambda: repository.transition_policy_row(get_admin_client(), existing["id"], existing["workspace_id"], from_statuses, existing["version"], values))
     if not policy:
         raise HTTPException(status_code=409, detail="This policy changed while you were working on it. Refresh to see the latest version.")
     return policy
+
+
+def _resolve_status(user: AuthenticatedUser, workspace_id: str, requested: str) -> str:
+    """The workspace setting, not the client, decides what saving a non-draft does."""
+    if requested == "draft":
+        return "draft"
+    return "pending" if repository.get_review_enabled(user.supabase, workspace_id) else "active"
+
+
+def _write(operation: Callable[[], Any]) -> Any:
+    try:
+        return operation()
+    except APIError as error:
+        # The database refuses a submission if review was switched off while it was being saved.
+        if error.message == REVIEW_OFF:
+            raise HTTPException(status_code=409, detail=REVIEW_OFF) from error
+        raise
+
+
+def _require_review(user: AuthenticatedUser, workspace_id: str) -> None:
+    if not repository.get_review_enabled(user.supabase, workspace_id):
+        raise HTTPException(status_code=409, detail=REVIEW_OFF)
 
 
 def _require_admin(user: AuthenticatedUser, workspace_id: str) -> None:

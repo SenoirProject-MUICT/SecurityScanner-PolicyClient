@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
 import { useBlocker, useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, ArrowLeft, Bell, Building2, GitBranch, UsersRound } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Bell, Building2, ClipboardCheck, GitBranch, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -11,12 +11,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { SectionHeading } from '@/components/app-shell'
+import { PolicyReviewSettings } from '@/components/policy-review-settings'
 import { WorkspaceCard } from '@/components/workspace-card'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
-type SettingsSection = 'general' | 'members' | 'integrations' | 'notifications' | 'danger'
+type SettingsSection = 'general' | 'policy-review' | 'members' | 'integrations' | 'notifications' | 'danger'
 
 export function WorkspaceManagementPage() {
   const navigate = useNavigate()
@@ -87,6 +88,7 @@ export function WorkspaceManagementPage() {
 
   const settingsSections: { id: SettingsSection; label: string; icon: typeof Building2 }[] = [
     { id: 'general', label: 'General', icon: Building2 },
+    { id: 'policy-review', label: 'Policy review', icon: ClipboardCheck },
     { id: 'members', label: 'Members', icon: UsersRound },
     { id: 'integrations', label: 'Integrations', icon: GitBranch },
     { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -123,6 +125,8 @@ export function WorkspaceManagementPage() {
           </form>
         </CardContent>
       </Card>}
+
+      {activeSection === 'policy-review' && <PolicyReviewSettings />}
 
       {activeSection === 'members' && <Card className="workspace-management-card">
         <CardHeader><div className="workspace-management-card-title"><span className="workspace-management-icon"><UsersRound aria-hidden="true" /></span><div><CardTitle>Members</CardTitle><CardDescription>Manage who can access this workspace.</CardDescription></div></div></CardHeader>

@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { usePolicies } from '@/libs/policies/hooks'
 import { PolicyLabelBadge } from '@/components/policy-label-badge'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
+import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getPolicyLifecycle, policyLifecycleLabels, toDateKey, type Policy } from '@/libs/policies'
@@ -18,6 +19,7 @@ export function PolicySchedule({ isLoading = false }: { isLoading?: boolean }) {
   const navigate = useWorkspaceNavigate()
   const [viewMonth, setViewMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1) })
   const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(null)
+  const { reviewEnabled } = useWorkspaceSettings()
   const today = startOfDay(new Date())
   const todayKey = toDateKey(today)
   const monthStart = viewMonth
@@ -82,7 +84,7 @@ export function PolicySchedule({ isLoading = false }: { isLoading?: boolean }) {
         </> : <div className="schedule-detail-empty"><span>POLICY DETAILS</span><p>Select a policy on the calendar to see its dates, status, and labels.</p></div>}
       </aside>
       </div>
-      <div className="schedule-footer"><span><i className="schedule-dot is-active" />Active</span><span><i className="schedule-dot is-scheduled" />Scheduled</span><span><i className="schedule-dot is-pending" />Pending</span><span><i className="schedule-dot is-draft" />Draft</span><span><i className="schedule-dot is-inactive" />Off</span><Button variant="ghost" size="sm" onClick={() => navigate('/policies')}>View policies</Button></div>
+      <div className="schedule-footer"><span><i className="schedule-dot is-active" />Active</span><span><i className="schedule-dot is-scheduled" />Scheduled</span>{reviewEnabled && <span><i className="schedule-dot is-pending" />Pending</span>}<span><i className="schedule-dot is-draft" />Draft</span><span><i className="schedule-dot is-inactive" />Off</span><Button variant="ghost" size="sm" onClick={() => navigate('/policies')}>View policies</Button></div>
     </CardContent>
   </Card>
 }

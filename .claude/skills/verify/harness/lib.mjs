@@ -48,7 +48,7 @@ export async function openApp(journey) {
 
 /** Runs SQL against the local Supabase database only. */
 export function sql(query) {
-  return execFileSync('docker', ['exec', 'supabase_db_policies-client', 'psql', '-U', 'postgres', '-tA', '-F', '\t', '-c', query], { encoding: 'utf8' }).trim()
+  return execFileSync('docker', ['exec', readStackEnv().VERIFY_DB_CONTAINER, 'psql', '-U', 'postgres', '-tA', '-F', '\t', '-c', query], { encoding: 'utf8' }).trim()
 }
 
 export function uniqueUser(prefix = 'verify') {
@@ -84,6 +84,19 @@ export async function createWorkspace(page, name) {
   await page.getByRole('button').filter({ hasText: name }).click()
   await page.waitForURL(/\/[0-9a-f-]{36}\/?$/)
   return new URL(page.url()).pathname.split('/')[1]
+}
+
+/** Sidebar "Settings" → "Policy review" section. */
+export async function openReviewSettings(page, workspaceId) {
+  await page.goto(`/${workspaceId}/workspace-management`)
+  await page.getByRole('button', { name: 'Policy review' }).click()
+}
+
+/** Turns on the workspace's policy review setting (off by default) as the signed-in admin. */
+export async function enableReview(page, workspaceId) {
+  await openReviewSettings(page, workspaceId)
+  await page.getByRole('switch', { name: 'Policy review' }).click()
+  await page.getByText('Policy review turned on').waitFor()
 }
 
 export function assert(condition, message) {

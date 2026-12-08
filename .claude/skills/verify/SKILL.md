@@ -13,7 +13,7 @@ The stack this skill starts is isolated from the developer's:
 | --- | --- | --- |
 | Web | `http://127.0.0.1:5273`, `VITE_DATA_MODE=production` | `:5173`, often `mock` |
 | API | `http://127.0.0.1:8100/api/v1` | `:8000` |
-| Supabase | local Docker stack `policies-client` at `http://127.0.0.1:54321` | hosted project in `apps/backend/.env` |
+| Supabase | local Docker stack `policies-client` at `http://127.0.0.1:54321` (or your own, below) | hosted project in `apps/backend/.env` |
 
 `up.sh` overrides the Supabase and app `POLICYDESK_*` settings with env vars, so a hosted project in `apps/backend/.env` is never used. GitHub settings are overridden too, unless you ask for `VERIFY_GITHUB=live`. Never drive the developer's `:5173`/`:8000` servers, and never run journeys against the hosted Supabase. Mock mode (`VITE_DATA_MODE=mock`) bypasses the API entirely, so it proves nothing about backend or database changes.
 
@@ -36,7 +36,16 @@ Start the stack:
 
 `VERIFY_GITHUB` chooses what the API treats as GitHub: `fake` (default, a local stand-in on `:8200`), `off` (no GitHub App), or `live` (the App in `apps/backend/.env`). See [features/repositories.md](features/repositories.md). Only Postgres, Auth, and the REST gateway are started.
 
-On an empty Docker data dir, `supabase start` applies every file in `apps/backend/supabase/migrations/`. There is no seed data, so every journey creates its own user and workspace. Ready is the line `READY api=… web=… supabase=…`. It prints only after Supabase Auth `/auth/v1/health` returns 200, the API returns 401 for `/auth/me`, and Vite serves `/login`. Override ports with `VERIFY_API_PORT` / `VERIFY_WEB_PORT`. The Supabase ports are fixed by `project_id`, so only one local Supabase for this project can run per machine.
+On an empty Docker data dir, `supabase start` applies every file in `apps/backend/supabase/migrations/`. There is no seed data, so every journey creates its own user and workspace. Ready is the line `READY api=… web=… supabase=…`. It prints only after Supabase Auth `/auth/v1/health` returns 200, the API returns 401 for `/auth/me`, and Vite serves `/login`. Override ports with `VERIFY_API_PORT` / `VERIFY_WEB_PORT`. 
+
+`policies-client` may hold data the developer cares about (for example imported GitHub repositories), and `--reset` wipes it. To stay clear of it, make a second Supabase workdir and export `VERIFY_SUPABASE_WORKDIR` before `up.sh`. `doctor.sh`, `down.sh` and `sql()` then follow the recorded choice:
+
+```sh
+dir=$(mktemp -d)/pd && mkdir -p "$dir/supabase"
+cp -R apps/backend/supabase/migrations "$dir/supabase/"
+sed -e 's/policies-client/pd-verify/' -e 's/543\([0-9][0-9]\)/573\1/' apps/backend/supabase/config.toml > "$dir/supabase/config.toml"
+VERIFY_SUPABASE_WORKDIR=$dir .claude/skills/verify/scripts/up.sh
+```
 
 After adding a migration, run `up.sh --reset` (or `supabase --workdir apps/backend migration up --local`) so the local DB matches. Doctor fails on a count mismatch.
 
@@ -64,7 +73,7 @@ To write a new journey, copy `journeys/policy-approval.mjs` and use `harness/lib
 
 - `runJourney(name, async ({ page, shot, record }) => …)` opens a fresh context (empty localStorage, so no stale session), and on failure saves a `failure` screenshot and the trace.
 - `uniqueUser(prefix)`, `signUp(page, user)` and `createWorkspace(page, name)` give a fresh sole-admin user inside a fresh workspace. `createWorkspace` returns the workspace id. All app routes are `/<workspaceId>/<page>`.
-- `sql(query)` runs read-only checks against the local DB (`docker exec supabase_db_policies-client psql`) for side-effect proof.
+- `sql(query)` runs read-only checks against the recorded local DB (`docker exec <db container> psql`) for side-effect proof.
 - `shot(name)` saves a numbered full-page screenshot and logs the step and URL.
 
 Select by role and accessible name (`getByRole('button', { name: 'New policy' })`, `getByLabel('Policy name')`, `getByRole('dialog', { name: 'Approve this policy' })`), never by CSS class or position. The per-feature recipes, with exact handles, are in [features/README.md](features/README.md).

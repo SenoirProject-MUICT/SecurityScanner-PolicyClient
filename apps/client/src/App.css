@@ -1298,6 +1298,13 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .settings-key-state.is-ready { color: var(--success-text); }
 .settings-key-state.is-ready i { background: #66a274; }
 .settings-hint { margin: 13px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.65; }
+.policy-review-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.policy-review-copy { display: grid; min-width: 0; gap: 4px; }
+.policy-review-copy label { color: var(--text-primary); font-size: 13px; font-weight: 650; }
+.policy-review-copy p { color: var(--text-muted); font-size: 12px; line-height: 1.55; }
+.policy-review-control { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 12px; }
+.policy-review-control [data-slot="switch"][data-readonly] { cursor: not-allowed; opacity: .6; }
+.policy-review-note { margin-top: 13px; color: var(--text-muted); font-size: 12px; line-height: 1.55; }
 .settings-hint code { padding: 2px 4px; color: var(--text-muted); background: var(--surface-hover); border-radius: 4px; font-size: 11px; }
 
 @media (max-width: 970px) {

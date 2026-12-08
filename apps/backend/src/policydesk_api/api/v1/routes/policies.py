@@ -32,6 +32,11 @@ def set_policy_status(policy_id: str, payload: PolicyStatusInput, user: CurrentU
     return service.set_policy_status(user, workspace_id, policy_id, payload.status)
 
 
+@router.post("/{policy_id}/publish")
+def publish_policy(policy_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)) -> dict:
+    return service.publish_policy(user, workspace_id, policy_id)
+
+
 @router.post("/{policy_id}/submit")
 def submit_policy(policy_id: str, payload: ApprovalDecisionInput, user: CurrentUser, workspace_id: str = Query(min_length=1)) -> dict:
     return service.submit_policy(user, workspace_id, policy_id, payload.note)

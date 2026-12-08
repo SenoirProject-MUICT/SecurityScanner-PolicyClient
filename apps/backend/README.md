@@ -41,7 +41,10 @@ Workspace join codes are hashed for validation and encrypted for workspace-admin
 
 - `/api/v1/auth/*` — proxies sign-in, sign-up, refresh, sign-out, current user, and profile updates to Supabase Auth.
 - `/api/v1/policies` and `/api/v1/policies/activity` — policy records and activity history.
-- `/api/v1/policies/{id}/submit`, `/approve`, `/reject`, and `/history` — the admin approval workflow and its per-policy history. `PATCH /api/v1/policies/{id}/status` turns approved policies on or off and is limited to admins. Apply `20261021000000_policy_approval.sql` before using these routes.
+- `/api/v1/policies/{id}/submit`, `/approve`, and `/reject` — the admin approval workflow, available only when the workspace has policy review on (`409` otherwise). `POST /api/v1/policies/{id}/publish` publishes a draft when review is off. `/history` is the per-policy history. `PATCH /api/v1/policies/{id}/status` turns published policies on or off and is limited to admins.
+- `GET` and `PUT /api/v1/workspace-settings` — the workspace's policy review setting (off by default). Any member can read it; only admins can change it.
+
+The API decides a saved policy's status from the review setting and is the only writer: `20261025000000_optional_policy_review.sql` revokes direct `insert`/`update` on `policies` from user tokens. Deploy that migration and this API version together.
 - `/api/v1/labels` — workspace label CRUD and policy label propagation.
 - `/api/v1/workspace-members` — membership, invitations, and expiring join-code actions.
 - `GET /api/v1/integrations/github/status` — whether this server has a GitHub App configured.
