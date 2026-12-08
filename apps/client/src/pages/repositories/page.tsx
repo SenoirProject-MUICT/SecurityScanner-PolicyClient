@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { SectionHeading } from '@/components/app-shell'
@@ -11,7 +11,11 @@ export function RepositoriesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const outcome = parseGithubCallback(searchParams)
   const { isAdmin } = useIsWorkspaceAdmin()
-  const clearOutcome = () => setSearchParams(withoutGithubCallback, { replace: true })
+  const [focusConnect, setFocusConnect] = useState(false)
+  const clearOutcome = () => {
+    setSearchParams(withoutGithubCallback, { replace: true })
+    setFocusConnect(true)
+  }
 
   useEffect(() => {
     if (searchParams.get('github') !== 'connected') return
@@ -23,6 +27,6 @@ export function RepositoriesPage() {
     <SectionHeading eyebrow="WORKSPACE" title="Repositories" description="Repositories from your connected GitHub account. Open one to see its review queue. Connecting GitHub is optional." />
     {outcome?.kind === 'error' && <GithubConnectError outcome={outcome} onDismiss={clearOutcome} />}
     {outcome?.kind === 'choose' && isAdmin && <GithubAccountChoice token={outcome.token} onDone={clearOutcome} />}
-    <RepositoryConnections isChoosingAccount={outcome?.kind === 'choose'} />
+    <RepositoryConnections isChoosingAccount={outcome?.kind === 'choose'} focusConnect={focusConnect} />
   </>
 }

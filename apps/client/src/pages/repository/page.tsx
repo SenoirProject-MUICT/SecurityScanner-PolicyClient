@@ -17,7 +17,7 @@ export function RepositoryPage() {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { connections, isLoading, error } = useRepositoryConnections()
   const repository = connections.flatMap((connection) => connection.repositories).find((item) => item.id === repositoryId && item.isLinked)
-  const backLink = <Button variant="ghost" size="sm" className="mb-3" nativeButton={false} render={<Link to={withWorkspaceId('/repositories', workspaceId)} />}><ArrowLeft data-icon="inline-start" />Repositories</Button>
+  const backLink = <Button variant="ghost" size="sm" className="mb-3" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}><ArrowLeft data-icon="inline-start" />Repositories</Button>
 
   if (isLoading) return <>{backLink}<Skeleton className="h-64 w-full" aria-label="Loading repository" /></>
   if (!repository) return <>{backLink}<Alert variant="destructive"><AlertCircle /><AlertDescription>{error || 'This repository is no longer linked to the workspace. An admin may have unlinked it, or removed it from the GitHub installation.'}</AlertDescription></Alert></>
@@ -27,7 +27,7 @@ export function RepositoryPage() {
     <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="flex min-w-0 flex-col gap-2">
         <span className="text-sm text-muted-foreground">{repository.owner}</span>
-        <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
+        <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
           {repository.name}
           {repository.isPrivate && <Badge variant="outline"><Lock />Private</Badge>}
           <RepositorySyncBadge status={repository.syncStatus} />
@@ -38,7 +38,7 @@ export function RepositoryPage() {
         </div>
         {repository.syncError && <p className="flex items-start gap-1 text-sm text-destructive"><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{repository.syncError}</p>}
       </div>
-      <Button variant="outline" size="lg" className="h-11 gap-2 px-5 text-base" nativeButton={false} render={<a href={repository.url} target="_blank" rel="noreferrer" aria-label={`Open ${repository.fullName} on GitHub`} />}><GithubIcon className="size-5" />GitHub</Button>
+      <Button variant="outline" size="lg" className="h-11 gap-2 px-5 text-base" nativeButton={false} render={<a role="link" href={repository.url} target="_blank" rel="noreferrer" aria-label={`Open ${repository.fullName} on GitHub`} />}><GithubIcon className="size-5" />GitHub</Button>
     </header>
     <ReviewQueue repositoryId={repository.id} isImporting={repository.syncStatus === 'syncing'} lastSyncedAt={repository.lastSyncedAt} />
   </>

@@ -72,7 +72,7 @@ function RepositoryPicker({ connectionId, onClose }: { connectionId: string; onC
           {visible.map((repository) => <li key={repository.id}>
             <label className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-2 hover:bg-muted/50">
               <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={selected.has(repository.id)} onChange={() => toggle(repository.id)} disabled={isLinking} />
-              <span className="min-w-0 flex-1 truncate"><span className="text-muted-foreground">{repository.owner}/</span><span className="font-medium">{repository.name}</span></span>
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="text-muted-foreground">{repository.owner}/</span><span className="font-medium">{repository.name}</span></span>
               {repository.isPrivate && <Badge variant="outline"><Lock />Private</Badge>}
             </label>
           </li>)}
@@ -89,7 +89,7 @@ function RepositoryPicker({ connectionId, onClose }: { connectionId: string; onC
 
     <DialogFooter>
       <Button variant="outline" disabled={isLinking} onClick={onClose}>Cancel</Button>
-      <Button className="primary-action" disabled={isLinking || (adding === 0 && removing === 0)} onClick={() => void save()}>
+      <Button focusableWhenDisabled className="primary-action aria-disabled:opacity-50" disabled={isLinking || (adding === 0 && removing === 0)} onClick={() => void save()}>
         {isLinking && <LoaderCircle className="animate-spin" data-icon="inline-start" />}
         {isLinking ? 'Saving…' : saveLabel(adding, removing)}
       </Button>

@@ -23,6 +23,7 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
     await page.getByRole('button', { name: 'Disconnect' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click()
     await connect().waitFor()
+    await page.waitForFunction(() => document.activeElement?.id === 'connect-github') // keyboard users are not dropped to the top
   }
 
   await github('reset')
@@ -92,8 +93,9 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   await github('merge-pull', { account: 'octo-verify', repository: 'web-app', number: 12 })
   await github('add-repository', { account: 'octo-verify', name: 'mobile-app' })
   await page.goto(repositoriesUrl)
-  await page.getByRole('button', { name: 'Sync now' }).click()
+  await page.getByRole('button', { name: 'Sync now' }).press('Enter')
   await page.getByText('Sync complete').waitFor({ timeout: 60_000 })
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Sync now') // focus survives the busy state
   assert(read('merged without webhook', `select m.state from public.merge_requests m join public.repositories r on r.id = m.repository_id where r.workspace_id = '${workspaceId}' and m.number = 12`) === 'merged', 'Sync now should record the merge')
   assert(await card('mobile-app').count() === 0, 'a repository added later waits to be linked')
   await page.getByRole('button', { name: 'Add repositories' }).click()

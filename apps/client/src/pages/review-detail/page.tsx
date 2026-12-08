@@ -15,14 +15,14 @@ export function ReviewDetailPage() {
   const { repositoryId, requestId } = useParams()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { request, isLoading, error } = useReviewRequest(requestId)
-  const backLink = <Button variant="ghost" size="sm" className="mb-3" nativeButton={false} render={<Link to={withWorkspaceId(`/repositories/${repositoryId}`, workspaceId)} />}><ArrowLeft data-icon="inline-start" />{request?.repositoryFullName ?? 'Repository'}</Button>
+  const backLink = <Button variant="ghost" size="sm" className="mb-3 h-auto max-w-full justify-start py-1 text-left whitespace-normal [overflow-wrap:anywhere]" nativeButton={false} render={<Link role="link" to={withWorkspaceId(`/repositories/${repositoryId}`, workspaceId)} />}><ArrowLeft data-icon="inline-start" />{request?.repositoryFullName ?? 'Repository'}</Button>
 
   if (isLoading) return <>{backLink}<Skeleton className="h-64 w-full" aria-label="Loading pull request" /></>
   if (!request) return <>{backLink}<Alert variant="destructive"><AlertCircle /><AlertDescription>{error || 'This pull request could not be found.'}</AlertDescription></Alert></>
 
   return <>
     {backLink}
-    <header className="mb-6 flex flex-col gap-3">
+    <header className="mb-6 flex flex-col gap-3 break-words [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <span>{request.repositoryFullName}</span><span>#{request.number}</span><ReviewStateBadge state={request.state} isDraft={request.isDraft} />
       </div>
@@ -36,7 +36,7 @@ export function ReviewDetailPage() {
     </header>
     <section aria-label="Description" className="mb-8">
       {request.description.trim()
-        ? <p className="max-w-3xl text-sm whitespace-pre-wrap">{request.description}</p>
+        ? <p className="max-w-3xl text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{request.description}</p>
         : <p className="text-sm text-muted-foreground">No description provided.</p>}
     </section>
     <ChangedFilesList files={request.files} summary={request.fileSummary} requestUrl={request.url} />

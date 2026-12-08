@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { GitBranch, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -6,10 +7,15 @@ type RepositoryConnectCardProps = {
   isAdmin: boolean
   isConfigured: boolean
   isConnecting: boolean
+  /** Take focus when whatever had it (an alert, a chooser) has just gone away. */
+  takeFocus?: boolean
   onConnect: () => void
 }
 
-export function RepositoryConnectCard({ isAdmin, isConfigured, isConnecting, onConnect }: RepositoryConnectCardProps) {
+export function RepositoryConnectCard({ isAdmin, isConfigured, isConnecting, takeFocus, onConnect }: RepositoryConnectCardProps) {
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (takeFocus) buttonRef.current?.focus() }, [takeFocus])
+
   return <Card>
     <CardHeader>
       <div className="flex items-center gap-3">
@@ -23,7 +29,7 @@ export function RepositoryConnectCard({ isAdmin, isConfigured, isConnecting, onC
         ? <p className="text-sm font-medium">Ask a workspace admin to connect GitHub.</p>
         : isConfigured
           ? <div className="flex flex-col items-start gap-2">
-              <Button className="primary-action" disabled={isConnecting} onClick={onConnect}>{isConnecting ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : <GitBranch data-icon="inline-start" />}{isConnecting ? 'Opening GitHub…' : 'Connect GitHub'}</Button>
+              <Button ref={buttonRef} id="connect-github" focusableWhenDisabled className="primary-action aria-disabled:opacity-50" disabled={isConnecting} onClick={onConnect}>{isConnecting ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : <GitBranch data-icon="inline-start" />}{isConnecting ? 'Opening GitHub…' : 'Connect GitHub'}</Button>
               <p className="text-sm text-muted-foreground">You approve read-only access on GitHub, then come straight back here.</p>
             </div>
           : <div className="flex flex-col gap-1 rounded-lg border border-dashed p-4 text-sm">

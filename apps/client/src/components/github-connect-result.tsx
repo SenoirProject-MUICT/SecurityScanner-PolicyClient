@@ -23,7 +23,7 @@ export function GithubConnectError({ outcome, onDismiss }: { outcome: FailedOutc
     <AlertDescription className="flex flex-col items-start gap-3">
       <span>{outcome.message}</span>
       <span className="flex flex-wrap gap-2">
-        {canRetry && <Button size="sm" variant="outline" disabled={isConnecting} onClick={() => void startConnect({ newAccount: otherAccount })}>{otherAccount ? 'Install on another account' : 'Try again'}</Button>}
+        {canRetry && <Button size="sm" variant="outline" focusableWhenDisabled className="aria-disabled:opacity-50" disabled={isConnecting} onClick={() => void startConnect({ newAccount: otherAccount })}>{otherAccount ? 'Install on another account' : 'Try again'}</Button>}
         <Button size="sm" variant="ghost" onClick={onDismiss}><X data-icon="inline-start" />Dismiss</Button>
       </span>
     </AlertDescription>
@@ -53,13 +53,13 @@ export function GithubAccountChoice({ token, onDone }: { token: string; onDone: 
       {isLoading && <Skeleton className="h-12 w-full" aria-label="Loading GitHub accounts" />}
       {error && <p className="text-sm text-destructive">{error}</p>}
       {installations.length > 0 && <ul className="flex flex-col gap-2">{installations.map((installation) => <li key={installation.installationId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-        <span><span className="block font-medium">{installation.accountLogin}</span><span className="text-sm text-muted-foreground">{installation.accountType === 'Organization' ? 'Organization' : 'Personal account'}</span></span>
-        <Button className="primary-action" disabled={linkingInstallationId !== null} onClick={() => void choose(installation.installationId)}>
-          {linkingInstallationId === installation.installationId ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : <GitBranch data-icon="inline-start" />}Connect {installation.accountLogin}
+        <span className="min-w-0 [overflow-wrap:anywhere]"><span className="block font-medium">{installation.accountLogin}</span><span className="text-sm text-muted-foreground">{installation.accountType === 'Organization' ? 'Organization' : 'Personal account'}</span></span>
+        <Button focusableWhenDisabled className="primary-action max-w-full min-w-0 aria-disabled:opacity-50" disabled={linkingInstallationId !== null} onClick={() => void choose(installation.installationId)}>
+          {linkingInstallationId === installation.installationId ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : <GitBranch data-icon="inline-start" />}<span className="truncate">Connect {installation.accountLogin}</span>
         </Button>
       </li>)}</ul>}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" disabled={isConnecting} onClick={() => void startConnect({ newAccount: true })}>Install on another account</Button>
+        <Button variant="outline" size="sm" focusableWhenDisabled className="aria-disabled:opacity-50" disabled={isConnecting} onClick={() => void startConnect({ newAccount: true })}>Install on another account</Button>
         <Button variant="ghost" size="sm" onClick={onDone}>Cancel</Button>
       </div>
     </CardContent>

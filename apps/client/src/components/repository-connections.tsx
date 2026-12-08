@@ -25,7 +25,7 @@ const syncStatusBadges: Record<RepositorySyncStatus, { label: string; variant: '
   failed: { label: 'Sync failed', variant: 'destructive' },
 }
 
-export function RepositoryConnections({ isChoosingAccount = false }: { isChoosingAccount?: boolean }) {
+export function RepositoryConnections({ isChoosingAccount = false, focusConnect = false }: { isChoosingAccount?: boolean; focusConnect?: boolean }) {
   const { isAdmin, isLoading: isAccessLoading } = useIsWorkspaceAdmin()
   const { connections, isLoading, error } = useRepositoryConnections()
   const { configured, isLoading: isStatusLoading } = useGithubStatus()
@@ -60,19 +60,20 @@ export function RepositoryConnections({ isChoosingAccount = false }: { isChoosin
             <ConnectionPanel connection={connection} isAdmin={isAdmin} isSyncing={syncingConnectionId === connection.id} onAddRepositories={() => setLinkTargetId(connection.id)} onSync={() => void runSync(connection)} onDisconnect={() => setDisconnectTarget(connection)} />
             <RepositoryGrid connection={connection} isAdmin={isAdmin} isSyncing={syncingConnectionId === connection.id} onAddRepositories={() => setLinkTargetId(connection.id)} />
           </>
-        : !isChoosingAccount && <RepositoryConnectCard isAdmin={isAdmin} isConfigured={configured} isConnecting={isConnecting} onConnect={() => void startConnect()} />}
+        : !isChoosingAccount && <RepositoryConnectCard isAdmin={isAdmin} isConfigured={configured} isConnecting={isConnecting} takeFocus={focusConnect} onConnect={() => void startConnect()} />}
 
     <LinkRepositoriesDialog connectionId={linkTargetId} onClose={() => setLinkTargetId(null)} />
 
     <AlertDialog open={Boolean(disconnectTarget)} onOpenChange={(open) => { if (!open && !isDisconnecting) setDisconnectTarget(null) }}>
-      <AlertDialogContent>
+      {/* The Disconnect button is gone once disconnected, so hand focus to Connect instead. */}
+      <AlertDialogContent finalFocus={() => document.getElementById('connect-github') ?? true}>
         <AlertDialogHeader>
           <AlertDialogTitle>Disconnect GitHub?</AlertDialogTitle>
           <AlertDialogDescription>{disconnectTarget?.accountLogin} will be disconnected and its imported pull requests removed from the review queue. Your policies are not affected. The app stays installed on GitHub until you remove it there, and you can connect again at any time.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={isDisconnecting} onClick={() => void confirmDisconnect()}>{isDisconnecting ? 'Disconnecting…' : 'Disconnect'}</AlertDialogAction>
+          <AlertDialogAction variant="destructive" focusableWhenDisabled className="aria-disabled:opacity-50" disabled={isDisconnecting} onClick={() => void confirmDisconnect()}>{isDisconnecting ? 'Disconnecting…' : 'Disconnect'}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -86,16 +87,16 @@ function ConnectionPanel({ connection, isAdmin, isSyncing, onAddRepositories, on
   return <Card className="mb-6">
     <CardHeader>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="flex size-10 items-center justify-center rounded-lg bg-muted"><GitBranch aria-hidden="true" className="size-5" /></span>
-          <div>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted"><GitBranch aria-hidden="true" className="size-5" /></span>
+          <div className="min-w-0 break-words">
             <CardTitle className="flex items-center gap-2">GitHub · {connection.accountLogin}<Badge variant={connection.status === 'active' ? 'default' : 'destructive'}>{connection.status === 'active' ? 'Connected' : 'Suspended'}</Badge></CardTitle>
             <CardDescription>{connection.accountType === 'Organization' ? 'Organization' : 'Personal account'} · connected {formatRelative(connection.connectedAt)} · {lastSynced ? `last successful sync ${formatRelative(lastSynced)}` : isFirstImport(connection) ? 'importing now' : 'not synced yet'}</CardDescription>
           </div>
         </div>
         {isAdmin && <div className="flex flex-wrap gap-2">
           <Button className="primary-action" disabled={isSyncing || connection.status !== 'active'} onClick={onAddRepositories}><Plus data-icon="inline-start" />Add repositories</Button>
-          <Button variant="outline" disabled={isSyncing} onClick={onSync}>{isSyncing ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : <RefreshCw data-icon="inline-start" />}{isSyncing ? 'Syncing…' : 'Sync now'}</Button>
+          <Button variant="outline" focusableWhenDisabled className="aria-disabled:opacity-50" disabled={isSyncing} onClick={onSync}>{isSyncing ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : <RefreshCw data-icon="inline-start" />}{isSyncing ? 'Syncing…' : 'Sync now'}</Button>
           <Button variant="destructive" disabled={isSyncing} onClick={onDisconnect}><Unplug data-icon="inline-start" />Disconnect</Button>
         </div>}
       </div>
@@ -128,14 +129,14 @@ function RepositoryGrid({ connection, isAdmin, isSyncing, onAddRepositories }: R
         ? `The GitHub App cannot see any repositories in ${connection.accountLogin} yet. ${isAdmin ? 'Give it access on GitHub, then use Sync now.' : 'Ask a workspace admin to give it access.'}`
         : isAdmin ? 'No repositories are linked to this workspace yet. Add one to start importing its pull requests.' : 'No repositories are linked to this workspace yet. Ask a workspace admin to add some.'}</p>
       {isAdmin && (seesNothing
-        ? <Button variant="outline" nativeButton={false} render={<a href={connection.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink data-icon="inline-start" />Give access on GitHub</Button>
+        ? <Button variant="outline" nativeButton={false} render={<a role="link" href={connection.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink data-icon="inline-start" />Give access on GitHub</Button>
         : <Button variant="outline" onClick={onAddRepositories}><Plus data-icon="inline-start" />Add repositories</Button>)}
     </div>
   }
   return <section aria-label="Repositories">
     {syncError}
     <h2 className="mb-3 text-sm font-medium text-muted-foreground">Repositories ({repositories.length})</h2>
-    <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{repositories.map((repository) => <li key={repository.id}>
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{repositories.map((repository) => <li key={repository.id} className="min-w-0">
       <Link to={withWorkspaceId(`/repositories/${repository.id}`, workspaceId)} className="flex h-full flex-col gap-2 rounded-xl border bg-card p-4 text-card-foreground transition-colors hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none">
         <div className="flex items-start justify-between gap-2">
           <span className="min-w-0">
