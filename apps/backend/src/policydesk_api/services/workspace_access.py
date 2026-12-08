@@ -10,9 +10,13 @@ def is_active_admin(client: Any, workspace_id: str, user_id: str) -> bool:
     return bool(membership and membership["status"] == "active" and membership["role"] == "admin")
 
 
-def require_admin(client: Any, workspace_id: str, user_id: str, detail: str) -> None:
+def require_member(client: Any, workspace_id: str, user_id: str) -> dict:
     membership = get_membership_row(client, workspace_id, user_id)
     if not membership or membership["status"] != "active":
         raise HTTPException(status_code=403, detail="You are not an active member of this workspace.")
-    if membership["role"] != "admin":
+    return membership
+
+
+def require_admin(client: Any, workspace_id: str, user_id: str, detail: str) -> None:
+    if require_member(client, workspace_id, user_id)["role"] != "admin":
         raise HTTPException(status_code=403, detail=detail)

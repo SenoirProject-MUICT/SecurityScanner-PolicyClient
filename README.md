@@ -1,6 +1,6 @@
 # Policy Desk monorepo
 
-Policy Desk is a place for a team to write, approve, and manage its policies. This repository contains the web client, FastAPI backend, and Supabase database project, and you can run all of it on your own computer.
+Policy Desk is a place for a team to write and manage its policies, with an optional approval step. This repository contains the web client, FastAPI backend, and Supabase database project, and you can run all of it on your own computer.
 
 - [First installation](#first-installation) — everything local, no cloud account needed.
 - [Use a hosted Supabase instead](#use-a-hosted-supabase-instead)
@@ -49,6 +49,8 @@ Policy Desk is ready:  http://localhost:5173
 4. On **Choose a workspace**, click your new workspace.
 
 You are the workspace admin. To add a teammate who uses this same installation, open **Team**, click **Create join code**, and share the code; they create an account and choose **Join with a code**. Email invitations are not delivered by a local installation: they stop in the local test mailbox whose address `pnpm start` prints.
+
+Saving a policy publishes it right away. If your team wants an admin to approve policies first, open **Settings** and turn on **Policy review**; see [Policy review](#policy-review).
 
 ### 4. Connect GitHub (optional)
 
@@ -124,6 +126,19 @@ Policy Desk uses these ports:
 **The page says it cannot reach the API** — Open exactly the address `pnpm start` printed, and check the terminal for an API error.
 
 **The first start fails while downloading images** — Check your network or proxy and free disk space, then run `pnpm start` again; finished downloads are reused.
+
+## Policy review
+
+**Policy review** is a per-workspace setting under **Settings**. It is off by default, including for workspaces that existed before the setting was added. Only workspace admins can change it; members see its current state.
+
+| | Review off (default) | Review on |
+| --- | --- | --- |
+| Saving a policy (not as draft) | Publishes it | Submits it for approval |
+| Editing a published policy | It stays published (or stays turned off) | It goes back to waiting for approval |
+| Submit, approve, reject | Not available | Admins approve or reject; another admin approves your own submission unless you are the only admin |
+| Turning a published policy on or off | Admins only | Admins only |
+
+Turning review off never publishes unreviewed content: policies that are waiting for approval or were rejected return to draft, the change is recorded in their activity history, and the confirmation says how many are affected. Turning review on leaves published and turned-off policies as they are.
 
 ## Use a hosted Supabase instead
 

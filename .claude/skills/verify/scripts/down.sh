@@ -16,7 +16,7 @@ for name in web api github; do
 done
 
 if [[ -f "$RUN/started-supabase" ]]; then
-  (cd "$ROOT/apps/backend" && supabase --workdir . stop --no-backup) && echo "Stopped local Supabase and dropped its data"
+  supabase --workdir "$SUPABASE_WORKDIR" stop --no-backup && echo "Stopped local Supabase and dropped its data"
 else
   echo "Local Supabase was already running before up.sh; left it running."
 fi

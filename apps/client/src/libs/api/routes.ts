@@ -11,6 +11,7 @@ export const ApiRoute = {
     activity: '/policies/activity',
     item: (id: string) => `/policies/${encodeURIComponent(id)}`,
     status: (id: string) => `/policies/${encodeURIComponent(id)}/status`,
+    publish: (id: string) => `/policies/${encodeURIComponent(id)}/publish`,
     submit: (id: string) => `/policies/${encodeURIComponent(id)}/submit`,
     approve: (id: string) => `/policies/${encodeURIComponent(id)}/approve`,
     reject: (id: string) => `/policies/${encodeURIComponent(id)}/reject`,
@@ -36,6 +37,7 @@ export const ApiRoute = {
     item: (id: string) => `/review-requests/${encodeURIComponent(id)}`,
   },
   workspaceMembers: '/workspace-members',
+  workspaceSettings: '/workspace-settings',
 } as const
 
 export const HttpMethod = {

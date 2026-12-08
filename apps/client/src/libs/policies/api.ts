@@ -17,6 +17,9 @@ export const apiPolicyRepository: PolicyRepository = {
   setStatus(id, status: PolicyToggleStatus, workspaceId) {
     return apiRequest<Policy>(`${ApiRoute.policies.status(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Patch, data: { status } })
   },
+  publish(id, workspaceId) {
+    return apiRequest<Policy>(`${ApiRoute.policies.publish(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post })
+  },
   submit(id, workspaceId, note) {
     return apiRequest<Policy>(`${ApiRoute.policies.submit(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { note } })
   },

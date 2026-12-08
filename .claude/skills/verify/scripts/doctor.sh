@@ -26,12 +26,12 @@ if [[ "${VERIFY_GITHUB:-}" == fake ]]; then
 fi
 
 cd "$ROOT/apps/backend"
-status=$(supabase --workdir . status -o env 2>/dev/null) || fail "local Supabase is not running"
+status=$(supabase --workdir "$SUPABASE_WORKDIR" status -o env 2>/dev/null) || fail "local Supabase is not running"
 [[ "$status" == *"API_URL=\"$VERIFY_SUPABASE_URL\""* ]] || fail "local Supabase URL changed since up.sh"
 
 expected=$(ls supabase/migrations/*.sql | wc -l | tr -d ' ')
-applied=$(docker exec supabase_db_policies-client psql -U postgres -tAc 'select count(*) from supabase_migrations.schema_migrations' 2>/dev/null) || fail "cannot query local database"
-[[ "$applied" == "$expected" ]] || fail "local DB has $applied/$expected migrations; run 'supabase --workdir apps/backend migration up --local'"
+applied=$(docker exec "$SUPABASE_DB_CONTAINER" psql -U postgres -tAc 'select count(*) from supabase_migrations.schema_migrations' 2>/dev/null) || fail "cannot query local database"
+[[ "$applied" == "$expected" ]] || fail "local DB has $applied/$expected migrations; run 'supabase --workdir $SUPABASE_WORKDIR migration up --local'"
 
 [[ "$(curl -s -o /dev/null -w '%{http_code}' "$VERIFY_API_URL/auth/me")" == "401" ]] || fail "API at $VERIFY_API_URL is not answering auth routes"
 # Vite inlines import.meta.env into served modules, so this reads the client's real runtime config.

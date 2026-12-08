@@ -1,6 +1,7 @@
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import labels as repository
 
 
@@ -19,7 +20,8 @@ def update_label(user: AuthenticatedUser, workspace_id: str, label_id: str, raw_
     for policy in repository.list_policy_label_rows(user.supabase, workspace_id):
         labels = policy.get("labels") or []
         if existing["name"] in labels:
-            repository.replace_policy_label(user.supabase, policy["id"], workspace_id, [name if label == existing["name"] else label for label in labels])
+            # Policies are written with the service role; RLS on the read above limits this to members.
+            repository.replace_policy_label(get_admin_client(), policy["id"], workspace_id, [name if label == existing["name"] else label for label in labels])
     return _map_label(repository.update_label_row(user.supabase, label_id, workspace_id, name))
 
 

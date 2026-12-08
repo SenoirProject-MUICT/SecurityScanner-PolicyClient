@@ -1,6 +1,6 @@
-// New user → new workspace (sole admin) → create policy → submit → self-approve.
+// New user → new workspace (sole admin) → turn policy review on → create policy → submit → self-approve.
 // Proves the UI end state and the rows written in public.policies / public.policy_approval_events.
-import { assert, createWorkspace, runJourney, signUp, sql, uniqueUser } from '../lib.mjs'
+import { assert, createWorkspace, enableReview, runJourney, signUp, sql, uniqueUser } from '../lib.mjs'
 
 await runJourney('policy-approval', async ({ page, shot, record }) => {
   const user = uniqueUser('approval')
@@ -10,6 +10,7 @@ await runJourney('policy-approval', async ({ page, shot, record }) => {
   const workspaceId = await createWorkspace(page, `Verify workspace ${user.name}`)
   await shot('workspace-overview')
 
+  await enableReview(page, workspaceId)
   await page.goto(`/${workspaceId}/policies`)
   await page.getByRole('button', { name: 'New policy' }).first().click()
   const dialog = page.getByRole('dialog', { name: 'Create a policy' })

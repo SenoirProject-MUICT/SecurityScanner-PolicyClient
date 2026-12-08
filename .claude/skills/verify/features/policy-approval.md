@@ -1,9 +1,12 @@
 # Policy approval
 
-A workspace member creates a policy and either saves it as a draft or submits it for approval. A workspace admin approves or rejects it. Approved policies become `Active` and can be turned off or on by admins, and every step is recorded in the policy's activity history.
+Policy review is a per-workspace setting that is **off by default**. With it off, saving a policy publishes it and there is no submit/approve/reject step (see `policy-review-setting`). The approval flow below needs it on: `/<workspaceId>/settings` → switch `Policy review`.
+
+With review on, a workspace member creates a policy and either saves it as a draft or submits it for approval. A workspace admin approves or rejects it. Approved policies become `Active` and can be turned off or on by admins, and every step is recorded in the policy's activity history.
 
 ## Sub-features
 
+- `policy-review-setting` covers both setting states, the ON→OFF return to draft, member read-only access, and API/database refusal (`node journeys/policy-review-setting.mjs`).
 - `policy-create-submit` creates a policy from the editor and submits it in one step.
 - `policy-create-draft` saves a policy as a draft without submitting.
 - `policy-self-approve` lets a sole admin approve their own submission, recorded as self-approved.
@@ -23,6 +26,7 @@ Journey: `node journeys/policy-approval.mjs` covers `policy-create-submit` and `
 Preconditions:
 
 - `DOCTOR OK`. A fresh user from `signUp` and a fresh workspace from `createWorkspace`, so the user is the only admin.
+- Review turned on for that workspace (`enableReview(page, workspaceId)` from `lib.mjs`).
 
 - **Open editor.** Go to `/<workspaceId>/policies` and click `getByRole('button', { name: 'New policy' }).first()`. Dialog `Create a policy` opens.
 - **Fill.** `getByLabel('Policy name')` (3–80 chars) and `getByLabel(/Summary/)`. The **Applies** toggle group (`aria-label="Policy duration"`) defaults to `Permanent`.

@@ -46,7 +46,7 @@ FastAPI request and response models define the API contract. The client domain t
 
 ## Labels
 
-Policies are AI knowledge scoped to a workspace; the workspace ID is tenant/ownership metadata that lets members share the same policy library. Policy behavior such as drafting and approval stays in the application. Policies, labels, and activity history are filtered by the selected workspace, with Supabase RLS enforcing active membership boundaries. The `20261018020000_workspace_scope_ai_policies.sql` migration adds the workspace links and backfills existing records.
+Policies are AI knowledge scoped to a workspace; the workspace ID is tenant/ownership metadata that lets members share the same policy library. Drafting, publishing, and the optional approval workflow are decided by the API from the workspace's **Policy review** setting (mock mode mirrors the same rules). Policies, labels, and activity history are filtered by the selected workspace, with Supabase RLS enforcing active membership boundaries. The `20261018020000_workspace_scope_ai_policies.sql` migration adds the workspace links and backfills existing records.
 
 Create labels on the Labels page. Policies can only select labels that already exist in the workspace. Policy records store selected label names in a `labels` text array.
 

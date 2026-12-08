@@ -30,32 +30,45 @@ const samplePolicies: Policy[] = [
 ]
 
 export const mockPolicyRepository: PolicyRepository = {
-  async list(workspaceId) { await simulateMockLoading(); return readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId) },
+  async list(workspaceId) {
+    await simulateMockLoading()
+    // Data saved before review became optional may still be waiting for review.
+    if (!isReviewEnabled(workspaceId)) returnMockPoliciesToDraft(workspaceId, { id: '', name: 'Policy Desk' }, 'Policy review is now optional and is off for this workspace.')
+    return readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId)
+  },
   async create(input: PolicyInput) {
     const now = new Date().toISOString()
-    const pending = input.status === 'pending'
-    const policy: Policy = { ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now, version: 1, submittedBy: pending ? input.ownerId : null, submittedAt: pending ? now : null }
+    const status = input.status === 'draft' ? 'draft' : isReviewEnabled(input.workspaceId) ? 'pending' : 'active'
+    const pending = status === 'pending'
+    const policy: Policy = { ...input, status, id: crypto.randomUUID(), createdAt: now, updatedAt: now, version: 1, submittedBy: pending ? input.ownerId : null, submittedAt: pending ? now : null }
     writeLocalPolicies([policy, ...readLocalPolicies()])
     if (pending) recordEvent(policy, 'submitted')
+    if (status === 'active') recordEvent(policy, 'published')
     return policy
   },
   async update(id, input) {
     const current = readLocalPolicies()
     const existing = findPolicy(current, id, input.workspaceId)
     const material = materialKey(existing) !== materialKey(input)
+    const wasApproved = approvedStatuses.includes(existing.status)
     // Nothing reviewed has changed, so the existing approval still stands.
-    if (approvedStatuses.includes(existing.status) && !material) return existing
+    if (wasApproved && !material) return existing
+    const reviewEnabled = isReviewEnabled(input.workspaceId)
+    // Without review an edit never turns a policy on or off; only admins do that.
+    if (!reviewEnabled && wasApproved && input.status === 'draft') throw new Error('Policy review is off, so a published policy can’t go back to draft. Save your changes, or ask an admin to turn the policy off.')
+    const status: PolicyStatus = reviewEnabled ? (input.status === 'draft' ? 'draft' : 'pending') : wasApproved ? existing.status : input.status === 'draft' ? 'draft' : 'active'
     const now = new Date().toISOString()
-    const isNewSubmission = input.status === 'pending' && (existing.status !== 'pending' || material)
+    const isNewSubmission = status === 'pending' && (existing.status !== 'pending' || material)
     const policy: Policy = {
       ...existing, name: input.name, description: input.description, labels: input.labels, effectiveFrom: input.effectiveFrom, effectiveUntil: input.effectiveUntil,
-      status: input.status, version: material ? existing.version + 1 : existing.version, updatedAt: now,
-      submittedBy: isNewSubmission ? input.ownerId : input.status === 'draft' ? null : existing.submittedBy,
-      submittedAt: isNewSubmission ? now : input.status === 'draft' ? null : existing.submittedAt,
+      status, version: material ? existing.version + 1 : existing.version, updatedAt: now,
+      submittedBy: isNewSubmission ? input.ownerId : status === 'draft' ? null : existing.submittedBy,
+      submittedAt: isNewSubmission ? now : status === 'draft' ? null : existing.submittedAt,
     }
     writeLocalPolicies(current.map((item) => item.id === id ? policy : item))
-    if (material && approvedStatuses.includes(existing.status)) recordEvent(policy, 'reopened', 'Edited after approval; the policy no longer applies until it is approved again.')
+    if (reviewEnabled && material && wasApproved) recordEvent(policy, 'reopened', 'Edited after approval; the policy no longer applies until it is approved again.')
     if (isNewSubmission) recordEvent(policy, 'submitted')
+    if (!reviewEnabled && status !== 'draft') recordEvent(policy, 'published')
     return policy
   },
   async delete(id, workspaceId) { writeLocalPolicies(readLocalPolicies().filter((policy) => policy.id !== id || policy.workspaceId !== workspaceId)) },
@@ -68,7 +81,16 @@ export const mockPolicyRepository: PolicyRepository = {
     recordEvent(updated, status === 'active' ? 'reactivated' : 'deactivated')
     return updated
   },
+  async publish(id, workspaceId) {
+    if (isReviewEnabled(workspaceId)) throw new Error('Policy review is on for this workspace. Submit the policy for approval instead.')
+    const existing = findPolicy(readLocalPolicies(), id, workspaceId)
+    if (existing.status !== 'draft') throw new Error('Only draft policies can be published.')
+    const updated = transition(existing, { status: 'active' })
+    recordEvent(updated, 'published')
+    return updated
+  },
   async submit(id, workspaceId, note) {
+    requireReview(workspaceId)
     const existing = findPolicy(readLocalPolicies(), id, workspaceId)
     if (existing.status !== 'draft' && existing.status !== 'rejected') throw new Error('Only draft or rejected policies can be submitted for approval.')
     const updated = transition(existing, { status: 'pending', submittedBy: currentUser().id, submittedAt: new Date().toISOString() })
@@ -77,6 +99,7 @@ export const mockPolicyRepository: PolicyRepository = {
   },
   async approve(id, workspaceId, note) {
     const access = requireAdmin(workspaceId)
+    requireReview(workspaceId)
     const existing = findPolicy(readLocalPolicies(), id, workspaceId)
     if (existing.status !== 'pending') throw new Error('Only policies waiting for approval can be approved.')
     // Separation of duties: a different admin approves, unless the submitter is the only admin.
@@ -88,6 +111,7 @@ export const mockPolicyRepository: PolicyRepository = {
   },
   async reject(id, workspaceId, note) {
     requireAdmin(workspaceId)
+    requireReview(workspaceId)
     const reason = note.trim()
     if (!reason) throw new Error('Explain why the policy is rejected so the author can fix it.')
     const existing = findPolicy(readLocalPolicies(), id, workspaceId)
@@ -105,6 +129,21 @@ export const mockPolicyRepository: PolicyRepository = {
   },
 }
 
+export function countMockUnapprovedPolicies(workspaceId: string) {
+  const policies = readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId)
+  return { pendingCount: policies.filter((policy) => policy.status === 'pending').length, rejectedCount: policies.filter((policy) => policy.status === 'rejected').length }
+}
+
+/** Unapproved content never goes live on its own: it returns to draft when review is off. */
+export function returnMockPoliciesToDraft(workspaceId: string, actor: { id: string; name: string }, note: string) {
+  const affected = readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId && (policy.status === 'pending' || policy.status === 'rejected'))
+  for (const policy of affected) recordEvent(transition(policy, { status: 'draft', submittedBy: null, submittedAt: null }), 'returned_to_draft', note, false, actor)
+  return affected.length
+}
+function isReviewEnabled(workspaceId: string) { return getMockWorkspaceAccess(workspaceId).policyReviewEnabled }
+function requireReview(workspaceId: string) {
+  if (!isReviewEnabled(workspaceId)) throw new Error('Policy review is turned off for this workspace.')
+}
 function findPolicy(policies: Policy[], id: string, workspaceId: string) {
   const policy = policies.find((item) => item.id === id && item.workspaceId === workspaceId)
   if (!policy) throw new Error('This policy could not be found. Refresh the page and try again.')
@@ -126,8 +165,7 @@ function materialKey(policy: Pick<Policy, 'name' | 'description' | 'labels' | 'e
   return JSON.stringify([policy.name, policy.description, [...policy.labels].sort(), policy.effectiveFrom || null, policy.effectiveUntil || null])
 }
 
-function recordEvent(policy: Policy, action: PolicyApprovalAction, note = '', selfApproved = false) {
-  const actor = currentUser()
+function recordEvent(policy: Policy, action: PolicyApprovalAction, note = '', selfApproved = false, actor: { id: string; name: string } = currentUser()) {
   const event: PolicyApprovalEvent = { id: crypto.randomUUID(), workspaceId: policy.workspaceId, policyId: policy.id, policyName: policy.name, policyVersion: policy.version, action, actorId: actor.id, actorName: actor.name, note: note.trim(), selfApproved, occurredAt: new Date().toISOString() }
   try { window.localStorage.setItem(historyStorageKey, JSON.stringify([event, ...readHistory()])) }
   catch { throw new Error('Your browser could not save approval history.') }

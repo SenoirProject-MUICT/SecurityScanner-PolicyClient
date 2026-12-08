@@ -14,8 +14,9 @@ class PolicyInput(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     description: str = Field(default="", max_length=10000)
     labels: list[str] = Field(default_factory=list)
-    # Authors choose to keep a draft or submit it; only admins can activate a policy.
-    status: Literal["draft", "pending"] = "draft"
+    # Authors keep a draft or save the policy. Anything but "draft" means "save it";
+    # the workspace's review setting decides whether that submits or publishes.
+    status: Literal["draft", "pending", "active"] = "draft"
     effective_from: str | None = None
     effective_until: str | None = None
 
