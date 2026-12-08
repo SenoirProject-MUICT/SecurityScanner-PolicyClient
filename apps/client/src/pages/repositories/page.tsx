@@ -24,7 +24,7 @@ export function RepositoriesPage() {
   }, [searchParams, setSearchParams])
 
   return <>
-    <SectionHeading eyebrow="WORKSPACE" title="Repositories" description="Repositories from your connected GitHub account. Open one to see its review queue. Connecting GitHub is optional." />
+    <SectionHeading eyebrow="GITHUB" title="Code review" description="Review pull requests from your GitHub repositories next to your team’s policies. Open a repository to see what changed. Connecting GitHub is optional." />
     {outcome?.kind === 'error' && <GithubConnectError outcome={outcome} onDismiss={clearOutcome} />}
     {outcome?.kind === 'choose' && isAdmin && <GithubAccountChoice token={outcome.token} onDone={clearOutcome} />}
     <RepositoryConnections isChoosingAccount={outcome?.kind === 'choose'} focusConnect={focusConnect} />

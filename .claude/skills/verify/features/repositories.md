@@ -1,4 +1,6 @@
-# Repositories
+# Code review (GitHub repositories)
+
+The app calls this **Code review**; routes, API names and journey files still say `repositories`.
 
 Admins connect a GitHub App installation to the workspace. Policy Desk mirrors the installation's repositories and their open pull requests (with changed files and patches), keeps them current through webhooks and scheduled reconciliation, and lets members browse imported review requests.
 
@@ -13,7 +15,7 @@ Admins connect a GitHub App installation to the workspace. Policy Desk mirrors t
 
 ## How to get to it (user POV)
 
-- Sidebar **Repositories** (`/<workspaceId>/repositories`).
+- Sidebar **GitHub** → **Code review** (`/<workspaceId>/repositories`).
 - A repository card → `/<workspaceId>/repositories/<repositoryId>` → a pull request → `/<workspaceId>/repositories/<repositoryId>/<requestId>`.
 
 ## Driving it with playwright-core

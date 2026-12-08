@@ -88,11 +88,11 @@ Open the web app at exactly the `--app-url` address. `localhost` and `127.0.0.1`
 
 ### Connecting a workspace
 
-A workspace admin (the workspace's owner; there is no separate owner role) opens **Repositories** and clicks **Connect GitHub**. Members see the connected repositories but cannot connect or disconnect them.
+A workspace admin (the workspace's owner; there is no separate owner role) opens **Code review** (under **GitHub** in the sidebar) and clicks **Connect GitHub**. Members see the connected repositories but cannot connect or disconnect them.
 
 **Access rule:** the person connecting must be able to see, with their own GitHub account, every repository selected for the app on that account. This stops someone with access to one organization repository from showing all of them to a workspace. If an account is refused, ask someone with access to all the selected repositories to connect, or narrow the selection on GitHub (the app's **Configure** page).
 
-- First time, GitHub shows its install page. After **Install**, the admin is back on Repositories while the import runs.
+- First time, GitHub shows its install page. After **Install**, the admin is back on Code review while the import runs.
 - If the app is already installed somewhere, GitHub asks the admin to authorize instead (its install page would not return), then the admin picks the account.
 - An account can be connected to only one workspace at a time.
 

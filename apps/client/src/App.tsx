@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import './App.css'
+import './sidebar.css'
 import './layout.css'
 import './onboarding.css'
 import './focus.css'

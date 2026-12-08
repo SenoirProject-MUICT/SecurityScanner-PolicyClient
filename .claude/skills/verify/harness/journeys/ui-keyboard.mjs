@@ -150,6 +150,29 @@ await check('one Escape closes the phone sidebar', { width: 375 }, async (page) 
   expect(await page.getByRole('dialog').count() === 0, 'sidebar is still open')
 })
 
+await check('Escape closes the account menu before the phone sidebar', { width: 375 }, async (page) => {
+  await go(page, '')
+  await open(page, 'Toggle sidebar')
+  await page.getByLabel('Open profile menu').focus()
+  await press(page, 'Enter')
+  await press(page, 'Tab')
+  await press(page, 'Escape', 600)
+  expect(!await page.locator('.profile-menu').evaluate((el) => el.open), 'menu is still open')
+  expect(await page.getByRole('dialog').count() === 1, 'sidebar closed with the menu')
+  await expectFocus(page, 'Open profile menu')
+})
+
+await check('collapsed sidebar names its icons and marks the current page', {}, async (page) => {
+  await go(page, '/repositories')
+  await press(page, 'ControlOrMeta+b', 600)
+  const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Code review' })
+  expect(await link.getAttribute('aria-current') === 'page', 'current page is not announced')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Team' }).focus()
+  await press(page, 'Shift+Tab', 900)
+  await expectFocus(page, 'Code review')
+  expect(await page.locator('.ui-tooltip').filter({ hasText: 'Code review' }).isVisible(), 'no tooltip')
+})
+
 await check('the created join code can be copied by name', {}, async (page) => {
   await go(page, '/team')
   await open(page, 'Create join code')

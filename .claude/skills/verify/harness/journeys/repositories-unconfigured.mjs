@@ -1,4 +1,4 @@
-// A server with no GitHub App: the Repositories page says so up front instead of failing on click.
+// A server with no GitHub App: the Code review page says so up front instead of failing on click.
 // Needs `VERIFY_GITHUB=off .claude/skills/verify/scripts/up.sh`.
 import { assert, createWorkspace, runJourney, signUp, uniqueUser } from '../lib.mjs'
 
