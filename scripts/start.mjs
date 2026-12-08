@@ -160,7 +160,8 @@ async function runApplication() {
   }
 
   for (let attempt = 0; attempt < 120 && !stopping; attempt += 1) {
-    if (await responds(new URL('/openapi.json', apiBaseUrl)) && await responds(appUrl)) {
+    // The web port is probed on both loopback addresses: "localhost" can resolve differently for Vite and for Node's fetch.
+    if (await responds(`http://127.0.0.1:${api.port}/openapi.json`) && await isListening(web.port)) {
       console.log(`\n  Policy Desk is ready:  ${appUrl}\n  API documentation:     ${new URL('/docs', apiBaseUrl)}${mailUrl ? `\n  Local test mailbox:    ${mailUrl}` : ''}\n`)
       return
     }
