@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { GettingStarted } from '@/components/getting-started'
+import type { PolicyStarter } from '@/constants/policy-starters'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { PolicySchedule } from '@/components/policy-schedule'
@@ -45,6 +46,7 @@ export function OverviewPage() {
   const isAdmin = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role === 'admin'
   const navigate = useWorkspaceNavigate()
   const [editorOpen, setEditorOpen] = useState(false)
+  const [starter, setStarter] = useState<PolicyStarter>()
   const [activityRange, setActivityRange] = useState('7')
   const [now, setNow] = useState(() => dayjs())
   useEffect(() => {
@@ -83,9 +85,8 @@ export function OverviewPage() {
   const workspace = workspaces.find((item) => item.id === selectedWorkspaceId)
   // Nothing has happened here yet, so a dashboard would be all zeros.
   if (!isLoading && !error && !policies.length && !activity.length) return <>
-    <SectionHeading eyebrow="GET STARTED" title={`Welcome, ${firstName(user?.name)}.`} description={`${workspace?.name ?? 'Your workspace'} has no policies yet. Here’s where to start.`} />
-    <GettingStarted isAdmin={isAdmin} onCreatePolicy={() => setEditorOpen(true)} onNavigate={navigate} />
-    <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} />
+    <GettingStarted workspaceName={workspace?.name ?? 'your workspace'} isAdmin={isAdmin} onCreatePolicy={(next) => { setStarter(next); setEditorOpen(true) }} onNavigate={navigate} />
+    <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} starter={starter} />
   </>
 
   const recent = [...policies].slice(0, 5)

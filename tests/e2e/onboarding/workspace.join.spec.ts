@@ -18,6 +18,8 @@ test.describe('joining from the setup screen', () => {
     expect(workspaceIdFrom(page)).toBe(workspaceId)
     expect(await pickerWasShown(page)).toBe(false)
     // A member is shown the team, not asked to invite people.
+    await expect(gettingStarted(page).getByText('2 people are in this workspace.')).toBeVisible()
+    await expect(gettingStarted(page).getByText('2 of 3 done')).toBeVisible()
     await expect(gettingStarted(page).getByRole('button', { name: 'View team' })).toBeVisible()
     await expect(gettingStarted(page).getByRole('button', { name: 'Invite people' })).toHaveCount(0)
     if (mode === 'stack') expect(sql(`select role, status from workspace_memberships where workspace_id = '${workspaceId}' and email = '${member.email}'`)).toBe('member|active')

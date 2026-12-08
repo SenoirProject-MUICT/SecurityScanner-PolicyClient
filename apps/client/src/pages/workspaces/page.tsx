@@ -90,7 +90,6 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
     <AnimatePresence mode="wait" initial={false}>
     {isCreatingWorkspace ? <motion.section key="create-workspace" className="workspace-create-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-6px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>
       <button className="workspace-create-back" type="button" onClick={() => { setIsCreatingWorkspace(false); setCreateError(''); setCameBack(true) }}><ArrowLeft aria-hidden="true" /> Back to workspaces</button>
-      <p className="section-eyebrow">A NEW TEAM SPACE</p>
       <h1>Create your workspace</h1>
       <p className="workspace-create-lede">Give your team a shared home for policies, labels, and the work that keeps everything secure.</p>
       <form className="workspace-create-form" onSubmit={(event) => void submitCreateWorkspace(event)}>
@@ -103,7 +102,7 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
       <p className="workspace-create-account">Signed in as {user?.email}</p>
     </motion.section> : <motion.section key="workspace-picker" className="workspace-manager-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-6px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>
       <div className="workspace-manager-heading">
-        <div><p className="section-eyebrow">YOUR TEAM SPACES</p><h1>Choose a workspace</h1><p>Select a workspace to continue to your team’s policies and tools.</p></div>
+        <div><h1>Choose a workspace</h1><p>Select a workspace to continue to your team’s policies and tools.</p></div>
         <div className="workspace-manager-heading-actions">
           <Button type="button" variant="outline" className="workspace-join-button" onClick={() => { setFormValue(''); setFormError(''); setDialogMode('join') }}><KeyRound data-icon="inline-start" /> Join with code</Button>
           <Button type="button" className="primary-action" autoFocus={cameBack} onClick={() => { setWorkspaceName(''); setCreateError(''); setIsCreatingWorkspace(true) }}><Plus data-icon="inline-start" /> Create workspace</Button>

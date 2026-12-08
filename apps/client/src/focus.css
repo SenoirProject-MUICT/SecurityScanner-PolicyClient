@@ -13,6 +13,7 @@
 .profile-menu-item:focus-visible,
 .catalog-list-row:focus-visible,
 .dashboard-policy-row:focus-visible,
+.policy-starters button:focus-visible,
 .schedule-scroll:focus-visible { outline-offset: -2px !important; }
 
 /* Containers that take focus only so that keys reach them. */

@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { AlertCircle, ArrowLeft, ArrowRight, Building2, KeyRound, LogOut, ShieldAlert } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, LogOut } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -52,8 +52,6 @@ export function WorkspaceSetupPage({ loadError = '', createWorkspace, joinWorksp
   return <main className="workspace-setup-page">
     <a className="wordmark" href="/" aria-label={`${BRAND.name} home`}><BrandLogo /></a>
     <section className="workspace-setup-content">
-      <span className="workspace-setup-mark"><Building2 aria-hidden="true" /></span>
-      <p className="section-eyebrow">{loadError || !user?.name ? 'YOUR TEAM SPACE' : `WELCOME, ${user.name.trim().split(/\s+/)[0].toUpperCase()}`}</p>
       <h1>{loadError ? 'We couldn’t load your workspaces' : 'Set up your workspace'}</h1>
       <p className="workspace-setup-lede">{loadError ? 'Your account is fine. Try again in a moment.' : 'A workspace is where your team keeps its policies. Start one, or join your team’s with a code.'}</p>
 
@@ -73,8 +71,8 @@ export function WorkspaceSetupPage({ loadError = '', createWorkspace, joinWorksp
           <Button className="primary-action workspace-setup-submit" type="submit" disabled={isMutating || (mode === 'create' ? !workspaceName.trim() : !joinCode.trim())}>{isMutating ? (mode === 'create' ? 'Creating workspace…' : 'Joining…') : mode === 'create' ? 'Create workspace' : 'Join workspace'}<ArrowRight aria-hidden="true" /></Button>
         </form>
       </CardContent></Card> : <div className="workspace-setup-options">
-        <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'create'} onClick={() => setMode('create')}><span className="workspace-setup-option-icon"><Building2 aria-hidden="true" /></span><span><strong>Create a workspace</strong><small>Start a new shared space and become its admin.</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
-        <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'join'} onClick={() => setMode('join')}><span className="workspace-setup-option-icon"><KeyRound aria-hidden="true" /></span><span><strong>Join with a code</strong><small>Use a code shared by an existing workspace admin.</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
+        <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'create'} onClick={() => setMode('create')}><span><strong>Create a workspace</strong><small>Start a new shared space and become its admin.</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
+        <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'join'} onClick={() => setMode('join')}><span><strong>Join with a code</strong><small>Use a code shared by an existing workspace admin.</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
       </div>}
       <p className="workspace-setup-account">Signed in as {user?.email} · <button type="button" className="workspace-setup-signout" disabled={isSigningOut} onClick={() => void handleSignOut()}>{isSigningOut ? 'Signing out…' : 'Sign out'}</button></p>
     </section>
@@ -101,8 +99,6 @@ export function WorkspaceAccessDeniedPage({ onRetry }: { onRetry: WorkspaceSetup
   return <main className="workspace-setup-page">
     <a className="wordmark" href="/" aria-label={`${BRAND.name} home`}><BrandLogo /></a>
     <section className="workspace-setup-content workspace-access-denied">
-      <span className="workspace-setup-mark"><ShieldAlert aria-hidden="true" /></span>
-      <p className="section-eyebrow">WORKSPACE ACCESS</p>
       <h1>Access is disabled</h1>
       <p className="workspace-setup-lede">A workspace admin needs to reactivate your membership. Once they do, check your access again.</p>
       {signOutError && <Alert variant="destructive" className="workspace-setup-alert"><AlertCircle aria-hidden="true" /><AlertDescription>{signOutError}</AlertDescription></Alert>}
