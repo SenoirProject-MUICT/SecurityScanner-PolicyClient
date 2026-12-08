@@ -14,6 +14,11 @@ What was built differs from the design below in these ways:
 - Integrations and Review Queue are one **Repositories** section (sidebar, above Labels). The list page shows the connection and a card per repository. Each card opens that repository's review queue at `/repositories/:repositoryId`, and pull requests open at `/repositories/:repositoryId/:requestId`. The GitHub callback returns to `/{workspaceId}/repositories`. The queue is a plain list of PRs with a state filter. Assignment and SLA belong to [the review queue plan](review-queue-plan.md).
 - Disconnect removes local rows only. Uninstalling the App stays a GitHub-side action.
 
+### Pull request actions (added after the first release)
+
+- Pages show live checks and merge status (GraphQL, polled; check webhooks update the list summary).
+- Merge, close, and reopen use each person's own GitHub user token, never the installation token. The App asks for pull requests and contents write, plus checks, statuses, and actions read. The read-only statements below describe the first release.
+
 ## Dependencies
 
 - [Workspace roles and member management](review-platform-roles-plan.md), so repository connections and credentials can be administered safely.
