@@ -20,6 +20,21 @@ export const ApiRoute = {
     collection: '/labels',
     item: (id: string) => `/labels/${encodeURIComponent(id)}`,
   },
+  integrations: {
+    githubStatus: '/integrations/github/status',
+    githubInstallUrl: '/integrations/github/install-url',
+    githubPendingInstallations: '/integrations/github/pending-installations',
+  },
+  repositoryConnections: {
+    collection: '/repository-connections',
+    item: (id: string) => `/repository-connections/${encodeURIComponent(id)}`,
+    sync: (id: string) => `/repository-connections/${encodeURIComponent(id)}/sync`,
+    linkedRepositories: (id: string) => `/repository-connections/${encodeURIComponent(id)}/linked-repositories`,
+  },
+  reviewRequests: {
+    collection: '/review-requests',
+    item: (id: string) => `/review-requests/${encodeURIComponent(id)}`,
+  },
   workspaceMembers: '/workspace-members',
 } as const
 

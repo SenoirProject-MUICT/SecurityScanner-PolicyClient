@@ -15,13 +15,13 @@ The stack this skill starts is isolated from the developer's:
 | API | `http://127.0.0.1:8100/api/v1` | `:8000` |
 | Supabase | local Docker stack `policies-client` at `http://127.0.0.1:54321` | hosted project in `apps/backend/.env` |
 
-`up.sh` overrides every `POLICYDESK_*` setting with env vars, so `apps/backend/.env` (which points at the hosted project) is never used. Never drive the developer's `:5173`/`:8000` servers, and never run journeys against the hosted Supabase. Mock mode (`VITE_DATA_MODE=mock`) bypasses the API entirely, so it proves nothing about backend or database changes.
+`up.sh` overrides the Supabase and app `POLICYDESK_*` settings with env vars, so a hosted project in `apps/backend/.env` is never used. GitHub settings are overridden too, unless you ask for `VERIFY_GITHUB=live`. Never drive the developer's `:5173`/`:8000` servers, and never run journeys against the hosted Supabase. Mock mode (`VITE_DATA_MODE=mock`) bypasses the API entirely, so it proves nothing about backend or database changes.
 
 All paths below are relative to the repo root.
 
 ## Launch
 
-Needs Docker running, `supabase` CLI, Google Chrome, and `pnpm install:all` done once (creates `apps/backend/.venv` and `apps/client/node_modules`). Install the harness once:
+Needs Docker running, Google Chrome, the `supabase` CLI (or the scripts fetch it with `npx`), and `pnpm install:all` done once (creates `apps/backend/.venv` and `apps/client/node_modules`). Install the harness once:
 
 ```sh
 npm install --prefix .claude/skills/verify/harness
@@ -33,6 +33,8 @@ Start the stack:
 .claude/skills/verify/scripts/up.sh          # reuse local DB state
 .claude/skills/verify/scripts/up.sh --reset  # wipe local DB and re-apply supabase/migrations
 ```
+
+`VERIFY_GITHUB` chooses what the API treats as GitHub: `fake` (default, a local stand-in on `:8200`), `off` (no GitHub App), or `live` (the App in `apps/backend/.env`). See [features/repositories.md](features/repositories.md). Only Postgres, Auth, and the REST gateway are started.
 
 On an empty Docker data dir, `supabase start` applies every file in `apps/backend/supabase/migrations/`. There is no seed data, so every journey creates its own user and workspace. Ready is the line `READY api=… web=… supabase=…`. It prints only after Supabase Auth `/auth/v1/health` returns 200, the API returns 401 for `/auth/me`, and Vite serves `/login`. Override ports with `VERIFY_API_PORT` / `VERIFY_WEB_PORT`. The Supabase ports are fixed by `project_id`, so only one local Supabase for this project can run per machine.
 
