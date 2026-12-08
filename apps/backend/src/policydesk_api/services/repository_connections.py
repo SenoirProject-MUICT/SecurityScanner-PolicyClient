@@ -139,12 +139,12 @@ def link_pending_installation(user: AuthenticatedUser, workspace_id: str, token:
 
 
 def list_connections(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
+    # Connections first: an import marks its repositories busy before it stamps the connection, so reading in
+    # the other order can pair a finished connection with idle repositories, and the page stops polling.
+    connections = repository.list_connection_rows(user.supabase, workspace_id)
     repositories = repository.list_repository_rows(user.supabase, workspace_id)
     open_counts = Counter(repository.list_open_request_repository_ids(user.supabase, workspace_id))
-    return [
-        _map_connection(row, [repo for repo in repositories if repo["connection_id"] == row["id"]], open_counts)
-        for row in repository.list_connection_rows(user.supabase, workspace_id)
-    ]
+    return [_map_connection(row, [repo for repo in repositories if repo["connection_id"] == row["id"]], open_counts) for row in connections]
 
 
 def sync_connection(user: AuthenticatedUser, workspace_id: str, connection_id: str) -> dict:
@@ -160,8 +160,9 @@ def sync_connection(user: AuthenticatedUser, workspace_id: str, connection_id: s
 
 
 def list_connection(user: AuthenticatedUser, workspace_id: str, connection_id: str) -> dict:
+    connection = _get_connection(user, workspace_id, connection_id)
     repositories = repository.list_repository_rows(user.supabase, workspace_id, connection_id)
-    return _map_connection(_get_connection(user, workspace_id, connection_id), repositories, Counter(repository.list_open_request_repository_ids(user.supabase, workspace_id)))
+    return _map_connection(connection, repositories, Counter(repository.list_open_request_repository_ids(user.supabase, workspace_id)))
 
 
 def set_linked_repositories(user: AuthenticatedUser, workspace_id: str, connection_id: str, repository_ids: list[str]) -> tuple[dict, list[str]]:
