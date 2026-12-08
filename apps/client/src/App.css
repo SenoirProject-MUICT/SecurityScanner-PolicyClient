@@ -2271,8 +2271,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .team-created-code code { color: var(--text-secondary); background-color: var(--surface-raised); border-color: var(--border-default); }
 
 .dark .catalog-search input,
-.dark .catalog-label-search input,
-.dark .label-picker-search input,
 .dark .policy-fields input,
 .dark .policy-fields textarea,
 .dark .draft-field-label input,
