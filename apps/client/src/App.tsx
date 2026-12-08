@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import './App.css'
+import './layout.css'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClient } from '@/libs/api/query-client'
 import { Toaster } from '@/components/ui/sonner'
@@ -13,5 +14,5 @@ export default function App() {
     document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute('href', BRAND.favicon)
   }, [])
 
-  return <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} storageKey={BRAND.themeStorageKey}><QueryClientProvider client={queryClient}><AppRouter /><Toaster position="top-right" /></QueryClientProvider></ThemeProvider>
+  return <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} storageKey={BRAND.themeStorageKey} scriptProps={{ type: 'application/json' }}><QueryClientProvider client={queryClient}><AppRouter /><Toaster position="top-right" /></QueryClientProvider></ThemeProvider>
 }

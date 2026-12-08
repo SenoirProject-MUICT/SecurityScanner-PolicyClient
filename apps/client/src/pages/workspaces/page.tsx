@@ -39,7 +39,12 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
 
   useEffect(() => {
     function closeMenu(event: PointerEvent) { if (!profileMenuRef.current?.contains(event.target as Node)) profileMenuRef.current?.removeAttribute('open') }
-    function closeOnEscape(event: globalThis.KeyboardEvent) { if (event.key === 'Escape') profileMenuRef.current?.removeAttribute('open') }
+    function closeOnEscape(event: globalThis.KeyboardEvent) {
+      const menu = profileMenuRef.current
+      if (event.key !== 'Escape' || !menu?.open) return
+      if (menu.contains(document.activeElement)) menu.querySelector('summary')?.focus()
+      menu.removeAttribute('open')
+    }
     document.addEventListener('pointerdown', closeMenu)
     document.addEventListener('keydown', closeOnEscape)
     return () => { document.removeEventListener('pointerdown', closeMenu); document.removeEventListener('keydown', closeOnEscape) }

@@ -12,7 +12,7 @@ import { WorkspacesPage } from '@/pages/workspaces/page'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 
-const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <RouteErrorPage />, children: [
+const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, children: [
   { path: '/login', lazy: async () => ({ Component: (await import('@/pages/login/page')).LoginPage }) },
   { element: <ProtectedLayout />, children: [
     { index: true, element: null },

@@ -17,6 +17,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
+  useSidebar,
 } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger } from '@/components/ui/select'
@@ -29,6 +30,7 @@ import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { BrandLogo, BrandMark } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
+import { toast } from 'sonner'
 
 const navigation = [
   { to: '/', label: 'Overview', end: true, icon: LayoutDashboard },
@@ -54,10 +56,12 @@ function AppLayout() {
   const { workspaces } = useWorkspaces()
   const selectedWorkspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const enterWorkspace = useWorkspaceStore((state) => state.enterWorkspace)
-  const leaveWorkspace = useWorkspaceStore((state) => state.leaveWorkspace)
+  const hasUnsavedChanges = useWorkspaceStore((state) => state.hasUnsavedChanges)
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)
   const routeTitle = getRouteTitle(location.pathname)
   function switchWorkspace(workspaceId: string) {
+    // The route blocker can't undo enterWorkspace, so stop before the edit is thrown away.
+    if (hasUnsavedChanges) { toast.warning('Save or discard your workspace name change before leaving.'); return }
     enterWorkspace(workspaceId)
     const restOfPath = location.pathname.split('/').filter(Boolean).slice(1).join('/')
     const targetPath = withWorkspaceId(restOfPath ? `/${restOfPath}` : '/', workspaceId)
@@ -65,7 +69,13 @@ function AppLayout() {
   }
   useEffect(() => {
     function closeMenu(event: PointerEvent) { if (!profileMenuRef.current?.contains(event.target as Node)) profileMenuRef.current?.removeAttribute('open') }
-    function closeOnEscape(event: KeyboardEvent) { if (event.key === 'Escape') profileMenuRef.current?.removeAttribute('open') }
+    function closeOnEscape(event: KeyboardEvent) {
+      const menu = profileMenuRef.current
+      if (event.key !== 'Escape' || !menu?.open) return
+      // Hand focus back to the trigger; hiding the focused item would drop it on the page.
+      if (menu.contains(document.activeElement)) menu.querySelector('summary')?.focus()
+      menu.removeAttribute('open')
+    }
     document.addEventListener('pointerdown', closeMenu)
     document.addEventListener('keydown', closeOnEscape)
     return () => { document.removeEventListener('pointerdown', closeMenu); document.removeEventListener('keydown', closeOnEscape) }
@@ -81,7 +91,6 @@ function AppLayout() {
           workspaceName={selectedWorkspace?.name ?? 'Your workspace'}
           workspaces={workspaces}
           onSelectWorkspace={switchWorkspace}
-          onGoHome={leaveWorkspace}
         />
         <div className="app-main-column">
         <header className="topbar">
@@ -109,14 +118,17 @@ function AppLayout() {
   </div>
 }
 
-function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWorkspace, onGoHome }: { workspaceId: string; workspaceName: string; workspaces: Array<{ id: string; name: string }>; onSelectWorkspace: (workspaceId: string) => void; onGoHome: () => void }) {
+function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWorkspace }: { workspaceId: string; workspaceName: string; workspaces: Array<{ id: string; name: string }>; onSelectWorkspace: (workspaceId: string) => void }) {
   const pathname = useLocation().pathname
+  const { setOpenMobile } = useSidebar()
+  // On phones the sidebar is a drawer over the page, so it has to close once you've gone somewhere.
+  useEffect(() => { setOpenMobile(false) }, [pathname, setOpenMobile])
 
   return <Sidebar collapsible="icon" className="app-sidebar">
     <SidebarHeader className="app-sidebar-header">
       <SidebarMenu>
         <SidebarMenuItem>
-          <SidebarMenuButton className="app-sidebar-brand" size="lg" tooltip={BRAND.name} render={<NavLink to="/" onClick={onGoHome} />}>
+          <SidebarMenuButton className="app-sidebar-brand" size="lg" tooltip={BRAND.name} render={<NavLink to="/" />}>
             <BrandLogo className="sidebar-brand-full" /><BrandMark className="sidebar-brand-mark" />
           </SidebarMenuButton>
         </SidebarMenuItem>

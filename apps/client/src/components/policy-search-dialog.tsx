@@ -46,10 +46,10 @@ export function PolicySearchDialog({ open, onOpenChange }: { open: boolean; onOp
         transition={transition}
       />} />
       <DialogPrimitive.Popup className="policy-search-dialog" render={<motion.div
-        initial={{ opacity: 0, transform: shouldReduceMotion ? 'translateY(0) scale(1)' : 'translateY(8px) scale(.985)' }}
+        initial={{ opacity: 0, transform: shouldReduceMotion ? 'translateY(0px) scale(1)' : 'translateY(8px) scale(.985)' }}
         animate={open
-          ? { opacity: 1, transform: 'translateY(0) scale(1)' }
-          : { opacity: 0, transform: shouldReduceMotion ? 'translateY(0) scale(1)' : 'translateY(5px) scale(.99)' }}
+          ? { opacity: 1, transform: 'translateY(0px) scale(1)' }
+          : { opacity: 0, transform: shouldReduceMotion ? 'translateY(0px) scale(1)' : 'translateY(5px) scale(.99)' }}
         transition={transition}
         onAnimationComplete={() => { if (!open) setDialogOpen(false) }}
       />}>

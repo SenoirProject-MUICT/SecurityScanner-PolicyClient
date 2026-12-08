@@ -1022,7 +1022,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
   .login-mobile-wordmark { margin-bottom: 36px; }
   .login-welcome h2 { font-size: 26px; }
   .user-chip { display: none; }
-  .topbar-actions { display: none; }
   .dashboard-card-heading { padding-inline: 12px; }
   .dashboard-card-heading > button { font-size: 9px; }
   .dashboard-card-heading [data-slot="card-title"] { font-size: 13px; }

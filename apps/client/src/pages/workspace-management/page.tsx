@@ -14,6 +14,7 @@ import { SectionHeading } from '@/components/app-shell'
 import { WorkspaceCard } from '@/components/workspace-card'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
+import { useWorkspaceStore } from '@/stores/workspace-store'
 
 type SettingsSection = 'general' | 'members' | 'integrations' | 'notifications' | 'danger'
 
@@ -33,6 +34,12 @@ export function WorkspaceManagementPage() {
   const [activeSection, setActiveSection] = useState<SettingsSection>('general')
   const hasUnsavedName = Boolean(isAdmin && workspace && name.trim() !== workspace.name)
   const blocker = useBlocker(hasUnsavedName)
+  const setHasUnsavedChanges = useWorkspaceStore((state) => state.setHasUnsavedChanges)
+
+  useEffect(() => {
+    setHasUnsavedChanges(hasUnsavedName)
+    return () => setHasUnsavedChanges(false)
+  }, [hasUnsavedName, setHasUnsavedChanges])
 
   useEffect(() => {
     if (blocker.state === 'blocked') {
