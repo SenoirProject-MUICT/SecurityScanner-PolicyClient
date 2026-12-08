@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
-import { GettingStarted } from '@/components/getting-started'
+import { GettingStarted, SetupNextStep } from '@/components/getting-started'
 import type { PolicyStarter } from '@/constants/policy-starters'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
@@ -93,6 +93,7 @@ export function OverviewPage() {
   return <>
     <SectionHeading eyebrow="POLICY INTELLIGENCE" title={`Good ${timeOfDay(now)}, ${firstName(user?.name)}.`} description={isLoading ? 'Getting your policy workspace ready.' : `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'} in your library · ${activeCount} currently active.`} action={<Button className="primary-action" onClick={() => setEditorOpen(true)}><Plus data-icon="inline-start" /> Create policy</Button>} />
     {error && <div className="page-alert" role="alert">{error}</div>}
+    {!isLoading && !error && <SetupNextStep isAdmin={isAdmin} onNavigate={navigate} />}
     {!isLoading && reviewEnabled && pendingCount > 0 && <div className="approval-banner" role="status"><ClipboardCheck aria-hidden="true" /><span><strong>{pendingCount} {pendingCount === 1 ? 'policy is' : 'policies are'} waiting for approval.</strong> {isAdmin ? 'Review them before they apply to AI checks.' : 'A workspace admin will review them.'}</span><Button variant="outline" size="sm" onClick={() => navigate('/policies?status=pending')}>{isAdmin ? 'Review' : 'View'} <ArrowRight data-icon="inline-end" /></Button></div>}
     <section className="dashboard-stats" aria-label="Policy activity">
       <Metric icon={<FileText />} label="Total policies" value={policies.length} note="Across your library" isLoading={isLoading} />

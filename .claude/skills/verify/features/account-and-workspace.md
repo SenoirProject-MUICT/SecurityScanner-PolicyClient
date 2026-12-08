@@ -1,6 +1,6 @@
 # Account and workspace setup
 
-A visitor creates an account or signs in, then either creates a workspace (becoming its admin) or joins one with a code. Creating or joining opens that workspace directly. A returning user with workspaces picks one from **Choose a workspace** before entering the app. A workspace with no policies shows next steps on Overview instead of the dashboard.
+A visitor creates an account or signs in, then either creates a workspace (becoming its admin) or joins one with a code. Creating or joining opens that workspace directly. A returning user with workspaces picks one from **Choose a workspace** before entering the app. A workspace with no policies shows its setup steps on Overview instead of the dashboard, with `Add your first policy` as the current one. After the first policy, an admin alone in the workspace sees a `Finish setting up` line on the dashboard until they hide it.
 
 ## Sub-features
 

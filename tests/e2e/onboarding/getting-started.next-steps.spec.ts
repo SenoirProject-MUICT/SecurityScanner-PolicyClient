@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { test } from '../support/fixtures'
 import { button, createFirstWorkspace, expect, gettingStarted, heading, signUp } from '../support/onboarding'
 
@@ -11,17 +12,28 @@ test.describe('next steps in an empty workspace', () => {
     workspaceId = await createFirstWorkspace(page)
   })
 
-  test('each link opens its page @regression', async ({ page }) => {
-    for (const [name, path] of [['Draft one from a description', 'assistant'], ['Invite people', 'team'], ['Open Code review', 'repositories']]) {
+  test('offers one primary action, with the other ways to start folded away @smoke', async ({ page }) => {
+    const region = gettingStarted(page)
+    await expect(heading(page, 'Set up Acme Security')).toBeVisible()
+    await expect(region.locator('[aria-current="step"]')).toContainText('Add your first policy')
+    await expect(region.locator('[aria-current="step"]')).toHaveCount(1)
+    await expect(region.locator('.primary-action')).toHaveText('Create policy')
+    await expect(region.getByRole('button', { name: 'Secure code review' })).toBeHidden()
+    await expect(region.getByRole('button', { name: 'Draft from a description' })).toBeHidden()
+  })
+
+  test('later steps and the draft choice open their pages @regression', async ({ page }) => {
+    for (const [name, path] of [['Draft from a description', 'assistant'], ['Invite your team', 'team'], ['Connect GitHub', 'repositories']]) {
       await page.goto(`/${workspaceId}`)
+      if (path === 'assistant') await openExamples(page)
       await gettingStarted(page).getByRole('button', { name }).click()
       await expect(page).toHaveURL(new RegExp(`/${workspaceId}/${path}$`))
     }
   })
 
   test('an example fills the editor, and Create policy still starts blank @regression', async ({ page }) => {
-    await expect(heading(page, 'Add the first policy to Acme Security')).toBeVisible()
     const dialog = page.getByRole('dialog', { name: 'Create a policy' })
+    await openExamples(page)
     await gettingStarted(page).getByRole('button', { name: 'Customer data handling' }).click()
     await expect(dialog.getByLabel('Policy name')).toHaveValue('Customer data handling')
     await expect(dialog.getByLabel(/Summary/)).toHaveValue(/approved systems/)
@@ -35,30 +47,48 @@ test.describe('next steps in an empty workspace', () => {
   })
 
   test('setup progress follows the workspace @regression', async ({ page }) => {
-    const setup = page.getByRole('complementary', { name: 'Workspace setup' })
-    await expect(setup.getByText('1 of 3 done')).toBeVisible()
-    await expect(setup.getByText('Only you so far.')).toBeVisible()
-    await expect(setup.locator('[aria-current="step"]')).toContainText('Add a first policy')
-    await setup.getByRole('button', { name: 'Invite people' }).click()
+    const region = gettingStarted(page)
+    await expect(region.getByText('1 of 3 done')).toBeVisible()
+    await expect(region.getByRole('button', { name: 'Invite your team' })).toHaveAccessibleDescription('Only you so far')
+    await region.getByRole('button', { name: 'Invite your team' }).click()
     await button(page, 'Create join code').click()
     await button(page, 'Create code').click()
     await expect(page.getByRole('dialog').getByText(/PD-[0-9A-F]{4}/).first()).toBeVisible()
     await page.keyboard.press('Escape')
     await page.getByRole('link', { name: 'Overview' }).first().click()
-    await expect(setup.getByText('Join code created. Nobody has used it yet.')).toBeVisible()
+    await expect(region.getByRole('button', { name: 'Invite your team' })).toHaveAccessibleDescription('Join code not used yet')
     // A code is not a teammate yet.
-    await expect(setup.getByText('1 of 3 done')).toBeVisible()
+    await expect(region.getByText('1 of 3 done')).toBeVisible()
   })
 
-  test('an example works from the keyboard, with an unclipped focus ring @a11y', async ({ page }) => {
-    const create = gettingStarted(page).getByRole('button', { name: 'Create policy' })
-    const example = gettingStarted(page).getByRole('button', { name: 'Secure code review' })
-    await create.focus()
+  test('after the first policy the dashboard offers the next step until hidden @regression', async ({ page }) => {
+    await addFirstPolicy(page)
+    const next = page.getByRole('complementary', { name: 'Finish setting up' })
+    await expect(next.getByText('Next: invite your team')).toBeVisible()
+    await expect(next.getByText('2 of 3 done')).toBeVisible()
+    await next.getByRole('button', { name: 'Invite people' }).click()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/team$`))
+    await page.getByRole('link', { name: 'Overview' }).first().click()
+    await next.getByRole('button', { name: 'Hide' }).press('Enter')
+    await expect(next).toHaveCount(0)
+    await expect(button(page, 'Create policy')).toBeFocused()
+    await page.reload()
+    await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+    await expect(next).toHaveCount(0)
+  })
+
+  test('works from the keyboard, with a focus ring on each stop @a11y', async ({ page }) => {
+    const region = gettingStarted(page)
+    const toggle = region.locator('summary')
+    await region.getByRole('button', { name: 'Create policy' }).focus()
+    await page.keyboard.press('Tab')
+    await expect(toggle).toBeFocused()
+    await expect(toggle).toHaveCSS('outline-style', 'solid')
+    await page.keyboard.press('Enter')
+    const example = region.getByRole('button', { name: 'Secure code review' })
     await page.keyboard.press('Tab')
     await expect(example).toBeFocused()
     await expect(example).toHaveCSS('outline-style', 'solid')
-    // The list clips its corners, so an outer ring would be cut off.
-    await expect(example).toHaveCSS('outline-offset', '-2px')
     await page.keyboard.press('Enter')
     const dialog = page.getByRole('dialog', { name: 'Create a policy' })
     await expect(dialog.getByLabel('Policy name')).toHaveValue('Secure code review')
@@ -79,22 +109,38 @@ test.describe('next steps in an empty workspace', () => {
   })
 
   test('gives way to the dashboard after the first policy @smoke', async ({ page }) => {
-    await gettingStarted(page).getByRole('button', { name: 'Create policy' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Create a policy' })
-    await dialog.getByLabel('Policy name').fill('Secrets handling')
-    await dialog.getByLabel(/Summary/).fill('No secrets in source control.')
-    // The label depends on whether the workspace requires review.
-    await dialog.getByRole('button', { name: /^(Submit for approval|Publish)/ }).click()
-    await expect(page).toHaveURL(/\/policies\/[^/]+$/)
-    await expect(dialog).toBeHidden()
-    await page.getByRole('link', { name: 'Overview' }).first().click()
-    await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+    await addFirstPolicy(page)
     await expect(gettingStarted(page)).toHaveCount(0)
   })
 
-  test('stacks within a 360px phone @mobile', async ({ page }) => {
-    await expect(gettingStarted(page).getByRole('button', { name: 'Create policy' })).toBeInViewport()
-    await expect(page.getByRole('complementary', { name: 'Workspace setup' })).toBeVisible()
+  test('shows the current step and its button without scrolling a short phone @mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 })
+    const region = gettingStarted(page)
+    const create = region.getByRole('button', { name: 'Create policy' })
+    await expect(create).toBeInViewport({ ratio: 1 })
+    // Everything tappable is at least 44px tall.
+    await openExamples(page)
+    for (const target of [create, region.locator('summary'), region.getByRole('button', { name: 'Secure code review' }), region.getByRole('button', { name: 'Invite your team' })]) {
+      expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   })
 })
+
+function openExamples(page: Page) {
+  return gettingStarted(page).locator('summary').click()
+}
+
+/** Creates a policy from the first step, then returns to the Overview. */
+async function addFirstPolicy(page: Page) {
+  await gettingStarted(page).getByRole('button', { name: 'Create policy' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Create a policy' })
+  await dialog.getByLabel('Policy name').fill('Secrets handling')
+  await dialog.getByLabel(/Summary/).fill('No secrets in source control.')
+  // The label depends on whether the workspace requires review.
+  await dialog.getByRole('button', { name: /^(Submit for approval|Publish)/ }).click()
+  await expect(page).toHaveURL(/\/policies\/[^/]+$/)
+  await expect(dialog).toBeHidden()
+  await page.getByRole('link', { name: 'Overview' }).first().click()
+  await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+}
