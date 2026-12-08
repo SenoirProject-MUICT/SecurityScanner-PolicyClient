@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm, useFormState } from 'react-hook-form'
 import { z } from 'zod'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -22,6 +22,7 @@ export function SettingsPage() {
   const { updateProfile } = useAuthMutations()
   const isProd = useRuntimeModeStore((state) => state.isProd)
   const form = useForm<ProfileValues>({ resolver: zodResolver(profileSchema), defaultValues: { name: user?.name ?? '' } })
+  const { isDirty, isSubmitting } = useFormState({ control: form.control })
 
   useEffect(() => { if (user) form.reset({ name: user.name }) }, [form, user])
 
@@ -43,9 +44,9 @@ export function SettingsPage() {
           <form onSubmit={form.handleSubmit(save)}>
             <FieldGroup className="settings-fields">
               <Field><FieldLabel htmlFor="profile-email">Email address</FieldLabel><Input id="profile-email" value={user?.email ?? ''} readOnly disabled /><FieldDescription>Your sign-in email is managed by your authentication provider.</FieldDescription></Field>
-              <Field data-invalid={form.formState.errors.name ? true : undefined}><FieldLabel htmlFor="profile-name">Display name</FieldLabel><Input id="profile-name" autoComplete="name" aria-invalid={Boolean(form.formState.errors.name)} {...form.register('name')} />{form.formState.errors.name && <FieldError errors={[form.formState.errors.name]} />}</Field>
+              <Controller control={form.control} name="name" render={({ field, fieldState }) => <Field data-invalid={fieldState.invalid || undefined}><FieldLabel htmlFor="profile-name">Display name</FieldLabel><Input {...field} id="profile-name" autoComplete="name" aria-invalid={fieldState.invalid} />{fieldState.error && <FieldError errors={[fieldState.error]} />}</Field>} />
             </FieldGroup>
-            <div className="settings-actions"><span>Signed in with {isProd ? `${BRAND.name} API` : 'mock authentication'}</span><Button type="submit" className="primary-action" disabled={form.formState.isSubmitting || !form.formState.isDirty}>{form.formState.isSubmitting ? 'Saving…' : 'Save profile'}</Button></div>
+            <div className="settings-actions"><span>Signed in with {isProd ? `${BRAND.name} API` : 'mock authentication'}</span><Button type="submit" className="primary-action" disabled={isSubmitting || !isDirty}>{isSubmitting ? 'Saving…' : 'Save profile'}</Button></div>
           </form>
         </CardContent>
       </Card>
