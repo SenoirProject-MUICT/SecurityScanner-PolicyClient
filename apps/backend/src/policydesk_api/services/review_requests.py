@@ -31,5 +31,5 @@ def _map_review_request(row: dict) -> dict:
         "sourceBranch": row["source_branch"], "targetBranch": row["target_branch"], "headSha": row["head_sha"], "baseSha": row["base_sha"],
         "fileSummary": {**summary, "additions": row["additions"], "deletions": row["deletions"], "total": sum(summary.values())},
         "createdAt": row["provider_created_at"], "updatedAt": row["provider_updated_at"],
-        "closedAt": row.get("closed_at"), "mergedAt": row.get("merged_at"), "lastSyncedAt": row["last_synced_at"],
+        "checksState": row.get("checks_state"), "closedAt": row.get("closed_at"), "mergedAt": row.get("merged_at"), "lastSyncedAt": row["last_synced_at"],
     }

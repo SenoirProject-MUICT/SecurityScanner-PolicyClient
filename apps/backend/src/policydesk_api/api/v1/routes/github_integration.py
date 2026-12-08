@@ -7,8 +7,13 @@ from fastapi.responses import RedirectResponse
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.integrations.github import verify_webhook_signature
-from policydesk_api.schemas.repository import LinkInstallationInput
-from policydesk_api.services import github_webhooks, repository_connections, repository_sync
+from policydesk_api.schemas.repository import CompleteGithubLinkInput, LinkInstallationInput
+from policydesk_api.services import (
+    github_accounts,
+    github_webhooks,
+    repository_connections,
+    repository_sync,
+)
 
 router = APIRouter(prefix="/integrations/github", tags=["github integration"])
 
@@ -37,6 +42,21 @@ def link_pending_installation(
     return repository_connections.list_connection(user, workspace_id, connection["id"])
 
 
+@router.get("/user/authorize-url")
+def get_user_authorize_url(user: CurrentUser, workspace_id: str = Query(min_length=1), request_id: str = Query(min_length=1)) -> dict:
+    return github_accounts.authorize_url(user, workspace_id, request_id)
+
+
+@router.post("/user", status_code=201)
+def complete_user_link(payload: CompleteGithubLinkInput, user: CurrentUser) -> dict:
+    return github_accounts.complete_link(user, payload.code, payload.state)
+
+
+@router.delete("/user", status_code=204)
+def unlink_user(user: CurrentUser) -> None:
+    github_accounts.unlink(user.id)
+
+
 @router.get("/callback", response_class=RedirectResponse, status_code=302)
 def installation_callback(
     background_tasks: BackgroundTasks,
@@ -46,6 +66,8 @@ def installation_callback(
     setup_action: str | None = None,
     error: str | None = None,
 ) -> RedirectResponse:
+    if link_url := github_accounts.callback_redirect(state, code, error):
+        return RedirectResponse(link_url, status_code=302)
     url, connection = repository_connections.complete_github_installation(installation_id, state, code, setup_action, error)
     if connection:
         # Redirect right away; the repositories page shows per-repository sync progress.

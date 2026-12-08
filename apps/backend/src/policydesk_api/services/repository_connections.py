@@ -1,9 +1,4 @@
-import base64
-import hashlib
-import hmac
-import json
 import logging
-import time
 from collections import Counter
 from dataclasses import dataclass
 from typing import Literal
@@ -22,11 +17,11 @@ from policydesk_api.integrations.github import (
 )
 from policydesk_api.repositories import repository_integrations as repository
 from policydesk_api.services import repository_sync
+from policydesk_api.services.state_tokens import InvalidState, sign_state, verify_state
 from policydesk_api.services.workspace_access import is_active_admin, require_admin
 
 logger = logging.getLogger("policydesk.api.repository_connections")
 
-STATE_TTL_SECONDS = 600
 ADMIN_ONLY = "Only workspace admins can connect GitHub or manage its repositories."
 NOT_CONFIGURED = "GitHub connections are not set up on this server yet. Ask the person who runs Policy Desk to configure the GitHub App."
 CallbackReason = Literal["invalid_state", "expired_state", "not_admin", "cancelled", "approval_requested", "installation_not_found", "installation_not_accessible", "already_connected", "github_error"]
@@ -275,23 +270,16 @@ def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> li
 
 
 def _sign(data: dict, secret: str, purpose: str, now: float | None = None) -> str:
-    expires = int(now if now is not None else time.time()) + STATE_TTL_SECONDS
-    payload = _b64encode(json.dumps({**data, "e": expires}, separators=(",", ":")).encode())
-    return f"{payload}.{_b64encode(_mac(secret, purpose, payload))}"
+    return sign_state(data, secret, purpose, now)
 
 
 def _verify(token: str, secret: str, purpose: str, now: float | None = None) -> dict:
-    payload, _, signature = token.partition(".")
     try:
-        valid = bool(secret) and hmac.compare_digest(_b64decode(signature), _mac(secret, purpose, payload))
-        data = json.loads(_b64decode(payload)) if valid else None
-    except ValueError:
-        data = None
-    if not isinstance(data, dict) or not all(isinstance(data.get(key), expected) for key, expected in (("w", str), ("u", str), ("e", int))):
-        raise CallbackRejected("invalid_state")
-    if data["e"] <= (now if now is not None else time.time()):
-        raise CallbackRejected("expired_state", data["w"])
-    return data
+        return verify_state(token, secret, purpose, now)
+    except InvalidState as invalid:
+        if invalid.expired:
+            raise CallbackRejected("expired_state", invalid.data["w"]) from invalid
+        raise CallbackRejected("invalid_state") from invalid
 
 
 def _get_connection(user: AuthenticatedUser, workspace_id: str, connection_id: str) -> dict:
@@ -306,18 +294,6 @@ def _callback_url(workspace_id: str | None, query: dict[str, str]) -> str:
     # Without a trusted workspace there is no workspace page to return to.
     path = f"/{workspace_id}/repositories" if workspace_id else "/"
     return f"{base}{path}?{urlencode(query)}"
-
-
-def _mac(secret: str, purpose: str, payload: str) -> bytes:
-    return hmac.new(secret.encode(), f"{purpose}.{payload}".encode(), hashlib.sha256).digest()
-
-
-def _b64encode(value: bytes) -> str:
-    return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
-
-
-def _b64decode(value: str) -> bytes:
-    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
 
 def _map_connection(row: dict, repositories: list[dict], open_counts: Counter) -> dict:

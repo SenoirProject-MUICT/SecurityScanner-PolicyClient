@@ -59,6 +59,10 @@ def get_repository_by_provider_id(admin: Any, provider_repository_id: int) -> di
     return _maybe_data(admin.table("repositories").select("*").eq("provider", PROVIDER).eq("provider_repository_id", provider_repository_id).maybe_single().execute())
 
 
+def get_repository_row(client: Any, repository_id: str, workspace_id: str) -> dict | None:
+    return _maybe_data(client.table("repositories").select("*").eq("id", repository_id).eq("workspace_id", workspace_id).maybe_single().execute())
+
+
 def upsert_repository_rows(admin: Any, rows: list[dict]) -> list[dict]:
     if not rows:
         return []
@@ -94,6 +98,14 @@ def list_open_request_repository_ids(client: Any, workspace_id: str) -> list[str
 
 def list_open_request_rows(admin: Any, repository_id: str, workspace_id: str) -> list[dict]:
     return admin.table("merge_requests").select("provider_request_id,number").eq("repository_id", repository_id).eq("workspace_id", workspace_id).eq("state", "open").execute().data or []
+
+
+def list_open_request_rows_at(admin: Any, repository_id: str, workspace_id: str, head_sha: str) -> list[dict]:
+    return admin.table("merge_requests").select("id,number").eq("repository_id", repository_id).eq("workspace_id", workspace_id).eq("state", "open").eq("head_sha", head_sha).execute().data or []
+
+
+def update_request_checks_state(admin: Any, request_id: str, workspace_id: str, checks_state: str | None) -> None:
+    admin.table("merge_requests").update({"checks_state": checks_state}).eq("id", request_id).eq("workspace_id", workspace_id).execute()
 
 
 def upsert_request_row(admin: Any, values: dict) -> dict:

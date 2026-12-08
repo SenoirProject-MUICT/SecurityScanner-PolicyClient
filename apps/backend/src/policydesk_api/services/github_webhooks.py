@@ -3,7 +3,8 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from policydesk_api.core.supabase import get_admin_client
-from policydesk_api.integrations.github import GitHubError
+from policydesk_api.integrations.github import GitHubError, get_github_app
+from policydesk_api.integrations.github_pull_requests import get_checks_state
 from policydesk_api.repositories import repository_integrations as repository
 from policydesk_api.services import repository_sync
 
@@ -21,6 +22,25 @@ def _handle_pull_request(admin: Any, payload: dict) -> Outcome:
         return "ignored"
     # Event payloads can be stale or partial, so the pull request is always re-read from the API.
     repository_sync.refresh_pull_request(connection, repository_row, int(number))
+    return "processed"
+
+
+def _handle_checks(admin: Any, payload: dict) -> Outcome:
+    """A check or commit status changed: update the summary on the open pull requests at that commit."""
+    connection = _connection_for(admin, payload)
+    repository_row = repository.get_repository_by_provider_id(admin, (payload.get("repository") or {}).get("id") or 0)
+    # check_run and check_suite nest the commit; status events carry it at the top.
+    sha = (payload.get("check_run") or payload.get("check_suite") or {}).get("head_sha") or payload.get("sha")
+    if not connection or connection["status"] != "active" or not repository_row or repository_row["connection_id"] != connection["id"] or not repository_row["is_linked"] or not sha:
+        return "ignored"
+    rows = repository.list_open_request_rows_at(admin, repository_row["id"], repository_row["workspace_id"], sha)
+    if not rows:
+        return "ignored"
+    app = get_github_app()
+    token = app.installation_token(connection["installation_id"])
+    for row in rows:
+        state = get_checks_state(app, token, repository_row["owner"], repository_row["name"], row["number"])
+        repository.update_request_checks_state(admin, row["id"], repository_row["workspace_id"], state)
     return "processed"
 
 
@@ -43,7 +63,11 @@ def _handle_installation_repositories(admin: Any, payload: dict) -> Outcome:
     return "processed"
 
 
-HANDLERS: dict[str, tuple[frozenset[str], Callable[[Any, dict], Outcome]]] = {
+HANDLERS: dict[str, tuple[frozenset[str | None], Callable[[Any, dict], Outcome]]] = {
+    "check_run": (frozenset({"created", "completed", "rerequested"}), _handle_checks),
+    "check_suite": (frozenset({"requested", "rerequested", "completed"}), _handle_checks),
+    # Commit status events have no action.
+    "status": (frozenset({None}), _handle_checks),
     "pull_request": (frozenset({"opened", "reopened", "synchronize", "closed", "ready_for_review", "converted_to_draft", "edited"}), _handle_pull_request),
     "installation": (frozenset({"deleted", "suspend", "unsuspend"}), _handle_installation),
     "installation_repositories": (frozenset({"added", "removed"}), _handle_installation_repositories),

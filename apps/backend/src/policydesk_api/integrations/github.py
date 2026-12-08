@@ -3,7 +3,7 @@ import hmac
 import logging
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from functools import lru_cache
 from typing import Any, Literal
@@ -37,12 +37,40 @@ class GitHubRateLimited(GitHubError):
     pass
 
 
+class GitHubUnauthorized(GitHubError):
+    """The token itself was refused: expired or revoked."""
+
+
+class GitHubRefused(GitHubError):
+    """GitHub understood a write and refused it. The message is GitHub's own, for the person who asked."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
 @dataclass(frozen=True)
 class Installation:
     id: int
     account_login: str
     account_type: Literal["User", "Organization"]
     suspended: bool
+    # What this installation has been granted, which lags behind the App until an owner approves changes.
+    permissions: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class UserToken:
+    access_token: str
+    expires_at: float | None
+    refresh_token: str | None
+    refresh_expires_at: float | None
+
+
+@dataclass(frozen=True)
+class AppInfo:
+    permissions: dict[str, str]
+    settings_url: str
 
 
 @dataclass(frozen=True)
@@ -94,7 +122,7 @@ def parse_installation(data: dict) -> Installation:
     return Installation(
         id=int(data["id"]), account_login=account.get("login") or "",
         account_type="Organization" if account.get("type") == "Organization" else "User",
-        suspended=bool(data.get("suspended_at")),
+        suspended=bool(data.get("suspended_at")), permissions=data.get("permissions") or {},
     )
 
 
@@ -210,13 +238,80 @@ class GitHubApp:
 
     def exchange_code(self, code: str) -> str:
         """Exchange the OAuth code GitHub redirected with for that user's access token."""
-        response = self._send("POST", f"{self.web_url}/login/oauth/access_token", headers={"Accept": "application/json"}, data={
-            "client_id": self.settings.github_app_client_id, "client_secret": self.settings.github_app_client_secret, "code": code,
+        return self.exchange_user_code(code).access_token
+
+    def exchange_user_code(self, code: str) -> UserToken:
+        return self._user_token({"code": code}, "GitHub could not confirm who approved this. Try again.")
+
+    def refresh_user_token(self, refresh_token: str) -> UserToken:
+        return self._user_token(
+            {"grant_type": "refresh_token", "refresh_token": refresh_token}, "Your GitHub authorization expired. Authorize GitHub again.",
+        )
+
+    def _user_token(self, grant: dict[str, str], failure: str) -> UserToken:
+        # Codes and refresh tokens work once, so a repeat after a server error could only fail.
+        response = self._send("POST", f"{self.web_url}/login/oauth/access_token", headers={"Accept": "application/json"}, retries=0, data={
+            "client_id": self.settings.github_app_client_id, "client_secret": self.settings.github_app_client_secret, **grant,
         })
-        user_token = response.json().get("access_token") if response.is_success else None
-        if not user_token:
-            raise GitHubError("GitHub could not confirm who approved the installation. Try connecting again.")
-        return user_token
+        data = response.json() if response.is_success else {}
+        if not data.get("access_token"):
+            raise GitHubUnauthorized(failure)
+        # Apps can turn token expiry off, in which case GitHub sends neither lifetime nor refresh token.
+        return UserToken(
+            access_token=data["access_token"],
+            expires_at=time.time() + int(data["expires_in"]) if data.get("expires_in") else None,
+            refresh_token=data.get("refresh_token"),
+            refresh_expires_at=time.time() + int(data["refresh_token_expires_in"]) if data.get("refresh_token_expires_in") else None,
+        )
+
+    def get_user(self, user_token: str) -> tuple[int, str]:
+        data = self._request("GET", "/user", user_token).json()
+        return int(data["id"]), data["login"]
+
+    def get_app_info(self) -> AppInfo:
+        data = self._request("GET", "/app", self.app_jwt()).json()
+        owner = data.get("owner") or {}
+        prefix = f"/organizations/{owner.get('login')}" if owner.get("type") == "Organization" else ""
+        return AppInfo(permissions=data.get("permissions") or {}, settings_url=f"{self.web_url}{prefix}/settings/apps/{self.settings.github_app_slug}/permissions")
+
+    def graphql(self, token: str, query: str, variables: dict) -> tuple[dict, list[dict]]:
+        """Returns the data and any errors. GitHub reports fields a token may not read as errors beside partial data."""
+        url = f"{self.api_url}/graphql" if self.web_url == "https://github.com" else f"{self.web_url}/api/graphql"
+        body = self._send("POST", url, headers=self._headers(token), json={"query": query, "variables": variables}).json()
+        errors = body.get("errors") or []
+        if any(error.get("type") == "RATE_LIMITED" for error in errors):
+            raise GitHubRateLimited("GitHub's rate limit was reached. Try again in a few minutes.")
+        return body.get("data") or {}, errors
+
+    # The writes below take the acting person's token on purpose: GitHub then applies their permissions and
+    # branch protection, and records them as the author. Never call these with an installation token.
+
+    def merge_pull_request(self, user_token: str, full_name: str, number: int, method: str, head_sha: str, title: str | None, message: str | None) -> None:
+        body = {"merge_method": method, "sha": head_sha}
+        if method != "rebase":
+            if title:
+                body["commit_title"] = title
+            if message is not None:
+                body["commit_message"] = message
+        self._write("PUT", f"/repos/{full_name}/pulls/{number}/merge", user_token, body)
+
+    def set_pull_request_state(self, user_token: str, full_name: str, number: int, state: Literal["open", "closed"]) -> None:
+        self._write("PATCH", f"/repos/{full_name}/pulls/{number}", user_token, {"state": state})
+
+    def _write(self, method: str, path: str, user_token: str, body: dict) -> None:
+        try:
+            response = self.http.request(method, f"{self.api_url}{path}", headers={"User-Agent": "policydesk-api", **self._headers(user_token)}, json=body)
+        except httpx.TransportError as error:
+            raise GitHubError("GitHub did not answer, so the result is unknown. Check the pull request before trying again.") from error
+        if response.is_success:
+            return
+        if response.status_code == 401:
+            raise GitHubUnauthorized("Your GitHub authorization expired. Authorize GitHub again.")
+        if response.status_code in (403, 404, 405, 409, 422) and response.headers.get("x-ratelimit-remaining") != "0":
+            raise GitHubRefused(response.status_code, _error_message(response))
+        if response.status_code >= 500:
+            raise GitHubError("GitHub had an error, so the result is unknown. Check the pull request before trying again.")
+        _raise_for_status(response)
 
     def user_installations(self, user_token: str) -> list[Installation]:
         return [parse_installation(item) for item in self._paginate("/user/installations", user_token, key="installations")]
@@ -250,10 +345,10 @@ class GitHubApp:
     def _headers(self, token: str) -> dict[str, str]:
         return {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 
-    def _send(self, method: str, url: str, headers: dict[str, str], **kwargs: Any) -> httpx.Response:
+    def _send(self, method: str, url: str, headers: dict[str, str], retries: int = MAX_RETRIES, **kwargs: Any) -> httpx.Response:
         headers = {"User-Agent": "policydesk-api", **headers}
         failure: httpx.TransportError | None = None
-        for attempt in range(MAX_RETRIES + 1):
+        for attempt in range(retries + 1):
             if attempt:
                 time.sleep(0.5 * attempt)
             try:
@@ -261,7 +356,7 @@ class GitHubApp:
             except httpx.TransportError as error:
                 failure = error
                 continue
-            if response.status_code < 500 or attempt == MAX_RETRIES:
+            if response.status_code < 500 or attempt == retries:
                 return _raise_for_status(response)
         raise GitHubError("GitHub could not be reached. Try again in a few minutes.") from failure
 
@@ -277,10 +372,21 @@ def _raise_for_status(response: httpx.Response) -> httpx.Response:
         raise GitHubRateLimited(f"GitHub's rate limit was reached. Sync again {wait}.")
     if status == 404:
         raise GitHubNotFound("GitHub could not find this resource, or the app no longer has access to it.")
-    if status in (401, 403):
-        raise GitHubError("GitHub denied access. Check that the Policy Desk app is still installed with read access to pull requests.")
+    if status == 401:
+        raise GitHubUnauthorized("GitHub denied access. Check that the Policy Desk app is still installed.")
+    if status == 403:
+        raise GitHubError("GitHub denied access. Check that the Policy Desk app is still installed and has the permissions it asks for.")
     logger.warning("GitHub request failed status=%s method=%s path=%s", status, response.request.method, response.request.url.path)
     raise GitHubError("GitHub returned an unexpected error. Try again in a few minutes.")
+
+
+def _error_message(response: httpx.Response) -> str:
+    try:
+        data = response.json()
+    except ValueError:
+        return "GitHub refused the request."
+    details = [item if isinstance(item, str) else item.get("message") for item in data.get("errors") or []]
+    return " ".join(filter(None, [data.get("message") or "GitHub refused the request.", *details]))
 
 
 @lru_cache

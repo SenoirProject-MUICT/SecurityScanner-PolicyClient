@@ -1,10 +1,14 @@
+import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { repositoryMutationKeys, repositoryQueryKeys } from './query-keys'
-import { connectGithub, disconnectRepositoryConnection, getGithubStatus, getReviewRequest, linkInstallation, listPendingInstallations, listRepositoryConnections, listReviewRequests, setLinkedRepositories, syncRepositoryConnection, type ConnectOptions, type RepositoryConnection, type ReviewRequestFilters } from './index'
+import { authorizeGithub, closePullRequest, completeGithubLink, connectGithub, disconnectRepositoryConnection, getGithubStatus, getPullRequestStatus, getReviewRequest, linkInstallation, listPendingInstallations, listRepositoryConnections, listReviewRequests, mergePullRequest, reopenPullRequest, setLinkedRepositories, syncRepositoryConnection, unlinkGithub, type ConnectOptions, type MergeInput, type PullRequestStatus, type RepositoryConnection, type ReviewRequestFilters } from './index'
 
 const IMPORT_POLL_MS = 3000
 const IMPORT_WINDOW_MS = 2 * 60 * 1000
+// Webhooks cannot reach a local server, so an open pull request page asks again.
+const RUNNING_POLL_MS = 5000
+const IDLE_POLL_MS = 30000
 
 function errorMessage(error: unknown) { return error instanceof Error ? error.message : '' }
 
@@ -127,5 +131,64 @@ export function useReviewRequest(id: string | undefined) {
     request: query.data ?? null,
     isLoading: Boolean(workspaceId && id) && query.isPending,
     error: errorMessage(query.error),
+  }
+}
+
+export function isRunning(status: PullRequestStatus) {
+  return status.checksState === 'pending' || status.checks.some((check) => check.status === 'queued' || check.status === 'in_progress')
+}
+
+export function usePullRequestStatus(id: string | undefined) {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const query = useQuery({
+    queryKey: repositoryQueryKeys.pullRequestStatus(workspaceId, id ?? ''),
+    queryFn: () => getPullRequestStatus(id!, workspaceId),
+    enabled: Boolean(workspaceId && id),
+    retry: false,
+    refetchInterval: (current) => {
+      const status = current.state.data
+      if (!status || status.state !== 'open') return false
+      return isRunning(status) || status.mergeable === 'unknown' ? RUNNING_POLL_MS : IDLE_POLL_MS
+    },
+  })
+  // The server refreshed its imported copy (new commits, or closed on GitHub), so reload what the page shows.
+  const stale = query.data?.stale
+  const updatedAt = query.dataUpdatedAt
+  useEffect(() => {
+    if (stale) void queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.allReviewRequests(workspaceId) })
+  }, [stale, updatedAt, queryClient, workspaceId])
+  return { status: query.data ?? null, isLoading: Boolean(workspaceId && id) && query.isPending, error: errorMessage(query.error), refetch: query.refetch }
+}
+
+export function usePullRequestActions(id: string) {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const statusKey = repositoryQueryKeys.pullRequestStatus(workspaceId, id)
+  const settled = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: statusKey }),
+    queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.allReviewRequests(workspaceId) }),
+    queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.connections(workspaceId) }),
+  ])
+  const store = (status: PullRequestStatus) => queryClient.setQueryData(statusKey, status)
+  const merge = useMutation({ mutationFn: (input: MergeInput) => mergePullRequest(id, workspaceId, input), onSuccess: store, onSettled: settled })
+  const close = useMutation({ mutationFn: () => closePullRequest(id, workspaceId), onSuccess: store, onSettled: settled })
+  const reopen = useMutation({ mutationFn: () => reopenPullRequest(id, workspaceId), onSuccess: store, onSettled: settled })
+  const authorize = useMutation({
+    mutationFn: () => authorizeGithub(id, workspaceId),
+    onSuccess: async (result) => {
+      if (result.kind === 'redirect') window.location.assign(result.url)
+      else await settled()
+    },
+  })
+  const completeLink = useMutation({ mutationFn: ({ code, state }: { code: string; state: string }) => completeGithubLink(code, state), onSettled: settled })
+  const unlink = useMutation({ mutationFn: unlinkGithub, onSettled: settled })
+  return {
+    merge: merge.mutateAsync, isMerging: merge.isPending,
+    close: close.mutateAsync, isClosing: close.isPending,
+    reopen: reopen.mutateAsync, isReopening: reopen.isPending,
+    authorize: authorize.mutateAsync, isAuthorizing: authorize.isPending || authorize.data?.kind === 'redirect',
+    completeLink: completeLink.mutateAsync, isCompletingLink: completeLink.isPending,
+    unlink: unlink.mutateAsync, isUnlinking: unlink.isPending,
   }
 }

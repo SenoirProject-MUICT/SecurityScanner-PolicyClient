@@ -73,6 +73,8 @@ export type ReviewRequest = {
   fileSummary: ChangedFileSummary
   createdAt: string
   updatedAt: string
+  /** CI result for the head commit as last seen; null when there are no checks or they cannot be read. */
+  checksState: ChecksState | null
   closedAt: string | null
   mergedAt: string | null
   lastSyncedAt: string
@@ -120,4 +122,56 @@ export type RepositoryIntegrationRepository = {
   disconnect(connectionId: string, workspaceId: string): Promise<void>
   listReviewRequests(workspaceId: string, filters: ReviewRequestFilters): Promise<ReviewRequest[]>
   getReviewRequest(id: string, workspaceId: string): Promise<ReviewRequestDetail>
+  /** Live from GitHub: checks, mergeability, and what the signed-in person may do. */
+  getPullRequestStatus(id: string, workspaceId: string): Promise<PullRequestStatus>
+  mergePullRequest(id: string, workspaceId: string, input: MergeInput): Promise<PullRequestStatus>
+  closePullRequest(id: string, workspaceId: string): Promise<PullRequestStatus>
+  reopenPullRequest(id: string, workspaceId: string): Promise<PullRequestStatus>
+  /** Api mode sends the browser to GitHub; mock mode authorizes without leaving the app. */
+  authorizeGithub(id: string, workspaceId: string): Promise<{ kind: 'redirect'; url: string } | { kind: 'linked' }>
+  completeGithubLink(code: string, state: string): Promise<{ login: string }>
+  unlinkGithub(): Promise<void>
 }
+
+export type ChecksState = 'success' | 'failure' | 'pending'
+export type CheckStatus = 'queued' | 'in_progress' | 'success' | 'failure' | 'skipped' | 'cancelled' | 'neutral'
+export type MergeMethod = 'merge' | 'squash' | 'rebase'
+export type PullRequestAction = 'merge' | 'close' | 'reopen'
+
+export type PullRequestCheck = {
+  name: string
+  /** The workflow, or the app that reported it. */
+  source: string
+  status: CheckStatus
+  required: boolean
+  startedAt: string | null
+  completedAt: string | null
+  url: string | null
+  description: string
+}
+
+export type ActionAvailability = { allowed: boolean; reason: string | null }
+
+export type PullRequestStatus = {
+  state: ReviewRequestState
+  isDraft: boolean
+  headSha: string
+  sourceBranch: string
+  targetBranch: string
+  mergeable: 'mergeable' | 'conflicting' | 'unknown'
+  mergeState: string
+  reviewDecision: 'approved' | 'changes_requested' | 'review_required' | null
+  checksState: ChecksState | null
+  checksTruncated: boolean
+  checks: PullRequestCheck[]
+  mergeMethods: MergeMethod[]
+  mergeMessages: Record<'merge' | 'squash', { title: string; message: string }>
+  /** The linked GitHub account that actions are performed as; null until authorized. */
+  githubLogin: string | null
+  actions: Record<PullRequestAction, ActionAvailability>
+  permissions: { missing: string[]; grant: string[]; fixedBy: 'owner' | 'operator' | null; url: string | null; account: string }
+  /** The imported copy was out of date and has just been refreshed. */
+  stale: boolean
+}
+
+export type MergeInput = { method: MergeMethod; headSha: string; title?: string; message?: string }

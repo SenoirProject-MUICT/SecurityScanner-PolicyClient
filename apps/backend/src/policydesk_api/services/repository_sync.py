@@ -11,6 +11,7 @@ from policydesk_api.integrations.github import (
     GitHubNotFound,
     get_github_app,
 )
+from policydesk_api.integrations.github_pull_requests import get_checks_state
 from policydesk_api.repositories import repository_integrations as repository
 
 logger = logging.getLogger("policydesk.api.repository_sync")
@@ -26,14 +27,14 @@ def repository_values(connection: dict, repo: github.Repository) -> dict:
     }
 
 
-def request_values(repository_row: dict, pr: github.PullRequest, files: list[github.ChangedFile]) -> dict:
+def request_values(repository_row: dict, pr: github.PullRequest, files: list[github.ChangedFile], checks_state: str | None = None) -> dict:
     counts = Counter(file.status for file in files)
     return {
         "workspace_id": repository_row["workspace_id"], "repository_id": repository_row["id"], "provider_request_id": pr.id,
         "number": pr.number, "title": pr.title, "description": pr.body, "html_url": pr.html_url, "state": pr.state,
         "is_draft": pr.is_draft, "author_login": pr.author_login, "author_avatar_url": pr.author_avatar_url,
         "source_branch": pr.source_branch, "target_branch": pr.target_branch, "head_sha": pr.head_sha, "base_sha": pr.base_sha,
-        "files_added": counts["added"], "files_modified": counts["modified"], "files_removed": counts["removed"],
+        "checks_state": checks_state, "files_added": counts["added"], "files_modified": counts["modified"], "files_removed": counts["removed"],
         "files_renamed": counts["renamed"], "additions": sum(file.additions for file in files),
         "deletions": sum(file.deletions for file in files), "provider_created_at": pr.created_at,
         "provider_updated_at": pr.updated_at, "closed_at": pr.closed_at, "merged_at": pr.merged_at,
@@ -143,7 +144,8 @@ def _sync_pull_requests(admin: Any, app: GitHubApp, connection: dict, repository
 def _store_pull_request(admin: Any, app: GitHubApp, connection: dict, repository_row: dict, pr: github.PullRequest) -> None:
     # Always refetch files: skipping "unchanged" requests would never repair a run that stopped between these writes.
     files = app.list_pull_request_files(connection["installation_id"], repository_row["full_name"], pr.number)
-    row = repository.upsert_request_row(admin, request_values(repository_row, pr, files))
+    checks_state = get_checks_state(app, app.installation_token(connection["installation_id"]), repository_row["owner"], repository_row["name"], pr.number)
+    row = repository.upsert_request_row(admin, request_values(repository_row, pr, files, checks_state))
     repository.replace_request_file_rows(admin, row["id"], repository_row["workspace_id"], [file_values(file) for file in files])
 
 
