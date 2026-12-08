@@ -62,6 +62,25 @@ pnpm github:setup --public         # several accounts without an organization
 
 Then stop `pnpm start` with Ctrl+C, run it again, and click **Connect GitHub** on the Repositories page. A local API cannot receive GitHub webhooks, so use **Sync now** to pick up changes. Details and production steps are in [`apps/backend/README.md`](apps/backend/README.md#github-repository-integration).
 
+## Open it on your phone or another computer
+
+By default only this computer can open Policy Desk. To let devices on your network use it:
+
+```sh
+pnpm start --lan
+```
+
+It prints the address to open, for example `http://192.168.1.20:5173`.
+
+- The phone must be on the **same Wi-Fi** as the computer. Guest networks often block devices from reaching each other.
+- **Anyone on that network can open it** and create an account, and traffic (including passwords) is unencrypted HTTP. Use a network you trust, and stop with Ctrl+C when you are done.
+- On macOS, if asked whether Python or Node may accept incoming network connections, click **Allow**. Windows asks the same through Defender Firewall (allow private networks). On Linux, open ports 5173 and 8000 if a firewall is on.
+- The database is not shared: only the web client and API listen on the network, and the API reaches Supabase on this computer. Your `.env` files are not changed.
+- **Connect GitHub from the computer, running plain `pnpm start`.** The GitHub App returns to `localhost`, which on a phone means the phone.
+- Copy buttons (for example, copying a join code) do not work on a phone, because browsers only allow them over HTTPS. Reveal the code and type it.
+- The web client is built once at startup, so restart after changing client code. Restart too if the computer's address changes.
+- If the printed address does not load, the computer may have several networks: `pnpm start` lists the other addresses to try with `--lan-ip <ip>`.
+
 ## Stop, restart, update, reset
 
 | To | Run | Your data |
@@ -76,7 +95,7 @@ The database lives in Docker volumes named after `project_id` in [`apps/backend/
 
 ## Local installations and security
 
-The local setup is meant for one computer. Local Supabase uses well-known default keys and database password, and Docker publishes its ports on all network interfaces. Keep a firewall on, do not expose these ports, and use a [hosted or properly secured Supabase](#use-a-hosted-supabase-instead) for real company data or a shared server.
+The local setup is meant for your own computer and, with `--lan`, a network you trust. Local Supabase uses well-known default keys and database password, so `pnpm start` runs it on a Docker network that accepts connections from this computer only, and warns if it can still be reached from your network. Starting Supabase any other way (such as `pnpm supabase start` without `--network-id`) opens it to the network. Use a [hosted or properly secured Supabase](#use-a-hosted-supabase-instead) for real company data or a shared server.
 
 ## Troubleshooting
 
@@ -120,6 +139,7 @@ You do not need Docker for this. Put your project's settings in `apps/backend/.e
 ## Common commands
 
 - `pnpm start` — set up as needed and run the whole application.
+- `pnpm start --lan` — the same, reachable from your network ([details](#open-it-on-your-phone-or-another-computer)).
 - `pnpm start --setup-only` — set up and start the database without running the API and web client.
 - `pnpm stop` — stop the local database and keep its data.
 - `pnpm dev:all` — run the client and API only, with the settings already in the `.env` files.
@@ -128,7 +148,7 @@ You do not need Docker for this. Put your project's settings in `apps/backend/.e
 - `pnpm lint` — lint the client.
 - `pnpm build` — type-check and build the client.
 - `pnpm supabase status` — inspect the local Supabase stack. It prints local keys.
-- `pnpm supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor` — run after `pnpm stop` to also get Supabase Studio at <http://localhost:54323>. It downloads about 1.4 GB more and prints local keys.
+- `pnpm supabase start --network-id supabase_loopback_policies-client -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor` — run after `pnpm stop` to also get Supabase Studio at <http://localhost:54323>. It downloads about 1.4 GB more and prints local keys.
 - `pnpm --filter @policydesk/backend db:push` — apply pending migrations to a linked hosted project (review the target before running).
 - `uv sync --project apps/backend` — optional alternative for installing FastAPI dependencies with uv.
 - `pnpm --filter @policydesk/backend api:dev` — run the FastAPI development server.
