@@ -1,4 +1,4 @@
-import { CircleCheck, CircleX, Clock, History, Pencil, Power, PowerOff, RotateCcw, Send } from 'lucide-react'
+import { CircleCheck, CircleX, Clock, History, Pencil, Power, PowerOff, RotateCcw, Send, Undo2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -11,39 +11,48 @@ const actionCopy: Record<PolicyApprovalAction, { verb: string; icon: typeof Send
   reopened: { verb: 'edited the approved policy', icon: RotateCcw },
   deactivated: { verb: 'turned the policy off', icon: PowerOff },
   reactivated: { verb: 'turned the policy on', icon: Power },
+  published: { verb: 'saved the policy without review', icon: Upload },
+  returned_to_draft: { verb: 'returned the policy to draft', icon: Undo2 },
 }
 
 type PolicyReviewAccess = { isAdmin: boolean; currentUserId: string; activeAdminCount: number }
 
-export function PolicyApprovalCard({ policy, events, isLoading, error, access, isBusy, onSubmit, onApprove, onReject, onEdit }: {
+export function PolicyApprovalCard({ policy, reviewEnabled, events, isLoading, error, access, isBusy, onPublish, onSubmit, onApprove, onReject, onEdit }: {
   policy: Policy
+  /** Undefined while the workspace setting loads; no workflow actions are offered until then. */
+  reviewEnabled: boolean | undefined
   events: PolicyApprovalEvent[]
   isLoading: boolean
   error: string
   access: PolicyReviewAccess
   isBusy: boolean
+  onPublish: () => void
   onSubmit: () => void
   onApprove: () => void
   onReject: () => void
   onEdit: () => void
 }) {
   const submitted = events.find((event) => event.action === 'submitted' && event.policyVersion === policy.version)
-  const decision = events.find((event) => (event.action === 'approved' || event.action === 'rejected') && event.policyVersion === policy.version)
+  // History is newest first, so this is the latest thing that settled the current version.
+  const decisionAction = policy.status === 'rejected' ? ['rejected'] : ['approved', 'published']
+  const decision = events.find((event) => decisionAction.includes(event.action) && event.policyVersion === policy.version)
   const isOwnSubmission = Boolean(policy.submittedBy && policy.submittedBy === access.currentUserId)
   const needsAnotherAdmin = isOwnSubmission && access.activeAdminCount > 1
-  const summary = getSummary(policy, submitted, decision)
+  const summary = reviewEnabled === false ? getPublishingSummary(policy) : getSummary(policy, submitted, decision)
+  const inReview = reviewEnabled === true && policy.status === 'pending'
 
   return <Card className="detail-card policy-approval-card"><CardContent>
     <div className="approval-state">
-      <div className="approval-state-copy" id="approval-summary" tabIndex={-1}><p className="section-eyebrow">APPROVAL</p><h2>{summary.title}</h2><p>{summary.description}</p>
-        {policy.status === 'rejected' && decision?.note && <blockquote className="approval-reason"><strong>{decision.actorName} wrote</strong>{decision.note}</blockquote>}
-        {policy.status === 'pending' && access.isAdmin && needsAnotherAdmin && <p className="approval-hint">You submitted this policy, so another admin needs to approve it.</p>}
-        {policy.status === 'pending' && access.isAdmin && isOwnSubmission && !needsAnotherAdmin && <p className="approval-hint">You’re the only admin, so you can approve your own submission. The history will record it as self-approved.</p>}
-        {policy.status === 'pending' && !access.isAdmin && <p className="approval-hint">A workspace admin will review it. You can still edit it while it waits.</p>}
+      <div className="approval-state-copy" id="approval-summary" tabIndex={-1}><p className="section-eyebrow">{reviewEnabled === false ? 'PUBLISHING' : 'APPROVAL'}</p><h2>{summary.title}</h2><p>{summary.description}</p>
+        {reviewEnabled && policy.status === 'rejected' && decision?.note && <blockquote className="approval-reason"><strong>{decision.actorName} wrote</strong>{decision.note}</blockquote>}
+        {inReview && access.isAdmin && needsAnotherAdmin && <p className="approval-hint">You submitted this policy, so another admin needs to approve it.</p>}
+        {inReview && access.isAdmin && isOwnSubmission && !needsAnotherAdmin && <p className="approval-hint">You’re the only admin, so you can approve your own submission. The history will record it as self-approved.</p>}
+        {inReview && !access.isAdmin && <p className="approval-hint">A workspace admin will review it. You can still edit it while it waits.</p>}
       </div>
       <div className="approval-actions">
-        {(policy.status === 'draft' || policy.status === 'rejected') && <>{policy.status === 'rejected' && <Button variant="outline" onClick={onEdit}><Pencil data-icon="inline-start" /> Edit</Button>}<Button className="primary-action" disabled={isBusy} onClick={onSubmit}><Send data-icon="inline-start" /> {policy.status === 'rejected' ? 'Resubmit' : 'Submit for approval'}</Button></>}
-        {policy.status === 'pending' && access.isAdmin && <><Button variant="outline" className="approval-reject" disabled={isBusy} onClick={onReject}><CircleX data-icon="inline-start" /> Reject</Button><Button className="primary-action" disabled={isBusy || needsAnotherAdmin} onClick={onApprove}><CircleCheck data-icon="inline-start" /> Approve</Button></>}
+        {reviewEnabled === false && policy.status === 'draft' && <Button className="primary-action" disabled={isBusy} onClick={onPublish}><Upload data-icon="inline-start" /> Publish</Button>}
+        {reviewEnabled && (policy.status === 'draft' || policy.status === 'rejected') && <>{policy.status === 'rejected' && <Button variant="outline" onClick={onEdit}><Pencil data-icon="inline-start" /> Edit</Button>}<Button className="primary-action" disabled={isBusy} onClick={onSubmit}><Send data-icon="inline-start" /> {policy.status === 'rejected' ? 'Resubmit' : 'Submit for approval'}</Button></>}
+        {inReview && access.isAdmin && <><Button variant="outline" className="approval-reject" disabled={isBusy} onClick={onReject}><CircleX data-icon="inline-start" /> Reject</Button><Button className="primary-action" disabled={isBusy || needsAnotherAdmin} onClick={onApprove}><CircleCheck data-icon="inline-start" /> Approve</Button></>}
       </div>
     </div>
     <section className="approval-history" aria-labelledby="approval-history-heading">
@@ -54,9 +63,14 @@ export function PolicyApprovalCard({ policy, events, isLoading, error, access, i
           <span className="approval-event-icon"><Icon aria-hidden="true" /></span>
           <div className="approval-event-body"><p><strong>{event.actorName || 'A workspace member'}</strong> {verb}{event.selfApproved && <span className="approval-self-tag">Self-approved · only admin</span>}</p><small><time dateTime={event.occurredAt}>{formatDateTime(event.occurredAt)}</time> · Version {event.policyVersion}</small>{event.note && <p className="approval-event-note">{event.note}</p>}</div>
         </li> })}</ol>
-        : <p className="muted-copy"><Clock aria-hidden="true" className="approval-empty-icon" /> No approval activity yet. Policies created before approvals were introduced count as approved.</p>}
+        : <p className="muted-copy"><Clock aria-hidden="true" className="approval-empty-icon" /> {reviewEnabled === false ? 'No activity yet.' : 'No approval activity yet. Policies created before approvals were introduced count as approved.'}</p>}
     </section>
   </CardContent></Card>
+}
+
+function getPublishingSummary(policy: Policy) {
+  if (policy.status === 'draft') return { title: 'Not published', description: 'Publish this policy when it’s ready. It applies to AI checks only once it’s published.' }
+  return { title: 'Published', description: 'Policy review is off in this workspace, so saved changes apply without approval.' }
 }
 
 function getSummary(policy: Policy, submitted?: PolicyApprovalEvent, decision?: PolicyApprovalEvent) {
@@ -66,7 +80,9 @@ function getSummary(policy: Policy, submitted?: PolicyApprovalEvent, decision?: 
     case 'draft': return { title: 'Not submitted', description: 'Submit this policy when it’s ready. It applies to AI checks only after a workspace admin approves it.' }
     case 'pending': return { title: 'Waiting for approval', description: `Submitted${submittedBy}${submittedAt}. It doesn’t apply to AI checks until an admin approves it.` }
     case 'rejected': return { title: 'Changes requested', description: `${decision ? `${decision.actorName} rejected this policy on ${formatDate(decision.occurredAt)}.` : 'An admin rejected this policy.'} Update it and resubmit for approval.` }
-    default: return { title: 'Approved', description: decision ? `${decision.actorName} approved version ${policy.version} on ${formatDate(decision.occurredAt)}.` : 'This policy is approved.' }
+    default: return decision?.action === 'published'
+      ? { title: 'Saved without review', description: `${decision.actorName} saved version ${policy.version} on ${formatDate(decision.occurredAt)}, while policy review was off.` }
+      : { title: 'Approved', description: decision ? `${decision.actorName} approved version ${policy.version} on ${formatDate(decision.occurredAt)}.` : 'This policy is approved.' }
   }
 }
 

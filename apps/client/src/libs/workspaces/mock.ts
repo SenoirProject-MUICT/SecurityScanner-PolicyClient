@@ -3,7 +3,7 @@ import type { CreatedWorkspaceJoinCode, WorkspaceJoinCode, WorkspaceMember, Work
 import { WorkspaceAccessDeniedError } from './errors'
 
 const storageKey = 'policy-desk.mock-workspaces.v1'
-type MockWorkspace = { id: string; name: string; createdAt: string }
+type MockWorkspace = { id: string; name: string; createdAt: string; policyReviewEnabled?: boolean }
 type MockJoinCode = WorkspaceJoinCode & { codeHash: string; code?: string }
 type MockData = { workspaces: MockWorkspace[]; members: WorkspaceMember[]; joinCodes: MockJoinCode[] }
 
@@ -215,10 +215,21 @@ export function getMockWorkspaceId(userId: string) { return `mock-workspace-${ha
 
 /** The signed-in mock user's role in a workspace, for mirroring API permission checks. */
 export function getMockWorkspaceAccess(workspaceId: string) {
-  const members = readData().members.filter((member) => member.workspaceId === workspaceId)
+  const data = readData()
+  const members = data.members.filter((member) => member.workspaceId === workspaceId)
   const user = readCurrentUser()
   const caller = members.find((member) => member.userId === user?.id && member.status === 'active')
-  return { user, role: caller?.role ?? null, activeAdminCount: members.filter((member) => member.role === 'admin' && member.status === 'active').length }
+  // Review is off unless an admin turned it on.
+  const policyReviewEnabled = data.workspaces.find((workspace) => workspace.id === workspaceId)?.policyReviewEnabled === true
+  return { user, role: caller?.role ?? null, activeAdminCount: members.filter((member) => member.role === 'admin' && member.status === 'active').length, policyReviewEnabled }
+}
+
+export function setMockPolicyReview(workspaceId: string, enabled: boolean) {
+  const data = readData()
+  const workspace = data.workspaces.find((item) => item.id === workspaceId)
+  if (!workspace) throw new Error('This workspace could not be found.')
+  workspace.policyReviewEnabled = enabled
+  writeData(data)
 }
 function createCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(12))

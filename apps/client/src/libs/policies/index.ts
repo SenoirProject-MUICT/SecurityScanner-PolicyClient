@@ -14,6 +14,7 @@ export const createPolicy = (input: PolicyInput): Promise<Policy> => repository.
 export const updatePolicy = (id: string, input: PolicyInput): Promise<Policy> => repository.update(id, input)
 export const deletePolicy = (id: string, workspaceId: string): Promise<void> => repository.delete(id, workspaceId)
 export const setPolicyStatus = (id: string, status: PolicyToggleStatus, workspaceId: string): Promise<Policy> => repository.setStatus(id, status, workspaceId)
+export const publishPolicy = (id: string, workspaceId: string): Promise<Policy> => repository.publish(id, workspaceId)
 export const submitPolicy = (id: string, workspaceId: string, note = ''): Promise<Policy> => repository.submit(id, workspaceId, note)
 export const approvePolicy = (id: string, workspaceId: string, note = ''): Promise<Policy> => repository.approve(id, workspaceId, note)
 export const rejectPolicy = (id: string, workspaceId: string, note: string): Promise<Policy> => repository.reject(id, workspaceId, note)

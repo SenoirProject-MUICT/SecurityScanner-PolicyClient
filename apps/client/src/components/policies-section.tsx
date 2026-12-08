@@ -11,6 +11,7 @@ import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import { getPolicyLifecycle, type Policy } from '@/libs/policies'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLabels } from '@/libs/labels/hooks'
+import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { PolicyLabelBadge } from '@/components/policy-label-badge'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
@@ -35,7 +36,9 @@ export function PoliciesSection({ policies, isLoading, loadError, onOpenPolicy, 
   const { labels } = useLabels()
   const query = searchParams.get('q') ?? ''
   const statusParam = searchParams.get('status')
-  const selectedStatus = statusOptions.find((option) => option.value === statusParam)?.value ?? ''
+  const { reviewEnabled } = useWorkspaceSettings()
+  const availableStatuses = statusOptions.filter((option) => reviewEnabled || (option.value !== 'pending' && option.value !== 'rejected'))
+  const selectedStatus: string = statusParam && statusOptions.some((option) => option.value === statusParam) && (reviewEnabled || (statusParam !== 'pending' && statusParam !== 'rejected')) ? statusParam : ''
   const selectedLabels = useMemo(() => searchParams.getAll('label'), [searchParams])
   const labelFilterText = selectedLabels.length === 0 ? 'All labels' : selectedLabels.length === 1 ? selectedLabels[0] : `${selectedLabels.length} labels selected`
   const statusFilterText = statusOptions.find((option) => option.value === selectedStatus)?.label ?? 'All statuses'
@@ -93,7 +96,7 @@ export function PoliciesSection({ policies, isLoading, loadError, onOpenPolicy, 
       <label className="catalog-search"><Search size={16} /><span className="sr-only">Search policies</span><Input value={query} onChange={(event) => changeFilter('q', event.target.value)} placeholder="Search by name, label, or keyword" />{query && <button type="button" onClick={() => changeFilter('q', '')} aria-label="Clear search">×</button>}</label>
       <Popover.Root open={statusPopoverOpen} onOpenChange={setStatusPopoverOpen}>
         <Popover.Trigger className={`catalog-label-trigger ${selectedStatus ? 'has-label-filter' : ''}`} aria-label={`Filter by status: ${statusFilterText}`}><span className="catalog-label-trigger-copy"><small>Status</small><strong>{statusFilterText}</strong></span><SlidersHorizontal aria-hidden="true" /></Popover.Trigger>
-        <Popover.Portal><Popover.Positioner side="bottom" align="end" sideOffset={7} className="catalog-label-positioner"><Popover.Popup className="catalog-label-popover" initialFocus={statusListRef}><Command ref={statusListRef} className="catalog-label-command" label="Filter policies by status"><Command.List className="catalog-label-options"><Command.Group heading="STATUS"><Command.Item value="All statuses" onSelect={() => changeStatusFilter('')} className="catalog-label-option" aria-pressed={!selectedStatus}><span>All statuses</span><span className="catalog-option-check">{!selectedStatus && <Check aria-hidden="true" />}</span></Command.Item>{statusOptions.map((option) => <Command.Item key={option.value} value={option.label} onSelect={() => changeStatusFilter(option.value)} className="catalog-label-option" aria-pressed={selectedStatus === option.value}><span>{option.label}</span><span className="catalog-option-check">{selectedStatus === option.value && <Check aria-hidden="true" />}</span></Command.Item>)}</Command.Group></Command.List></Command></Popover.Popup></Popover.Positioner></Popover.Portal>
+        <Popover.Portal><Popover.Positioner side="bottom" align="end" sideOffset={7} className="catalog-label-positioner"><Popover.Popup className="catalog-label-popover" initialFocus={statusListRef}><Command ref={statusListRef} className="catalog-label-command" label="Filter policies by status"><Command.List className="catalog-label-options"><Command.Group heading="STATUS"><Command.Item value="All statuses" onSelect={() => changeStatusFilter('')} className="catalog-label-option" aria-pressed={!selectedStatus}><span>All statuses</span><span className="catalog-option-check">{!selectedStatus && <Check aria-hidden="true" />}</span></Command.Item>{availableStatuses.map((option) => <Command.Item key={option.value} value={option.label} onSelect={() => changeStatusFilter(option.value)} className="catalog-label-option" aria-pressed={selectedStatus === option.value}><span>{option.label}</span><span className="catalog-option-check">{selectedStatus === option.value && <Check aria-hidden="true" />}</span></Command.Item>)}</Command.Group></Command.List></Command></Popover.Popup></Popover.Positioner></Popover.Portal>
       </Popover.Root>
       <Popover.Root open={labelPopoverOpen} onOpenChange={(open) => { setLabelPopoverOpen(open); if (!open) setLabelQuery('') }}>
         <Popover.Trigger className={`catalog-label-trigger ${selectedLabels.length ? 'has-label-filter' : ''}`} aria-label={`Filter by label: ${labelFilterText}`}><span className="catalog-label-trigger-copy"><small>Label</small><strong>{labelFilterText}</strong></span><SlidersHorizontal aria-hidden="true" /></Popover.Trigger>

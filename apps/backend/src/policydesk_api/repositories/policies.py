@@ -41,6 +41,22 @@ def list_activity_rows(client: Any, workspace_id: str) -> list[dict]:
     return client.table("policy_activity").select("*").eq("workspace_id", workspace_id).order("occurred_at", desc=True).execute().data or []
 
 
+def get_review_enabled(client: Any, workspace_id: str) -> bool:
+    row = _maybe_data(client.table("workspaces").select("policy_review_enabled").eq("id", workspace_id).maybe_single().execute())
+    return bool(row and row["policy_review_enabled"])
+
+
+def set_review_enabled(admin: Any, workspace_id: str, enabled: bool, actor_id: str, actor_name: str) -> int:
+    """Change the setting atomically; returns how many policies went back to draft."""
+    return admin.rpc("set_workspace_policy_review", {
+        "p_workspace_id": workspace_id, "p_enabled": enabled, "p_actor_id": actor_id, "p_actor_name": actor_name,
+    }).execute().data or 0
+
+
+def count_policies_with_status(client: Any, workspace_id: str, status: str) -> int:
+    return client.table("policies").select("id", count="exact", head=True).eq("workspace_id", workspace_id).eq("status", status).execute().count or 0
+
+
 def create_activity_row(client: Any, workspace_id: str, owner_id: str, policy_id: str, policy_name: str, activity_type: str) -> None:
     client.table("policy_activity").insert({
         "workspace_id": workspace_id, "owner_id": owner_id, "policy_id": policy_id,
