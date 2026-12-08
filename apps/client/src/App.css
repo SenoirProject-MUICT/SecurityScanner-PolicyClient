@@ -965,7 +965,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .login-field input,
 .dark .draft-field-label input,
 .dark .draft-field-label textarea,
-.dark .policy-command-search input,
 .dark .team-form-select,
 .dark .workspace-settings-card input,
 .dark .settings-fields input { color: var(--text-primary); background: var(--surface-input); border-color: var(--border-default); }

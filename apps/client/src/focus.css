@@ -31,6 +31,12 @@
 .policy-command-search input:focus-visible { outline: none !important; }
 .catalog-search:has(input:focus-visible),
 .chat-composer:has(textarea:focus-visible) { outline: 2px solid var(--keyboard-ring); outline-offset: 2px; }
-.catalog-label-search:has(input:focus-visible),
-.label-picker-search:has(input:focus-visible),
-.policy-command-search:has(input:focus-visible) { outline: 2px solid var(--keyboard-ring); outline-offset: -2px; }
+
+/* Search rows inside popups are focused the whole time they are open, so a ring would read as a
+   permanent box. A thicker accent line under the row marks where typing goes. */
+.catalog-label-search:focus-within,
+.label-picker-search:focus-within,
+.policy-command-search:focus-within { border-bottom-color: var(--keyboard-ring); box-shadow: inset 0 -1px var(--keyboard-ring); }
+
+/* Keep the browser's autofill tint off the search surface. */
+.policy-command-search input:autofill { transition: background-color 0s 86400s, color 0s 86400s; }
