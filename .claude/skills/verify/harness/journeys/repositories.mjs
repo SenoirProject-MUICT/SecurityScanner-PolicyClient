@@ -43,7 +43,7 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   const repositoriesUrl = `/${workspaceId}/repositories`
 
   // --- Connect: one click here, one approval on GitHub ---
-  await page.getByRole('link', { name: 'Repositories' }).click()
+  await page.getByRole('link', { name: 'Code review' }).click()
   await connect().waitFor()
   await shot('not-connected')
   await github('settings', { delayMs: 900 })
@@ -126,7 +126,7 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   await memberPage.getByLabel('Join code').fill(code)
   await memberPage.getByRole('button', { name: 'Join workspace' }).click()
   await memberPage.getByRole('button').filter({ hasText: `Second ${admin.name}` }).click()
-  await memberPage.getByRole('link', { name: 'Repositories' }).click()
+  await memberPage.getByRole('link', { name: 'Code review' }).click()
   await memberPage.getByText('Only workspace admins can connect, sync, or disconnect GitHub.').waitFor()
   await memberPage.getByRole('link').filter({ hasText: 'web-app' }).waitFor()
   for (const name of ['Sync now', 'Disconnect', 'Add repositories', 'Connect GitHub']) assert(await memberPage.getByRole('button', { name }).count() === 0, `a member must not see ${name}`)

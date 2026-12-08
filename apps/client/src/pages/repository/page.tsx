@@ -17,7 +17,7 @@ export function RepositoryPage() {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { connections, isLoading, error } = useRepositoryConnections()
   const repository = connections.flatMap((connection) => connection.repositories).find((item) => item.id === repositoryId && item.isLinked)
-  const backLink = <Button variant="ghost" size="sm" className="mb-3" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}><ArrowLeft data-icon="inline-start" />Repositories</Button>
+  const backLink = <Button variant="ghost" size="sm" className="mb-3" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}><ArrowLeft data-icon="inline-start" />Code review</Button>
 
   if (isLoading) return <>{backLink}<Skeleton className="h-64 w-full" aria-label="Loading repository" /></>
   if (!repository) return <>{backLink}<Alert variant="destructive"><AlertCircle /><AlertDescription>{error || 'This repository is no longer linked to the workspace. An admin may have unlinked it, or removed it from the GitHub installation.'}</AlertDescription></Alert></>

@@ -10,7 +10,7 @@ export type GithubCallbackReason =
   | 'github_error'
 
 export const githubCallbackMessages: Record<GithubCallbackReason, string> = {
-  invalid_state: 'The connection request could not be verified. Start again with Connect GitHub on your workspace’s Repositories page.',
+  invalid_state: 'The connection request could not be verified. Start again with Connect GitHub on your workspace’s Code review page.',
   expired_state: 'The connection request expired after 10 minutes. Click Connect GitHub to start again.',
   not_admin: 'Only workspace admins can connect GitHub.',
   cancelled: 'You cancelled on GitHub, so nothing was connected.',

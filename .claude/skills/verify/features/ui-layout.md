@@ -5,7 +5,8 @@ Pages, dialogs and menus stay usable on phones, tablets and laptops, with long u
 ## Sub-features
 
 - No page scrolls sideways at 375, 820, 1100 or 1440px.
-- Phones keep search and the account menu; the sidebar drawer closes after navigating.
+- Phones keep search in the top bar; the account menu is at the bottom of the sidebar drawer, which closes after navigating.
+- The sidebar groups destinations (Library, GitHub, Workspace), marks the current page with `aria-current`, and collapses to icons with tooltips from the top bar button or ⌘/Ctrl+B.
 - Dialogs fit the viewport and reopen clean.
 - By keyboard: every Tab stop has a ring, filters take arrow keys, one Escape closes overlays, and focus returns to something sensible.
 

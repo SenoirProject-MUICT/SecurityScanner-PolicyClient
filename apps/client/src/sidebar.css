@@ -1,0 +1,79 @@
+/*
+ * Workspace sidebar. Brand and workspace switcher on top, grouped destinations in the middle,
+ * account at the bottom. The current page is styled from aria-current, so what is seen and what
+ * is announced cannot drift apart.
+ */
+.app-sidebar-header { gap: 10px; padding: 14px 10px 8px; }
+.app-sidebar-brand[data-size="lg"] { height: 40px; padding-inline: 8px; }
+
+.sidebar-workspace-select { width: 100%; min-width: 0; height: 44px; justify-content: flex-start; gap: 10px; padding-inline: 8px 10px; color: var(--text-primary); background: var(--surface-subtle); border-color: var(--border-default); border-radius: 10px; font-size: 13px; font-weight: 620; }
+.sidebar-workspace-select[data-size] { height: 44px; }
+.sidebar-workspace-select:hover { color: var(--action-hover-text); background: var(--surface-hover); }
+.dark .sidebar-workspace-select { color: var(--sidebar-foreground); background: var(--surface-raised); border-color: var(--sidebar-border); }
+.dark .sidebar-workspace-select:hover { color: var(--action-hover-text); background: var(--action-hover-surface); }
+.sidebar-workspace-tile { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; color: var(--success-text); background: var(--success-surface); border-radius: 7px; font-size: 11px; font-weight: 720; }
+.sidebar-workspace-current { min-width: 0; flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-workspace-options { min-width: 15rem; }
+
+/* Short windows must show that there is more to scroll to. */
+.app-sidebar-content { padding: 0 2px; scrollbar-width: thin; }
+.app-sidebar-content.no-scrollbar::-webkit-scrollbar { display: block; width: 6px; }
+.app-sidebar-content.no-scrollbar { -ms-overflow-style: auto; scrollbar-width: thin; }
+.app-sidebar-group { padding: 4px 8px; }
+.app-sidebar [data-slot="sidebar-group-label"] { height: 30px; padding-inline: 10px; margin-top: 6px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.app-sidebar [data-slot="sidebar-menu"] { gap: 2px; }
+
+.app-sidebar-content [data-slot="sidebar-menu-button"] { position: relative; height: 36px; gap: 11px; padding-inline: 10px; color: var(--text-primary); font-size: 14px; font-weight: 550; transition: color 140ms var(--ease-out), background-color 140ms var(--ease-out); }
+.app-sidebar-content [data-slot="sidebar-menu-button"] > svg { width: 18px; height: 18px; color: var(--text-secondary); }
+.app-sidebar-content [data-slot="sidebar-menu-button"]:hover { color: var(--text-primary); background: var(--surface-hover); }
+.app-sidebar-content [data-slot="sidebar-menu-button"]:hover > svg { color: var(--text-primary); }
+.app-sidebar-content [data-slot="sidebar-menu-button"][aria-current="page"] { color: var(--text-primary); background: var(--success-surface); font-weight: 680; }
+.app-sidebar-content [data-slot="sidebar-menu-button"][aria-current="page"] > svg { color: var(--brand); }
+.app-sidebar-content [data-slot="sidebar-menu-button"][aria-current="page"]::before { content: ""; position: absolute; inset-block: 8px; left: 0; width: 3px; background: var(--brand); border-radius: 0 3px 3px 0; }
+.dark .app-sidebar-content [data-slot="sidebar-menu-button"]:hover { background: var(--action-hover-surface); }
+.dark .app-sidebar-content [data-slot="sidebar-menu-button"][aria-current="page"] { background: var(--surface-selected); }
+
+/* Slot above the account for the app version and update indicator. Takes no space while empty. */
+.app-sidebar-meta { display: flex; min-width: 0; align-items: center; gap: 6px; padding-inline: 8px; color: var(--text-muted); font-size: 11px; }
+.app-sidebar-meta:empty { display: none; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-meta { justify-content: center; padding-inline: 0; }
+
+/* Account. The menu markup is shared with the workspace picker, so everything here is scoped. */
+.app-sidebar-footer { padding: 8px 10px 10px; border-top: 1px solid var(--border-default); }
+.app-sidebar-footer .profile-trigger { width: 100%; min-height: 48px; gap: 10px; padding: 6px 8px; border-radius: 10px; }
+.app-sidebar-footer .profile-trigger-copy { display: grid; flex: 1; }
+.app-sidebar-footer .profile-trigger-copy strong,
+.app-sidebar-footer .profile-trigger-copy small { max-width: 100%; }
+.app-sidebar-footer .profile-trigger-copy small { font-size: 11px; }
+.app-sidebar-footer .user-avatar { flex: 0 0 auto; }
+.app-sidebar-footer .profile-chevron { flex: 0 0 auto; }
+.app-sidebar-footer .profile-menu[open] .profile-chevron { transform: none; }
+.app-sidebar-footer .profile-popover { position: absolute; top: auto; right: auto; bottom: calc(100% + 8px); left: 0; width: 15rem; }
+
+/* Collapsed to icons. Group names are replaced by a rule so the grouping survives. */
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-header { padding-inline: 0; align-items: center; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-brand { justify-content: center; margin-inline: auto; }
+[data-slot="sidebar"][data-collapsible="icon"] .sidebar-brand-full { display: none; }
+[data-slot="sidebar"][data-collapsible="icon"] .sidebar-brand-mark { display: block; }
+[data-slot="sidebar"][data-collapsible="icon"] .sidebar-workspace-select { width: 36px; height: 36px; justify-content: center; padding: 0; }
+[data-slot="sidebar"][data-collapsible="icon"] .sidebar-workspace-current,
+[data-slot="sidebar"][data-collapsible="icon"] .sidebar-workspace-select > svg:last-child { display: none; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-content { overflow: hidden auto; scrollbar-width: none; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-group { align-items: center; padding: 6px 0; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-group + .app-sidebar-group { border-top: 1px solid var(--border-default); }
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-group [data-slot="sidebar-group-label"] { margin-top: -30px; pointer-events: none; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-group [data-slot="sidebar-group-content"] { width: auto; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-content [data-slot="sidebar-menu-button"] { width: 36px !important; height: 36px; justify-content: center; padding: 0 !important; }
+/* Hidden from sight only: the label is still the link’s name. */
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-content [data-slot="sidebar-menu-button"] > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-footer { padding-inline: 0; align-items: center; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-footer .profile-trigger { width: 40px; min-height: 40px; justify-content: center; padding: 0; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-footer .profile-trigger-copy,
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-footer .profile-chevron { display: none; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-footer .profile-popover { left: 6px; }
+
+/* Touch: larger rows in the phone drawer. */
+@media (max-width: 767px) {
+  .app-sidebar-content [data-slot="sidebar-menu-button"] { height: 44px; font-size: 15px; }
+  .app-sidebar-footer .profile-menu-item { min-height: 44px; }
+}

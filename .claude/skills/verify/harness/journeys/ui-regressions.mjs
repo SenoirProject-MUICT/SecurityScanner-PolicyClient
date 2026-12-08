@@ -64,11 +64,13 @@ for (const width of [375, 820, 1100, 1440]) {
   })
 }
 
-await check('phone keeps search and the account menu in a one-row top bar', { width: 375 }, async (page) => {
+await check('phone keeps search in a one-row top bar and the account menu in the drawer', { width: 375 }, async (page) => {
   await go(page, '/policies')
   expect(await page.getByRole('button', { name: 'Search policies' }).isVisible(), 'search is hidden')
-  expect(await page.getByLabel('Open profile menu').isVisible(), 'profile menu is hidden')
   expect((await rect(page.locator('.topbar'))).height <= 66, 'top bar wrapped')
+  await page.getByRole('button', { name: 'Toggle sidebar' }).click()
+  await page.getByRole('dialog').getByLabel('Open profile menu').click()
+  expect(await page.getByRole('button', { name: 'Sign out' }).isVisible(), 'account menu is not usable')
 })
 
 await check('phone sidebar closes after navigating', { width: 375 }, async (page) => {
