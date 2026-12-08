@@ -1,0 +1,20 @@
+/* First-run setup and the empty workspace's next steps. */
+.workspace-field-hint { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; text-align: left; }
+.workspace-setup-form-card .workspace-field-hint { margin: 0; font-weight: 400; }
+.workspace-setup-signout { padding: 0; color: var(--success-text); background: transparent; border: 0; cursor: pointer; font: inherit; font-weight: 650; }
+.workspace-setup-signout:hover { text-decoration: underline; }
+
+.getting-started ul { margin: 0; padding: 0; list-style: none; }
+.getting-started li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 14px 0; }
+.getting-started li + li { border-top: 1px solid var(--border-default); }
+.getting-started-icon { display: grid; width: 36px; height: 36px; place-items: center; color: var(--success-text); background: var(--success-surface); border-radius: 9px; }
+.getting-started-icon svg { width: 17px; height: 17px; }
+.getting-started-copy { display: grid; gap: 3px; }
+.getting-started-copy strong { color: var(--text-primary); font-size: 14px; font-weight: 650; }
+.getting-started-copy span { color: var(--text-muted); font-size: 12px; line-height: 1.55; }
+.getting-started-note { margin: 12px 0 0; color: var(--text-muted); font-size: 12px; text-align: center; }
+
+@media (max-width: 560px) {
+  .getting-started li { grid-template-columns: auto minmax(0, 1fr); }
+  .getting-started li > [data-slot="button"] { grid-column: 2; justify-self: start; }
+}

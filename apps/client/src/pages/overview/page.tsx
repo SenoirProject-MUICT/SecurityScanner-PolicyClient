@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
+import { GettingStarted } from '@/components/getting-started'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { PolicySchedule } from '@/components/policy-schedule'
@@ -79,6 +80,14 @@ export function OverviewPage() {
     } catch (cause) { toast.error('Could not create policy', { description: getMessage(cause) }); throw cause }
   }
 
+  const workspace = workspaces.find((item) => item.id === selectedWorkspaceId)
+  // Nothing has happened here yet, so a dashboard would be all zeros.
+  if (!isLoading && !error && !policies.length && !activity.length) return <>
+    <SectionHeading eyebrow="GET STARTED" title={`Welcome, ${firstName(user?.name)}.`} description={`${workspace?.name ?? 'Your workspace'} has no policies yet. Here’s where to start.`} />
+    <GettingStarted isAdmin={isAdmin} onCreatePolicy={() => setEditorOpen(true)} onNavigate={navigate} />
+    <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} />
+  </>
+
   const recent = [...policies].slice(0, 5)
   return <>
     <SectionHeading eyebrow="POLICY INTELLIGENCE" title={`Good ${timeOfDay(now)}, ${firstName(user?.name)}.`} description={isLoading ? 'Getting your policy workspace ready.' : `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'} in your library · ${activeCount} currently active.`} action={<Button className="primary-action" onClick={() => setEditorOpen(true)}><Plus data-icon="inline-start" /> Create policy</Button>} />
@@ -99,7 +108,7 @@ export function OverviewPage() {
       <Card className="dashboard-chart-card trend-card"><CardHeader className="dashboard-card-heading"><div><CardTitle>Policy activity</CardTitle><CardDescription>Changes across your policy library</CardDescription></div><select aria-label="Policy activity date range" className="chart-range-select" value={activityRange} onChange={(event) => setActivityRange(event.target.value)}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></CardHeader><CardContent><ChartContainer config={activityConfig} className="trend-chart"><AreaChart accessibilityLayer aria-label="Policy activity by day. Use the left and right arrow keys to read each day." data={trend} margin={{ left: 0, right: 8, top: 10, bottom: 0 }}><CartesianGrid vertical={false} strokeDasharray="3 4" /><XAxis dataKey="day" axisLine={false} tickLine={false} tickMargin={10} minTickGap={24} /><YAxis yAxisId="events" hide allowDecimals={false} /><YAxis yAxisId="total" hide orientation="right" allowDecimals={false} /><ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />{(['added', 'removed', 'draft', 'scheduled'] as const).map((type) => <Area key={type} yAxisId="events" dataKey={type} name={activityConfig[type].label} type="monotone" stackId="activity" stroke={`var(--color-${type})`} fill={`var(--color-${type})`} fillOpacity={0.15} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />)}<Line yAxisId="total" dataKey="total" name="Total policies" type="monotone" stroke="var(--color-total)" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} /></AreaChart></ChartContainer><div className="trend-summary activity-summary"><span className="activity-legend">{(['added', 'removed', 'draft', 'scheduled'] as const).map((type) => <span key={type}><i className={`activity-dot activity-dot-${type}`} />{activityConfig[type].label} <strong>{activityTotals[type]}</strong></span>)}<span><i className="activity-dot activity-dot-total" />Total <strong>{policies.length}</strong></span></span><span><Activity /> {activityTotals.added + activityTotals.removed + activityTotals.draft + activityTotals.scheduled} events</span></div></CardContent></Card>
       <Card className="dashboard-chart-card status-card"><CardHeader className="dashboard-card-heading"><div><CardTitle>Current status</CardTitle><CardDescription>How your library is set up today</CardDescription></div></CardHeader><CardContent><div className="status-chart-wrap"><ChartContainer config={statusConfig} className="status-chart"><PieChart accessibilityLayer={false}><ChartTooltip content={<ChartTooltipContent hideLabel />} /><Pie rootTabIndex={-1} data={statusData} dataKey="count" nameKey="name" innerRadius={52} outerRadius={68} startAngle={90} endAngle={-270} strokeWidth={2}>{statusData.map((entry) => <Cell key={entry.name} fill={`var(--color-${entry.name})`} />)}</Pie></PieChart></ChartContainer><div className="status-chart-center"><strong>{isLoading ? '—' : policies.length}</strong><span>policies</span></div></div><div className="status-legend"><StatusLegend label="Active" count={activeCount} color="active" /><StatusLegend label="Scheduled" count={scheduledCount} color="scheduled" />{reviewEnabled && <><StatusLegend label="Pending" count={pendingCount} color="pending" /><StatusLegend label="Rejected" count={rejectedCount} color="rejected" /></>}<StatusLegend label="Inactive" count={inactiveCount} color="inactive" /><StatusLegend label="Draft" count={draftCount} color="draft" /></div><div className="status-note"><span>Active policies currently in effect</span><strong>{activeCount} <small>of {policies.length}</small></strong></div></CardContent></Card>
     </section>
-    <PolicyEditorDialog open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} />
+    <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} />
   </>
 }
 

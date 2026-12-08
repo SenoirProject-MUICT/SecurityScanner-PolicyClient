@@ -56,7 +56,7 @@ export function uniqueUser(prefix = 'verify') {
   return { name: `Verify ${id}`, email: `${prefix}-${id}@example.com`, password: 'verify-password-123' }
 }
 
-/** Login page → "Create an account" → lands on workspace setup ("Where should we take you?"). */
+/** Login page → "Create an account" → lands on workspace setup ("Set up your workspace"). */
 export async function signUp(page, user) {
   await page.goto('/login')
   await page.getByRole('button', { name: 'Create an account' }).click()
@@ -64,7 +64,7 @@ export async function signUp(page, user) {
   await page.getByLabel('Email address').fill(user.email)
   await page.getByLabel('Password').fill(user.password)
   await page.getByRole('button', { name: 'Create account' }).click()
-  await page.getByRole('heading', { name: 'Where should we take you?' }).waitFor()
+  await page.getByRole('heading', { name: 'Set up your workspace' }).waitFor()
 }
 
 export async function signIn(page, user) {
@@ -74,14 +74,11 @@ export async function signIn(page, user) {
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
 
-/** From workspace setup, creates a workspace, enters it from the picker, and returns its id from the URL. */
+/** From workspace setup, creates a workspace (which opens it) and returns its id from the URL. */
 export async function createWorkspace(page, name) {
   await page.getByRole('button', { name: /Create a workspace/ }).click()
   await page.getByLabel('Workspace name').fill(name)
   await page.getByRole('button', { name: 'Create workspace' }).click()
-  // Creating does not enter the workspace: the app lands on the "Choose a workspace" picker.
-  await page.getByRole('heading', { name: 'Choose a workspace' }).waitFor()
-  await page.getByRole('button').filter({ hasText: name }).click()
   await page.waitForURL(/\/[0-9a-f-]{36}\/?$/)
   return new URL(page.url()).pathname.split('/')[1]
 }

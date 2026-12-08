@@ -164,7 +164,7 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         admin.table("workspace_memberships").update(values).eq("id", invited["id"]).execute()
     else:
         admin.table("workspace_memberships").insert({**values, "workspace_id": join_code["workspace_id"], "role": "member"}).execute()
-    return {"success": True}
+    return {"success": True, "workspaceId": join_code["workspace_id"]}
 
 
 def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
