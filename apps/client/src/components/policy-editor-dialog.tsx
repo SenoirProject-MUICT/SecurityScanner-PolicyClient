@@ -31,7 +31,7 @@ const schema = z.object({
 type Values = z.infer<typeof schema>
 const emptyValues: Values = { name: '', description: '', labels: [], duration: 'permanent', effectiveFrom: '', effectiveUntil: '' }
 
-export function PolicyEditorDialog({ open, policy, onOpenChange, onSave }: { open: boolean; policy: Policy | null; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput) => Promise<Policy> }) {
+export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'>; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput) => Promise<Policy> }) {
   const { labels } = useLabels()
   const { reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const navigate = useWorkspaceNavigate()
@@ -53,8 +53,8 @@ export function PolicyEditorDialog({ open, policy, onOpenChange, onSave }: { ope
       name: policy.name, description: policy.description, labels: policy.labels,
       duration: policy.effectiveFrom || policy.effectiveUntil ? 'range' : 'permanent',
       effectiveFrom: policy.effectiveFrom ?? '', effectiveUntil: policy.effectiveUntil ?? '',
-    } : emptyValues)
-  }, [open, policy, form])
+    } : { ...emptyValues, ...starter })
+  }, [open, policy, starter, form])
 
   async function submit(values: Values, status: PolicySubmitStatus) {
     setSavingAs(status)

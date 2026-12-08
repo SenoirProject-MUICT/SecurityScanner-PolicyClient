@@ -33,8 +33,8 @@ export type CreatedWorkspaceJoinCode = WorkspaceJoinCode & { code: string }
 
 export type WorkspaceMemberService = {
   listWorkspaces(user: { id: string; email: string; name: string }): Promise<WorkspaceOption[]>
-  createWorkspace(name: string): Promise<void>
-  joinWorkspace(code: string): Promise<void>
+  createWorkspace(name: string): Promise<string>
+  joinWorkspace(code: string): Promise<string | undefined>
   updateWorkspace(workspaceId: string, name: string): Promise<void>
   deleteWorkspace(workspaceId: string): Promise<void>
   listMembers(workspaceId: string): Promise<{ members: WorkspaceMember[]; canManage: boolean }>

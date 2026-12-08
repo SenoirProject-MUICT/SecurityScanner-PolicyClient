@@ -27,7 +27,7 @@ Preconditions:
 
 - **Create code (A).** On `/team` click `Create join code`, then `Create code` in the dialog. The code shows once (format `PD-XXXX-…`).
 - **Reveal (A).** Click `Reveal join code` on the code row, then `Copy join code`. Toast `Join code copied`.
-- **Join (B).** Setup screen → `Join with a code` → `Join code` field → `Join workspace`. B lands on the picker with A's workspace, not labelled `Admin`.
+- **Join (B).** Setup screen → `Join with a code` → `Join code` field → `Join workspace`. B lands directly in A's workspace; on the picker it is labelled `Member`.
 - **Revoke (A).** `Revoke` → dialog `Revoke this join code?` → confirm. Toast `Join code revoked`. B's further attempts with that code fail with an alert.
 - **Disable member (A).** Change B's status. B's next load shows `Access is disabled` with `Check access` and `Sign out`.
 - **Proof.** `sql("select user_id, role, status from public.workspace_memberships where workspace_id = '<id>'")` and `sql("select revoked_at is not null from public.workspace_join_codes where workspace_id = '<id>'")`.

@@ -8,6 +8,9 @@ import { WorkspaceAccessDeniedError } from './errors'
 
 const WORKSPACE_QUERY_RETRY_LIMIT = 2
 
+/** Called with the new workspace's id before the list refreshes, so the caller can open it without showing the picker first. */
+type OpenWorkspace = (workspaceId: string) => void | Promise<void>
+
 export function useWorkspaces() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
@@ -34,8 +37,22 @@ export function useWorkspaces() {
     if (!rows.some((row) => row.id === selectedWorkspaceId)) selectWorkspace(rows.find((row) => row.isDefault)?.id ?? rows[0]?.id ?? '')
   }, [workspacesQuery.data, selectedWorkspaceId, selectWorkspace])
 
-  const createMutation = useMutation({ mutationKey: workspaceMutationKeys.create(), mutationFn: createWorkspace, onSuccess: () => queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') }) })
-  const joinMutation = useMutation({ mutationKey: workspaceMutationKeys.join(), mutationFn: joinWorkspace, onSuccess: () => queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') }) })
+  const createMutation = useMutation({
+    mutationKey: workspaceMutationKeys.create(),
+    mutationFn: ({ name }: { name: string; open?: OpenWorkspace }) => createWorkspace(name),
+    onSuccess: async (workspaceId, { open }) => {
+      await open?.(workspaceId)
+      await queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') })
+    },
+  })
+  const joinMutation = useMutation({
+    mutationKey: workspaceMutationKeys.join(),
+    mutationFn: ({ code }: { code: string; open?: OpenWorkspace }) => joinWorkspace(code),
+    onSuccess: async (workspaceId, { open }) => {
+      if (workspaceId) await open?.(workspaceId)
+      await queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') })
+    },
+  })
   const updateMutation = useMutation({ mutationKey: workspaceMutationKeys.update(), mutationFn: ({ workspaceId, name }: { workspaceId: string; name: string }) => updateWorkspace(workspaceId, name), onSuccess: () => queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') }) })
   const deleteMutation = useMutation({
     mutationKey: workspaceMutationKeys.delete(),
@@ -61,8 +78,8 @@ export function useWorkspaces() {
     error: workspacesQuery.error instanceof Error ? workspacesQuery.error.message : '',
     accessDenied: workspacesQuery.error instanceof WorkspaceAccessDeniedError,
     refetch: workspacesQuery.refetch,
-    createWorkspace: createMutation.mutateAsync,
-    joinWorkspace: joinMutation.mutateAsync,
+    createWorkspace: (name: string, open?: OpenWorkspace) => createMutation.mutateAsync({ name, open }),
+    joinWorkspace: (code: string, open?: OpenWorkspace) => joinMutation.mutateAsync({ code, open }),
     updateWorkspace: (workspaceId: string, name: string) => updateMutation.mutateAsync({ workspaceId, name }),
     deleteWorkspace: deleteMutation.mutateAsync,
     isMutating: createMutation.isPending || joinMutation.isPending || updateMutation.isPending || deleteMutation.isPending,
