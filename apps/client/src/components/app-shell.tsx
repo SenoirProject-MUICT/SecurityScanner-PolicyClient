@@ -202,5 +202,7 @@ function getInitials(value: string) { return value.split(/\s+/).slice(0, 2).map(
 function getRouteTitle(pathname: string) {
   const routePath = `/${pathname.split('/').filter(Boolean).slice(1).join('/')}`
   if (routePath.startsWith('/policies/')) return 'Policy details'
+  if (routePath === '/workspace-management') return 'Workspace settings'
+  if (routePath === '/settings') return 'Account settings'
   return navigation.find((item) => item.to === routePath)?.label ?? 'Overview'
 }
