@@ -68,9 +68,9 @@ export function SettingsPage() {
         </CardContent>
       </Card>
       <Card className="settings-card">
-        <CardHeader className="settings-card-heading"><CardTitle>GitHub</CardTitle><CardDescription>Optional. Import pull requests into the Review Queue.</CardDescription></CardHeader>
+        <CardHeader className="settings-card-heading"><CardTitle>GitHub</CardTitle><CardDescription>Optional. Review pull requests next to your policies.</CardDescription></CardHeader>
         <CardContent>
-          <div className="settings-connection-status"><span className={`status-dot ${githubAccount ? 'is-connected' : ''}`} /><div><strong>{isConnectionsLoading ? 'Checking connection…' : githubAccount ? `Connected to ${githubAccount}` : 'Not connected'}</strong><span>{githubAccount ? 'Pull requests from your repositories appear in the Review Queue.' : 'Your policy workspace works without GitHub.'}</span></div></div>
+          <div className="settings-connection-status"><span className={`status-dot ${githubAccount ? 'is-connected' : ''}`} /><div><strong>{isConnectionsLoading ? 'Checking connection…' : githubAccount ? `Connected to ${githubAccount}` : 'Not connected'}</strong><span>{githubAccount ? 'Pull requests from your linked repositories appear under Repositories.' : 'Your policy workspace works without GitHub.'}</span></div></div>
           {isAdmin && <div className="settings-actions"><span /><Button variant="outline" nativeButton={false} render={<Link to={withWorkspaceId('/repositories', workspaceId)} />}>Manage repositories</Button></div>}
         </CardContent>
       </Card>

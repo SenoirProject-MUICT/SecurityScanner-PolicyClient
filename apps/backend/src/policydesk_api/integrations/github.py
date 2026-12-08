@@ -155,6 +155,10 @@ class GitHubApp:
     def install_url(self, state: str) -> str:
         return f"{self.web_url}/apps/{self.settings.github_app_slug}/installations/new?{urlencode({'state': state})}"
 
+    def authorize_url(self, state: str) -> str:
+        """Sends a user back with an OAuth code. Unlike the install page, it also returns when the app is already installed."""
+        return f"{self.web_url}/login/oauth/authorize?{urlencode({'client_id': self.settings.github_app_client_id, 'state': state})}"
+
     def installation_settings_url(self, account_login: str, account_type: str, installation_id: int) -> str:
         """Where an owner changes which repositories the installation can see."""
         owner = f"/organizations/{account_login}" if account_type == "Organization" else ""
@@ -163,17 +167,26 @@ class GitHubApp:
     def app_jwt(self, now: float | None = None) -> str:
         issued = int(now if now is not None else time.time()) - 60  # tolerate clock drift with GitHub
         payload = {"iat": issued, "exp": issued + 540, "iss": self.settings.github_app_id}
-        return jwt.encode(payload, self.settings.github_app_private_key, algorithm="RS256")
+        try:
+            return jwt.encode(payload, self.settings.github_app_private_key, algorithm="RS256")
+        except (ValueError, jwt.InvalidKeyError) as error:
+            raise GitHubError("The GitHub App private key on this server is not valid. Ask the person who runs Policy Desk to set it up again.") from error
 
     def get_installation(self, installation_id: int) -> Installation:
         return parse_installation(self._request("GET", f"/app/installations/{installation_id}", self.app_jwt()).json())
+
+    def list_app_installations(self) -> list[Installation]:
+        return [parse_installation(item) for item in self._paginate("/app/installations", self.app_jwt())]
 
     def installation_token(self, installation_id: int) -> str:
         with self._tokens_lock:
             cached = self._tokens.get(installation_id)
             if cached and cached[1] - 60 > time.time():
                 return cached[0]
-            data = self._request("POST", f"/app/installations/{installation_id}/access_tokens", self.app_jwt()).json()
+            try:
+                data = self._request("POST", f"/app/installations/{installation_id}/access_tokens", self.app_jwt()).json()
+            except GitHubNotFound as error:
+                raise GitHubNotFound("The Policy Desk app is no longer installed on this GitHub account. Disconnect, then connect GitHub again.") from error
             expires_at = datetime.fromisoformat(data["expires_at"].replace("Z", "+00:00")).timestamp()
             self._tokens[installation_id] = (data["token"], expires_at)
             return data["token"]
@@ -195,15 +208,29 @@ class GitHubApp:
         items = self._paginate(f"/repos/{full_name}/pulls/{number}/files", token, limit=MAX_PULL_REQUEST_FILES)
         return [parse_changed_file(item) for item in items]
 
-    def user_installation_ids(self, code: str) -> set[int]:
-        """Exchange the installing user's OAuth code and list the installations that user can access."""
+    def exchange_code(self, code: str) -> str:
+        """Exchange the OAuth code GitHub redirected with for that user's access token."""
         response = self._send("POST", f"{self.web_url}/login/oauth/access_token", headers={"Accept": "application/json"}, data={
             "client_id": self.settings.github_app_client_id, "client_secret": self.settings.github_app_client_secret, "code": code,
         })
         user_token = response.json().get("access_token") if response.is_success else None
         if not user_token:
             raise GitHubError("GitHub could not confirm who approved the installation. Try connecting again.")
-        return {int(item["id"]) for item in self._paginate("/user/installations", user_token, key="installations")}
+        return user_token
+
+    def user_installations(self, user_token: str) -> list[Installation]:
+        return [parse_installation(item) for item in self._paginate("/user/installations", user_token, key="installations")]
+
+    def user_can_see_all(self, user_token: str, installation: Installation) -> bool:
+        """Whether the user can already see every repository the installation covers.
+
+        GitHub lists an organization's installation for anyone who can see just one of its repositories.
+        """
+        if installation.suspended:
+            return False
+        mine = self._paginate(f"/user/installations/{installation.id}/repositories", user_token, key="repositories")
+        visible = {int(item["id"]) for item in mine}
+        return all(repo.id in visible for repo in self.list_installation_repositories(installation.id))
 
     def _paginate(self, path: str, token: str, params: dict | None = None, key: str | None = None, limit: int | None = None) -> list[dict]:
         items: list[dict] = []

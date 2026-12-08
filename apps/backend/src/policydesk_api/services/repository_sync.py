@@ -51,9 +51,28 @@ def file_values(file: github.ChangedFile) -> dict:
 def sync_connection(connection: dict) -> None:
     """Mirror the repositories the installation can see, then sync the linked ones' pull requests."""
     admin, app = get_admin_client(), get_github_app()
-    for repository_row in _mirror_repositories(admin, app, connection):
-        if repository_row["is_linked"]:
-            _sync_repository(admin, app, connection, repository_row)
+    try:
+        rows = _mirror_repositories(admin, app, connection)
+    except GitHubError as error:
+        repository.update_connection_sync(admin, connection["id"], connection["workspace_id"], str(error))
+        raise
+    linked = [row for row in rows if row["is_linked"]]
+    # Mark them all before importing any, so the page never sees a gap where nothing looks busy.
+    repository.update_repository_rows(admin, [row["id"] for row in linked], connection["workspace_id"], {"sync_status": "syncing", "sync_error": None})
+    repository.update_connection_sync(admin, connection["id"], connection["workspace_id"], None)
+    for repository_row in linked:
+        _sync_repository(admin, app, connection, repository_row)
+
+
+def sync_new_connection(connection: dict) -> None:
+    """The first import, run after the browser has already been redirected back."""
+    try:
+        sync_connection(connection)
+    except GitHubError as error:
+        logger.warning("First import failed connection_id=%s error=%s", connection["id"], error)
+    except Exception:
+        logger.exception("First import crashed connection_id=%s", connection["id"])
+        repository.update_connection_sync(get_admin_client(), connection["id"], connection["workspace_id"], "Sync stopped because of an unexpected error. Try again.")
 
 
 def sync_repositories(connection: dict, repository_ids: list[str]) -> None:

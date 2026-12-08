@@ -1,16 +1,37 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { repositoryMutationKeys, repositoryQueryKeys } from './query-keys'
-import { connectGithub, disconnectRepositoryConnection, getReviewRequest, listRepositoryConnections, listReviewRequests, setLinkedRepositories, syncRepositoryConnection, type RepositoryConnection, type ReviewRequestFilters } from './index'
+import { connectGithub, disconnectRepositoryConnection, getGithubStatus, getReviewRequest, linkInstallation, listPendingInstallations, listRepositoryConnections, listReviewRequests, setLinkedRepositories, syncRepositoryConnection, type ConnectOptions, type RepositoryConnection, type ReviewRequestFilters } from './index'
 
 const IMPORT_POLL_MS = 3000
 const IMPORT_WINDOW_MS = 2 * 60 * 1000
 
 function errorMessage(error: unknown) { return error instanceof Error ? error.message : '' }
 
+/** The server has not finished reading the repository list for a new connection. */
+export function isFirstImport(connection: RepositoryConnection) {
+  return !connection.lastSyncedAt && !connection.syncError && Date.now() - Date.parse(connection.connectedAt) < IMPORT_WINDOW_MS
+}
+
 function isImporting(connection: RepositoryConnection) {
-  if (connection.repositories.some((repo) => repo.syncStatus === 'syncing')) return true
-  return connection.repositories.length === 0 && Date.now() - Date.parse(connection.connectedAt) < IMPORT_WINDOW_MS
+  return isFirstImport(connection) || connection.repositories.some((repo) => repo.syncStatus === 'syncing')
+}
+
+export function useGithubStatus() {
+  const query = useQuery({ queryKey: repositoryQueryKeys.githubStatus(), queryFn: getGithubStatus })
+  // If the status cannot be read, keep Connect available; clicking it reports the real error.
+  return { configured: query.data?.configured ?? true, isLoading: query.isPending }
+}
+
+export function usePendingInstallations(token: string) {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const query = useQuery({
+    queryKey: repositoryQueryKeys.pendingInstallations(workspaceId, token),
+    queryFn: () => listPendingInstallations(workspaceId, token),
+    enabled: Boolean(workspaceId && token),
+    retry: false,
+  })
+  return { installations: query.data ?? [], isLoading: query.isPending, error: errorMessage(query.error) }
 }
 
 /** `watchAccess` keeps the list fresh while an admin may be changing the App's repository access on GitHub in another tab. */
@@ -40,11 +61,16 @@ export function useRepositoryConnectionActions() {
   ])
   const connectMutation = useMutation({
     mutationKey: repositoryMutationKeys.connect(workspaceId),
-    mutationFn: () => {
+    mutationFn: (options: ConnectOptions | undefined) => {
       if (!workspaceId) throw new Error('Choose a workspace before connecting GitHub.')
-      return connectGithub(workspaceId)
+      return connectGithub(workspaceId, options)
     },
     onSuccess: refresh,
+  })
+  const linkInstallationMutation = useMutation({
+    mutationKey: repositoryMutationKeys.linkInstallation(workspaceId),
+    mutationFn: ({ token, installationId }: { token: string; installationId: number }) => linkInstallation(workspaceId, token, installationId),
+    onSettled: refresh,
   })
   const syncMutation = useMutation({
     mutationKey: repositoryMutationKeys.sync(workspaceId),
@@ -64,6 +90,8 @@ export function useRepositoryConnectionActions() {
   return {
     connect: connectMutation.mutateAsync,
     isConnecting: connectMutation.isPending,
+    linkInstallation: linkInstallationMutation.mutateAsync,
+    linkingInstallationId: linkInstallationMutation.isPending ? linkInstallationMutation.variables.installationId : null,
     sync: syncMutation.mutateAsync,
     syncingConnectionId: syncMutation.isPending ? syncMutation.variables : null,
     setLinkedRepositories: linkMutation.mutateAsync,
@@ -84,6 +112,7 @@ export function useReviewRequests(filters: ReviewRequestFilters) {
     requests: query.data ?? [],
     isLoading: Boolean(workspaceId) && query.isPending,
     error: errorMessage(query.error),
+    refetch: query.refetch,
   }
 }
 

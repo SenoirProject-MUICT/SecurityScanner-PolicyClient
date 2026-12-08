@@ -16,6 +16,16 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     const record = readStore()[workspaceId]
     return record ? [withOpenCounts(record)] : []
   },
+  async getStatus() {
+    return { configured: true }
+  },
+  // Mock mode never leaves the app, so there is no "already installed" choice to make.
+  async listPendingInstallations() {
+    return []
+  },
+  async linkInstallation() {
+    throw new Error('Use Connect GitHub in mock mode.')
+  },
   async connect(workspaceId) {
     await simulateMockLoading()
     requireAdmin(workspaceId)
@@ -24,7 +34,7 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     const now = new Date().toISOString()
     const connectionId = crypto.randomUUID()
     const connection: RepositoryConnection = {
-      id: connectionId, workspaceId, provider: 'github', ...mockAccount, status: 'active', connectedAt: now,
+      id: connectionId, workspaceId, provider: 'github', ...mockAccount, status: 'active', connectedAt: now, lastSyncedAt: now, syncError: null,
       repositories: buildMockRepositories(connectionId, now),
     }
     const record: MockWorkspaceRecord = { connection, requests: buildMockRequests(workspaceId, connectionId, now), syncCount: 0 }

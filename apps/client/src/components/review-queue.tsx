@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertCircle, GitPullRequest } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -17,10 +17,15 @@ const stateOptions: Array<{ value: ReviewRequestStateFilter; label: string }> = 
   { value: 'all', label: 'All states' },
 ]
 
-export function ReviewQueue({ repositoryId }: { repositoryId: string }) {
+type ReviewQueueProps = { repositoryId: string; isImporting: boolean; lastSyncedAt: string | null }
+
+export function ReviewQueue({ repositoryId, isImporting, lastSyncedAt }: ReviewQueueProps) {
   const workspaceId = useWorkspaceStore((store) => store.selectedWorkspaceId)
   const [state, setState] = useState<ReviewRequestStateFilter>('open')
-  const { requests, isLoading, error } = useReviewRequests({ repositoryId, state })
+  const { requests, isLoading, error, refetch } = useReviewRequests({ repositoryId, state })
+
+  // The server imports in the background, so read the queue again when a sync finishes.
+  useEffect(() => { void refetch() }, [isImporting, lastSyncedAt, refetch])
 
   return <section aria-label="Review queue">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -37,8 +42,8 @@ export function ReviewQueue({ repositoryId }: { repositoryId: string }) {
         ? <Empty className="border">
             <EmptyHeader>
               <EmptyMedia variant="icon"><GitPullRequest /></EmptyMedia>
-              <EmptyTitle>{state === 'open' ? 'No open pull requests' : 'No pull requests in this state'}</EmptyTitle>
-              <EmptyDescription>{state === 'open' ? 'New pull requests in this repository appear here after they are opened or synced.' : 'Try another state.'}</EmptyDescription>
+              <EmptyTitle>{isImporting ? 'Importing pull requests…' : state === 'open' ? 'No open pull requests' : 'No pull requests in this state'}</EmptyTitle>
+              <EmptyDescription>{isImporting ? 'They appear here as soon as the import finishes.' : state === 'open' ? 'New pull requests in this repository appear here after they are opened or synced.' : 'Try another state.'}</EmptyDescription>
             </EmptyHeader>
           </Empty>
         : <ul className="flex flex-col gap-3">{requests.map((request) => <li key={request.id}><ReviewRequestCard request={request} to={withWorkspaceId(`/repositories/${repositoryId}/${request.id}`, workspaceId)} /></li>)}</ul>}

@@ -21,7 +21,9 @@ export const ApiRoute = {
     item: (id: string) => `/labels/${encodeURIComponent(id)}`,
   },
   integrations: {
+    githubStatus: '/integrations/github/status',
     githubInstallUrl: '/integrations/github/install-url',
+    githubPendingInstallations: '/integrations/github/pending-installations',
   },
   repositoryConnections: {
     collection: '/repository-connections',

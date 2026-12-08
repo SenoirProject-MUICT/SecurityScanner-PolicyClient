@@ -1,0 +1,216 @@
+// The whole GitHub journey against the local fake GitHub: connect, import, browse, webhooks, sync,
+// link, member view, reconnect when already installed, and every way back that fails.
+// Needs the default stack (VERIFY_GITHUB=fake). The UI is real; only github.com is stood in for.
+import { execFileSync } from 'node:child_process'
+import { assert, createWorkspace, runJourney, signIn, signUp, sql, uniqueUser } from '../lib.mjs'
+
+const root = new URL('../../../../..', import.meta.url).pathname
+
+await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }) => {
+  assert(env.VERIFY_GITHUB === 'fake', 'start the stack with the default VERIFY_GITHUB=fake')
+  const github = (path, body) => fetch(`${env.VERIFY_GITHUB_URL}/_control/${path}`, { method: 'POST', body: JSON.stringify(body ?? {}) }).then((response) => response.json())
+  const db = []
+  const read = (label, query) => {
+    const rows = sql(query)
+    db.push(`-- ${label}\n${query}\n${rows}\n`)
+    record('db.txt', db.join('\n'))
+    return rows
+  }
+  const connect = () => page.getByRole('button', { name: 'Connect GitHub', exact: true })
+  const card = (name) => page.getByRole('link').filter({ hasText: name })
+  const synced = (name) => card(name).getByText('Synced', { exact: true })
+  const disconnect = async () => {
+    await page.getByRole('button', { name: 'Disconnect' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click()
+    await connect().waitFor()
+  }
+
+  await github('reset')
+  const admin = uniqueUser('repo-admin')
+  await signUp(page, admin)
+  const firstWorkspace = await createWorkspace(page, `First ${admin.name}`)
+
+  // A second, non-default workspace: the round trip through GitHub must come back to this one.
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Create workspace' }).click()
+  await page.getByLabel('Workspace name').fill(`Second ${admin.name}`)
+  await page.getByRole('button', { name: 'Create workspace' }).click()
+  await page.getByRole('button').filter({ hasText: `Second ${admin.name}` }).click()
+  await page.waitForURL(/\/[0-9a-f-]{36}\/?$/)
+  const workspaceId = new URL(page.url()).pathname.split('/')[1]
+  assert(workspaceId !== firstWorkspace, 'expected to be in the second workspace')
+  const repositoriesUrl = `/${workspaceId}/repositories`
+
+  // --- Connect: one click here, one approval on GitHub ---
+  await page.getByRole('link', { name: 'Repositories' }).click()
+  await connect().waitFor()
+  await shot('not-connected')
+  await github('settings', { delayMs: 900 })
+  await connect().click()
+  await page.getByRole('heading', { name: 'Install Policy Desk' }).waitFor()
+  await shot('github-install-page')
+  await page.getByRole('button', { name: 'Install on octo-verify' }).click()
+  await page.waitForURL((url) => url.pathname === repositoriesUrl)
+  await page.getByText('GitHub connected').waitFor()
+  await page.getByText(/Importing repositories and open pull requests|Syncing/).first().waitFor()
+  await shot('returned-importing')
+  for (const name of ['web-app', 'api-service', 'handbook']) await synced(name).waitFor({ timeout: 60_000 })
+  await github('settings', { delayMs: 0 })
+  assert((await card('web-app').innerText()).includes('3 open pull requests'), 'web-app should show its 3 open pull requests')
+  assert(!page.url().includes('github='), 'the callback query should be cleared')
+  await shot('imported')
+  read('connection', `select account_login, status, sync_error is null, last_synced_at is not null from public.repository_connections where workspace_id = '${workspaceId}'`)
+  const imported = read('imported rows', `select r.name, count(distinct m.id), count(f.id) from public.repositories r left join public.merge_requests m on m.repository_id = r.id left join public.merge_request_files f on f.merge_request_id = m.id where r.workspace_id = '${workspaceId}' group by r.name order by r.name`)
+  assert(imported === 'api-service\t1\t5\nhandbook\t0\t0\nweb-app\t3\t15', `pagination should import every repository, pull request and file, got:\n${imported}`)
+
+  // --- Browse ---
+  await card('web-app').click()
+  await page.getByText('Rotate session tokens on sign-in').waitFor()
+  const repositoryUrl = new URL(page.url()).pathname
+  await shot('review-queue')
+  await page.getByText('Rotate session tokens on sign-in').click()
+  await page.getByRole('heading', { name: 'Changed files' }).waitFor()
+  await page.getByRole('button', { name: /src\/auth\/session\.ts/ }).click()
+  await page.getByRole('button', { name: /public\/logo\.png/ }).click()
+  await page.getByText('The diff is not available for this file.').waitFor()
+  await shot('pull-request-files')
+
+  // --- Signed webhooks (API-level: on localhost real GitHub cannot deliver these) ---
+  await github('open-pull', { account: 'octo-verify', repository: 'web-app', number: 21, title: 'Added by webhook' })
+  const forged = await github('webhook', { account: 'octo-verify', repository: 'web-app', event: 'pull_request', action: 'opened', number: 21, secret: 'wrong' })
+  assert(forged.status === 401, `a wrongly signed webhook must be rejected, got ${forged.status}`)
+  const delivered = await github('webhook', { account: 'octo-verify', repository: 'web-app', event: 'pull_request', action: 'opened', number: 21 })
+  assert(delivered.status === 202 && delivered.body.status === 'accepted', `webhook should be accepted, got ${JSON.stringify(delivered)}`)
+  const replayed = await github('webhook', { account: 'octo-verify', repository: 'web-app', event: 'pull_request', action: 'opened', number: 21, delivery: delivered.delivery })
+  assert(replayed.body.status === 'duplicate', 'a replayed delivery must be ignored')
+  await page.goto(repositoryUrl)
+  await page.getByText('Added by webhook').waitFor()
+  await shot('webhook-pull-request')
+  read('webhook delivery', `select event, action, outcome from public.provider_webhook_deliveries where delivery_id = '${delivered.delivery}'`)
+
+  // --- No webhook: Sync now picks up changes, and finds repositories added on GitHub ---
+  await github('merge-pull', { account: 'octo-verify', repository: 'web-app', number: 12 })
+  await github('add-repository', { account: 'octo-verify', name: 'mobile-app' })
+  await page.goto(repositoriesUrl)
+  await page.getByRole('button', { name: 'Sync now' }).click()
+  await page.getByText('Sync complete').waitFor({ timeout: 60_000 })
+  assert(read('merged without webhook', `select m.state from public.merge_requests m join public.repositories r on r.id = m.repository_id where r.workspace_id = '${workspaceId}' and m.number = 12`) === 'merged', 'Sync now should record the merge')
+  assert(await card('mobile-app').count() === 0, 'a repository added later waits to be linked')
+  await page.getByRole('button', { name: 'Add repositories' }).click()
+  const picker = page.getByRole('dialog', { name: 'Choose repositories' })
+  await picker.getByRole('checkbox', { name: /mobile-app/ }).check()
+  await shot('choose-repositories')
+  await picker.getByRole('button', { name: 'Link 1 repository' }).click()
+  await synced('mobile-app').waitFor({ timeout: 30_000 })
+  await shot('repository-linked')
+
+  // --- The scheduled reconcile job ---
+  await github('open-pull', { account: 'octo-verify', repository: 'api-service', number: 30, title: 'Found by reconciliation' })
+  const job = execFileSync('bash', ['-c', 'source .verify/run/api.env && cd apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.reconcile_repositories 2>&1 || true'], { cwd: root, encoding: 'utf8' })
+  record('reconcile.log', job.split('\n').filter((line) => /reconcil/i.test(line)).join('\n'))
+  // Older runs leave connections the freshly reset fake no longer knows, so only this workspace is asserted.
+  assert(read('reconciled', `select title from public.merge_requests where workspace_id = '${workspaceId}' and number = 30`) === 'Found by reconciliation', 'the reconcile job should import the new pull request')
+
+  // --- A member who is not an admin ---
+  await page.goto(`/${workspaceId}/team`)
+  await page.getByRole('button', { name: 'Create join code' }).click()
+  await page.getByRole('button', { name: 'Create code' }).click()
+  const code = (await page.getByText(/^PD-[A-Z0-9-]+$/).first().innerText()).trim()
+  const memberContext = await page.context().browser().newContext({ baseURL: env.VERIFY_WEB_URL, viewport: { width: 1440, height: 900 } })
+  const memberPage = await memberContext.newPage()
+  const member = uniqueUser('repo-member')
+  await signUp(memberPage, member)
+  await memberPage.getByRole('button', { name: /Join with a code/ }).click()
+  await memberPage.getByLabel('Join code').fill(code)
+  await memberPage.getByRole('button', { name: 'Join workspace' }).click()
+  await memberPage.getByRole('button').filter({ hasText: `Second ${admin.name}` }).click()
+  await memberPage.getByRole('link', { name: 'Repositories' }).click()
+  await memberPage.getByText('Only workspace admins can connect, sync, or disconnect GitHub.').waitFor()
+  await memberPage.getByRole('link').filter({ hasText: 'web-app' }).waitFor()
+  for (const name of ['Sync now', 'Disconnect', 'Add repositories', 'Connect GitHub']) assert(await memberPage.getByRole('button', { name }).count() === 0, `a member must not see ${name}`)
+  await memberPage.screenshot({ path: `${evidenceDir}/member-view.png`, fullPage: true })
+  const refused = await memberPage.evaluate(async ({ api, id }) => {
+    const { accessToken } = JSON.parse(localStorage.getItem('policy-desk.api-auth.v1'))
+    return (await fetch(`${api}/integrations/github/install-url?workspace_id=${id}`, { headers: { Authorization: `Bearer ${accessToken}` } })).status
+  }, { api: env.VERIFY_API_URL, id: workspaceId })
+  assert(refused === 403, `the API must refuse a member's connect, got ${refused}`)
+  await memberContext.close()
+
+  // --- Disconnect, then connect again while the app is still installed on GitHub ---
+  await page.goto(repositoriesUrl)
+  await disconnect()
+  assert(read('after disconnect', `select (select count(*) from public.repositories where workspace_id = '${workspaceId}'), (select count(*) from public.merge_requests where workspace_id = '${workspaceId}')`) === '0\t0', 'disconnect should remove imported rows')
+  await connect().click()
+  await page.getByRole('heading', { name: 'Authorize Policy Desk' }).waitFor()
+  await shot('already-installed-authorize')
+  await page.getByRole('button', { name: 'Authorize Policy Desk' }).click()
+  await page.getByText('Choose a GitHub account').waitFor()
+  await shot('already-installed-choose-account')
+  await page.getByRole('button', { name: 'Connect octo-verify' }).click()
+  await synced('web-app').waitFor({ timeout: 60_000 })
+  assert(!page.url().includes('token='), 'the choice token should be cleared')
+  await shot('already-installed-connected')
+
+  // --- Ways back that do not connect ---
+  await disconnect()
+
+  // A GitHub user who cannot see one of the repositories must not be able to connect the account.
+  await github('settings', { hiddenFromUser: ['handbook'] })
+  await connect().click()
+  await page.getByRole('button', { name: 'Authorize Policy Desk' }).click()
+  await page.getByText('Your GitHub account cannot see every repository').waitFor()
+  assert(await page.getByRole('button', { name: 'Connect octo-verify' }).count() === 0, 'the account must not be offered')
+  await shot('partial-access-refused')
+  await page.getByRole('button', { name: 'Dismiss' }).click()
+  await github('settings', { hiddenFromUser: [] })
+  await connect().click()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByText('You cancelled on GitHub, so nothing was connected.').waitFor()
+  await shot('cancelled-on-github')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('heading', { name: 'Authorize Policy Desk' }).waitFor()
+
+  await github('reset')
+  await page.goto(repositoriesUrl)
+  await connect().click()
+  await page.getByRole('button', { name: 'Request install on verify-org' }).click()
+  await page.getByText('GitHub sent your request to the organization’s owners.').waitFor()
+  await shot('organization-approval-requested')
+
+  await page.goto(`${env.VERIFY_API_URL}/integrations/github/callback?installation_id=1&code=x&state=forged`)
+  await page.getByRole('heading', { name: 'Choose a workspace' }).waitFor()
+  await page.getByText('The connection request could not be verified.').waitFor()
+  await shot('unverifiable-return')
+
+  // --- Signed out while away: sign in and land where GitHub was sending you ---
+  await page.evaluate(() => localStorage.clear())
+  await page.goto(`${repositoriesUrl}?github=error&reason=expired_state`)
+  await page.waitForURL(/\/login/)
+  await signIn(page, admin)
+  await page.waitForURL((url) => url.pathname === repositoriesUrl)
+  await page.getByText('The connection request expired after 10 minutes.').waitFor()
+  await shot('signed-in-again')
+
+  // --- The first import fails, is explained, and can be retried ---
+  await github('reset')
+  await github('settings', { failImport: true })
+  await page.goto(repositoriesUrl)
+  await connect().click()
+  await page.getByRole('button', { name: 'Install on octo-verify' }).click()
+  await page.getByText('Use Sync now to try again.').waitFor({ timeout: 60_000 })
+  await shot('first-import-failed')
+  await github('settings', { failImport: false })
+  await page.getByRole('button', { name: 'Sync now' }).click()
+  await synced('web-app').waitFor({ timeout: 60_000 })
+  assert(await page.getByText('Use Sync now to try again.').count() === 0, 'the error should clear after a good sync')
+  await shot('first-import-recovered')
+
+  // Suspending and uninstalling on GitHub reach the app through installation webhooks.
+  await github('webhook', { account: 'octo-verify', event: 'installation', action: 'suspend' })
+  await page.reload()
+  await page.getByText('Suspended', { exact: true }).waitFor()
+  await shot('suspended')
+  await github('webhook', { account: 'octo-verify', event: 'installation', action: 'deleted' })
+  await page.reload()
+  await connect().waitFor()
+})

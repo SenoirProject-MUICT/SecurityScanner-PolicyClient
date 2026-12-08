@@ -29,6 +29,10 @@ export type RepositoryConnection = {
   accountType: 'User' | 'Organization'
   status: RepositoryConnectionStatus
   connectedAt: string
+  /** When the app's repository list was last read; null until the first import gets that far. */
+  lastSyncedAt: string | null
+  /** Why reading the repository list failed, if it did. */
+  syncError: string | null
   /** GitHub's page for choosing which repositories the App can see. */
   manageUrl: string
   /** Every repository the App can see, linked or not. */
@@ -95,9 +99,21 @@ export type ConnectResult =
   | { kind: 'redirect'; url: string }
   | { kind: 'connected'; connection: RepositoryConnection }
 
+export type PendingInstallation = {
+  installationId: number
+  accountLogin: string
+  accountType: 'User' | 'Organization'
+}
+
+export type ConnectOptions = { /** Go to GitHub's install page to add another account. */ newAccount?: boolean }
+
 export type RepositoryIntegrationRepository = {
+  /** Whether this server has a GitHub App set up. */
+  getStatus(): Promise<{ configured: boolean }>
+  connect(workspaceId: string, options?: ConnectOptions): Promise<ConnectResult>
+  listPendingInstallations(workspaceId: string, token: string): Promise<PendingInstallation[]>
+  linkInstallation(workspaceId: string, token: string, installationId: number): Promise<RepositoryConnection>
   listConnections(workspaceId: string): Promise<RepositoryConnection[]>
-  connect(workspaceId: string): Promise<ConnectResult>
   sync(connectionId: string, workspaceId: string): Promise<RepositoryConnection>
   /** Replaces the linked set: repositories left out are unlinked and their imported pull requests removed. */
   setLinkedRepositories(connectionId: string, workspaceId: string, repositoryIds: string[]): Promise<RepositoryConnection>

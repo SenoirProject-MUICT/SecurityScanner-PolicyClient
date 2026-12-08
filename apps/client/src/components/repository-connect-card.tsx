@@ -4,11 +4,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 
 type RepositoryConnectCardProps = {
   isAdmin: boolean
+  isConfigured: boolean
   isConnecting: boolean
   onConnect: () => void
 }
 
-export function RepositoryConnectCard({ isAdmin, isConnecting, onConnect }: RepositoryConnectCardProps) {
+export function RepositoryConnectCard({ isAdmin, isConfigured, isConnecting, onConnect }: RepositoryConnectCardProps) {
   return <Card>
     <CardHeader>
       <div className="flex items-center gap-3">
@@ -18,9 +19,17 @@ export function RepositoryConnectCard({ isAdmin, isConnecting, onConnect }: Repo
     </CardHeader>
     <CardContent className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">This is optional. Your policy workspace works fully without GitHub. When connected, PolicyDesk reads repository metadata and pull requests from the repositories you pick on GitHub. It never changes your code.</p>
-      {isAdmin
-        ? <div><Button className="primary-action" disabled={isConnecting} onClick={onConnect}>{isConnecting ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : <GitBranch data-icon="inline-start" />}{isConnecting ? 'Connecting…' : 'Connect GitHub'}</Button></div>
-        : <p className="text-sm font-medium">Ask a workspace admin to connect GitHub.</p>}
+      {!isAdmin
+        ? <p className="text-sm font-medium">Ask a workspace admin to connect GitHub.</p>
+        : isConfigured
+          ? <div className="flex flex-col items-start gap-2">
+              <Button className="primary-action" disabled={isConnecting} onClick={onConnect}>{isConnecting ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : <GitBranch data-icon="inline-start" />}{isConnecting ? 'Opening GitHub…' : 'Connect GitHub'}</Button>
+              <p className="text-sm text-muted-foreground">You approve read-only access on GitHub, then come straight back here.</p>
+            </div>
+          : <div className="flex flex-col gap-1 rounded-lg border border-dashed p-4 text-sm">
+              <p className="font-medium">GitHub isn’t set up on this server yet.</p>
+              <p className="text-muted-foreground">Whoever runs PolicyDesk does this once: run <code className="font-mono text-foreground">pnpm github:setup</code>, then restart the API. Manual steps are in <code className="font-mono text-foreground">apps/backend/README.md</code>.</p>
+            </div>}
     </CardContent>
   </Card>
 }

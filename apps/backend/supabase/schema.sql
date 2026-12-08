@@ -369,6 +369,9 @@ create table if not exists public.repository_connections (
   constraint repository_connections_installation_unique unique (provider, installation_id)
 );
 create index if not exists repository_connections_workspace_idx on public.repository_connections (workspace_id);
+-- Outcome of the latest repository listing: still importing, done, or why it failed.
+alter table public.repository_connections add column if not exists sync_error text;
+alter table public.repository_connections add column if not exists last_synced_at timestamptz;
 
 create table if not exists public.repositories (
   id uuid primary key default gen_random_uuid(),

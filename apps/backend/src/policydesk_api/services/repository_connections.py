@@ -14,7 +14,12 @@ from fastapi import HTTPException
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.supabase import get_admin_client
-from policydesk_api.integrations.github import GitHubError, GitHubNotFound, get_github_app
+from policydesk_api.integrations.github import (
+    GitHubError,
+    GitHubNotFound,
+    Installation,
+    get_github_app,
+)
 from policydesk_api.repositories import repository_integrations as repository
 from policydesk_api.services import repository_sync
 from policydesk_api.services.workspace_access import is_active_admin, require_admin
@@ -23,7 +28,8 @@ logger = logging.getLogger("policydesk.api.repository_connections")
 
 STATE_TTL_SECONDS = 600
 ADMIN_ONLY = "Only workspace admins can connect GitHub or manage its repositories."
-CallbackReason = Literal["invalid_state", "expired_state", "not_admin", "installation_not_found", "installation_not_accessible", "already_connected", "github_error"]
+NOT_CONFIGURED = "GitHub connections are not set up on this server yet. Ask the person who runs Policy Desk to configure the GitHub App."
+CallbackReason = Literal["invalid_state", "expired_state", "not_admin", "cancelled", "approval_requested", "installation_not_found", "installation_not_accessible", "already_connected", "github_error"]
 
 
 @dataclass(frozen=True)
@@ -39,46 +45,102 @@ class CallbackRejected(Exception):
 
 
 def sign_install_state(workspace_id: str, user_id: str, secret: str, now: float | None = None) -> str:
-    expires = int(now if now is not None else time.time()) + STATE_TTL_SECONDS
-    payload = _b64encode(json.dumps({"w": workspace_id, "u": user_id, "e": expires}, separators=(",", ":")).encode())
-    return f"{payload}.{_b64encode(_state_mac(secret, payload))}"
+    return _sign({"w": workspace_id, "u": user_id}, secret, "github-install-state", now)
 
 
 def verify_install_state(state: str, secret: str, now: float | None = None) -> InstallState:
-    payload, _, signature = state.partition(".")
-    try:
-        valid = bool(secret) and hmac.compare_digest(_b64decode(signature), _state_mac(secret, payload))
-        data = json.loads(_b64decode(payload)) if valid else None
-    except ValueError:
-        data = None
-    if not isinstance(data, dict) or not all(isinstance(data.get(key), expected) for key, expected in (("w", str), ("u", str), ("e", int))):
-        raise CallbackRejected("invalid_state")
-    if data["e"] <= (now if now is not None else time.time()):
-        raise CallbackRejected("expired_state", data["w"])
+    data = _verify(state, secret, "github-install-state", now)
     return InstallState(workspace_id=data["w"], user_id=data["u"])
 
 
-def github_install_url(user: AuthenticatedUser, workspace_id: str) -> dict:
+def github_status() -> dict:
+    return {"configured": get_github_app().configured}
+
+
+def github_install_url(user: AuthenticatedUser, workspace_id: str, new_account: bool = False) -> dict:
+    """Where "Connect GitHub" goes.
+
+    GitHub's install page never returns to us for an account that already has the app. So once the app
+    is installed anywhere, ask the user to authorize instead: that always comes back, and the callback
+    offers their installations or sends them on to install. `new_account` goes to the install page.
+    """
     require_admin(user.supabase, workspace_id, user.id, ADMIN_ONLY)
-    app = get_github_app()
-    if not app.configured:
-        raise HTTPException(status_code=503, detail="GitHub connections are not set up on this server yet. Ask the person who runs Policy Desk to configure the GitHub App.")
-    return {"url": app.install_url(sign_install_state(workspace_id, user.id, get_settings().github_app_client_secret))}
+    app = _configured_app()
+    state = sign_install_state(workspace_id, user.id, get_settings().github_app_client_secret)
+    if new_account:
+        return {"url": app.install_url(state)}
+    try:
+        installed = app.list_app_installations()
+    except GitHubError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    return {"url": app.authorize_url(state) if installed else app.install_url(state)}
 
 
-def complete_github_installation(installation_id: str | None, state: str | None, code: str | None) -> tuple[str, dict | None]:
-    """Link a GitHub installation to the workspace in the signed state. Returns the redirect URL and the new connection."""
+def complete_github_installation(
+    installation_id: str | None, state: str | None, code: str | None, setup_action: str | None = None, error: str | None = None,
+) -> tuple[str, dict | None]:
+    """Handle GitHub's redirect. Returns where to send the browser and the connection to import, if one was made.
+
+    This is a top-level browser navigation, so every outcome has to be a redirect back to the app.
+    """
     workspace_id = None
     try:
         install_state = verify_install_state(state or "", get_settings().github_app_client_secret)
         workspace_id = install_state.workspace_id
-        connection = _link_installation(install_state, installation_id, code)
+        # The state was signed for an admin, but membership may have changed while they were on GitHub.
+        if not is_active_admin(get_admin_client(), workspace_id, install_state.user_id):
+            raise CallbackRejected("not_admin")
+        if error:
+            raise CallbackRejected("cancelled" if error == "access_denied" else "github_error")
+        if setup_action == "request":
+            raise CallbackRejected("approval_requested")
+        if not code:
+            raise CallbackRejected("installation_not_accessible")
+        if installation_id:
+            connection = _link_installed(install_state, installation_id, code)
+        else:
+            url, connection = _resume_authorization(install_state, code)
+            if url:
+                return url, None
     except CallbackRejected as rejection:
         workspace_id = workspace_id or rejection.workspace_id
         logger.warning("GitHub installation rejected workspace_id=%s reason=%s", workspace_id, rejection.reason)
         return _callback_url(workspace_id, {"github": "error", "reason": rejection.reason}), None
+    except Exception:
+        logger.exception("GitHub installation callback failed workspace_id=%s", workspace_id)
+        return _callback_url(workspace_id, {"github": "error", "reason": "github_error"}), None
     logger.info("GitHub installation connected workspace_id=%s installation_id=%s", workspace_id, connection["installation_id"])
     return _callback_url(workspace_id, {"github": "connected"}), connection
+
+
+def list_pending_installations(user: AuthenticatedUser, workspace_id: str, token: str) -> list[dict]:
+    """The accounts the user may still connect, after authorizing with the app already installed."""
+    offered = _verify_choice(user, workspace_id, token)
+    claims = repository.list_installation_claims(get_admin_client(), offered)
+    app = _configured_app()
+    accounts = []
+    for installation_id in offered:
+        if installation_id in claims:
+            continue
+        try:
+            installation = app.get_installation(installation_id)
+        except GitHubNotFound:
+            continue
+        except GitHubError as error:
+            raise HTTPException(status_code=502, detail=str(error)) from error
+        accounts.append({"installationId": installation.id, "accountLogin": installation.account_login, "accountType": installation.account_type})
+    return accounts
+
+
+def link_pending_installation(user: AuthenticatedUser, workspace_id: str, token: str, installation_id: int) -> dict:
+    if installation_id not in _verify_choice(user, workspace_id, token):
+        raise HTTPException(status_code=403, detail="That GitHub account was not part of your authorization. Click Connect GitHub again.")
+    try:
+        return _save_connection(workspace_id, user.id, _configured_app().get_installation(installation_id))
+    except CallbackRejected as rejection:
+        raise HTTPException(status_code=409, detail="That GitHub account is already connected to another workspace.") from rejection
+    except GitHubError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
 
 
 def list_connections(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
@@ -133,33 +195,103 @@ def disconnect(user: AuthenticatedUser, workspace_id: str, connection_id: str) -
         raise HTTPException(status_code=404, detail="This GitHub connection could not be found. Refresh the page and try again.")
 
 
-def _link_installation(install_state: InstallState, installation_id: str | None, code: str | None) -> dict:
-    workspace_id = install_state.workspace_id
-    admin, app = get_admin_client(), get_github_app()
-    # The state was signed for an admin, but membership may have changed during the install.
-    if not is_active_admin(admin, workspace_id, install_state.user_id):
-        raise CallbackRejected("not_admin")
-    if not installation_id or not installation_id.isdigit():
+def _configured_app():
+    app = get_github_app()
+    if not app.configured:
+        raise HTTPException(status_code=503, detail=NOT_CONFIGURED)
+    return app
+
+
+def _link_installed(install_state: InstallState, installation_id: str, code: str) -> dict:
+    if not installation_id.isdigit():
         raise CallbackRejected("installation_not_found")
-    if not code:
-        raise CallbackRejected("installation_not_accessible")
+    app = get_github_app()
     try:
-        # installation_id arrives in a URL anyone can craft; the OAuth code proves this user can reach it.
-        if int(installation_id) not in app.user_installation_ids(code):
+        # installation_id arrives in a URL anyone can craft; the OAuth code proves what this user can reach.
+        user_token = app.exchange_code(code)
+        if int(installation_id) not in {installation.id for installation in app.user_installations(user_token)}:
             raise CallbackRejected("installation_not_accessible")
         installation = app.get_installation(int(installation_id))
+        if not app.user_can_see_all(user_token, installation):
+            raise CallbackRejected("installation_not_accessible")
     except GitHubNotFound as error:
         raise CallbackRejected("installation_not_found") from error
     except GitHubError as error:
         raise CallbackRejected("github_error") from error
+    return _save_connection(install_state.workspace_id, install_state.user_id, installation)
+
+
+def _resume_authorization(install_state: InstallState, code: str) -> tuple[str | None, dict | None]:
+    """The user authorized without installing. Returns a URL to continue at, or the workspace's existing connection."""
+    workspace_id, app = install_state.workspace_id, get_github_app()
+    try:
+        user_token = app.exchange_code(code)
+        installations = app.user_installations(user_token)
+        claims = repository.list_installation_claims(get_admin_client(), [installation.id for installation in installations])
+        unclaimed = [installation for installation in installations if installation.id not in claims]
+        offered = [installation.id for installation in unclaimed if app.user_can_see_all(user_token, installation)]
+    except GitHubError as error:
+        raise CallbackRejected("github_error") from error
+    secret = get_settings().github_app_client_secret
+    if offered:
+        # Linking exposes the account's repositories to the workspace, so the admin picks which account.
+        token = _sign({"w": workspace_id, "u": install_state.user_id, "i": offered}, secret, "github-install-choice")
+        return _callback_url(workspace_id, {"github": "choose", "token": token}), None
+    for installation in installations:
+        if claims.get(installation.id) == workspace_id:
+            return None, _save_connection(workspace_id, install_state.user_id, installation)
+    if unclaimed:
+        raise CallbackRejected("installation_not_accessible")
+    if installations:
+        raise CallbackRejected("already_connected")
+    return app.install_url(sign_install_state(workspace_id, install_state.user_id, secret)), None
+
+
+def _save_connection(workspace_id: str, user_id: str, installation: Installation) -> dict:
+    admin = get_admin_client()
     existing = repository.get_connection_by_installation(admin, installation.id)
     if existing and existing["workspace_id"] != workspace_id:
         raise CallbackRejected("already_connected")
+    # An account has one installation of an app, so an older ID for it was uninstalled while no webhook arrived.
+    for row in repository.list_connection_rows(admin, workspace_id):
+        if row["account_login"] == installation.account_login and row["installation_id"] != installation.id:
+            repository.delete_connection_row(admin, row["id"], workspace_id)
     return repository.upsert_connection_row(admin, {
         "workspace_id": workspace_id, "installation_id": installation.id, "account_login": installation.account_login,
         "account_type": installation.account_type, "status": "suspended" if installation.suspended else "active",
-        "connected_by": install_state.user_id,
+        "connected_by": user_id, "sync_error": None, "last_synced_at": None,
     })
+
+
+def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> list[int]:
+    require_admin(user.supabase, workspace_id, user.id, ADMIN_ONLY)
+    try:
+        data = _verify(token, get_settings().github_app_client_secret, "github-install-choice")
+    except CallbackRejected as rejection:
+        raise HTTPException(status_code=410, detail="This GitHub approval has expired. Click Connect GitHub again.") from rejection
+    if data["w"] != workspace_id or data["u"] != user.id:
+        raise HTTPException(status_code=403, detail="This GitHub approval belongs to another session. Click Connect GitHub again.")
+    return [int(item) for item in data.get("i") or []]
+
+
+def _sign(data: dict, secret: str, purpose: str, now: float | None = None) -> str:
+    expires = int(now if now is not None else time.time()) + STATE_TTL_SECONDS
+    payload = _b64encode(json.dumps({**data, "e": expires}, separators=(",", ":")).encode())
+    return f"{payload}.{_b64encode(_mac(secret, purpose, payload))}"
+
+
+def _verify(token: str, secret: str, purpose: str, now: float | None = None) -> dict:
+    payload, _, signature = token.partition(".")
+    try:
+        valid = bool(secret) and hmac.compare_digest(_b64decode(signature), _mac(secret, purpose, payload))
+        data = json.loads(_b64decode(payload)) if valid else None
+    except ValueError:
+        data = None
+    if not isinstance(data, dict) or not all(isinstance(data.get(key), expected) for key, expected in (("w", str), ("u", str), ("e", int))):
+        raise CallbackRejected("invalid_state")
+    if data["e"] <= (now if now is not None else time.time()):
+        raise CallbackRejected("expired_state", data["w"])
+    return data
 
 
 def _get_connection(user: AuthenticatedUser, workspace_id: str, connection_id: str) -> dict:
@@ -176,8 +308,8 @@ def _callback_url(workspace_id: str | None, query: dict[str, str]) -> str:
     return f"{base}{path}?{urlencode(query)}"
 
 
-def _state_mac(secret: str, payload: str) -> bytes:
-    return hmac.new(secret.encode(), b"github-install-state." + payload.encode(), hashlib.sha256).digest()
+def _mac(secret: str, purpose: str, payload: str) -> bytes:
+    return hmac.new(secret.encode(), f"{purpose}.{payload}".encode(), hashlib.sha256).digest()
 
 
 def _b64encode(value: bytes) -> str:
@@ -193,6 +325,7 @@ def _map_connection(row: dict, repositories: list[dict], open_counts: Counter) -
         "id": row["id"], "workspaceId": row["workspace_id"], "provider": row["provider"],
         "installationId": row["installation_id"], "accountLogin": row["account_login"], "accountType": row["account_type"],
         "status": row["status"], "connectedAt": row["created_at"],
+        "syncError": row.get("sync_error"), "lastSyncedAt": row.get("last_synced_at"),
         "manageUrl": get_github_app().installation_settings_url(row["account_login"], row["account_type"], row["installation_id"]),
         "repositories": [{
             "id": repo["id"], "connectionId": repo["connection_id"], "provider": repo["provider"],

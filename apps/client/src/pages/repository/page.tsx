@@ -40,6 +40,6 @@ export function RepositoryPage() {
       </div>
       <Button variant="outline" size="lg" className="h-11 gap-2 px-5 text-base" nativeButton={false} render={<a href={repository.url} target="_blank" rel="noreferrer" aria-label={`Open ${repository.fullName} on GitHub`} />}><GithubIcon className="size-5" />GitHub</Button>
     </header>
-    <ReviewQueue repositoryId={repository.id} />
+    <ReviewQueue repositoryId={repository.id} isImporting={repository.syncStatus === 'syncing'} lastSyncedAt={repository.lastSyncedAt} />
   </>
 }

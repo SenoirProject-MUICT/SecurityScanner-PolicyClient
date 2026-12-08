@@ -12,6 +12,14 @@ def get_connection_by_installation(admin: Any, installation_id: int) -> dict | N
     return _maybe_data(admin.table("repository_connections").select("*").eq("provider", PROVIDER).eq("installation_id", installation_id).maybe_single().execute())
 
 
+def list_installation_claims(admin: Any, installation_ids: list[int]) -> dict[int, str]:
+    """Which workspace each of these installations is already linked to."""
+    if not installation_ids:
+        return {}
+    rows = admin.table("repository_connections").select("installation_id,workspace_id").eq("provider", PROVIDER).in_("installation_id", installation_ids).execute().data or []
+    return {row["installation_id"]: row["workspace_id"] for row in rows}
+
+
 def list_connection_rows(client: Any, workspace_id: str) -> list[dict]:
     return client.table("repository_connections").select("*").eq("workspace_id", workspace_id).order("created_at").execute().data or []
 
@@ -27,6 +35,13 @@ def upsert_connection_row(admin: Any, values: dict) -> dict:
 
 def update_connection_status(admin: Any, connection_id: str, workspace_id: str, status: str) -> None:
     admin.table("repository_connections").update({"status": status, "updated_at": _now()}).eq("id", connection_id).eq("workspace_id", workspace_id).execute()
+
+
+def update_connection_sync(admin: Any, connection_id: str, workspace_id: str, error: str | None) -> None:
+    values: dict = {"sync_error": error, "updated_at": _now()}
+    if error is None:
+        values["last_synced_at"] = _now()
+    admin.table("repository_connections").update(values).eq("id", connection_id).eq("workspace_id", workspace_id).execute()
 
 
 def delete_connection_row(admin: Any, connection_id: str, workspace_id: str) -> bool:

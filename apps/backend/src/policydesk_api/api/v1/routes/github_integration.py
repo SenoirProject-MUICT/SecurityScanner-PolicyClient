@@ -7,14 +7,34 @@ from fastapi.responses import RedirectResponse
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.integrations.github import verify_webhook_signature
+from policydesk_api.schemas.repository import LinkInstallationInput
 from policydesk_api.services import github_webhooks, repository_connections, repository_sync
 
 router = APIRouter(prefix="/integrations/github", tags=["github integration"])
 
 
+@router.get("/status")
+def get_status(user: CurrentUser) -> dict:
+    return repository_connections.github_status()
+
+
 @router.get("/install-url")
-def get_install_url(user: CurrentUser, workspace_id: str = Query(min_length=1)) -> dict:
-    return repository_connections.github_install_url(user, workspace_id)
+def get_install_url(user: CurrentUser, workspace_id: str = Query(min_length=1), new_account: bool = False) -> dict:
+    return repository_connections.github_install_url(user, workspace_id, new_account)
+
+
+@router.get("/pending-installations")
+def list_pending_installations(user: CurrentUser, token: str = Query(min_length=1), workspace_id: str = Query(min_length=1)) -> list[dict]:
+    return repository_connections.list_pending_installations(user, workspace_id, token)
+
+
+@router.post("/pending-installations", status_code=201)
+def link_pending_installation(
+    payload: LinkInstallationInput, user: CurrentUser, background_tasks: BackgroundTasks, workspace_id: str = Query(min_length=1),
+) -> dict:
+    connection = repository_connections.link_pending_installation(user, workspace_id, payload.token, payload.installation_id)
+    background_tasks.add_task(repository_sync.sync_new_connection, connection)
+    return repository_connections.list_connection(user, workspace_id, connection["id"])
 
 
 @router.get("/callback", response_class=RedirectResponse, status_code=302)
@@ -23,11 +43,13 @@ def installation_callback(
     installation_id: str | None = None,
     state: str | None = None,
     code: str | None = None,
+    setup_action: str | None = None,
+    error: str | None = None,
 ) -> RedirectResponse:
-    url, connection = repository_connections.complete_github_installation(installation_id, state, code)
+    url, connection = repository_connections.complete_github_installation(installation_id, state, code, setup_action, error)
     if connection:
         # Redirect right away; the repositories page shows per-repository sync progress.
-        background_tasks.add_task(repository_sync.sync_connection, connection)
+        background_tasks.add_task(repository_sync.sync_new_connection, connection)
     return RedirectResponse(url, status_code=302)
 
 

@@ -4,9 +4,11 @@ set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
 RUN="$ROOT/.verify/run"
+# shellcheck source=lib.sh
+source "$(dirname "$0")/lib.sh"
 [[ -d "$RUN" ]] || { echo "Nothing to tear down."; exit 0; }
 
-for name in web api; do
+for name in web api github; do
   if [[ -f "$RUN/$name.pid" ]]; then
     pid=$(cat "$RUN/$name.pid")
     kill "$pid" 2>/dev/null && echo "Stopped $name ($pid)"

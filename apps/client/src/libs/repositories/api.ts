@@ -1,13 +1,24 @@
 import { apiRequest, ApiRoute, HttpMethod, queryString } from '@/libs/api/client'
-import type { RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail } from './types'
+import type { PendingInstallation, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail } from './types'
 
 export const apiRepositoryIntegration: RepositoryIntegrationRepository = {
   listConnections(workspaceId) {
     return apiRequest<RepositoryConnection[]>(`${ApiRoute.repositoryConnections.collection}?${queryString({ workspace_id: workspaceId })}`)
   },
-  async connect(workspaceId) {
-    const { url } = await apiRequest<{ url: string }>(`${ApiRoute.integrations.githubInstallUrl}?${queryString({ workspace_id: workspaceId })}`)
+  getStatus() {
+    return apiRequest<{ configured: boolean }>(ApiRoute.integrations.githubStatus)
+  },
+  async connect(workspaceId, options) {
+    const params: Record<string, string> = { workspace_id: workspaceId }
+    if (options?.newAccount) params.new_account = 'true'
+    const { url } = await apiRequest<{ url: string }>(`${ApiRoute.integrations.githubInstallUrl}?${queryString(params)}`)
     return { kind: 'redirect', url }
+  },
+  listPendingInstallations(workspaceId, token) {
+    return apiRequest<PendingInstallation[]>(`${ApiRoute.integrations.githubPendingInstallations}?${queryString({ workspace_id: workspaceId, token })}`)
+  },
+  linkInstallation(workspaceId, token, installationId) {
+    return apiRequest<RepositoryConnection>(`${ApiRoute.integrations.githubPendingInstallations}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { token, installationId } })
   },
   sync(connectionId, workspaceId) {
     return apiRequest<RepositoryConnection>(`${ApiRoute.repositoryConnections.sync(connectionId)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post })
