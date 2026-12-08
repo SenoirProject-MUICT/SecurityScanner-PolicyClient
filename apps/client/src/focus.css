@@ -1,0 +1,36 @@
+/*
+ * Keyboard focus ring. One solid ring everywhere. It is unlayered and !important so that component
+ * rules which set `outline: none`, or replace box-shadow, cannot hide it.
+ */
+:root { --keyboard-ring: #4f7f5f; }
+.dark { --keyboard-ring: var(--focus-ring); }
+
+:focus-visible { outline: 2px solid var(--keyboard-ring) !important; outline-offset: 2px !important; }
+
+/* Rows inside popups and scrollers, where an outer ring would be clipped. */
+[role="option"]:focus-visible,
+[role="menuitem"]:focus-visible,
+.profile-menu-item:focus-visible,
+.catalog-list-row:focus-visible,
+.dashboard-policy-row:focus-visible,
+.schedule-scroll:focus-visible { outline-offset: -2px !important; }
+
+/* Containers that take focus only so that keys reach them. */
+[data-slot="dialog-content"]:focus-visible,
+[data-slot="alert-dialog-content"]:focus-visible,
+.policy-search-dialog:focus-visible,
+.catalog-label-popover:focus-visible,
+.catalog-label-command:focus-visible,
+#approval-summary:focus:not(:focus-visible) { outline: none !important; }
+
+/* Fields drawn by their wrapper: ring the wrapper, not the bare input inside it. */
+.catalog-search input:focus-visible,
+.chat-composer textarea:focus-visible,
+.catalog-label-search input:focus-visible,
+.label-picker-search input:focus-visible,
+.policy-command-search input:focus-visible { outline: none !important; }
+.catalog-search:has(input:focus-visible),
+.chat-composer:has(textarea:focus-visible) { outline: 2px solid var(--keyboard-ring); outline-offset: 2px; }
+.catalog-label-search:has(input:focus-visible),
+.label-picker-search:has(input:focus-visible),
+.policy-command-search:has(input:focus-visible) { outline: 2px solid var(--keyboard-ring); outline-offset: -2px; }

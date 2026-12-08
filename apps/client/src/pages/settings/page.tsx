@@ -46,7 +46,7 @@ export function SettingsPage() {
               <Field><FieldLabel htmlFor="profile-email">Email address</FieldLabel><Input id="profile-email" value={user?.email ?? ''} readOnly disabled /><FieldDescription>Your sign-in email is managed by your authentication provider.</FieldDescription></Field>
               <Controller control={form.control} name="name" render={({ field, fieldState }) => <Field data-invalid={fieldState.invalid || undefined}><FieldLabel htmlFor="profile-name">Display name</FieldLabel><Input {...field} id="profile-name" autoComplete="name" aria-invalid={fieldState.invalid} />{fieldState.error && <FieldError errors={[fieldState.error]} />}</Field>} />
             </FieldGroup>
-            <div className="settings-actions"><span>Signed in with {isProd ? `${BRAND.name} API` : 'mock authentication'}</span><Button type="submit" className="primary-action" disabled={isSubmitting || !isDirty}>{isSubmitting ? 'Saving…' : 'Save profile'}</Button></div>
+            <div className="settings-actions"><span>Signed in with {isProd ? `${BRAND.name} API` : 'mock authentication'}</span><Button type="submit" className="primary-action" focusableWhenDisabled disabled={isSubmitting || !isDirty}>{isSubmitting ? 'Saving…' : 'Save profile'}</Button></div>
           </form>
         </CardContent>
       </Card>

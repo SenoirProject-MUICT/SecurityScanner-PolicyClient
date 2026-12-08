@@ -80,6 +80,7 @@ function AppLayout() {
     document.addEventListener('keydown', closeOnEscape)
     return () => { document.removeEventListener('pointerdown', closeMenu); document.removeEventListener('keydown', closeOnEscape) }
   }, [])
+  function closeProfileMenu() { profileMenuRef.current?.querySelector('summary')?.focus(); profileMenuRef.current?.removeAttribute('open') }
   async function handleSignOut() { await signOut(); navigate('/login', { replace: true }) }
 
   return <div className="app-shell">
@@ -105,9 +106,9 @@ function AppLayout() {
             </Breadcrumb>
           </div>
           <div className="topbar-actions"><PolicySearch />
-            <details ref={profileMenuRef} className="profile-menu">
+            <details ref={profileMenuRef} className="profile-menu" onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute('open') }}>
               <summary className="profile-trigger" aria-label="Open profile menu"><span className="user-avatar">{getInitials(user?.name ?? 'User')}</span><span className="profile-trigger-copy"><strong>{user?.name ?? 'Workspace'}</strong><small>{user?.email ?? ''}</small></span><ChevronDown className="profile-chevron" /></summary>
-              <div className="profile-popover"><div className="profile-menu-heading"><span className="user-avatar">{getInitials(user?.name ?? 'User')}</span><span><strong>{user?.name ?? 'Workspace'}</strong><small>{user?.email ?? ''}</small></span></div><div className="profile-menu-divider" /><NavLink to="/" className="profile-menu-item" onClick={() => profileMenuRef.current?.removeAttribute('open')}><Building2 />Manage workspaces</NavLink><NavLink to={withWorkspaceId('/settings', selectedWorkspaceId)} className="profile-menu-item" onClick={() => profileMenuRef.current?.removeAttribute('open')}><Settings />Account settings</NavLink><ThemeToggle /><div className="profile-menu-divider" /><button type="button" className="profile-menu-item profile-signout" onClick={() => void handleSignOut()}><LogOut />Sign out</button></div>
+              <div className="profile-popover"><div className="profile-menu-heading"><span className="user-avatar">{getInitials(user?.name ?? 'User')}</span><span><strong>{user?.name ?? 'Workspace'}</strong><small>{user?.email ?? ''}</small></span></div><div className="profile-menu-divider" /><NavLink to="/" className="profile-menu-item" onClick={closeProfileMenu}><Building2 />Manage workspaces</NavLink><NavLink to={withWorkspaceId('/settings', selectedWorkspaceId)} className="profile-menu-item" onClick={closeProfileMenu}><Settings />Account settings</NavLink><ThemeToggle /><div className="profile-menu-divider" /><button type="button" className="profile-menu-item profile-signout" onClick={() => void handleSignOut()}><LogOut />Sign out</button></div>
             </details>
           </div>
         </header>

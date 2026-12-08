@@ -60,6 +60,7 @@ export function WorkspaceManagementPage() {
       await updateWorkspace(workspace.id, cleanedName)
       setNameState({ workspaceId: workspace.id, value: cleanedName })
       toast.success('Workspace settings saved')
+      document.getElementById('workspace-name')?.focus()
     } catch (cause) {
       setNameError(cause instanceof Error ? cause.message : 'Could not update the workspace. Try again.')
     }
@@ -160,7 +161,7 @@ export function WorkspaceManagementPage() {
   {typeof document !== 'undefined' && createPortal(<AnimatePresence initial={false}>
     {hasUnsavedName && <motion.div key="workspace-unsaved-bar" className="workspace-unsaved-bar" role="status" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.2, ease: [0.23, 1, 0.32, 1] }}>
       <div><strong>Unsaved changes</strong><span>Your workspace name hasn’t been updated yet.</span></div>
-      <div className="workspace-unsaved-actions"><Button type="button" variant="ghost" disabled={isMutating} onClick={() => { setNameState({ workspaceId: workspace.id, value: workspace.name }); setNameError('') }}>Discard</Button><Button type="submit" form="workspace-name-form" className="primary-action" disabled={isMutating || !name.trim()}>{isMutating ? 'Saving…' : 'Save changes'}</Button></div>
+      <div className="workspace-unsaved-actions"><Button type="button" variant="ghost" disabled={isMutating} onClick={() => { setNameState({ workspaceId: workspace.id, value: workspace.name }); setNameError(''); document.getElementById('workspace-name')?.focus() }}>Discard</Button><Button type="submit" form="workspace-name-form" className="primary-action" disabled={isMutating || !name.trim()}>{isMutating ? 'Saving…' : 'Save changes'}</Button></div>
     </motion.div>}
   </AnimatePresence>, document.body)}
   </>
