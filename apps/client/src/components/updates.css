@@ -1,0 +1,28 @@
+.update-notice { display: flex; align-items: center; gap: 10px; padding: 9px 20px; color: var(--text-primary); background: var(--surface-subtle); border-bottom: 1px solid var(--border-default); font-size: 14px; }
+.update-notice > svg { width: 17px; height: 17px; flex: 0 0 auto; }
+.update-notice p { flex: 1; min-width: 0; margin: 0; }
+.update-dialog h3 { margin: 0 0 6px; font-size: 13px; font-weight: 650; }
+.update-notes, .update-log { margin: 0; overflow: auto; padding: 11px 12px; background: var(--surface-subtle); border: 1px solid var(--border-subtle); border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.update-notes { max-height: 220px; font: inherit; font-size: 13px; line-height: 1.55; }
+.update-link { display: inline-block; margin-top: 7px; text-decoration: underline; }
+.update-problem { display: grid; gap: 7px; padding: 11px 12px; border: 1px solid #d39d64; border-radius: 9px; overflow-wrap: anywhere; }
+.update-problem p { margin: 0; }
+.update-problem ol { display: grid; gap: 4px; margin: 0; padding-left: 20px; list-style: decimal; }
+.update-problem code { font-size: 12px; }
+.update-screen { display: grid; min-height: 100dvh; place-items: center; padding: 20px; }
+.update-panel { display: grid; width: min(100%, 640px); min-width: 0; gap: 16px; padding: 26px; color: var(--text-primary); background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: 13px; }
+.update-panel > * { min-width: 0; }
+.update-panel h1 { margin: 0; font-size: 21px; line-height: 1.3; }
+.update-status { margin: 0; color: var(--text-muted); overflow-wrap: anywhere; }
+.update-steps { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.update-steps li { display: flex; align-items: center; gap: 9px; }
+.update-steps li[data-state="pending"] { color: var(--text-muted); }
+.update-steps li[data-state="done"] svg { color: #5b9c6c; }
+.update-steps li[data-state="failed"] svg { color: #d4564f; }
+.update-steps svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.update-spin { animation: update-spin 1s linear infinite; }
+.update-panel summary { cursor: pointer; font-size: 13px; }
+.update-log { max-height: 240px; margin-top: 8px; font-size: 11.5px; line-height: 1.5; }
+.update-actions { display: flex; justify-content: flex-end; }
+@keyframes update-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .update-spin { animation: none; } }

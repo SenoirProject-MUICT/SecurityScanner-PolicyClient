@@ -1,0 +1,65 @@
+name: Release
+
+# Pushing a vX.Y.Z tag publishes the GitHub release that installations update to. See docs/releasing.md.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$GITHUB_REF_NAME is not a vX.Y.Z tag"; exit 1; }
+          version=$(node -p "require('./package.json').version")
+          [[ "v$version" == "$GITHUB_REF_NAME" ]] || { echo "::error::package.json says $version but the tag is $GITHUB_REF_NAME"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::The tagged commit is not on main"; exit 1; }
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.17.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # An installation that updates to this release runs the same install and build.
+      - name: Install, lint and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm lint
+          pnpm build
+
+      - name: Publish the release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(git tag --list 'v*.*.*' --merged HEAD --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -vx "$GITHUB_REF_NAME" | head -n 1 || true)
+          notes=''
+          if [[ -n "$previous" ]]; then
+            migrations=$(git diff --name-only --diff-filter=A "$previous" HEAD -- apps/backend/supabase/migrations)
+            if [[ -n "$migrations" ]]; then
+              notes=$'## ⚠️ Database changes\n\nThis release adds database migrations. The updater backs up a local database before applying them. For a hosted Supabase, apply them yourself (docs/supabase-setup.md).\n\n'
+              notes+=$(sed 's|.*/|- `|; s|$|`|' <<<"$migrations")
+            fi
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --notes "$notes" ${previous:+--notes-start-tag "$previous"}
