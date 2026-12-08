@@ -1,0 +1,20 @@
+import { mockRepositoryIntegration } from './mock'
+import { apiRepositoryIntegration } from './api'
+import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
+import type { ConnectOptions, ConnectResult, PendingInstallation, RepositoryConnection, ReviewRequest, ReviewRequestDetail, ReviewRequestFilters } from './types'
+
+export type * from './types'
+
+const isProd = useRuntimeModeStore.getState().isProd
+const repository = isProd ? apiRepositoryIntegration : mockRepositoryIntegration
+
+export const listRepositoryConnections = (workspaceId: string): Promise<RepositoryConnection[]> => repository.listConnections(workspaceId)
+export const getGithubStatus = (): Promise<{ configured: boolean }> => repository.getStatus()
+export const connectGithub = (workspaceId: string, options?: ConnectOptions): Promise<ConnectResult> => repository.connect(workspaceId, options)
+export const listPendingInstallations = (workspaceId: string, token: string): Promise<PendingInstallation[]> => repository.listPendingInstallations(workspaceId, token)
+export const linkInstallation = (workspaceId: string, token: string, installationId: number): Promise<RepositoryConnection> => repository.linkInstallation(workspaceId, token, installationId)
+export const syncRepositoryConnection = (connectionId: string, workspaceId: string): Promise<RepositoryConnection> => repository.sync(connectionId, workspaceId)
+export const setLinkedRepositories = (connectionId: string, workspaceId: string, repositoryIds: string[]): Promise<RepositoryConnection> => repository.setLinkedRepositories(connectionId, workspaceId, repositoryIds)
+export const disconnectRepositoryConnection = (connectionId: string, workspaceId: string): Promise<void> => repository.disconnect(connectionId, workspaceId)
+export const listReviewRequests = (workspaceId: string, filters: ReviewRequestFilters): Promise<ReviewRequest[]> => repository.listReviewRequests(workspaceId, filters)
+export const getReviewRequest = (id: string, workspaceId: string): Promise<ReviewRequestDetail> => repository.getReviewRequest(id, workspaceId)

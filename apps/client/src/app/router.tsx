@@ -11,6 +11,8 @@ import { WorkspaceAccessDeniedPage, WorkspaceSetupPage } from '@/pages/workspace
 import { WorkspacesPage } from '@/pages/workspaces/page'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
+import { parseGithubCallback } from '@/libs/repositories/callback'
+import { toast } from 'sonner'
 
 const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, children: [
   { path: '/login', lazy: async () => ({ Component: (await import('@/pages/login/page')).LoginPage }) },
@@ -21,6 +23,9 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { path: 'policies', lazy: async () => ({ Component: (await import('@/pages/policies/page')).PoliciesPage }) },
       { path: 'policies/:policyId', lazy: async () => ({ Component: (await import('@/pages/policy-detail/page')).PolicyDetailPage }) },
       { path: 'labels', lazy: async () => ({ Component: (await import('@/pages/labels/page')).LabelsPage }) },
+      { path: 'repositories', lazy: async () => ({ Component: (await import('@/pages/repositories/page')).RepositoriesPage }) },
+      { path: 'repositories/:repositoryId', lazy: async () => ({ Component: (await import('@/pages/repository/page')).RepositoryPage }) },
+      { path: 'repositories/:repositoryId/:requestId', lazy: async () => ({ Component: (await import('@/pages/review-detail/page')).ReviewDetailPage }) },
       { path: 'team', lazy: async () => ({ Component: (await import('@/pages/team/page')).TeamPage }) },
       { path: 'assistant', lazy: async () => ({ Component: (await import('@/pages/assistant/page')).AssistantPage }) },
       { path: 'workspace-management', lazy: async () => ({ Component: (await import('@/pages/workspace-management/page')).WorkspaceManagementPage }) },
@@ -64,6 +69,14 @@ function ProtectedLayout() {
   const routeWorkspaceId = useMatches().map((match) => match.params.workspaceId).find(Boolean) ?? ''
   const reduceMotion = useReducedMotion()
   const routeWorkspaceExists = workspaces.some((workspace) => workspace.id === routeWorkspaceId)
+
+  useEffect(() => {
+    if (!user || location.pathname !== '/') return
+    const outcome = parseGithubCallback(new URLSearchParams(location.search))
+    if (outcome?.kind !== 'error') return
+    toast.error('Could not connect GitHub', { id: 'github-callback', description: outcome.message, duration: 15000 })
+    navigate('/', { replace: true })
+  }, [user, location.pathname, location.search, navigate])
 
   useEffect(() => {
     if (routeWorkspaceExists && routeWorkspaceId) {

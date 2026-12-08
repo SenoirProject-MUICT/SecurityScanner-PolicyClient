@@ -4,34 +4,34 @@ Admins connect a GitHub App installation to the workspace. Policy Desk mirrors t
 
 ## Sub-features
 
-- `repo-connect` covers **Connect GitHub**, the GitHub App install, and the callback redirect back with `?github=connected`.
-- `repo-sync` is **Sync now** on a connection.
-- `repo-link` is **Add repositories** → the `Choose repositories` dialog, which links or unlinks the installation's repositories. Unlinking deletes that repository's imported pull requests.
+- `repo-connect` covers **Connect GitHub** and the way back: a first install returns with `?github=connected`; an app that is already installed returns with `?github=choose` and the **Choose a GitHub account** card; a failure returns with `?github=error&reason=<code>` and an inline alert.
+- `repo-sync` is **Sync now** on a connection, and the `reconcile_repositories` job.
+- `repo-link` is **Add repositories** → the `Choose repositories` dialog. Unlinking deletes that repository's imported pull requests.
 - `repo-disconnect` is **Disconnect** → `Disconnect GitHub?`, which removes Policy Desk's copy only.
 - `repo-browse` opens a repository and then a review request's changed files.
+- `repo-setup` is `pnpm github:setup`, the operator's one-time GitHub App creation.
 
 ## How to get to it (user POV)
 
 - Sidebar **Repositories** (`/<workspaceId>/repositories`).
-- A repository row → `/<workspaceId>/repositories/<repositoryId>` → a pull request → `/<workspaceId>/repositories/<repositoryId>/<requestId>`.
+- A repository card → `/<workspaceId>/repositories/<repositoryId>` → a pull request → `/<workspaceId>/repositories/<repositoryId>/<requestId>`.
 
 ## Driving it with playwright-core
 
-No journey yet; these steps have not been executed. **This feature cannot be verified on the default verify stack.**
+Journeys, all against the local stack:
 
-Preconditions (unmet by default):
+| Journey | Stack | Covers |
+| --- | --- | --- |
+| `journeys/repositories.mjs` | default (`VERIFY_GITHUB=fake`) | connect, import, browse, signed webhooks, sync, link, reconcile job, member view, reconnect, every failed return, suspend and uninstall |
+| `journeys/github-setup.mjs` | default | `pnpm github:setup` and that the settings it writes authenticate |
+| `journeys/repositories-unconfigured.mjs` | `VERIFY_GITHUB=off` | a server with no GitHub App |
 
-- A GitHub App configured as in `apps/backend/README.md`, with its `POLICYDESK_GITHUB_*` settings exported before `up.sh`. `up.sh` does not set them.
-- The App's Callback and Webhook URLs must reach the verify API at `:8100`, which needs a public tunnel.
+`harness/fake-github.mjs` stands in for GitHub. Change its state from a journey with `POST $VERIFY_GITHUB_URL/_control/{reset,settings,install,uninstall,add-repository,open-pull,merge-pull,webhook}`.
 
-- **Connect.** As an admin, click `Connect GitHub`. The browser goes to `github.com/apps/<slug>/installations/new`, then back to `/repositories?github=connected`. Toast `GitHub connected`.
-- **Link.** Click `Add repositories`. In the `Choose repositories` dialog, check a repository and click `Link 1 repository`. Toast `Repositories updated`, and its card appears with `Syncing` until the import finishes. Unchecking a linked one shows the unlink warning and the button `Unlink 1 repository`. Mock mode offers two unlinked repositories (`docs-site`, `mobile-app`), so the picker UI can be driven without GitHub.
-- **Sync.** Click `Sync now`. Toast `Sync complete`, or `Sync finished with errors`.
-- **Disconnect.** Click `Disconnect` and confirm in `Disconnect GitHub?`. Toast `GitHub disconnected`.
-- **Error path (runs without GitHub).** Visit `/<workspaceId>/repositories?github=error&reason=<code>`. Toast `Could not connect GitHub`.
-- **Proof.** `sql("select status from public.repository_connections where workspace_id = '<id>'")`, `public.repositories` and `public.merge_requests` row counts.
+Real GitHub: `VERIFY_GITHUB=live .claude/skills/verify/scripts/up.sh` uses the GitHub App in `apps/backend/.env` with the local database. The App's Callback URL must point at the verify API, so create it with `pnpm github:setup --api-url http://127.0.0.1:8100 --app-url http://127.0.0.1:5273`, and open the app at `127.0.0.1`, not `localhost`. A person approves on GitHub; don't automate that.
 
 ## Gotchas
 
-- Without GitHub settings, `GET /integrations/github/install-url` fails. Report `repo-connect` as unverified with that reason. Don't fake a connection with SQL inserts and call it verified.
-- Webhook handling can be exercised without GitHub by POSTing a payload signed with `POLICYDESK_GITHUB_WEBHOOK_SECRET` to `/api/v1/integrations/github/webhook`. That is an API-level check, not a user journey, so label it as such.
+- A pass against the fake is not proof against GitHub. Say which one you ran.
+- GitHub cannot deliver webhooks to localhost. Against real GitHub, use **Sync now** or the reconcile job. For the job: `source .verify/run/api.env`, then from `apps/backend` run `PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.reconcile_repositories`.
+- `.verify/run/api.env` holds local keys (and the fake's private key). `.verify/` is ignored by git; keep it that way.

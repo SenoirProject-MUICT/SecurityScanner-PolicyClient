@@ -7,6 +7,7 @@
     "dev": "pnpm --filter @policydesk/client dev",
     "dev:all": "pnpm --parallel --filter @policydesk/client --filter @policydesk/backend dev",
     "dev:backend": "pnpm --filter @policydesk/backend dev",
+    "github:setup": "node scripts/setup-github-app.mjs",
     "build": "pnpm --filter @policydesk/client build",
     "lint": "pnpm --filter @policydesk/client lint",
     "supabase": "pnpm --filter @policydesk/backend supabase"

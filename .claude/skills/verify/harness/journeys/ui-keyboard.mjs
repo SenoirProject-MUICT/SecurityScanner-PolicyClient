@@ -63,7 +63,7 @@ for (const theme of ['light', 'dark']) {
   await check(`every Tab stop has a solid focus ring (${theme})`, {}, async (page) => {
     await page.addInitScript((value) => localStorage.setItem('zentra-theme', value), theme)
     const bare = []
-    for (const path of ['', '/policies', '/policies/pending', '/labels', '/team', '/assistant', '/workspace-management']) {
+    for (const path of ['', '/policies', '/policies/pending', '/repositories', '/labels', '/team', '/assistant', '/workspace-management']) {
       await go(page, path)
       for (let i = 0; i < 60; i++) {
         await press(page, 'Tab', 30)

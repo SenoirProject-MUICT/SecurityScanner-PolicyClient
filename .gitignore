@@ -41,3 +41,6 @@ __pycache__/
 *.njsproj
 *.sln
 *.sw?
+
+# Local verification runs: screenshots, local keys, logs
+.verify/

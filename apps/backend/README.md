@@ -2,7 +2,7 @@
 
 The backend workspace contains two services with distinct responsibilities:
 
-- `src/policydesk_api` is the FastAPI application. It handles authentication, policies, labels, and workspace membership over versioned HTTP routes.
+- `src/policydesk_api` is the FastAPI application. It handles authentication, policies, labels, workspace membership, and GitHub repository integration over versioned HTTP routes.
 - `supabase` owns Postgres, schema migrations, Auth, and RLS policies. FastAPI is the only application service that talks to Supabase. It verifies user access tokens, uses the user's JWT for policy and label operations protected by RLS, and uses the service role for workspace membership workflows. Workspace scoped admin actions also verify active membership and the admin role first.
 
 ## FastAPI layout
@@ -15,6 +15,7 @@ src/policydesk_api/
   services/        Business workflows and orchestration
   repositories/    Data access boundaries
   integrations/    External systems such as GitHub, GitLab, and AI providers
+  jobs/            Scheduled entry points such as repository reconciliation
   main.py          FastAPI app construction and middleware
 ```
 
@@ -44,5 +45,118 @@ Workspace join codes are hashed for validation and encrypted for workspace-admin
 - `/api/v1/policies/{id}/submit`, `/approve`, `/reject`, and `/history` — the admin approval workflow and its per-policy history. `PATCH /api/v1/policies/{id}/status` turns approved policies on or off and is limited to admins. Apply `20261021000000_policy_approval.sql` before using these routes.
 - `/api/v1/labels` — workspace label CRUD and policy label propagation.
 - `/api/v1/workspace-members` — membership, invitations, and expiring join-code actions.
+- `GET /api/v1/integrations/github/status` — whether this server has a GitHub App configured.
+- `GET /api/v1/integrations/github/install-url` — where **Connect GitHub** goes (install or authorize page) with a signed, 10-minute `state`; `new_account=true` forces the install page. Admins only.
+- `GET` and `POST /api/v1/integrations/github/pending-installations` — list and connect the accounts an admin may choose after authorizing. Admins only.
+- `GET /api/v1/integrations/github/callback` — GitHub App Callback URL. Links the installation to the workspace, starts the first sync, and redirects (`?github=choose&token=…` when the admin still has to pick an account) to `{POLICYDESK_APP_BASE_URL}/{workspaceId}/repositories?github=connected` or `?github=error&reason=<code>`.
+- `POST /api/v1/integrations/github/webhook` — signed GitHub webhooks. Deliveries are deduplicated by `X-GitHub-Delivery` and processed after the response.
+- `/api/v1/repository-connections` — list connections with every repository the installation can see and whether each is linked (members), `POST /{id}/sync` to sync now, `PUT /{id}/linked-repositories` with `{"repositoryIds": [...]}` to choose which repositories the workspace follows, and `DELETE /{id}` to disconnect (admins). Unlinking a repository deletes its imported pull requests. Disconnecting removes Policy Desk's copy only; uninstall the app on GitHub to revoke its access.
+- `/api/v1/review-requests` and `/api/v1/review-requests/{id}` — imported pull requests and their changed files. `state` defaults to `open`; pass `all` for every state.
 
 The workspace route currently accepts the existing action payload so the UI migration stays small. New API resources should use explicit HTTP operations and resource paths.
+
+## GitHub repository integration
+
+Apply `20261022000000_repository_integrations.sql`, `20261023000000_repository_linking.sql`, and `20261024000000_repository_connection_sync.sql` before using the routes above.
+
+### Quick start: create your GitHub App (once per installation)
+
+Policy Desk has no shared GitHub App. Each installation creates its own, so your repository data and credentials stay with you. Whoever installs Policy Desk runs one command, once, from the repository root:
+
+| Your repositories belong to | Run |
+| --- | --- |
+| Your personal account | `pnpm github:setup` |
+| An organization | `pnpm github:setup --org <name>` (you need permission to create GitHub Apps in that organization) |
+| Several people's accounts, with no organization | `pnpm github:setup --public` |
+
+Everyone else on the same installation creates nothing: a workspace admin clicks **Connect GitHub**.
+
+A browser page opens. Continue to GitHub, click **Create GitHub App**, and the credentials are written to `apps/backend/.env` (ignored by git, readable only by you, never printed). Restart the API afterwards.
+
+| Option | When you need it |
+| --- | --- |
+| `--org <name>` | The repositories belong to an organization. A private app can only be installed on the account that owns it. |
+| `--public` | Other GitHub accounts must be able to install the app. |
+| `--api-url <url>` | The API is not at `http://localhost:8000`. GitHub returns users to this address. |
+| `--app-url <url>` | The web app is not at `http://localhost:5173`. |
+| `--webhook-url <url>` | The API is reachable from the internet and should receive webhooks. |
+| `--force` | Replace an app that is already configured. |
+
+Open the web app at exactly the `--app-url` address. `localhost` and `127.0.0.1` count as different sites, so a mismatch returns users signed out.
+
+### Connecting a workspace
+
+A workspace admin (the workspace's owner; there is no separate owner role) opens **Repositories** and clicks **Connect GitHub**. Members see the connected repositories but cannot connect or disconnect them.
+
+**Access rule:** the person connecting must be able to see, with their own GitHub account, every repository selected for the app on that account. This stops someone with access to one organization repository from showing all of them to a workspace. If an account is refused, ask someone with access to all the selected repositories to connect, or narrow the selection on GitHub (the app's **Configure** page).
+
+- First time, GitHub shows its install page. After **Install**, the admin is back on Repositories while the import runs.
+- If the app is already installed somewhere, GitHub asks the admin to authorize instead (its install page would not return), then the admin picks the account.
+- An account can be connected to only one workspace at a time.
+
+Repositories picked while installing are linked; ones the app gains access to later wait until an admin adds them from **Add repositories**. Open pull requests, changed files, and patches are imported for linked repositories only. Disconnecting removes Policy Desk's copy; uninstall the app on GitHub to revoke its access.
+
+### Keeping data current
+
+Webhooks deliver changes as they happen. GitHub cannot reach a local API, so without a public URL data changes only on **Sync now** or reconciliation. Webhooks can also be missed, so schedule reconciliation. It re-syncs every active connection and exits with status 1 if any connection failed. Run it hourly, for example with cron from `apps/backend`:
+
+```sh
+0 * * * * cd /path/to/apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.reconcile_repositories
+```
+
+### Going to production
+
+**Recommended: a separate production app**, so development never shares credentials or callback addresses with production. Once the production API is reachable over https:
+
+```sh
+pnpm github:setup --public \
+  --api-url https://api.example.com \
+  --app-url https://app.example.com \
+  --webhook-url https://api.example.com \
+  --output apps/backend/.env.production
+```
+
+Add `--org <name>` to have an organization own the app, and leave out `--public` if only the owning account will install it. The file is ignored by git. The API does not read it by itself: copy its values into your host's secret settings, then delete the file or keep it somewhere safe. For the private key, copy the value without the surrounding quotes; the `\n` separators are accepted.
+
+**Alternative: edit the existing app** in **GitHub > Settings > Developer settings > GitHub Apps** (under the organization if it owns the app). Change **Homepage URL** and **Callback URL**, activate the webhook with `{API}/api/v1/integrations/github/webhook` and the secret from `POLICYDESK_GITHUB_WEBHOOK_SECRET`, subscribe to **Pull request**, and under **Advanced** make the app public if other accounts will install it. Local development can no longer use that app.
+
+**Secrets and settings on the host** (API and reconcile job alike):
+
+- The five `POLICYDESK_GITHUB_APP_*` values and `POLICYDESK_GITHUB_WEBHOOK_SECRET` (listed under Manual setup).
+- `POLICYDESK_APP_BASE_URL` and `POLICYDESK_CORS_ORIGINS` with the production web address.
+- `POLICYDESK_SUPABASE_URL`, `POLICYDESK_SUPABASE_ANON_KEY`, `POLICYDESK_SUPABASE_SERVICE_ROLE_KEY`, and `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY`.
+- The client build needs `VITE_API_BASE_URL` only. Never give it any of the secrets above.
+
+**Database:** apply every file in `supabase/migrations/` in filename order. A database that predates repository integration needs `20261022000000_repository_integrations.sql`, `20261023000000_repository_linking.sql`, and `20261024000000_repository_connection_sync.sql`.
+
+**Reconciliation:** schedule the job above hourly, with the same settings as the API, and alert when it exits with status 1.
+
+**Rotating secrets:**
+
+- Private key: generate a new key on GitHub, update the host, restart, then delete the old key.
+- Client secret: generate a new one, update the host, restart, then delete the old one. It also signs the connect request, so anyone midway through connecting has to start again.
+- Webhook secret: change it on GitHub and the host together. Deliveries rejected in between are picked up by reconciliation.
+
+**Switching apps:** a connection belongs to the app that created it. If an existing database moves to a different app, an admin must **Disconnect** each connection, click **Connect GitHub** again, and choose the repositories again. Imported pull requests are removed on disconnect and imported afresh.
+
+### Manual setup
+
+Use this instead of `pnpm github:setup` if you prefer to create the app by hand.
+
+1. In GitHub, open **Settings > Developer settings > GitHub Apps > New GitHub App**. Create it under the organization if it will be installed there.
+2. Set **Callback URL** to `{API}/api/v1/integrations/github/callback`, where `{API}` is the base URL of this API.
+3. Select **Request user authorization (OAuth) during installation**. GitHub then sends users to the Callback URL after installing (the Setup URL is not used).
+4. Set **Webhook URL** to `{API}/api/v1/integrations/github/webhook` and enter a random **Webhook secret**, or clear **Active** if GitHub cannot reach the API.
+5. Under **Repository permissions**, grant **Metadata: Read-only** and **Pull requests: Read-only**.
+6. With a webhook, under **Subscribe to events** select **Pull request**. Installation and installation repositories events are delivered to every GitHub App.
+7. Generate a private key and a client secret.
+
+Then set these backend settings:
+
+- `POLICYDESK_GITHUB_APP_ID` is the numeric App ID.
+- `POLICYDESK_GITHUB_APP_SLUG` is the app's URL name from `https://github.com/apps/<slug>`.
+- `POLICYDESK_GITHUB_APP_CLIENT_ID` and `POLICYDESK_GITHUB_APP_CLIENT_SECRET` are the app's OAuth credentials. The client secret also signs the install `state`.
+- `POLICYDESK_GITHUB_APP_PRIVATE_KEY` is the downloaded PEM. A single line with literal `\n` separators is accepted.
+- `POLICYDESK_GITHUB_WEBHOOK_SECRET` is the webhook secret from step 4.
+- `POLICYDESK_APP_BASE_URL` is the web app address users return to.
+- `POLICYDESK_GITHUB_API_URL` defaults to `https://api.github.com`. Change it only for GitHub Enterprise Server.

@@ -9,6 +9,8 @@ fail() { echo "DOCTOR FAIL: $*" >&2; exit 1; }
 [[ -f "$RUN/env" ]] || fail "no stack recorded in $RUN; run up.sh"
 # shellcheck disable=SC1091
 source "$RUN/env"
+# shellcheck source=lib.sh
+source "$(dirname "$0")/lib.sh"
 api_port=${VERIFY_API_URL#http://127.0.0.1:}; api_port=${api_port%%/*}
 web_port=${VERIFY_WEB_URL##*:}
 
@@ -18,6 +20,10 @@ for name in api web; do
 done
 [[ "$(lsof -nP -t -iTCP:"$api_port" -sTCP:LISTEN 2>/dev/null)" == *"$(cat "$RUN/api.pid")"* ]] || fail "port $api_port is not owned by our API process"
 [[ "$(lsof -nP -t -iTCP:"$web_port" -sTCP:LISTEN 2>/dev/null)" == *"$(cat "$RUN/web.pid")"* ]] || fail "port $web_port is not owned by our Vite process"
+
+if [[ "${VERIFY_GITHUB:-}" == fake ]]; then
+  curl -sf "$VERIFY_GITHUB_URL/_control/state" >/dev/null || fail "fake GitHub is not answering at $VERIFY_GITHUB_URL (see $RUN/github.log)"
+fi
 
 cd "$ROOT/apps/backend"
 status=$(supabase --workdir . status -o env 2>/dev/null) || fail "local Supabase is not running"
@@ -33,4 +39,4 @@ module=$(curl -s "$VERIFY_WEB_URL/src/stores/runtime-mode-store.ts") || fail "Vi
 [[ "$module" == *'"VITE_DATA_MODE": "production"'* ]] || fail "client is not in production data mode (mock mode would bypass the API)"
 [[ "$module" == *"\"VITE_API_BASE_URL\": \"$VERIFY_API_URL\""* ]] || fail "client is not pointed at $VERIFY_API_URL"
 
-echo "DOCTOR OK api=$VERIFY_API_URL web=$VERIFY_WEB_URL supabase=$VERIFY_SUPABASE_URL migrations=$applied/$expected"
+echo "DOCTOR OK api=$VERIFY_API_URL web=$VERIFY_WEB_URL supabase=$VERIFY_SUPABASE_URL migrations=$applied/$expected github=${VERIFY_GITHUB:-off}"
