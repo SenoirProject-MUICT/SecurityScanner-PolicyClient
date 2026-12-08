@@ -1,5 +1,7 @@
 # Configure the backend and Supabase
 
+This page is for a **hosted** Supabase project. To run everything on your own computer instead, follow [First installation](../README.md#first-installation); nothing here is needed.
+
 The browser talks only to the FastAPI service. FastAPI proxies authentication and handles policy, label, and workspace-member requests; Supabase stores the data and enforces tenant access with RLS. No Supabase credentials or Edge Functions are needed in the browser.
 
 ## Configure FastAPI
@@ -16,12 +18,13 @@ POLICYDESK_APP_BASE_URL=http://localhost:5173
 
 Keep the service role key only in the backend environment. It bypasses RLS and is used for workspace membership operations after FastAPI verifies the user and checks their membership role.
 
-Install Python 3.12 or newer and `uv`, then run from the repository root:
+With Python 3.12 or newer installed, run from the repository root:
 
-```powershell
-uv sync --project apps/backend
-pnpm --filter @policydesk/backend api:dev
+```sh
+pnpm start
 ```
+
+Because the Supabase URL is not a local address, this installs the dependencies and runs the API and web client without Docker and without changing the database. Apply the schema (below) before signing in.
 
 The API starts at `http://localhost:8000`; its documentation is at `http://localhost:8000/docs`.
 
@@ -38,7 +41,17 @@ Restart Vite after editing the file. For sample data, set `VITE_DATA_MODE=mock`;
 
 ## Apply the Supabase schema
 
-Install and authenticate the [Supabase CLI](https://supabase.com/docs/guides/cli), then run this from the repository root:
+The Supabase CLI is a project dependency (`pnpm install`). On macOS, Linux, or Windows, run from the repository root:
+
+```sh
+pnpm supabase login
+pnpm supabase link --project-ref your-project-ref
+pnpm supabase migration list --linked
+pnpm supabase db push --dry-run --linked   # review what would change
+pnpm supabase db push --linked
+```
+
+On Windows you can use the guarded script instead, which needs the [Supabase CLI](https://supabase.com/docs/guides/cli) installed on your `PATH`:
 
 ```powershell
 ./scripts/setup-supabase.ps1 -ProjectRef "your-project-ref"

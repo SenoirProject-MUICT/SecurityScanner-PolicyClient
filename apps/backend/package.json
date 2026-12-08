@@ -7,5 +7,8 @@
     "db:push": "supabase --workdir . db push",
     "api:dev": "node ../../scripts/run-backend.mjs dev",
     "api:run": "node ../../scripts/run-backend.mjs run"
+  },
+  "devDependencies": {
+    "supabase": "3.5.0"
   }
 }
