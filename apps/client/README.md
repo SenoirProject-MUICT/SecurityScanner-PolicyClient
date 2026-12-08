@@ -4,6 +4,8 @@ A React client for managing policies and reusable labels. Production requests go
 
 ## Run locally
 
+To run the whole application (database, API, and client), use `pnpm start` as described in [First installation](../../README.md#first-installation). To run only the client:
+
 ```sh
 pnpm install
 pnpm dev

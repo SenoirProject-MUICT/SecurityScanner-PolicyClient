@@ -2,7 +2,12 @@
   "name": "policydesk-monorepo",
   "private": true,
   "packageManager": "pnpm@10.17.0",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
+    "start": "node scripts/start.mjs",
+    "stop": "node scripts/stop.mjs",
     "install:all": "pnpm install && node scripts/install-backend.mjs",
     "dev": "pnpm --filter @policydesk/client dev",
     "dev:all": "pnpm --parallel --filter @policydesk/client --filter @policydesk/backend dev",

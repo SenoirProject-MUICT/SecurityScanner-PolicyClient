@@ -1,1 +1,16 @@
 project_id = "policies-client"
+
+# Local ports, written out so they are easy to change if one is already in use.
+# These are the Supabase CLI defaults. "pnpm start" does not run Studio; see README.md.
+[api]
+port = 54321
+
+[db]
+port = 54322
+shadow_port = 54320
+
+[studio]
+port = 54323
+
+[local_smtp]
+port = 54324
