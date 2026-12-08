@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { toast } from 'sonner'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { ArrowUp, Check, ClipboardCheck, FileText, Plus, RotateCcw, Sparkles, WandSparkles } from 'lucide-react'
@@ -20,6 +21,7 @@ export function PolicyAssistant({ onSave }: { onSave: (input: PolicyDraftInput) 
   const [lastPrompt, setLastPrompt] = useState('')
   const [draft, setDraft] = useState<PolicyDraftInput | null>(null)
   const [saved, setSaved] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
   const form = useForm<PromptValues>({ resolver: zodResolver(promptSchema), defaultValues: { prompt: '' }, mode: 'onSubmit' })
 
   function generate(values: PromptValues) {
@@ -29,12 +31,17 @@ export function PolicyAssistant({ onSave }: { onSave: (input: PolicyDraftInput) 
   }
 
   async function addPolicy() {
-    if (!draft) return
-    await onSave(draft)
-    setSaved(true)
-    setDraft(null)
-    setLastPrompt('')
-    form.reset()
+    if (!draft || isSaving) return
+    setIsSaving(true)
+    try {
+      await onSave(draft)
+      setSaved(true)
+      setDraft(null)
+      setLastPrompt('')
+      form.reset()
+    } catch (cause) {
+      toast.error('Could not add the policy', { description: cause instanceof Error ? cause.message : 'Please try again.' })
+    } finally { setIsSaving(false) }
   }
 
   return <>
@@ -47,11 +54,11 @@ export function PolicyAssistant({ onSave }: { onSave: (input: PolicyDraftInput) 
           {lastPrompt && <div className="user-message"><p>{lastPrompt}</p></div>}
           {draft && <div className="assistant-message generated-message"><span className="assistant-message-avatar"><Sparkles size={14} /></span><div className="generated-content"><div className="generated-intro"><strong>Here’s a starting point.</strong><span>Review and edit it before adding.</span></div>
             <Card className="generated-card"><CardContent><div className="generated-label"><FileText size={14} /> POLICY DRAFT <span className="draft-status">Editable</span></div><label className="draft-field-label">Policy name<input value={draft.name} maxLength={80} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label><label className="draft-field-label">Summary<textarea rows={4} maxLength={500} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
-              <div className="draft-actions"><Button className="primary-action" disabled={!draft.name.trim() || !draft.description.trim()} onClick={() => void addPolicy()}><Plus size={15} /> Add to policies</Button><Button variant="ghost" onClick={() => { setDraft(null); setLastPrompt(''); setSaved(false); form.reset() }}><RotateCcw size={14} /> Start over</Button></div>
+              <div className="draft-actions"><Button className="primary-action" disabled={isSaving || !draft.name.trim() || !draft.description.trim()} onClick={() => void addPolicy()}><Plus size={15} /> {isSaving ? 'Adding…' : 'Add to policies'}</Button><Button variant="ghost" onClick={() => { setDraft(null); setLastPrompt(''); setSaved(false); form.reset() }}><RotateCcw size={14} /> Start over</Button></div>
             </CardContent></Card><small className="assistant-disclaimer">Local preview uses a simple template. Connect an AI provider to generate policy guidance from a model.</small></div></div>}
           {saved && <div className="assistant-message saved-message"><span className="assistant-message-avatar"><Check size={14} /></span><p>Added to your policy library. You can find and update it in Policies.</p></div>}
         </div>
-        <form className="chat-composer" onSubmit={form.handleSubmit(generate)} noValidate><Textarea {...form.register('prompt')} rows={3} placeholder="Describe the policy you need…" aria-label="Describe the policy you need" /><div className="composer-footer"><span>{form.formState.errors.prompt?.message || 'Be specific about who it applies to and what it should cover.'}</span><Button type="submit" aria-label="Generate policy draft" disabled={form.formState.isSubmitting}><ArrowUp size={16} /></Button></div></form>
+        <form className="chat-composer" onSubmit={form.handleSubmit(generate)} noValidate><Textarea {...form.register('prompt')} rows={3} placeholder="Describe the policy you need…" aria-label="Describe the policy you need" /><div className="composer-footer"><span className={form.formState.errors.prompt ? 'is-error' : undefined} role={form.formState.errors.prompt ? 'alert' : undefined}>{form.formState.errors.prompt?.message || 'Be specific about who it applies to and what it should cover.'}</span><Button type="submit" aria-label="Generate policy draft" disabled={form.formState.isSubmitting}><ArrowUp size={16} /></Button></div></form>
         <p className="chat-disclaimer">Review generated drafts before using them. This local preview does not provide legal advice.</p>
       </section>
       <aside className="assistant-rail"><Card className="assistant-help-card"><CardContent><p className="section-eyebrow">MAKE A BETTER DRAFT</p><h2>Give it some context</h2><p className="rail-description">A useful prompt mentions the people, the situation, and the outcome you want.</p><div className="prompt-check"><span><Check size={12} /></span>Who needs to follow it?</div><div className="prompt-check"><span><Check size={12} /></span>What should it help prevent?</div><div className="prompt-check"><span><Check size={12} /></span>What does good look like?</div></CardContent></Card>

@@ -72,7 +72,7 @@ export function PolicySchedule({ isLoading = false }: { isLoading?: boolean }) {
       </TooltipProvider>
       <aside className="schedule-detail-panel" aria-live="polite">
         {isLoading ? <div className="schedule-detail-loading" aria-label="Loading policy details"><Skeleton className="loading-detail-label" /><Skeleton className="loading-detail-title" /><Skeleton className="loading-detail-copy" /><Skeleton className="loading-detail-copy short" /></div> : selectedPolicy ? <>
-          <div className="schedule-detail-topline"><span>POLICY DETAILS</span><button type="button" aria-label="Clear selected policy" onClick={() => setSelectedPolicyId(null)}>×</button></div>
+          <div className="schedule-detail-topline"><span>POLICY DETAILS</span><button type="button" aria-label="Clear selected policy" onClick={() => { (document.querySelector<HTMLElement>('.schedule-bar.is-selected') ?? document.querySelector<HTMLElement>('.schedule-scroll'))?.focus(); setSelectedPolicyId(null) }}>×</button></div>
           <h3>{selectedPolicy.name}</h3>
           <PolicyStatusBadge policy={selectedPolicy} />
           <p className="schedule-detail-description">{selectedPolicy.description || 'No summary provided.'}</p>

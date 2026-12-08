@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { Command } from 'cmdk'
 import { motion, useReducedMotion } from 'framer-motion'
@@ -7,7 +7,7 @@ import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { usePolicies } from '@/libs/policies/hooks'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 
-export function PolicySearchDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function PolicySearchDialog({ open, onOpenChange, returnFocusRef }: { open: boolean; onOpenChange: (open: boolean) => void; returnFocusRef: RefObject<HTMLElement | null> }) {
   const { policies } = usePolicies()
   const navigate = useWorkspaceNavigate()
   const [dialogOpen, setDialogOpen] = useState(open)
@@ -45,18 +45,18 @@ export function PolicySearchDialog({ open, onOpenChange }: { open: boolean; onOp
         animate={open ? { opacity: 1, backdropFilter: `blur(${shouldReduceMotion ? 1 : 2}px)` } : { opacity: 0, backdropFilter: 'blur(0px)' }}
         transition={transition}
       />} />
-      <DialogPrimitive.Popup className="policy-search-dialog" render={<motion.div
-        initial={{ opacity: 0, transform: shouldReduceMotion ? 'translateY(0) scale(1)' : 'translateY(8px) scale(.985)' }}
+      <DialogPrimitive.Popup className="policy-search-dialog" finalFocus={returnFocusRef} render={<motion.div
+        initial={{ opacity: 0, transform: shouldReduceMotion ? 'translateY(0px) scale(1)' : 'translateY(8px) scale(.985)' }}
         animate={open
-          ? { opacity: 1, transform: 'translateY(0) scale(1)' }
-          : { opacity: 0, transform: shouldReduceMotion ? 'translateY(0) scale(1)' : 'translateY(5px) scale(.99)' }}
+          ? { opacity: 1, transform: 'translateY(0px) scale(1)' }
+          : { opacity: 0, transform: shouldReduceMotion ? 'translateY(0px) scale(1)' : 'translateY(5px) scale(.99)' }}
         transition={transition}
         onAnimationComplete={() => { if (!open) setDialogOpen(false) }}
       />}>
         <DialogPrimitive.Title className="sr-only">Search policies</DialogPrimitive.Title>
         <DialogPrimitive.Description className="sr-only">Find a policy by its name, description, label, or creator.</DialogPrimitive.Description>
         <Command className="policy-command" label="Search policies" value={activePolicyId} onValueChange={setActivePolicyId}>
-          <div className="policy-command-search"><Search aria-hidden="true" /><Command.Input autoFocus value={query} onValueChange={setQuery} placeholder="Search policies and labels…" /><kbd>ESC</kbd></div>
+          <div className="policy-command-search"><Search aria-hidden="true" /><Command.Input value={query} onValueChange={setQuery} placeholder="Search policies and labels…" /><kbd>ESC</kbd></div>
           <Command.List className="policy-command-results">
             <Command.Empty className="policy-command-empty">No policies match “{query}”.</Command.Empty>
             <Command.Group heading="POLICIES">

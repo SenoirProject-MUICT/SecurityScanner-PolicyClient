@@ -35,7 +35,7 @@ export function PolicyApprovalCard({ policy, events, isLoading, error, access, i
 
   return <Card className="detail-card policy-approval-card"><CardContent>
     <div className="approval-state">
-      <div className="approval-state-copy"><p className="section-eyebrow">APPROVAL</p><h2>{summary.title}</h2><p>{summary.description}</p>
+      <div className="approval-state-copy" id="approval-summary" tabIndex={-1}><p className="section-eyebrow">APPROVAL</p><h2>{summary.title}</h2><p>{summary.description}</p>
         {policy.status === 'rejected' && decision?.note && <blockquote className="approval-reason"><strong>{decision.actorName} wrote</strong>{decision.note}</blockquote>}
         {policy.status === 'pending' && access.isAdmin && needsAnotherAdmin && <p className="approval-hint">You submitted this policy, so another admin needs to approve it.</p>}
         {policy.status === 'pending' && access.isAdmin && isOwnSubmission && !needsAnotherAdmin && <p className="approval-hint">You’re the only admin, so you can approve your own submission. The history will record it as self-approved.</p>}

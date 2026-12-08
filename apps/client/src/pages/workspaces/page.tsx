@@ -36,10 +36,16 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
   const [isCreatingWorkspace, setIsCreatingWorkspace] = useState(false)
   const [workspaceName, setWorkspaceName] = useState('')
   const [createError, setCreateError] = useState('')
+  const [cameBack, setCameBack] = useState(false)
 
   useEffect(() => {
     function closeMenu(event: PointerEvent) { if (!profileMenuRef.current?.contains(event.target as Node)) profileMenuRef.current?.removeAttribute('open') }
-    function closeOnEscape(event: globalThis.KeyboardEvent) { if (event.key === 'Escape') profileMenuRef.current?.removeAttribute('open') }
+    function closeOnEscape(event: globalThis.KeyboardEvent) {
+      const menu = profileMenuRef.current
+      if (event.key !== 'Escape' || !menu?.open) return
+      if (menu.contains(document.activeElement)) menu.querySelector('summary')?.focus()
+      menu.removeAttribute('open')
+    }
     document.addEventListener('pointerdown', closeMenu)
     document.addEventListener('keydown', closeOnEscape)
     return () => { document.removeEventListener('pointerdown', closeMenu); document.removeEventListener('keydown', closeOnEscape) }
@@ -76,7 +82,7 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
   return <main className={`workspace-manager-page${isCreatingWorkspace ? ' workspace-create-mode' : ''}`}>
     {!isCreatingWorkspace && <header className="workspace-manager-topbar">
       <a className="wordmark" href="/" aria-label={`${BRAND.name} home`}><BrandLogo /></a>
-      <div className="workspace-manager-account"><details ref={profileMenuRef} className="profile-menu workspace-profile-menu">
+      <div className="workspace-manager-account"><details ref={profileMenuRef} className="profile-menu workspace-profile-menu" onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute('open') }}>
         <summary className="profile-trigger" aria-label="Open profile menu"><span className="user-avatar">{getInitials(user?.name ?? 'User')}</span><span className="profile-trigger-copy"><strong>{user?.name ?? 'Account'}</strong><small>{user?.email ?? ''}</small></span><ChevronDown className="profile-chevron" /></summary>
         <div className="profile-popover"><div className="profile-menu-heading"><span className="user-avatar">{getInitials(user?.name ?? 'User')}</span><span><strong>{user?.name ?? 'Account'}</strong><small>{user?.email ?? ''}</small></span></div><div className="profile-menu-divider" /><ThemeToggle /><div className="profile-menu-divider" /><button type="button" className="profile-menu-item profile-signout" disabled={isSigningOut} onClick={() => void handleSignOut()}><LogOut />{isSigningOut ? 'Signing out…' : 'Sign out'}</button></div>
       </details></div>
@@ -84,7 +90,7 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
 
     <AnimatePresence mode="wait" initial={false}>
     {isCreatingWorkspace ? <motion.section key="create-workspace" className="workspace-create-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-6px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>
-      <button className="workspace-create-back" type="button" onClick={() => { setIsCreatingWorkspace(false); setCreateError('') }}><ArrowLeft aria-hidden="true" /> Back to workspaces</button>
+      <button className="workspace-create-back" type="button" onClick={() => { setIsCreatingWorkspace(false); setCreateError(''); setCameBack(true) }}><ArrowLeft aria-hidden="true" /> Back to workspaces</button>
       <p className="section-eyebrow">A NEW TEAM SPACE</p>
       <h1>Create your workspace</h1>
       <p className="workspace-create-lede">Give your team a shared home for policies, labels, and the work that keeps everything secure.</p>
@@ -100,7 +106,7 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
         <div><p className="section-eyebrow">YOUR TEAM SPACES</p><h1>Choose a workspace</h1><p>Select a workspace to continue to your team’s policies and tools.</p></div>
         <div className="workspace-manager-heading-actions">
           <Button type="button" variant="outline" className="workspace-join-button" onClick={() => { setFormValue(''); setFormError(''); setDialogMode('join') }}><KeyRound data-icon="inline-start" /> Join with code</Button>
-          <Button type="button" className="primary-action" onClick={() => { setWorkspaceName(''); setCreateError(''); setIsCreatingWorkspace(true) }}><Plus data-icon="inline-start" /> Create workspace</Button>
+          <Button type="button" className="primary-action" autoFocus={cameBack} onClick={() => { setWorkspaceName(''); setCreateError(''); setIsCreatingWorkspace(true) }}><Plus data-icon="inline-start" /> Create workspace</Button>
         </div>
       </div>
 
@@ -113,7 +119,7 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
     <Dialog open={dialogMode !== null} onOpenChange={(open) => { if (!isMutating && !open) { setDialogMode(null); setFormError('') } }}>
       <DialogContent className="workspace-manager-dialog"><DialogHeader><DialogTitle>Join a workspace</DialogTitle><DialogDescription>Enter a time-limited code shared by a workspace admin.</DialogDescription></DialogHeader>
         <form onSubmit={(event) => void submitWorkspace(event)}><FieldGroup>
-          <Field><FieldLabel htmlFor="workspace-join-code">Join code</FieldLabel><Input id="workspace-join-code" autoFocus required maxLength={40} autoCapitalize="characters" autoComplete="off" value={formValue} onChange={(event) => setFormValue(event.target.value.toUpperCase())} placeholder="PD-AB12-CD34-EF56-7890-AB12-CD34" /></Field>
+          <Field><FieldLabel htmlFor="workspace-join-code">Join code</FieldLabel><Input id="workspace-join-code" required maxLength={40} autoCapitalize="characters" autoComplete="off" value={formValue} onChange={(event) => setFormValue(event.target.value.toUpperCase())} placeholder="PD-AB12-CD34-EF56-7890-AB12-CD34" /></Field>
         </FieldGroup>{formError && <Alert variant="destructive"><AlertDescription>{formError}</AlertDescription></Alert>}<DialogFooter><Button type="button" variant="outline" disabled={isMutating} onClick={() => setDialogMode(null)}>Cancel</Button><Button type="submit" className="primary-action" disabled={isMutating || !formValue.trim()}>{isMutating ? 'Joining…' : 'Join workspace'}</Button></DialogFooter></form>
       </DialogContent>
     </Dialog>

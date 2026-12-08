@@ -33,3 +33,4 @@ Each feature file starts with an H1 and a paragraph about the user-visible behav
 - [Labels](./labels.md): create, rename and remove labels, and attach them to policies.
 - [Team and join codes](./team-and-join-codes.md): invite members, create, reveal and revoke join codes, join with a code.
 - [Repositories](./repositories.md): connect GitHub, sync, disconnect, browse imported pull requests. **Journeys: `repositories.mjs`, `github-setup.mjs`, `repositories-unconfigured.mjs`**, against a local fake GitHub.
+- [UI layout](./ui-layout.md): narrow widths, long names, dialogs and keyboard. **Journeys: `ui-regressions.mjs`, `ui-keyboard.mjs` (verified, mock mode only).**

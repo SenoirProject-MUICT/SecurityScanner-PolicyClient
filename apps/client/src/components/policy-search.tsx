@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState, type ComponentType } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentType, type RefObject } from 'react'
 import { Search } from 'lucide-react'
 
-type SearchDialogProps = { open: boolean; onOpenChange: (open: boolean) => void }
+type SearchDialogProps = { open: boolean; onOpenChange: (open: boolean) => void; returnFocusRef: RefObject<HTMLElement | null> }
 type SearchDialogComponent = ComponentType<SearchDialogProps>
 
 export function PolicySearch() {
   const [open, setOpen] = useState(false)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
   const [SearchDialog, setSearchDialog] = useState<SearchDialogComponent | null>(null)
 
   const loadDialog = useCallback(function loadDialog() {
@@ -13,6 +14,7 @@ export function PolicySearch() {
   }, [])
 
   const showSearch = useCallback(function showSearch() {
+    returnFocusRef.current = document.activeElement as HTMLElement | null
     setOpen(true)
     loadDialog()
   }, [loadDialog])
@@ -33,6 +35,6 @@ export function PolicySearch() {
     <button type="button" className="policy-search-trigger" onClick={showSearch} onPointerEnter={loadDialog} onFocus={loadDialog} aria-label="Search policies">
       <Search aria-hidden="true" /><span>Search policies</span><kbd>⌘ K</kbd>
     </button>
-    {SearchDialog && <SearchDialog open={open} onOpenChange={setOpen} />}
+    {SearchDialog && <SearchDialog open={open} onOpenChange={setOpen} returnFocusRef={returnFocusRef} />}
   </>
 }

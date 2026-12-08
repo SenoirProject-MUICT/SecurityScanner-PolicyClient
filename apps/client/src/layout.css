@@ -1,0 +1,123 @@
+/*
+ * Layout resilience. Loaded after App.css; holds geometry only, no theming.
+ *
+ * The sidebar takes 16rem, so viewport media queries do not describe how much room a page has
+ * (an 820px tablet leaves about 516px). Page layouts below respond to the page's own width.
+ */
+.route-page-content { container: page / inline-size; }
+
+@container page (max-width: 1000px) {
+  .schedule-content-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .schedule-detail-panel { min-height: 130px; }
+}
+
+@container page (max-width: 860px) {
+  .dashboard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace-management-general-form { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .workspace-settings-preview-card { width: min(100%, 380px); }
+}
+
+@container page (max-width: 700px) {
+  .dashboard-lower-grid, .dashboard-charts { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-policy-row { grid-template-columns: minmax(0, 1fr) auto 14px; }
+  .dashboard-policy-tags { display: none; }
+
+  .library-toolbar { flex-wrap: wrap; gap: 10px; }
+  .catalog-search { width: 100%; order: 3; }
+  .catalog-label-trigger { flex: 1; order: 4; }
+  .sort-label { margin-left: auto; }
+  .policy-view-switcher { order: 5; }
+  .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .catalog-list-row { grid-template-columns: minmax(0, 1fr) auto 15px; }
+  .catalog-list-labels, .catalog-list-author, .catalog-list-updated { display: none; }
+
+  .detail-layout, .assistant-workspace, .settings-grid { grid-template-columns: minmax(0, 1fr); }
+
+  .approval-state { flex-direction: column; gap: 14px; }
+  .approval-actions { width: 100%; }
+  .approval-actions button { flex: 1; justify-content: center; }
+
+  .team-member-row { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; padding-block: 12px; }
+  .team-status { width: fit-content; grid-column: 2; grid-row: 2; }
+  .team-member-actions, .team-role-readonly { grid-column: 3; grid-row: 1 / span 2; }
+  .team-member-actions { max-width: 145px; flex-wrap: wrap; justify-content: flex-end; }
+  .team-member-actions > [data-slot="button"]:not(.team-remove-button) { order: 2; }
+  .team-role-control { order: 1; }
+  .team-remove-button { order: 3; }
+  .team-role-control select { width: 92px; }
+}
+
+@container page (max-width: 600px) {
+  .workspace-settings-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .workspace-settings-nav { position: static; display: flex; flex-wrap: wrap; padding: 0 0 9px; border-right: 0; border-bottom: 1px solid var(--border-default); }
+  .workspace-settings-nav > p, .workspace-settings-nav-divider, .workspace-settings-nav-item small { display: none; }
+  .workspace-settings-nav-item { width: auto; flex: 0 0 auto; }
+}
+
+@container page (max-width: 460px) {
+  .catalog-grid { grid-template-columns: minmax(0, 1fr); }
+  .team-member-actions { max-width: 115px; gap: 4px; }
+  .team-role-control select { width: 82px; }
+  .team-skeleton-row { grid-template-columns: 38px minmax(0, 1fr); }
+  .team-skeleton-row > .team-skeleton-action { display: none; }
+  .team-skeleton-row [data-slot="skeleton"] { max-width: 100%; }
+}
+
+/* Long names with no spaces must wrap instead of widening the page or a dialog. */
+.section-heading > div:first-child { min-width: 0; }
+.section-heading h1,
+.section-eyebrow,
+.detail-summary,
+.catalog-description,
+.approval-state-copy,
+.approval-event-body,
+.schedule-detail-description,
+.user-message p,
+.workspace-danger-content p,
+[data-slot="dialog-title"],
+[data-slot="dialog-description"],
+[data-slot="alert-dialog-title"],
+[data-slot="alert-dialog-description"],
+[data-sonner-toast] [data-content] { min-width: 0; overflow-wrap: anywhere; }
+.detail-main, .detail-aside { grid-template-columns: minmax(0, 1fr); }
+[data-slot="dialog-content"] > *, [data-slot="alert-dialog-content"] > * { min-width: 0; }
+
+.sidebar-workspace-options [data-slot="select-item"] > div { min-width: 0; flex-shrink: 1; overflow-wrap: anywhere; white-space: normal; }
+
+/* Label chips shrink and end in an ellipsis rather than being cut off on both sides. */
+.policy-label-badge { display: inline-block; max-width: 100%; min-width: 0; flex-shrink: 1; overflow: hidden; line-height: 14px; text-overflow: ellipsis; }
+.catalog-labels { width: 100%; min-width: 0; }
+.managed-label-card .managed-label-edit { max-width: 100%; flex: 0 1 auto; }
+.managed-label-card .managed-label-name { height: auto; line-height: 1.35; white-space: normal; }
+
+.dashboard-metric > [data-slot="card-content"] { grid-template-rows: minmax(25px, auto) 43px minmax(22px, auto); }
+.metric-note { white-space: normal; }
+
+/* Overlays stay inside the viewport and scroll. */
+[data-slot="dialog-content"], [data-slot="alert-dialog-content"] { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.policy-dialog-footer { margin: 17px 0 0; }
+.catalog-label-popover { display: flex; max-height: var(--available-height); flex-direction: column; }
+.catalog-label-command { display: flex; min-height: 0; flex-direction: column; }
+.catalog-label-command > :not(.catalog-label-options) { flex: 0 0 auto; }
+.catalog-label-options { min-height: 0; }
+
+/* The arrow-button rule in this group was also squashing the month and year pickers. */
+.schedule-range-controls .schedule-select-trigger { display: inline-flex; width: auto; height: 32px; }
+.schedule-footer { flex-wrap: wrap; }
+
+.workspace-manager-heading-actions .workspace-join-button { height: 36px; font-size: 12px; }
+
+.composer-footer > span.is-error, .dark .composer-footer > span.is-error { color: var(--danger-text); }
+
+@media (max-width: 480px) {
+  /* flex: 1 collapsed these to nothing once the footer stacked into a column. */
+  .policy-dialog-footer button { height: 36px; flex: none; }
+  .policy-dialog-footer { margin-bottom: -17px; padding: 12px 0 17px; }
+}
+
+/* App.css still carries the old top-navigation bar's wrapping; keep the app bar to one row. */
+@media (max-width: 740px) {
+  .app-main-column > .topbar { min-height: 60px; flex-wrap: nowrap; margin-top: 0; padding-block: 0; border-radius: 0; }
+  .app-main-column .topbar-context { min-width: 0; flex: 1; overflow: hidden; }
+  .app-main-column .topbar-actions { flex: 0 0 auto; align-self: center; }
+}

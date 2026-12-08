@@ -15,7 +15,7 @@ export interface CopyButtonProps extends Omit<ButtonProps, 'onCopy' | 'onClick'>
   onClick?: ButtonProps['onClick']
 }
 
-export function CopyButton({ content, delay = 3000, onClick, onCopy, onCopyError, isCopied, onCopyChange, size = 'icon', ...props }: CopyButtonProps) {
+export function CopyButton({ content, delay = 3000, onClick, onCopy, onCopyError, isCopied, onCopyChange, size = 'icon', children, ...props }: CopyButtonProps) {
   const [localIsCopied, setLocalIsCopied] = useState(false)
   const timeoutRef = useRef<number | null>(null)
   const copied = isCopied ?? localIsCopied
@@ -48,6 +48,7 @@ export function CopyButton({ content, delay = 3000, onClick, onCopy, onCopyError
         <Icon />
       </motion.span>
     </AnimatePresence>
+    {children}
   </Button>
 }
 
