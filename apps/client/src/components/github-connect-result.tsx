@@ -47,7 +47,7 @@ export function GithubAccountChoice({ token, onDone }: { token: string; onDone: 
   return <Card className="mb-4">
     <CardHeader>
       <CardTitle>Choose a GitHub account</CardTitle>
-      <CardDescription>The app is already installed on GitHub. Members of this workspace will see the pull requests of the account you connect.</CardDescription>
+      <CardDescription>The app is already installed on GitHub. Members of this workspace will see the pull requests of the account you connect. An account is listed only if you can see every repository selected for the app there.</CardDescription>
     </CardHeader>
     <CardContent className="flex flex-col gap-3">
       {isLoading && <Skeleton className="h-12 w-full" aria-label="Loading GitHub accounts" />}

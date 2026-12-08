@@ -161,6 +161,7 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   await connect().click()
   await page.getByRole('button', { name: 'Authorize Policy Desk' }).click()
   await page.getByText('Your GitHub account cannot see every repository').waitFor()
+  await page.getByText('Ask someone with access to all of them to connect, or narrow the app’s repository selection').waitFor()
   assert(await page.getByRole('button', { name: 'Connect octo-verify' }).count() === 0, 'the account must not be offered')
   await shot('partial-access-refused')
   await page.getByRole('button', { name: 'Dismiss' }).click()

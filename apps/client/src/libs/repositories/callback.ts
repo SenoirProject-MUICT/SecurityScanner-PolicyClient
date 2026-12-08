@@ -16,7 +16,7 @@ export const githubCallbackMessages: Record<GithubCallbackReason, string> = {
   cancelled: 'You cancelled on GitHub, so nothing was connected.',
   approval_requested: 'GitHub sent your request to the organization’s owners. Once an owner approves it, click Connect GitHub again.',
   installation_not_found: 'GitHub could not find that installation. Click Connect GitHub to try again.',
-  installation_not_accessible: 'Your GitHub account cannot see every repository the app was given there (or the installation is suspended). Ask an organization owner to connect it.',
+  installation_not_accessible: 'Your GitHub account cannot see every repository selected for the app, so nothing was connected. Ask someone with access to all of them to connect, or narrow the app’s repository selection on GitHub. A suspended installation must be unsuspended first.',
   already_connected: 'That GitHub account is already connected to another workspace. Disconnect it there first, or install the app on a different account.',
   github_error: 'GitHub returned an error while connecting. Try again in a moment.',
 }
