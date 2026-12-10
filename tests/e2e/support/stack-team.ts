@@ -10,21 +10,28 @@ function ok<T>(result: Result<T>, what: string): T {
   return result.body
 }
 
-async function signUp(role: Role): Promise<StackPerson & { session: unknown }> {
-  const email = `e2e-${role}-${uniqueId()}@example.com`
-  const body = ok(await api('POST', '/auth/sign-up', undefined, { name: `E2E ${role} ${uniqueId()}`, email, password }), 'sign-up')
+/** Creates an account through the API and returns it with its session. */
+export async function apiSignUp(name: string, email: string, secret = password): Promise<StackPerson & { session: unknown }> {
+  const body = ok(await api('POST', '/auth/sign-up', undefined, { name, email, password: secret }), 'sign-up')
   return { email, id: body.user.id, token: body.session.accessToken, session: body.session }
 }
 
+/** A "workspace-members" call that must succeed. */
+export async function apiWorkspaceAction(token: string, body: Record<string, unknown>) {
+  return ok(await api('POST', '/workspace-members', token, body), String(body.action))
+}
+
+const signUp = (role: Role) => apiSignUp(`E2E ${role} ${uniqueId()}`, `e2e-${role}-${uniqueId()}@example.com`)
+
 /** Puts an API session into the browser, as the login form would. */
-async function signIn(page: Page, session: unknown) {
+export async function signIn(page: Page, session: unknown) {
   await page.goto('/login')
   await page.evaluate((value) => localStorage.setItem('policy-desk.api-auth.v1', JSON.stringify(value)), session)
 }
 
 export async function createStackTeam(adminPage: Page, newPage: () => Promise<Page>): Promise<StackTeam> {
   const [admin, member] = await Promise.all([signUp('admin'), signUp('member')])
-  const action = async (token: string, body: Record<string, unknown>) => ok(await api('POST', '/workspace-members', token, body), String(body.action))
+  const action = apiWorkspaceAction
   const workspaceId: string = (await action(admin.token, { action: 'create-workspace', name: `E2E ${uniqueId()}` })).workspace.workspaceId
   const { joinCode } = await action(admin.token, { action: 'create-join-code', workspaceId, expiresInDays: 1 })
   await action(member.token, { action: 'join-workspace', code: joinCode.code })

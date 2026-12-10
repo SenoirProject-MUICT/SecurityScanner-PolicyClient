@@ -1,15 +1,14 @@
 import type { Page } from '@playwright/test'
 import { test } from '../support/fixtures'
-import { button, createFirstWorkspace, expect, gettingStarted, heading, signUp } from '../support/onboarding'
+import { button, expect, gettingStarted, heading, startInWorkspace } from '../support/onboarding'
 
-// Each test signs up and builds its own workspace through the UI.
+// Each test gets its own account and empty workspace.
 test.describe.configure({ timeout: 120_000 })
 
 test.describe('next steps in an empty workspace', () => {
   let workspaceId = ''
-  test.beforeEach(async ({ page }) => {
-    await signUp(page)
-    workspaceId = await createFirstWorkspace(page)
+  test.beforeEach(async ({ page, mode }) => {
+    workspaceId = await startInWorkspace(page, mode)
   })
 
   test('offers one primary action, with the other ways to start folded away @smoke', async ({ page }) => {

@@ -179,6 +179,10 @@ You do not need Docker for this. Put your project's settings in `apps/backend/.e
 - [`apps/backend/supabase`](apps/backend/supabase) — Supabase schema, versioned migrations, and local CLI configuration.
 - [`docs`](docs) — setup, [releasing](docs/releasing.md) and feature planning notes.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for branches and commits, running the tests, reading a test report and changing the database.
+
 ## Common commands
 
 - `pnpm start` — set up as needed and run the whole application.

@@ -52,3 +52,6 @@ blob-report/
 
 # In-app updater: progress, logs and database backups
 .update/
+
+# Nx cache
+.nx/

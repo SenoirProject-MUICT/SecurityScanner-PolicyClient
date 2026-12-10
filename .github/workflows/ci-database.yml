@@ -1,0 +1,31 @@
+# Database: migrations apply to an empty database. Called by ci.yml, so its checks are grouped under this workflow's job there.
+name: Database
+
+on:
+  workflow_call:
+    inputs:
+      base:
+        type: string
+        required: true
+      head:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  migrations:
+    name: Migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NX_BASE: ${{ inputs.base }}
+      NX_HEAD: ${{ inputs.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-node
+      - run: pnpm nx affected -t migrations-check
