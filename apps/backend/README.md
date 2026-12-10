@@ -21,6 +21,24 @@ src/policydesk_api/
 
 Keep route handlers thin: validate HTTP input and delegate to a service. Policy and label services use repositories for persistence; the workspace membership service coordinates its multi-step Auth and database operations. Integrations wrap external APIs. Add feature modules as workflows are implemented rather than putting business logic in route handlers. Do not mirror Supabase tables as a second schema or move existing Postgres rules into the API without a feature requirement.
 
+## Tests
+
+Run these from the repository root. The first run installs the test dependencies (the `dev` group in `pyproject.toml`) into `apps/backend/.venv`.
+
+| Command | Runs | Needs |
+| --- | --- | --- |
+| `pnpm test:backend:unit` | `tests/unit`, a few seconds | Python only; sockets are blocked |
+| `pnpm test:backend:integration` | `tests/integration`, about a minute | Docker and `pnpm install` |
+| `pnpm test:backend` | both | Docker and `pnpm install` |
+
+Extra arguments go to pytest, for example `pnpm test:backend:unit -k policy`.
+
+The integration tests run the real FastAPI app against Supabase, with GitHub faked in-process. The command starts a temporary project (its own `project_id`, ports 56320–56324), applies every migration to an empty database, and removes it afterwards; your `policies-client` data is never touched. Set `PD_TEST_PORT_BASE` if those ports are taken, and `PD_TEST_WORKERS` to change the number of parallel workers (4). To reuse a stack you already run, set `VERIFY_SUPABASE_WORKDIR` to its directory; the tests refuse `policies-client`.
+
+Without `VERIFY_SUPABASE_WORKDIR`, a bare `pytest` in `apps/backend` runs the unit tests and skips the integration tests. Neither suite reads `apps/backend/.env`. The `unit` and `integration` markers follow the folders.
+
+A test marked `xfail(reason="BUG: …")` describes the correct behaviour of a known, unfixed bug. Fixing the bug makes the run fail until the marker is removed.
+
 ## Local development
 
 Follow [First installation](../../README.md#first-installation); from the repository root it is one command:
@@ -50,7 +68,7 @@ The API decides a saved policy's status from the review setting and is the only 
 - `GET /api/v1/integrations/github/status` — whether this server has a GitHub App configured.
 - `GET /api/v1/integrations/github/install-url` — where **Connect GitHub** goes (install or authorize page) with a signed, 10-minute `state`; `new_account=true` forces the install page. Admins only.
 - `GET` and `POST /api/v1/integrations/github/pending-installations` — list and connect the accounts an admin may choose after authorizing. Admins only.
-- `GET /api/v1/integrations/github/callback` — GitHub App Callback URL. Links the installation to the workspace, starts the first sync, and redirects (`?github=choose&token=…` when the admin still has to pick an account) to `{POLICYDESK_APP_BASE_URL}/{workspaceId}/repositories?github=connected` or `?github=error&reason=<code>`.
+- `GET /api/v1/integrations/github/callback` — GitHub App Callback URL. Redirects to `{POLICYDESK_APP_BASE_URL}/{workspaceId}/repositories` with `?github=confirm&installation=…&token=…` after an install (the web app then finishes with `POST pending-installations`), `?github=choose&token=…` when the admin still has to pick an account, `?github=connected` when the workspace already had that installation (it is refreshed), or `?github=error&reason=<code>`. It never links a new account itself.
 - `POST /api/v1/integrations/github/webhook` — signed GitHub webhooks. Deliveries are deduplicated by `X-GitHub-Delivery` and processed after the response.
 - `/api/v1/repository-connections` — list connections with every repository the installation can see and whether each is linked (members), `POST /{id}/sync` to sync now, `PUT /{id}/linked-repositories` with `{"repositoryIds": [...]}` to choose which repositories the workspace follows, and `DELETE /{id}` to disconnect (admins). Unlinking a repository deletes its imported pull requests. Disconnecting removes Policy Desk's copy only; uninstall the app on GitHub to revoke its access.
 - `/api/v1/review-requests` and `/api/v1/review-requests/{id}` — imported pull requests and their changed files. `state` defaults to `open`; pass `all` for every state.
@@ -89,6 +107,8 @@ Open the web app at exactly the `--app-url` address. `localhost` and `127.0.0.1`
 ### Connecting a workspace
 
 A workspace admin (the workspace's owner; there is no separate owner role) opens **Code review** (under **GitHub** in the sidebar) and clicks **Connect GitHub**. Members see the connected repositories but cannot connect or disconnect them.
+
+**Only the person who clicked Connect GitHub can finish.** GitHub's redirect is a plain browser navigation, so the API cannot tell whose browser it is in. If it linked the account right there, an admin could send their install link to someone else and receive that person's installation in their own workspace. The callback therefore only returns a 10-minute token naming the user who started, and the link is made when the signed-in web app sends it back as that same user, who must still be an admin. Someone who followed another person's link gets "This GitHub approval belongs to another session" and nothing is connected.
 
 **Access rule:** the person connecting must be able to see, with their own GitHub account, every repository selected for the app on that account. This stops someone with access to one organization repository from showing all of them to a workspace. If an account is refused, ask someone with access to all the selected repositories to connect, or narrow the selection on GitHub (the app's **Configure** page).
 

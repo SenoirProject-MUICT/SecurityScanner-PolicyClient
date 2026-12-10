@@ -1,0 +1,70 @@
+"""Join codes, identifiers and the last-admin rule."""
+
+import pytest
+from cryptography.fernet import InvalidToken
+from fastapi import HTTPException
+
+from policydesk_api.services import workspace_members as members
+
+CODE = "PD-AAAA-BBBB-CCCC-DDDD-EEEE-0123"
+
+
+@pytest.mark.parametrize(
+    "typed", [CODE, CODE.lower(), f"  {CODE} ", CODE.replace("-", ""), CODE.replace("-", " ")]
+)
+def test_a_join_code_is_matched_however_it_is_typed(typed):
+    assert members._hash_code(typed) == members._hash_code(CODE) != ""
+
+
+@pytest.mark.parametrize(
+    "typed", ["", "PD", CODE[:-1], CODE + "A", CODE.replace("PD", "XX"), CODE.replace("A", "G")]
+)
+def test_a_malformed_join_code_matches_nothing(typed):
+    assert members._hash_code(typed) == ""
+
+
+def test_a_revealed_code_needs_the_same_key(settings_env):
+    settings_env(join_code_encryption_key="one")
+    ciphertext = members._join_code_cipher().encrypt(CODE.encode())
+    assert members._join_code_cipher().decrypt(ciphertext).decode() == CODE
+
+    settings_env(join_code_encryption_key="two")
+    with pytest.raises(InvalidToken):
+        members._join_code_cipher().decrypt(ciphertext)
+
+
+def test_without_any_secret_codes_cannot_be_encrypted():
+    with pytest.raises(HTTPException) as refused:
+        members._join_code_cipher()
+
+    assert refused.value.status_code == 503
+
+
+@pytest.mark.parametrize(
+    "value", [None, "", "abc", "1" * 36, "00000000-0000-0000-0000-000000000000; drop"]
+)
+def test_identifiers_must_be_uuids(value):
+    with pytest.raises(HTTPException) as refused:
+        members._uuid(value, "bad")
+
+    assert refused.value.status_code == 400
+
+
+class Count:
+    def __init__(self, count):
+        self.count = count
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: self if name != "execute" else self
+
+
+@pytest.mark.parametrize("admins", [0, 1, None])
+def test_the_last_admin_cannot_be_removed(admins):
+    with pytest.raises(HTTPException) as refused:
+        members._ensure_another_active_admin(Count(admins), "w")
+
+    assert refused.value.status_code == 409
+
+
+def test_one_of_two_admins_can_be_removed():
+    members._ensure_another_active_admin(Count(2), "w")

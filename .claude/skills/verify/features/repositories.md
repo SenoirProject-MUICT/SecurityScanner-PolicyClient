@@ -6,7 +6,7 @@ Admins connect a GitHub App installation to the workspace. Policy Desk mirrors t
 
 ## Sub-features
 
-- `repo-connect` covers **Connect GitHub** and the way back: a first install returns with `?github=connected`; an app that is already installed returns with `?github=choose` and the **Choose a GitHub account** card; a failure returns with `?github=error&reason=<code>` and an inline alert.
+- `repo-connect` covers **Connect GitHub** and the way back: a first install returns with `?github=confirm`, which the web app finishes for the signed-in user who started it (anyone else is refused), showing the **GitHub connected** toast; an installation the workspace already has returns with `?github=connected`; an app that is already installed returns with `?github=choose` and the **Choose a GitHub account** card; a failure returns with `?github=error&reason=<code>` and an inline alert.
 - `repo-sync` is **Sync now** on a connection, and the `reconcile_repositories` job.
 - `repo-link` is **Add repositories** → the `Choose repositories` dialog. Unlinking deletes that repository's imported pull requests.
 - `repo-disconnect` is **Disconnect** → `Disconnect GitHub?`, which removes Policy Desk's copy only.

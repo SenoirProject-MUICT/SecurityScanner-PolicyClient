@@ -53,5 +53,9 @@ blob-report/
 # In-app updater: progress, logs and database backups
 .update/
 
+# pytest-cov data
+.coverage
+.coverage.*
+
 # Nx cache
 .nx/

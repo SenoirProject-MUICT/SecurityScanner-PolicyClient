@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { SectionHeading } from '@/components/app-shell'
-import { GithubAccountChoice, GithubConnectError } from '@/components/github-connect-result'
+import { GithubAccountChoice, GithubConnectError, GithubFinishConnect } from '@/components/github-connect-result'
 import { RepositoryConnections } from '@/components/repository-connections'
 import { parseGithubCallback, withoutGithubCallback } from '@/libs/repositories/callback'
 import { useIsWorkspaceAdmin } from '@/libs/workspaces/hooks'
@@ -26,7 +26,8 @@ export function RepositoriesPage() {
   return <>
     <SectionHeading eyebrow="GITHUB" title="Code review" description="Review pull requests from your GitHub repositories next to your team’s policies. Open a repository to see what changed. Connecting GitHub is optional." />
     {outcome?.kind === 'error' && <GithubConnectError outcome={outcome} onDismiss={clearOutcome} />}
+    {outcome?.kind === 'confirm' && isAdmin && <GithubFinishConnect token={outcome.token} installationId={outcome.installationId} onDone={clearOutcome} />}
     {outcome?.kind === 'choose' && isAdmin && <GithubAccountChoice token={outcome.token} onDone={clearOutcome} />}
-    <RepositoryConnections isChoosingAccount={outcome?.kind === 'choose'} focusConnect={focusConnect} />
+    <RepositoryConnections isChoosingAccount={outcome?.kind === 'choose' || outcome?.kind === 'confirm'} focusConnect={focusConnect} />
   </>
 }
