@@ -219,7 +219,7 @@ def record_policy_activity(
     if not is_valid_uuid(policy_id):
         raise HTTPException(status_code=422, detail="Enter a valid policy identifier.")
     repository.create_activity_row(
-        user.supabase, workspace_id, user.id, policy_id, policy_name, activity_type
+        get_admin_client(), workspace_id, user.id, policy_id, policy_name, activity_type
     )
 
 

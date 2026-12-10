@@ -113,6 +113,11 @@ def test_other_schemas_reject_nul_bytes():
 
 
 def test_update_and_delete_missing_label_returns_404(monkeypatch):
+    monkeypatch.setattr(
+        labels_service, "require_member", lambda *_args: {"role": "member", "status": "active"}
+    )
+    monkeypatch.setattr(labels_service, "get_admin_client", lambda: object())
+    monkeypatch.setattr(labels_service.repository, "rename_label_row", lambda *_args: None)
     monkeypatch.setattr(labels_service.repository, "get_label_row", lambda *_args: None)
     user = make_user()
 

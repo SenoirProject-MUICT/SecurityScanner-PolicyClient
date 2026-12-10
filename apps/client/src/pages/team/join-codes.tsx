@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { CopyButton } from '@/components/ui/copy-button'
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -131,10 +132,10 @@ export function JoinCodes() {
         : <>
           {active.length > 0 ? <ul aria-label="Active join codes">{active.map(row)}</ul>
             : !query.error && <p className="team-codes-empty">{codes.length ? 'No active join codes.' : 'No join codes yet. Create one to let teammates join without an email invite.'}</p>}
-          {inactive.length > 0 && <>
-            <button type="button" className="team-codes-toggle" aria-expanded={showInactive} onClick={() => setShowInactive((value) => !value)}>{showInactive ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}{showInactive ? 'Hide' : `Show ${inactive.length}`} expired or revoked</button>
-            {showInactive && <ul aria-label="Expired and revoked join codes">{inactive.map(row)}</ul>}
-          </>}
+          {inactive.length > 0 && <Collapsible open={showInactive} onOpenChange={setShowInactive}>
+            <CollapsibleTrigger className="team-codes-toggle">{showInactive ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}{showInactive ? 'Hide' : `Show ${inactive.length}`} expired or revoked</CollapsibleTrigger>
+            <CollapsibleContent><ul aria-label="Expired and revoked join codes">{inactive.map(row)}</ul></CollapsibleContent>
+          </Collapsible>}
         </>}
     </div>
     {error && <Alert variant="destructive" className="team-codes-error"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}

@@ -2,6 +2,8 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
 
+import { popupMotion } from "@/libs/popup-motion"
+
 const itemClass = "relative flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-[13px] outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
 
 function DropdownMenu(props: MenuPrimitive.Root.Props) {
@@ -17,7 +19,7 @@ function DropdownMenuContent({ className, side = "bottom", align = "start", side
     <MenuPrimitive.Positioner className="isolate z-50 outline-none" side={side} align={align} sideOffset={sideOffset}>
       <MenuPrimitive.Popup
         data-slot="dropdown-menu-content"
-        className={cn("max-h-(--available-height) w-64 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0", className)}
+        className={cn("max-h-(--available-height) w-64 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg outline-none", popupMotion, className)}
         {...props}
       />
     </MenuPrimitive.Positioner>

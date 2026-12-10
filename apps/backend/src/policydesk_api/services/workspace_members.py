@@ -271,7 +271,7 @@ def _create_workspace(admin: Any, user: AuthenticatedUser, name: str | None) -> 
             {
                 "workspace_id": workspace["id"],
                 "user_id": user.id,
-                "email": user.email,
+                "email": user.email.strip().lower(),
                 "display_name": user.name,
                 "role": "admin",
                 "status": "active",
@@ -333,22 +333,23 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         or []
     )
     is_default = not any(row["is_default"] for row in active)
+    email = user.email.strip().lower()
     invited = (
         _maybe_data(
             admin.table("workspace_memberships")
             .select("id")
             .eq("workspace_id", join_code["workspace_id"])
-            .eq("email", user.email.lower())
+            .eq("email", email)
             .eq("status", "invited")
             .maybe_single()
             .execute()
         )
-        if user.email
+        if email
         else None
     )
     values = {
         "user_id": user.id,
-        "email": user.email.lower(),
+        "email": email,
         "display_name": user.name,
         "status": "active",
         "is_default": is_default,
@@ -365,16 +366,19 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
 
 def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
     email = user.email.strip().lower()
-    # Membership emails can predate normalization. Match case-insensitively so
-    # an active row can be reattached after a user's Auth account is recreated.
+    # Membership emails are stored normalized to lowercase; match by exact equality.
     pending = (
-        admin.table("workspace_memberships")
-        .select("id,workspace_id")
-        .ilike("email", email)
-        .eq("status", "invited")
-        .execute()
-        .data
-        or []
+        (
+            admin.table("workspace_memberships")
+            .select("id,workspace_id")
+            .eq("email", email)
+            .eq("status", "invited")
+            .execute()
+            .data
+            or []
+        )
+        if email
+        else []
     )
     active = (
         admin.table("workspace_memberships")
@@ -398,7 +402,7 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
         email_active = (
             admin.table("workspace_memberships")
             .select("id,workspace_id,user_id,is_default")
-            .ilike("email", email)
+            .eq("email", email)
             .eq("status", "active")
             .execute()
             .data

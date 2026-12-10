@@ -12,9 +12,12 @@ type LinkRepositoriesDialogProps = { connectionId: string | null; onClose: () =>
 
 export function LinkRepositoriesDialog({ connectionId, onClose }: LinkRepositoriesDialogProps) {
   const { isLinking } = useRepositoryConnectionActions()
+  // Remembered so the list is still there while the dialog closes.
+  const [shownId, setShownId] = useState(connectionId)
+  if (connectionId && connectionId !== shownId) setShownId(connectionId)
   return <Dialog open={Boolean(connectionId)} onOpenChange={(open) => { if (!open && !isLinking) onClose() }}>
     <DialogContent className="sm:max-w-lg">
-      {connectionId && <RepositoryPicker connectionId={connectionId} onClose={onClose} />}
+      {shownId && <RepositoryPicker connectionId={shownId} onClose={onClose} />}
     </DialogContent>
   </Dialog>
 }
