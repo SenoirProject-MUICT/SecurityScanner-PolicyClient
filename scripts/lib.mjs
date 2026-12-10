@@ -1,6 +1,7 @@
 // Shared by the start, stop and backend scripts. Node built-ins only: it runs before `pnpm install`.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { connect } from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -38,6 +39,7 @@ export function redact(text) {
     .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[redacted]')
     .replace(/sb_(publishable|secret)_[\w-]+/g, '[redacted]')
     .replace(/(postgres(?:ql)?:\/\/[^:\s]+:)[^@\s]+@/g, '$1[redacted]@')
+    .replace(/(https?:\/\/)[^/\s@]+@/g, '$1[redacted]@')
     .replace(/super-secret[\w-]*|\b[a-f0-9]{32,}\b/gi, '[redacted]')
 }
 
@@ -57,4 +59,62 @@ export function runSupabase(args, { progress } = {}) {
     child.on('error', (error) => { output += error.message; done(1) })
     child.on('close', done)
   })
+}
+
+export function parseEnv(text) {
+  const values = {}
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*)$/.exec(line)
+    if (!match) continue
+    const quoted = /^(["'])(.*?)\1/.exec(match[2])
+    values[match[1]] = quoted ? quoted[2] : match[2].replace(/(^|\s+)#.*$/, '').trim()
+  }
+  return values
+}
+
+// Placeholders copied from .env.example count as not set.
+export function isSet(value) {
+  return Boolean(value) && !/your-(project|supabase|publishable|service)/.test(value)
+}
+
+export function settingReader(files) {
+  return (key) => {
+    let value = ''
+    for (const file of files) {
+      if (existsSync(file)) value = parseEnv(readFileSync(file, 'utf8'))[key] ?? value
+    }
+    value = process.env[key] ?? value
+    return isSet(value) ? value : ''
+  }
+}
+
+export function isLocalUrl(url) {
+  try {
+    return ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(new URL(url).hostname)
+  } catch {
+    return false
+  }
+}
+
+export async function isListening(port, hosts = ['127.0.0.1', '::1']) {
+  const probe = (host) => new Promise((resolve) => {
+    const socket = connect({ host, port: Number(port) })
+    socket.setTimeout(1000, () => { socket.destroy(); resolve(false) })
+    socket.on('connect', () => { socket.destroy(); resolve(true) })
+    socket.on('error', () => resolve(false))
+  })
+  return (await Promise.all(hosts.map(probe))).some(Boolean)
+}
+
+// Runs pnpm the way it ran this script. Using npm_execpath avoids needing a shell to find pnpm.cmd on Windows.
+export function pnpmCommand(args) {
+  const pnpm = process.env.npm_execpath
+  if (!pnpm || !/pnpm/i.test(pnpm)) return { command: `pnpm ${args.join(' ')}`, args: [], shell: true }
+  if (/\.[cm]?js$/.test(pnpm)) return { command: process.execPath, args: [pnpm, ...args], shell: false }
+  return { command: pnpm, args, shell: isWindows }
+}
+
+export function runPnpm(args) {
+  const pnpm = pnpmCommand(args)
+  return spawnSync(pnpm.command, pnpm.args, { cwd: root, stdio: 'inherit', shell: pnpm.shell })
 }

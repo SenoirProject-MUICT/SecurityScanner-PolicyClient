@@ -32,5 +32,6 @@ Each feature file starts with an H1 and a paragraph about the user-visible behav
 - [Policy approval](./policy-approval.md): create a policy, submit it, approve or reject it, turn it on or off. **Journey: `policy-approval.mjs` (verified).**
 - [Labels](./labels.md): create, rename and remove labels, and attach them to policies.
 - [Team and join codes](./team-and-join-codes.md): invite members, create, reveal and revoke join codes, join with a code.
-- [Code review](./repositories.md): connect GitHub, sync, disconnect, browse imported pull requests. **Journeys: `repositories.mjs`, `github-setup.mjs`, `repositories-unconfigured.mjs`**, against a local fake GitHub.
+- [Code review](./repositories.md): connect GitHub, sync, disconnect, browse imported pull requests. **Journeys: `repositories.mjs`, `pull-request-actions.mjs`, `github-setup.mjs`, `repositories-unconfigured.mjs`**, against a local fake GitHub.
 - [UI layout](./ui-layout.md): narrow widths, long names, dialogs and keyboard. **Journeys: `ui-regressions.mjs`, `ui-keyboard.mjs` (verified, mock mode only).**
+- [App updates](./app-updates.md): update notice, in-app update, rollback. **Journey: `app-update.mjs` (verified)**, against its own throwaway installation.

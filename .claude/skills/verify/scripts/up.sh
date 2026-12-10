@@ -6,6 +6,7 @@
 #   fake (default)  a local fake on $VERIFY_GITHUB_PORT, so Repositories can be driven without credentials
 #   off             no GitHub App configured
 #   live            the real GitHub App from apps/backend/.env (still with the local database)
+# VERIFY_WEB_SERVER=preview serves a production build instead of the dev server (the e2e tests use it).
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
@@ -15,6 +16,7 @@ WEB_PORT=${VERIFY_WEB_PORT:-5273}
 WEB_ORIGIN="http://127.0.0.1:$WEB_PORT"
 GITHUB_MODE=${VERIFY_GITHUB:-fake}
 GITHUB_PORT=${VERIFY_GITHUB_PORT:-8200}
+WEB_SERVER=${VERIFY_WEB_SERVER:-dev}
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 case "$GITHUB_MODE" in fake|off|live) ;; *) echo "VERIFY_GITHUB must be fake, off or live." >&2; exit 1 ;; esac
@@ -91,9 +93,14 @@ api_env=(
 echo $! >"$RUN/api.pid"
 
 cd "$ROOT/apps/client"
-VITE_DATA_MODE=production \
-VITE_API_BASE_URL="http://127.0.0.1:$API_PORT/api/v1" \
-  nohup node_modules/.bin/vite --host 127.0.0.1 --port "$WEB_PORT" --strictPort >"$RUN/web.log" 2>&1 &
+export VITE_DATA_MODE=production
+export VITE_API_BASE_URL="http://127.0.0.1:$API_PORT/api/v1"
+web_args=()
+if [[ "$WEB_SERVER" == preview ]]; then
+  node_modules/.bin/vite build --outDir "$RUN/web" --emptyOutDir --logLevel warn >"$RUN/web.log" 2>&1
+  web_args=(preview --outDir "$RUN/web")
+fi
+nohup node_modules/.bin/vite ${web_args[@]+"${web_args[@]}"} --host 127.0.0.1 --port "$WEB_PORT" --strictPort >>"$RUN/web.log" 2>&1 &
 echo $! >"$RUN/web.pid"
 
 cat >"$RUN/env" <<EOF
@@ -102,6 +109,7 @@ VERIFY_WEB_URL=$WEB_ORIGIN
 VERIFY_SUPABASE_URL=$SB_API_URL
 VERIFY_DB_CONTAINER=$SUPABASE_DB_CONTAINER
 VERIFY_GITHUB=$GITHUB_MODE
+VERIFY_WEB_SERVER=$WEB_SERVER
 VERIFY_GITHUB_URL=http://127.0.0.1:$GITHUB_PORT
 EOF
 

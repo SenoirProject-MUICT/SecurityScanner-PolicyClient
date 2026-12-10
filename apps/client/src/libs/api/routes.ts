@@ -25,6 +25,8 @@ export const ApiRoute = {
     githubStatus: '/integrations/github/status',
     githubInstallUrl: '/integrations/github/install-url',
     githubPendingInstallations: '/integrations/github/pending-installations',
+    githubUser: '/integrations/github/user',
+    githubUserAuthorizeUrl: '/integrations/github/user/authorize-url',
   },
   repositoryConnections: {
     collection: '/repository-connections',
@@ -35,9 +37,16 @@ export const ApiRoute = {
   reviewRequests: {
     collection: '/review-requests',
     item: (id: string) => `/review-requests/${encodeURIComponent(id)}`,
+    status: (id: string) => `/review-requests/${encodeURIComponent(id)}/status`,
+    action: (id: string, action: 'merge' | 'close' | 'reopen') => `/review-requests/${encodeURIComponent(id)}/${action}`,
   },
   workspaceMembers: '/workspace-members',
   workspaceSettings: '/workspace-settings',
+  updates: {
+    collection: '/updates',
+    history: '/updates/history',
+    progress: '/updates/progress',
+  },
 } as const
 
 export const HttpMethod = {

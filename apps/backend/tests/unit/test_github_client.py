@@ -1,0 +1,274 @@
+"""The GitHub App client against a faked GitHub (respx)."""
+
+import time
+
+import httpx
+import jwt
+import pytest
+import respx
+import time_machine
+
+from policydesk_api.core.config import Settings
+from policydesk_api.integrations import github
+from tests.support import github_data as data
+from tests.support.keys import app_key
+
+API = "https://api.github.com"
+
+
+@pytest.fixture
+def app(monkeypatch):
+    monkeypatch.setattr(github.time, "sleep", lambda seconds: None)
+    private, _ = app_key()
+    return github.GitHubApp(
+        Settings(
+            github_app_id="42",
+            github_app_slug="policy-desk",
+            github_app_client_id="Iv1.client",
+            github_app_client_secret="client-secret",
+            github_app_private_key=private,
+        )
+    )
+
+
+@pytest.fixture
+def fake():
+    with respx.mock(assert_all_called=False) as router:
+        yield router
+
+
+def token_route(fake, installation_id=1, expires_at="2099-01-01T00:00:00Z"):
+    return fake.post(f"{API}/app/installations/{installation_id}/access_tokens").respond(
+        201, json={"token": "inst-token", "expires_at": expires_at}
+    )
+
+
+def visibility(fake, mine: list[int], installed: list[int]):
+    token_route(fake)
+    fake.get(f"{API}/user/installations/1/repositories").respond(
+        json={"repositories": [data.repository(i, f"r{i}") for i in mine]}
+    )
+    fake.get(f"{API}/installation/repositories").respond(
+        json={"repositories": [data.repository(i, f"r{i}") for i in installed]}
+    )
+
+
+@pytest.mark.parametrize(
+    ("mine", "installed", "allowed"),
+    [
+        ([1, 2], [1, 2], True),
+        ([1, 2, 3], [1, 2], True),
+        ([1], [1, 2], False),
+        ([], [1], False),
+        ([2], [1], False),
+    ],
+    ids=["all", "more-than-all", "some", "none", "different"],
+)
+def test_the_connecting_user_must_see_every_selected_repository(
+    app, fake, mine, installed, allowed
+):
+    visibility(fake, mine, installed)
+
+    assert (
+        app.user_can_see_all("user-token", github.Installation(1, "octo", "Organization", False))
+        is allowed
+    )
+
+
+def test_a_suspended_installation_is_never_offered(app, fake):
+    assert (
+        app.user_can_see_all("user-token", github.Installation(1, "octo", "Organization", True))
+        is False
+    )
+    assert not fake.calls
+
+
+def test_visibility_counts_every_page(app, fake):
+    token_route(fake)
+    next_page = f"{API}/installation/repositories?page=2"
+    fake.get(f"{API}/user/installations/1/repositories").respond(
+        json={"repositories": [data.repository(1, "r1")]}
+    )
+    fake.get(next_page).respond(json={"repositories": [data.repository(2, "r2")]})
+    fake.get(f"{API}/installation/repositories").respond(
+        json={"repositories": [data.repository(1, "r1")]},
+        headers={"Link": f'<{next_page}>; rel="next"'},
+    )
+
+    assert (
+        app.user_can_see_all("user-token", github.Installation(1, "octo", "Organization", False))
+        is False
+    )
+
+
+def test_pagination_follows_next_links_and_asks_for_full_pages(app, fake):
+    token_route(fake)
+    second = f"{API}/repos/octo/web-app/pulls?page=2"
+    fake.get(second).respond(json=[data.pull_request(2, 2)])
+    first = fake.get(f"{API}/repos/octo/web-app/pulls").respond(
+        json=[data.pull_request(1, 1)], headers={"Link": f'<{second}>; rel="next"'}
+    )
+
+    assert [pr.number for pr in app.list_open_pull_requests(1, "octo/web-app")] == [1, 2]
+    assert dict(first.calls[0].request.url.params) == {"state": "open", "per_page": "100"}
+
+
+def test_changed_files_stop_at_githubs_limit(app, fake, monkeypatch):
+    monkeypatch.setattr(github, "MAX_PULL_REQUEST_FILES", 2)
+    token_route(fake)
+    next_page = f"{API}/repos/octo/web-app/pulls/1/files?page=2"
+    fake.get(f"{API}/repos/octo/web-app/pulls/1/files").respond(
+        json=[data.changed_file("a"), data.changed_file("b"), data.changed_file("c")],
+        headers={"Link": f'<{next_page}>; rel="next"'},
+    )
+
+    assert [file.filename for file in app.list_pull_request_files(1, "octo/web-app", 1)] == [
+        "a",
+        "b",
+    ]
+
+
+def test_the_installation_token_is_reused_until_it_is_nearly_expired(app, fake):
+    with time_machine.travel("2026-01-01T00:00:00Z", tick=False) as clock:
+        route = token_route(fake, expires_at="2026-01-01T01:00:00Z")
+        app.installation_token(1)
+        app.installation_token(1)
+        assert route.call_count == 1
+
+        clock.shift(3600 - 59)
+        app.installation_token(1)
+
+    assert route.call_count == 2
+
+
+def test_the_app_jwt_is_signed_for_this_app_and_tolerates_clock_drift(app):
+    claims = jwt.decode(app.app_jwt(), app_key()[1], algorithms=["RS256"])
+
+    assert claims["iss"] == "42"
+    assert claims["exp"] - claims["iat"] == 540
+
+
+def test_an_invalid_private_key_is_explained(app):
+    broken = github.GitHubApp(
+        app.settings.model_copy(update={"github_app_private_key": "nonsense"})
+    )
+
+    with pytest.raises(github.GitHubError, match="private key"):
+        broken.app_jwt()
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "error", "message"),
+    [
+        (404, {}, github.GitHubNotFound, "could not find"),
+        (401, {}, github.GitHubUnauthorized, "denied access"),
+        (403, {}, github.GitHubError, "denied access"),
+        (403, {"x-ratelimit-remaining": "0"}, github.GitHubRateLimited, "rate limit"),
+        (429, {}, github.GitHubRateLimited, "in a few minutes"),
+        (422, {}, github.GitHubError, "unexpected error"),
+    ],
+)
+def test_errors_become_messages_safe_to_show(app, fake, status, headers, error, message):
+    fake.get(f"{API}/app/installations/1").respond(
+        status, headers=headers, json={"message": "secret internal detail"}
+    )
+
+    with pytest.raises(error, match=message) as raised:
+        app.get_installation(1)
+
+    assert type(raised.value) is error
+    assert "secret internal detail" not in str(raised.value)
+
+
+def test_a_rate_limit_says_when_to_retry(app, fake):
+    with time_machine.travel("2026-01-01T00:00:00Z", tick=False):
+        reset = str(int(time.time()) + 300)
+        fake.get(f"{API}/app/installations/1").respond(429, headers={"x-ratelimit-reset": reset})
+
+        with pytest.raises(github.GitHubRateLimited, match="in about 5 minutes"):
+            app.get_installation(1)
+
+
+def test_server_errors_are_retried(app, fake):
+    route = fake.get(f"{API}/app/installations/1").mock(
+        side_effect=[
+            httpx.Response(502),
+            httpx.ConnectError("down"),
+            httpx.Response(200, json=data.installation(1)),
+        ]
+    )
+
+    assert app.get_installation(1).id == 1
+    assert route.call_count == 3
+
+
+@pytest.mark.parametrize(
+    "failure", [httpx.Response(500), httpx.ConnectError("down")], ids=["500", "unreachable"]
+)
+def test_retries_give_up(app, fake, failure):
+    route = fake.get(f"{API}/app/installations/1").mock(side_effect=[failure] * 3)
+
+    with pytest.raises(github.GitHubError):
+        app.get_installation(1)
+
+    assert route.call_count == 1 + github.MAX_RETRIES
+
+
+def test_a_missing_installation_token_means_the_app_was_uninstalled(app, fake):
+    fake.post(f"{API}/app/installations/1/access_tokens").respond(404)
+
+    with pytest.raises(github.GitHubNotFound, match="no longer installed"):
+        app.installation_token(1)
+
+
+def test_exchanging_the_oauth_code(app, fake):
+    route = fake.post("https://github.com/login/oauth/access_token").respond(
+        json={"access_token": "user-token"}
+    )
+
+    assert app.exchange_code("the-code") == "user-token"
+    assert b"code=the-code" in route.calls[0].request.content
+
+
+@pytest.mark.parametrize("body", [{"error": "bad_verification_code"}, {}])
+def test_a_refused_code_raises(app, fake, body):
+    fake.post("https://github.com/login/oauth/access_token").respond(json=body)
+
+    with pytest.raises(github.GitHubError):
+        app.exchange_code("used-twice")
+
+
+@pytest.mark.parametrize(
+    ("api_url", "web_url"),
+    [(API, "https://github.com"), ("https://ghe.test/api/v3/", "https://ghe.test")],
+    ids=["github.com", "enterprise"],
+)
+def test_browser_urls_point_at_the_matching_web_host(app, api_url, web_url):
+    client = github.GitHubApp(app.settings.model_copy(update={"github_api_url": api_url}))
+
+    assert client.install_url("s t") == f"{web_url}/apps/policy-desk/installations/new?state=s+t"
+    assert (
+        client.authorize_url("s") == f"{web_url}/login/oauth/authorize?client_id=Iv1.client&state=s"
+    )
+    assert (
+        client.installation_settings_url("octo", "User", 7) == f"{web_url}/settings/installations/7"
+    )
+    assert (
+        client.installation_settings_url("acme", "Organization", 7)
+        == f"{web_url}/organizations/acme/settings/installations/7"
+    )
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "github_app_id",
+        "github_app_slug",
+        "github_app_client_id",
+        "github_app_client_secret",
+        "github_app_private_key",
+    ],
+)
+def test_every_setting_is_needed_to_count_as_configured(app, missing):
+    assert app.configured
+    assert not github.GitHubApp(app.settings.model_copy(update={missing: ""})).configured

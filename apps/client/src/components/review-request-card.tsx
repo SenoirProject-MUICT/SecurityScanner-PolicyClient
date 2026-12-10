@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { GitBranch, GitPullRequest } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { ChecksBadge } from '@/components/pull-request-checks'
 import { formatRelative } from '@/libs/repositories/format'
 import type { ReviewRequest, ReviewRequestState } from '@/libs/repositories'
 
@@ -28,6 +29,7 @@ export function ReviewRequestCard({ request, to }: { request: ReviewRequest; to:
       <span>{fileSummary.total} {fileSummary.total === 1 ? 'file' : 'files'}</span>
       <span className="font-mono text-primary">+{fileSummary.additions}</span>
       <span className="font-mono text-destructive">−{fileSummary.deletions}</span>
+      {request.state === 'open' && request.checksState && <ChecksBadge state={request.checksState} />}
     </div>
   </Link>
 }

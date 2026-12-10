@@ -1,0 +1,98 @@
+# E2E: the Playwright suites, sharded. Called by ci.yml, so its checks are grouped under this workflow's job there.
+name: E2E
+
+on:
+  workflow_call:
+    inputs:
+      mock:
+        type: boolean
+        required: true
+      stack:
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  # No job names: GitHub appends the shard, giving "mock (1/2)", and shows plain "mock" when skipped.
+  mock:
+    if: inputs.mock
+    # Playwright 1.56 has no browsers for 26.04, which ubuntu-latest now is. Move on when upgrading it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node
+        with:
+          browser: 'true'
+      - name: Run tests
+        env:
+          PLAYWRIGHT_BLOB_OUTPUT_FILE: blob-report/mock-${{ strategy.job-index }}.zip
+        run: pnpm nx run e2e:e2e-mock --shard=${{ matrix.shard }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-mock-${{ strategy.job-index }}
+          path: blob-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+  stack:
+    if: inputs.stack
+    # Playwright 1.56 has no browsers for 26.04, which ubuntu-latest now is. Move on when upgrading it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]
+    env:
+      E2E_NO_MOCK_SERVER: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node
+        with:
+          browser: 'true'
+      - id: python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/backend/.venv
+          key: venv-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('apps/backend/pyproject.toml') }}
+      - name: Install the API
+        run: node scripts/install-backend.mjs --if-needed
+      # Fails the job if any migration does not apply to an empty database.
+      - name: Start Supabase and apply all migrations
+        run: scripts/ci/fresh-supabase.sh
+      - name: Run tests
+        env:
+          PLAYWRIGHT_BLOB_OUTPUT_FILE: blob-report/stack-${{ strategy.job-index }}.zip
+        run: pnpm nx run e2e-stack:e2e-stack --shard=${{ matrix.shard }}
+      - name: Collect server logs
+        if: failure()
+        run: mkdir -p server-logs && cp .verify/run/*.log server-logs/ 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: server-logs-${{ strategy.job-index }}
+          path: server-logs
+          retention-days: 7
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-stack-${{ strategy.job-index }}
+          path: blob-report
+          retention-days: 7
+          if-no-files-found: ignore

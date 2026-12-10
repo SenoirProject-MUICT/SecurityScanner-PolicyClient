@@ -1,0 +1,13 @@
+{
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "name": "database",
+  "targets": {
+    "migrations-check": {
+      "command": "bash scripts/ci/fresh-supabase.sh --check",
+      "cache": false,
+      "inputs": [
+        "default"
+      ]
+    }
+  }
+}

@@ -23,6 +23,8 @@ export const githubCallbackMessages: Record<GithubCallbackReason, string> = {
 
 export type GithubCallbackOutcome =
   | { kind: 'connected' }
+  /** The app was just installed. Only the signed-in user who started can finish connecting it. */
+  | { kind: 'confirm'; token: string; installationId: number }
   /** The app was already installed, so the admin picks which account to connect. */
   | { kind: 'choose'; token: string }
   | { kind: 'error'; reason: GithubCallbackReason; message: string }
@@ -39,6 +41,8 @@ export function parseGithubCallback(params: URLSearchParams): GithubCallbackOutc
   if (result === 'connected') return { kind: 'connected' }
   const token = params.get('token')
   if (result === 'choose' && token) return { kind: 'choose', token }
+  const installationId = Number(params.get('installation'))
+  if (result === 'confirm' && token && installationId) return { kind: 'confirm', token, installationId }
   if (result !== 'error') return null
   const value = params.get('reason')
   const reason = isGithubCallbackReason(value) ? value : 'github_error'
@@ -47,6 +51,6 @@ export function parseGithubCallback(params: URLSearchParams): GithubCallbackOutc
 
 export function withoutGithubCallback(params: URLSearchParams) {
   const next = new URLSearchParams(params)
-  for (const key of ['github', 'reason', 'token']) next.delete(key)
+  for (const key of ['github', 'reason', 'token', 'installation']) next.delete(key)
   return next
 }

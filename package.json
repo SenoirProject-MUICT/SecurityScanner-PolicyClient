@@ -1,5 +1,6 @@
 {
   "name": "policydesk-monorepo",
+  "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@10.17.0",
   "engines": {
@@ -8,6 +9,7 @@
   "scripts": {
     "start": "node scripts/start.mjs",
     "stop": "node scripts/stop.mjs",
+    "update-app": "node scripts/update.mjs",
     "install:all": "pnpm install && node scripts/install-backend.mjs",
     "dev": "pnpm --filter @policydesk/client dev",
     "dev:all": "pnpm --parallel --filter @policydesk/client --filter @policydesk/backend dev",
@@ -16,6 +18,9 @@
     "build": "pnpm --filter @policydesk/client build",
     "lint": "pnpm --filter @policydesk/client lint",
     "supabase": "pnpm --filter @policydesk/backend supabase",
+    "test:backend": "node scripts/test-backend.mjs all",
+    "test:backend:unit": "node scripts/test-backend.mjs unit",
+    "test:backend:integration": "node scripts/test-backend.mjs integration",
     "test:e2e": "playwright test",
     "test:e2e:mock": "playwright test --project=mock --project=mock-mobile",
     "test:e2e:stack": "playwright test --project=stack --project=stack-mobile",
@@ -24,6 +29,7 @@
     "test:visual:update": "node scripts/visual-tests.mjs --update"
   },
   "devDependencies": {
-    "@playwright/test": "1.56.1"
+    "@playwright/test": "1.56.1",
+    "nx": "24.1.1"
   }
 }

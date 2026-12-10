@@ -10,6 +10,7 @@ import { PolicySearch } from '@/components/policy-search'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
+import { UpdateNotice } from '@/components/update-notice'
 import { toast } from 'sonner'
 
 export function AppShell() {
@@ -60,6 +61,7 @@ function AppLayout() {
           </div>
           <div className="topbar-actions"><PolicySearch /></div>
         </header>
+        <UpdateNotice />
         <SidebarInset className="main-content"><AnimatePresence mode="wait"><motion.div key={location.pathname} className="route-page-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-4px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>{outlet}</motion.div></AnimatePresence></SidebarInset>
         </div>
       </SidebarProvider>

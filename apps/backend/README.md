@@ -21,6 +21,24 @@ src/policydesk_api/
 
 Keep route handlers thin: validate HTTP input and delegate to a service. Policy and label services use repositories for persistence; the workspace membership service coordinates its multi-step Auth and database operations. Integrations wrap external APIs. Add feature modules as workflows are implemented rather than putting business logic in route handlers. Do not mirror Supabase tables as a second schema or move existing Postgres rules into the API without a feature requirement.
 
+## Tests
+
+Run these from the repository root. The first run installs the test dependencies (the `dev` group in `pyproject.toml`) into `apps/backend/.venv`.
+
+| Command | Runs | Needs |
+| --- | --- | --- |
+| `pnpm test:backend:unit` | `tests/unit`, a few seconds | Python only; sockets are blocked |
+| `pnpm test:backend:integration` | `tests/integration`, about a minute | Docker and `pnpm install` |
+| `pnpm test:backend` | both | Docker and `pnpm install` |
+
+Extra arguments go to pytest, for example `pnpm test:backend:unit -k policy`.
+
+The integration tests run the real FastAPI app against Supabase, with GitHub faked in-process. The command starts a temporary project (its own `project_id`, ports 56320–56324), applies every migration to an empty database, and removes it afterwards; your `policies-client` data is never touched. Set `PD_TEST_PORT_BASE` if those ports are taken, and `PD_TEST_WORKERS` to change the number of parallel workers (4). To reuse a stack you already run, set `VERIFY_SUPABASE_WORKDIR` to its directory; the tests refuse `policies-client`.
+
+Without `VERIFY_SUPABASE_WORKDIR`, a bare `pytest` in `apps/backend` runs the unit tests and skips the integration tests. Neither suite reads `apps/backend/.env`. The `unit` and `integration` markers follow the folders.
+
+A test marked `xfail(reason="BUG: …")` describes the correct behaviour of a known, unfixed bug. Fixing the bug makes the run fail until the marker is removed.
+
 ## Local development
 
 Follow [First installation](../../README.md#first-installation); from the repository root it is one command:
@@ -50,16 +68,18 @@ The API decides a saved policy's status from the review setting and is the only 
 - `GET /api/v1/integrations/github/status` — whether this server has a GitHub App configured.
 - `GET /api/v1/integrations/github/install-url` — where **Connect GitHub** goes (install or authorize page) with a signed, 10-minute `state`; `new_account=true` forces the install page. Admins only.
 - `GET` and `POST /api/v1/integrations/github/pending-installations` — list and connect the accounts an admin may choose after authorizing. Admins only.
-- `GET /api/v1/integrations/github/callback` — GitHub App Callback URL. Links the installation to the workspace, starts the first sync, and redirects (`?github=choose&token=…` when the admin still has to pick an account) to `{POLICYDESK_APP_BASE_URL}/{workspaceId}/repositories?github=connected` or `?github=error&reason=<code>`.
+- `GET /api/v1/integrations/github/callback` — GitHub App Callback URL. Redirects to `{POLICYDESK_APP_BASE_URL}/{workspaceId}/repositories` with `?github=confirm&installation=…&token=…` after an install (the web app then finishes with `POST pending-installations`), `?github=choose&token=…` when the admin still has to pick an account, `?github=connected` when the workspace already had that installation (it is refreshed), or `?github=error&reason=<code>`. It never links a new account itself.
 - `POST /api/v1/integrations/github/webhook` — signed GitHub webhooks. Deliveries are deduplicated by `X-GitHub-Delivery` and processed after the response.
+- `GET /api/v1/integrations/github/user/authorize-url`, `POST` and `DELETE /api/v1/integrations/github/user` — link or unlink the signed-in person's own GitHub account.
 - `/api/v1/repository-connections` — list connections with every repository the installation can see and whether each is linked (members), `POST /{id}/sync` to sync now, `PUT /{id}/linked-repositories` with `{"repositoryIds": [...]}` to choose which repositories the workspace follows, and `DELETE /{id}` to disconnect (admins). Unlinking a repository deletes its imported pull requests. Disconnecting removes Policy Desk's copy only; uninstall the app on GitHub to revoke its access.
 - `/api/v1/review-requests` and `/api/v1/review-requests/{id}` — imported pull requests and their changed files. `state` defaults to `open`; pass `all` for every state.
+- `GET /api/v1/review-requests/{id}/status` — read live from GitHub: checks, mergeability, review decision, and what the caller may do. `POST /{id}/merge` (`{"method", "headSha", "title", "message"}`), `/close`, and `/reopen` act with the caller's GitHub account. Active workspace members only.
 
 The workspace route currently accepts the existing action payload so the UI migration stays small. New API resources should use explicit HTTP operations and resource paths.
 
 ## GitHub repository integration
 
-Apply `20261022000000_repository_integrations.sql`, `20261023000000_repository_linking.sql`, and `20261024000000_repository_connection_sync.sql` before using the routes above.
+Apply `20261022000000_repository_integrations.sql`, `20261023000000_repository_linking.sql`, `20261024000000_repository_connection_sync.sql`, and `20261025120000_pull_request_actions.sql` before using the routes above.
 
 ### Quick start: create your GitHub App (once per installation)
 
@@ -90,6 +110,8 @@ Open the web app at exactly the `--app-url` address. `localhost` and `127.0.0.1`
 
 A workspace admin (the workspace's owner; there is no separate owner role) opens **Code review** (under **GitHub** in the sidebar) and clicks **Connect GitHub**. Members see the connected repositories but cannot connect or disconnect them.
 
+**Only the person who clicked Connect GitHub can finish.** GitHub's redirect is a plain browser navigation, so the API cannot tell whose browser it is in. If it linked the account right there, an admin could send their install link to someone else and receive that person's installation in their own workspace. The callback therefore only returns a 10-minute token naming the user who started, and the link is made when the signed-in web app sends it back as that same user, who must still be an admin. Someone who followed another person's link gets "This GitHub approval belongs to another session" and nothing is connected.
+
 **Access rule:** the person connecting must be able to see, with their own GitHub account, every repository selected for the app on that account. This stops someone with access to one organization repository from showing all of them to a workspace. If an account is refused, ask someone with access to all the selected repositories to connect, or narrow the selection on GitHub (the app's **Configure** page).
 
 - First time, GitHub shows its install page. After **Install**, the admin is back on Code review while the import runs.
@@ -97,6 +119,38 @@ A workspace admin (the workspace's owner; there is no separate owner role) opens
 - An account can be connected to only one workspace at a time.
 
 Repositories picked while installing are linked; ones the app gains access to later wait until an admin adds them from **Add repositories**. Open pull requests, changed files, and patches are imported for linked repositories only. Disconnecting removes Policy Desk's copy; uninstall the app on GitHub to revoke its access.
+
+### Checks and pull request actions
+
+A pull request page lists every check run and commit status on the latest commit, with its workflow or app, state, duration, and a link to the job, and marks the required ones. While anything is running the page refreshes every few seconds. The one-word CI result in the review queue is as of the last sync, check webhook, or visit to the pull request. It also shows conflicts, the review decision, and the branches.
+
+Members can merge (with the methods the repository allows, and an editable commit title and message), close, and reopen. **Policy Desk never does this as the App.** The first time, a person clicks **Authorize GitHub**; every change is then made with their own GitHub authorization, so GitHub applies their permissions and branch protection and records them as the author. A merge names the commit they were looking at, so newer commits are never merged unseen. Unavailable actions say why; GitHub's own refusals are shown as they are.
+
+Each person's GitHub token is stored encrypted (with `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY`, or the service role key if unset) in a table only the API can read. Changing that key makes everyone authorize again. **Stop using this account** deletes the token from Policy Desk; people revoke the App's access under **GitHub > Settings > Applications**.
+
+#### App permissions
+
+| Repository permission | Access | Used for |
+| --- | --- | --- |
+| Metadata | Read-only | Listing repositories |
+| Pull requests | Read and write | Importing, closing, reopening |
+| Contents | Read and write | Merging |
+| Checks | Read and write | Reading check runs. Write is for a planned app-owned "Policy Desk review" check run; nothing writes one yet |
+| Commit statuses | Read-only | Commit statuses |
+| Actions | Read-only | Workflow names beside checks; planned reading of scanner job logs and artifacts |
+
+The write level on **Checks** and the **Actions** permission are asked for now so that account owners approve new permissions once. Pages work with **Checks: Read-only**, and Policy Desk does not report it as missing.
+
+GitHub may still refuse to merge a pull request that changes files under `.github/workflows` without the **Workflows** permission, which Policy Desk does not ask for. Merge those on GitHub.
+
+#### An App created before pull request actions
+
+Such an App can only read pull requests. Nothing breaks: the pull request page says which permissions are missing and who has to act.
+
+1. Whoever manages the App opens **GitHub > Settings > Developer settings > GitHub Apps > the app > Permissions & events**, sets the permissions above, subscribes to **Check run**, **Check suite**, and **Status** if the webhook is on, and saves.
+2. GitHub asks the owner of each account where the App is installed to approve. The owner opens **Settings > Applications > the app > Configure** (for an organization, **Organization settings > GitHub Apps**), clicks **Review request**, and accepts the new permissions.
+
+Until an owner approves, the installation keeps its old permissions.
 
 ### Keeping data current
 
@@ -120,7 +174,7 @@ pnpm github:setup --public \
 
 Add `--org <name>` to have an organization own the app, and leave out `--public` if only the owning account will install it. The file is ignored by git. The API does not read it by itself: copy its values into your host's secret settings, then delete the file or keep it somewhere safe. For the private key, copy the value without the surrounding quotes; the `\n` separators are accepted.
 
-**Alternative: edit the existing app** in **GitHub > Settings > Developer settings > GitHub Apps** (under the organization if it owns the app). Change **Homepage URL** and **Callback URL**, activate the webhook with `{API}/api/v1/integrations/github/webhook` and the secret from `POLICYDESK_GITHUB_WEBHOOK_SECRET`, subscribe to **Pull request**, and under **Advanced** make the app public if other accounts will install it. Local development can no longer use that app.
+**Alternative: edit the existing app** in **GitHub > Settings > Developer settings > GitHub Apps** (under the organization if it owns the app). Change **Homepage URL** and **Callback URL**, activate the webhook with `{API}/api/v1/integrations/github/webhook` and the secret from `POLICYDESK_GITHUB_WEBHOOK_SECRET`, subscribe to **Pull request**, **Check run**, **Check suite**, and **Status**, and under **Advanced** make the app public if other accounts will install it. Local development can no longer use that app.
 
 **Secrets and settings on the host** (API and reconcile job alike):
 
@@ -129,7 +183,7 @@ Add `--org <name>` to have an organization own the app, and leave out `--public`
 - `POLICYDESK_SUPABASE_URL`, `POLICYDESK_SUPABASE_ANON_KEY`, `POLICYDESK_SUPABASE_SERVICE_ROLE_KEY`, and `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY`.
 - The client build needs `VITE_API_BASE_URL` only. Never give it any of the secrets above.
 
-**Database:** apply every file in `supabase/migrations/` in filename order. A database that predates repository integration needs `20261022000000_repository_integrations.sql`, `20261023000000_repository_linking.sql`, and `20261024000000_repository_connection_sync.sql`.
+**Database:** apply every file in `supabase/migrations/` in filename order. A database that predates repository integration needs `20261022000000_repository_integrations.sql`, `20261023000000_repository_linking.sql`, `20261024000000_repository_connection_sync.sql`, and `20261025120000_pull_request_actions.sql`.
 
 **Reconciliation:** schedule the job above hourly, with the same settings as the API, and alert when it exits with status 1.
 
@@ -149,8 +203,8 @@ Use this instead of `pnpm github:setup` if you prefer to create the app by hand.
 2. Set **Callback URL** to `{API}/api/v1/integrations/github/callback`, where `{API}` is the base URL of this API.
 3. Select **Request user authorization (OAuth) during installation**. GitHub then sends users to the Callback URL after installing (the Setup URL is not used).
 4. Set **Webhook URL** to `{API}/api/v1/integrations/github/webhook` and enter a random **Webhook secret**, or clear **Active** if GitHub cannot reach the API.
-5. Under **Repository permissions**, grant **Metadata: Read-only** and **Pull requests: Read-only**.
-6. With a webhook, under **Subscribe to events** select **Pull request**. Installation and installation repositories events are delivered to every GitHub App.
+5. Under **Repository permissions**, grant the permissions listed in [App permissions](#app-permissions).
+6. With a webhook, under **Subscribe to events** select **Pull request**, **Check run**, **Check suite**, and **Status**. Installation and installation repositories events are delivered to every GitHub App.
 7. Generate a private key and a client secret.
 
 Then set these backend settings:

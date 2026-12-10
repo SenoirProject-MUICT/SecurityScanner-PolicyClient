@@ -35,6 +35,9 @@ await runJourney('github-setup', async ({ page, shot, record, env }) => {
     await page.getByRole('heading', { name: 'GitHub App created' }).waitFor()
     await shot('created')
     assert(await exited === 0, `the helper should exit cleanly: ${output}`)
+    const { lastManifest } = await fetch(`${env.VERIFY_GITHUB_URL}/_control/state`, { method: 'POST' }).then((response) => response.json())
+    record('manifest.json', lastManifest)
+    assert(JSON.stringify(lastManifest.default_permissions) === JSON.stringify({ metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'write', statuses: 'read', actions: 'read' }), 'the app asks for exactly these permissions')
 
     const written = readFileSync(envFile, 'utf8')
     const keys = written.trim().split('\n').map((line) => line.split('=')[0])

@@ -9,6 +9,7 @@
 import { createHmac, createPublicKey, generateKeyPairSync, randomBytes, verify } from 'node:crypto'
 import { createServer } from 'node:http'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { FULL_PERMISSIONS, USER_LOGIN, graphql, headSha, sampleChecks, write } from './fake-github-pulls.mjs'
 
 const port = Number(process.env.FAKE_GITHUB_PORT ?? 8200)
 const apiBase = process.env.FAKE_GITHUB_POLICYDESK_API ?? 'http://127.0.0.1:8100/api/v1'
@@ -31,6 +32,9 @@ const publicKey = createPublicKey(readFileSync(keyFile))
 
 let state = freshState()
 const codes = new Set()
+// User access tokens still valid, and refresh tokens not yet used.
+const userTokens = new Set()
+const refreshTokens = new Set()
 const manifests = new Map()
 
 function freshState() {
@@ -51,12 +55,24 @@ function freshState() {
     listings: 0,
     // Repository names the signed-in GitHub user cannot see, as for an organization member.
     hiddenFromUser: [],
+    // What the App asks for, and what each installation made from now on is granted.
+    appPermissions: { ...FULL_PERMISSIONS },
+    installationPermissions: { ...FULL_PERMISSIONS },
+    // The signed-in GitHub user's role on every repository, and the merge methods repositories allow.
+    userPermission: 'WRITE',
+    methods: ['merge', 'squash', 'rebase'],
+    // Seconds a user token lives; refuseWith makes every write fail with this message.
+    tokenLifetime: 28800,
+    refuseWith: '',
+    writes: [],
+    botWrites: 0,
+    tokensIssued: 0,
   }
 }
 
 function install(account) {
   const id = state.seed * 100 + state.nextInstallation++
-  const installation = { id, account, suspended: false, repositories: sampleRepositories(account, id) }
+  const installation = { id, account, suspended: false, permissions: { ...state.installationPermissions }, repositories: sampleRepositories(account, id) }
   state.installations.push(installation)
   return installation
 }
@@ -72,7 +88,7 @@ function sampleRepositories(account, installationId) {
 function samplePulls(repo, repoId) {
   const pull = (number, title, extra = {}) => ({
     id: repoId * 100 + number, number, title, state: 'open', draft: false, author: 'mona', body: `${title}.\n\nOpened by the fake GitHub.`,
-    head: `feature/${number}`, updatedAt: new Date(Date.now() - number * 3_600_000).toISOString(), mergedAt: null, closedAt: null, files: sampleFiles(), ...extra,
+    head: `feature/${number}`, updatedAt: new Date(Date.now() - number * 3_600_000).toISOString(), mergedAt: null, closedAt: null, files: sampleFiles(), checks: sampleChecks(number), ...extra,
   })
   if (repo === 'web-app') return [pull(12, 'Rotate session tokens on sign-in'), pull(14, 'Draft: new billing screen', { draft: true }), pull(15, 'Remove the legacy export')]
   if (repo === 'api-service') return [pull(7, 'Rate limit the join-code endpoint')]
@@ -99,12 +115,13 @@ const repositoryJson = (repo) => ({
 const pullJson = (repo, pull) => ({
   id: pull.id, number: pull.number, title: pull.title, body: pull.body, state: pull.state, draft: pull.draft,
   html_url: `https://github.com/${repo.owner}/${repo.name}/pull/${pull.number}`, user: { login: pull.author, avatar_url: null },
-  head: { ref: pull.head, sha: `${pull.number}`.padStart(40, 'f') }, base: { ref: 'main', sha: '0'.repeat(40) },
+  head: { ref: pull.head, sha: headSha(pull) }, base: { ref: 'main', sha: '0'.repeat(40) },
   created_at: pull.updatedAt, updated_at: pull.updatedAt, closed_at: pull.closedAt, merged_at: pull.mergedAt,
 })
 
 const installationJson = (installation) => ({
   id: installation.id, account: installation.account, suspended_at: installation.suspended ? new Date().toISOString() : null,
+  permissions: installation.permissions,
 })
 
 function send(response, status, body, headers = {}) {
@@ -165,6 +182,26 @@ async function readBody(request) {
 
 const notFound = (response) => send(response, 404, { message: 'Not Found' })
 
+const isUser = (request) => userTokens.has((request.headers.authorization ?? '').replace('Bearer ', ''))
+
+function issueUserToken() {
+  const id = `${++state.tokensIssued}_${randomBytes(4).toString('hex')}`
+  userTokens.add(`ghu_fake_${id}`)
+  refreshTokens.add(`ghr_fake_${id}`)
+  return { access_token: `ghu_fake_${id}`, token_type: 'bearer', expires_in: state.tokenLifetime, refresh_token: `ghr_fake_${id}`, refresh_token_expires_in: 15811200 }
+}
+
+/** Whose repositories a GraphQL request may see, and with which installation's permissions. */
+function graphqlViewer(request, variables) {
+  const own = installationFromToken(request)
+  if (own) return { user: false, installation: own, repositories: own.repositories }
+  if (!isUser(request)) return null
+  const installation = state.installations.find((item) => item.repositories.some((repo) => repo.owner === variables.owner && repo.name === variables.name))
+  // Remembered so a test can revoke only the tokens that touched its own account.
+  if (installation) (installation.userTokensSeen ??= []).push(request.headers.authorization.replace('Bearer ', ''))
+  return { user: true, installation: installation ?? { permissions: {} }, repositories: (installation?.repositories ?? []).filter((repo) => !state.hiddenFromUser.includes(repo.name)) }
+}
+
 async function api(request, response, url, path) {
   let match
   if ((match = /^\/app-manifests\/(\w+)\/conversions$/.exec(path)) && request.method === 'POST') {
@@ -175,6 +212,10 @@ async function api(request, response, url, path) {
       id: Number(app.id), slug: app.slug, client_id: app.clientId, client_secret: app.clientSecret, pem: readFileSync(keyFile, 'utf8'),
       webhook_secret: manifest.hook_attributes ? app.webhookSecret : null, html_url: `${origin}/apps/${app.slug}`,
     })
+  }
+  if (path === '/app') {
+    if (!appAuthorized(request)) return send(response, 401, { message: 'A JSON web token could not be decoded' })
+    return send(response, 200, { slug: app.slug, owner: { login: 'octo-verify', type: 'User' }, permissions: state.appPermissions })
   }
   if (path.startsWith('/app/')) {
     if (!appAuthorized(request)) return send(response, 401, { message: 'A JSON web token could not be decoded' })
@@ -188,12 +229,23 @@ async function api(request, response, url, path) {
     return notFound(response)
   }
   if (path.startsWith('/user/installations')) {
-    if (request.headers.authorization !== 'Bearer ghu_fake_user') return send(response, 401, { message: 'Bad credentials' })
+    if (!isUser(request)) return send(response, 401, { message: 'Bad credentials' })
     if (path === '/user/installations') return paginate(response, url, state.installations.map(installationJson), 'installations')
     match = /^\/user\/installations\/(\d+)\/repositories$/.exec(path)
     const owned = state.installations.find((item) => item.id === Number(match?.[1]))
     if (!owned) return notFound(response)
     return paginate(response, url, owned.repositories.filter((repo) => !state.hiddenFromUser.includes(repo.name)).map(repositoryJson), 'repositories')
+  }
+  if (path === '/user') return isUser(request) ? send(response, 200, { id: 5150, login: USER_LOGIN }) : send(response, 401, { message: 'Bad credentials' })
+  const action = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)(\/merge)?$/.exec(path)
+  if (action && (request.method === 'PUT' || request.method === 'PATCH')) {
+    const owner = state.installations.find((item) => item.repositories.some((repo) => repo.owner === action[1] && repo.name === action[2]))
+    const repo = owner?.repositories.find((item) => item.name === action[2])
+    const pull = repo?.pulls.find((item) => item.number === Number(action[3]))
+    const user = isUser(request) && !state.hiddenFromUser.includes(action[2])
+    if (!isUser(request) && !installationFromToken(request)) return send(response, 401, { message: 'Bad credentials' })
+    if (!pull) return notFound(response)
+    return send(response, ...write(state, { method: request.method, merge: Boolean(action[4]), body: JSON.parse(await readBody(request)), repo, pull, installation: owner, user }))
   }
   const installation = installationFromToken(request)
   if (!installation) return send(response, 401, { message: 'Bad credentials' })
@@ -244,9 +296,10 @@ async function web(request, response, url) {
   if (path === '/_web/authorize') return redirect(response, callbackUrl, { code: newCode(), state: oauthState })
   if (path === '/_web/deny') return redirect(response, callbackUrl, { error: 'access_denied', error_description: 'The user has denied your application access.', state: oauthState })
   if (path === '/login/oauth/access_token' && request.method === 'POST') {
-    const valid = form.get('client_id') === app.clientId && form.get('client_secret') === app.clientSecret && codes.delete(form.get('code'))
+    const client = form.get('client_id') === app.clientId && form.get('client_secret') === app.clientSecret
+    const valid = client && (form.get('grant_type') === 'refresh_token' ? refreshTokens.delete(form.get('refresh_token')) : codes.delete(form.get('code')))
     // GitHub reports a bad code as 200 with an error body.
-    return send(response, 200, valid ? { access_token: 'ghu_fake_user', token_type: 'bearer' } : { error: 'bad_verification_code' })
+    return send(response, 200, valid ? issueUserToken() : { error: 'bad_verification_code' })
   }
   if (path.includes('/settings/installations/')) return send(response, 200, page('Installation settings', '<p>Change which repositories the App can see. Saving here does not return you to Policy Desk.</p>'))
 
@@ -272,7 +325,26 @@ async function control(request, response, path) {
   if (path === '/_control/state') return send(response, 200, state)
   if (path === '/_control/reset') {
     state = freshState()
+    userTokens.clear()
+    refreshTokens.clear()
     return send(response, 200, state)
+  }
+  if (path === '/_control/revoke-user-tokens') {
+    const own = state.installations.find((item) => item.account.login === body.account)
+    if (!body.account) {
+      userTokens.clear()
+      refreshTokens.clear()
+    }
+    for (const token of own?.userTokensSeen ?? []) {
+      userTokens.delete(token)
+      refreshTokens.delete(token.replace('ghu_', 'ghr_'))
+    }
+    return send(response, 200, {})
+  }
+  // Tests running side by side each install the App on an account of their own.
+  if (path === '/_control/add-account') {
+    state.accounts.push({ login: body.login, type: 'User' })
+    return send(response, 200, {})
   }
   if (path === '/_control/settings') {
     Object.assign(state, body)
@@ -295,6 +367,11 @@ async function control(request, response, path) {
     repo.pulls.push(pull)
     return send(response, 200, pull)
   }
+  if (path === '/_control/pull') {
+    const pull = repo.pulls.find((item) => item.number === body.number)
+    return send(response, 200, Object.assign(pull, body.set))
+  }
+  if (path === '/_control/installation') return send(response, 200, installationJson(Object.assign(installation, body.set)))
   if (path === '/_control/merge-pull') {
     const pull = repo.pulls.find((item) => item.number === body.number)
     const now = new Date().toISOString()
@@ -302,7 +379,11 @@ async function control(request, response, path) {
     return send(response, 200, pull)
   }
   if (path === '/_control/webhook') {
-    const payload = JSON.stringify({ action: body.action, installation: { id: installation.id }, repository: repo && repositoryJson(repo), pull_request: body.number ? { number: body.number } : undefined })
+    const commit = body.number && body.event.startsWith('check_') ? headSha(repo.pulls.find((item) => item.number === body.number)) : null
+    const payload = JSON.stringify({
+      action: body.action, installation: { id: installation.id }, repository: repo && repositoryJson(repo), pull_request: body.number ? { number: body.number } : undefined,
+      ...(commit ? { [body.event]: { head_sha: commit } } : {}), ...(body.event === 'status' ? { sha: headSha(repo.pulls.find((item) => item.number === body.number)) } : {}),
+    })
     const signature = `sha256=${createHmac('sha256', body.secret ?? app.webhookSecret).update(payload).digest('hex')}`
     const delivery = body.delivery ?? randomBytes(16).toString('hex')
     const result = await fetch(`${apiBase}/integrations/github/webhook`, {
@@ -319,6 +400,11 @@ createServer(async (request, response) => {
   try {
     console.log(`${request.method} ${url.pathname}`)
     if (url.pathname.startsWith('/_control/')) return await control(request, response, url.pathname)
+    if (url.pathname === '/api/graphql') {
+      const body = JSON.parse(await readBody(request))
+      const viewer = graphqlViewer(request, body.variables)
+      return viewer ? send(response, 200, graphql(state, body, viewer)) : send(response, 401, { message: 'Bad credentials' })
+    }
     if (url.pathname.startsWith('/api/v3/')) return await api(request, response, url, url.pathname.slice('/api/v3'.length))
     return await web(request, response, url)
   } catch (error) {

@@ -3,10 +3,12 @@ from functools import lru_cache
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from policydesk_api.core.version import APP_VERSION
+
 
 class Settings(BaseSettings):
     app_name: str = "Policy Desk API"
-    app_version: str = "0.1.0"
+    app_version: str = APP_VERSION
     api_prefix: str = "/api/v1"
     cors_origins: list[str] = ["http://localhost:5173"]
     supabase_url: str = ""
@@ -21,6 +23,14 @@ class Settings(BaseSettings):
     github_app_private_key: str = ""
     github_webhook_secret: str = ""
     github_api_url: str = "https://api.github.com"
+    # In-app updates. See README.md "Update".
+    update_check: bool = True
+    update_repository: str = "SenoirProject-MUICT/SecurityScanner-PolicyClient"
+    update_api_url: str = "https://api.github.com"
+    # Set by `pnpm start` for each run, not by hand.
+    update_dir: str = ""
+    update_blocked: str = ""
+    update_node: str = ""
 
     model_config = SettingsConfigDict(
         env_prefix="POLICYDESK_",

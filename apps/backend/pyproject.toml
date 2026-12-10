@@ -20,8 +20,13 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "ruff>=0.8,<1.0",
+    "ruff==0.17.6",
     "ty>=0.0.1a0",
+    "pytest>=9,<10",
+    "pytest-cov>=6,<8",
+    "pytest-xdist>=3.6,<4",
+    "respx>=0.22,<1.0",
+    "time-machine>=2.16,<4",
 ]
 
 [tool.fastapi]
@@ -37,3 +42,18 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib", "--cov=policydesk_api", "--cov-report=term"]
+markers = [
+    "unit: no database and no network (everything under tests/unit)",
+    "integration: the real app against a throwaway local Supabase (everything under tests/integration)",
+]
+xfail_strict = true
+filterwarnings = [
+    # supabase-py's own client options, deprecated by supabase-py itself.
+    "ignore:The 'timeout':DeprecationWarning",
+    "ignore:The 'verify':DeprecationWarning",
+]
