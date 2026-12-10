@@ -20,7 +20,8 @@ setup('start the verify stack', async () => {
   const workdir = process.env.VERIFY_SUPABASE_WORKDIR ?? createDisposableSupabase()
   mkdirSync(path.dirname(ownerMarker), { recursive: true })
   writeFileSync(ownerMarker, workdir)
-  runVerifyScript('up.sh', { VERIFY_SUPABASE_WORKDIR: workdir })
+  // A production build loads far faster than the dev server's on-demand modules.
+  runVerifyScript('up.sh', { VERIFY_SUPABASE_WORKDIR: workdir, VERIFY_WEB_SERVER: process.env.E2E_DEV_SERVER ? 'dev' : 'preview' })
 })
 
 /** A throwaway Supabase project for this checkout, so the default "policies-client" is never touched. */
@@ -34,7 +35,8 @@ function createDisposableSupabase() {
   const config = readFileSync(path.join(source, 'config.toml'), 'utf8')
     .replace('"policies-client"', `"${projectId}"`)
     .replace(/543(\d\d)/g, `${portPrefix}$1`)
-  writeFileSync(path.join(workdir, 'supabase/config.toml'), config)
+  // Nothing uses these two; without this their images are still pulled to set up their schemas.
+  writeFileSync(path.join(workdir, 'supabase/config.toml'), `${config}\n[realtime]\nenabled = false\n\n[storage]\nenabled = false\n`)
   execFileSync('grep', ['-q', projectId, path.join(workdir, 'supabase/config.toml')])
   return workdir
 }

@@ -1,7 +1,7 @@
 import { test } from '../support/fixtures'
-import { button, createFirstWorkspace, expect, fillSignUp, heading, newPerson, signOutFromApp, signUp } from '../support/onboarding'
+import { button, existingAccount, expect, fillSignUp, heading, newPerson } from '../support/onboarding'
 
-// Each test signs up and builds its own workspace through the UI.
+// The form under test is filled in by hand; accounts it needs beforehand are created behind it.
 test.describe.configure({ timeout: 120_000 })
 
 test.describe('switching between sign in and sign up', () => {
@@ -41,8 +41,7 @@ test.describe('sign-up validation', () => {
 
   test('tells an existing account to sign in @regression', async ({ page, mode }) => {
     test.skip(mode !== 'stack', 'Mock sign-up accepts any email')
-    const person = await signUp(page)
-    await button(page, 'Sign out').click()
+    const person = await existingAccount(page, mode)
     await button(page, 'Create an account').click()
     await fillSignUp(page, person)
     await button(page, 'Create account').click()
@@ -53,18 +52,15 @@ test.describe('sign-up validation', () => {
 test.describe('signing in', () => {
   test('sends a short password to the server and explains the rejection @regression', async ({ page, mode }) => {
     test.skip(mode !== 'stack', 'Mock sign-in has no stored password')
-    const person = await signUp(page)
-    await button(page, 'Sign out').click()
+    const person = await existingAccount(page, mode)
     await page.getByLabel('Email address').fill(person.email)
     await page.getByLabel('Password').fill('short')
     await button(page, 'Sign in').click()
     await expect(page.getByRole('alert')).toHaveText('That email and password don’t match. Check them and try again.')
   })
 
-  test('a returning user with a workspace still gets the picker @regression', async ({ page }) => {
-    const person = await signUp(page)
-    await createFirstWorkspace(page)
-    await signOutFromApp(page)
+  test('a returning user with a workspace still gets the picker @regression', async ({ page, mode }) => {
+    const person = await existingAccount(page, mode, { workspace: 'Acme Security' })
     await page.getByLabel('Email address').fill(person.email)
     await page.getByLabel('Password').fill(person.password)
     await button(page, 'Sign in').click()

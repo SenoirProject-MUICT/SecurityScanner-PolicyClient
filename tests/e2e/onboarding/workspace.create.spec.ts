@@ -1,8 +1,8 @@
 import { test } from '../support/fixtures'
 import { sql } from '../support/stack'
-import { button, createFirstWorkspace, expect, gettingStarted, heading, pickerWasShown, signUp, watchForPicker, workspaceIdFrom } from '../support/onboarding'
+import { button, createFirstWorkspace, expect, gettingStarted, heading, pickerWasShown, signUp, startInWorkspace, watchForPicker, workspaceIdFrom } from '../support/onboarding'
 
-// Each test signs up and builds its own workspace through the UI.
+// The first journey runs through the UI from sign-up; the other starts with a workspace.
 test.describe.configure({ timeout: 120_000 })
 
 test.describe('creating the first workspace', () => {
@@ -20,9 +20,8 @@ test.describe('creating the first workspace', () => {
 })
 
 test.describe('creating another workspace from the picker', () => {
-  test('opens the new one directly @regression', async ({ page }) => {
-    await signUp(page)
-    const firstId = await createFirstWorkspace(page)
+  test('opens the new one directly @regression', async ({ page, mode }) => {
+    const firstId = await startInWorkspace(page, mode)
     await page.goto('/')
     await expect(heading(page, 'Choose a workspace')).toBeVisible()
     await button(page, 'Create workspace').click()

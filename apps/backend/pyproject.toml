@@ -20,7 +20,8 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "ruff>=0.8,<1.0",
+    "ruff==0.17.6",
+    "pytest>=9,<10",
     "ty>=0.0.1a0",
 ]
 
@@ -29,6 +30,15 @@ entrypoint = "policydesk_api.main:app"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/policydesk_api"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "--strict-markers"
+markers = [
+    "unit: needs nothing outside the process",
+    "integration: needs a throwaway local Supabase",
+]
 
 [tool.ruff]
 line-length = 100
