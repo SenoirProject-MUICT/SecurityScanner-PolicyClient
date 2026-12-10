@@ -1,12 +1,20 @@
 import type { Page } from '@playwright/test'
-import { expect, test } from '../support/fixtures'
-import { openMockWorkspace } from '../support/mock-workspace'
+import { expect, test, type Team } from '../support/fixtures'
 
 test.skip(({ mode }) => mode !== 'mock', 'The shared Select does not depend on the API; these run against the mock client.')
 
-// The workspace switcher is a Select that is on every workspace page.
-const trigger = (page: Page) => page.getByRole('combobox', { name: /Switch workspace/ })
+// The review queue's state filter stands in for every use of the shared Select.
+const trigger = (page: Page) => page.getByRole('combobox', { name: 'Filter by state' })
 const popup = (page: Page) => page.locator('[data-slot="select-content"]')
+
+async function openReviewQueue(team: Team) {
+  const page = await team.as('admin')
+  await page.goto(`/${team.workspaceId}/repositories`)
+  await page.getByRole('button', { name: 'Connect GitHub' }).click()
+  await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
+  await expect(trigger(page)).toBeVisible()
+  return page
+}
 
 /** Records every CSS animation the popup starts; the popup is gone by the time a close has finished. */
 async function recordAnimations(page: Page) {
@@ -31,8 +39,8 @@ async function settledBox(page: Page) {
 }
 
 test.describe('Select animation', () => {
-  test('animates briefly when it opens and closes @regression', async ({ page }) => {
-    await openMockWorkspace(page)
+  test('animates briefly when it opens and closes @regression', async ({ team }) => {
+    const page = await openReviewQueue(team)
     const animations = await recordAnimations(page)
 
     await trigger(page).click()
@@ -47,8 +55,8 @@ test.describe('Select animation', () => {
   })
 
   // Base UI measures the popup as it opens, so an animation must not throw that placement off.
-  test('comes to rest where it would without an animation @regression', async ({ page }) => {
-    await openMockWorkspace(page)
+  test('comes to rest where it would without an animation @regression', async ({ team }) => {
+    const page = await openReviewQueue(team)
     const animated = await settledBox(page)
     await page.keyboard.press('Escape')
     await expect(popup(page)).toBeHidden()
@@ -57,9 +65,9 @@ test.describe('Select animation', () => {
     expect(await settledBox(page)).toEqual(animated)
   })
 
-  test('does not visibly move for someone who asked for reduced motion @a11y', async ({ page }) => {
+  test('does not visibly move for someone who asked for reduced motion @a11y', async ({ team }) => {
+    const page = await openReviewQueue(team)
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await openMockWorkspace(page)
     const animations = await recordAnimations(page)
 
     await trigger(page).click()
