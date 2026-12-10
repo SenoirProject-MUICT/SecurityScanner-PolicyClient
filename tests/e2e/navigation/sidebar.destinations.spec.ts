@@ -59,7 +59,7 @@ test.describe('Workspace menu', () => {
     await expect(page.getByRole('menu')).toContainText(user.email)
     await expect(page.getByRole('menuitemradio', { name: 'E2E workspace' })).toHaveAttribute('aria-checked', 'true')
     await expect(menuItem(page, 'Manage workspaces')).toBeVisible()
-    await expect(menuItem(page, /Switch to (light|dark) mode/)).toBeVisible()
+    await expect(menuItem(page, /^(Light|Dark) appearance$/)).toBeVisible()
     await expect(menuItem(page, 'Sign out')).toBeVisible()
     await menuItem(page, 'Account settings').click()
     await expect(page).toHaveURL(/\/settings$/)

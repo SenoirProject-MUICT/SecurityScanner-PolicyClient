@@ -31,6 +31,7 @@ function AppLayout() {
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)
   const routeTitle = getRouteTitle(location.pathname)
   const search = usePolicySearch()
+  const topbarSearchRef = useRef<HTMLButtonElement>(null)
   function switchWorkspace(workspaceId: string) {
     // The route blocker can't undo enterWorkspace, so stop before the edit is thrown away.
     if (hasUnsavedChanges) { toast.warning('Save or discard your workspace name change before leaving.'); return }
@@ -48,7 +49,7 @@ function AppLayout() {
           workspaceName={selectedWorkspace?.name ?? 'Your workspace'}
           workspaces={workspaces}
           onSelectWorkspace={switchWorkspace}
-          onSearch={search.show}
+          onSearch={(fromDrawer) => search.show(fromDrawer ? topbarSearchRef.current : null)}
           onSearchIntent={search.preload}
         />
         <div className="app-main-column">
@@ -63,7 +64,7 @@ function AppLayout() {
               </BreadcrumbList>
             </Breadcrumb>
           </div>
-          <button type="button" className="topbar-search" aria-label="Search policies" onClick={search.show} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
+          <button ref={topbarSearchRef} type="button" className="topbar-search" aria-label="Search policies" onClick={() => search.show()} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
         </header>
         <UpdateNotice />
         <SidebarInset className="main-content"><AnimatePresence mode="wait"><motion.div key={location.pathname} className="route-page-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-4px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>{outlet}</motion.div></AnimatePresence></SidebarInset>

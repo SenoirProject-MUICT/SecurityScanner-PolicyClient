@@ -16,8 +16,9 @@ export function usePolicySearch() {
     void import('./policy-search-dialog').then(({ PolicySearchDialog }) => setSearchDialog(() => PolicySearchDialog))
   }, [])
 
-  const show = useCallback(function show() {
-    returnFocusRef.current = document.activeElement as HTMLElement | null
+  /** `returnTo` is for openers that will be gone by the time search closes. */
+  const show = useCallback(function show(returnTo?: HTMLElement | null) {
+    returnFocusRef.current = returnTo ?? document.activeElement as HTMLElement | null
     setOpen(true)
     preload()
   }, [preload])

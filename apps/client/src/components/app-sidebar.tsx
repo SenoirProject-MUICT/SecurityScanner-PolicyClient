@@ -29,7 +29,7 @@ type AppSidebarProps = {
   workspaceName: string
   workspaces: Array<{ id: string; name: string }>
   onSelectWorkspace: (workspaceId: string) => void
-  onSearch: () => void
+  onSearch: (fromDrawer: boolean) => void
   onSearchIntent: () => void
 }
 
@@ -52,7 +52,7 @@ export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWor
 
   function openSearch() {
     setOpenMobile(false)
-    onSearch()
+    onSearch(isMobile)
   }
 
   // The Policies page owns the editor; ?new=1 asks it to open.
@@ -159,7 +159,7 @@ function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelectWorkspa
       <DropdownMenuLinkItem closeOnClick render={<NavLink to="/" />} onClick={() => setOpenMobile(false)}><Building2 aria-hidden="true" />Manage workspaces</DropdownMenuLinkItem>
       <DropdownMenuSeparator />
       <DropdownMenuLinkItem closeOnClick render={<NavLink to={withWorkspaceId('/settings', workspaceId)} />} onClick={() => setOpenMobile(false)}><UserRound aria-hidden="true" />Account settings</DropdownMenuLinkItem>
-      <DropdownMenuItem closeOnClick={false} aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`} onClick={() => setTheme(isDark ? 'light' : 'dark')}><ThemeIcon aria-hidden="true" />{isDark ? 'Light appearance' : 'Dark appearance'}</DropdownMenuItem>
+      <DropdownMenuItem closeOnClick={false} onClick={() => setTheme(isDark ? 'light' : 'dark')}><ThemeIcon aria-hidden="true" />{isDark ? 'Light appearance' : 'Dark appearance'}</DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => void handleSignOut()}><LogOut aria-hidden="true" />Sign out</DropdownMenuItem>
     </DropdownMenuContent>

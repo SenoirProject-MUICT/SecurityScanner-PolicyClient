@@ -34,5 +34,9 @@ test.describe('Sidebar actions', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Search policies' }).click()
     await expect(page.getByRole('combobox')).toBeFocused()
     await expect(page.getByRole('dialog')).toHaveCount(1)
+    // The drawer button that opened search is gone, so focus lands on the top bar's one.
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Search policies' })).toBeFocused()
   })
 })
