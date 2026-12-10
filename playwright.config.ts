@@ -2,6 +2,15 @@ import { defineConfig, devices } from '@playwright/test'
 import { mockUrl, stackWebUrl } from './tests/e2e/support/env'
 import type { Options } from './tests/e2e/support/fixtures'
 
+const CI = Boolean(process.env.CI)
+// The tests serve production builds, which load much faster. E2E_DEV_SERVER=1 uses the dev server
+// instead, which is handier while writing a test.
+const vite = 'pnpm exec vite'
+const port = new URL(mockUrl).port
+const mockServer = process.env.E2E_DEV_SERVER
+  ? `${vite} --port ${port} --strictPort`
+  : `${vite} build --outDir node_modules/.e2e-mock --emptyOutDir --logLevel warn && ${vite} preview --outDir node_modules/.e2e-mock --port ${port} --strictPort`
+
 // "mock" runs the web client alone (VITE_DATA_MODE=mock). "stack" runs the real API and a
 // disposable local Supabase, started and stopped through the verify skill's scripts.
 const desktop = devices['Desktop Chrome']
@@ -10,17 +19,21 @@ const mobile = { ...devices['Desktop Chrome'], viewport: { width: 360, height: 7
 export default defineConfig<Options>({
   testDir: 'tests/e2e',
   fullyParallel: true,
-  // The mock client adds artificial loading delays, and a cold dev server compiles pages on demand.
   expect: { timeout: 15_000 },
   timeout: 90_000,
-  // Several browsers against one dev server get slow enough to time out on a busy machine.
-  workers: 2,
-  retries: 1,
-  forbidOnly: Boolean(process.env.CI),
-  reporter: [['list'], ['html', { open: 'never' }]],
+  // CI runners have 4 cores. Locally, E2E_WORKERS raises the number on a machine with room to spare.
+  workers: Number(process.env.E2E_WORKERS) || (CI ? 4 : 2),
+  retries: CI ? 2 : 1,
+  forbidOnly: CI,
+  // CI shards the run; the blobs are merged into one HTML report afterwards.
+  reporter: CI ? [['blob'], ['list'], ['github']] : [['list'], ['html', { open: 'never' }]],
   // @live needs real GitHub, so it only runs when asked for.
   grepInvert: process.env.E2E_LIVE ? undefined : /@live/,
-  use: { trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+  use: {
+    trace: CI ? 'on-first-retry' : 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: CI ? 'retain-on-failure' : 'off',
+  },
   projects: [
     { name: 'mock', grepInvert: /@mobile/, use: { ...desktop, mode: 'mock', baseURL: mockUrl } },
     { name: 'mock-mobile', grep: /@mobile/, use: { ...mobile, mode: 'mock', baseURL: mockUrl } },
@@ -29,10 +42,13 @@ export default defineConfig<Options>({
     { name: 'stack', grepInvert: /@mobile/, dependencies: ['stack-setup'], workers: 1, use: { ...desktop, mode: 'stack', baseURL: stackWebUrl } },
     { name: 'stack-mobile', grep: /@mobile/, dependencies: ['stack-setup'], workers: 1, use: { ...mobile, mode: 'stack', baseURL: stackWebUrl } },
   ],
-  webServer: {
-    command: `pnpm --filter @policydesk/client exec vite --port ${new URL(mockUrl).port} --strictPort`,
+  // Stack-only runs (CI sets this for them) have no use for the mock client.
+  webServer: process.env.E2E_NO_MOCK_SERVER ? undefined : {
+    command: mockServer,
+    cwd: 'apps/client',
     url: mockUrl,
-    env: { VITE_DATA_MODE: 'mock' },
+    env: { VITE_DATA_MODE: 'mock', VITE_MOCK_DELAY_MS: '50' },
+    timeout: 180_000,
     // Another checkout's server on this port would silently test the wrong code.
     reuseExistingServer: false,
   },

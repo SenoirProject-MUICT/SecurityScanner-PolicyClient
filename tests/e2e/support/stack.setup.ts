@@ -20,7 +20,8 @@ setup('start the verify stack', async () => {
   const workdir = process.env.VERIFY_SUPABASE_WORKDIR ?? createDisposableSupabase()
   mkdirSync(path.dirname(ownerMarker), { recursive: true })
   writeFileSync(ownerMarker, workdir)
-  runVerifyScript('up.sh', { VERIFY_SUPABASE_WORKDIR: workdir })
+  // A production build loads far faster than the dev server's on-demand modules.
+  runVerifyScript('up.sh', { VERIFY_SUPABASE_WORKDIR: workdir, VERIFY_WEB_SERVER: process.env.E2E_DEV_SERVER ? 'dev' : 'preview' })
 })
 
 /** A throwaway Supabase project for this checkout, so the default "policies-client" is never touched. */
