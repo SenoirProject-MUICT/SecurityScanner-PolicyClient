@@ -1,5 +1,5 @@
-from datetime import date
 import re
+from datetime import date
 from uuid import UUID
 
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")

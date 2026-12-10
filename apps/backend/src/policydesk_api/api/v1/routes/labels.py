@@ -24,12 +24,16 @@ def list_labels(user: CurrentUser, workspace_id: str = Query(min_length=1)) -> l
 
 
 @router.post("", status_code=201)
-def create_label(payload: LabelInput, user: CurrentUser, workspace_id: str = Query(min_length=1)) -> dict:
+def create_label(
+    payload: LabelInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
+) -> dict:
     return service.create_label(user, workspace_id, payload.name)
 
 
 @router.patch("/{label_id}")
-def update_label(label_id: str, payload: LabelInput, user: CurrentUser, workspace_id: str = Query(min_length=1)) -> dict:
+def update_label(
+    label_id: str, payload: LabelInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
+) -> dict:
     return service.update_label(user, workspace_id, label_id, payload.name)
 
 

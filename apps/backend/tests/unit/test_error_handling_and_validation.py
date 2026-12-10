@@ -40,7 +40,9 @@ def test_unhandled_500_preserves_cors_headers():
         assert response.headers.get("x-request-id")
         assert response.json()["detail"] == "Internal server error."
     finally:
-        app.router.routes[:] = [r for r in app.router.routes if getattr(r, "path", None) != "/_test/boom"]
+        app.router.routes[:] = [
+            r for r in app.router.routes if getattr(r, "path", None) != "/_test/boom"
+        ]
 
 
 @pytest.mark.parametrize(
@@ -102,7 +104,11 @@ def test_other_schemas_reject_nul_bytes():
         ApprovalDecisionInput(note="Bad\x00Note")
     with pytest.raises(ValidationError):
         ActivityInput.model_validate(
-            {"policyId": "00000000-0000-0000-0000-000000000001", "policyName": "Bad\x00Policy", "activityType": "added"}
+            {
+                "policyId": "00000000-0000-0000-0000-000000000001",
+                "policyName": "Bad\x00Policy",
+                "activityType": "added",
+            }
         )
 
 
@@ -111,11 +117,18 @@ def test_update_and_delete_missing_label_returns_404(monkeypatch):
     user = make_user()
 
     with pytest.raises(HTTPException) as update_exc:
-        labels_service.update_label(user, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "Renamed")
+        labels_service.update_label(
+            user,
+            "00000000-0000-0000-0000-000000000001",
+            "00000000-0000-0000-0000-000000000002",
+            "Renamed",
+        )
     assert update_exc.value.status_code == 404
 
     with pytest.raises(HTTPException) as delete_exc:
-        labels_service.delete_label(user, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002")
+        labels_service.delete_label(
+            user, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
+        )
     assert delete_exc.value.status_code == 404
 
 
@@ -123,7 +136,9 @@ def test_non_member_create_label_returns_403(monkeypatch):
     monkeypatch.setattr(
         labels_service,
         "require_member",
-        lambda *_args: (_ for _ in ()).throw(HTTPException(status_code=403, detail="Not a member.")),
+        lambda *_args: (_ for _ in ()).throw(
+            HTTPException(status_code=403, detail="Not a member.")
+        ),
     )
     with pytest.raises(HTTPException) as exc:
         labels_service.create_label(make_user(), "00000000-0000-0000-0000-000000000001", "Security")
@@ -134,7 +149,9 @@ def test_activity_rejects_non_member_and_non_uuid_policy_id(monkeypatch):
     monkeypatch.setattr(
         policies_service,
         "require_member",
-        lambda *_args: (_ for _ in ()).throw(HTTPException(status_code=403, detail="Not a member.")),
+        lambda *_args: (_ for _ in ()).throw(
+            HTTPException(status_code=403, detail="Not a member.")
+        ),
     )
     with pytest.raises(HTTPException) as member_exc:
         policies_service.record_policy_activity(
@@ -146,7 +163,9 @@ def test_activity_rejects_non_member_and_non_uuid_policy_id(monkeypatch):
         )
     assert member_exc.value.status_code == 403
 
-    monkeypatch.setattr(policies_service, "require_member", lambda *_args: {"role": "member", "status": "active"})
+    monkeypatch.setattr(
+        policies_service, "require_member", lambda *_args: {"role": "member", "status": "active"}
+    )
     with pytest.raises(HTTPException) as uuid_exc:
         policies_service.record_policy_activity(
             make_user(),
@@ -197,8 +216,14 @@ def test_concurrent_duplicate_invite_returns_409(monkeypatch):
     admin = MagicMock()
     admin.table.return_value = table_mock
 
-    monkeypatch.setattr(members_service, "_find_auth_user", lambda _email: {"id": "user-2", "email": "dup@example.com"})
+    monkeypatch.setattr(
+        members_service,
+        "_find_auth_user",
+        lambda _email: {"id": "user-2", "email": "dup@example.com"},
+    )
 
     with pytest.raises(HTTPException) as exc:
-        members_service._invite(admin, "00000000-0000-0000-0000-000000000001", make_user(), "dup@example.com", "member")
+        members_service._invite(
+            admin, "00000000-0000-0000-0000-000000000001", make_user(), "dup@example.com", "member"
+        )
     assert exc.value.status_code == 409

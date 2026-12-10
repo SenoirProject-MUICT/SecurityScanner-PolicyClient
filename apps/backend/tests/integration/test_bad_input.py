@@ -25,20 +25,29 @@ def test_bad_policy_dates(team, values):
 
 def test_nul_character_is_rejected(team):
     response = team.member.post(
-        "/policies", team.workspace, json={"name": "Policy", "description": "bad\x00text", "status": "draft"}
+        "/policies",
+        team.workspace,
+        json={"name": "Policy", "description": "bad\x00text", "status": "draft"},
     )
     assert response.status_code == 422
 
 
 def test_a_malformed_identifier(team):
     assert team.admin.get("/policies", "not-a-uuid").status_code in (400, 404, 422)
-    assert team.admin.get("/policies/not-a-uuid/history", team.workspace).status_code in (400, 404, 422)
+    assert team.admin.get("/policies/not-a-uuid/history", team.workspace).status_code in (
+        400,
+        404,
+        422,
+    )
     assert team.admin.get("/review-requests/not-a-uuid", team.workspace).status_code in (400, 404)
 
 
 def test_unknown_label_returns_404(team):
     missing = str(uuid4())
-    assert team.admin.patch(f"/labels/{missing}", team.workspace, json={"name": "Updated"}).status_code == 404
+    assert (
+        team.admin.patch(f"/labels/{missing}", team.workspace, json={"name": "Updated"}).status_code
+        == 404
+    )
     assert team.admin.delete(f"/labels/{missing}", team.workspace).status_code == 404
 
 

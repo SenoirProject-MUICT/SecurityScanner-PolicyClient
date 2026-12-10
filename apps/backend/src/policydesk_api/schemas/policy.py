@@ -42,7 +42,11 @@ class PolicyInput(BaseModel):
 
     @model_validator(mode="after")
     def _valid_date_range(self) -> "PolicyInput":
-        if self.effective_from and self.effective_until and self.effective_until < self.effective_from:
+        if (
+            self.effective_from
+            and self.effective_until
+            and self.effective_until < self.effective_from
+        ):
             raise ValueError("The end date must be on or after the start date.")
         return self
 
