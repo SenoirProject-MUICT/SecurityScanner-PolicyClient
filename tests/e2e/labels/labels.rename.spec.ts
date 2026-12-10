@@ -35,6 +35,22 @@ test.describe('Renaming a label', () => {
     await expect(labelRow(page, 'Security')).toContainText('2 policies')
   })
 
+  test('keeps the form and the reason when saving a policy-only label fails @regression', async ({ page }) => {
+    const { longName } = await openLabels(page)
+    await page.evaluate(() => {
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'policy-desk.policies.v2') throw new Error('Quota exceeded')
+        setItem.call(this, key, value)
+      }
+    })
+    await page.getByRole('button', { name: `Rename ${longName}` }).click()
+    await nameField(page).fill('retention')
+    await nameField(page).press('Enter')
+    await expect(page.getByRole('alert')).toHaveText('Could not update policies that use this label. Try again.')
+    await expect(nameField(page)).toHaveValue('retention')
+  })
+
   test('opening and cancelling does not add a policy-only label to the library @regression', async ({ page }) => {
     const { longName } = await openLabels(page)
     await page.getByRole('button', { name: `Rename ${longName}` }).click()

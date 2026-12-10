@@ -137,16 +137,16 @@ export function LabelsPage() {
           {isLoading ? <div role="row"><div role="cell" aria-colspan={4}><div role="status" aria-label="Loading labels">
             {[96, 112, 84, 130].map((width) => <div className="labels-skeleton" key={width}><Skeleton style={{ width }} /></div>)}
           </div></div></div>
+            // Keyed by name: saving a policy-only label creates its record partway through, and the open form must survive that.
             : visible.map((name) => {
               const record = recordFor(name)
-              const key = record?.id ?? name
               const count = countsKnown ? countFor(name) : undefined
               if (editor?.mode === 'rename' && editor.name === name) {
-                return <div className="labels-editor" role="row" key={key}><div role="cell" aria-colspan={4}>
+                return <div className="labels-editor" role="row" key={name}><div role="cell" aria-colspan={4}>
                   <LabelNameForm initialName={name} hint={count ? `Also renames it on ${count} ${count === 1 ? 'policy' : 'policies'}.` : 'Policies that use it are renamed too.'} submitLabel="Save" pendingLabel="Saving…" onSubmit={(next) => submitRename(name, next)} onCancel={() => cancelRename(name)} />
                 </div></div>
               }
-              return <LabelRow key={key} name={name} createdBy={record?.createdBy} count={count}
+              return <LabelRow key={name} name={name} createdBy={record?.createdBy} count={count}
                 onRename={() => setEditor({ mode: 'rename', name })}
                 onRemove={() => { removedRef.current = false; setRemoval({ name, open: true }) }}
                 onBrowse={() => browse(name)} />
