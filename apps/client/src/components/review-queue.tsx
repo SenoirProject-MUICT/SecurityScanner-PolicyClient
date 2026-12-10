@@ -29,7 +29,7 @@ export function ReviewQueue({ repositoryId, isImporting, lastSyncedAt }: ReviewQ
 
   return <section aria-label="Review queue">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-lg font-semibold">Review queue</h2>
+      <h2 className="text-lg font-medium">Review queue</h2>
       <Select value={state} onValueChange={(value) => { if (value) setState(value as ReviewRequestStateFilter) }}>
         <SelectTrigger aria-label="Filter by state" className="min-w-36"><span>{stateOptions.find((option) => option.value === state)?.label}</span></SelectTrigger>
         <SelectContent align="end">{stateOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>

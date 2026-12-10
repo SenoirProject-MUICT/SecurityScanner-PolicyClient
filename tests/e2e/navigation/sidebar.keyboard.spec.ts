@@ -1,26 +1,27 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { accountButton, navLink } from '../support/sidebar'
+import { menuItem, navLink, workspaceMenuButton } from '../support/sidebar'
 
 test.skip(({ mode }) => mode !== 'mock', 'The sidebar does not depend on the API; these run against the mock client.')
 
-test.describe('Account menu by keyboard', () => {
+test.describe('Workspace menu by keyboard', () => {
   test('closes on Escape and returns focus to its button @a11y', async ({ page }) => {
     await openMockWorkspace(page)
-    await accountButton(page).press('Enter')
-    await page.keyboard.press('Tab')
-    await expect(page.getByRole('link', { name: 'Manage workspaces' })).toBeFocused()
+    await workspaceMenuButton(page).press('Enter')
+    await expect(page.getByRole('menuitemradio', { name: 'E2E workspace' })).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(menuItem(page, 'Manage workspaces')).toBeFocused()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden()
-    await expect(accountButton(page)).toBeFocused()
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(workspaceMenuButton(page)).toBeFocused()
   })
 
   test('closes when focus tabs out of it @a11y', async ({ page }) => {
     await openMockWorkspace(page)
-    await accountButton(page).press('Enter')
-    // Manage workspaces, Account settings, appearance, Sign out, then past the menu.
-    for (let i = 0; i < 5; i++) await page.keyboard.press('Tab')
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden()
+    await workspaceMenuButton(page).press('Enter')
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('menu')).toHaveCount(0)
   })
 })
 

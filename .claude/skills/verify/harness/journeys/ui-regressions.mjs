@@ -69,8 +69,8 @@ await check('phone keeps search in a one-row top bar and the account menu in the
   expect(await page.getByRole('button', { name: 'Search policies' }).isVisible(), 'search is hidden')
   expect((await rect(page.locator('.topbar'))).height <= 66, 'top bar wrapped')
   await page.getByRole('button', { name: 'Toggle sidebar' }).click()
-  await page.getByRole('dialog').getByLabel('Open profile menu').click()
-  expect(await page.getByRole('button', { name: 'Sign out' }).isVisible(), 'account menu is not usable')
+  await page.getByRole('dialog').getByRole('button', { name: /^Workspace menu/ }).click()
+  expect(await page.getByRole('menuitem', { name: 'Sign out' }).isVisible(), 'account menu is not usable')
 })
 
 await check('phone sidebar closes after navigating', { width: 375 }, async (page) => {
@@ -150,18 +150,20 @@ await check('double-clicking "Add to policies" adds one policy', {}, async (page
 await check('switching workspace keeps an unsaved name', {}, async (page) => {
   await go(page, '/workspace-management')
   await page.getByLabel('Workspace name').fill('Renamed')
-  await page.getByRole('combobox', { name: /Switch workspace/ }).click()
-  await page.getByRole('option', { name: 'Second team' }).click()
+  await page.getByRole('button', { name: /^Workspace menu/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Second team' }).click()
   await page.waitForTimeout(1500)
   expect(await page.getByLabel('Workspace name').inputValue() === 'Renamed', 'edit was thrown away')
 })
 
-await check('Escape returns focus to the profile button', {}, async (page) => {
+await check('Escape returns focus to the workspace menu button', {}, async (page) => {
   await go(page, '')
-  await page.getByLabel('Open profile menu').press('Enter')
-  await page.keyboard.press('Tab')
+  const trigger = page.getByRole('button', { name: /^Workspace menu/ })
+  await trigger.press('Enter')
+  await page.getByRole('menu').waitFor()
   await page.keyboard.press('Escape')
-  expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')) === 'Open profile menu', 'focus was lost')
+  await page.waitForTimeout(500)
+  expect(await trigger.evaluate((el) => el === document.activeElement), 'focus was lost')
 })
 
 await check('no console errors or warnings', {}, async () => {

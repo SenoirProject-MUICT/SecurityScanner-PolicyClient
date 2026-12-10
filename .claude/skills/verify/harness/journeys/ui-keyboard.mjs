@@ -135,12 +135,14 @@ await check('removing a label leaves focus on the page', {}, async (page) => {
   await expectFocus(page, 'Label name')
 })
 
-await check('Tab past the profile menu closes it', {}, async (page) => {
+const workspaceMenu = (page) => page.getByRole('button', { name: /^Workspace menu/ })
+
+await check('Tab closes the workspace menu', {}, async (page) => {
   await go(page, '')
-  await page.getByLabel('Open profile menu').focus()
+  await workspaceMenu(page).focus()
   await press(page, 'Enter')
-  for (let i = 0; i < 5; i++) await press(page, 'Tab', 60)
-  expect(!await page.locator('.profile-menu').evaluate((el) => el.open), 'menu is still open')
+  await press(page, 'Tab')
+  expect(await page.getByRole('menu').count() === 0, 'menu is still open')
 })
 
 await check('one Escape closes the phone sidebar', { width: 375 }, async (page) => {
@@ -153,13 +155,12 @@ await check('one Escape closes the phone sidebar', { width: 375 }, async (page) 
 await check('Escape closes the account menu before the phone sidebar', { width: 375 }, async (page) => {
   await go(page, '')
   await open(page, 'Toggle sidebar')
-  await page.getByLabel('Open profile menu').focus()
+  await workspaceMenu(page).focus()
   await press(page, 'Enter')
-  await press(page, 'Tab')
   await press(page, 'Escape', 600)
-  expect(!await page.locator('.profile-menu').evaluate((el) => el.open), 'menu is still open')
+  expect(await page.getByRole('menu').count() === 0, 'menu is still open')
   expect(await page.getByRole('dialog').count() === 1, 'sidebar closed with the menu')
-  await expectFocus(page, 'Open profile menu')
+  await expectFocus(page, 'Workspace menu')
 })
 
 await check('collapsed sidebar names its icons and marks the current page', {}, async (page) => {

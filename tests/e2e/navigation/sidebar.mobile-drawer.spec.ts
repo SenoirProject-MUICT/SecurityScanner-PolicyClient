@@ -1,6 +1,6 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { accountButton, destinations, navLink, sidebarToggle } from '../support/sidebar'
+import { destinations, menuItem, navLink, sidebarToggle, workspaceMenuButton } from '../support/sidebar'
 
 // Tagged @mobile, so these run in the 360px projects.
 test.skip(({ mode }) => mode !== 'mock', 'The sidebar does not depend on the API; these run against the mock client.')
@@ -20,15 +20,14 @@ test.describe('Phone drawer', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Code review' })).toBeVisible()
   })
 
-  test('holds the account menu, and Escape closes the menu before the drawer @mobile @a11y', async ({ page }) => {
+  test('holds the workspace menu, and Escape closes the menu before the drawer @mobile @a11y', async ({ page }) => {
     await openMockWorkspace(page)
     await sidebarToggle(page).click()
-    await accountButton(page).press('Enter')
-    await page.keyboard.press('Tab')
-    await expect(page.getByRole('link', { name: 'Manage workspaces' })).toBeFocused()
+    await workspaceMenuButton(page).press('Enter')
+    await expect(menuItem(page, 'Sign out')).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden()
-    await expect(accountButton(page)).toBeFocused()
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(workspaceMenuButton(page)).toBeFocused()
     await expect(page.getByRole('dialog')).toHaveCount(1)
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)

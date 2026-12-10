@@ -5,7 +5,7 @@ Pages, dialogs and menus stay usable on phones, tablets and laptops, with long u
 ## Sub-features
 
 - No page scrolls sideways at 375, 820, 1100 or 1440px.
-- Phones keep search in the top bar; the account menu is at the bottom of the sidebar drawer, which closes after navigating.
+- Phones keep search in the top bar; the workspace and account menu is at the top of the sidebar drawer, which closes after navigating.
 - The sidebar groups destinations (Library, GitHub, Workspace), marks the current page with `aria-current`, and collapses to icons with tooltips from the top bar button or ⌘/Ctrl+B.
 - Dialogs fit the viewport and reopen clean.
 - By keyboard: every Tab stop has a ring, filters take arrow keys, one Escape closes overlays, and focus returns to something sensible.
@@ -33,5 +33,5 @@ cd .claude/skills/verify/harness && UI_URL=http://localhost:5391 node journeys/u
 
 - The focus ring lives in `src/focus.css`. `autoFocus` inside a Base UI dialog stops focus returning to the trigger on close.
 
-- The sidebar takes 16rem, so page layouts use container queries (`src/layout.css`), not viewport media queries.
+- The sidebar takes 15rem, so page layouts use container queries (`src/layout.css`), not viewport media queries.
 - Mock mode proves nothing about the API or database.

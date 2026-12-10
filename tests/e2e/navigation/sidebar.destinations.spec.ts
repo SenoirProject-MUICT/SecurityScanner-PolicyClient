@@ -1,6 +1,6 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { accountButton, destinations, navLink, sidebarNav } from '../support/sidebar'
+import { destinations, menuItem, navLink, sidebarNav, workspaceMenuButton } from '../support/sidebar'
 
 test.skip(({ mode }) => mode !== 'mock', 'The sidebar does not depend on the API; these run against the mock client.')
 
@@ -29,21 +29,46 @@ test.describe('Sidebar destinations', () => {
   })
 })
 
-test.describe('Account menu in the sidebar footer', () => {
-  test('offers workspaces, account settings, appearance and sign out @regression', async ({ page }) => {
+test.describe('Section headers', () => {
+  const library = (page: import('@playwright/test').Page) => sidebarNav(page).getByRole('button', { name: 'Library' })
+
+  test('collapses a section and remembers it after a reload @regression @a11y', async ({ page }) => {
     await openMockWorkspace(page)
-    await accountButton(page).click()
-    await expect(page.getByRole('link', { name: 'Manage workspaces' })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Switch to (light|dark) mode/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
-    await page.getByRole('link', { name: 'Account settings' }).click()
+    await expect(library(page)).toHaveAttribute('aria-expanded', 'true')
+    await library(page).click()
+    await expect(library(page)).toHaveAttribute('aria-expanded', 'false')
+    await expect(navLink(page, 'Policies')).toBeHidden()
+    await page.reload()
+    await expect(library(page)).toHaveAttribute('aria-expanded', 'false')
+    await library(page).click()
+    await expect(navLink(page, 'Policies')).toBeVisible()
+  })
+
+  test('keeps every destination reachable when the sidebar is icons only @regression', async ({ page }) => {
+    await openMockWorkspace(page)
+    await library(page).click()
+    await page.getByRole('button', { name: 'Toggle sidebar' }).click()
+    for (const { name } of destinations) await expect(navLink(page, name)).toBeVisible()
+  })
+})
+
+test.describe('Workspace menu', () => {
+  test('offers the account, workspaces, appearance and sign out @regression', async ({ page }) => {
+    const { user } = await openMockWorkspace(page)
+    await workspaceMenuButton(page).click()
+    await expect(page.getByRole('menu')).toContainText(user.email)
+    await expect(page.getByRole('menuitemradio', { name: 'E2E workspace' })).toHaveAttribute('aria-checked', 'true')
+    await expect(menuItem(page, 'Manage workspaces')).toBeVisible()
+    await expect(menuItem(page, /Switch to (light|dark) mode/)).toBeVisible()
+    await expect(menuItem(page, 'Sign out')).toBeVisible()
+    await menuItem(page, 'Account settings').click()
     await expect(page).toHaveURL(/\/settings$/)
   })
 
   test('signs the user out @regression', async ({ page }) => {
     await openMockWorkspace(page)
-    await accountButton(page).click()
-    await page.getByRole('button', { name: 'Sign out' }).click()
+    await workspaceMenuButton(page).click()
+    await menuItem(page, 'Sign out').click()
     await expect(page).toHaveURL(/\/login$/)
   })
 })
