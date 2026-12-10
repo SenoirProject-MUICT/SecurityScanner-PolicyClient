@@ -35,7 +35,8 @@ function createDisposableSupabase() {
   const config = readFileSync(path.join(source, 'config.toml'), 'utf8')
     .replace('"policies-client"', `"${projectId}"`)
     .replace(/543(\d\d)/g, `${portPrefix}$1`)
-  writeFileSync(path.join(workdir, 'supabase/config.toml'), config)
+  // Nothing uses these two; without this their images are still pulled to set up their schemas.
+  writeFileSync(path.join(workdir, 'supabase/config.toml'), `${config}\n[realtime]\nenabled = false\n\n[storage]\nenabled = false\n`)
   execFileSync('grep', ['-q', projectId, path.join(workdir, 'supabase/config.toml')])
   return workdir
 }

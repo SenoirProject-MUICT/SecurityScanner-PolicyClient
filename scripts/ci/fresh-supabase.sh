@@ -15,6 +15,8 @@ mkdir -p "$workdir/supabase"
 cp -R "$ROOT/apps/backend/supabase/migrations" "$workdir/supabase/"
 sed -e "s/\"policies-client\"/\"$project\"/" -e "s/543\([0-9][0-9]\)/$ports\1/" "$ROOT/apps/backend/supabase/config.toml" > "$workdir/supabase/config.toml"
 grep -q "\"$project\"" "$workdir/supabase/config.toml"
+# Nothing uses these two. "-x" alone would still pull their images to set up their schemas.
+printf '\n[realtime]\nenabled = false\n\n[storage]\nenabled = false\n' >> "$workdir/supabase/config.toml"
 
 if [[ "${1:-}" == "--check" ]]; then trap '"$supabase" --workdir "$workdir" stop --no-backup' EXIT; fi
 
