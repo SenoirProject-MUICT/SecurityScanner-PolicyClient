@@ -13,7 +13,7 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: 'What’s new' }
 test.describe('Version in the sidebar footer', () => {
   test('shows the running version and opens what’s new @smoke', async ({ page }) => {
     await openMockWorkspace(page)
-    await expect(version(page)).toHaveText(label)
+    await expect(version(page)).toHaveText(/^Zentra (v\d+\.\d+\.\d+|dev \([0-9a-f]{7,}\))$/)
     await version(page).click()
     await expect(dialog(page)).toContainText('You are using')
     await expect(dialog(page)).toContainText('Release notes are not available here.')

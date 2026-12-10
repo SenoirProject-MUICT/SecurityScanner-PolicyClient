@@ -1,6 +1,6 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { accountButton, destinations, navLink, sidebarToggle, tooltip, workspaceSwitcher } from '../support/sidebar'
+import { destinations, navLink, sidebarToggle, tooltip, workspaceMenuButton } from '../support/sidebar'
 
 test.skip(({ mode }) => mode !== 'mock', 'The sidebar does not depend on the API; these run against the mock client.')
 
@@ -31,12 +31,14 @@ test.describe('Collapsing to icons', () => {
     await expect(tooltip(page, 'Code review')).toBeVisible()
   })
 
-  test('names the workspace and account pictures on hover @a11y', async ({ page }) => {
-    const { user } = await openMockWorkspace(page)
+  test('names the icon-only controls on hover @a11y', async ({ page }) => {
+    await openMockWorkspace(page)
     await sidebarToggle(page).click()
-    await workspaceSwitcher(page).hover()
+    await workspaceMenuButton(page).hover()
     await expect(tooltip(page, 'E2E workspace')).toBeVisible()
-    await accountButton(page).hover()
-    await expect(tooltip(page, user.name)).toBeVisible()
+    await page.getByRole('button', { name: 'Search policies' }).hover()
+    await expect(tooltip(page, 'Search policies')).toBeVisible()
+    await page.getByRole('button', { name: 'Create a policy' }).hover()
+    await expect(tooltip(page, 'Create a policy')).toBeVisible()
   })
 })
