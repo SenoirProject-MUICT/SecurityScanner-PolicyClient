@@ -161,6 +161,7 @@ You do not need Docker for this. Put your project's settings in `apps/backend/.e
 - `pnpm dev` — run the client dev server. Set `VITE_DATA_MODE=mock` to use sample data with no backend.
 - `pnpm install:all` — install frontend and backend dependencies without starting anything.
 - `pnpm lint` — lint the client.
+- `pnpm test:visual` — compare screenshots of the client with the approved images; needs Docker ([details](docs/visual-testing.md)).
 - `pnpm build` — type-check and build the client.
 - `pnpm supabase status` — inspect the local Supabase stack. It prints local keys.
 - `pnpm supabase start --network-id supabase_loopback_policies-client -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor` — run after `pnpm stop` to also get Supabase Studio at <http://localhost:54323>. It downloads about 1.4 GB more and prints local keys.
