@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLabels } from '@/libs/labels/hooks'
 import { usePolicies } from '@/libs/policies/hooks'
+import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { LabelNameForm } from './label-name-form'
 import { LabelRow } from './label-row'
@@ -21,7 +22,9 @@ const duplicateMessage = 'A label with this name already exists.'
 export function LabelsPage() {
   const { labels, labelRecords, isLoading, create, update, remove } = useLabels()
   const { policies, isLoading: policiesLoading, error: policiesError } = usePolicies()
+  const { workspaces, selectedWorkspaceId } = useWorkspaces()
   const navigate = useWorkspaceNavigate()
+  const isAdmin = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role === 'admin'
   const [editor, setEditor] = useState<Editor>(null)
   const [filter, setFilter] = useState('')
   const [removal, setRemoval] = useState<{ name: string; open: boolean } | null>(null)
@@ -141,20 +144,20 @@ export function LabelsPage() {
             : visible.map((name) => {
               const record = recordFor(name)
               const count = countsKnown ? countFor(name) : undefined
-              if (editor?.mode === 'rename' && editor.name === name) {
+              if (isAdmin && editor?.mode === 'rename' && editor.name === name) {
                 return <div className="labels-editor" role="row" key={name}><div role="cell" aria-colspan={4}>
                   <LabelNameForm initialName={name} hint={count ? `Also renames it on ${count} ${count === 1 ? 'policy' : 'policies'}.` : 'Policies that use it are renamed too.'} submitLabel="Save" pendingLabel="Saving…" onSubmit={(next) => submitRename(name, next)} onCancel={() => cancelRename(name)} />
                 </div></div>
               }
-              return <LabelRow key={name} name={name} createdBy={record?.createdBy} count={count}
-                onRename={() => setEditor({ mode: 'rename', name })}
-                onRemove={() => { removedRef.current = false; setRemoval({ name, open: true }) }}
+              return <LabelRow key={name} name={name} createdBy={record?.createdBy} count={count} canManage={isAdmin}
+                onRename={() => { if (isAdmin) setEditor({ mode: 'rename', name }) }}
+                onRemove={() => { if (isAdmin) { removedRef.current = false; setRemoval({ name, open: true }) } }}
                 onBrowse={() => browse(name)} />
             })}
         </div>}
 
     <RemoveLabelDialog
-      open={Boolean(removal?.open)}
+      open={isAdmin && Boolean(removal?.open)}
       name={removal?.name ?? ''}
       count={removal ? countFor(removal.name) : 0}
       isRemoving={isRemoving}

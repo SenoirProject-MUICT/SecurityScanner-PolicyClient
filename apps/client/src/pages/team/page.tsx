@@ -129,6 +129,7 @@ function TeamView() {
     <AlertDialog open={confirmOpen} onOpenChange={(open) => { if (!open && !isMutating) setConfirmOpen(false) }}>
       <AlertDialogContent finalFocus={() => returnFocusRef.current ?? true}>
         <AlertDialogHeader><AlertDialogTitle>{copy?.title}</AlertDialogTitle><AlertDialogDescription>{copy?.description}</AlertDialogDescription></AlertDialogHeader>
+        {copy?.warning && <Alert><AlertCircle /><AlertDescription>{copy.warning}</AlertDescription></Alert>}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isMutating}>{copy?.cancel}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={isMutating} onClick={(event) => { event.preventDefault(); void confirm() }}>{isMutating ? copy?.busy : copy?.confirm}</AlertDialogAction>
@@ -142,7 +143,16 @@ function confirmationCopy({ action, member }: Confirmation, self: boolean, works
   if (action === 'demote') return { title: 'Make yourself a member?', description: 'You will no longer be able to invite people, manage members or change workspace settings. Another admin has to restore it.', cancel: 'Cancel', confirm: 'Become a member', busy: 'Updating…' }
   if (action === 'deactivate') return { title: 'Deactivate yourself?', description: `You will lose access to ${workspaceName}. Another admin has to reactivate you.`, cancel: 'Cancel', confirm: 'Deactivate myself', busy: 'Deactivating…' }
   if (member.status === 'invited') return { title: 'Cancel this invitation?', description: `${member.email} will no longer be able to join ${workspaceName} with it. You can invite them again later.`, cancel: 'Keep invitation', confirm: 'Cancel invitation', busy: 'Cancelling…' }
-  return { title: self ? 'Remove yourself?' : 'Remove this member?', description: self ? `You will lose access to ${workspaceName}. Another admin has to invite you again.` : `${member.email} will lose access to ${workspaceName}. You can invite them again later.`, cancel: 'Cancel', confirm: 'Remove member', busy: 'Removing…' }
+  return {
+    title: self ? 'Remove yourself?' : 'Remove this member?',
+    description: self ? `You will lose access to ${workspaceName}. Another admin has to invite you again.` : `${member.email} will lose access to ${workspaceName}. You can invite them again later.`,
+    warning: self
+      ? 'Removing yourself does not invalidate active join codes. Anyone with an active code can still join unless an admin revokes or rotates it.'
+      : 'Removing a member does not invalidate active join codes. They can rejoin with an active code unless you revoke or rotate it. Deactivate the member instead to block rejoining.',
+    cancel: 'Cancel',
+    confirm: 'Remove member',
+    busy: 'Removing…',
+  }
 }
 
 function message(cause: unknown) { return cause instanceof Error ? cause.message : 'Please try again.' }

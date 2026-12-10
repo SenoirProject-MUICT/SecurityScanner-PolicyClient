@@ -28,12 +28,21 @@ def test_a_blank_name_is_refused(team):
 def test_renaming_a_label_renames_it_on_policies(team):
     label = create(team.admin, team.workspace).json()
     create(team.admin, team.workspace, "Privacy")
-    team.admin.policy(team.workspace, labels=["Security", "Privacy"])
+    policy = team.admin.policy(team.workspace, labels=["Security", "Privacy"])
 
-    renamed = team.member.patch(f"/labels/{label['id']}", team.workspace, json={"name": "Safety"})
+    assert (
+        team.member.patch(
+            f"/labels/{label['id']}", team.workspace, json={"name": "Safety"}
+        ).status_code
+        == 403
+    )
+    renamed = team.admin.patch(f"/labels/{label['id']}", team.workspace, json={"name": "Safety"})
 
+    assert renamed.status_code == 200
     assert renamed.json()["name"] == "Safety"
-    assert team.member.get("/policies", team.workspace).json()[0]["labels"] == ["Safety", "Privacy"]
+    updated_policy = team.member.get("/policies", team.workspace).json()[0]
+    assert updated_policy["labels"] == ["Safety", "Privacy"]
+    assert updated_policy["status"] == policy["status"]
     assert names(team.member, team.workspace) == ["Privacy", "Safety"]
 
 
@@ -41,11 +50,13 @@ def test_a_label_in_use_cannot_be_deleted(team):
     label = create(team.admin, team.workspace).json()
     policy = team.admin.policy(team.workspace, labels=["Security"])
 
-    refused = team.member.delete(f"/labels/{label['id']}", team.workspace)
+    assert team.member.delete(f"/labels/{label['id']}", team.workspace).status_code == 403
+    refused = team.admin.delete(f"/labels/{label['id']}", team.workspace)
     assert (refused.status_code, "1 policy" in refused.json()["detail"]) == (409, True)
 
     team.admin.delete(f"/policies/{policy['id']}", team.workspace)
-    assert team.member.delete(f"/labels/{label['id']}", team.workspace).status_code == 204
+    assert team.member.delete(f"/labels/{label['id']}", team.workspace).status_code == 403
+    assert team.admin.delete(f"/labels/{label['id']}", team.workspace).status_code == 204
     assert names(team.admin, team.workspace) == []
 
 

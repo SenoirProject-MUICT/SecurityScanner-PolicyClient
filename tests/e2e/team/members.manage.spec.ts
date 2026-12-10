@@ -75,6 +75,8 @@ test('removing a member is confirmed, and focus stays on the page @regression', 
 
   await openMemberMenu(page, them)
   await page.getByRole('menuitem', { name: 'Remove from workspace…' }).click()
+  await expect(confirm).toContainText(/active join codes/i)
+  await expect(confirm).toContainText(/deactivate/i)
   await confirm.getByRole('button', { name: 'Cancel' }).click()
   await expect(memberRow(page, them).getByRole('button', { name: /^Actions for / })).toBeFocused()
 
