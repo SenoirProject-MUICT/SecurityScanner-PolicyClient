@@ -10,7 +10,9 @@ from typing import Literal
 
 from policydesk_api.integrations.github import GitHubApp, GitHubError, GitHubNotFound
 
-CheckStatus = Literal["queued", "in_progress", "success", "failure", "skipped", "cancelled", "neutral"]
+CheckStatus = Literal[
+    "queued", "in_progress", "success", "failure", "skipped", "cancelled", "neutral"
+]
 ChecksState = Literal["success", "failure", "pending"]
 MergeMethod = Literal["merge", "squash", "rebase"]
 
@@ -20,10 +22,24 @@ MAX_CHECK_PAGES = 5
 MAX_OUTPUT_CHARS = 4000
 ACTIONS_JOB_URL = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
 CONCLUSIONS: dict[str, CheckStatus] = {
-    "SUCCESS": "success", "NEUTRAL": "neutral", "SKIPPED": "skipped", "STALE": "skipped", "CANCELLED": "cancelled",
+    "SUCCESS": "success",
+    "NEUTRAL": "neutral",
+    "SKIPPED": "skipped",
+    "STALE": "skipped",
+    "CANCELLED": "cancelled",
 }
-STATUS_STATES: dict[str, CheckStatus] = {"SUCCESS": "success", "PENDING": "in_progress", "EXPECTED": "queued"}
-ROLLUP_STATES: dict[str, ChecksState] = {"SUCCESS": "success", "FAILURE": "failure", "ERROR": "failure", "PENDING": "pending", "EXPECTED": "pending"}
+STATUS_STATES: dict[str, CheckStatus] = {
+    "SUCCESS": "success",
+    "PENDING": "in_progress",
+    "EXPECTED": "queued",
+}
+ROLLUP_STATES: dict[str, ChecksState] = {
+    "SUCCESS": "success",
+    "FAILURE": "failure",
+    "ERROR": "failure",
+    "PENDING": "pending",
+    "EXPECTED": "pending",
+}
 
 CHECKS_FRAGMENT = """
 commits(last: 1) { nodes { commit { statusCheckRollup {
@@ -42,7 +58,8 @@ commits(last: 1) { nodes { commit { statusCheckRollup {
 } } } }
 """
 
-OVERVIEW_QUERY = """
+OVERVIEW_QUERY = (
+    """
 query PullRequestOverview($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
     viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed
@@ -51,11 +68,14 @@ query PullRequestOverview($owner: String!, $name: String!, $number: Int!, $after
       headRefOid headRefName baseRefName
       mergeTitle: viewerMergeHeadlineText(mergeType: MERGE) mergeBody: viewerMergeBodyText(mergeType: MERGE)
       squashTitle: viewerMergeHeadlineText(mergeType: SQUASH) squashBody: viewerMergeBodyText(mergeType: SQUASH)
-      """ + CHECKS_FRAGMENT + """
+      """
+    + CHECKS_FRAGMENT
+    + """
     }
   }
 }
 """
+)
 
 STATE_QUERY = """
 query PullRequestChecksState($owner: String!, $name: String!, $number: Int!) {
@@ -118,23 +138,46 @@ def get_overview(app: GitHubApp, token: str, owner: str, name: str, number: int)
         more, page = _contexts(_rollup(next_pull))
         nodes += more
     methods: list[MergeMethod] = [
-        method for method, flag in (("merge", "mergeCommitAllowed"), ("squash", "squashMergeAllowed"), ("rebase", "rebaseMergeAllowed")) if repo.get(flag)
+        method
+        for method, flag in (
+            ("merge", "mergeCommitAllowed"),
+            ("squash", "squashMergeAllowed"),
+            ("rebase", "rebaseMergeAllowed"),
+        )
+        if repo.get(flag)
     ]
     return Overview(
-        title=pull["title"], state=pull["state"].lower(), is_draft=pull["isDraft"], mergeable=pull.get("mergeable") or "UNKNOWN",
-        merge_state=pull.get("mergeStateStatus") or "UNKNOWN", review_decision=pull.get("reviewDecision"),
-        head_sha=pull["headRefOid"], source_branch=pull["headRefName"], target_branch=pull["baseRefName"],
-        viewer_permission=repo.get("viewerPermission"), viewer_can_update=bool(pull.get("viewerCanUpdate")), methods=methods,
+        title=pull["title"],
+        state=pull["state"].lower(),
+        is_draft=pull["isDraft"],
+        mergeable=pull.get("mergeable") or "UNKNOWN",
+        merge_state=pull.get("mergeStateStatus") or "UNKNOWN",
+        review_decision=pull.get("reviewDecision"),
+        head_sha=pull["headRefOid"],
+        source_branch=pull["headRefName"],
+        target_branch=pull["baseRefName"],
+        viewer_permission=repo.get("viewerPermission"),
+        viewer_can_update=bool(pull.get("viewerCanUpdate")),
+        methods=methods,
         messages={
-            "merge": {"title": pull.get("mergeTitle") or "", "message": pull.get("mergeBody") or ""},
-            "squash": {"title": pull.get("squashTitle") or "", "message": pull.get("squashBody") or ""},
+            "merge": {
+                "title": pull.get("mergeTitle") or "",
+                "message": pull.get("mergeBody") or "",
+            },
+            "squash": {
+                "title": pull.get("squashTitle") or "",
+                "message": pull.get("squashBody") or "",
+            },
         },
         checks=[_parse_check(node) for node in nodes if node],
-        checks_state=ROLLUP_STATES.get((rollup or {}).get("state") or ""), checks_truncated=bool(page.get("hasNextPage")),
+        checks_state=ROLLUP_STATES.get((rollup or {}).get("state") or ""),
+        checks_truncated=bool(page.get("hasNextPage")),
     )
 
 
-def get_checks_state(app: GitHubApp, token: str, owner: str, name: str, number: int) -> ChecksState | None:
+def get_checks_state(
+    app: GitHubApp, token: str, owner: str, name: str, number: int
+) -> ChecksState | None:
     """The one-word summary shown in lists. None when there are no checks or they cannot be read."""
     try:
         _, pull = _read(app, token, STATE_QUERY, {"owner": owner, "name": name, "number": number})
@@ -149,8 +192,12 @@ def _read(app: GitHubApp, token: str, query: str, variables: dict) -> tuple[dict
     if pull := repo.get("pullRequest"):
         return repo, pull
     if any(error.get("type") == "NOT_FOUND" for error in errors) or not errors:
-        raise GitHubNotFound("GitHub could not find this pull request, or this account cannot see it.")
-    raise GitHubError("GitHub would not return this pull request. Check the Policy Desk app's permissions.")
+        raise GitHubNotFound(
+            "GitHub could not find this pull request, or this account cannot see it."
+        )
+    raise GitHubError(
+        "GitHub would not return this pull request. Check the Policy Desk app's permissions."
+    )
 
 
 def _rollup(pull: dict) -> dict | None:
@@ -167,9 +214,15 @@ def _parse_check(node: dict) -> Check:
     if node.get("__typename") == "StatusContext":
         status = STATUS_STATES.get(node.get("state") or "", "failure")
         return Check(
-            name=node.get("context") or "status", source="Commit status", status=status, required=bool(node.get("isRequired")),
+            name=node.get("context") or "status",
+            source="Commit status",
+            status=status,
+            required=bool(node.get("isRequired")),
             # A commit status is a single report, so it has no duration.
-            started_at=None, completed_at=None, url=node.get("targetUrl"), description=node.get("description") or "",
+            started_at=None,
+            completed_at=None,
+            url=node.get("targetUrl"),
+            description=node.get("description") or "",
         )
     suite = node.get("checkSuite") or {}
     workflow_run = suite.get("workflowRun") or {}
@@ -181,11 +234,19 @@ def _parse_check(node: dict) -> Check:
     else:
         status = "in_progress" if node.get("status") == "IN_PROGRESS" else "queued"
     return Check(
-        name=node.get("name") or "check", source=workflow or (suite.get("app") or {}).get("name") or "", status=status,
-        required=bool(node.get("isRequired")), started_at=node.get("startedAt"), completed_at=node.get("completedAt"),
-        url=node.get("detailsUrl"), description="",
-        check_run_id=node.get("databaseId"), workflow_run_id=workflow_run.get("databaseId") or (int(job[1]) if job else None),
-        job_id=int(job[2]) if job else None, conclusion=(node.get("conclusion") or "").lower() or None,
-        output_title=node.get("title") or "", output_summary=(node.get("summary") or "")[:MAX_OUTPUT_CHARS],
+        name=node.get("name") or "check",
+        source=workflow or (suite.get("app") or {}).get("name") or "",
+        status=status,
+        required=bool(node.get("isRequired")),
+        started_at=node.get("startedAt"),
+        completed_at=node.get("completedAt"),
+        url=node.get("detailsUrl"),
+        description="",
+        check_run_id=node.get("databaseId"),
+        workflow_run_id=workflow_run.get("databaseId") or (int(job[1]) if job else None),
+        job_id=int(job[2]) if job else None,
+        conclusion=(node.get("conclusion") or "").lower() or None,
+        output_title=node.get("title") or "",
+        output_summary=(node.get("summary") or "")[:MAX_OUTPUT_CHARS],
         output_text=(node.get("text") or "")[:MAX_OUTPUT_CHARS],
     )

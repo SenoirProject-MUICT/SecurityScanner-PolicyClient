@@ -50,11 +50,15 @@ def authorize_url(user: AuthenticatedUser, workspace_id: str, request_id: str) -
         raise HTTPException(status_code=503, detail="GitHub is not set up on this server.")
     row = repository_integrations.get_review_request_row(user.supabase, request_id, workspace_id)
     if not row:
-        raise HTTPException(status_code=404, detail="This pull request could not be found. Refresh the page and try again.")
+        raise HTTPException(
+            status_code=404,
+            detail="This pull request could not be found. Refresh the page and try again.",
+        )
     # The return path comes from the database, never from the caller, so it cannot send anyone elsewhere.
     state = sign_state(
         {"w": workspace_id, "u": user.id, "p": f"repositories/{row['repository_id']}/{row['id']}"},
-        get_settings().github_app_client_secret, PURPOSE,
+        get_settings().github_app_client_secret,
+        PURPOSE,
     )
     return {"url": app.authorize_url(state)}
 
@@ -68,7 +72,13 @@ def callback_redirect(state: str | None, code: str | None, error: str | None) ->
             return None
         data, error = invalid.data, "expired"
     if error:
-        query = {"github_link_error": "cancelled" if error == "access_denied" else "expired" if error == "expired" else "github_error"}
+        query = {
+            "github_link_error": "cancelled"
+            if error == "access_denied"
+            else "expired"
+            if error == "expired"
+            else "github_error"
+        }
     elif code:
         query = {"github_link_code": code, "github_link_state": state}
     else:
@@ -81,9 +91,15 @@ def complete_link(user: AuthenticatedUser, code: str, state: str) -> dict:
     try:
         data = verify_state(state, get_settings().github_app_client_secret, PURPOSE)
     except InvalidState as invalid:
-        raise HTTPException(status_code=410, detail="This GitHub approval has expired. Click Authorize GitHub again.") from invalid
+        raise HTTPException(
+            status_code=410,
+            detail="This GitHub approval has expired. Click Authorize GitHub again.",
+        ) from invalid
     if data["u"] != user.id:
-        raise HTTPException(status_code=403, detail="This GitHub approval was started by a different Policy Desk sign-in. Click Authorize GitHub again.")
+        raise HTTPException(
+            status_code=403,
+            detail="This GitHub approval was started by a different Policy Desk sign-in. Click Authorize GitHub again.",
+        )
     try:
         token = app.exchange_user_code(code)
         github_user_id, login = app.get_user(token.access_token)
@@ -126,7 +142,10 @@ def linked_account(user_id: str) -> LinkedAccount | None:
 
 def _fresh(row: dict) -> bool:
     expires_at = row.get("access_expires_at")
-    return not expires_at or datetime.fromisoformat(expires_at.replace("Z", "+00:00")).timestamp() - 60 > time.time()
+    return (
+        not expires_at
+        or datetime.fromisoformat(expires_at.replace("Z", "+00:00")).timestamp() - 60 > time.time()
+    )
 
 
 def _forget(user_id: str) -> None:
@@ -136,12 +155,21 @@ def _forget(user_id: str) -> None:
 
 def _save(user_id: str, token: UserToken, github_user_id: int, login: str) -> None:
     cipher = _cipher()
-    repository.upsert_link_row(get_admin_client(), {
-        "user_id": user_id, "github_user_id": github_user_id, "github_login": login,
-        "access_token": cipher.encrypt(token.access_token.encode()).decode(), "access_expires_at": _iso(token.expires_at),
-        "refresh_token": cipher.encrypt(token.refresh_token.encode()).decode() if token.refresh_token else None,
-        "refresh_expires_at": _iso(token.refresh_expires_at), "updated_at": datetime.now(UTC).isoformat(),
-    })
+    repository.upsert_link_row(
+        get_admin_client(),
+        {
+            "user_id": user_id,
+            "github_user_id": github_user_id,
+            "github_login": login,
+            "access_token": cipher.encrypt(token.access_token.encode()).decode(),
+            "access_expires_at": _iso(token.expires_at),
+            "refresh_token": cipher.encrypt(token.refresh_token.encode()).decode()
+            if token.refresh_token
+            else None,
+            "refresh_expires_at": _iso(token.refresh_expires_at),
+            "updated_at": datetime.now(UTC).isoformat(),
+        },
+    )
 
 
 def _iso(timestamp: float | None) -> str | None:
@@ -160,5 +188,9 @@ def _cipher() -> Fernet:
     settings = get_settings()
     secret = settings.join_code_encryption_key or settings.supabase_service_role_key
     if not secret:
-        raise HTTPException(status_code=503, detail="This server has no encryption key for GitHub authorizations.")
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(f"github-user-token:{secret}".encode()).digest()))
+        raise HTTPException(
+            status_code=503, detail="This server has no encryption key for GitHub authorizations."
+        )
+    return Fernet(
+        base64.urlsafe_b64encode(hashlib.sha256(f"github-user-token:{secret}".encode()).digest())
+    )

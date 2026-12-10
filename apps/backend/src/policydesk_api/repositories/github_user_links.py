@@ -2,7 +2,9 @@ from typing import Any
 
 
 def get_link_row(admin: Any, user_id: str) -> dict | None:
-    response = admin.table("github_user_links").select("*").eq("user_id", user_id).maybe_single().execute()
+    response = (
+        admin.table("github_user_links").select("*").eq("user_id", user_id).maybe_single().execute()
+    )
     return response.data if response is not None else None
 
 

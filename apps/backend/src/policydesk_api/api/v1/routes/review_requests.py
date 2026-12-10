@@ -21,25 +21,35 @@ def list_review_requests(
 
 
 @router.get("/{request_id}")
-def get_review_request(request_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)) -> dict:
+def get_review_request(
+    request_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)
+) -> dict:
     return service.get_review_request(user, workspace_id, request_id)
 
 
 @router.get("/{request_id}/status")
-def get_pull_request_status(request_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)) -> dict:
+def get_pull_request_status(
+    request_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)
+) -> dict:
     return pull_requests.get_status(user, workspace_id, request_id)
 
 
 @router.post("/{request_id}/merge")
-def merge_pull_request(request_id: str, payload: MergeInput, user: CurrentUser, workspace_id: str = Query(min_length=1)) -> dict:
+def merge_pull_request(
+    request_id: str, payload: MergeInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
+) -> dict:
     return pull_requests.merge(user, workspace_id, request_id, payload)
 
 
 @router.post("/{request_id}/close")
-def close_pull_request(request_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)) -> dict:
+def close_pull_request(
+    request_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)
+) -> dict:
     return pull_requests.close(user, workspace_id, request_id)
 
 
 @router.post("/{request_id}/reopen")
-def reopen_pull_request(request_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)) -> dict:
+def reopen_pull_request(
+    request_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)
+) -> dict:
     return pull_requests.reopen(user, workspace_id, request_id)

@@ -28,11 +28,16 @@ def verify_state(token: str, secret: str, purpose: str, now: float | None = None
     """Every state names a workspace ("w") and a user ("u"). A token signed for another purpose is invalid."""
     payload, _, signature = token.partition(".")
     try:
-        valid = bool(secret) and hmac.compare_digest(_b64decode(signature), _mac(secret, purpose, payload))
+        valid = bool(secret) and hmac.compare_digest(
+            _b64decode(signature), _mac(secret, purpose, payload)
+        )
         data = json.loads(_b64decode(payload)) if valid else None
     except ValueError:
         data = None
-    if not isinstance(data, dict) or not all(isinstance(data.get(key), expected) for key, expected in (("w", str), ("u", str), ("e", int))):
+    if not isinstance(data, dict) or not all(
+        isinstance(data.get(key), expected)
+        for key, expected in (("w", str), ("u", str), ("e", int))
+    ):
         raise InvalidState()
     if data["e"] <= (now if now is not None else time.time()):
         raise InvalidState(data)

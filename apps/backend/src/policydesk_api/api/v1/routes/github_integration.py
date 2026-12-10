@@ -24,26 +24,39 @@ def get_status(user: CurrentUser) -> dict:
 
 
 @router.get("/install-url")
-def get_install_url(user: CurrentUser, workspace_id: str = Query(min_length=1), new_account: bool = False) -> dict:
+def get_install_url(
+    user: CurrentUser, workspace_id: str = Query(min_length=1), new_account: bool = False
+) -> dict:
     return repository_connections.github_install_url(user, workspace_id, new_account)
 
 
 @router.get("/pending-installations")
-def list_pending_installations(user: CurrentUser, token: str = Query(min_length=1), workspace_id: str = Query(min_length=1)) -> list[dict]:
+def list_pending_installations(
+    user: CurrentUser, token: str = Query(min_length=1), workspace_id: str = Query(min_length=1)
+) -> list[dict]:
     return repository_connections.list_pending_installations(user, workspace_id, token)
 
 
 @router.post("/pending-installations", status_code=201)
 def link_pending_installation(
-    payload: LinkInstallationInput, user: CurrentUser, background_tasks: BackgroundTasks, workspace_id: str = Query(min_length=1),
+    payload: LinkInstallationInput,
+    user: CurrentUser,
+    background_tasks: BackgroundTasks,
+    workspace_id: str = Query(min_length=1),
 ) -> dict:
-    connection = repository_connections.link_pending_installation(user, workspace_id, payload.token, payload.installation_id)
+    connection = repository_connections.link_pending_installation(
+        user, workspace_id, payload.token, payload.installation_id
+    )
     background_tasks.add_task(repository_sync.sync_new_connection, connection)
     return repository_connections.list_connection(user, workspace_id, connection["id"])
 
 
 @router.get("/user/authorize-url")
-def get_user_authorize_url(user: CurrentUser, workspace_id: str = Query(min_length=1), request_id: str = Query(min_length=1)) -> dict:
+def get_user_authorize_url(
+    user: CurrentUser,
+    workspace_id: str = Query(min_length=1),
+    request_id: str = Query(min_length=1),
+) -> dict:
     return github_accounts.authorize_url(user, workspace_id, request_id)
 
 
@@ -68,7 +81,9 @@ def installation_callback(
 ) -> RedirectResponse:
     if link_url := github_accounts.callback_redirect(state, code, error):
         return RedirectResponse(link_url, status_code=302)
-    url, connection = repository_connections.complete_github_installation(installation_id, state, code, setup_action, error)
+    url, connection = repository_connections.complete_github_installation(
+        installation_id, state, code, setup_action, error
+    )
     if connection:
         # Redirect right away; the repositories page shows per-repository sync progress.
         background_tasks.add_task(repository_sync.sync_new_connection, connection)
@@ -84,15 +99,21 @@ async def receive_webhook(
     x_github_delivery: str | None = Header(default=None),
 ) -> dict:
     body = await request.body()
-    if not verify_webhook_signature(get_settings().github_webhook_secret, body, x_hub_signature_256):
+    if not verify_webhook_signature(
+        get_settings().github_webhook_secret, body, x_hub_signature_256
+    ):
         raise HTTPException(status_code=401, detail="Invalid webhook signature.")
     if not x_github_event or not x_github_delivery:
         raise HTTPException(status_code=400, detail="Missing GitHub event or delivery headers.")
     try:
         payload = json.loads(body)
     except ValueError as error:
-        raise HTTPException(status_code=400, detail="The webhook body is not valid JSON.") from error
-    status, delivery = await run_in_threadpool(github_webhooks.record_delivery, x_github_delivery, x_github_event, payload)
+        raise HTTPException(
+            status_code=400, detail="The webhook body is not valid JSON."
+        ) from error
+    status, delivery = await run_in_threadpool(
+        github_webhooks.record_delivery, x_github_delivery, x_github_event, payload
+    )
     if delivery:
         background_tasks.add_task(github_webhooks.process_delivery, delivery, payload)
     return {"status": status}
