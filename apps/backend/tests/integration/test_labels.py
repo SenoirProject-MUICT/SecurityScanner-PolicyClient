@@ -2,8 +2,6 @@
 
 import uuid
 
-import pytest
-
 
 def create(person, workspace, name="Security"):
     return person.post("/labels", workspace, json={"name": name})
@@ -63,40 +61,67 @@ def test_each_workspace_has_its_own_labels(team):
     assert label["workspaceId"] == other
 
 
-@pytest.mark.xfail(
-    reason="BUG: a duplicate label name is a 500 instead of a conflict", raises=AssertionError
-)
+def test_renaming_a_label_to_a_name_already_on_a_policy_deduplicates_labels(team):
+    label = create(team.admin, team.workspace, "alpha").json()
+    team.admin.policy(team.workspace, labels=["alpha", "ghost"])
+
+    renamed = team.member.patch(f"/labels/{label['id']}", team.workspace, json={"name": "ghost"})
+
+    assert renamed.status_code == 200
+    assert renamed.json()["name"] == "ghost"
+    assert team.member.get("/policies", team.workspace).json()[0]["labels"] == ["ghost"]
+
+
+def test_renaming_a_label_can_change_its_letter_case(team):
+    label = create(team.admin, team.workspace, "Security").json()
+    team.admin.policy(team.workspace, labels=["Security"])
+
+    renamed = team.member.patch(f"/labels/{label['id']}", team.workspace, json={"name": "security"})
+
+    assert renamed.status_code == 200
+    assert renamed.json()["name"] == "security"
+    assert team.member.get("/policies", team.workspace).json()[0]["labels"] == ["security"]
+
+
 def test_a_duplicate_name_is_a_conflict(team):
     create(team.admin, team.workspace)
 
     assert create(team.member, team.workspace, "security").status_code == 409
 
 
-@pytest.mark.xfail(
-    reason="BUG: policies are rewritten before the label rename, which then fails",
-    raises=AssertionError,
-)
 def test_a_failed_rename_leaves_policies_alone(team):
     label = create(team.admin, team.workspace).json()
     create(team.admin, team.workspace, "Privacy")
     team.admin.policy(team.workspace, labels=["Security"])
 
-    response = team.admin.patch(f"/labels/{label['id']}", team.workspace, json={"name": "Privacy"})
+    response = team.admin.patch(f"/labels/{label['id']}", team.workspace, json={"name": "privacy"})
 
-    assert response.status_code >= 400
+    assert response.status_code == 409
     assert team.admin.get("/policies", team.workspace).json()[0]["labels"] == ["Security"]
+    assert names(team.admin, team.workspace) == ["Privacy", "Security"]
 
 
-@pytest.mark.xfail(
-    reason="BUG: the API allows 1-60 characters, the database 2-32, so the difference is a 500",
-    raises=AssertionError,
-)
 def test_a_name_the_database_cannot_hold_is_a_validation_error(team):
     assert create(team.admin, team.workspace, "x").status_code == 422
     assert create(team.admin, team.workspace, "x" * 40).status_code == 422
 
+    label = create(team.admin, team.workspace, "keep").json()
+    team.admin.policy(team.workspace, labels=["keep"])
 
-@pytest.mark.xfail(reason="BUG: a missing label is a 500 instead of a 404", raises=AssertionError)
+    assert (
+        team.admin.patch(f"/labels/{label['id']}", team.workspace, json={"name": "x"}).status_code
+        == 422
+    )
+    assert (
+        team.admin.patch(
+            f"/labels/{label['id']}", team.workspace, json={"name": "x" * 40}
+        ).status_code
+        == 422
+    )
+    assert team.admin.get("/policies", team.workspace).json()[0]["labels"] == ["keep"]
+    assert names(team.admin, team.workspace) == ["keep"]
+
+
 def test_changing_a_label_that_is_gone_is_not_found(team):
     path = f"/labels/{uuid.uuid4()}"
 
@@ -104,10 +129,6 @@ def test_changing_a_label_that_is_gone_is_not_found(team):
     assert team.admin.delete(path, team.workspace).status_code == 404
 
 
-@pytest.mark.xfail(
-    reason="BUG: create_label does not check membership, so the RLS refusal becomes a 500",
-    raises=AssertionError,
-)
 def test_a_stranger_cannot_create_a_label(team, person):
     response = create(person("Stranger"), team.workspace)
 
