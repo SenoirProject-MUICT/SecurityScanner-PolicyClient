@@ -806,7 +806,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .label-summary-card,
 .dark .settings-card,
 .dark .schedule-card,
-.dark .team-card,
 .dark .empty-library,
 .dark .detail-card,
 .dark .assistant-help-card,
@@ -815,7 +814,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .recent-row,
 .dark .schedule-policy-row,
 .dark .schedule-policy-name,
-.dark .team-member-row,
 .dark .settings-key-row { border-color: var(--border-subtle); }
 .dark .recent-row { color: var(--text-secondary); background-color: transparent; }
 .dark .recent-row:hover { background: var(--surface-raised); }
@@ -835,7 +833,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .login-field input,
 .dark .draft-field-label input,
 .dark .draft-field-label textarea,
-.dark .team-form-select,
 .dark .workspace-settings-card input,
 .dark .settings-fields input { color: var(--text-primary); background: var(--surface-input); border-color: var(--border-default); }
 .dark .login-field input::placeholder { color: var(--text-muted); }
@@ -1356,100 +1353,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .loading-detail-title { width: 80%; height: 22px; margin-top: 7px; }
 .loading-detail-copy { width: 100%; height: 14px; }
 .loading-detail-copy.short { width: 68%; }
-
-.team-alert { margin: 0 0 16px; }
-.team-card { margin-bottom: 16px; }
-.team-card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 20px 22px; border-bottom: 1px solid var(--border-subtle); }
-.team-heading-copy { display: grid; gap: 6px; }
-.team-heading-copy [data-slot="card-title"] { color: var(--text-primary); font-size: 17px; font-weight: 500; }
-.team-heading-copy [data-slot="card-description"] { max-width: 620px; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
-.team-workspace-picker { display: grid; min-width: 190px; gap: 5px; color: var(--text-muted); font-size: 11px; }
-.team-select-wrap, .team-role-control { position: relative; display: inline-flex; align-items: center; }
-.team-select-wrap select, .team-role-control select, .team-form-select { height: 34px; padding: 0 32px 0 10px; color: var(--text-secondary); background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: 8px; outline: none; appearance: none; font-size: 12px; }
-.team-select-wrap select { width: 100%; }
-.team-select-wrap > svg, .team-role-control > svg { position: absolute; right: 10px; width: 14px; height: 14px; color: var(--text-muted); pointer-events: none; }
-.team-card-content { padding: 0 22px 20px; }
-.team-summary { display: flex; min-height: 70px; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border-subtle); }
-.team-workspace-name { display: inline-flex; min-width: 0; align-items: center; gap: 11px; }
-.team-workspace-mark { display: grid; width: 35px; height: 35px; flex: 0 0 auto; place-items: center; color: var(--success-text); background: var(--success-surface); border-radius: 10px; }
-.team-workspace-mark svg { width: 17px; height: 17px; }
-.team-workspace-name > span:last-child { display: grid; min-width: 0; gap: 3px; }
-.team-workspace-name small { color: var(--text-muted); font-size: 10px; }
-.team-workspace-name strong { overflow: hidden; color: var(--text-primary); font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.team-summary-count { display: flex; align-items: center; gap: 5px; color: var(--text-muted); font-size: 11px; white-space: nowrap; }
-.team-summary-count strong { color: var(--text-muted); font-size: 12px; }
-.team-summary-count i { width: 3px; height: 3px; margin-inline: 4px; background: #b9c2bb; border-radius: 50%; }
-.team-member-list { display: grid; }
-.team-member-row { display: grid; min-height: 77px; grid-template-columns: 38px minmax(150px, 1fr) auto auto; align-items: center; gap: 14px; border-bottom: 1px solid var(--border-default); }
-.team-member-row:last-child { border-bottom: 0; }
-.team-member-avatar { display: grid; width: 36px; height: 36px; place-items: center; color: var(--text-secondary); background: var(--success-surface); border: 1px solid var(--border-default); border-radius: 50%; font-size: 11px; font-weight: 500; }
-.team-member-identity { display: grid; min-width: 0; gap: 4px; }
-.team-member-name-line { display: flex; min-width: 0; align-items: center; gap: 7px; }
-.team-member-name-line > strong { overflow: hidden; color: var(--text-primary); font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.team-member-identity > span { overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.team-you-badge { height: 18px; padding-inline: 6px; color: var(--text-muted); font-size: 9px; }
-.team-status { display: inline-flex; height: 24px; gap: 5px; padding-inline: 8px; font-size: 10px; }
-.team-status > svg { width: 12px; height: 12px; }
-.team-status.status-active { color: var(--success-text); background: var(--success-surface); border-color: var(--border-default); }
-.team-status.status-invited { color: var(--warning-text); background: var(--warning-surface); border-color: var(--warning-border); }
-.team-status.status-disabled { color: var(--text-muted); background: var(--surface-hover); border-color: var(--border-default); }
-.team-member-actions { display: flex; align-items: center; gap: 7px; }
-.team-role-control select { width: 108px; height: 30px; padding-left: 9px; font-size: 11px; }
-.team-member-actions > [data-slot="button"] { font-size: 11px; }
-.team-remove-button { color: var(--text-muted); }
-.team-remove-button:hover { color: var(--danger-text); background: var(--danger-hover-surface); }
-.team-role-readonly { color: var(--text-muted); background: var(--surface-subtle); border-color: var(--border-default); font-size: 10px; }
-.team-skeleton-list { display: grid; }
-.team-skeleton-row { display: grid; min-height: 77px; grid-template-columns: 38px 1fr 108px; align-items: center; gap: 14px; border-bottom: 1px solid var(--border-default); }
-.team-skeleton-avatar { width: 36px; height: 36px; border-radius: 50%; }
-.team-skeleton-row > div { display: grid; gap: 7px; }
-.team-skeleton-name { width: 145px; height: 13px; }
-.team-skeleton-email { width: 190px; height: 11px; }
-.team-skeleton-action { width: 94px; height: 27px; }
-.team-empty { display: grid; min-height: 210px; align-content: center; justify-items: center; gap: 9px; color: var(--text-muted); text-align: center; }
-.team-empty > svg { width: 23px; height: 23px; margin-bottom: 2px; color: var(--text-muted); }
-.team-empty > strong { color: var(--text-secondary); font-size: 14px; }
-.team-empty > span { margin-bottom: 5px; font-size: 12px; }
-.team-roles-card { margin-bottom: 16px; }
-.team-role-note { display: flex; align-items: flex-start; gap: 12px; }
-.team-role-note-icon { display: grid; width: 31px; height: 31px; flex: 0 0 auto; place-items: center; color: var(--text-muted); background: var(--success-surface); border-radius: 9px; }
-.team-role-note-icon svg { width: 15px; height: 15px; }
-.team-role-note > div { display: grid; gap: 4px; }
-.team-role-note strong { color: var(--text-secondary); font-size: 12px; font-weight: 500; }
-.team-role-note p { max-width: 750px; margin: 0; color: var(--text-muted); font-size: 11px; line-height: 1.55; }
-.team-invite-dialog { gap: 19px; }
-.team-invite-dialog form { display: grid; gap: 21px; }
-.team-invite-dialog [data-slot="dialog-footer"] { margin-top: 0; }
-.team-header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.team-join-codes-card { margin-bottom: 16px; }
-.team-join-codes-card .team-card-header { border-bottom: 1px solid var(--border-subtle); }
-.team-create-code-button { height: 36px; flex: 0 0 auto; gap: 7px; white-space: nowrap; }
-.team-create-code-button svg { width: 15px; height: 15px; }
-.team-join-code-list { display: grid; }
-.team-join-code-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; border-bottom: 1px solid var(--border-subtle); }
-.team-join-code-row:last-child { border-bottom: 0; }
-.team-join-code-main { min-width: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 4px 10px; }
-.team-join-code-main small { grid-column: 2; color: var(--text-muted); font-size: 12px; }
-.team-join-code-main code { grid-column: 2; color: var(--text-primary); font-size: 12px; font-weight: 500; letter-spacing: .035em; overflow-wrap: anywhere; }
-.team-join-code-main .team-join-code-hidden { color: var(--text-muted); letter-spacing: .15em; }
-.team-join-code-status { grid-row: span 2; justify-self: start; }
-.team-join-code-status.status-active { border-color: var(--border-default); background: var(--success-surface); color: var(--success-text); }
-.team-join-code-status.status-expired, .team-join-code-status.status-revoked { border-color: var(--border-default); background: var(--surface-hover); color: var(--text-muted); }
-.team-join-code-actions { display: flex; align-items: center; gap: 6px; }
-.team-join-code-empty { color: var(--text-muted); font-size: 12px; }
-.team-join-code-empty { margin: 0; padding: 14px 0; }
-.team-join-code-loading { min-height: 62px; display: flex; align-items: center; color: var(--text-muted); font-size: 12px; }
-.team-join-code-dialog { gap: 18px; }
-.team-join-code-dialog [data-slot="dialog-description"] { max-width: 430px; line-height: 1.55; }
-.team-join-code-expiration { display: grid; gap: 8px; color: var(--text-primary); font-size: 13px; font-weight: 500; }
-.team-join-code-expiration .team-form-select { width: 100%; }
-.team-created-code { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
-.team-created-code code { overflow-wrap: anywhere; border: 1px solid var(--border-default); border-radius: 10px; background: var(--surface-subtle); padding: 12px; color: var(--success-text); font-size: 15px; font-weight: 500; letter-spacing: .04em; }
-.team-created-code small { grid-column: 1 / -1; color: var(--text-muted); font-size: 12px; }
-@media (max-width: 520px) {
-  .team-join-code-row { align-items: flex-start; }
-  .team-join-code-actions { flex-wrap: wrap; justify-content: flex-end; }
-}
 .workspace-setup-page { min-height: 100vh; display: grid; place-items: center; padding: 32px 20px 48px; background: radial-gradient(ellipse at 50% 5%, rgba(86, 139, 107, .09), transparent 44%), #f5f7f4; }
 .workspace-setup-page > .wordmark { position: absolute; top: 28px; left: 32px; }
 .workspace-setup-content { width: min(100%, 520px); display: flex; flex-direction: column; align-items: center; text-align: center; }
@@ -1658,34 +1561,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
   .workspace-unsaved-bar { right: 15px; bottom: 14px; left: 15px; align-items: stretch; flex-direction: column; gap: 12px; padding: 12px; }
   .workspace-unsaved-actions { justify-content: flex-end; }
 }
-.team-form-select { width: 100%; height: 36px; }
-.team-confirm-remove { color: #fff; background: #a84c40; }
-.team-confirm-remove:hover { background: var(--danger-hover); }
-
-@media (max-width: 740px) {
-  .team-card-header { flex-direction: column; gap: 14px; padding: 17px; }
-  .team-create-code-button { width: 100%; justify-content: center; }
-  .team-workspace-picker { width: 100%; }
-  .team-card-content { padding-inline: 17px; }
-  .team-member-row { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; padding-block: 12px; }
-  .team-status { grid-column: 2; grid-row: 2; width: fit-content; }
-  .team-member-actions, .team-role-readonly { grid-column: 3; grid-row: 1 / span 2; }
-  .team-member-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 145px; }
-  .team-member-actions > [data-slot="button"]:not(.team-remove-button) { order: 2; }
-  .team-role-control { order: 1; }
-  .team-remove-button { order: 3; }
-  .team-role-control select { width: 92px; }
-}
-@media (max-width: 480px) {
-  .team-summary { align-items: flex-start; flex-direction: column; justify-content: center; gap: 8px; padding-block: 13px; }
-  .team-member-row { grid-template-columns: 34px minmax(0, 1fr) auto; column-gap: 8px; }
-  .team-member-avatar { width: 32px; height: 32px; }
-  .team-member-identity > span { font-size: 10px; }
-  .team-member-actions { max-width: 115px; gap: 4px; }
-  .team-role-control select { width: 82px; padding-inline: 7px 24px; }
-  .team-member-actions > [data-slot="button"]:not(.team-remove-button) { padding-inline: 7px; }
-  .team-remove-button { width: 27px; }
-}
 
 @media (max-width: 740px) {
   .policy-search-dialog { width: min(calc(100% - 24px), 680px); border-radius: 16px; }
@@ -1827,11 +1702,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .workspace-setup-content > h1,
 .dark .workspace-setup-form-card h2,
 .dark .workspace-create-content > h1,
-.dark .team-heading-copy [data-slot="card-title"],
-.dark .team-workspace-name strong,
-.dark .team-member-name-line > strong,
-.dark .team-empty > strong,
-.dark .team-role-note strong,
 .dark .login-welcome h2,
 .dark .policy-dialog-header [data-slot="dialog-title"],
 .dark .delete-dialog [data-slot="alert-dialog-title"],
@@ -1898,16 +1768,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .workspace-setup-account,
 .dark .workspace-create-lede,
 .dark .workspace-create-account,
-.dark .team-heading-copy [data-slot="card-description"],
-.dark .team-workspace-picker,
-.dark .team-workspace-name small,
-.dark .team-summary-count,
-.dark .team-member-identity > span,
-.dark .team-role-note p,
-.dark .team-join-code-main small,
-.dark .team-join-code-empty,
-.dark .team-join-code-loading,
-.dark .team-created-code small,
 .dark .login-welcome > p,
 .dark .login-switch,
 .dark .login-legal,
@@ -1930,7 +1790,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .known-labels button,
 .dark .label-select-trigger,
 .dark .label-settings-button,
-.dark .team-member-actions button,
 .dark .workspace-create-back,
 .dark .workspace-setup-back { color: var(--text-secondary); }
 
@@ -1948,7 +1807,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .assistant-help-card,
 .dark .suggestion-card,
 .dark .settings-card,
-.dark .team-card,
 .dark .workspace-management-card,
 .dark .workspace-management-danger-card,
 .dark .workspace-setup-form-card,
@@ -1959,9 +1817,7 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .dashboard-policy-row,
 .dark .schedule-policy-row,
 .dark .schedule-policy-name,
-.dark .team-member-row,
 .dark .settings-key-row,
-.dark .team-role-note,
 .dark .workspace-settings-nav,
 .dark .workspace-settings-nav-divider { border-color: var(--border); }
 
@@ -1995,13 +1851,7 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .chart-range-select,
 .dark .schedule-range-controls button:not(.schedule-select-trigger),
 .dark .schedule-select-trigger,
-.dark .schedule-open-policy,
-.dark .team-select-wrap select,
-.dark .team-role-control select,
-.dark .team-form-select,
-.dark .team-role-readonly,
-.dark .team-join-code-main code,
-.dark .team-created-code code { color: var(--text-secondary); background-color: var(--surface-raised); border-color: var(--border-default); }
+.dark .schedule-open-policy { color: var(--text-secondary); background-color: var(--surface-raised); border-color: var(--border-default); }
 
 .dark .policy-fields input,
 .dark .policy-fields textarea,
@@ -2013,10 +1863,7 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .workspace-setup-field input,
 .dark .workspace-delete-dialog input,
 .dark .workspace-create-form input,
-.dark .login-field input,
-.dark .team-select-wrap select,
-.dark .team-role-control select,
-.dark .team-form-select { color: var(--text-primary); background-color: var(--surface-input); border-color: var(--border-default); }
+.dark .login-field input { color: var(--text-primary); background-color: var(--surface-input); border-color: var(--border-default); }
 
 .dark input::placeholder,
 .dark textarea::placeholder { color: var(--text-muted); opacity: 1; }
@@ -2040,9 +1887,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .policy-command-item,
 .dark .policy-command-copy strong,
 .dark .policy-command-search input,
-.dark .team-select-wrap select,
-.dark .team-role-control select,
-.dark .team-form-select,
 .dark .workspace-settings-nav-item,
 .dark .workspace-setup-option,
 .dark .workspace-setup-field,
@@ -2061,26 +1905,19 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .prompt-check,
 .dark .suggestion-button,
 .dark .trend-summary,
-.dark .schedule-detail-facts,
-.dark .team-role-note { border-color: var(--border); }
+.dark .schedule-detail-facts { border-color: var(--border); }
 .dark .login-divider::before,
 .dark .login-divider::after { background: var(--border); }
 
 .dark .label-tone-sage,
-.dark .status-active,
-.dark .team-status.status-active,
-.dark .team-join-code-status.status-active { color: var(--success-text); background: var(--success-surface); border-color: var(--success-border); }
+.dark .status-active { color: var(--success-text); background: var(--success-surface); border-color: var(--success-border); }
 .dark .label-tone-blue,
 .dark .status-scheduled { color: var(--info-text); background: var(--info-surface); border-color: var(--info-border); }
 .dark .label-tone-violet { color: var(--label-violet-text); background: var(--label-violet-surface); border-color: var(--label-violet-border); }
 .dark .label-tone-amber,
-.dark .status-draft,
-.dark .team-status.status-invited { color: var(--warning-text); background: var(--warning-surface); border-color: var(--warning-border); }
+.dark .status-draft { color: var(--warning-text); background: var(--warning-surface); border-color: var(--warning-border); }
 .dark .label-tone-rose,
-.dark .status-inactive,
-.dark .team-status.status-disabled,
-.dark .team-join-code-status.status-expired,
-.dark .team-join-code-status.status-revoked { color: var(--label-neutral-text); background: var(--label-neutral-surface); border-color: var(--label-neutral-border); }
+.dark .status-inactive { color: var(--label-neutral-text); background: var(--label-neutral-surface); border-color: var(--label-neutral-border); }
 .dark .label-tone-teal { color: var(--label-teal-text); background: var(--label-teal-surface); border-color: var(--label-teal-border); }
 
 .dark .policy-dialog-header [data-slot="dialog-title"],
@@ -2098,7 +1935,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .workspace-settings-danger-link,
 .dark .workspace-settings-danger-link svg,
 .dark .detail-actions .delete-action,
-.dark .team-remove-button:hover { color: var(--danger-text-strong); }
 .dark .workspace-unsaved-bar { color: var(--text-primary); background: var(--surface-subtle); border-color: var(--border-strong); }
 .dark .workspace-manager-cover { background: radial-gradient(ellipse at 82% 8%, rgb(255 255 255 / 7%), transparent 35%), linear-gradient(135deg, #252525, var(--surface-panel) 65%, #202020); }
 .dark .workspace-manager-card-footer { color: var(--text-secondary); background: #171717; border-color: var(--border); }
@@ -2123,7 +1959,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .activity-dot-draft { background: var(--activity-draft); }
 .dark .activity-dot-scheduled { background: var(--activity-scheduled); }
 .dark .activity-dot-total { background: var(--activity-total); }
-.dark .team-member-actions .team-remove-button:hover { color: var(--danger-text-strong); background: var(--danger-hover-surface); }
 
 .dark .policy-command,
 .dark .policy-command-search kbd,
@@ -2172,11 +2007,9 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .dialog-submit:hover,
 .dark .composer-footer button:hover { color: var(--brand-foreground); background: var(--brand-hover); }
 .dark .confirm-delete,
-.dark .team-confirm-remove,
 .dark .workspace-danger-confirm,
 .dark .workspace-delete-confirm { color: var(--danger-confirm-text); background: var(--danger-confirm-surface); border-color: var(--danger-confirm-surface); }
 .dark .confirm-delete:hover,
-.dark .team-confirm-remove:hover,
 .dark .workspace-danger-confirm:hover,
 .dark .workspace-delete-confirm:hover { background: var(--danger-hover); }
 

@@ -218,8 +218,8 @@ await runJourney('pull-request-actions', async ({ page, shot, record, env, evide
 
   // --- One person's approval cannot be attached to another person's sign-in ---
   await page.goto('/' + workspaceId + '/team')
+  await page.getByRole('button', { name: /^Join codes/ }).click()
   await button('Create join code').click()
-  await button('Create code').click()
   const code = (await page.getByText(/^PD-[A-Z0-9-]+$/).first().innerText()).trim()
   const memberContext = await page.context().browser().newContext({ baseURL: env.VERIFY_WEB_URL, viewport: { width: 1440, height: 900 } })
   const member = await memberContext.newPage()

@@ -28,15 +28,6 @@
   .approval-state { flex-direction: column; gap: 14px; }
   .approval-actions { width: 100%; }
   .approval-actions button { flex: 1; justify-content: center; }
-
-  .team-member-row { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; padding-block: 12px; }
-  .team-status { width: fit-content; grid-column: 2; grid-row: 2; }
-  .team-member-actions, .team-role-readonly { grid-column: 3; grid-row: 1 / span 2; }
-  .team-member-actions { max-width: 145px; flex-wrap: wrap; justify-content: flex-end; }
-  .team-member-actions > [data-slot="button"]:not(.team-remove-button) { order: 2; }
-  .team-role-control { order: 1; }
-  .team-remove-button { order: 3; }
-  .team-role-control select { width: 92px; }
 }
 
 @container page (max-width: 600px) {
@@ -44,14 +35,6 @@
   .workspace-settings-nav { position: static; display: flex; flex-wrap: wrap; padding: 0 0 9px; border-right: 0; border-bottom: 1px solid var(--border-default); }
   .workspace-settings-nav > p, .workspace-settings-nav-divider, .workspace-settings-nav-item small { display: none; }
   .workspace-settings-nav-item { width: auto; flex: 0 0 auto; }
-}
-
-@container page (max-width: 460px) {
-  .team-member-actions { max-width: 115px; gap: 4px; }
-  .team-role-control select { width: 82px; }
-  .team-skeleton-row { grid-template-columns: 38px minmax(0, 1fr); }
-  .team-skeleton-row > .team-skeleton-action { display: none; }
-  .team-skeleton-row [data-slot="skeleton"] { max-width: 100%; }
 }
 
 /* Long names with no spaces must wrap instead of widening the page or a dialog. */

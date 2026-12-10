@@ -25,11 +25,13 @@
 
 /* Fields drawn by their wrapper: ring the wrapper, not the bare input inside it. */
 .library-search input:focus-visible,
+.team-filter input:focus-visible,
 .chat-composer textarea:focus-visible,
 .catalog-label-search input:focus-visible,
 .label-picker-search input:focus-visible,
 .policy-command-search input:focus-visible { outline: none !important; }
 .library-search:has(input:focus-visible),
+.team-filter:has(input:focus-visible),
 .chat-composer:has(textarea:focus-visible) { outline: 2px solid var(--keyboard-ring); outline-offset: 2px; }
 
 /* Search rows inside popups are focused the whole time they are open, so a ring would read as a
