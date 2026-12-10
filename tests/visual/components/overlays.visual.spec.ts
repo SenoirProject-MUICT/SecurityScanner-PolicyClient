@@ -21,12 +21,10 @@ test.describe('overlays @visual', () => {
 
     test(`select list, ${theme}`, async ({ page }) => {
       await openStory(page, 'select', theme)
-      await page.getByRole('combobox', { name: 'Role, chosen' }).click()
-      // The list opens under the pointer, so whether an option is highlighted depends on timing.
-      // Point at one on purpose and wait for the highlight.
-      const option = page.getByRole('option', { name: 'Member' })
-      await option.hover()
-      await expect(option).toHaveAttribute('data-highlighted', '')
+      // Open from the keyboard: the list opens over the trigger, and a highlight that follows a
+      // pointer there comes and goes between captures. This one follows focus.
+      await page.getByRole('combobox', { name: 'Role, chosen' }).press('Enter')
+      await expect(page.getByRole('option', { name: 'Member' })).toHaveAttribute('data-highlighted', '')
       await expect(page).toHaveScreenshot(`select-open-${theme}.png`)
     })
 
