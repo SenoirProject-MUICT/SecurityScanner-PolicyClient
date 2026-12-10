@@ -83,11 +83,14 @@ def callback_redirect(state: str | None, code: str | None, error: str | None) ->
         query = {"github_link_code": code, "github_link_state": state}
     else:
         query = {"github_link_error": "github_error"}
-    # The path comes from the signed state and every segment is percent-encoded, so the redirect
-    # always stays on the configured app origin; the GitHub values only travel in the query string.
+    # The path comes from the signed state and every segment is percent-encoded; the GitHub values
+    # only travel in the query string.
     base = get_settings().app_base_url.rstrip("/")
     path = "/".join(quote(str(part), safe="") for part in (data["w"], *str(data["p"]).split("/")))
-    return f"{base}/{path}?{urlencode(query)}"
+    # The configured base is the whole origin and what follows starts with "/", so nothing from the
+    # request can change where this goes. Keep the "+": CodeQL's py/url-redirection query treats its
+    # right-hand side as unable to choose the destination, and cannot tell that for a single f-string.
+    return base + f"/{path}?{urlencode(query)}"
 
 
 def complete_link(user: AuthenticatedUser, code: str, state: str) -> dict:

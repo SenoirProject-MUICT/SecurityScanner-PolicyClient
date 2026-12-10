@@ -532,7 +532,7 @@ def _invite(
     role: str | None,
 ) -> dict:
     email = (email_value or "").strip().lower()
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+    if not _is_email(email):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     if role not in ("admin", "member"):
         raise HTTPException(status_code=422, detail="Choose either admin or member.")
@@ -608,6 +608,16 @@ def _send_invite(email: str) -> str:
     )
     response.raise_for_status()
     return response.json()["id"]
+
+
+def _is_email(value: str) -> bool:
+    """name@domain.tld without whitespace. Plain string checks, so the time stays linear in the input."""
+    # 254 characters is the longest address a mailbox can have (RFC 5321).
+    if len(value) > 254 or any(character.isspace() for character in value):
+        return False
+    local, _, domain = value.partition("@")
+    # The dot needs at least one character on each side of it.
+    return bool(local) and "@" not in domain and "." in domain[1:-1]
 
 
 def _display_name(user: dict | None) -> str:
