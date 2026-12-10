@@ -4,6 +4,7 @@ Uses GraphQL because it is the only way to learn which checks are required, and 
 without asking for administration access to the repository.
 """
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -15,6 +16,9 @@ MergeMethod = Literal["merge", "squash", "rebase"]
 
 # A repository with more checks than this is shown truncated, with a link to GitHub.
 MAX_CHECK_PAGES = 5
+# GitHub allows 65k characters of report text per check, far too much to resend on every refresh.
+MAX_OUTPUT_CHARS = 4000
+ACTIONS_JOB_URL = re.compile(r"/actions/runs/(\d+)/job/(\d+)")
 CONCLUSIONS: dict[str, CheckStatus] = {
     "SUCCESS": "success", "NEUTRAL": "neutral", "SKIPPED": "skipped", "STALE": "skipped", "CANCELLED": "cancelled",
 }
@@ -29,8 +33,8 @@ commits(last: 1) { nodes { commit { statusCheckRollup {
     nodes {
       __typename
       ... on CheckRun {
-        name status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber: $number)
-        checkSuite { app { name } workflowRun { workflow { name } } }
+        databaseId name status conclusion startedAt completedAt detailsUrl title summary text isRequired(pullRequestNumber: $number)
+        checkSuite { app { name } workflowRun { databaseId workflow { name } } }
       }
       ... on StatusContext { context state targetUrl description createdAt isRequired(pullRequestNumber: $number) }
     }
@@ -72,6 +76,14 @@ class Check:
     completed_at: str | None
     url: str | None
     description: str
+    # Identifiers and report of a check run, for reading its job logs and artifacts. A commit status has none.
+    check_run_id: int | None = None
+    workflow_run_id: int | None = None
+    job_id: int | None = None
+    conclusion: str | None = None
+    output_title: str = ""
+    output_summary: str = ""
+    output_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -160,7 +172,10 @@ def _parse_check(node: dict) -> Check:
             started_at=None, completed_at=None, url=node.get("targetUrl"), description=node.get("description") or "",
         )
     suite = node.get("checkSuite") or {}
-    workflow = ((suite.get("workflowRun") or {}).get("workflow") or {}).get("name")
+    workflow_run = suite.get("workflowRun") or {}
+    workflow = (workflow_run.get("workflow") or {}).get("name")
+    # Only GitHub Actions has jobs; its check run links to the one that produced it.
+    job = ACTIONS_JOB_URL.search(node.get("detailsUrl") or "")
     if node.get("status") == "COMPLETED":
         status = CONCLUSIONS.get(node.get("conclusion") or "", "failure")
     else:
@@ -169,4 +184,8 @@ def _parse_check(node: dict) -> Check:
         name=node.get("name") or "check", source=workflow or (suite.get("app") or {}).get("name") or "", status=status,
         required=bool(node.get("isRequired")), started_at=node.get("startedAt"), completed_at=node.get("completedAt"),
         url=node.get("detailsUrl"), description="",
+        check_run_id=node.get("databaseId"), workflow_run_id=workflow_run.get("databaseId") or (int(job[1]) if job else None),
+        job_id=int(job[2]) if job else None, conclusion=(node.get("conclusion") or "").lower() or None,
+        output_title=node.get("title") or "", output_summary=(node.get("summary") or "")[:MAX_OUTPUT_CHARS],
+        output_text=(node.get("text") or "")[:MAX_OUTPUT_CHARS],
     )

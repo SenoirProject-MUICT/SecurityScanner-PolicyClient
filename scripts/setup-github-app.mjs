@@ -71,8 +71,10 @@ const manifest = (redirectUrl) => ({
   callback_urls: [`${apiUrl}/api/v1/integrations/github/callback`],
   request_oauth_on_install: true,
   public: Boolean(options.public),
-  // Reading checks, and merging, closing and reopening as the person who asks. "actions" only adds workflow names.
-  default_permissions: { metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'read', statuses: 'read', actions: 'read' },
+  // Reading checks, and merging, closing and reopening as the person who asks. "actions" reads workflow runs, job logs
+  // and artifacts. "checks: write" is for a later app-owned "Policy Desk review" check run; nothing writes one yet.
+  // Both are asked for now so owners do not have to approve new permissions twice.
+  default_permissions: { metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'write', statuses: 'read', actions: 'read' },
   // GitHub rejects webhook URLs it cannot reach, so local setups are created without one.
   ...(webhookUrl ? { hook_attributes: { url: webhookUrl, active: true }, default_events: ['pull_request', 'check_run', 'check_suite', 'status'] } : {}),
 })

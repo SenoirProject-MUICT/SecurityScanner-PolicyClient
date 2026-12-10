@@ -11,6 +11,7 @@ export function buildMockStatus(request: ReviewRequestDetail, githubLogin: strin
     const started = Date.parse(request.updatedAt)
     return {
       name, source, status, required, description: '', url: `${request.url}/checks`,
+      checkRunId: null, workflowRunId: null, jobId: null, conclusion: null, output: { title: '', summary: '', text: '' },
       startedAt: status === 'queued' ? null : new Date(status === 'in_progress' ? Date.now() - seconds * 1000 : started).toISOString(),
       completedAt: status === 'queued' || status === 'in_progress' ? null : new Date(started + seconds * 1000).toISOString(),
     }

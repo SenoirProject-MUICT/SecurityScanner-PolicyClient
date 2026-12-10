@@ -197,6 +197,8 @@ function graphqlViewer(request, variables) {
   if (own) return { user: false, installation: own, repositories: own.repositories }
   if (!isUser(request)) return null
   const installation = state.installations.find((item) => item.repositories.some((repo) => repo.owner === variables.owner && repo.name === variables.name))
+  // Remembered so a test can revoke only the tokens that touched its own account.
+  if (installation) (installation.userTokensSeen ??= []).push(request.headers.authorization.replace('Bearer ', ''))
   return { user: true, installation: installation ?? { permissions: {} }, repositories: (installation?.repositories ?? []).filter((repo) => !state.hiddenFromUser.includes(repo.name)) }
 }
 
@@ -328,8 +330,20 @@ async function control(request, response, path) {
     return send(response, 200, state)
   }
   if (path === '/_control/revoke-user-tokens') {
-    userTokens.clear()
-    refreshTokens.clear()
+    const own = state.installations.find((item) => item.account.login === body.account)
+    if (!body.account) {
+      userTokens.clear()
+      refreshTokens.clear()
+    }
+    for (const token of own?.userTokensSeen ?? []) {
+      userTokens.delete(token)
+      refreshTokens.delete(token.replace('ghu_', 'ghr_'))
+    }
+    return send(response, 200, {})
+  }
+  // Tests running side by side each install the App on an account of their own.
+  if (path === '/_control/add-account') {
+    state.accounts.push({ login: body.login, type: 'User' })
     return send(response, 200, {})
   }
   if (path === '/_control/settings') {

@@ -148,6 +148,14 @@ export type PullRequestCheck = {
   completedAt: string | null
   url: string | null
   description: string
+  /** Identifiers of a check run and its GitHub Actions job; null for commit statuses and other apps' jobs. */
+  checkRunId: number | null
+  workflowRunId: number | null
+  jobId: number | null
+  /** GitHub's own conclusion, such as "timed_out"; `status` is the simplified form. */
+  conclusion: string | null
+  /** The report the check published; long text is cut short. */
+  output: { title: string; summary: string; text: string }
 }
 
 export type ActionAvailability = { allowed: boolean; reason: string | null }

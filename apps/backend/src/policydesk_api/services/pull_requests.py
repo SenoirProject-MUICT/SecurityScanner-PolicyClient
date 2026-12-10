@@ -257,6 +257,9 @@ def _map_status(overview: Overview, account: LinkedAccount | None, can_see: bool
         "checks": [{
             "name": check.name, "source": check.source, "status": check.status, "required": check.required,
             "startedAt": check.started_at, "completedAt": check.completed_at, "url": check.url, "description": check.description,
+            "checkRunId": check.check_run_id, "workflowRunId": check.workflow_run_id, "jobId": check.job_id,
+            "conclusion": check.conclusion,
+            "output": {"title": check.output_title, "summary": check.output_summary, "text": check.output_text},
         } for check in overview.checks],
         "mergeMethods": overview.methods, "mergeMessages": overview.messages,
         "githubLogin": account.login if account else None,

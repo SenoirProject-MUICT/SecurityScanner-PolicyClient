@@ -115,9 +115,11 @@ Each person's GitHub token is stored encrypted (with `POLICYDESK_JOIN_CODE_ENCRY
 | Metadata | Read-only | Listing repositories |
 | Pull requests | Read and write | Importing, closing, reopening |
 | Contents | Read and write | Merging |
-| Checks | Read-only | Check runs |
+| Checks | Read and write | Reading check runs. Write is for a planned app-owned "Policy Desk review" check run; nothing writes one yet |
 | Commit statuses | Read-only | Commit statuses |
-| Actions | Read-only | Optional: workflow names beside checks |
+| Actions | Read-only | Workflow names beside checks; planned reading of scanner job logs and artifacts |
+
+The write level on **Checks** and the **Actions** permission are asked for now so that account owners approve new permissions once. Pages work with **Checks: Read-only**, and Policy Desk does not report it as missing.
 
 GitHub may still refuse to merge a pull request that changes files under `.github/workflows` without the **Workflows** permission, which Policy Desk does not ask for. Merge those on GitHub.
 

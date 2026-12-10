@@ -1,7 +1,7 @@
 // Checks, mergeability, and the writes on a pull request, as the fake GitHub plays them.
 const run = (name, workflow, status, conclusion, required, seconds = 60) => ({ kind: 'run', name, workflow, status, conclusion, required, seconds })
 
-export const FULL_PERMISSIONS = { metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'read', statuses: 'read', actions: 'read' }
+export const FULL_PERMISSIONS = { metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'write', statuses: 'read', actions: 'read' }
 export const USER_LOGIN = 'mona-reviewer'
 
 export function sampleChecks(number) {
@@ -35,12 +35,16 @@ const rollupState = (checks) => checks.some((c) => outcome(c) === 'running') ? '
 
 function checkNode(check, repo, pull) {
   const url = `https://github.com/${repo.owner}/${repo.name}/pull/${pull.number}/checks?check=${encodeURIComponent(check.name)}`
+  const index = pull.checks.indexOf(check)
+  const [runId, jobId] = [9000 + pull.number, pull.number * 100 + index]
   if (check.kind === 'status') return { __typename: 'StatusContext', context: check.name, state: check.state, targetUrl: url, description: check.description, isRequired: check.required }
   const started = check.status === 'QUEUED' ? null : Date.now() - check.seconds * 1000
   return {
-    __typename: 'CheckRun', name: check.name, status: check.status, conclusion: check.conclusion, isRequired: check.required, detailsUrl: url,
+    __typename: 'CheckRun', databaseId: jobId, name: check.name, status: check.status, conclusion: check.conclusion, isRequired: check.required,
+    detailsUrl: `https://github.com/${repo.owner}/${repo.name}/actions/runs/${runId}/job/${jobId}`,
+    title: check.title ?? null, summary: check.summary ?? null, text: check.text ?? null,
     startedAt: started && new Date(started).toISOString(), completedAt: check.status === 'COMPLETED' ? new Date(started + check.seconds * 1000).toISOString() : null,
-    checkSuite: { app: { name: 'GitHub Actions' }, workflowRun: { workflow: { name: check.workflow } } },
+    checkSuite: { app: { name: 'GitHub Actions' }, workflowRun: { databaseId: runId, workflow: { name: check.workflow } } },
   }
 }
 
@@ -56,13 +60,16 @@ export function graphql(state, { query, variables }, viewer) {
   const commits = { nodes: [{ commit: { statusCheckRollup: rollup } }] }
   const errors = canReadChecks ? undefined : [{ type: 'FORBIDDEN', message: 'Resource not accessible by integration' }]
   if (query.includes('PullRequestChecksState')) return { data: { repository: { pullRequest: { commits } } }, errors }
-  const canWrite = viewer.user && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(state.userPermission)
+  // An installation may override the global role, merge methods and refusal, for one test's own account.
+  const role = viewer.installation.userPermission ?? state.userPermission
+  const methods = viewer.installation.methods ?? state.methods
+  const canWrite = viewer.user && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(role)
   return {
     errors,
     data: {
       repository: {
-        viewerPermission: viewer.user ? state.userPermission : 'READ',
-        mergeCommitAllowed: state.methods.includes('merge'), squashMergeAllowed: state.methods.includes('squash'), rebaseMergeAllowed: state.methods.includes('rebase'),
+        viewerPermission: viewer.user ? role : 'READ',
+        mergeCommitAllowed: methods.includes('merge'), squashMergeAllowed: methods.includes('squash'), rebaseMergeAllowed: methods.includes('rebase'),
         pullRequest: {
           title: pull.title, state: pull.mergedAt ? 'MERGED' : pull.state.toUpperCase(), isDraft: pull.draft,
           mergeable: pull.mergeable ?? 'MERGEABLE', mergeStateStatus: mergeState(pull), reviewDecision: pull.reviewDecision ?? null,
@@ -83,15 +90,20 @@ export function write(state, { method, merge, body, repo, pull, installation, us
     return [403, { message: 'Resource not accessible by integration' }]
   }
   if (installation.permissions[permission] !== 'write') return [403, { message: 'Resource not accessible by integration' }]
-  if (!['ADMIN', 'MAINTAIN', 'WRITE'].includes(state.userPermission)) return [403, { message: 'You do not have permission to change this pull request.' }]
-  if (state.refuseWith) return [405, { message: state.refuseWith }]
+  if (!['ADMIN', 'MAINTAIN', 'WRITE'].includes(installation.userPermission ?? state.userPermission)) return [403, { message: 'You do not have permission to change this pull request.' }]
+  const refusal = installation.refuseWith ?? state.refuseWith
+  if (refusal) return [405, { message: refusal }]
   const now = new Date().toISOString()
-  const record = (action, extra = {}) => state.writes.push({ action, repository: repo.name, number: pull.number, by: USER_LOGIN, ...extra })
+  const record = (action, extra = {}) => {
+    const entry = { action, repository: repo.name, number: pull.number, by: USER_LOGIN, ...extra }
+    state.writes.push(entry)
+    ;(installation.writes ??= []).push(entry)
+  }
   if (merge) {
     if (method !== 'PUT') return [404, { message: 'Not Found' }]
     if (pull.state !== 'open') return [405, { message: 'Pull Request is not mergeable' }]
     if (body.sha !== headSha(pull)) return [409, { message: 'Head branch was modified. Review and try the merge again.' }]
-    if (!state.methods.includes(body.merge_method)) return [405, { message: `${body.merge_method} merges are not allowed on this repository.` }]
+    if (!(installation.methods ?? state.methods).includes(body.merge_method)) return [405, { message: `${body.merge_method} merges are not allowed on this repository.` }]
     if (['BLOCKED', 'DIRTY', 'DRAFT'].includes(mergeState(pull))) return [405, { message: 'Pull Request is not mergeable' }]
     Object.assign(pull, { state: 'closed', mergedAt: now, closedAt: now, updatedAt: now })
     record('merge', { method: body.merge_method, title: body.commit_title ?? null, message: body.commit_message ?? null })

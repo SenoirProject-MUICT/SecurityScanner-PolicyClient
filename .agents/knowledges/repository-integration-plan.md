@@ -17,7 +17,7 @@ What was built differs from the design below in these ways:
 ### Pull request actions (added after the first release)
 
 - Pages show live checks and merge status (GraphQL, polled; check webhooks update the list summary).
-- Merge, close, and reopen use each person's own GitHub user token, never the installation token. The App asks for pull requests and contents write, plus checks, statuses, and actions read. The read-only statements below describe the first release.
+- Merge, close, and reopen use each person's own GitHub user token, never the installation token. The App asks for pull requests and contents write, plus statuses and actions read, and checks write for a later app-owned check run. The read-only statements below describe the first release.
 
 ## Dependencies
 
