@@ -43,6 +43,28 @@ create unique index if not exists workspace_memberships_one_default_per_user_idx
 create unique index if not exists workspace_memberships_workspace_email_unique_idx
   on public.workspace_memberships (workspace_id, lower(email)) where email is not null;
 
+update public.workspace_memberships
+set email = lower(email)
+where email is not null and email <> lower(email);
+
+create or replace function public.normalize_workspace_membership_email()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.email is not null then
+    new.email := lower(btrim(new.email));
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists normalize_workspace_membership_email on public.workspace_memberships;
+create trigger normalize_workspace_membership_email
+  before insert or update of email on public.workspace_memberships
+  for each row execute function public.normalize_workspace_membership_email();
+
 -- Invitation codes are generated and validated by the FastAPI workspace service.
 -- Codes are hashed for lookup and encrypted for admin-only recovery through the API.
 create table if not exists public.workspace_join_codes (

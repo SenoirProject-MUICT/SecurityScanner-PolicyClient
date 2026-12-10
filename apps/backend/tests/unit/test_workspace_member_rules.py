@@ -68,3 +68,73 @@ def test_the_last_admin_cannot_be_removed(admins):
 
 def test_one_of_two_admins_can_be_removed():
     members._ensure_another_active_admin(Count(2), "w")
+
+
+class RecordingQuery:
+    def __init__(self, table_name: str, calls: list[tuple[str, str, tuple]]):
+        self.table_name = table_name
+        self.calls = calls
+
+    def select(self, *args, **kwargs):
+        return self
+
+    def eq(self, column: str, value):
+        self.calls.append((self.table_name, "eq", (column, value)))
+        return self
+
+    def ilike(self, column: str, value):
+        self.calls.append((self.table_name, "ilike", (column, value)))
+        return self
+
+    def in_(self, *args, **kwargs):
+        return self
+
+    def order(self, *args, **kwargs):
+        return self
+
+    def limit(self, *args, **kwargs):
+        return self
+
+    def execute(self):
+        return type("Response", (), {"data": []})()
+
+
+class RecordingAdmin:
+    def __init__(self):
+        self.calls: list[tuple[str, str, tuple]] = []
+
+    def table(self, name: str):
+        return RecordingQuery(name, self.calls)
+
+
+@pytest.mark.parametrize(
+    ("raw_email", "expected"),
+    [
+        ("Alice.Smith@Example.COM", "alice.smith@example.com"),
+        ("jane_doe@example.com", "jane_doe@example.com"),
+        ("%@example.com", "%@example.com"),
+    ],
+)
+def test_resolve_user_workspaces_matches_email_with_exact_lowercase_equality(raw_email, expected):
+    admin = RecordingAdmin()
+    user = type("User", (), {"id": "user-1", "email": raw_email, "name": "Alice"})()
+
+    assert members._resolve_user_workspaces(admin, user) == []
+
+    ilike_calls = [call for call in admin.calls if call[1] == "ilike"]
+    email_eq_calls = [call for call in admin.calls if call[1] == "eq" and call[2][0] == "email"]
+    assert ilike_calls == []
+    assert email_eq_calls == [
+        ("workspace_memberships", "eq", ("email", expected)),
+        ("workspace_memberships", "eq", ("email", expected)),
+    ]
+
+
+def test_resolve_user_workspaces_skips_email_lookups_when_email_is_empty():
+    admin = RecordingAdmin()
+    user = type("User", (), {"id": "user-1", "email": "   ", "name": "Alice"})()
+
+    assert members._resolve_user_workspaces(admin, user) == []
+
+    email_calls = [call for call in admin.calls if call[2][0] == "email"]
+    assert email_calls == []

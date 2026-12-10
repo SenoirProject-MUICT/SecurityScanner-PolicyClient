@@ -193,15 +193,11 @@ def test_an_invitation_waits_until_the_person_signs_in(team, db, mail, stack):
     ]
 
 
-@pytest.mark.xfail(
-    reason="BUG: SECURITY: ilike treats _ and % in the signer's email as wildcards, so they claim other people's invitations",
-    raises=AssertionError,
-)
-def test_an_invitation_is_only_for_the_exact_address(team, person, db, mail):
+@pytest.mark.parametrize("other_local", ["jane_doe", "%"])
+def test_an_invitation_is_only_for_the_exact_address(team, person, db, mail, other_local):
     suffix = uuid.uuid4().hex[:10]
     row = invited_row(team, db, mail, f"jane.doe-{suffix}@example.com")
-    # A different mailbox whose address contains "_", which SQL LIKE treats as "any character".
-    other = person("Other", email=f"jane_doe-{suffix}@example.com")
+    other = person("Other", email=f"{other_local}-{suffix}@example.com")
 
     listed = other.members("list-workspaces").json()["workspaces"]
 
@@ -209,15 +205,26 @@ def test_an_invitation_is_only_for_the_exact_address(team, person, db, mail):
     assert db.select("workspace_memberships", id=row["id"])[0]["user_id"] == row["user_id"]
 
 
-@pytest.mark.xfail(
-    reason="BUG: SECURITY: ilike treats _ and % in the signer's email as wildcards, so they take over other people's memberships",
-    raises=AssertionError,
-)
-def test_an_active_membership_is_only_reattached_to_the_exact_address(person, db):
+@pytest.mark.parametrize("other_local", ["jane_doe", "%"])
+def test_an_active_membership_is_only_reattached_to_the_exact_address(person, db, other_local):
     suffix = uuid.uuid4().hex[:10]
     owner = person("Owner", email=f"jane.doe-{suffix}@example.com")
     workspace = owner.new_workspace()
-    other = person("Other", email=f"jane_doe-{suffix}@example.com")
+    other = person("Other", email=f"{other_local}-{suffix}@example.com")
 
     assert other.members("list-workspaces").json()["workspaces"] == []
     assert db.select("workspace_memberships", workspace_id=workspace)[0]["user_id"] == owner.id
+
+
+def test_membership_email_matching_is_case_insensitive(person, db):
+    suffix = uuid.uuid4().hex[:10]
+    lower_email = f"mixed.case-{suffix}@example.com"
+    owner = person("Owner", email=lower_email)
+    workspace = owner.new_workspace()
+    row = db.select("workspace_memberships", workspace_id=workspace)[0]
+    assert row["email"] == lower_email
+
+    # Even if a row is written with mixed case, the trigger normalizes it so exact lookup matches.
+    db.update("workspace_memberships", {"email": lower_email.upper()}, id=row["id"])
+    assert db.select("workspace_memberships", id=row["id"])[0]["email"] == lower_email
+    assert owner.members("list-workspaces").json()["workspaces"][0]["workspaceId"] == workspace
