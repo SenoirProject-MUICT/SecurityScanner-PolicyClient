@@ -1,14 +1,34 @@
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
+// The app version lives in one place: package.json at the repository root.
+const { version } = JSON.parse(readFileSync(path.join(__dirname, '../../package.json'), 'utf8')) as { version: string }
+
+// "v1.2.0" when this is that release's commit, "dev (abc1234)" otherwise. Without git (a downloaded
+// archive) the package version is all there is.
+function buildLabel() {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  try {
+    const commit = git('rev-parse', '--short=7', 'HEAD')
+    // The updater fetches release tags under refs/policydesk-update/ rather than refs/tags/.
+    const releases = git('for-each-ref', '--points-at', 'HEAD', '--format=%(refname)', 'refs/tags', 'refs/policydesk-update').split('\n')
+    return releases.some((ref) => ref.endsWith(`/v${version}`)) ? `v${version}` : `dev (${commit})`
+  } catch {
+    return `v${version}`
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD_LABEL__: JSON.stringify(buildLabel()) },
   plugins: [
     react(),
     babel({ presets: [reactCompilerPreset()] }),

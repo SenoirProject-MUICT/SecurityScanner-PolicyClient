@@ -4,11 +4,13 @@
 // `--lan` also serves the web client and API to this network; the database stays on this computer.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { connect, isIPv4 } from 'node:net'
+import { isIPv4 } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { backend, checkDocker, client, fail, isWindows, root, runSupabase, venvPython } from './lib.mjs'
+import { backend, checkDocker, client, fail, isListening, isLocalUrl, isSet, isWindows, parseEnv, root, runPnpm, runSupabase, settingReader, venvPython } from './lib.mjs'
+import { handOver } from './update-handover.mjs'
+import { finishRestart, readStatus, requestFile, takeRequest, updateDir, updaterRunning } from './update-state.mjs'
 
 const { values: options } = parseArgs({ options: { 'setup-only': { type: 'boolean' }, lan: { type: 'boolean' }, 'lan-ip': { type: 'string' }, help: { type: 'boolean' } } })
 if (options.help) {
@@ -189,6 +191,15 @@ async function runApplication() {
     webArgs = ['preview', '--outDir', outDir, '--host', '0.0.0.0']
   }
 
+  // The in-app updater only works from here, on this computer, with the local database.
+  apiEnv = { ...apiEnv, POLICYDESK_UPDATE_DIR: updateDir, POLICYDESK_UPDATE_NODE: process.execPath, POLICYDESK_UPDATE_BLOCKED: lanIp ? 'lan' : hosted ? 'hosted' : '' }
+  const lastUpdate = readStatus()
+  const afterUpdate = process.env.POLICYDESK_SUPERVISED && lastUpdate?.state === 'restarting'
+  if (['running', 'rollback-failed'].includes(lastUpdate?.state) && !updaterRunning()) {
+    console.warn('  Warning: an update did not finish. Stop with Ctrl+C and run "pnpm update-app --rollback".')
+  }
+  takeRequest()
+
   step('Starting the API and the web client (Ctrl+C to stop)')
   const children = [
     spawn(venvPython, ['-m', 'uvicorn', 'policydesk_api.main:app', '--app-dir', 'src', '--reload', '--reload-dir', 'src', '--host', apiHost, '--port', api.port], { cwd: backend, stdio: 'inherit', env: apiEnv }),
@@ -196,6 +207,7 @@ async function runApplication() {
   ]
 
   let stopping = false
+  let updating = false
   let running = children.length
   const stop = (code) => {
     if (stopping) return
@@ -214,13 +226,27 @@ async function runApplication() {
     child.on('close', () => {
       stop(1)
       running -= 1
-      if (running === 0 && !hosted) console.log('\nThe application stopped. Local Supabase is still running; "pnpm stop" stops it and keeps your data.')
+      if (running === 0 && updating) handOver({ apiPort: api.port, appOrigin: new URL(appUrl).origin })
+      else if (running === 0 && !hosted) console.log('\nThe application stopped. Local Supabase is still running; "pnpm stop" stops it and keeps your data.')
     })
   }
+
+  // The Update button asks through a file; let the API answer the request before stopping it.
+  const watcher = setInterval(() => {
+    if (stopping) clearInterval(watcher)
+    else if (!lanIp && !hosted && existsSync(requestFile)) {
+      clearInterval(watcher)
+      step('Updating Policy Desk')
+      updating = true
+      setTimeout(() => stop(0), 1000)
+    }
+  }, 1000)
+  watcher.unref()
 
   for (let attempt = 0; attempt < 120 && !stopping; attempt += 1) {
     // The web port is probed on both loopback addresses: "localhost" can resolve differently for Vite and for Node's fetch.
     if (await responds(`http://127.0.0.1:${api.port}/openapi.json`) && await isListening(web.port)) {
+      finishRestart()
       const open = lanIp ? `http://${lanIp}:${web.port}` : appUrl
       console.log(`\n  Policy Desk is ready:  ${open}\n  API documentation:     ${new URL('/docs', lanIp ? `http://${lanIp}:${api.port}` : apiBaseUrl)}${mailUrl ? `\n  Local test mailbox:    ${mailUrl}` : ''}\n`)
       if (lanIp) {
@@ -234,7 +260,10 @@ async function runApplication() {
     }
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
-  if (!stopping) console.warn('\n  The application has not answered yet. Check the messages above.')
+  if (stopping) return
+  console.warn('\n  The application has not answered yet. Check the messages above.')
+  // Stopping makes the parent restore the previous version.
+  if (afterUpdate) stop(1)
 }
 
 function step(message) {
@@ -242,39 +271,7 @@ function step(message) {
 }
 
 function pnpmInstall() {
-  // Set by pnpm when it runs this script; using it avoids needing a shell to find pnpm.cmd on Windows.
-  const pnpm = process.env.npm_execpath
-  const result = !pnpm ? spawnSync('pnpm install', { cwd: root, stdio: 'inherit', shell: true })
-    : /\.[cm]?js$/.test(pnpm) ? spawnSync(process.execPath, [pnpm, 'install'], { cwd: root, stdio: 'inherit' })
-    : spawnSync(pnpm, ['install'], { cwd: root, stdio: 'inherit', shell: isWindows })
-  if (result.status !== 0) fail('"pnpm install" failed. See the messages above.')
-}
-
-function parseEnv(text) {
-  const values = {}
-  for (const line of text.split(/\r?\n/)) {
-    const match = /^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*)$/.exec(line)
-    if (!match) continue
-    const quoted = /^(["'])(.*?)\1/.exec(match[2])
-    values[match[1]] = quoted ? quoted[2] : match[2].replace(/(^|\s+)#.*$/, '').trim()
-  }
-  return values
-}
-
-// Placeholders copied from .env.example count as not set.
-function isSet(value) {
-  return Boolean(value) && !/your-(project|supabase|publishable|service)/.test(value)
-}
-
-function settingReader(files) {
-  return (key) => {
-    let value = ''
-    for (const file of files) {
-      if (existsSync(file)) value = parseEnv(readFileSync(file, 'utf8'))[key] ?? value
-    }
-    value = process.env[key] ?? value
-    return isSet(value) ? value : ''
-  }
+  if (runPnpm(['install']).status !== 0) fail('"pnpm install" failed. See the messages above.')
 }
 
 // Adds the settings that are missing. A value that is already there is never changed, and values are never printed.
@@ -298,14 +295,6 @@ function writeSettings(file, example, settings) {
   console.log(exists ? `  Added ${added.join(', ')} to ${name}` : `  Created ${name}`)
 }
 
-function isLocalUrl(url) {
-  try {
-    return ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(new URL(url).hostname)
-  } catch {
-    return false
-  }
-}
-
 // A URL on another machine keeps the default local port.
 function localPort(url, fallback) {
   return (isLocalUrl(url) && new URL(url).port) || String(fallback)
@@ -321,16 +310,6 @@ function lanAddresses() {
     .filter((item) => item.family === 'IPv4' && !item.internal && !item.address.startsWith('169.254.'))
     .map((item) => item.address)
     .sort((a, b) => rank(a) - rank(b))
-}
-
-async function isListening(port, hosts = ['127.0.0.1', '::1']) {
-  const probe = (host) => new Promise((resolve) => {
-    const socket = connect({ host, port: Number(port) })
-    socket.setTimeout(1000, () => { socket.destroy(); resolve(false) })
-    socket.on('connect', () => { socket.destroy(); resolve(true) })
-    socket.on('error', () => resolve(false))
-  })
-  return (await Promise.all(hosts.map(probe))).some(Boolean)
 }
 
 async function responds(url) {

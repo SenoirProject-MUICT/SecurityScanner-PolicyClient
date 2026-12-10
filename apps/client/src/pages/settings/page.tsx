@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { SectionHeading } from '@/components/app-shell'
+import { AboutCard } from '@/components/about-card'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import { apiBaseUrl } from '@/libs/api/client'
@@ -75,6 +76,7 @@ export function SettingsPage() {
           {isAdmin && <div className="settings-actions"><span /><Button variant="outline" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Open code review</Button></div>}
         </CardContent>
       </Card>
+      <AboutCard />
     </div>
   </>
 }

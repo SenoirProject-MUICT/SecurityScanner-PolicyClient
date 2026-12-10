@@ -38,6 +38,11 @@ export const ApiRoute = {
   },
   workspaceMembers: '/workspace-members',
   workspaceSettings: '/workspace-settings',
+  updates: {
+    collection: '/updates',
+    history: '/updates/history',
+    progress: '/updates/progress',
+  },
 } as const
 
 export const HttpMethod = {

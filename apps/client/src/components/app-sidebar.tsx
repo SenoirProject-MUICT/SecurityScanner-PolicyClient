@@ -17,6 +17,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger } from '@/components/ui/select'
 import { ThemeToggle } from '@/components/theme-toggle'
+import { AppVersionStatus } from '@/components/app-version-status'
 import { BrandLogo, BrandMark } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
 import { navigationGroups } from '@/constants/navigation'
@@ -78,8 +79,7 @@ export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWor
       </nav>
     </SidebarContent>
     <SidebarFooter className="app-sidebar-footer">
-      {/* Reserved for the app version / update indicator. Keep it empty (no whitespace) until that component is placed here. */}
-      <div className="app-sidebar-meta"></div>
+      <div className="app-sidebar-meta"><AppVersionStatus /></div>
       <AccountMenu workspaceId={workspaceId} />
     </SidebarFooter>
   </Sidebar>

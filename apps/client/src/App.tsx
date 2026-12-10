@@ -10,6 +10,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { AppRouter } from './app/router'
 import { ThemeProvider } from 'next-themes'
 import { BRAND } from '@/constants/brand'
+import { UpdateGate } from '@/components/update-gate'
 
 export default function App() {
   useEffect(() => {
@@ -17,5 +18,5 @@ export default function App() {
     document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute('href', BRAND.favicon)
   }, [])
 
-  return <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} storageKey={BRAND.themeStorageKey} scriptProps={{ type: 'application/json' }}><QueryClientProvider client={queryClient}><AppRouter /><Toaster position="top-right" /></QueryClientProvider></ThemeProvider>
+  return <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} storageKey={BRAND.themeStorageKey} scriptProps={{ type: 'application/json' }}><QueryClientProvider client={queryClient}><UpdateGate><AppRouter /></UpdateGate><Toaster position="top-right" /></QueryClientProvider></ThemeProvider>
 }
