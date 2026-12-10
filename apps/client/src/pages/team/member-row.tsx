@@ -3,6 +3,7 @@ import { Ellipsis, MailPlus, Trash2, UserRound, UserRoundCheck, UserRoundX } fro
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { getInitials } from '@/libs/utils'
 import type { WorkspaceMember, WorkspaceRole } from '@/libs/workspaces'
 import { RoleSelect } from './role-select'
 import { roleNames } from './roles'
@@ -28,7 +29,7 @@ export function MemberRow({ member, isSelf, isOnlyAdmin, canManage, busy, onRole
   const added = new Date(member.createdAt)
 
   return <li className={`team-row${member.status === 'disabled' ? ' is-disabled' : ''}`}>
-    <span className="team-avatar" aria-hidden="true">{initials(member.name || member.email)}</span>
+    <span className="team-avatar" aria-hidden="true">{getInitials(name.replace(/[._-]+/g, ' ')) || 'M'}</span>
     <div className="team-identity">
       <span className="team-name"><strong>{name}</strong>{isSelf && <Badge variant="outline">You</Badge>}</span>
       <span className="team-email">{member.email || 'Email unavailable'}</span>
@@ -59,5 +60,3 @@ export function MemberRow({ member, isSelf, isOnlyAdmin, canManage, busy, onRole
 function shortDate(date: Date) {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })
 }
-
-function initials(value: string) { return value.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('') || 'M' }
