@@ -1,0 +1,118 @@
+"""An in-process GitHub, plugged into the app's GitHub client as an httpx transport."""
+
+import json
+import random
+import re
+from urllib.parse import parse_qs
+
+import httpx
+
+from tests.support import github_data as data
+
+
+def unique_id() -> int:
+    # Installation and repository ids are unique in the database, which parallel tests share.
+    return random.randrange(1_000_000, 2_000_000_000)
+
+
+class FakeGitHub:
+    def __init__(self) -> None:
+        self.installations: dict[int, dict] = {}
+        self.pulls: dict[str, dict[int, dict]] = {}
+        self.files: dict[tuple[str, int], list[dict]] = {}
+        self.hidden: set[int] = set()  # repository ids the connecting user cannot see
+        self.failing: set[str] = set()  # paths that answer 500
+
+    # --- setting up ---
+
+    def install(
+        self, *repository_names: str, login: str | None = None, account_type: str = "Organization"
+    ) -> dict:
+        installation_id = unique_id()
+        login = login or f"org-{installation_id}"
+        repositories = [data.repository(unique_id(), name, login) for name in repository_names]
+        self.installations[installation_id] = {
+            "id": installation_id,
+            "login": login,
+            "type": account_type,
+            "repositories": repositories,
+        }
+        return self.installations[installation_id]
+
+    def open_pull(
+        self, installation: dict, name: str, number: int, files: list[dict] | None = None, **extra
+    ) -> dict:
+        full_name = f"{installation['login']}/{name}"
+        pull = data.pull_request(unique_id(), number, **extra)
+        self.pulls.setdefault(full_name, {})[number] = pull
+        self.files[full_name, number] = files or [data.changed_file()]
+        return pull
+
+    # --- answering ---
+
+    def transport(self) -> httpx.MockTransport:
+        return httpx.MockTransport(self._handle)
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        path, token = (
+            request.url.path,
+            request.headers.get("authorization", "").removeprefix("Bearer "),
+        )
+        if path in self.failing:
+            return httpx.Response(500)
+        if path == "/login/oauth/access_token":
+            code = parse_qs(request.content.decode())["code"][0]
+            return httpx.Response(200, json={"access_token": f"user-{code}"})
+        if path == "/app/installations":
+            return self._json([self._installation(item) for item in self.installations.values()])
+        if match := re.fullmatch(r"/app/installations/(\d+)(/access_tokens)?", path):
+            found = self.installations.get(int(match[1]))
+            if not found:
+                return httpx.Response(404)
+            if match[2]:
+                return self._json(
+                    {"token": f"inst-{found['id']}", "expires_at": "2099-01-01T00:00:00Z"}
+                )
+            return self._json(self._installation(found))
+        if path == "/installation/repositories":
+            return self._json(
+                {
+                    "repositories": self.installations[int(token.removeprefix("inst-"))][
+                        "repositories"
+                    ]
+                }
+            )
+        if path == "/user/installations":
+            return self._json(
+                {
+                    "installations": [
+                        self._installation(item) for item in self.installations.values()
+                    ]
+                }
+            )
+        if match := re.fullmatch(r"/user/installations/(\d+)/repositories", path):
+            repositories = self.installations[int(match[1])]["repositories"]
+            return self._json(
+                {"repositories": [item for item in repositories if item["id"] not in self.hidden]}
+            )
+        if match := re.fullmatch(r"/repos/([^/]+/[^/]+)/pulls(?:/(\d+)(/files)?)?", path):
+            full_name, number, files = match[1], match[2], match[3]
+            if files:
+                return self._json(self.files[full_name, int(number)])
+            if number:
+                pull = self.pulls.get(full_name, {}).get(int(number))
+                return self._json(pull) if pull else httpx.Response(404)
+            return self._json(
+                [pull for pull in self.pulls.get(full_name, {}).values() if pull["state"] == "open"]
+            )
+        return httpx.Response(404)
+
+    @staticmethod
+    def _installation(item: dict) -> dict:
+        return data.installation(item["id"], item["login"], item["type"], suspended_at=None)
+
+    @staticmethod
+    def _json(body) -> httpx.Response:
+        return httpx.Response(
+            200, content=json.dumps(body), headers={"content-type": "application/json"}
+        )
