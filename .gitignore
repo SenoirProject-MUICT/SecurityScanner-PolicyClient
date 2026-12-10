@@ -49,3 +49,7 @@ __pycache__/
 test-results/
 playwright-report/
 blob-report/
+
+# pytest-cov data
+.coverage
+.coverage.*

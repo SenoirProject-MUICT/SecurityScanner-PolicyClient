@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { AlertCircle, GitBranch, LoaderCircle, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -28,6 +29,26 @@ export function GithubConnectError({ outcome, onDismiss }: { outcome: FailedOutc
       </span>
     </AlertDescription>
   </Alert>
+}
+
+/**
+ * Finishes connecting after the app was installed on GitHub. The API links an account only for the
+ * signed-in user who clicked Connect GitHub, so someone else who followed their link gets an error.
+ */
+export function GithubFinishConnect({ token, installationId, onDone }: { token: string; installationId: number; onDone: () => void }) {
+  const { linkInstallation } = useRepositoryConnectionActions()
+  const started = useRef(false)
+
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    void linkInstallation({ token, installationId }).then(
+      () => toast.success('GitHub connected', { id: 'github-callback', description: 'Your repositories are importing now.' }),
+      (cause) => toast.error('Could not connect GitHub', { id: 'github-callback', description: cause instanceof Error ? cause.message : 'Please try again.', duration: 15000 }),
+    ).finally(onDone)
+  }, [linkInstallation, token, installationId, onDone])
+
+  return <p role="status" className="mb-4 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Connecting GitHub…</p>
 }
 
 /** Shown when the app is already installed on GitHub: pick the account to bring into this workspace. */
