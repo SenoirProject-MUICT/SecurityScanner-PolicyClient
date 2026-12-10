@@ -2,6 +2,8 @@ import { CircleCheck, CircleX, Clock, History, Pencil, Power, PowerOff, RotateCc
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { SettingsUnavailableNotice } from '@/components/settings-unavailable-notice'
+import type { ReviewStatus } from '@/libs/workspace-settings/hooks'
 import type { Policy, PolicyApprovalAction, PolicyApprovalEvent } from '@/libs/policies'
 
 const actionCopy: Record<PolicyApprovalAction, { verb: string; icon: typeof Send }> = {
@@ -17,10 +19,12 @@ const actionCopy: Record<PolicyApprovalAction, { verb: string; icon: typeof Send
 
 type PolicyReviewAccess = { isAdmin: boolean; currentUserId: string; activeAdminCount: number }
 
-export function PolicyApprovalCard({ policy, reviewEnabled, events, isLoading, error, access, isBusy, onPublish, onSubmit, onApprove, onReject, onEdit }: {
+export function PolicyApprovalCard({ policy, reviewStatus, reviewEnabled, onRetrySettings, events, isLoading, error, access, isBusy, onPublish, onSubmit, onApprove, onReject, onEdit }: {
   policy: Policy
-  /** Undefined while the workspace setting loads; no workflow actions are offered until then. */
+  /** Until this is "ready", the card names no workflow and offers no actions. */
+  reviewStatus: ReviewStatus
   reviewEnabled: boolean | undefined
+  onRetrySettings: () => void
   events: PolicyApprovalEvent[]
   isLoading: boolean
   error: string
@@ -43,7 +47,11 @@ export function PolicyApprovalCard({ policy, reviewEnabled, events, isLoading, e
 
   return <Card className="detail-card policy-approval-card"><CardContent>
     <div className="approval-state">
-      <div className="approval-state-copy" id="approval-summary" tabIndex={-1}><p className="section-eyebrow">{reviewEnabled === false ? 'PUBLISHING' : 'APPROVAL'}</p><h2>{summary.title}</h2><p>{summary.description}</p>
+      {reviewStatus !== 'ready' ? <div className="approval-state-copy flex-1" id="approval-summary" tabIndex={-1}>
+        {reviewStatus === 'loading'
+          ? <div className="grid gap-2" role="status" aria-label="Loading policy review setting"><Skeleton className="h-3 w-20" /><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-full max-w-sm" /></div>
+          : <SettingsUnavailableNotice message="Policy review settings couldn’t be loaded right now, so this policy’s workflow actions are unavailable." onRetry={onRetrySettings} />}
+      </div> : <><div className="approval-state-copy" id="approval-summary" tabIndex={-1}><p className="section-eyebrow">{reviewEnabled === false ? 'PUBLISHING' : 'APPROVAL'}</p><h2>{summary.title}</h2><p>{summary.description}</p>
         {reviewEnabled && policy.status === 'rejected' && decision?.note && <blockquote className="approval-reason"><strong>{decision.actorName} wrote</strong>{decision.note}</blockquote>}
         {inReview && access.isAdmin && needsAnotherAdmin && <p className="approval-hint">You submitted this policy, so another admin needs to approve it.</p>}
         {inReview && access.isAdmin && isOwnSubmission && !needsAnotherAdmin && <p className="approval-hint">You’re the only admin, so you can approve your own submission. The history will record it as self-approved.</p>}
@@ -53,7 +61,7 @@ export function PolicyApprovalCard({ policy, reviewEnabled, events, isLoading, e
         {reviewEnabled === false && policy.status === 'draft' && <Button className="primary-action" disabled={isBusy} onClick={onPublish}><Upload data-icon="inline-start" /> Publish</Button>}
         {reviewEnabled && (policy.status === 'draft' || policy.status === 'rejected') && <>{policy.status === 'rejected' && <Button variant="outline" onClick={onEdit}><Pencil data-icon="inline-start" /> Edit</Button>}<Button className="primary-action" disabled={isBusy} onClick={onSubmit}><Send data-icon="inline-start" /> {policy.status === 'rejected' ? 'Resubmit' : 'Submit for approval'}</Button></>}
         {inReview && access.isAdmin && <><Button variant="outline" className="approval-reject" disabled={isBusy} onClick={onReject}><CircleX data-icon="inline-start" /> Reject</Button><Button className="primary-action" disabled={isBusy || needsAnotherAdmin} onClick={onApprove}><CircleCheck data-icon="inline-start" /> Approve</Button></>}
-      </div>
+      </div></>}
     </div>
     <section className="approval-history" aria-labelledby="approval-history-heading">
       <p className="section-eyebrow" id="approval-history-heading"><History aria-hidden="true" /> ACTIVITY HISTORY</p>
@@ -63,7 +71,7 @@ export function PolicyApprovalCard({ policy, reviewEnabled, events, isLoading, e
           <span className="approval-event-icon"><Icon aria-hidden="true" /></span>
           <div className="approval-event-body"><p><strong>{event.actorName || 'A workspace member'}</strong> {verb}{event.selfApproved && <span className="approval-self-tag">Self-approved · only admin</span>}</p><small><time dateTime={event.occurredAt}>{formatDateTime(event.occurredAt)}</time> · Version {event.policyVersion}</small>{event.note && <p className="approval-event-note">{event.note}</p>}</div>
         </li> })}</ol>
-        : <p className="muted-copy"><Clock aria-hidden="true" className="approval-empty-icon" /> {reviewEnabled === false ? 'No activity yet.' : 'No approval activity yet. Policies created before approvals were introduced count as approved.'}</p>}
+        : <p className="muted-copy"><Clock aria-hidden="true" className="approval-empty-icon" /> {reviewEnabled ? 'No approval activity yet. Policies created before approvals were introduced count as approved.' : 'No activity yet.'}</p>}
     </section>
   </CardContent></Card>
 }
