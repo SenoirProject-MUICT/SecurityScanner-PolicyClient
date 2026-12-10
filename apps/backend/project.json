@@ -1,0 +1,31 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "backend",
+  "projectType": "application",
+  "implicitDependencies": [
+    "database"
+  ],
+  "targets": {
+    "lint": {
+      "command": "node apps/backend/check.mjs lint",
+      "cache": false,
+      "inputs": [
+        "default"
+      ]
+    },
+    "typecheck": {
+      "command": "node apps/backend/check.mjs typecheck",
+      "cache": false,
+      "inputs": [
+        "default"
+      ]
+    },
+    "test": {
+      "command": "node apps/backend/check.mjs test",
+      "cache": false,
+      "inputs": [
+        "default"
+      ]
+    }
+  }
+}

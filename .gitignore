@@ -53,3 +53,6 @@ blob-report/
 # pytest-cov data
 .coverage
 .coverage.*
+
+# Nx cache
+.nx/

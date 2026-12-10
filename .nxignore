@@ -1,0 +1,5 @@
+# Changes to these never affect a project, so a documentation-only pull request runs no tests.
+# The verify skill's scripts and fake GitHub under .claude/ are test code and stay visible.
+**/*.md
+docs/
+.agents/

@@ -34,9 +34,14 @@ applied=$(docker exec "$SUPABASE_DB_CONTAINER" psql -U postgres -tAc 'select cou
 [[ "$applied" == "$expected" ]] || fail "local DB has $applied/$expected migrations; run 'supabase --workdir $SUPABASE_WORKDIR migration up --local'"
 
 [[ "$(curl -s -o /dev/null -w '%{http_code}' "$VERIFY_API_URL/auth/me")" == "401" ]] || fail "API at $VERIFY_API_URL is not answering auth routes"
-# Vite inlines import.meta.env into served modules, so this reads the client's real runtime config.
-module=$(curl -s "$VERIFY_WEB_URL/src/stores/runtime-mode-store.ts") || fail "Vite at $VERIFY_WEB_URL is not serving"
-[[ "$module" == *'"VITE_DATA_MODE": "production"'* ]] || fail "client is not in production data mode (mock mode would bypass the API)"
-[[ "$module" == *"\"VITE_API_BASE_URL\": \"$VERIFY_API_URL\""* ]] || fail "client is not pointed at $VERIFY_API_URL"
+if [[ "${VERIFY_WEB_SERVER:-dev}" == preview ]]; then
+  # A built copy has the settings baked in.
+  grep -rqF "$VERIFY_API_URL" "$RUN/web/assets" 2>/dev/null || fail "the built client is not pointed at $VERIFY_API_URL"
+else
+  # Vite inlines import.meta.env into served modules, so this reads the client's real runtime config.
+  module=$(curl -s "$VERIFY_WEB_URL/src/stores/runtime-mode-store.ts") || fail "Vite at $VERIFY_WEB_URL is not serving"
+  [[ "$module" == *'"VITE_DATA_MODE": "production"'* ]] || fail "client is not in production data mode (mock mode would bypass the API)"
+  [[ "$module" == *"\"VITE_API_BASE_URL\": \"$VERIFY_API_URL\""* ]] || fail "client is not pointed at $VERIFY_API_URL"
+fi
 
 echo "DOCTOR OK api=$VERIFY_API_URL web=$VERIFY_WEB_URL supabase=$VERIFY_SUPABASE_URL migrations=$applied/$expected github=${VERIFY_GITHUB:-off}"
