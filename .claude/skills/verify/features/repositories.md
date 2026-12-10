@@ -7,9 +7,9 @@ Admins connect a GitHub App installation to the workspace. Policy Desk mirrors t
 ## Sub-features
 
 - `repo-connect` covers **Connect GitHub** and the way back: a first install returns with `?github=confirm`, which the web app finishes for the signed-in user who started it (anyone else is refused), showing the **GitHub connected** toast; an installation the workspace already has returns with `?github=connected`; an app that is already installed returns with `?github=choose` and the **Choose a GitHub account** card; a failure returns with `?github=error&reason=<code>` and an inline alert.
-- `repo-sync` is **Sync now** on a connection, and the `reconcile_repositories` job.
+- `repo-sync` is **Sync now**, and the `reconcile_repositories` job. The button beside the filter (`Synced … ago`, `Syncing …`, or `GitHub` while there is a problem) opens the menu holding **Sync now**, **Manage access on GitHub** and **Disconnect GitHub…**. A suspended, failed or out-of-date connection also shows a `Sync problem` status with its own retry button, and dates the counts “as of”. The out-of-date limit is `OUT_OF_DATE_AFTER_MS` in `apps/client/src/libs/repositories/sync-health.ts`.
 - `repo-link` is **Add repositories** → the `Choose repositories` dialog. Unlinking deletes that repository's imported pull requests.
-- `repo-disconnect` is **Disconnect** → `Disconnect GitHub?`, which removes Policy Desk's copy only.
+- `repo-disconnect` is **Disconnect GitHub…** in the sync menu → `Disconnect GitHub?`, which removes Policy Desk's copy only.
 - `repo-browse` opens a repository and then a review request's changed files.
 - `pr-checks` is the check list and merge status on a review request.
 - `pr-actions` is **Authorize GitHub**, then **Merge…**, **Close pull request**, and **Reopen pull request**. Never drive these against real GitHub without a throwaway repository the user set up for it.
@@ -18,7 +18,7 @@ Admins connect a GitHub App installation to the workspace. Policy Desk mirrors t
 ## How to get to it (user POV)
 
 - Sidebar **GitHub** → **Code review** (`/<workspaceId>/repositories`).
-- A repository card → `/<workspaceId>/repositories/<repositoryId>` → a pull request → `/<workspaceId>/repositories/<repositoryId>/<requestId>`.
+- A repository row (open pull request count and name; no badge while it is in step) → `/<workspaceId>/repositories/<repositoryId>` → a pull request → `/<workspaceId>/repositories/<repositoryId>/<requestId>`.
 
 ## Driving it with playwright-core
 
