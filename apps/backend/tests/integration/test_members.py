@@ -1,6 +1,7 @@
 """Members, invitations and join codes."""
 
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -84,6 +85,28 @@ def test_a_disabled_member_cannot_rejoin_with_a_code(team):
     assert team.member.get("/workspace-settings", team.workspace).status_code == 200
 
 
+def test_reactivating_a_disabled_member_with_another_default_workspace(team, db):
+    membership = team.admin.membership_in(team.workspace, team.member)
+    assert (
+        team.admin.members(
+            "set-status", team.workspace, memberId=membership["id"], status="disabled"
+        ).status_code
+        == 200
+    )
+    own_workspace = team.member.new_workspace("Own")
+
+    reactivated = team.admin.members(
+        "set-status", team.workspace, memberId=membership["id"], status="active"
+    )
+    assert reactivated.status_code == 200, reactivated.text
+
+    workspaces = team.member.members("list-workspaces").json()["workspaces"]
+    by_id = {row["workspaceId"]: row for row in workspaces}
+    assert set(by_id) == {team.workspace, own_workspace}
+    assert by_id[own_workspace]["isDefault"] is True
+    assert by_id[team.workspace]["isDefault"] is False
+
+
 def test_the_last_admin_stays(team):
     me = team.admin.membership_in(team.workspace, team.admin)["id"]
 
@@ -96,6 +119,54 @@ def test_the_last_admin_stays(team):
         == 409
     )
     assert team.admin.members("remove", team.workspace, memberId=me).status_code == 409
+
+
+def test_concurrent_admin_demotions_keep_at_least_one_admin(person, db):
+    for _ in range(6):
+        admin_a, admin_b = person("AdminA"), person("AdminB")
+        workspace = admin_a.new_workspace()
+        assert admin_b.join(admin_a.join_code(workspace)["code"]).status_code == 200
+        mb = admin_a.membership_in(workspace, admin_b)["id"]
+        ma = admin_a.membership_in(workspace, admin_a)["id"]
+        assert admin_a.members("set-role", workspace, memberId=mb, role="admin").status_code == 200
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(admin_a.members, "set-role", workspace, memberId=mb, role="member")
+            second = pool.submit(admin_b.members, "set-role", workspace, memberId=ma, role="member")
+            statuses = sorted([first.result().status_code, second.result().status_code])
+
+        active_admins = [
+            row
+            for row in db.select("workspace_memberships", workspace_id=workspace)
+            if row["role"] == "admin" and row["status"] == "active"
+        ]
+        assert statuses == [200, 409]
+        assert len(active_admins) == 1
+
+
+def test_concurrent_admin_disable_and_remove_keep_at_least_one_admin(person, db):
+    for _ in range(4):
+        admin_a, admin_b = person("AdminA"), person("AdminB")
+        workspace = admin_a.new_workspace()
+        assert admin_b.join(admin_a.join_code(workspace)["code"]).status_code == 200
+        mb = admin_a.membership_in(workspace, admin_b)["id"]
+        ma = admin_a.membership_in(workspace, admin_a)["id"]
+        assert admin_a.members("set-role", workspace, memberId=mb, role="admin").status_code == 200
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(
+                admin_a.members, "set-status", workspace, memberId=mb, status="disabled"
+            )
+            second = pool.submit(admin_b.members, "remove", workspace, memberId=ma)
+            statuses = sorted([first.result().status_code, second.result().status_code])
+
+        active_admins = [
+            row
+            for row in db.select("workspace_memberships", workspace_id=workspace)
+            if row["role"] == "admin" and row["status"] == "active"
+        ]
+        assert statuses == [200, 409]
+        assert len(active_admins) == 1
 
 
 def test_removing_a_member_ends_their_access(team):

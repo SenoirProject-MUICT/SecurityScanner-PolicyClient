@@ -3,6 +3,7 @@
 import pytest
 from cryptography.fernet import InvalidToken
 from fastapi import HTTPException
+from postgrest.exceptions import APIError
 
 from policydesk_api.services import workspace_members as members
 
@@ -138,3 +139,64 @@ def test_resolve_user_workspaces_skips_email_lookups_when_email_is_empty():
 
     email_calls = [call for call in admin.calls if call[2][0] == "email"]
     assert email_calls == []
+
+
+def test_last_admin_database_error_becomes_conflict():
+    def fail():
+        raise APIError({"code": "23514", "message": members.LAST_ADMIN_REQUIRED})
+
+    with pytest.raises(HTTPException) as refused:
+        members._execute_membership_write(fail)
+
+    assert refused.value.status_code == 409
+    assert refused.value.detail == members.LAST_ADMIN_REQUIRED
+
+
+def test_other_database_errors_are_not_swallowed():
+    def fail():
+        raise APIError({"code": "23505", "message": "some other error"})
+
+    with pytest.raises(APIError):
+        members._execute_membership_write(fail)
+
+
+def test_default_index_conflict_retries_with_is_default_false():
+    attempts = []
+
+    class FakeQuery:
+        def __init__(self, values):
+            self.values = values
+
+        def eq(self, *args):
+            return self
+
+        def select(self, *args):
+            return self
+
+        def maybe_single(self):
+            return self
+
+        def execute(self):
+            attempts.append(dict(self.values))
+            if self.values.get("is_default"):
+                raise APIError(
+                    {
+                        "code": "23505",
+                        "message": f'duplicate key value violates unique constraint "{members.ONE_DEFAULT_INDEX}"',
+                    }
+                )
+            return type("Resp", (), {"data": {"id": "m1", "status": "active", "user_id": "u1"}})()
+
+    class FakeAdmin:
+        def table(self, name):
+            return self
+
+        def update(self, values):
+            return FakeQuery(values)
+
+    result = members._update_membership_status(
+        FakeAdmin(), "w1", "m1", {"status": "active", "is_default": True}
+    )
+
+    assert result == {"id": "m1", "status": "active", "user_id": "u1"}
+    assert [row["is_default"] for row in attempts] == [True, False]
