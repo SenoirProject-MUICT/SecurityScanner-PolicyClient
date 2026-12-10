@@ -72,8 +72,6 @@
 .detail-main, .detail-aside { grid-template-columns: minmax(0, 1fr); }
 [data-slot="dialog-content"] > *, [data-slot="alert-dialog-content"] > * { min-width: 0; }
 
-.sidebar-workspace-options [data-slot="select-item"] > div { min-width: 0; flex-shrink: 1; overflow-wrap: anywhere; white-space: normal; }
-
 /* Label chips shrink and end in an ellipsis rather than being cut off on both sides. */
 .policy-label-badge { display: inline-block; max-width: 100%; min-width: 0; flex-shrink: 1; overflow: hidden; line-height: 14px; text-overflow: ellipsis; }
 .managed-label-card .managed-label-edit { max-width: 100%; flex: 0 1 auto; }
@@ -102,11 +100,4 @@
   /* flex: 1 collapsed these to nothing once the footer stacked into a column. */
   .policy-dialog-footer button { height: 36px; flex: none; }
   .policy-dialog-footer { margin-bottom: -17px; padding: 12px 0 17px; }
-}
-
-/* App.css still carries the old top-navigation bar's wrapping; keep the app bar to one row. */
-@media (max-width: 740px) {
-  .app-main-column > .topbar { min-height: 60px; flex-wrap: nowrap; margin-top: 0; padding-block: 0; border-radius: 0; }
-  .app-main-column .topbar-context { min-width: 0; flex: 1; overflow: hidden; }
-  .app-main-column .topbar-actions { flex: 0 0 auto; align-self: center; }
 }

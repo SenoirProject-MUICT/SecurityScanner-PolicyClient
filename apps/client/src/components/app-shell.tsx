@@ -6,7 +6,8 @@ import { navigationGroups } from '@/constants/navigation'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { PolicySearch } from '@/components/policy-search'
+import { usePolicySearch } from '@/components/policy-search'
+import { Search } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
@@ -29,6 +30,8 @@ function AppLayout() {
   const hasUnsavedChanges = useWorkspaceStore((state) => state.hasUnsavedChanges)
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)
   const routeTitle = getRouteTitle(location.pathname)
+  const search = usePolicySearch()
+  const topbarSearchRef = useRef<HTMLButtonElement>(null)
   function switchWorkspace(workspaceId: string) {
     // The route blocker can't undo enterWorkspace, so stop before the edit is thrown away.
     if (hasUnsavedChanges) { toast.warning('Save or discard your workspace name change before leaving.'); return }
@@ -40,12 +43,14 @@ function AppLayout() {
   return <div className="app-shell">
     <NavigationProgress state={navigationState} />
     <TooltipProvider>
-      <SidebarProvider className="app-workspace-layout" style={{ '--sidebar-width': '16rem', '--sidebar-width-icon': '3.5rem' } as CSSProperties}>
+      <SidebarProvider className="app-workspace-layout" style={{ '--sidebar-width': '15rem', '--sidebar-width-icon': '3.5rem' } as CSSProperties}>
         <AppSidebar
           workspaceId={selectedWorkspaceId}
           workspaceName={selectedWorkspace?.name ?? 'Your workspace'}
           workspaces={workspaces}
           onSelectWorkspace={switchWorkspace}
+          onSearch={(fromDrawer) => search.show(fromDrawer ? topbarSearchRef.current : null)}
+          onSearchIntent={search.preload}
         />
         <div className="app-main-column">
         <header className="topbar">
@@ -59,11 +64,12 @@ function AppLayout() {
               </BreadcrumbList>
             </Breadcrumb>
           </div>
-          <div className="topbar-actions"><PolicySearch /></div>
+          <button ref={topbarSearchRef} type="button" className="topbar-search" aria-label="Search policies" onClick={() => search.show()} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
         </header>
         <UpdateNotice />
         <SidebarInset className="main-content"><AnimatePresence mode="wait"><motion.div key={location.pathname} className="route-page-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-4px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>{outlet}</motion.div></AnimatePresence></SidebarInset>
         </div>
+        {search.dialog}
       </SidebarProvider>
     </TooltipProvider>
   </div>

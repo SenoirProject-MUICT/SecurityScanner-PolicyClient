@@ -37,6 +37,19 @@ test.describe('policy library', () => {
     await expect(page).toHaveURL(new RegExp(`/policies/${id}$`))
   })
 
+  test('only an empty library has its own New policy button @regression', async ({ team }) => {
+    const page = await team.as('admin')
+    await openLibrary(page, team)
+    const own = page.getByRole('main').getByRole('button', { name: 'New policy' })
+    await expect(own).toBeVisible()
+
+    await team.createPolicy('member', 'First one', 'draft')
+    await page.reload()
+    await expect(card(page, 'First one')).toBeVisible()
+    await expect(own).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Create a policy' })).toBeVisible()
+  })
+
   test('status tabs filter the grid and the list @regression', async ({ team }) => {
     await team.createPolicy('member', 'Still drafting', 'draft')
     await team.createPolicy('member', 'Already live', 'publish')

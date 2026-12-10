@@ -34,7 +34,8 @@ test.describe('Sidebar legibility', () => {
         item: navLink(page, 'Code review'),
         current: navLink(page, 'Overview'),
         groupHeading: sidebarNav(page).getByText('GitHub', { exact: true }),
-        email: page.getByLabel('Open profile menu').getByText('alex@example.com'),
+        workspace: page.getByRole('button', { name: /^Workspace menu/ }),
+        version: page.getByRole('button', { name: /^Version / }),
       }
       for (const [name, locator] of Object.entries(samples)) {
         await expect(locator).toBeVisible()
@@ -43,11 +44,11 @@ test.describe('Sidebar legibility', () => {
     })
   }
 
-  test('sets destinations at a readable size, with the current one heavier @regression', async ({ page }) => {
+  test('sets destinations in regular weight, with only the current one medium @regression', async ({ page }) => {
     await openMockWorkspace(page)
-    await expect(navLink(page, 'Code review')).toHaveCSS('font-size', '14px')
-    await expect(navLink(page, 'Code review')).toHaveCSS('font-weight', '550')
-    await expect(navLink(page, 'Overview')).toHaveCSS('font-weight', '680')
+    await expect(navLink(page, 'Code review')).toHaveCSS('font-size', '13px')
+    await expect(navLink(page, 'Code review')).toHaveCSS('font-weight', '400')
+    await expect(navLink(page, 'Overview')).toHaveCSS('font-weight', '500')
   })
 
   test('keeps the GitHub destination on screen on a short laptop window @regression', async ({ page }) => {

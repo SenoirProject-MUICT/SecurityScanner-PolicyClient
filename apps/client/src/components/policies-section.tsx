@@ -87,7 +87,8 @@ export function PoliciesSection({ policies, isLoading, loadError, onOpenPolicy, 
   return <div className="policy-library">
     <header className="library-header">
       <div className="library-title"><h1>All policies</h1><span className="library-total">{isLoading ? '—' : filtered.length}<span className="sr-only"> {filtered.length === 1 ? 'policy' : 'policies'}</span></span></div>
-      <Button className="primary-action library-new" onClick={onCreate}><Plus aria-hidden="true" /> New policy</Button>
+      {/* The sidebar creates policies; an empty library also offers it here. */}
+      {!isLoading && policies.length === 0 && <Button className="primary-action library-new" onClick={onCreate}><Plus aria-hidden="true" /> New policy</Button>}
     </header>
     {loadError && <div className="inline-alert" role="alert"><ShieldCheck size={16} /> Could not load your policies: {loadError}</div>}
     <div className="library-toolbar-row">

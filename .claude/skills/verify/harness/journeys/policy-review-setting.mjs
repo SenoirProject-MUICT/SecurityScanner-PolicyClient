@@ -36,7 +36,7 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
 
   async function createPolicy(page, name, button) {
     await page.goto(`/${ws}/policies`)
-    await page.getByRole('button', { name: 'New policy' }).first().click()
+    await page.getByRole('button', { name: 'Create a policy' }).click()
     const dialog = page.getByRole('dialog', { name: 'Create a policy' })
     await dialog.getByLabel('Policy name').fill(name)
     await dialog.getByRole('button', { name: button }).click()
@@ -254,7 +254,7 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
     await shot(`desktop-${theme}-settings`)
     await admin.setViewportSize({ width: 360, height: 780 })
     await admin.goto(`/${ws}/policies`)
-    await admin.getByRole('button', { name: 'New policy' }).first().click()
+    await admin.getByRole('button', { name: 'Create a policy' }).click()
     await admin.getByRole('dialog', { name: 'Create a policy' }).getByRole('button', { name: 'Publish policy' }).waitFor()
     await admin.waitForTimeout(500)
     await admin.screenshot({ path: `${evidenceDir}/360-${theme}-editor.png` })

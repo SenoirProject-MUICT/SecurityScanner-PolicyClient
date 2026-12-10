@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
-import { Info } from 'lucide-react'
 import { toast } from 'sonner'
+import { BrandMark } from '@/components/brand-logo'
+import { BRAND } from '@/constants/brand'
 import { useSidebar } from '@/components/ui/sidebar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useUpdateInfo } from '@/libs/updates/hooks'
@@ -33,8 +34,8 @@ export function AppVersionStatus() {
 
   return <Tooltip disabled={!collapsed}>
     <TooltipTrigger render={<button type="button" className="app-version" aria-label={name} onClick={openDialog} />}>
-      <Info className="app-version-icon" aria-hidden="true" />
-      <span className="app-version-text">{APP_BUILD_LABEL}</span>
+      <BrandMark className="app-version-mark" />
+      <span className="app-version-text">{BRAND.name} {APP_BUILD_LABEL}</span>
       {available && <><span className="app-version-dot" aria-hidden="true" /><span className="app-version-hint">Update available</span></>}
     </TooltipTrigger>
     <TooltipContent side="right" hidden={!collapsed}>{available ? `${APP_BUILD_LABEL} · Update available` : APP_BUILD_LABEL}</TooltipContent>

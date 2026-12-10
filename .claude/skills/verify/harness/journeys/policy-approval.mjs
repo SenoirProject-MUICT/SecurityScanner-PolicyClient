@@ -12,7 +12,7 @@ await runJourney('policy-approval', async ({ page, shot, record }) => {
 
   await enableReview(page, workspaceId)
   await page.goto(`/${workspaceId}/policies`)
-  await page.getByRole('button', { name: 'New policy' }).first().click()
+  await page.getByRole('button', { name: 'Create a policy' }).click()
   const dialog = page.getByRole('dialog', { name: 'Create a policy' })
   const policyName = `Verify secrets policy ${Date.now()}`
   await dialog.getByLabel('Policy name').fill(policyName)
