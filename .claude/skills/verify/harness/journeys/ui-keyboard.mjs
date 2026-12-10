@@ -71,7 +71,7 @@ for (const theme of ['light', 'dark']) {
           const el = document.activeElement
           if (!el || el === document.body || el.dataset.seen) return null
           el.dataset.seen = '1'
-          const ringed = [el, el.closest('.catalog-search, .chat-composer')].some((node) => node && getComputedStyle(node).outlineStyle === 'solid' && parseFloat(getComputedStyle(node).outlineWidth) >= 2)
+          const ringed = [el, el.closest('.library-search, .chat-composer, .team-filter')].some((node) => node && getComputedStyle(node).outlineStyle === 'solid' && parseFloat(getComputedStyle(node).outlineWidth) >= 2)
           return { ringed, name: `${el.tagName.toLowerCase()} ${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24)}` }
         })
         if (!stop) break
@@ -84,8 +84,8 @@ for (const theme of ['light', 'dark']) {
 
 await check('status filter works with the arrow keys', {}, async (page) => {
   await go(page, '/policies')
-  await page.getByRole('button', { name: /Filter by status/ }).focus()
-  await press(page, 'Enter'); await press(page, 'ArrowDown'); await press(page, 'Enter')
+  await page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: 'All', exact: true }).focus()
+  await press(page, 'ArrowRight'); await press(page, 'Enter')
   expect(/status=active/.test(page.url()), 'no status was chosen')
 })
 
@@ -135,12 +135,14 @@ await check('removing a label leaves focus on the page', {}, async (page) => {
   await expectFocus(page, 'Label name')
 })
 
-await check('Tab past the profile menu closes it', {}, async (page) => {
+const workspaceMenu = (page) => page.getByRole('button', { name: /^Workspace menu/ })
+
+await check('Tab closes the workspace menu', {}, async (page) => {
   await go(page, '')
-  await page.getByLabel('Open profile menu').focus()
+  await workspaceMenu(page).focus()
   await press(page, 'Enter')
-  for (let i = 0; i < 5; i++) await press(page, 'Tab', 60)
-  expect(!await page.locator('.profile-menu').evaluate((el) => el.open), 'menu is still open')
+  await press(page, 'Tab')
+  expect(await page.getByRole('menu').count() === 0, 'menu is still open')
 })
 
 await check('one Escape closes the phone sidebar', { width: 375 }, async (page) => {
@@ -153,13 +155,12 @@ await check('one Escape closes the phone sidebar', { width: 375 }, async (page) 
 await check('Escape closes the account menu before the phone sidebar', { width: 375 }, async (page) => {
   await go(page, '')
   await open(page, 'Toggle sidebar')
-  await page.getByLabel('Open profile menu').focus()
+  await workspaceMenu(page).focus()
   await press(page, 'Enter')
-  await press(page, 'Tab')
   await press(page, 'Escape', 600)
-  expect(!await page.locator('.profile-menu').evaluate((el) => el.open), 'menu is still open')
+  expect(await page.getByRole('menu').count() === 0, 'menu is still open')
   expect(await page.getByRole('dialog').count() === 1, 'sidebar closed with the menu')
-  await expectFocus(page, 'Open profile menu')
+  await expectFocus(page, 'Workspace menu')
 })
 
 await check('collapsed sidebar names its icons and marks the current page', {}, async (page) => {
@@ -175,9 +176,10 @@ await check('collapsed sidebar names its icons and marks the current page', {}, 
 
 await check('the created join code can be copied by name', {}, async (page) => {
   await go(page, '/team')
+  await page.getByRole('button', { name: /^Join codes/ }).focus()
+  await press(page, 'Enter', 700)
   await open(page, 'Create join code')
-  await page.getByRole('button', { name: 'Create code' }).focus()
-  await press(page, 'Enter', 2000)
+  await page.waitForTimeout(1500)
   await expectFocus(page, 'Copy code')
 })
 

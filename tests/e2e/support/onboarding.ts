@@ -47,8 +47,8 @@ export async function createFirstWorkspace(page: Page, name = 'Acme Security') {
 }
 
 export async function signOutFromApp(page: Page) {
-  await page.getByLabel('Open profile menu').click()
-  await button(page, 'Sign out').click()
+  await page.getByRole('button', { name: /^Workspace menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(heading(page, 'Welcome back')).toBeVisible()
 }
 
@@ -57,8 +57,8 @@ export async function workspaceWithJoinCode(page: Page) {
   await signUp(page, newPerson('Avery Admin'))
   const workspaceId = await createFirstWorkspace(page)
   await page.goto(`/${workspaceId}/team`)
+  await page.getByRole('button', { name: /^Join codes/ }).click()
   await button(page, 'Create join code').click()
-  await button(page, 'Create code').click()
   const shown = page.getByRole('dialog').getByText(/PD-[0-9A-F]{4}(-[0-9A-F]{4})+/).first()
   const code = (await shown.innerText()).match(/PD-[0-9A-F-]+/)![0]
   await page.keyboard.press('Escape')

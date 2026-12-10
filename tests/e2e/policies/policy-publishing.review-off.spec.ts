@@ -74,9 +74,9 @@ test.describe('approval UI is hidden', () => {
     await expect(page.getByText(/waiting for approval/)).toHaveCount(0)
 
     await page.goto(`/${team.workspaceId}/policies?status=pending`)
-    await page.getByRole('button', { name: 'Filter by status: All statuses' }).click()
-    await expect(page.getByRole('option', { name: 'Draft' })).toBeVisible()
-    await expect(page.getByRole('option', { name: /Pending|Rejected/ })).toHaveCount(0)
+    const filters = page.getByRole('group', { name: 'Filter by status' })
+    await expect(filters.getByRole('button', { name: 'Draft' })).toBeVisible()
+    await expect(filters.getByRole('button', { name: /Pending|Rejected/ })).toHaveCount(0)
   })
 })
 

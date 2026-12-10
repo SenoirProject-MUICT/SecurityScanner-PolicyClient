@@ -15,7 +15,7 @@ With review on, a workspace member creates a policy and either saves it as a dra
 
 ## How to get to it (user POV)
 
-- Sidebar **Policies** → **New policy** (`/<workspaceId>/policies`).
+- Sidebar **Create a policy** (opens `/<workspaceId>/policies?new=1`). An empty library also has **New policy** and **Create first policy** buttons.
 - Open a policy card → the policy detail page (`/<workspaceId>/policies/<policyId>`) → the **Approval** card.
 - On a draft or rejected policy, the **Submit for approval** / **Resubmit** buttons on the approval card.
 
@@ -28,7 +28,7 @@ Preconditions:
 - `DOCTOR OK`. A fresh user from `signUp` and a fresh workspace from `createWorkspace`, so the user is the only admin.
 - Review turned on for that workspace (`enableReview(page, workspaceId)` from `lib.mjs`).
 
-- **Open editor.** Go to `/<workspaceId>/policies` and click `getByRole('button', { name: 'New policy' }).first()`. Dialog `Create a policy` opens.
+- **Open editor.** Go to `/<workspaceId>/policies` and click the sidebar's `getByRole('button', { name: 'Create a policy' })`. Dialog `Create a policy` opens.
 - **Fill.** `getByLabel('Policy name')` (3–80 chars) and `getByLabel(/Summary/)`. The **Applies** toggle group (`aria-label="Policy duration"`) defaults to `Permanent`.
 - **Submit.** Click `Submit for approval` in the dialog. The URL becomes `/policies/<uuid>`, heading `Waiting for approval` shows, with the hint `You’re the only admin, so you can approve your own submission.` `network.log` has `POST 201 …/policies`.
 - **Save draft instead.** Click `Save as draft`. The approval heading reads `Not submitted`, and the card's `Submit for approval` button opens dialog `Submit for approval` with confirm button `Submit`.
@@ -40,7 +40,7 @@ Preconditions:
 ## Gotchas
 
 - With two or more active admins, the submitter can't approve their own submission (the `Approve` button is disabled with "another admin needs to approve it"). Testing cross-admin approval needs a second user who joined via a join code and was promoted to admin.
-- There are two `New policy` buttons when the library is empty (header and empty state). Use `.first()`.
+- The page’s `New policy` button shows only while the library is empty. Use the sidebar’s `Create a policy`.
 - The approve dialog's confirm button is also named `Approve`. Scope it to the dialog and use `exact: true`.
 - A toast like `Policy approved` is not proof. Assert the `Approved` heading and the DB rows.
 - DB status values are `draft`, `pending`, `active`, `inactive` and `rejected`. "Approved" in the UI is `active` in the DB.

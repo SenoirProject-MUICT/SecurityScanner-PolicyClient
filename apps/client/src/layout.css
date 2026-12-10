@@ -22,29 +22,12 @@
   .dashboard-policy-row { grid-template-columns: minmax(0, 1fr) auto 14px; }
   .dashboard-policy-tags { display: none; }
 
-  .library-toolbar { flex-wrap: wrap; gap: 10px; }
-  .catalog-search { width: 100%; order: 3; }
-  .catalog-label-trigger { flex: 1; order: 4; }
-  .sort-label { margin-left: auto; }
-  .policy-view-switcher { order: 5; }
-  .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .catalog-list-row { grid-template-columns: minmax(0, 1fr) auto 15px; }
-  .catalog-list-labels, .catalog-list-author, .catalog-list-updated { display: none; }
 
   .detail-layout, .assistant-workspace, .settings-grid { grid-template-columns: minmax(0, 1fr); }
 
   .approval-state { flex-direction: column; gap: 14px; }
   .approval-actions { width: 100%; }
   .approval-actions button { flex: 1; justify-content: center; }
-
-  .team-member-row { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; padding-block: 12px; }
-  .team-status { width: fit-content; grid-column: 2; grid-row: 2; }
-  .team-member-actions, .team-role-readonly { grid-column: 3; grid-row: 1 / span 2; }
-  .team-member-actions { max-width: 145px; flex-wrap: wrap; justify-content: flex-end; }
-  .team-member-actions > [data-slot="button"]:not(.team-remove-button) { order: 2; }
-  .team-role-control { order: 1; }
-  .team-remove-button { order: 3; }
-  .team-role-control select { width: 92px; }
 }
 
 @container page (max-width: 600px) {
@@ -54,21 +37,11 @@
   .workspace-settings-nav-item { width: auto; flex: 0 0 auto; }
 }
 
-@container page (max-width: 460px) {
-  .catalog-grid { grid-template-columns: minmax(0, 1fr); }
-  .team-member-actions { max-width: 115px; gap: 4px; }
-  .team-role-control select { width: 82px; }
-  .team-skeleton-row { grid-template-columns: 38px minmax(0, 1fr); }
-  .team-skeleton-row > .team-skeleton-action { display: none; }
-  .team-skeleton-row [data-slot="skeleton"] { max-width: 100%; }
-}
-
 /* Long names with no spaces must wrap instead of widening the page or a dialog. */
 .section-heading > div:first-child { min-width: 0; }
 .section-heading h1,
 .section-eyebrow,
 .detail-summary,
-.catalog-description,
 .approval-state-copy,
 .approval-event-body,
 .schedule-detail-description,
@@ -82,13 +55,8 @@
 .detail-main, .detail-aside { grid-template-columns: minmax(0, 1fr); }
 [data-slot="dialog-content"] > *, [data-slot="alert-dialog-content"] > * { min-width: 0; }
 
-.sidebar-workspace-options [data-slot="select-item"] > div { min-width: 0; flex-shrink: 1; overflow-wrap: anywhere; white-space: normal; }
-
 /* Label chips shrink and end in an ellipsis rather than being cut off on both sides. */
 .policy-label-badge { display: inline-block; max-width: 100%; min-width: 0; flex-shrink: 1; overflow: hidden; line-height: 14px; text-overflow: ellipsis; }
-.catalog-labels { width: 100%; min-width: 0; }
-.managed-label-card .managed-label-edit { max-width: 100%; flex: 0 1 auto; }
-.managed-label-card .managed-label-name { height: auto; line-height: 1.35; white-space: normal; }
 
 .dashboard-metric > [data-slot="card-content"] { grid-template-rows: minmax(25px, auto) 43px minmax(22px, auto); }
 .metric-note { white-space: normal; }
@@ -113,11 +81,4 @@
   /* flex: 1 collapsed these to nothing once the footer stacked into a column. */
   .policy-dialog-footer button { height: 36px; flex: none; }
   .policy-dialog-footer { margin-bottom: -17px; padding: 12px 0 17px; }
-}
-
-/* App.css still carries the old top-navigation bar's wrapping; keep the app bar to one row. */
-@media (max-width: 740px) {
-  .app-main-column > .topbar { min-height: 60px; flex-wrap: nowrap; margin-top: 0; padding-block: 0; border-radius: 0; }
-  .app-main-column .topbar-context { min-width: 0; flex: 1; overflow: hidden; }
-  .app-main-column .topbar-actions { flex: 0 0 auto; align-self: center; }
 }
