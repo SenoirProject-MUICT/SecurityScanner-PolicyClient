@@ -1,6 +1,7 @@
-import { useEffect, useRef, type ReactElement } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
-import { Building2, ChevronsUpDown, LogOut, UserRound } from 'lucide-react'
+import { useTheme } from 'next-themes'
+import { Building2, ChevronDown, LogOut, Moon, Search, SquarePen, Sun, UserRound, type LucideIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -14,13 +15,11 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuLinkItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger } from '@/components/ui/select'
-import { ThemeToggle } from '@/components/theme-toggle'
 import { AppVersionStatus } from '@/components/app-version-status'
-import { BrandLogo, BrandMark } from '@/components/brand-logo'
-import { BRAND } from '@/constants/brand'
-import { navigationGroups } from '@/constants/navigation'
+import { navigationGroups, type NavigationGroup } from '@/constants/navigation'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
@@ -30,59 +29,84 @@ type AppSidebarProps = {
   workspaceName: string
   workspaces: Array<{ id: string; name: string }>
   onSelectWorkspace: (workspaceId: string) => void
+  onSearch: (fromDrawer: boolean) => void
+  onSearchIntent: () => void
 }
 
-export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWorkspace }: AppSidebarProps) {
-  const pathname = useLocation().pathname
-  const { setOpenMobile } = useSidebar()
+const closedSectionsKey = 'zentra-sidebar-closed'
+
+export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWorkspace, onSearch, onSearchIntent }: AppSidebarProps) {
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const { state, isMobile, setOpenMobile } = useSidebar()
+  const iconOnly = state === 'collapsed' && !isMobile
+  const [closed, setClosed] = useState(readClosedSections)
   // On phones the sidebar is a drawer over the page, so it has to close once you've gone somewhere.
   useEffect(() => { setOpenMobile(false) }, [pathname, setOpenMobile])
 
+  function toggleSection(id: string, open: boolean) {
+    const next = open ? closed.filter((item) => item !== id) : [...closed, id]
+    setClosed(next)
+    window.localStorage.setItem(closedSectionsKey, JSON.stringify(next))
+  }
+
+  function openSearch() {
+    setOpenMobile(false)
+    onSearch(isMobile)
+  }
+
+  // The Policies page owns the editor; ?new=1 asks it to open.
+  function createPolicy() {
+    const policiesPath = withWorkspaceId('/policies', workspaceId)
+    const params = new URLSearchParams(pathname === policiesPath ? search : '')
+    params.set('new', '1')
+    setOpenMobile(false)
+    navigate(`${policiesPath}?${params}`)
+  }
+
   return <Sidebar collapsible="icon" className="app-sidebar">
     <SidebarHeader className="app-sidebar-header">
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <SidebarMenuButton className="app-sidebar-brand" size="lg" tooltip={BRAND.name} render={<NavLink to="/" />}>
-            <BrandLogo className="sidebar-brand-full" /><BrandMark className="sidebar-brand-mark" />
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      </SidebarMenu>
-      <Select value={workspaceId || null} onValueChange={(value) => { if (value) onSelectWorkspace(value) }}>
-        <CollapsedTooltip label={workspaceName}>
-          <SelectTrigger className="sidebar-workspace-select" aria-label={`Switch workspace, currently ${workspaceName}`}>
-            <span className="sidebar-workspace-tile" aria-hidden="true">{getInitials(workspaceName)}</span>
-            <span className="sidebar-workspace-current">{workspaceName}</span>
-          </SelectTrigger>
-        </CollapsedTooltip>
-        <SelectContent align="start" className="sidebar-workspace-options">
-          <SelectGroup>
-            <SelectLabel>Switch workspace</SelectLabel>
-            {workspaces.map((workspace) => <SelectItem key={workspace.id} value={workspace.id}>{workspace.name}</SelectItem>)}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+      <WorkspaceMenu workspaceId={workspaceId} workspaceName={workspaceName} workspaces={workspaces} onSelectWorkspace={onSelectWorkspace} />
+      <HeaderAction label="Search policies" icon={Search} onClick={openSearch} onIntent={onSearchIntent} />
+      <HeaderAction label="Create a policy" icon={SquarePen} className="is-primary" onClick={createPolicy} />
     </SidebarHeader>
     <SidebarContent className="app-sidebar-content">
       <nav aria-label="Main">
-        {navigationGroups.map((group) => <SidebarGroup key={group.id} className="app-sidebar-group">
-          {group.label && <SidebarGroupLabel id={`sidebar-group-${group.id}`}>{group.label}</SidebarGroupLabel>}
-          <SidebarGroupContent>
-            <SidebarMenu aria-labelledby={group.label ? `sidebar-group-${group.id}` : undefined}>
-              {group.items.map(({ to, label, end, icon: Icon }) => <SidebarMenuItem key={to}>
-                <SidebarMenuButton tooltip={label} render={<NavLink to={withWorkspaceId(to, workspaceId)} end={end} />}>
-                  <Icon aria-hidden="true" /><span>{label}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>)}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>)}
+        {navigationGroups.map((group) => <Section key={group.id} group={group} workspaceId={workspaceId} iconOnly={iconOnly} open={iconOnly || !closed.includes(group.id)} onOpenChange={(open) => toggleSection(group.id, open)} />)}
       </nav>
     </SidebarContent>
     <SidebarFooter className="app-sidebar-footer">
-      <div className="app-sidebar-meta"><AppVersionStatus /></div>
-      <AccountMenu workspaceId={workspaceId} />
+      <AppVersionStatus />
     </SidebarFooter>
   </Sidebar>
+}
+
+function Section({ group, workspaceId, iconOnly, open, onOpenChange }: { group: NavigationGroup; workspaceId: string; iconOnly: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const items = <SidebarGroupContent>
+    <SidebarMenu aria-label={group.label}>
+      {group.items.map(({ to, label, end, icon: Icon }) => <SidebarMenuItem key={to}>
+        <SidebarMenuButton tooltip={label} render={<NavLink to={withWorkspaceId(to, workspaceId)} end={end} />}>
+          <Icon aria-hidden="true" strokeWidth={1.75} /><span>{label}</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>)}
+    </SidebarMenu>
+  </SidebarGroupContent>
+
+  if (!group.label) return <SidebarGroup className="app-sidebar-group">{items}</SidebarGroup>
+  return <Collapsible open={open} onOpenChange={onOpenChange} render={<SidebarGroup className="app-sidebar-group" />}>
+    {!iconOnly && <SidebarGroupLabel render={<CollapsibleTrigger />}>{group.label}<ChevronDown aria-hidden="true" /></SidebarGroupLabel>}
+    <CollapsibleContent>{items}</CollapsibleContent>
+  </Collapsible>
+}
+
+function HeaderAction({ label, icon: Icon, className = '', onClick, onIntent }: { label: string; icon: LucideIcon; className?: string; onClick: () => void; onIntent?: () => void }) {
+  const { state, isMobile } = useSidebar()
+  return <Tooltip disabled={isMobile}>
+    <TooltipTrigger render={<button type="button" className={`sidebar-action ${className}`} aria-label={label} onClick={onClick} onPointerEnter={onIntent} onFocus={onIntent} />}>
+      <Icon aria-hidden="true" strokeWidth={1.75} />
+    </TooltipTrigger>
+    <TooltipContent side={state === 'collapsed' ? 'right' : 'bottom'} hidden={isMobile}>{label}</TooltipContent>
+  </Tooltip>
 }
 
 /** Names a control that has shrunk to a picture because the sidebar is collapsed. */
@@ -95,56 +119,58 @@ function CollapsedTooltip({ label, children }: { label: string; children: ReactE
   </Tooltip>
 }
 
-function AccountMenu({ workspaceId }: { workspaceId: string }) {
-  const menuRef = useRef<HTMLDetailsElement>(null)
+/** Switching workspaces and managing the account share one menu, at the top of the sidebar. */
+function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelectWorkspace }: Pick<AppSidebarProps, 'workspaceId' | 'workspaceName' | 'workspaces' | 'onSelectWorkspace'>) {
   const { user } = useAuth()
   const { signOut } = useAuthMutations()
   const navigate = useNavigate()
   const { setOpenMobile } = useSidebar()
-  const name = user?.name ?? 'Account'
-  const email = user?.email ?? ''
+  const { resolvedTheme, setTheme } = useTheme()
+  const isDark = resolvedTheme !== 'light'
+  const ThemeIcon = isDark ? Sun : Moon
 
-  useEffect(() => {
-    function closeMenu(event: PointerEvent) { if (!menuRef.current?.contains(event.target as Node)) menuRef.current?.removeAttribute('open') }
-    function closeOnEscape(event: KeyboardEvent) { if (event.key === 'Escape') menuRef.current?.removeAttribute('open') }
-    document.addEventListener('pointerdown', closeMenu)
-    document.addEventListener('keydown', closeOnEscape)
-    return () => { document.removeEventListener('pointerdown', closeMenu); document.removeEventListener('keydown', closeOnEscape) }
-  }, [])
-
-  // Hand focus back to the trigger; hiding the focused item would drop it on the page.
-  function closeMenu() { menuRef.current?.querySelector('summary')?.focus(); menuRef.current?.removeAttribute('open') }
-  function followLink() { closeMenu(); setOpenMobile(false) }
   async function handleSignOut() { await signOut(); navigate('/login', { replace: true }) }
 
-  return <details
-    ref={menuRef}
-    className="profile-menu"
-    onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute('open') }}
-    onKeyDown={(event) => {
-      if (event.key !== 'Escape' || !menuRef.current?.open) return
-      // On phones this menu sits inside the drawer: one Escape closes the menu only.
-      event.stopPropagation()
-      closeMenu()
-    }}
-  >
-    <CollapsedTooltip label={name}>
-      <summary className="profile-trigger" aria-label="Open profile menu">
-        <span className="user-avatar">{getInitials(name)}</span>
-        <span className="profile-trigger-copy"><strong>{name}</strong><small>{email}</small></span>
-        <ChevronsUpDown className="profile-chevron" aria-hidden="true" />
-      </summary>
+  return <DropdownMenu>
+    <CollapsedTooltip label={workspaceName}>
+      <DropdownMenuTrigger className="sidebar-workspace" aria-label={`Workspace menu, currently ${workspaceName}`}>
+        <span className="sidebar-workspace-tile" aria-hidden="true">{getInitials(workspaceName)}</span>
+        <span className="sidebar-workspace-current">{workspaceName}</span>
+        <ChevronDown aria-hidden="true" />
+      </DropdownMenuTrigger>
     </CollapsedTooltip>
-    <div className="profile-popover">
-      <div className="profile-menu-heading"><span className="user-avatar">{getInitials(name)}</span><span><strong>{name}</strong><small>{email}</small></span></div>
-      <div className="profile-menu-divider" />
-      <NavLink to="/" className="profile-menu-item" onClick={followLink}><Building2 aria-hidden="true" />Manage workspaces</NavLink>
-      <NavLink to={withWorkspaceId('/settings', workspaceId)} className="profile-menu-item" onClick={followLink}><UserRound aria-hidden="true" />Account settings</NavLink>
-      <ThemeToggle />
-      <div className="profile-menu-divider" />
-      <button type="button" className="profile-menu-item profile-signout" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" />Sign out</button>
-    </div>
-  </details>
+    <DropdownMenuContent className="sidebar-workspace-menu">
+      <DropdownMenuGroup>
+        <DropdownMenuLabel className="sidebar-account">
+          <strong>{user?.name ?? 'Account'}</strong>
+          <span>{user?.email}</span>
+        </DropdownMenuLabel>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Switch workspace</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={workspaceId} onValueChange={onSelectWorkspace}>
+          {workspaces.map((workspace) => <DropdownMenuRadioItem key={workspace.id} value={workspace.id} closeOnClick>
+            <span className="sidebar-workspace-tile" aria-hidden="true">{getInitials(workspace.name)}</span>
+            <span className="sidebar-workspace-option">{workspace.name}</span>
+          </DropdownMenuRadioItem>)}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
+      <DropdownMenuLinkItem closeOnClick render={<NavLink to="/" />} onClick={() => setOpenMobile(false)}><Building2 aria-hidden="true" />Manage workspaces</DropdownMenuLinkItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuLinkItem closeOnClick render={<NavLink to={withWorkspaceId('/settings', workspaceId)} />} onClick={() => setOpenMobile(false)}><UserRound aria-hidden="true" />Account settings</DropdownMenuLinkItem>
+      <DropdownMenuItem closeOnClick={false} onClick={() => setTheme(isDark ? 'light' : 'dark')}><ThemeIcon aria-hidden="true" />{isDark ? 'Light appearance' : 'Dark appearance'}</DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={() => void handleSignOut()}><LogOut aria-hidden="true" />Sign out</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>
+}
+
+function readClosedSections(): string[] {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(closedSectionsKey) ?? '[]')
+    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []
+  } catch { return [] }
 }
 
 function getInitials(value: string) { return value.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('') }

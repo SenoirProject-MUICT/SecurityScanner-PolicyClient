@@ -89,7 +89,7 @@ export function PoliciesSection({ policies, isLoading, loadError, onOpenPolicy, 
   function clearFilters() { setSearchParams({}, { replace: true }); setPageIndex(0) }
 
   return <>
-    <SectionHeading eyebrow="POLICY LIBRARY" title="All policies" description="Browse, search, and manage your team’s policies." action={<Button className="primary-action" onClick={onCreate}><Plus size={16} /> New policy</Button>} />
+    <SectionHeading title="All policies" description="Browse, search, and manage your team’s policies." action={<Button className="primary-action" onClick={onCreate}><Plus size={16} /> New policy</Button>} />
     {loadError && <div className="inline-alert" role="alert"><ShieldCheck size={16} /> Could not load your policies: {loadError}</div>}
     <section className="library-toolbar">
       <div className="library-count"><strong>{isLoading ? '—' : filtered.length}</strong> {filtered.length === 1 ? 'policy' : 'policies'}<span>in your library</span></div>

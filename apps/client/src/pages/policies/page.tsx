@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { toast } from 'sonner'
 import { PoliciesSection } from '@/components/policies-section'
@@ -9,19 +10,32 @@ import type { Policy, PolicyDraftInput } from '@/libs/policies'
 export function PoliciesPage() {
   const { policies, isLoading, error, create } = usePolicies()
   const navigate = useWorkspaceNavigate()
-  const [editorOpen, setEditorOpen] = useState(false)
+  const [openedHere, setEditorOpen] = useState(false)
+  const [searchParams, setSearchParams] = useSearchParams()
+  // The sidebar's "Create a policy" button arrives as ?new=1.
+  const requested = searchParams.get('new') === '1'
+  const editorOpen = openedHere || requested
+
+  function changeEditorOpen(open: boolean) {
+    setEditorOpen(open)
+    if (open || !requested) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('new')
+    setSearchParams(next, { replace: true })
+  }
 
   async function save(input: PolicyDraftInput): Promise<Policy> {
     try {
       const created = await create(input)
       setEditorOpen(false)
       toast.success(created.status === 'pending' ? 'Policy submitted for approval' : created.status === 'active' ? 'Policy published' : 'Draft saved', { description: created.name })
-      navigate(`/policies/${created.id}`)
+      // Replace the ?new=1 entry, so Back does not open the editor again.
+      navigate(`/policies/${created.id}`, { replace: requested })
       return created
     } catch (cause) { toast.error('Could not create policy', { description: getMessage(cause) }); throw cause }
   }
 
-  return <><PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={() => setEditorOpen(true)} /><PolicyEditorDialog open={editorOpen} policy={null} onOpenChange={setEditorOpen} onSave={save} /></>
+  return <><PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={() => setEditorOpen(true)} /><PolicyEditorDialog open={editorOpen} policy={null} onOpenChange={changeEditorOpen} onSave={save} /></>
 }
 
 function getMessage(error: unknown) { return error instanceof Error ? error.message : 'Please try again.' }
