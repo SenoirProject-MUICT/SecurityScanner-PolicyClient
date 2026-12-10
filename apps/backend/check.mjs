@@ -43,7 +43,8 @@ const targets = {
       console.log('No backend tests in apps/backend/tests yet.')
       return 0
     }
-    return tool('pytest')
+    // Integration tests need a throwaway Supabase (pnpm test:backend:integration); CI runs the unit tests.
+    return tool('pytest', '-m', 'unit')
   },
 }
 

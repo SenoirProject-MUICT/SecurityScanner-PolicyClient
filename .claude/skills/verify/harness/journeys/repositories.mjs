@@ -44,6 +44,8 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
 
   // --- Connect: one click here, one approval on GitHub ---
   await page.getByRole('link', { name: 'Code review' }).click()
+  // Overview's setup checklist also has a "Connect GitHub" button, so wait for the page first.
+  await page.waitForURL((url) => url.pathname === repositoriesUrl)
   await connect().waitFor()
   await shot('not-connected')
   await github('settings', { delayMs: 900 })

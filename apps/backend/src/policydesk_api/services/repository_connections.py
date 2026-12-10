@@ -110,11 +110,11 @@ def complete_github_installation(
         if not code:
             raise CallbackRejected("installation_not_accessible")
         if installation_id:
-            connection = _link_installed(install_state, installation_id, code)
+            url, connection = _link_installed(install_state, installation_id, code)
         else:
             url, connection = _resume_authorization(install_state, code)
-            if url:
-                return url, None
+        if url:
+            return url, None
     except CallbackRejected as rejection:
         workspace_id = workspace_id or rejection.workspace_id
         logger.warning(
@@ -272,7 +272,10 @@ def _configured_app():
     return app
 
 
-def _link_installed(install_state: InstallState, installation_id: str, code: str) -> dict:
+def _link_installed(
+    install_state: InstallState, installation_id: str, code: str
+) -> tuple[str | None, dict | None]:
+    """The user installed the app. Returns a URL where the signed-in app finishes linking it, or the refreshed connection."""
     if not installation_id.isdigit():
         raise CallbackRejected("installation_not_found")
     app = get_github_app()
@@ -290,7 +293,18 @@ def _link_installed(install_state: InstallState, installation_id: str, code: str
         raise CallbackRejected("installation_not_found") from error
     except GitHubError as error:
         raise CallbackRejected("github_error") from error
-    return _save_connection(install_state.workspace_id, install_state.user_id, installation)
+    workspace_id = install_state.workspace_id
+    claimed_by = repository.list_installation_claims(get_admin_client(), [installation.id]).get(
+        installation.id
+    )
+    if claimed_by == workspace_id:
+        return None, _save_connection(workspace_id, install_state.user_id, installation)
+    if claimed_by:
+        raise CallbackRejected("already_connected")
+    token = _approval_token(install_state, [installation.id])
+    return _callback_url(
+        workspace_id, {"github": "confirm", "installation": str(installation.id), "token": token}
+    ), None
 
 
 def _resume_authorization(install_state: InstallState, code: str) -> tuple[str | None, dict | None]:
@@ -312,14 +326,9 @@ def _resume_authorization(install_state: InstallState, code: str) -> tuple[str |
         ]
     except GitHubError as error:
         raise CallbackRejected("github_error") from error
-    secret = get_settings().github_app_client_secret
     if offered:
         # Linking exposes the account's repositories to the workspace, so the admin picks which account.
-        token = _sign(
-            {"w": workspace_id, "u": install_state.user_id, "i": offered},
-            secret,
-            "github-install-choice",
-        )
+        token = _approval_token(install_state, offered)
         return _callback_url(workspace_id, {"github": "choose", "token": token}), None
     for installation in installations:
         if claims.get(installation.id) == workspace_id:
@@ -328,7 +337,22 @@ def _resume_authorization(install_state: InstallState, code: str) -> tuple[str |
         raise CallbackRejected("installation_not_accessible")
     if installations:
         raise CallbackRejected("already_connected")
-    return app.install_url(sign_install_state(workspace_id, install_state.user_id, secret)), None
+    return app.install_url(
+        sign_install_state(
+            workspace_id, install_state.user_id, get_settings().github_app_client_secret
+        )
+    ), None
+
+
+def _approval_token(install_state: InstallState, installation_ids: list[int]) -> str:
+    """What the signed-in app needs to finish linking. Only the user who started connecting can use it.
+
+    GitHub's redirect is a plain browser navigation, so it cannot tell whose browser it is in. Linking
+    there would let someone send their install link to another person and receive that person's
+    installation in their own workspace.
+    """
+    data = {"w": install_state.workspace_id, "u": install_state.user_id, "i": installation_ids}
+    return _sign(data, get_settings().github_app_client_secret, "github-install-choice")
 
 
 def _save_connection(workspace_id: str, user_id: str, installation: Installation) -> dict:

@@ -1,0 +1,221 @@
+"""GitHub's redirect must not connect an account to a workspace on its own.
+
+The callback is a plain browser navigation, so it cannot tell who is signed in. Someone could send their
+install link to another GitHub user and receive that user's installation in their own workspace. Linking
+is therefore finished by the signed-in app, which has to be the user who started it.
+"""
+
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+import time_machine
+from fastapi import HTTPException
+
+from policydesk_api.integrations.github import Installation
+from policydesk_api.services import repository_connections as connections
+from tests.unit.conftest import SECRET, make_user
+
+INSTALLATION = Installation(
+    id=77, account_login="octo", account_type="Organization", suspended=False
+)
+
+
+class FakeApp:
+    configured = True
+
+    def __init__(self) -> None:
+        self.installations = [INSTALLATION]
+        self.sees_all = True
+
+    def exchange_code(self, code):
+        return "user-token"
+
+    def user_installations(self, token):
+        return self.installations
+
+    def get_installation(self, installation_id):
+        return next(item for item in self.installations if item.id == installation_id)
+
+    def user_can_see_all(self, token, installation):
+        return self.sees_all
+
+    def install_url(self, state):
+        return f"https://github.test/install?state={state}"
+
+
+class FakeConnections:
+    def __init__(self) -> None:
+        self.claims: dict[int, str] = {}
+        self.saved: list[dict] = []
+
+    def list_installation_claims(self, admin, ids):
+        return {key: value for key, value in self.claims.items() if key in ids}
+
+    def get_connection_by_installation(self, admin, installation_id):
+        workspace = self.claims.get(installation_id)
+        return {"workspace_id": workspace} if workspace else None
+
+    def list_connection_rows(self, client, workspace_id):
+        return []
+
+    def upsert_connection_row(self, admin, values):
+        self.saved.append(values)
+        return {"id": "connection-1", **values}
+
+
+@pytest.fixture
+def github(settings_env, monkeypatch):
+    settings_env(github_app_client_secret=SECRET, app_base_url="https://app.test")
+    app, store = FakeApp(), FakeConnections()
+    monkeypatch.setattr(connections, "get_github_app", lambda: app)
+    monkeypatch.setattr(connections, "repository", store)
+    monkeypatch.setattr(connections, "get_admin_client", object)
+    monkeypatch.setattr(connections, "is_active_admin", lambda *args: True)
+    monkeypatch.setattr(connections, "require_admin", lambda *args: None)
+    app.store = store
+    return app
+
+
+def callback(installation_id="77", user="initiator", workspace="w-1", **extra):
+    state = connections.sign_install_state(workspace, user, SECRET)
+    url, connection = connections.complete_github_installation(
+        installation_id, state, "code", **extra
+    )
+    parts = urlsplit(url)
+    return parts.path, {key: values[0] for key, values in parse_qs(parts.query).items()}, connection
+
+
+def test_returning_from_the_install_page_links_nothing_yet(github):
+    path, query, connection = callback()
+
+    assert (path, query["github"], query["installation"]) == ("/w-1/repositories", "confirm", "77")
+    assert connection is None
+    assert github.store.saved == []
+
+
+def test_the_user_who_started_it_finishes_the_connection(github):
+    token = callback()[1]["token"]
+
+    connection = connections.link_pending_installation(make_user("initiator"), "w-1", token, 77)
+
+    assert (
+        connection["workspace_id"],
+        connection["connected_by"],
+        connection["installation_id"],
+    ) == ("w-1", "initiator", 77)
+
+
+def test_someone_else_who_followed_the_link_cannot_finish_it(github):
+    # The attacker's state, GitHub approval by the victim, redirect lands in the victim's browser.
+    token = callback(user="attacker")[1]["token"]
+
+    with pytest.raises(HTTPException) as refused:
+        connections.link_pending_installation(make_user("victim"), "w-1", token, 77)
+
+    assert refused.value.status_code == 403
+    assert github.store.saved == []
+
+
+@pytest.mark.parametrize(("workspace", "installation_id"), [("w-2", 77), ("w-1", 78)])
+def test_the_approval_covers_one_workspace_and_installation(github, workspace, installation_id):
+    token = callback()[1]["token"]
+
+    with pytest.raises(HTTPException) as refused:
+        connections.link_pending_installation(
+            make_user("initiator"), workspace, token, installation_id
+        )
+
+    assert (refused.value.status_code, github.store.saved) == (403, [])
+
+
+def test_the_approval_expires(github):
+    with time_machine.travel(1_800_000_000, tick=False) as clock:
+        token = callback()[1]["token"]
+        clock.shift(600)
+
+        with pytest.raises(HTTPException) as refused:
+            connections.link_pending_installation(make_user("initiator"), "w-1", token, 77)
+
+    assert refused.value.status_code == 410
+
+
+def test_an_installation_this_workspace_already_has_is_refreshed_directly(github):
+    github.store.claims = {77: "w-1"}
+
+    _, query, connection = callback()
+
+    assert query == {"github": "connected"}
+    assert connection["workspace_id"] == "w-1"
+
+
+def test_an_installation_another_workspace_has_is_refused(github):
+    github.store.claims = {77: "w-2"}
+
+    _, query, connection = callback()
+
+    assert (query, connection, github.store.saved) == (
+        {"github": "error", "reason": "already_connected"},
+        None,
+        [],
+    )
+
+
+@pytest.mark.parametrize("installation_id", ["77", None], ids=["after-install", "after-authorize"])
+def test_the_connecting_admin_must_see_every_selected_repository(github, installation_id):
+    github.sees_all = False
+
+    _, query, connection = callback(installation_id)
+
+    assert query == {"github": "error", "reason": "installation_not_accessible"}
+    assert (connection, github.store.saved) == (None, [])
+
+
+def test_an_installation_the_user_cannot_reach_is_refused(github):
+    _, query, _ = callback("999")
+
+    assert query == {"github": "error", "reason": "installation_not_accessible"}
+
+
+def test_a_non_numeric_installation_is_refused(github):
+    assert callback("77abc")[1] == {"github": "error", "reason": "installation_not_found"}
+
+
+def test_authorizing_offers_a_choice_bound_to_the_initiator(github):
+    _, query, connection = callback(None)
+
+    assert (query["github"], connection) == ("choose", None)
+    with pytest.raises(HTTPException):
+        connections.link_pending_installation(make_user("someone-else"), "w-1", query["token"], 77)
+
+
+def test_authorizing_with_nothing_installed_continues_to_the_install_page(github):
+    github.installations = []
+
+    path, query, _ = callback(None)
+
+    assert path == "/install"
+    assert connections.verify_install_state(query["state"], SECRET).user_id == "initiator"
+
+
+@pytest.mark.parametrize(
+    ("extra", "reason"),
+    [
+        ({"error": "access_denied"}, "cancelled"),
+        ({"error": "server_error"}, "github_error"),
+        ({"setup_action": "request"}, "approval_requested"),
+    ],
+)
+def test_ways_back_from_github_that_connect_nothing(github, extra, reason):
+    assert callback(**extra)[1] == {"github": "error", "reason": reason}
+
+
+def test_an_admin_demoted_while_on_github_is_refused(github, monkeypatch):
+    monkeypatch.setattr(connections, "is_active_admin", lambda *args: False)
+
+    assert callback()[1] == {"github": "error", "reason": "not_admin"}
+
+
+def test_a_forged_state_returns_to_the_app_without_a_workspace(github):
+    url, connection = connections.complete_github_installation("77", "forged", "code")
+
+    assert (url, connection) == ("https://app.test/?github=error&reason=invalid_state", None)
