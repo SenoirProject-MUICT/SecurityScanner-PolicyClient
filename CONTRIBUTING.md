@@ -108,7 +108,7 @@ The tests build the client and serve the production build. While writing a test,
 
 1. Open the **Playwright tests failed** comment on the pull request (also on the run's summary page).
 2. Click the name of the failed test. The report opens on that test, with its error, steps, screenshot and video.
-3. Click the **trace** under *Traces* (recorded on the first retry) to step through every action, with the page, network calls and console at each moment.
+3. Click **View Trace** (or the trace under *Traces*) to step through every action, with the page, network calls and console at each moment. Every failed attempt has its own trace: pick *Run*, *Retry #1* or *Retry #2*. A passing attempt keeps none.
 
 If the report link does not open, download the `playwright-report` artifact from the run, unzip it, and run `pnpm exec playwright show-report <folder>/html`. Reports are removed after 14 days or when the pull request closes. For a pull request from a fork, the report and comment appear a few minutes after CI finishes.
 
@@ -127,7 +127,9 @@ Reports are public, as the repository is. Tests must never use real credentials 
 
 ## CI, for maintainers
 
-- `.github/workflows/ci.yml` runs on every pull request and push to `main`. The branch ruleset should require **CI result**, which fails if any job it covers fails or is cancelled. The client job is still named `Lint and build` because the ruleset has required that name; do not rename it while it does.
+- `.github/workflows/ci.yml` (**Policy Platform**) runs on every pull request and push to `main`. Each group of jobs lives in its own `ci-*.yml`, so checks read `Policy Platform / Client / Lint and build`, `Policy Platform / E2E / stack (1/3)` and so on.
+- The branch ruleset should require only **CI result**, which fails if any job it covers fails or is cancelled. Add a new group to its `needs`.
+- `fork-follow-up.yml` finds CI runs by the name `Policy Platform`; rename both together.
 - What each file affects is set by `nx.json`, `.nxignore` and the `project.json` files. Skipped jobs count as passing. Nx Cloud is off.
 - Actions are pinned to commit SHAs; Dependabot updates them.
 - Workflows with write access (`fork-follow-up.yml`) must never check out or run code from a pull request.

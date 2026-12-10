@@ -30,7 +30,8 @@ export default defineConfig<Options>({
   // @live needs real GitHub, so it only runs when asked for.
   grepInvert: process.env.E2E_LIVE ? undefined : /@live/,
   use: {
-    trace: CI ? 'on-first-retry' : 'retain-on-failure',
+    // Every failed attempt keeps its trace, including the first try of a test that then passes.
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: CI ? 'retain-on-failure' : 'off',
   },
