@@ -49,6 +49,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     data.workspaces.push(workspace)
     data.members.push(owner)
     writeData(data)
+    return workspaceId
   },
   async joinWorkspace(code) {
     await simulateMockLoading()
@@ -66,6 +67,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     if (existing) Object.assign(existing, membership)
     else data.members.push(membership)
     writeData(data)
+    return joinCode.workspaceId
   },
   async updateWorkspace(workspaceId, name) {
     await simulateMockLoading()

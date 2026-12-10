@@ -62,7 +62,7 @@ pnpm github:setup --org <name>     # an organization
 pnpm github:setup --public         # several accounts without an organization
 ```
 
-Then stop `pnpm start` with Ctrl+C, run it again, and click **Connect GitHub** on the Repositories page. A local API cannot receive GitHub webhooks, so use **Sync now** to pick up changes. The App reads pull requests and checks, and can merge, close, or reopen them; Policy Desk only does that when a person asks, under their own GitHub account. Details, permissions, and production steps are in [`apps/backend/README.md`](apps/backend/README.md#github-repository-integration).
+Then stop `pnpm start` with Ctrl+C, run it again, and click **Connect GitHub** on the **Code review** page. A local API cannot receive GitHub webhooks, so use **Sync now** to pick up changes. The App reads pull requests and checks, and can merge, close, or reopen them; Policy Desk only does that when a person asks, under their own GitHub account. Details, permissions, and production steps are in [`apps/backend/README.md`](apps/backend/README.md#github-repository-integration).
 
 ## Open it on your phone or another computer
 

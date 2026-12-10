@@ -59,12 +59,23 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
       clearApiSession()
     }
 
-    if (axios.isAxiosError<{ detail?: string; error?: string }>(error)) {
-      const data = error.response?.data as { detail?: string; error?: string } | undefined
-      throw new ApiError(data?.detail || data?.error || error.message || 'API request failed.', error.response?.status ?? 0, { cause: error })
+    if (axios.isAxiosError<ErrorBody>(error)) {
+      const data = error.response?.data
+      throw new ApiError(errorDetail(data?.detail) || data?.error || error.message || 'API request failed.', error.response?.status ?? 0, { cause: error })
     }
     throw error
   }
+}
+
+type ErrorBody = { detail?: string | Array<{ loc?: Array<string | number>; msg?: string }>; error?: string }
+
+/** FastAPI sends request validation errors as a list of fields; turn it into one readable line. */
+function errorDetail(detail: ErrorBody['detail']) {
+  if (!Array.isArray(detail)) return detail
+  return detail.map(({ loc, msg }) => {
+    const field = String(loc?.at(-1) ?? 'Request').replaceAll('_', ' ')
+    return `${field.charAt(0).toUpperCase()}${field.slice(1)}: ${msg ?? 'is not valid'}`
+  }).join('. ')
 }
 
 export function queryString(values: Record<string, string>) { return new URLSearchParams(values).toString() }

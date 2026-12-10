@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import './App.css'
+import './sidebar.css'
 import './layout.css'
+import './onboarding.css'
 import './focus.css'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClient } from '@/libs/api/query-client'

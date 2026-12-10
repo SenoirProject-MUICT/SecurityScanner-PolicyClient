@@ -86,13 +86,18 @@ function ProtectedLayout() {
     }
   }, [routeWorkspaceExists, routeWorkspaceId, enteredWorkspaceId, selectedWorkspaceId, enterWorkspace, leaveWorkspace])
 
+  // Creating or joining a workspace goes straight into it.
+  const openWorkspace = (workspaceId: string) => navigate(withWorkspaceId('/', workspaceId), { replace: true })
+  const createAndOpen = (name: string) => createWorkspace(name, openWorkspace)
+  const joinAndOpen = (code: string) => joinWorkspace(code, openWorkspace)
+
   if (!user && !isLoading) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />
   const workspaceState = routeWorkspaceId && routeWorkspaceExists
     ? enteredWorkspaceId === routeWorkspaceId && selectedWorkspaceId === routeWorkspaceId ? 'workspace-ready' : 'workspace-restoring'
     : !workspaces.length ? 'workspace-setup' : 'workspace-picker'
   return <AnimatePresence mode="wait" initial={false}>
     <motion.div key={isLoading || isWorkspaceLoading ? 'workspace-loading' : accessDenied ? 'workspace-access-denied' : workspaceError ? 'workspace-error' : workspaceState} className="workspace-transition" initial={{ opacity: 0, transform: reduceMotion ? 'scale(1)' : 'scale(.96)' }} animate={{ opacity: 1, transform: 'scale(1)' }} exit={{ opacity: 0, transform: reduceMotion ? 'scale(1)' : 'scale(.985)' }} transition={{ duration: reduceMotion ? 0.12 : 0.24, ease: [0.23, 1, 0.32, 1] }}>
-      {isLoading || isWorkspaceLoading || workspaceState === 'workspace-restoring' ? <WorkspaceLoading /> : accessDenied ? <WorkspaceAccessDeniedPage onRetry={refetch} /> : workspaceError || !workspaces.length ? <WorkspaceSetupPage loadError={workspaceError} createWorkspace={createWorkspace} joinWorkspace={joinWorkspace} onRetry={refetch} isMutating={isMutating} /> : workspaceState === 'workspace-picker' ? <WorkspacesPage workspaces={workspaces} enterWorkspace={(workspaceId) => { enterWorkspace(workspaceId); navigate(withWorkspaceId('/', workspaceId), { replace: true }) }} createWorkspace={createWorkspace} joinWorkspace={joinWorkspace} isMutating={isMutating} /> : <Outlet />}
+      {isLoading || isWorkspaceLoading || workspaceState === 'workspace-restoring' ? <WorkspaceLoading /> : accessDenied ? <WorkspaceAccessDeniedPage onRetry={refetch} /> : workspaceError || !workspaces.length ? <WorkspaceSetupPage loadError={workspaceError} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} onRetry={refetch} isMutating={isMutating} /> : workspaceState === 'workspace-picker' ? <WorkspacesPage workspaces={workspaces} enterWorkspace={(workspaceId) => { enterWorkspace(workspaceId); navigate(withWorkspaceId('/', workspaceId), { replace: true }) }} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} isMutating={isMutating} /> : <Outlet />}
     </motion.div>
   </AnimatePresence>
 }

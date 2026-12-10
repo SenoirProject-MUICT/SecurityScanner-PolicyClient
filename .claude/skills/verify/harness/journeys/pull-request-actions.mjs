@@ -23,7 +23,9 @@ await runJourney('pull-request-actions', async ({ page, shot, record, env, evide
   const admin = uniqueUser('pr-admin')
   await signUp(page, admin)
   const workspaceId = await createWorkspace(page, `PR ${admin.name}`)
-  await page.getByRole('link', { name: 'Repositories' }).click()
+  await page.getByRole('link', { name: 'Code review' }).click()
+  // The overview has its own "Connect GitHub" step, so wait for this page before clicking.
+  await page.getByRole('heading', { level: 1, name: 'Code review' }).waitFor()
   await button('Connect GitHub').click()
   await button('Install on octo-verify').click()
   for (const name of ['web-app', 'api-service']) await page.getByRole('link').filter({ hasText: name }).getByText('Synced', { exact: true }).waitFor({ timeout: 60_000 })
@@ -48,7 +50,7 @@ await runJourney('pull-request-actions', async ({ page, shot, record, env, evide
   await check('Deploy preview').getByText('Queued').waitFor()
   await check('ci/security-scan').getByText('Commit status · No findings').waitFor()
   assert(await check('Unit tests').getByText('Required').count() === 1, 'required checks are marked')
-  assert((await check('Unit tests').getByRole('link').getAttribute('href')).includes('/pull/12/checks'), 'each check links to its job')
+  assert(/\/actions\/runs\/\d+\/job\/\d+$/.test(await check('Unit tests').getByRole('link').getAttribute('href')), 'each check links to its job')
   await text('Checks running: ')
   await text('updates automatically')
 
@@ -226,8 +228,7 @@ await runJourney('pull-request-actions', async ({ page, shot, record, env, evide
   await member.getByRole('button', { name: /Join with a code/ }).click()
   await member.getByLabel('Join code').fill(code)
   await member.getByRole('button', { name: 'Join workspace' }).click()
-  await member.getByRole('button').filter({ hasText: `PR ${admin.name}` }).click()
-  await member.getByRole('link', { name: 'Repositories' }).waitFor()
+  await member.getByRole('link', { name: 'Code review' }).waitFor()
   // The admin starts authorizing but the link is never completed; the member opens that same return link.
   let approval = null
   await page.route(/\/integrations\/github\/user$/, (route) => {

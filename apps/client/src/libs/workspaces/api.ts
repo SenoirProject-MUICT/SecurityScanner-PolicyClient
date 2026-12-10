@@ -14,8 +14,8 @@ export const apiWorkspaceMemberService: WorkspaceMemberService = {
       throw error
     }
   },
-  async createWorkspace(name) { await invoke({ action: 'create-workspace', name }) },
-  async joinWorkspace(code) { await invoke({ action: 'join-workspace', code }) },
+  async createWorkspace(name) { return (await invoke<{ workspace: { workspaceId: string } }>({ action: 'create-workspace', name })).workspace.workspaceId },
+  async joinWorkspace(code) { return (await invoke<{ workspaceId?: string }>({ action: 'join-workspace', code })).workspaceId },
   async updateWorkspace(workspaceId, name) { await invoke({ action: 'update-workspace', workspaceId, name }) },
   async deleteWorkspace(workspaceId) { await invoke({ action: 'delete-workspace', workspaceId }) },
   async listMembers(workspaceId) {

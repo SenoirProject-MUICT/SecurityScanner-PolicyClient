@@ -69,10 +69,10 @@ export function SettingsPage() {
         </CardContent>
       </Card>
       <Card className="settings-card">
-        <CardHeader className="settings-card-heading"><CardTitle>GitHub</CardTitle><CardDescription>Optional. Review pull requests next to your policies.</CardDescription></CardHeader>
+        <CardHeader className="settings-card-heading"><CardTitle>GitHub code review</CardTitle><CardDescription>Optional. Review pull requests next to your policies.</CardDescription></CardHeader>
         <CardContent>
-          <div className="settings-connection-status"><span className={`status-dot ${githubAccount ? 'is-connected' : ''}`} /><div><strong>{isConnectionsLoading ? 'Checking connection…' : githubAccount ? `Connected to ${githubAccount}` : 'Not connected'}</strong><span>{githubAccount ? 'Pull requests from your linked repositories appear under Repositories.' : 'Your policy workspace works without GitHub.'}</span></div></div>
-          {isAdmin && <div className="settings-actions"><span /><Button variant="outline" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Manage repositories</Button></div>}
+          <div className="settings-connection-status"><span className={`status-dot ${githubAccount ? 'is-connected' : ''}`} /><div><strong>{isConnectionsLoading ? 'Checking connection…' : githubAccount ? `Connected to ${githubAccount}` : 'Not connected'}</strong><span>{githubAccount ? 'Pull requests from your linked repositories appear under Code review.' : 'Your policy workspace works without GitHub.'}</span></div></div>
+          {isAdmin && <div className="settings-actions"><span /><Button variant="outline" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Open code review</Button></div>}
         </CardContent>
       </Card>
     </div>

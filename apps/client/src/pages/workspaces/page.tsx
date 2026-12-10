@@ -6,7 +6,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { WorkspaceCard } from '@/components/workspace-card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
@@ -14,6 +14,7 @@ import type { WorkspaceOption } from '@/libs/workspaces'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { BrandLogo } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
+import { JOIN_CODE_HINT, JOIN_CODE_PLACEHOLDER, WORKSPACE_NAME_HINT, WORKSPACE_NAME_PLACEHOLDER } from '@/constants/workspace-form'
 
 type WorkspaceDialogMode = 'join' | null
 
@@ -67,8 +68,6 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
     setCreateError('')
     try {
       await createWorkspace(workspaceName.trim())
-      setIsCreatingWorkspace(false)
-      setWorkspaceName('')
       toast.success('Workspace created')
     } catch (cause) { setCreateError(message(cause)) }
   }
@@ -91,19 +90,19 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
     <AnimatePresence mode="wait" initial={false}>
     {isCreatingWorkspace ? <motion.section key="create-workspace" className="workspace-create-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-6px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>
       <button className="workspace-create-back" type="button" onClick={() => { setIsCreatingWorkspace(false); setCreateError(''); setCameBack(true) }}><ArrowLeft aria-hidden="true" /> Back to workspaces</button>
-      <p className="section-eyebrow">A NEW TEAM SPACE</p>
       <h1>Create your workspace</h1>
       <p className="workspace-create-lede">Give your team a shared home for policies, labels, and the work that keeps everything secure.</p>
       <form className="workspace-create-form" onSubmit={(event) => void submitCreateWorkspace(event)}>
         <label htmlFor="workspace-create-name">Workspace name</label>
-        <Input id="workspace-create-name" autoFocus required maxLength={100} value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} placeholder={`${user?.name || 'My'}’s workspace`} />
+        <Input id="workspace-create-name" autoFocus required maxLength={100} value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} placeholder={WORKSPACE_NAME_PLACEHOLDER} aria-describedby="workspace-create-hint" />
+        <p id="workspace-create-hint" className="workspace-field-hint">{WORKSPACE_NAME_HINT}</p>
         {createError && <Alert variant="destructive"><AlertDescription>{createError}</AlertDescription></Alert>}
         <Button className="primary-action" type="submit" disabled={isMutating || !workspaceName.trim()}>{isMutating ? 'Creating workspace…' : 'Create workspace'}<ArrowRight data-icon="inline-end" /></Button>
       </form>
       <p className="workspace-create-account">Signed in as {user?.email}</p>
     </motion.section> : <motion.section key="workspace-picker" className="workspace-manager-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-6px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>
       <div className="workspace-manager-heading">
-        <div><p className="section-eyebrow">YOUR TEAM SPACES</p><h1>Choose a workspace</h1><p>Select a workspace to continue to your team’s policies and tools.</p></div>
+        <div><h1>Choose a workspace</h1><p>Select a workspace to continue to your team’s policies and tools.</p></div>
         <div className="workspace-manager-heading-actions">
           <Button type="button" variant="outline" className="workspace-join-button" onClick={() => { setFormValue(''); setFormError(''); setDialogMode('join') }}><KeyRound data-icon="inline-start" /> Join with code</Button>
           <Button type="button" className="primary-action" autoFocus={cameBack} onClick={() => { setWorkspaceName(''); setCreateError(''); setIsCreatingWorkspace(true) }}><Plus data-icon="inline-start" /> Create workspace</Button>
@@ -119,7 +118,7 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
     <Dialog open={dialogMode !== null} onOpenChange={(open) => { if (!isMutating && !open) { setDialogMode(null); setFormError('') } }}>
       <DialogContent className="workspace-manager-dialog"><DialogHeader><DialogTitle>Join a workspace</DialogTitle><DialogDescription>Enter a time-limited code shared by a workspace admin.</DialogDescription></DialogHeader>
         <form onSubmit={(event) => void submitWorkspace(event)}><FieldGroup>
-          <Field><FieldLabel htmlFor="workspace-join-code">Join code</FieldLabel><Input id="workspace-join-code" required maxLength={40} autoCapitalize="characters" autoComplete="off" value={formValue} onChange={(event) => setFormValue(event.target.value.toUpperCase())} placeholder="PD-AB12-CD34-EF56-7890-AB12-CD34" /></Field>
+          <Field><FieldLabel htmlFor="workspace-join-code">Join code</FieldLabel><Input id="workspace-join-code" required maxLength={40} autoCapitalize="characters" autoComplete="off" value={formValue} onChange={(event) => setFormValue(event.target.value.toUpperCase())} placeholder={JOIN_CODE_PLACEHOLDER} aria-describedby="workspace-join-hint" /><FieldDescription id="workspace-join-hint">{JOIN_CODE_HINT}</FieldDescription></Field>
         </FieldGroup>{formError && <Alert variant="destructive"><AlertDescription>{formError}</AlertDescription></Alert>}<DialogFooter><Button type="button" variant="outline" disabled={isMutating} onClick={() => setDialogMode(null)}>Cancel</Button><Button type="submit" className="primary-action" disabled={isMutating || !formValue.trim()}>{isMutating ? 'Joining…' : 'Join workspace'}</Button></DialogFooter></form>
       </DialogContent>
     </Dialog>
