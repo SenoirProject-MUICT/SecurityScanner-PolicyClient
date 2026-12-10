@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 from postgrest.exceptions import APIError
 
-from policydesk_api.schemas.policy import PolicyInput
+from policydesk_api.schemas.policy import PolicyInput, PolicyUpdateInput
 from policydesk_api.services import policies
 from tests.unit.conftest import make_user
 
@@ -53,11 +53,6 @@ class FakePolicyRepository:
         self._maybe_fail()
         return dict(self.add(**values))
 
-    def update_policy_row(self, client, policy_id, workspace_id, values):
-        self._maybe_fail()
-        self.rows[policy_id].update(values)
-        return dict(self.rows[policy_id])
-
     def transition_policy_row(
         self, client, policy_id, workspace_id, from_statuses, version, values
     ):
@@ -104,6 +99,18 @@ def payload(**overrides) -> PolicyInput:
     return PolicyInput(**values)
 
 
+def update_payload(expected_version: int = 1, **overrides) -> PolicyUpdateInput:
+    values = {
+        "name": "Passwords",
+        "description": "Rotate",
+        "labels": ["a", "b"],
+        "status": "active",
+        "expected_version": expected_version,
+    }
+    values.update(overrides)
+    return PolicyUpdateInput(**values)
+
+
 @pytest.mark.parametrize(
     ("review", "requested", "expected", "events"),
     [
@@ -141,7 +148,7 @@ def test_editing_a_draft(repo, review, requested, expected, events):
     row = repo.add(status="draft")
 
     policy = policies.update_policy(
-        make_user(), WORKSPACE, row["id"], payload(name="New name", status=requested)
+        make_user(), WORKSPACE, row["id"], update_payload(name="New name", status=requested)
     )
 
     assert (policy["status"], policy["version"], repo.actions) == (expected, 2, events)
@@ -153,7 +160,7 @@ def test_editing_an_approved_policy_with_review_on_reopens_it(repo, approved):
     row = repo.add(status=approved)
 
     policy = policies.update_policy(
-        make_user(), WORKSPACE, row["id"], payload(description="Changed")
+        make_user(), WORKSPACE, row["id"], update_payload(description="Changed")
     )
 
     assert (policy["status"], policy["version"]) == ("pending", 2)
@@ -165,7 +172,7 @@ def test_editing_an_approved_policy_with_review_off_never_turns_it_on_or_off(rep
     row = repo.add(status=approved)
 
     policy = policies.update_policy(
-        make_user(), WORKSPACE, row["id"], payload(description="Changed")
+        make_user(), WORKSPACE, row["id"], update_payload(description="Changed")
     )
 
     assert (policy["status"], policy["version"]) == (approved, 2)
@@ -177,7 +184,7 @@ def test_a_published_policy_cannot_go_back_to_draft_with_review_off(repo):
 
     with pytest.raises(HTTPException) as refused:
         policies.update_policy(
-            make_user(), WORKSPACE, row["id"], payload(description="Changed", status="draft")
+            make_user(), WORKSPACE, row["id"], update_payload(description="Changed", status="draft")
         )
 
     assert refused.value.status_code == 409
@@ -194,7 +201,7 @@ def test_saving_without_material_changes_keeps_the_approval(repo, review):
         make_user(),
         WORKSPACE,
         row["id"],
-        payload(labels=["b", "a"], description="", effective_from="", status="draft"),
+        update_payload(labels=["b", "a"], description="", effective_from="", status="draft"),
     )
 
     assert (policy["status"], policy["version"], repo.actions) == ("active", 1, [])
@@ -208,7 +215,9 @@ def test_each_material_field_invalidates_the_approval(repo, field):
     row = repo.add(status="active")
     change = {"labels": ["a"]}.get(field, "2027-01-01")
 
-    policy = policies.update_policy(make_user(), WORKSPACE, row["id"], payload(**{field: change}))
+    policy = policies.update_policy(
+        make_user(), WORKSPACE, row["id"], update_payload(**{field: change})
+    )
 
     assert policy["status"] == "pending"
 
@@ -217,7 +226,9 @@ def test_saving_a_pending_policy_without_changes_does_not_resubmit_it(repo):
     repo.review = True
     row = repo.add(status="pending", submitted_by="user-2")
 
-    policy = policies.update_policy(make_user(), WORKSPACE, row["id"], payload(status="pending"))
+    policy = policies.update_policy(
+        make_user(), WORKSPACE, row["id"], update_payload(status="pending")
+    )
 
     assert (policy["submittedBy"], repo.actions) == ("user-2", [])
 
@@ -228,7 +239,9 @@ def test_withdrawing_a_pending_policy_to_draft_clears_the_submission(repo):
         status="pending", submitted_by="user-2", submitted_at="2026-01-01T00:00:00+00:00"
     )
 
-    policy = policies.update_policy(make_user(), WORKSPACE, row["id"], payload(status="draft"))
+    policy = policies.update_policy(
+        make_user(), WORKSPACE, row["id"], update_payload(status="draft")
+    )
 
     assert (policy["status"], policy["submittedBy"], policy["submittedAt"]) == ("draft", None, None)
 
@@ -258,7 +271,10 @@ def test_review_actions_are_refused_when_review_is_off(repo, action):
     row = repo.add(status="draft" if action == "submit" else "pending")
 
     with pytest.raises(HTTPException) as refused:
-        getattr(policies, f"{action}_policy")(make_user(), WORKSPACE, row["id"], "why")
+        if action == "submit":
+            policies.submit_policy(make_user(), WORKSPACE, row["id"], "why")
+        else:
+            getattr(policies, f"{action}_policy")(make_user(), WORKSPACE, row["id"], "why", 1)
 
     assert (refused.value.status_code, refused.value.detail) == (409, policies.REVIEW_OFF)
 
@@ -287,7 +303,7 @@ def test_another_admin_must_approve_your_own_submission(repo):
     row = repo.add(status="pending", submitted_by="user-1")
 
     with pytest.raises(HTTPException) as refused:
-        policies.approve_policy(make_user("user-1"), WORKSPACE, row["id"], "")
+        policies.approve_policy(make_user("user-1"), WORKSPACE, row["id"], "", 1)
 
     assert refused.value.status_code == 403
     assert repo.rows[row["id"]]["status"] == "pending"
@@ -301,7 +317,7 @@ def test_approval_records_whether_it_was_a_self_approval(repo, admins, approver,
     row = repo.add(status="pending", submitted_by="user-1")
 
     assert (
-        policies.approve_policy(make_user(approver), WORKSPACE, row["id"], "ok")["status"]
+        policies.approve_policy(make_user(approver), WORKSPACE, row["id"], "ok", 1)["status"]
         == "active"
     )
     assert repo.events[-1]["self_approved"] is self_approved
@@ -313,7 +329,7 @@ def test_only_pending_policies_can_be_decided(repo, action):
     row = repo.add(status="draft")
 
     with pytest.raises(HTTPException) as refused:
-        getattr(policies, f"{action}_policy")(make_user(), WORKSPACE, row["id"], "why")
+        getattr(policies, f"{action}_policy")(make_user(), WORKSPACE, row["id"], "why", 1)
 
     assert refused.value.status_code == 409
 
@@ -323,7 +339,7 @@ def test_rejecting_needs_a_reason(repo):
     row = repo.add(status="pending")
 
     with pytest.raises(HTTPException) as refused:
-        policies.reject_policy(make_user(), WORKSPACE, row["id"], "   ")
+        policies.reject_policy(make_user(), WORKSPACE, row["id"], "   ", 1)
 
     assert refused.value.status_code == 422
 
@@ -365,7 +381,7 @@ def test_a_policy_changed_by_someone_else_is_not_overwritten(repo):
     row = repo.add(status="pending", submitted_by="user-2")
 
     with pytest.raises(HTTPException) as refused:
-        policies.approve_policy(make_user(), WORKSPACE, row["id"], "")
+        policies.approve_policy(make_user(), WORKSPACE, row["id"], "", 1)
 
     assert (refused.value.status_code, repo.actions) == (409, [])
 
@@ -396,3 +412,77 @@ def test_a_policy_from_another_workspace_is_not_found(repo):
         policies.publish_policy(make_user(), WORKSPACE, row["id"])
 
     assert refused.value.status_code == 404
+
+
+def test_stale_approval_is_refused_when_policy_version_changed(repo):
+    repo.review = True
+    row = repo.add(
+        status="pending", version=2, description="Changed after review", submitted_by="user-2"
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        policies.approve_policy(
+            make_user("user-1"), WORKSPACE, row["id"], "looks good", expected_version=1
+        )
+
+    assert refused.value.status_code == 409
+    assert repo.rows[row["id"]]["status"] == "pending"
+    assert repo.actions == []
+
+
+def test_stale_rejection_is_refused_when_policy_version_changed(repo):
+    repo.review = True
+    row = repo.add(
+        status="pending", version=2, description="Changed after review", submitted_by="user-2"
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        policies.reject_policy(
+            make_user("user-1"), WORKSPACE, row["id"], "needs fixes", expected_version=1
+        )
+
+    assert refused.value.status_code == 409
+    assert repo.rows[row["id"]]["status"] == "pending"
+    assert repo.actions == []
+
+
+def test_stale_update_is_refused_instead_of_overwriting(repo):
+    row = repo.add(status="active", version=2, description="Admin security clause")
+
+    with pytest.raises(HTTPException) as refused:
+        policies.update_policy(
+            make_user("user-2"),
+            WORKSPACE,
+            row["id"],
+            update_payload(name="Renamed", description="Old text", expected_version=1),
+        )
+
+    assert refused.value.status_code == 409
+    assert repo.rows[row["id"]]["description"] == "Admin security clause"
+    assert repo.rows[row["id"]]["version"] == 2
+    assert repo.actions == []
+
+
+def test_update_cannot_undo_a_concurrent_turn_off(repo):
+    row = repo.add(status="active", version=1, description="Original")
+    original_get_review = repo.get_review_enabled
+
+    def turn_off_mid_save(client, workspace_id):
+        # Simulate an admin turning the policy off between the save's read and write.
+        repo.rows[row["id"]]["status"] = "inactive"
+        return original_get_review(client, workspace_id)
+
+    repo.get_review_enabled = turn_off_mid_save
+
+    with pytest.raises(HTTPException) as refused:
+        policies.update_policy(
+            make_user("user-2"),
+            WORKSPACE,
+            row["id"],
+            update_payload(description="Member edit", expected_version=1),
+        )
+
+    assert refused.value.status_code == 409
+    assert repo.rows[row["id"]]["status"] == "inactive"
+    assert repo.rows[row["id"]]["description"] == "Original"
+    assert repo.actions == []

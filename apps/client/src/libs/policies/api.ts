@@ -9,7 +9,7 @@ export const apiPolicyRepository: PolicyRepository = {
     return apiRequest<Policy>(`${ApiRoute.policies.collection}?${queryString({ workspace_id: input.workspaceId })}`, { method: HttpMethod.Post, data: toPolicyPayload(input) })
   },
   update(id, input) {
-    return apiRequest<Policy>(`${ApiRoute.policies.item(id)}?${queryString({ workspace_id: input.workspaceId })}`, { method: HttpMethod.Put, data: toPolicyPayload(input) })
+    return apiRequest<Policy>(`${ApiRoute.policies.item(id)}?${queryString({ workspace_id: input.workspaceId })}`, { method: HttpMethod.Put, data: { ...toPolicyPayload(input), expectedVersion: input.expectedVersion } })
   },
   async delete(id, workspaceId) {
     await apiRequest<void>(`${ApiRoute.policies.item(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Delete })
@@ -20,14 +20,14 @@ export const apiPolicyRepository: PolicyRepository = {
   publish(id, workspaceId) {
     return apiRequest<Policy>(`${ApiRoute.policies.publish(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post })
   },
-  submit(id, workspaceId, note) {
-    return apiRequest<Policy>(`${ApiRoute.policies.submit(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { note } })
+  submit(id, workspaceId, note, expectedVersion) {
+    return apiRequest<Policy>(`${ApiRoute.policies.submit(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: expectedVersion === undefined ? { note } : { note, expectedVersion } })
   },
-  approve(id, workspaceId, note) {
-    return apiRequest<Policy>(`${ApiRoute.policies.approve(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { note } })
+  approve(id, workspaceId, note, expectedVersion) {
+    return apiRequest<Policy>(`${ApiRoute.policies.approve(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { note, expectedVersion } })
   },
-  reject(id, workspaceId, note) {
-    return apiRequest<Policy>(`${ApiRoute.policies.reject(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { note } })
+  reject(id, workspaceId, note, expectedVersion) {
+    return apiRequest<Policy>(`${ApiRoute.policies.reject(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { note, expectedVersion } })
   },
   listHistory(id, workspaceId) {
     return apiRequest<PolicyApprovalEvent[]>(`${ApiRoute.policies.history(id)}?${queryString({ workspace_id: workspaceId })}`)

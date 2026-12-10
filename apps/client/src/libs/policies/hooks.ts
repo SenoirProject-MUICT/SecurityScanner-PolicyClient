@@ -30,8 +30,13 @@ export function usePolicies() {
     queryClient.invalidateQueries({ queryKey: policyQueryKeys.allHistory(workspaceId) }),
   ])
 
-  // A refused change usually means an admin switched policy review while this page was open.
+  // A refused change usually means an admin switched policy review or someone else edited this policy.
   const refreshSettings = () => queryClient.invalidateQueries({ queryKey: workspaceSettingsQueryKeys.detail(workspaceId) })
+  const refreshOnConflict = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }),
+    refreshActivity(),
+    refreshSettings(),
+  ])
 
   const createMutation = useMutation({
     mutationKey: policyMutationKeys.create(workspaceId),
@@ -49,15 +54,15 @@ export function usePolicies() {
   })
   const updateMutation = useMutation({
     mutationKey: policyMutationKeys.update(workspaceId),
-    mutationFn: async ({ id, input }: { id: string; input: PolicyDraftInput }) => {
+    mutationFn: async ({ id, input, expectedVersion }: { id: string; input: PolicyDraftInput; expectedVersion: number }) => {
       if (!user) throw new Error('Sign in before updating a policy.')
       if (!workspaceId) throw new Error('Choose a workspace before updating a policy.')
-      const policy = await updatePolicy(id, { ...input, workspaceId, ownerId: user.id, createdBy: user.name })
+      const policy = await updatePolicy(id, { ...input, expectedVersion, workspaceId, ownerId: user.id, createdBy: user.name })
       if (policy.status === 'draft') await recordActivity(policy, 'draft')
       else if (isScheduled(policy)) await recordActivity(policy, 'scheduled')
       return policy
     },
-    onError: refreshSettings,
+    onError: refreshOnConflict,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
   })
   const removeMutation = useMutation({
@@ -78,27 +83,28 @@ export function usePolicies() {
       if (isScheduled(policy)) await recordActivity(policy, 'scheduled')
       return policy
     },
+    onError: refreshOnConflict,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
   })
   const submitMutation = useMutation({
     mutationKey: policyMutationKeys.submit(workspaceId),
-    mutationFn: async ({ id, note }: { id: string; note: string }) => {
+    mutationFn: async ({ id, note, expectedVersion }: { id: string; note: string; expectedVersion?: number }) => {
       if (!workspaceId) throw new Error('Choose a workspace before submitting a policy.')
-      return submitPolicy(id, workspaceId, note)
+      return submitPolicy(id, workspaceId, note, expectedVersion)
     },
-    onError: refreshSettings,
+    onError: refreshOnConflict,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
   })
   const reviewMutation = useMutation({
     mutationKey: policyMutationKeys.review(workspaceId),
-    mutationFn: async ({ id, decision, note }: { id: string; decision: 'approve' | 'reject'; note: string }) => {
+    mutationFn: async ({ id, decision, note, expectedVersion }: { id: string; decision: 'approve' | 'reject'; note: string; expectedVersion: number }) => {
       if (!workspaceId) throw new Error('Choose a workspace before reviewing a policy.')
-      if (decision === 'reject') return rejectPolicy(id, workspaceId, note)
-      const policy = await approvePolicy(id, workspaceId, note)
+      if (decision === 'reject') return rejectPolicy(id, workspaceId, note, expectedVersion)
+      const policy = await approvePolicy(id, workspaceId, note, expectedVersion)
       if (isScheduled(policy)) await recordActivity(policy, 'scheduled')
       return policy
     },
-    onError: refreshSettings,
+    onError: refreshOnConflict,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
   })
 
@@ -120,15 +126,16 @@ export function usePolicies() {
     isLoading: Boolean(workspaceId) && policiesQuery.isPending,
     error: policiesQuery.error instanceof Error ? policiesQuery.error.message : '',
     create: createMutation.mutateAsync,
-    update: (id: string, input: PolicyDraftInput) => updateMutation.mutateAsync({ id, input }),
+    update: (id: string, input: PolicyDraftInput, expectedVersion: number) => updateMutation.mutateAsync({ id, input, expectedVersion }),
     remove: removeMutation.mutateAsync,
     setStatus: (id: string, status: PolicyToggleStatus) => statusMutation.mutateAsync({ id, status }),
     isStatusUpdating: statusMutation.isPending,
     statusUpdatingPolicyId: statusMutation.variables?.id ?? null,
-    submit: (id: string, note = '') => submitMutation.mutateAsync({ id, note }),
-    approve: (id: string, note = '') => reviewMutation.mutateAsync({ id, decision: 'approve', note }),
-    reject: (id: string, note: string) => reviewMutation.mutateAsync({ id, decision: 'reject', note }),
+    submit: (id: string, note = '', expectedVersion?: number) => submitMutation.mutateAsync({ id, note, expectedVersion }),
+    approve: (id: string, note: string, expectedVersion: number) => reviewMutation.mutateAsync({ id, decision: 'approve', note, expectedVersion }),
+    reject: (id: string, note: string, expectedVersion: number) => reviewMutation.mutateAsync({ id, decision: 'reject', note, expectedVersion }),
     publish: publishMutation.mutateAsync,
+    refetch: policiesQuery.refetch,
     isWorkflowUpdating: submitMutation.isPending || reviewMutation.isPending || publishMutation.isPending,
   }
 }

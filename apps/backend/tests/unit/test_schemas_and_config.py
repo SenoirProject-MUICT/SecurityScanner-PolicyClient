@@ -7,6 +7,8 @@ from policydesk_api.schemas.policy import (
     ApprovalDecisionInput,
     PolicyInput,
     PolicyStatusInput,
+    PolicyUpdateInput,
+    ReviewDecisionInput,
 )
 from policydesk_api.schemas.repository import LinkedRepositoriesInput, LinkInstallationInput
 from policydesk_api.schemas.workspace import WorkspaceAction, WorkspaceSettingsInput
@@ -47,6 +49,13 @@ def test_the_api_speaks_camel_case():
         ).policy_id
         == "p"
     )
+    assert (
+        PolicyUpdateInput.model_validate({"name": "n", "expectedVersion": 3}).expected_version == 3
+    )
+    assert (
+        ReviewDecisionInput.model_validate({"note": "ok", "expectedVersion": 2}).expected_version
+        == 2
+    )
 
 
 @pytest.mark.parametrize(
@@ -75,6 +84,11 @@ def test_the_status_switch_only_takes_on_or_off(status):
     ("schema", "values"),
     [
         (ApprovalDecisionInput, {"note": "x" * 1001}),
+        (ApprovalDecisionInput, {"expected_version": 0}),
+        (PolicyUpdateInput, {"name": "n"}),
+        (PolicyUpdateInput, {"name": "n", "expected_version": 0}),
+        (ReviewDecisionInput, {"note": "ok"}),
+        (ReviewDecisionInput, {"note": "ok", "expected_version": 0}),
         (LinkInstallationInput, {"token": "", "installation_id": 1}),
         (LinkInstallationInput, {"token": "x" * 4001, "installation_id": 1}),
         (LinkedRepositoriesInput, {"repository_ids": ["x"] * 1001}),
