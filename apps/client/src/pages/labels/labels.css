@@ -1,0 +1,77 @@
+.labels-page { container-type: inline-size; }
+.labels-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.labels-header h1 { margin: 0; color: var(--foreground); font-size: 18px; font-weight: 600; letter-spacing: -.3px; line-height: 1.3; }
+.labels-total { color: var(--muted-foreground); font-size: 14px; }
+.labels-header-actions { display: flex; gap: 8px; margin-left: auto; }
+.labels-page .labels-pill { height: 34px; padding-inline: 14px; border-radius: 999px; }
+
+.labels-filter { position: relative; width: 280px; margin-bottom: 12px; }
+.labels-filter > svg { position: absolute; top: 50%; left: 12px; width: 16px; height: 16px; color: var(--muted-foreground); transform: translateY(-50%); pointer-events: none; }
+.labels-filter input { height: 34px; padding-inline: 36px 34px; border-radius: 999px; }
+.labels-filter input::-webkit-search-cancel-button { display: none; }
+.labels-filter button { position: absolute; top: 50%; right: 4px; display: grid; width: 28px; height: 28px; place-items: center; padding: 0; color: var(--muted-foreground); background: transparent; border: 0; border-radius: 999px; cursor: pointer; transform: translateY(-50%); }
+.labels-filter button svg { width: 14px; height: 14px; }
+
+.labels-table { overflow: hidden; background: var(--card); border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
+.labels-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px 240px 32px; column-gap: 16px; align-items: center; min-height: 44px; padding: 0 8px 0 14px; border-top: 1px solid var(--border); }
+.labels-head { min-height: 34px; color: var(--muted-foreground); background: var(--surface-hover); border-top: 0; font-size: 12px; }
+.dark .labels-head { background: var(--surface-subtle); }
+.labels-row:not(.labels-head):hover, .labels-row[data-open] { background: var(--surface-hover); }
+.labels-cell { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.labels-muted { color: var(--muted-foreground); }
+.labels-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.labels-name { display: flex; max-width: 100%; min-width: 0; min-height: 32px; align-items: center; padding: 0; color: var(--foreground); background: transparent; border: 0; border-radius: 999px; cursor: pointer; }
+.labels-chip { display: inline-flex; min-width: 0; height: 24px; align-items: center; gap: 7px; padding-inline: 10px; border: 1px solid var(--border); border-radius: 999px; font-weight: 500; }
+.labels-chip > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.labels-name:hover .labels-chip { border-color: var(--muted-foreground); }
+.labels-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+
+.labels-count { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; color: var(--foreground); background: transparent; border: 0; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.labels-count svg { width: 14px; height: 14px; color: var(--muted-foreground); }
+.labels-count:hover { text-decoration: underline; text-underline-offset: 3px; }
+.labels-avatar { display: grid; flex: none; width: 22px; height: 22px; place-items: center; color: var(--success-text); background: var(--success-surface); border-radius: 50%; font-size: 9px; font-weight: 500; }
+.labels-more { display: grid; width: 28px; height: 28px; place-items: center; padding: 0; color: var(--muted-foreground); background: transparent; border: 0; border-radius: 7px; cursor: pointer; }
+.labels-more svg { width: 16px; height: 16px; }
+.labels-more:hover, .labels-more[data-popup-open] { color: var(--foreground); background: var(--accent); }
+.labels-name:focus-visible, .labels-count:focus-visible, .labels-more:focus-visible, .labels-filter button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.labels-editor { padding: 8px 8px 8px 14px; background: var(--surface-hover); border-top: 1px solid var(--border); }
+.dark .labels-editor { background: var(--surface-subtle); }
+.labels-form { display: flex; align-items: center; gap: 10px; }
+.labels-form .labels-form-input { width: 320px; height: 34px; background: var(--card); }
+.labels-form-message { flex: 1; min-width: 0; margin: 0; color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
+.labels-form-error { display: flex; align-items: center; gap: 5px; color: var(--danger-text); }
+.labels-form-error svg { flex: none; width: 13px; height: 13px; }
+.labels-form-actions { display: flex; flex: none; gap: 8px; }
+
+.labels-skeleton { display: flex; min-height: 44px; align-items: center; padding-inline: 14px; border-top: 1px solid var(--border); }
+.labels-skeleton > [data-slot="skeleton"] { height: 22px; border-radius: 999px; }
+.labels-empty-state { border: 1px dashed var(--border); border-radius: 10px; }
+
+@container (max-width: 640px) {
+  .labels-filter { width: 100%; }
+  /* Two lines per label: name and menu, then count and creator. */
+  .labels-row { display: flex; flex-wrap: wrap; column-gap: 14px; padding: 6px 4px 8px 14px; }
+  .labels-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .labels-head + .labels-row, .labels-head + .labels-editor, .labels-head + [role="row"] .labels-skeleton:first-child { border-top: 0; }
+  .labels-cell-name { order: 1; flex: 1 1 0; }
+  .labels-cell-menu { order: 2; }
+  .labels-cell-count { order: 3; }
+  /* A zero-height flex item that breaks the line after the menu. */
+  .labels-row::after { content: ""; order: 2; width: 100%; }
+  .labels-cell-creator { order: 3; flex: 1 1 0; }
+  .labels-name, .labels-more { min-height: 44px; }
+  .labels-more { width: 44px; }
+  .labels-form { flex-wrap: wrap; }
+  .labels-form > .labels-dot { display: none; }
+  .labels-form .labels-form-input { width: 100%; height: 40px; }
+  .labels-form-message { flex-basis: 100%; }
+  .labels-form-actions { margin-left: auto; }
+}
+
+/* Too narrow for the title and both buttons: give the buttons their own full row. */
+@container (max-width: 420px) {
+  .labels-header-actions { width: 100%; }
+  .labels-header-actions > button { flex: 1; }
+}

@@ -120,21 +120,20 @@ await check('invite dialog reopens empty', {}, async (page) => {
   expect(await page.getByRole('dialog').getByRole('alert').count() === 0, 'old error is still there')
 })
 
-await check('label edit dialog forgets an abandoned edit', {}, async (page) => {
+await check('label rename forgets an abandoned edit', {}, async (page) => {
   await go(page, '/labels')
-  await page.getByRole('button', { name: 'Edit Security' }).click()
-  await page.getByRole('dialog').getByLabel('Label name').fill('S')
+  await page.getByRole('button', { name: 'Rename Security' }).click()
+  await page.getByRole('textbox', { name: 'Label name' }).fill('S')
   await page.getByRole('button', { name: 'Cancel' }).click()
-  await page.getByRole('dialog').waitFor({ state: 'detached' })
-  await page.getByRole('button', { name: 'Edit Security' }).click()
-  expect(await page.getByRole('dialog').getByLabel('Label name').inputValue() === 'Security', 'abandoned text came back')
+  await page.getByRole('button', { name: 'Rename Security' }).click()
+  expect(await page.getByRole('textbox', { name: 'Label name' }).inputValue() === 'Security', 'abandoned text came back')
 })
 
 await check('Enter on a label’s policy count browses instead of editing', {}, async (page) => {
   await go(page, '/labels')
   await page.getByRole('button', { name: /^2 policies/ }).first().press('Enter')
   await page.waitForURL(/\/policies\?label=/)
-  expect(await page.getByRole('dialog').count() === 0, 'edit dialog opened as well')
+  expect(await page.getByRole('textbox', { name: 'Label name' }).count() === 0, 'rename opened as well')
 })
 
 await check('double-clicking "Add to policies" adds one policy', {}, async (page) => {
