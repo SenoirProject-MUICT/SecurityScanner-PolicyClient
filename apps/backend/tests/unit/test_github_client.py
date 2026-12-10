@@ -161,7 +161,7 @@ def test_an_invalid_private_key_is_explained(app):
     ("status", "headers", "error", "message"),
     [
         (404, {}, github.GitHubNotFound, "could not find"),
-        (401, {}, github.GitHubError, "denied access"),
+        (401, {}, github.GitHubUnauthorized, "denied access"),
         (403, {}, github.GitHubError, "denied access"),
         (403, {"x-ratelimit-remaining": "0"}, github.GitHubRateLimited, "rate limit"),
         (429, {}, github.GitHubRateLimited, "in a few minutes"),

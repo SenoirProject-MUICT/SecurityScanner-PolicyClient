@@ -1,3 +1,4 @@
+import { mockChecksState } from './mock-status'
 import type { ChangedFile, ChangedFileStatus, ChangedFileSummary, ConnectedRepository, ReviewRequestDetail, ReviewRequestState } from './types'
 
 type FileSeed = { path: string; status: ChangedFileStatus; additions: number; deletions: number; patch: string | null; previousPath?: string }
@@ -82,6 +83,7 @@ export function buildMockRequests(workspaceId: string, connectionId: string, now
       headSha: fakeSha(seed.number * 7 + seed.repo), baseSha: fakeSha(seed.number * 13 + seed.repo + 1),
       fileSummary: summarizeFiles(files),
       createdAt: hoursAgo(seed.updatedHoursAgo + 30), updatedAt,
+      checksState: mockChecksState(seed.number),
       closedAt: state === 'open' ? null : updatedAt, mergedAt: state === 'merged' ? updatedAt : null,
       lastSyncedAt: now, files,
     }

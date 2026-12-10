@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -18,3 +20,18 @@ class LinkedRepositoriesInput(BaseModel):
 
     # The full set to follow; repositories left out are unlinked.
     repository_ids: list[str] = Field(max_length=1000)
+
+
+class MergeInput(BaseModel):
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+    method: Literal["merge", "squash", "rebase"]
+    # The commit the person was looking at: GitHub refuses the merge if the branch has moved since.
+    head_sha: str = Field(min_length=7, max_length=64)
+    title: str | None = Field(default=None, max_length=256)
+    message: str | None = Field(default=None, max_length=65_000)
+
+
+class CompleteGithubLinkInput(BaseModel):
+    code: str = Field(min_length=1, max_length=200)
+    state: str = Field(min_length=1, max_length=4000)

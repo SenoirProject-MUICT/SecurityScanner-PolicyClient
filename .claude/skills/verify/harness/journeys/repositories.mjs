@@ -36,7 +36,8 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await page.getByLabel('Workspace name').fill(`Second ${admin.name}`)
   await page.getByRole('button', { name: 'Create workspace' }).click()
-  await page.waitForURL(/\/[0-9a-f-]{36}\/?$/)
+  // Creating a workspace goes straight into it.
+  await page.waitForURL((url) => /^\/[0-9a-f-]{36}\/?$/.test(url.pathname) && !url.pathname.includes(firstWorkspace))
   const workspaceId = new URL(page.url()).pathname.split('/')[1]
   assert(workspaceId !== firstWorkspace, 'expected to be in the second workspace')
   const repositoriesUrl = `/${workspaceId}/repositories`

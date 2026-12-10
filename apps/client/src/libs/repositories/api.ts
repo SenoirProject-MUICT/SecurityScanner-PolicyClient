@@ -1,5 +1,5 @@
 import { apiRequest, ApiRoute, HttpMethod, queryString } from '@/libs/api/client'
-import type { PendingInstallation, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail } from './types'
+import type { PendingInstallation, PullRequestAction, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail } from './types'
 
 export const apiRepositoryIntegration: RepositoryIntegrationRepository = {
   listConnections(workspaceId) {
@@ -37,4 +37,30 @@ export const apiRepositoryIntegration: RepositoryIntegrationRepository = {
   getReviewRequest(id, workspaceId) {
     return apiRequest<ReviewRequestDetail>(`${ApiRoute.reviewRequests.item(id)}?${queryString({ workspace_id: workspaceId })}`)
   },
+  getPullRequestStatus(id, workspaceId) {
+    return apiRequest<PullRequestStatus>(`${ApiRoute.reviewRequests.status(id)}?${queryString({ workspace_id: workspaceId })}`)
+  },
+  mergePullRequest(id, workspaceId, input) {
+    return act(id, workspaceId, 'merge', input)
+  },
+  closePullRequest(id, workspaceId) {
+    return act(id, workspaceId, 'close')
+  },
+  reopenPullRequest(id, workspaceId) {
+    return act(id, workspaceId, 'reopen')
+  },
+  async authorizeGithub(id, workspaceId) {
+    const { url } = await apiRequest<{ url: string }>(`${ApiRoute.integrations.githubUserAuthorizeUrl}?${queryString({ workspace_id: workspaceId, request_id: id })}`)
+    return { kind: 'redirect', url }
+  },
+  completeGithubLink(code, state) {
+    return apiRequest<{ login: string }>(ApiRoute.integrations.githubUser, { method: HttpMethod.Post, data: { code, state } })
+  },
+  async unlinkGithub() {
+    await apiRequest<void>(ApiRoute.integrations.githubUser, { method: HttpMethod.Delete })
+  },
+}
+
+function act(id: string, workspaceId: string, action: PullRequestAction, data?: object) {
+  return apiRequest<PullRequestStatus>(`${ApiRoute.reviewRequests.action(id, action)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data })
 }

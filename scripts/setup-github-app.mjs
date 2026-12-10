@@ -71,9 +71,12 @@ const manifest = (redirectUrl) => ({
   callback_urls: [`${apiUrl}/api/v1/integrations/github/callback`],
   request_oauth_on_install: true,
   public: Boolean(options.public),
-  default_permissions: { metadata: 'read', pull_requests: 'read' },
+  // Reading checks, and merging, closing and reopening as the person who asks. "actions" reads workflow runs, job logs
+  // and artifacts. "checks: write" is for a later app-owned "Policy Desk review" check run; nothing writes one yet.
+  // Both are asked for now so owners do not have to approve new permissions twice.
+  default_permissions: { metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'write', statuses: 'read', actions: 'read' },
   // GitHub rejects webhook URLs it cannot reach, so local setups are created without one.
-  ...(webhookUrl ? { hook_attributes: { url: webhookUrl, active: true }, default_events: ['pull_request'] } : {}),
+  ...(webhookUrl ? { hook_attributes: { url: webhookUrl, active: true }, default_events: ['pull_request', 'check_run', 'check_suite', 'status'] } : {}),
 })
 
 const escape = (value) => value.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -122,7 +125,7 @@ const server = createServer(async (request, response) => {
   if (url.pathname === '/') {
     const redirectUrl = `http://127.0.0.1:${server.address().port}/created`
     return html(200, page('Create the Policy Desk GitHub App', `<p>GitHub opens with everything filled in. Confirm with <strong>Create GitHub App</strong>.</p>
-      <p>It asks for read-only access to repository metadata and pull requests.</p>
+      <p>It asks to read pull requests and their checks, and to merge, close or reopen pull requests. Policy Desk only makes a change when someone asks it to, using their own GitHub account.</p>
       <form method="post" action="${escape(registrationUrl)}"><input type="hidden" name="manifest" value="${escape(JSON.stringify(manifest(redirectUrl)))}"><button type="submit" style="font:inherit;padding:.5rem 1rem">Continue to GitHub</button></form>`))
   }
   if (url.pathname !== '/created') return html(404, page('Not found', ''))

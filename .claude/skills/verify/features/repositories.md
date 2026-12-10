@@ -11,6 +11,8 @@ Admins connect a GitHub App installation to the workspace. Policy Desk mirrors t
 - `repo-link` is **Add repositories** → the `Choose repositories` dialog. Unlinking deletes that repository's imported pull requests.
 - `repo-disconnect` is **Disconnect** → `Disconnect GitHub?`, which removes Policy Desk's copy only.
 - `repo-browse` opens a repository and then a review request's changed files.
+- `pr-checks` is the check list and merge status on a review request.
+- `pr-actions` is **Authorize GitHub**, then **Merge…**, **Close pull request**, and **Reopen pull request**. Never drive these against real GitHub without a throwaway repository the user set up for it.
 - `repo-setup` is `pnpm github:setup`, the operator's one-time GitHub App creation.
 
 ## How to get to it (user POV)
@@ -25,10 +27,11 @@ Journeys, all against the local stack:
 | Journey | Stack | Covers |
 | --- | --- | --- |
 | `journeys/repositories.mjs` | default (`VERIFY_GITHUB=fake`) | connect, import, browse, signed webhooks, sync, link, reconcile job, member view, reconnect, every failed return, suspend and uninstall |
+| `journeys/pull-request-actions.mjs` | default | checks, live updates, authorization, merge, close, reopen, every blocked reason, missing permissions, check webhooks, token refresh |
 | `journeys/github-setup.mjs` | default | `pnpm github:setup` and that the settings it writes authenticate |
 | `journeys/repositories-unconfigured.mjs` | `VERIFY_GITHUB=off` | a server with no GitHub App |
 
-`harness/fake-github.mjs` stands in for GitHub. Change its state from a journey with `POST $VERIFY_GITHUB_URL/_control/{reset,settings,install,uninstall,add-repository,open-pull,merge-pull,webhook}`.
+`harness/fake-github.mjs` stands in for GitHub. Change its state from a journey with `POST $VERIFY_GITHUB_URL/_control/{reset,settings,install,uninstall,installation,add-repository,open-pull,pull,merge-pull,webhook,revoke-user-tokens}`.
 
 Real GitHub: `VERIFY_GITHUB=live .claude/skills/verify/scripts/up.sh` uses the GitHub App in `apps/backend/.env` with the local database. The App's Callback URL must point at the verify API, so create it with `pnpm github:setup --api-url http://127.0.0.1:8100 --app-url http://127.0.0.1:5273`, and open the app at `127.0.0.1`, not `localhost`. A person approves on GitHub; don't automate that.
 

@@ -1,10 +1,12 @@
 import { simulateMockLoading } from '@/libs/mock-delay'
 import { getMockWorkspaceAccess } from '@/libs/workspaces/mock'
 import { buildMockRepositories, buildMockRequests, mockAccount, repositoryId } from './mock-fixtures'
-import type { ConnectedRepository, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail } from './types'
+import { buildMockStatus } from './mock-status'
+import type { ConnectedRepository, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail, ReviewRequestState } from './types'
 
 const storageKey = 'policy-desk.repositories.v2'
 const FAILING_REPOSITORY_INDEX = 2
+const linkKey = 'policy-desk.github-link'
 const failureMessage = 'GitHub denied access (403). The app lost permission to this repository. Re-open the GitHub App settings and grant access again, then sync.'
 
 type MockWorkspaceRecord = { connection: RepositoryConnection; requests: ReviewRequestDetail[]; syncCount: number }
@@ -107,6 +109,50 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     if (!request) throw new Error('This pull request could not be found. It may have been removed when GitHub was disconnected.')
     return request
   },
+  async getPullRequestStatus(id, workspaceId) {
+    await simulateMockLoading()
+    return statusOf(id, workspaceId)
+  },
+  mergePullRequest(id, workspaceId) {
+    return changeState(id, workspaceId, 'merge', 'merged')
+  },
+  closePullRequest(id, workspaceId) {
+    return changeState(id, workspaceId, 'close', 'closed')
+  },
+  reopenPullRequest(id, workspaceId) {
+    return changeState(id, workspaceId, 'reopen', 'open')
+  },
+  async authorizeGithub() {
+    await simulateMockLoading()
+    window.localStorage.setItem(linkKey, 'mock-reviewer')
+    return { kind: 'linked' }
+  },
+  async completeGithubLink() {
+    return { login: 'mock-reviewer' }
+  },
+  async unlinkGithub() {
+    window.localStorage.removeItem(linkKey)
+  },
+}
+
+function statusOf(id: string, workspaceId: string): PullRequestStatus {
+  const request = readStore()[workspaceId]?.requests.find((item) => item.id === id)
+  if (!request) throw new Error('This pull request could not be found. Refresh the page and try again.')
+  return buildMockStatus(request, window.localStorage.getItem(linkKey))
+}
+
+async function changeState(id: string, workspaceId: string, action: 'merge' | 'close' | 'reopen', state: ReviewRequestState): Promise<PullRequestStatus> {
+  await simulateMockLoading()
+  const availability = statusOf(id, workspaceId).actions[action]
+  if (!availability.allowed) throw new Error(availability.reason ?? 'This is not possible right now.')
+  const store = readStore()
+  const record = store[workspaceId]
+  const now = new Date().toISOString()
+  const requests = record.requests.map((request) => request.id !== id ? request : {
+    ...request, state, updatedAt: now, closedAt: state === 'open' ? null : now, mergedAt: state === 'merged' ? now : null,
+  })
+  writeStore({ ...store, [workspaceId]: { ...record, requests } })
+  return statusOf(id, workspaceId)
 }
 
 function toSummary(detail: ReviewRequestDetail): ReviewRequest {

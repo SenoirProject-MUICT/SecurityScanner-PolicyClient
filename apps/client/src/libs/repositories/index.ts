@@ -1,7 +1,7 @@
 import { mockRepositoryIntegration } from './mock'
 import { apiRepositoryIntegration } from './api'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
-import type { ConnectOptions, ConnectResult, PendingInstallation, RepositoryConnection, ReviewRequest, ReviewRequestDetail, ReviewRequestFilters } from './types'
+import type { ConnectOptions, ConnectResult, MergeInput, PendingInstallation, PullRequestStatus, RepositoryConnection, ReviewRequest, ReviewRequestDetail, ReviewRequestFilters } from './types'
 
 export type * from './types'
 
@@ -18,3 +18,10 @@ export const setLinkedRepositories = (connectionId: string, workspaceId: string,
 export const disconnectRepositoryConnection = (connectionId: string, workspaceId: string): Promise<void> => repository.disconnect(connectionId, workspaceId)
 export const listReviewRequests = (workspaceId: string, filters: ReviewRequestFilters): Promise<ReviewRequest[]> => repository.listReviewRequests(workspaceId, filters)
 export const getReviewRequest = (id: string, workspaceId: string): Promise<ReviewRequestDetail> => repository.getReviewRequest(id, workspaceId)
+export const getPullRequestStatus = (id: string, workspaceId: string): Promise<PullRequestStatus> => repository.getPullRequestStatus(id, workspaceId)
+export const mergePullRequest = (id: string, workspaceId: string, input: MergeInput): Promise<PullRequestStatus> => repository.mergePullRequest(id, workspaceId, input)
+export const closePullRequest = (id: string, workspaceId: string): Promise<PullRequestStatus> => repository.closePullRequest(id, workspaceId)
+export const reopenPullRequest = (id: string, workspaceId: string): Promise<PullRequestStatus> => repository.reopenPullRequest(id, workspaceId)
+export const authorizeGithub = (id: string, workspaceId: string) => repository.authorizeGithub(id, workspaceId)
+export const completeGithubLink = (code: string, state: string) => repository.completeGithubLink(code, state)
+export const unlinkGithub = () => repository.unlinkGithub()

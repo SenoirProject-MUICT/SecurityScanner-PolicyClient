@@ -7,6 +7,7 @@ export const repositoryQueryKeys = {
   allReviewRequests: (workspaceId: string) => ['review-requests', workspaceId] as const,
   reviewRequests: (workspaceId: string, filters: ReviewRequestFilters) => ['review-requests', workspaceId, 'list', filters.repositoryId ?? 'all', filters.state] as const,
   reviewRequest: (workspaceId: string, id: string) => ['review-requests', workspaceId, 'detail', id] as const,
+  pullRequestStatus: (workspaceId: string, id: string) => ['pull-request-status', workspaceId, id] as const,
 }
 
 export const repositoryMutationKeys = {
