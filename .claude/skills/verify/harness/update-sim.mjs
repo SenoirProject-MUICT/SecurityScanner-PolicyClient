@@ -84,16 +84,38 @@ export function setLatest(tag) {
   writeFileSync(releasesFile, JSON.stringify({ latest: tag }))
 }
 
+const notes = {
+  '0.1.0': 'The first release.',
+  '0.2.0': '## ⚠️ Database changes\n\n- `20990101000000_sim_marker.sql`\n\n## New features\n\n- **sim:** a marker table',
+  '0.3.0': '## Fixes\n\n- A release whose dependencies cannot be installed',
+  '0.4.0': '## ⚠️ Database changes\n\n- `20990102000000_sim_half.sql`\n\n## Fixes\n\n- A release whose migration fails',
+  '0.5.0': '## New features\n\n- A release that does not start',
+}
+
+function describe(tag) {
+  return {
+    tag_name: tag, draft: false, prerelease: false, html_url: `https://example.invalid/releases/${tag}`, published_at: '2026-01-01T00:00:00Z',
+    body: notes[tag.slice(1)] ?? `Simulated release ${tag}`,
+  }
+}
+
+// What GitHub's releases endpoints would answer: the list, the latest and one by tag. Releases
+// newer than the one chosen as latest are not published yet.
 function serveReleases() {
   createServer((request, response) => {
-    const match = new RegExp(`^/repos/${REPOSITORY}/releases/(latest|tags/(v[\\d.]+))$`).exec(request.url)
-    const tag = match?.[2] ?? (match && JSON.parse(readFileSync(releasesFile, 'utf8')).latest)
-    const found = tag && spawnSync('git', ['rev-parse', '--verify', '-q', `refs/tags/${tag}`], { cwd: remote }).status === 0
-    response.writeHead(found ? 200 : 404, { 'Content-Type': 'application/json' })
-    response.end(JSON.stringify(found ? {
-      tag_name: tag, draft: false, prerelease: false, html_url: `https://example.invalid/releases/${tag}`, published_at: '2026-01-01T00:00:00Z',
-      body: `## ⚠️ Database changes\n\n- \`20990101000000_sim_marker.sql\`\n\n## What's Changed\n- Simulated release ${tag}`,
-    } : { message: 'Not Found' }))
+    const url = new URL(request.url, 'http://localhost')
+    const match = new RegExp(`^/repos/${REPOSITORY}/releases(?:/(latest|tags/(v[\\d.]+)))?$`).exec(url.pathname)
+    const { latest } = JSON.parse(readFileSync(releasesFile, 'utf8'))
+    const tags = spawnSync('git', ['tag', '--list', 'v*', '--sort=-version:refname'], { cwd: remote, encoding: 'utf8' }).stdout.split('\n').filter(Boolean)
+    const published = tags.slice(Math.max(tags.indexOf(latest), 0))
+    let body
+    if (match && !match[1]) body = published.map(describe)
+    else if (match) {
+      const tag = match[2] ?? latest
+      if (tags.includes(tag)) body = describe(tag)
+    }
+    response.writeHead(body ? 200 : 404, { 'Content-Type': 'application/json' })
+    response.end(JSON.stringify(body ?? { message: 'Not Found' }))
   }).listen(PORTS.releases, '127.0.0.1')
 }
 

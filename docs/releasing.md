@@ -14,8 +14,22 @@ Installations update to the latest **published GitHub release**, never to `main`
    git push origin v0.2.0
    ```
 
-4. The [Release workflow](../.github/workflows/release.yml) checks that the tag matches `package.json` and is on `main`, installs, lints and builds, then publishes the release with generated notes. If the release adds migrations, the notes start with **Database changes** and list them.
-5. Read the notes on GitHub and edit them if needed. Admins see them inside the app.
+4. The [Release workflow](../.github/workflows/release.yml) checks that the tag matches `package.json` and is on `main`, installs, lints and builds, then publishes the release. It declares `permissions: contents: write` itself, so no repository setting has to change.
+5. [Edit the description](#edit-the-description). The app shows it as-is.
+
+## Edit the description
+
+On GitHub open **Releases**, choose the release, click the pencil, and **Update release**. Admins read it before updating, and everyone can read it later under **What's new**. A running app picks up edits within an hour.
+
+[`scripts/release-notes.mjs`](../scripts/release-notes.mjs) writes the first draft from commit titles, so use conventional titles (`feat:`, `fix:`, `feat!:` for a breaking change). Preview it with `node scripts/release-notes.mjs vX.Y.Z` after tagging locally.
+
+| In the description | What the app does with it |
+| --- | --- |
+| The `<!-- Highlights: … -->` comment | Hidden. Replace it with a short summary for users. |
+| A heading containing **Database changes** | Marks the release as changing the database. Keep it when migrations were added. |
+| A heading containing **Breaking changes** | Marks the release as breaking. Add it by hand if the commits did not say so, and explain what to do. |
+
+Markdown headings, lists, bold, italics, code and links are shown. HTML and images are not: they appear as text or as a link.
 
 For the **first release**, `package.json` already says `0.1.0`: merge the updater into `main` and push `v0.1.0`. Copies cloned before that have no updater, so they run `git pull` once more.
 

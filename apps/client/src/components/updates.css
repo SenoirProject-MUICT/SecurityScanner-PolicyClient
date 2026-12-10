@@ -1,9 +1,39 @@
-.update-notice { display: flex; align-items: center; gap: 10px; padding: 9px 20px; color: var(--text-primary); background: var(--surface-subtle); border-bottom: 1px solid var(--border-default); font-size: 14px; }
-.update-notice > svg { width: 17px; height: 17px; flex: 0 0 auto; }
-.update-notice p { flex: 1; min-width: 0; margin: 0; }
+/* Sidebar footer: quiet text, a dot when an admin has an update waiting. */
+.app-version { display: flex; min-width: 0; min-height: 28px; flex: 1; align-items: center; gap: 6px; padding: 0 2px; color: var(--text-muted); font-size: 11px; text-align: left; border-radius: 7px; }
+.app-version:hover { color: var(--text-primary); }
+.app-version-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-version-icon { display: none; width: 16px; height: 16px; }
+.app-version-dot { width: 8px; height: 8px; flex: 0 0 auto; background: var(--brand); border-radius: 50%; }
+.app-version-hint { flex: 0 0 auto; color: var(--text-primary); font-weight: 600; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-version { position: relative; width: 36px; height: 32px; flex: 0 0 auto; justify-content: center; padding: 0; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-version-icon { display: block; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-version-text,
+[data-slot="sidebar"][data-collapsible="icon"] .app-version-hint { display: none; }
+[data-slot="sidebar"][data-collapsible="icon"] .app-version-dot { position: absolute; top: 4px; right: 5px; }
+@media (max-width: 767px) { .app-version { min-height: 44px; font-size: 13px; } }
+
+.update-changes { max-height: min(46dvh, 420px); overflow-y: auto; padding-right: 4px; }
+.release-list { display: grid; gap: 14px; }
+.release-list details > summary { cursor: pointer; font-size: 13px; }
+.release-list details[open] > summary { margin-bottom: 14px; }
+.release-entry { min-width: 0; padding: 11px 12px; background: var(--surface-subtle); border: 1px solid var(--border-subtle); border-radius: 9px; overflow-wrap: anywhere; }
+.release-entry header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; }
+.release-entry header h3 { margin: 0; font-size: 14px; }
+.release-entry header time { color: var(--text-muted); font-size: 12px; }
+.release-entry header a { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; text-decoration: underline; }
+.release-entry header a svg { width: 12px; height: 12px; }
+.release-markdown { display: grid; gap: 7px; margin-top: 8px; font-size: 13px; line-height: 1.55; }
+.release-markdown > * { min-width: 0; margin: 0; }
+.release-markdown h4, .release-markdown h5 { font-size: 13px; font-weight: 650; }
+.release-markdown ul { padding-left: 18px; list-style: disc; }
+.release-markdown ol { padding-left: 18px; list-style: decimal; }
+.release-markdown a { text-decoration: underline; }
+.release-markdown code { font-size: 12px; }
+.release-markdown pre { overflow-x: auto; padding: 8px 10px; background: var(--surface-panel); border-radius: 7px; }
+.release-empty { margin: 8px 0 0; color: var(--text-muted); font-size: 13px; }
+.update-facts { display: grid; gap: 7px; margin: 0; padding-left: 18px; list-style: disc; }
 .update-dialog h3 { margin: 0 0 6px; font-size: 13px; font-weight: 650; }
-.update-notes, .update-log { margin: 0; overflow: auto; padding: 11px 12px; background: var(--surface-subtle); border: 1px solid var(--border-subtle); border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.update-notes { max-height: 220px; font: inherit; font-size: 13px; line-height: 1.55; }
+.update-log { margin: 0; overflow: auto; padding: 11px 12px; background: var(--surface-subtle); border: 1px solid var(--border-subtle); border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .update-link { display: inline-block; margin-top: 7px; text-decoration: underline; }
 .update-problem { display: grid; gap: 7px; padding: 11px 12px; border: 1px solid #d39d64; border-radius: 9px; overflow-wrap: anywhere; }
 .update-problem p { margin: 0; }

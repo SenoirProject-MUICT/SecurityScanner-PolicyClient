@@ -1,12 +1,17 @@
 import { isAxiosError } from 'axios'
 import { apiRequest, ApiError, ApiRoute, HttpMethod, queryString } from '@/libs/api/client'
 
-export type Release = { tag: string; version: string; notes: string; url: string; publishedAt: string | null }
+export type Release = { tag: string; version: string; notes: string; url: string; publishedAt: string | null; hasMigrations: boolean; breaking: boolean }
+
+export type VersionHistory = { currentVersion: string; enabled: boolean; releases: Release[]; releasesUrl: string; checkError: string | null }
 
 export type UpdateInfo = {
   currentVersion: string
   enabled: boolean
   latest: Release | null
+  /** Releases newer than the installed one, newest first. */
+  releases: Release[]
+  releasesUrl: string
   updateAvailable: boolean
   canUpdate: boolean
   blockedReason: string | null
@@ -39,6 +44,10 @@ export class UpdateRefused extends Error {
 
 export function getUpdateInfo(workspaceId: string) {
   return apiRequest<UpdateInfo>(`${ApiRoute.updates.collection}?${queryString({ workspace_id: workspaceId })}`)
+}
+
+export function getVersionHistory(workspaceId: string) {
+  return apiRequest<VersionHistory>(`${ApiRoute.updates.history}?${queryString({ workspace_id: workspaceId })}`)
 }
 
 export async function startUpdate(workspaceId: string, version: string) {

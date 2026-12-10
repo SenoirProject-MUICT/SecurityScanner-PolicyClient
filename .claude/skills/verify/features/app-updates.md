@@ -4,13 +4,13 @@ Workspace admins of a `pnpm start` installation see "Update available: vX → vY
 
 ## Sub-features
 
-- Version in Account settings → About (every member).
-- Admin notice and dialog; refusal with manual steps (local changes, not a git clone, `--lan`, hosted database, non-local requests).
+- Version in the sidebar footer and Account settings → About, with "What's new" release notes (every member).
+- Admin badge, one-time notice and a changelog of every newer release before confirming; refusal with manual steps (local changes, not a git clone, `--lan`, hosted database, non-local requests).
 - Progress screen across the restart; rollback after a failed install, migration or start.
 
 ## How to get to it (user POV)
 
-Sign in as an admin of any workspace on an installation that is behind the latest release. The notice sits above the page; **View update** opens the dialog.
+Sign in as an admin of any workspace on an installation that is behind the latest release. A notice appears once per release and the sidebar version carries a dot; either opens the changelog, then **Continue** and **Update**.
 
 ## Driving it with playwright-core
 

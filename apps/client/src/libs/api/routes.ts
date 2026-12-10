@@ -40,6 +40,7 @@ export const ApiRoute = {
   workspaceSettings: '/workspace-settings',
   updates: {
     collection: '/updates',
+    history: '/updates/history',
     progress: '/updates/progress',
   },
 } as const

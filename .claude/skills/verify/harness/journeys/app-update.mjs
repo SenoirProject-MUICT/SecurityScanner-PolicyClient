@@ -3,7 +3,7 @@
 //   cd <installation it prints> && pnpm start          (keep it running)
 //   node journeys/app-update.mjs
 //   node update-sim.mjs down
-// Covers: admin notice, access checks, refusal on local changes, a failing migration, a release that
+// Covers: admin notice and changelog, what's new after updating, access checks, refusal on local changes, a failing migration, a release that
 // does not start, and a successful update, all in one `pnpm start`.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -48,10 +48,14 @@ function call(method, url, { headers = {}, body } = {}) {
   })
 }
 
-/** Opens the dialog from the notice and presses Update. */
+// The sidebar's version button, which an admin sees marked when a release is waiting.
+const badge = (version = '') => page.getByRole('button', { name: new RegExp(`Update available${version && `: v${version}`}`) })
+
+/** Opens the changelog from the sidebar, confirms and presses Update. */
 async function pressUpdate(tag) {
-  await page.getByRole('button', { name: 'View update' }).first().click()
+  await badge().click()
   const dialog = page.getByRole('dialog', { name: `Update to ${tag}` })
+  await dialog.getByRole('button', { name: 'Continue' }).click()
   await dialog.getByRole('button', { name: 'Update', exact: true }).click()
   return dialog
 }
@@ -70,7 +74,7 @@ async function followUpdate(heading, name) {
 
 async function backToApp(button) {
   await page.getByRole('button', { name: button }).click()
-  await page.locator('.topbar').waitFor({ timeout: 60_000 })
+  await page.getByRole('button', { name: 'Toggle sidebar' }).waitFor({ timeout: 60_000 })
   assert(!page.url().includes('/login'), 'still signed in after the restart')
 }
 
@@ -78,11 +82,21 @@ try {
   const admin = uniqueUser('update-admin')
   await signUp(page, admin)
   const workspaceId = await createWorkspace(page, 'Update sim')
-  const notice = page.getByRole('status').filter({ hasText: 'Update available' })
+  const notice = page.getByRole('listitem').filter({ hasText: 'Update available' })
   await notice.waitFor()
   assert((await notice.innerText()).includes('v0.1.0 → v0.4.0'), 'notice names both versions')
+  await badge('0.4.0').waitFor()
   await shot('notice')
-  ok('admin sees "Update available: v0.1.0 → v0.4.0"')
+  ok('admin sees "Update available: v0.1.0 → v0.4.0" and the sidebar badge')
+
+  await notice.getByRole('button', { name: 'View update' }).click()
+  const changelog = page.getByRole('dialog', { name: 'Update to v0.4.0' })
+  const listed = await changelog.getByRole('heading', { level: 3 }).allInnerTexts()
+  assert(listed.join() === 'v0.4.0,v0.3.0,v0.2.0', `changelog lists every newer release, got ${listed}`)
+  await changelog.getByRole('article', { name: 'Version 0.2.0' }).getByText('Database changes').first().waitFor()
+  await shot('changelog')
+  await changelog.getByRole('button', { name: 'Not now' }).click()
+  ok('changelog of every release between v0.1.0 and v0.4.0 before updating')
 
   await page.goto(`/${workspaceId}/settings`)
   await page.getByText('Version 0.1.0').waitFor()
@@ -119,11 +133,13 @@ try {
 
   // --- Local changes: refused, nothing stops ---------------------------------------------------
   writeFileSync(path.join(app, 'my-notes.txt'), 'local change\n')
+  await page.goto(`/${workspaceId}/settings`)
   const dialog = await pressUpdate('v0.4.0')
   await dialog.getByRole('alert').getByText(/local changes.*my-notes\.txt/).waitFor({ timeout: 60_000 })
   await shot('refused-local-changes')
   assert(version() === '0.1.0', 'nothing changed')
   rmSync(path.join(app, 'my-notes.txt'))
+  await dialog.getByRole('button', { name: 'Back' }).click()
   await dialog.getByRole('button', { name: 'Not now' }).click()
   ok('local changes: refused in the dialog with manual steps')
 
@@ -142,7 +158,7 @@ try {
 
   // --- The new version does not start -----------------------------------------------------------
   // Wait for the restarted API's own check before changing what the next one will see.
-  await page.getByRole('status').filter({ hasText: 'v0.1.0 → v0.5.0' }).waitFor()
+  await badge('0.5.0').waitFor()
   setLatest('v0.2.0')
   await pressUpdate('v0.5.0')
   text = await followUpdate('Update failed. You are still on v0.1.0', 'failed-start')
@@ -154,11 +170,21 @@ try {
   // --- Success ----------------------------------------------------------------------------------
   await pressUpdate('v0.2.0')
   await followUpdate('Updated to v0.2.0', 'success')
-  await backToApp('Continue')
+  // The reload opens "What's new" by itself, over the app.
+  await page.getByRole('button', { name: 'Continue' }).click()
+  const whatsNew = page.getByRole('dialog', { name: 'What’s new' })
+  await whatsNew.getByRole('article', { name: 'Version 0.2.0' }).getByText('Installed').waitFor()
+  await shot('whats-new')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Toggle sidebar' }).waitFor()
+  assert(!page.url().includes('/login'), 'still signed in after the restart')
+  ok('after the update, "What’s new" opens once with the installed release')
   await page.goto(`/${workspaceId}/settings`)
   await page.getByText('Version 0.2.0').waitFor()
   await page.getByText('You have the latest release.').waitFor()
-  assert(await page.getByText('Update available').count() === 0, 'the notice is gone')
+  await page.getByRole('button', { name: /^Version v0\.2\.0\./ }).waitFor()
+  assert(await badge().count() === 0, 'the badge is gone')
+  assert(await whatsNew.count() === 0, 'what’s new is not shown a second time')
   await shot('updated')
   assert(sql("select to_regclass('public.sim_marker')") === 'sim_marker', 'the new migration is applied')
   assert(sql('select count(*) from public.workspaces') === workspaces, 'data kept')
