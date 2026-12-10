@@ -270,7 +270,7 @@ def _create_workspace(admin: Any, user: AuthenticatedUser, name: str | None) -> 
             {
                 "workspace_id": workspace["id"],
                 "user_id": user.id,
-                "email": user.email,
+                "email": user.email.strip().lower(),
                 "display_name": user.name,
                 "role": "admin",
                 "status": "active",
@@ -332,22 +332,23 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         or []
     )
     is_default = not any(row["is_default"] for row in active)
+    email = user.email.strip().lower()
     invited = (
         _maybe_data(
             admin.table("workspace_memberships")
             .select("id")
             .eq("workspace_id", join_code["workspace_id"])
-            .eq("email", user.email.lower())
+            .eq("email", email)
             .eq("status", "invited")
             .maybe_single()
             .execute()
         )
-        if user.email
+        if email
         else None
     )
     values = {
         "user_id": user.id,
-        "email": user.email.lower(),
+        "email": email,
         "display_name": user.name,
         "role": "member",
         "status": "active",
@@ -386,7 +387,7 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
         email_active = (
             admin.table("workspace_memberships")
             .select("id,workspace_id,user_id,is_default")
-            .ilike("email", email)
+            .eq("email", email)
             .eq("status", "active")
             .execute()
             .data
