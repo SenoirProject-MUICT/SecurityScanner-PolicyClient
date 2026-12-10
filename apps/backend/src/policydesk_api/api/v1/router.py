@@ -1,4 +1,3 @@
-# Demo line for a backend-only commit.
 from fastapi import APIRouter
 
 from policydesk_api.api.v1.routes.auth import router as auth_router

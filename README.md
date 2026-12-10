@@ -173,5 +173,3 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for branches and commits, running the tes
 - `pnpm --filter @policydesk/backend api:dev` — run the FastAPI development server.
 
 For backend boundaries and local API setup, see [`apps/backend/README.md`](apps/backend/README.md).
-
-Demo line for a documentation-only commit.
