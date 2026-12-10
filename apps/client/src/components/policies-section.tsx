@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { ArrowRight, Check, FileText, LayoutGrid, List, Plus, Search, ShieldCheck, Tag } from 'lucide-react'
 import { Command } from 'cmdk'
 import { Popover } from '@base-ui/react/popover'
+import { popupMotion } from '@/libs/popup-motion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
@@ -99,7 +100,7 @@ export function PoliciesSection({ policies, isLoading, loadError, onOpenPolicy, 
       <label className="library-search"><Search aria-hidden="true" /><span className="sr-only">Filter this list</span><Input value={query} onChange={(event) => changeFilter('q', event.target.value)} placeholder="Filter this list" />{query && <button type="button" onClick={() => changeFilter('q', '')} aria-label="Clear filter text">×</button>}</label>
       <Popover.Root open={labelPopoverOpen} onOpenChange={(open) => { setLabelPopoverOpen(open); if (!open) setLabelQuery('') }}>
         <Popover.Trigger className={`library-icon-button ${selectedLabels.length ? 'is-filtered' : ''}`} aria-label={`Filter by label: ${labelFilterText}`} title={`Filter by label: ${labelFilterText}`}><Tag aria-hidden="true" />{selectedLabels.length > 0 && <span aria-hidden="true">{selectedLabels.length}</span>}</Popover.Trigger>
-        <Popover.Portal><Popover.Positioner side="bottom" align="end" sideOffset={7} className="catalog-label-positioner"><Popover.Popup className="catalog-label-popover"><Command className="catalog-label-command" label="Filter policies by label" shouldFilter>
+        <Popover.Portal><Popover.Positioner side="bottom" align="end" sideOffset={7} className="catalog-label-positioner"><Popover.Popup className={`catalog-label-popover ${popupMotion}`}><Command className="catalog-label-command" label="Filter policies by label" shouldFilter>
           <label className="catalog-label-search"><Search aria-hidden="true" /><Command.Input autoFocus value={labelQuery} onValueChange={setLabelQuery} placeholder="Search labels…" aria-label="Search labels" /></label>
           <Command.List className="catalog-label-options"><Command.Empty className="catalog-label-empty">{labels.length ? 'No labels match your search.' : 'No labels yet.'}</Command.Empty>
             <Command.Group heading="LABELS"><Command.Item value="All labels" onSelect={clearLabelFilter} className="catalog-label-option" aria-pressed={selectedLabels.length === 0}><span>All labels</span><span className="catalog-option-check">{selectedLabels.length === 0 && <Check aria-hidden="true" />}</span></Command.Item>{labels.map((label) => { const selected = selectedLabels.includes(label); return <Command.Item key={label} value={label} onSelect={() => toggleLabel(label)} className="catalog-label-option" aria-pressed={selected}><span>{label}</span><span className="catalog-option-check">{selected && <Check aria-hidden="true" />}</span></Command.Item> })}</Command.Group>
