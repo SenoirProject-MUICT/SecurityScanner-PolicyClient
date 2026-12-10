@@ -1,11 +1,13 @@
 import type { Page } from '@playwright/test'
-import { expect as baseExpect, uniqueId } from './fixtures'
+import { expect as baseExpect, uniqueId, type Mode } from './fixtures'
+import { mockKeys } from './mock-team'
+import { apiSignUp, apiWorkspaceAction, signIn } from './stack-team'
 
-// Mock mode adds 500ms to every call and the dev server compiles pages on first visit,
-// so first-run screens can take far longer than the 5s default on a busy machine.
+// First-run screens make several API calls in a row, which can take longer than the 5s default
+// on a busy machine.
 export const expect = baseExpect.configure({ timeout: 40_000 })
 
-/** Sign-up, workspace setup and join helpers. They go through the UI, so they work in both data modes. */
+/** Sign-up, workspace setup and join helpers. Those that go through the UI work in both data modes. */
 export type Person = { name: string; email: string; password: string }
 
 export function newPerson(name = 'Jordan Rivera'): Person {
@@ -78,3 +80,93 @@ export async function watchForPicker(page: Page) {
   })
 }
 export const pickerWasShown = (page: Page) => page.evaluate(() => Boolean((window as { sawPicker?: boolean }).sawPicker))
+
+// Preconditions, set up behind the UI. Use these unless the form being skipped is what is under test.
+
+type Account = { userId: string; token?: string; session?: unknown; person: Person }
+
+/** The same hash the mock client uses for its user ids and join codes. */
+const mockHash = (value: string) => {
+  let hash = 2166136261
+  for (const character of value) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619)
+  return (hash >>> 0).toString(36)
+}
+
+/** Nobody is signed in afterwards. The page must be on the app, as the mock client stores data in it. */
+async function createAccount(mode: Mode, person: Person): Promise<Account> {
+  if (mode === 'mock') return { userId: `mock-${mockHash(person.email)}`, person }
+  const { id, token, session } = await apiSignUp(person.name, person.email, person.password)
+  return { userId: id, token, session, person }
+}
+
+async function createWorkspace(page: Page, mode: Mode, account: Account, name: string): Promise<string> {
+  if (mode === 'stack') return (await apiWorkspaceAction(account.token!, { action: 'create-workspace', name })).workspace.workspaceId
+  const workspaceId = `mock-workspace-${uniqueId()}`
+  const now = new Date().toISOString()
+  await page.evaluate(({ key, workspace, member }) => {
+    const data = JSON.parse(localStorage.getItem(key) ?? '{"workspaces":[],"members":[],"joinCodes":[]}')
+    data.workspaces.push(workspace)
+    data.members.push(member)
+    localStorage.setItem(key, JSON.stringify(data))
+  }, {
+    key: mockKeys.workspaces,
+    workspace: { id: workspaceId, name, createdAt: now },
+    member: { id: `mock-membership-${uniqueId()}`, workspaceId, userId: account.userId, email: account.person.email, name: account.person.name, role: 'admin', status: 'active', isDefault: true, createdAt: now },
+  })
+  return workspaceId
+}
+
+async function signInBrowser(page: Page, mode: Mode, { session, userId, person }: Account) {
+  if (mode === 'stack') return signIn(page, session)
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [mockKeys.auth, JSON.stringify({ id: userId, name: person.name, email: person.email })] as const)
+}
+
+/** A new user on the first-run setup screen. */
+export async function startSignedIn(page: Page, mode: Mode, person = newPerson()) {
+  await page.goto('/login')
+  await signInBrowser(page, mode, await createAccount(mode, person))
+  await page.goto('/')
+  await expect(heading(page, 'Set up your workspace')).toBeVisible()
+  return person
+}
+
+/** A new admin on the Overview of their new, empty workspace. Returns its id. */
+export async function startInWorkspace(page: Page, mode: Mode, name = 'Acme Security', person = newPerson()) {
+  await page.goto('/login')
+  const account = await createAccount(mode, person)
+  const workspaceId = await createWorkspace(page, mode, account, name)
+  await signInBrowser(page, mode, account)
+  await page.goto(`/${workspaceId}`)
+  await expect(gettingStarted(page)).toBeVisible()
+  return workspaceId
+}
+
+/** An existing account that owns a workspace, with nobody signed in and the login page open. */
+export async function existingAccount(page: Page, mode: Mode, { workspace }: { workspace?: string } = {}, person = newPerson()) {
+  await page.goto('/login')
+  const account = await createAccount(mode, person)
+  if (workspace) await createWorkspace(page, mode, account, workspace)
+  return person
+}
+
+/** Another admin's workspace with a join code, with nobody signed in. */
+export async function seedWorkspaceWithJoinCode(page: Page, mode: Mode) {
+  await page.goto('/login')
+  const admin = await createAccount(mode, newPerson('Avery Admin'))
+  const workspaceId = await createWorkspace(page, mode, admin, 'Acme Security')
+  if (mode === 'stack') {
+    const { joinCode } = await apiWorkspaceAction(admin.token!, { action: 'create-join-code', workspaceId, expiresInDays: 1 })
+    return { workspaceId, code: joinCode.code as string }
+  }
+  const code = `PD-${uniqueId()}-${uniqueId().slice(0, 4)}`.toUpperCase()
+  const now = new Date()
+  await page.evaluate(({ key, joinCode }) => {
+    const data = JSON.parse(localStorage.getItem(key)!)
+    data.joinCodes.push(joinCode)
+    localStorage.setItem(key, JSON.stringify(data))
+  }, {
+    key: mockKeys.workspaces,
+    joinCode: { id: `mock-join-code-${uniqueId()}`, workspaceId, codeHash: mockHash(code), code, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + 86_400_000).toISOString(), revokedAt: null, codeAvailable: true },
+  })
+  return { workspaceId, code }
+}
