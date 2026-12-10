@@ -1,0 +1,103 @@
+import type { Ref } from 'react'
+import dayjs from 'dayjs'
+import { AlertCircle, Check, ChevronDown, Clock, ExternalLink, GitPullRequest, LoaderCircle, RefreshCw, Unplug } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { formatAsOf, formatRelative } from '@/libs/repositories/format'
+import { isFirstImport } from '@/libs/repositories/hooks'
+import type { ConnectionProblem } from '@/libs/repositories/sync-health'
+import type { RepositoryConnection } from '@/libs/repositories'
+import { cn } from '@/libs/utils'
+
+type SyncMenuProps = {
+  connection: RepositoryConnection
+  /** While the notice below is explaining a problem, this button is only the way into the menu. */
+  problem: ConnectionProblem | null
+  isAdmin: boolean
+  isSyncing: boolean
+  triggerRef: Ref<HTMLButtonElement>
+  onSync: () => void
+  onDisconnect: () => void
+}
+
+export function GithubSyncMenu({ connection, problem, isAdmin, isSyncing, triggerRef, onSync, onDisconnect }: SyncMenuProps) {
+  const summary = summarize(connection, problem, isSyncing)
+  return <DropdownMenu>
+    <DropdownMenuTrigger render={<Button ref={triggerRef} variant="outline" className={cn('rounded-full px-3 font-normal text-muted-foreground max-sm:h-11 max-sm:w-full', summary.isError && 'border-destructive/45 text-destructive hover:text-destructive')} />}>
+      <summary.icon aria-hidden="true" data-icon="inline-start" className={summary.isBusy ? 'animate-spin' : undefined} />
+      {summary.label}
+      <ChevronDown aria-hidden="true" data-icon="inline-end" />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-72">
+      <DropdownMenuGroup>
+        <DropdownMenuLabel className="leading-5">
+          <span className="block text-sm font-medium text-foreground [overflow-wrap:anywhere]">GitHub · {connection.accountLogin}</span>
+          <span className="block">{connection.accountType === 'Organization' ? 'Organization' : 'Personal account'} · connected {formatRelative(connection.connectedAt)}</span>
+          <span className="block">{connection.lastSyncedAt ? `Last full sync ${formatRelative(connection.lastSyncedAt)}` : 'Not synced yet'}</span>
+        </DropdownMenuLabel>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      {isAdmin
+        ? <>
+            <DropdownMenuItem disabled={isSyncing} onClick={onSync}><RefreshCw aria-hidden="true" />Sync now</DropdownMenuItem>
+            <DropdownMenuLinkItem href={connection.manageUrl} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Manage access on GitHub</DropdownMenuLinkItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={isSyncing} className="text-destructive data-highlighted:text-destructive [&_svg]:text-destructive" onClick={onDisconnect}><Unplug aria-hidden="true" />Disconnect GitHub…</DropdownMenuItem>
+          </>
+        : <p className="px-2 py-1.5 text-xs text-muted-foreground">Only workspace admins can connect, sync, or disconnect GitHub.</p>}
+    </DropdownMenuContent>
+  </DropdownMenu>
+}
+
+function summarize(connection: RepositoryConnection, problem: ConnectionProblem | null, isSyncing: boolean) {
+  if (problem) return { icon: GitPullRequest, label: 'GitHub' }
+  const linked = connection.repositories.filter((repository) => repository.isLinked)
+  const busy = linked.filter((repository) => repository.syncStatus === 'syncing').length
+  if (isFirstImport(connection)) return { icon: LoaderCircle, label: 'Syncing from GitHub…', isBusy: true }
+  if (busy) return { icon: LoaderCircle, label: `Syncing · ${linked.length - busy} of ${linked.length} done`, isBusy: true }
+  if (isSyncing) return { icon: LoaderCircle, label: 'Syncing…', isBusy: true }
+  const failed = linked.filter((repository) => repository.syncStatus === 'failed').length
+  if (failed) return { icon: AlertCircle, label: `${failed} ${failed === 1 ? 'repository' : 'repositories'} failed to sync`, isError: true }
+  if (!connection.lastSyncedAt) return { icon: Clock, label: 'Not synced yet' }
+  return { icon: Check, label: `Synced ${formatRelative(connection.lastSyncedAt)}` }
+}
+
+type SyncNoticeProps = {
+  connection: RepositoryConnection
+  problem: ConnectionProblem
+  /** The date of the counts on screen; null when there are none to date. */
+  asOf: string | null
+  isAdmin: boolean
+  isSyncing: boolean
+  onSync: () => void
+}
+
+/** The one place the page says that GitHub data as a whole is not current. */
+export function GithubSyncNotice({ connection, problem, asOf, isAdmin, isSyncing, onSync }: SyncNoticeProps) {
+  const counts = asOf ? ` These counts are from ${formatAsOf(asOf)}${dayjs().isSame(asOf, 'day') ? '' : `, ${formatRelative(asOf)}`}.` : ''
+  const copy = {
+    suspended: { title: `GitHub suspended this installation.${counts}`, body: 'Unsuspend it on GitHub, then sync.' },
+    failed: { title: `Sync failed.${counts}`, body: connection.syncError },
+    stale: {
+      title: connection.lastSyncedAt ? `No full sync for ${dayjs(connection.lastSyncedAt).fromNow(true)}.` : 'No full sync yet.',
+      body: `Pull requests opened or closed since ${asOf ? formatAsOf(asOf) : 'then'} may be missing.`,
+    },
+  }[problem]
+  const isError = problem !== 'stale'
+  const Icon = isError ? AlertCircle : Clock
+  const tone = isError ? 'text-destructive' : 'text-[var(--warning-text)]'
+
+  return <div role="status" aria-label="Sync problem" className="mb-5 flex flex-wrap items-start gap-3 rounded-xl border bg-card px-3.5 py-3">
+    <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', tone)} />
+    <div className="min-w-0 flex-1 basis-56 [overflow-wrap:anywhere]">
+      <p className={cn('font-medium', tone)}>{copy.title}</p>
+      <p className="max-w-[62ch] text-muted-foreground">{copy.body}{isAdmin ? '' : ' Ask a workspace admin to sync.'}</p>
+    </div>
+    {isAdmin && (problem === 'suspended'
+      ? <Button variant="outline" size="sm" className="rounded-full max-sm:ml-7 max-sm:h-11" nativeButton={false} render={<a role="link" href={connection.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" data-icon="inline-start" />Open GitHub</Button>
+      : <Button variant="outline" size="sm" focusableWhenDisabled className="rounded-full aria-disabled:opacity-50 max-sm:ml-7 max-sm:h-11" disabled={isSyncing} onClick={onSync}>
+          {isSyncing ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <RefreshCw aria-hidden="true" data-icon="inline-start" />}
+          {isSyncing ? 'Syncing…' : problem === 'failed' ? 'Try again' : 'Sync now'}
+        </Button>)}
+  </div>
+}

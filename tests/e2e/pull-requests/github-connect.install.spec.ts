@@ -7,8 +7,11 @@ test.describe('Connecting GitHub', () => {
     await admin.goto(`/${team.workspaceId}/repositories`)
 
     for (const name of ['web-app', 'api-service']) {
-      await expect(admin.getByRole('link').filter({ hasText: github.login }).filter({ hasText: name })).toContainText('Synced')
+      const row = admin.getByRole('link').filter({ hasText: name })
+      await expect(row).toHaveAttribute('title', `${github.login}/${name}`)
+      await expect(row).toContainText(/open pull request/)
     }
+    await expect(admin.getByRole('main').getByRole('button', { name: /^Synced/ })).toBeVisible()
     await admin.goto(github.repositoryPath('web-app'))
     await expect(admin.getByRole('link').filter({ hasText: 'Rotate session tokens' })).toBeVisible()
   })
