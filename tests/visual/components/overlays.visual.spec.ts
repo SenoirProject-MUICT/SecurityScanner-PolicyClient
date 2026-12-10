@@ -22,8 +22,11 @@ test.describe('overlays @visual', () => {
     test(`select list, ${theme}`, async ({ page }) => {
       await openStory(page, 'select', theme)
       await page.getByRole('combobox', { name: 'Role, chosen' }).click()
-      await expect(page.getByRole('listbox')).toBeVisible()
-      await page.mouse.move(0, 0)
+      // The list opens under the pointer, so whether an option is highlighted depends on timing.
+      // Point at one on purpose and wait for the highlight.
+      const option = page.getByRole('option', { name: 'Member' })
+      await option.hover()
+      await expect(option).toHaveAttribute('data-highlighted', '')
       await expect(page).toHaveScreenshot(`select-open-${theme}.png`)
     })
 
