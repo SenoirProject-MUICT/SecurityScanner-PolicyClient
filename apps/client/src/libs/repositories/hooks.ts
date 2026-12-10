@@ -165,11 +165,15 @@ export function usePullRequestActions(id: string) {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const statusKey = repositoryQueryKeys.pullRequestStatus(workspaceId, id)
-  const settled = () => Promise.all([
-    queryClient.invalidateQueries({ queryKey: statusKey }),
-    queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.allReviewRequests(workspaceId) }),
-    queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.connections(workspaceId) }),
-  ])
+  const settled = async () => {
+    // A first status request still on its way predates this change, and would otherwise be reused as the answer.
+    await queryClient.cancelQueries({ queryKey: statusKey })
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: statusKey }),
+      queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.allReviewRequests(workspaceId) }),
+      queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.connections(workspaceId) }),
+    ])
+  }
   const store = (status: PullRequestStatus) => queryClient.setQueryData(statusKey, status)
   const merge = useMutation({ mutationFn: (input: MergeInput) => mergePullRequest(id, workspaceId, input), onSuccess: store, onSettled: settled })
   const close = useMutation({ mutationFn: () => closePullRequest(id, workspaceId), onSuccess: store, onSettled: settled })

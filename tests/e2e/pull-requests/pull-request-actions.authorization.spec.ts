@@ -33,6 +33,37 @@ test.describe("Acting under the person's own GitHub account", () => {
     expect(links(people.admin.id)).toBe('0')
   })
 
+  test('shows the linked account although the page asked for the status before linking finished @regression', async ({ admin, github }) => {
+    await openPull(admin, github.path(7))
+    // Force the slow order: GitHub's return page reads the status, then links, and the old answer arrives last.
+    let statusRead!: () => void
+    let linked!: () => void
+    const read = new Promise<void>((resolve) => { statusRead = resolve })
+    const link = new Promise<void>((resolve) => { linked = resolve })
+    let held = false
+    await admin.route(/\/review-requests\/[^/]+\/status/, async (route) => {
+      if (held) return route.continue()
+      held = true
+      const response = await route.fetch()
+      statusRead()
+      await link
+      // The page may have given up on this request already, which is the point.
+      await route.fulfill({ response }).catch(() => {})
+    })
+    await admin.route(/\/integrations\/github\/user$/, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue()
+      await read
+      const response = await route.fetch()
+      await route.fulfill({ response })
+      linked()
+    })
+
+    await admin.getByRole('button', { name: 'Authorize GitHub' }).click()
+    await admin.getByRole('button', { name: 'Authorize Policy Desk' }).click()
+
+    await expect(admin.locator('#merge-pull-request')).toBeVisible()
+  })
+
   test('a member who is not an admin can act with their own account @regression', async ({ team, github }) => {
     const member = await team.as('member')
     await openPull(member, github.path(7))
