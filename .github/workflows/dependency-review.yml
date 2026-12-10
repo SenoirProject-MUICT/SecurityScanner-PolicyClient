@@ -17,6 +17,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The review needs the repository's dependency graph, which is a setting (Settings →
+      # Advanced Security). Without it, say so instead of failing every pull request.
+      - id: graph
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          enabled=true
+          if ! error=$(gh api "repos/$GITHUB_REPOSITORY/dependency-graph/sbom" --silent 2>&1) && [[ "$error" == *"HTTP 404"* ]]; then
+            enabled=false
+            echo "::warning title=Dependency review skipped::Enable the Dependency graph in Settings → Advanced Security."
+          fi
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        if: steps.graph.outputs.enabled == 'true'
         with:
           fail-on-severity: high
