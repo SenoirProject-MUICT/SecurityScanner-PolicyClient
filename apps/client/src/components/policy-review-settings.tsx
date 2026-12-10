@@ -5,10 +5,11 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
+import { SettingsUnavailableNotice } from '@/components/settings-unavailable-notice'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 
 export function PolicyReviewSettings() {
-  const { settings, error, refetch, isFetching, setPolicyReview, isSaving } = useWorkspaceSettings()
+  const { reviewStatus, settings, refetch, isFetching, setPolicyReview, isSaving } = useWorkspaceSettings()
   const [confirmOff, setConfirmOff] = useState(false)
   const enabled = settings?.policyReviewEnabled ?? false
   const canManage = settings?.canManage ?? false
@@ -32,7 +33,7 @@ export function PolicyReviewSettings() {
   return <Card className="workspace-management-card">
     <CardHeader><div className="workspace-management-card-title"><span className="workspace-management-icon"><ClipboardCheck aria-hidden="true" /></span><div><CardTitle>Policy review</CardTitle><CardDescription>Applies to everyone in this workspace.</CardDescription></div></div></CardHeader>
     <CardContent>
-      {!settings ? error ? <p className="muted-copy" role="alert">Could not load this setting: {error}</p> : <Skeleton className="loading-detail-copy" aria-label="Loading policy review setting" /> : <>
+      {!settings ? reviewStatus === 'unavailable' ? <SettingsUnavailableNotice message="Policy review settings couldn’t be loaded right now." onRetry={() => void refetch()} /> : <Skeleton className="loading-detail-copy" aria-label="Loading policy review setting" /> : <>
         <div className="policy-review-row">
           <div className="policy-review-copy">
             <label htmlFor="policy-review">Policy review</label>
@@ -47,8 +48,8 @@ export function PolicyReviewSettings() {
       </>}
     </CardContent>
     <AlertDialog open={confirmOff} onOpenChange={setConfirmOff}><AlertDialogContent className="delete-dialog">
-      <AlertDialogHeader><AlertDialogTitle>Turn off policy review?</AlertDialogTitle><AlertDialogDescription>{isFetching || !settings ? 'Checking which policies are waiting…' : describeImpact(settings.pendingCount, settings.rejectedCount)}</AlertDialogDescription></AlertDialogHeader>
-      <AlertDialogFooter><AlertDialogCancel>Keep review on</AlertDialogCancel><AlertDialogAction disabled={isFetching || isSaving || Boolean(error)} onClick={() => { setConfirmOff(false); void save(false) }}>Turn off review</AlertDialogAction></AlertDialogFooter>
+      <AlertDialogHeader><AlertDialogTitle>Turn off policy review?</AlertDialogTitle><AlertDialogDescription>{reviewStatus === 'unavailable' ? 'Could not check which policies are waiting. Close this and try again.' : isFetching || !settings ? 'Checking which policies are waiting…' : describeImpact(settings.pendingCount, settings.rejectedCount)}</AlertDialogDescription></AlertDialogHeader>
+      <AlertDialogFooter><AlertDialogCancel>Keep review on</AlertDialogCancel><AlertDialogAction disabled={isFetching || isSaving || !settings} onClick={() => { setConfirmOff(false); void save(false) }}>Turn off review</AlertDialogAction></AlertDialogFooter>
     </AlertDialogContent></AlertDialog>
   </Card>
 }

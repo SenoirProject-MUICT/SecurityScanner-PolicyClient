@@ -31,7 +31,7 @@ export function PolicyDetailPage() {
   const { workspaces, selectedWorkspaceId } = useWorkspaces()
   const { members } = useWorkspaceMembers()
   const { policies, isLoading, error, update, remove, setStatus, isStatusUpdating, statusUpdatingPolicyId, publish, submit, approve, reject, isWorkflowUpdating } = usePolicies()
-  const { reviewEnabled } = useWorkspaceSettings()
+  const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const history = usePolicyHistory(policyId)
   const [editorOpen, setEditorOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -96,7 +96,7 @@ export function PolicyDetailPage() {
   if (!policy) return <section className="page-empty"><h1>Policy not found</h1><p>It may have been removed or you may not have access to it.</p><Button variant="outline" onClick={() => navigate('/policies')}>Back to policies</Button></section>
 
   const copy = decision ? decisionCopy[decision] : null
-  const approval = <PolicyApprovalCard policy={policy} reviewEnabled={reviewEnabled} events={history.events} isLoading={history.isLoading} error={history.error} access={access} isBusy={isWorkflowUpdating} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onEdit={() => setEditorOpen(true)} />
+  const approval = <PolicyApprovalCard policy={policy} reviewStatus={reviewStatus} reviewEnabled={reviewEnabled} onRetrySettings={() => void refetchSettings()} events={history.events} isLoading={history.isLoading} error={history.error} access={access} isBusy={isWorkflowUpdating} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onEdit={() => setEditorOpen(true)} />
   return <><PolicyDetail policy={policy} policies={policies} approval={approval} canToggle={isAdmin} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} onBack={() => navigate('/policies')} onOpenPolicy={(item) => navigate(`/policies/${item.id}`)} onEdit={() => setEditorOpen(true)} onDelete={() => setConfirmDelete(true)} onToggle={(status) => void toggle(status)} /><PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} />
     <Dialog open={decision !== null && reviewEnabled === true} onOpenChange={(open) => { if (!open) setDecision(null) }}><DialogContent className="approval-dialog" finalFocus={() => decidedRef.current ? document.getElementById('approval-summary') : true}>{copy && <form onSubmit={(event) => { event.preventDefault(); void confirmDecision() }} noValidate>
       <DialogHeader><DialogTitle>{copy.title}</DialogTitle><DialogDescription>“{policy.name}” · {copy.description}</DialogDescription></DialogHeader>
