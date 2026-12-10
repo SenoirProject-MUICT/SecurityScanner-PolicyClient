@@ -253,8 +253,8 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
     await admin.waitForTimeout(600)
     await shot(`desktop-${theme}-settings`)
     await admin.setViewportSize({ width: 360, height: 780 })
-    await admin.goto(`/${ws}/policies`)
-    await admin.getByRole('button', { name: 'Create a policy' }).click()
+    // On a phone the sidebar's create button is inside the drawer; ?new=1 is where it leads.
+    await admin.goto(`/${ws}/policies?new=1`)
     await admin.getByRole('dialog', { name: 'Create a policy' }).getByRole('button', { name: 'Publish policy' }).waitFor()
     await admin.waitForTimeout(500)
     await admin.screenshot({ path: `${evidenceDir}/360-${theme}-editor.png` })
