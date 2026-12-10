@@ -1,0 +1,25 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "visual",
+  "projectType": "application",
+  "implicitDependencies": [
+    "client"
+  ],
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "{workspaceRoot}/playwright.visual.config.ts",
+      "{workspaceRoot}/scripts/visual-tests.mjs",
+      "sharedGlobals"
+    ]
+  },
+  "targets": {
+    "visual": {
+      "command": "node scripts/visual-tests.mjs",
+      "cache": false,
+      "inputs": [
+        "default"
+      ]
+    }
+  }
+}

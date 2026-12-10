@@ -75,6 +75,8 @@ pnpm nx show projects --affected                 # what would run, including e2e
 
 Format with `ruff format <files>`. Install the same Python tools as CI with `apps/backend/.venv/bin/python -m pip install --group apps/backend/pyproject.toml:dev` (pip 25.1+).
 
+The visual job runs when the client or the visual tests changed, inside the pinned Playwright image. Its failures appear in the same report as the end-to-end tests.
+
 CI also runs CodeQL (skipped for a pull request that only changes documentation), a dependency review (fails on a new high-severity advisory) and the title check.
 
 ## End-to-end tests

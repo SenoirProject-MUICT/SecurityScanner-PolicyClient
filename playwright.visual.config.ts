@@ -22,11 +22,16 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   // A missing approved image is a failure; only --update-snapshots writes one.
   updateSnapshots: 'none',
-  reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report/visual' }]],
+  // On GitHub the blob is merged with the end-to-end reports, so failures show on the pull request.
+  reporter: process.env.GITHUB_ACTIONS ? [['blob'], ['list'], ['github']] : [['list'], ['html', { open: 'never', outputFolder: 'playwright-report/visual' }]],
+  projects: [{ name: 'visual' }],
   expect: {
     // A tall page takes several seconds to capture when the image runs emulated.
     timeout: 60_000,
-    toHaveScreenshot: { animations: 'disabled', caret: 'hide', scale: 'css', maxDiffPixels: 10 },
+    toHaveScreenshot: { animations: 'disabled', caret: 'hide', scale: 'css',
+      // Playwright's default colour tolerance (0.2) misses changes to pale colours, which most of
+      // this interface uses. Rendering is repeatable, so the tolerance can be small.
+      threshold: 0.02, maxDiffPixels: 10 },
   },
   use: {
     ...devices['Desktop Chrome'],

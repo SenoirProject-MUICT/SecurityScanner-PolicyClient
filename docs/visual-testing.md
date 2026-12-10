@@ -110,22 +110,32 @@ Each spec keeps its images in a `__screenshots__` folder beside it.
 
 The gallery is `apps/client/visual.html`. It exists only for these tests and is not part of the production build. To look at it while writing a story, run `VITE_DATA_MODE=mock pnpm dev` and open <http://localhost:5173/visual.html?story=button&theme=dark>.
 
+**A new composite part** (something built from basic parts, such as a card or a list): add a story in `apps/client/src/visual/stories/composites.tsx` with its normal, empty and long-text cases, then add it to `compositeStories` and to `composites.visual.spec.ts`. If it needs the whole app around it, add a test there that opens the app with seeded data instead.
+
 **A new page:** add an entry to `tests/visual/support/screens.ts`. It is captured at desktop and phone width, in light and dark. Wait for text that only appears once the page has loaded.
 
 ## How screenshots stay stable
 
 - One environment: the pinned `linux/amd64` Playwright image, on every computer and on CI.
 - The clock reads 15 June 2026, 10:00 UTC. Time zone, language and window size are fixed.
-- Animations, transitions and the text cursor are off.
+- Animations and transitions are off from the first paint, and the text cursor is hidden.
+- The app version shown in screenshots is fixed, so commits and releases do not change images.
 - Data comes from the client's sample data, seeded for each test.
 - The app is built once and served, so nothing recompiles during a test.
+- A pixel counts as changed after a very small colour difference (`threshold: 0.02`), and a test fails above 10 changed pixels. Do not raise these to silence a flaky test: find what moves.
 - There are no retries. A test that fails now and then is a bug to fix, not to re-run.
 
 **When Playwright is upgraded**, the image changes with it and some pixels usually do too. Run `pnpm test:visual:update` in the upgrade pull request.
 
 ## CI
 
-Visual tests do not run on CI yet. When they do, the job has to use the same image (`mcr.microsoft.com/playwright:v<version>-noble`) and can run `pnpm test:visual` inside it.
+The **Policy Platform / Visual / Screenshots** check runs `pnpm nx run visual:visual` inside the same pinned image, when the client or the visual tests changed. It is part of **CI result**, so a failing screenshot blocks the merge.
+
+To see a failure, open the **Playwright tests failed** comment on the pull request and click the test: the report shows the expected, actual and diff images. The `blob-report-visual` artifact of the run holds the same data.
+
+CI only compares. It never writes or commits images.
+
+**When Playwright is upgraded**, also change the image tag in `.github/workflows/ci-visual.yml`.
 
 ## Troubleshooting
 

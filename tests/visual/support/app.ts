@@ -11,6 +11,7 @@ type Seed = {
   signedIn?: boolean
   workspaces?: number
   review?: boolean
+  workspaceName?: string
   /** Leave out to get the app's sample policies. */
   policies?: object[]
 }
@@ -21,9 +22,9 @@ export function pendingPolicy() {
 }
 
 /** Seeds the browser once, then opens a path. "/…" paths are used as is; others sit under the workspace. */
-export async function openApp(page: Page, path: string, { theme, signedIn = true, workspaces = 1, review = false, policies }: Seed) {
+export async function openApp(page: Page, path: string, { theme, signedIn = true, workspaces = 1, review = false, workspaceName = 'Acme Security', policies }: Seed) {
   const createdAt = '2026-06-01T09:00:00.000Z'
-  const list = Array.from({ length: workspaces }, (_, index) => ({ id: index ? `${workspaceId}-${index + 1}` : workspaceId, name: ['Acme Security', 'Design Guild'][index], createdAt, policyReviewEnabled: review }))
+  const list = Array.from({ length: workspaces }, (_, index) => ({ id: index ? `${workspaceId}-${index + 1}` : workspaceId, name: [workspaceName, 'Design Guild'][index], createdAt, policyReviewEnabled: review }))
   const storage: Record<string, string> = { 'zentra-theme': theme }
   if (signedIn) storage['policy-desk.mock-auth.v1'] = JSON.stringify(user)
   storage['policy-desk.mock-workspaces.v1'] = JSON.stringify({
