@@ -2,8 +2,8 @@ import { expect, test, themes } from '../support/fixtures'
 import { openStory } from '../support/gallery'
 
 // Closed, resting state of each part. Overlays are in overlays.visual.spec.ts.
-const stories = ['alert', 'badge', 'breadcrumb', 'button', 'card', 'chart', 'copy-button', 'empty', 'field', 'input', 'label', 'select', 'separator', 'sidebar', 'skeleton', 'switch', 'textarea', 'toggle', 'toggle-group']
-const overlayStories = ['alert-dialog', 'dialog', 'sheet', 'sonner', 'tooltip']
+const stories = ['alert', 'badge', 'breadcrumb', 'button', 'card', 'chart', 'collapsible', 'copy-button', 'empty', 'field', 'input', 'label', 'select', 'separator', 'sidebar', 'skeleton', 'switch', 'textarea', 'toggle', 'toggle-group']
+const overlayStories = ['alert-dialog', 'dialog', 'dropdown-menu', 'popover', 'sheet', 'sonner', 'tooltip']
 // Covered by composites.visual.spec.ts.
 const compositeStories = ['approval-card', 'pr-checks', 'review-card', 'update-dialog']
 

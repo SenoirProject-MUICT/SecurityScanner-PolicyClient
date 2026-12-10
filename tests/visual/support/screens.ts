@@ -77,7 +77,7 @@ export const screens: Record<string, (page: Page, theme: Theme, name: string) =>
   },
   team: async (page, theme, name) => {
     await openApp(page, 'team', { theme })
-    await expectPage(page, name, 'Workspace join codes', 'alex@zentra.demo')
+    await expectPage(page, name, 'Team members', 'alex@zentra.demo', 'Join codes')
   },
   'workspace-settings': async (page, theme, name) => {
     await openApp(page, 'workspace-management', { theme })

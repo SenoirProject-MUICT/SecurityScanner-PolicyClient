@@ -1,11 +1,13 @@
 /* eslint react-refresh/only-export-components: off -- gallery stories are never hot reloaded */
 import { useEffect } from 'react'
 import { toast } from 'sonner'
-import { Trash2Icon } from 'lucide-react'
+import { SettingsIcon, Trash2Icon } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuLinkItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/sonner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -71,4 +73,32 @@ function Toasts() {
   return <Toaster position="top-right" expand />
 }
 
-export const overlayStories = { dialog: Dialogs, 'alert-dialog': AlertDialogs, sheet: Sheets, tooltip: Tooltips, sonner: Toasts }
+function DropdownMenus() {
+  return <DropdownMenu>
+    <DropdownMenuTrigger render={<Button variant="outline" />}>Open menu</DropdownMenuTrigger>
+    <DropdownMenuContent>
+      <DropdownMenuGroup><DropdownMenuLabel>Switch workspace</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value="acme">
+          <DropdownMenuRadioItem value="acme">Acme Security</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="long">A workspace with a very long name that cannot fit on one line</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem><SettingsIcon aria-hidden="true" />Settings</DropdownMenuItem>
+      <DropdownMenuLinkItem href="#">Manage workspaces</DropdownMenuLinkItem>
+      <DropdownMenuItem disabled>Unavailable</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>
+}
+
+function Popovers() {
+  return <Popover>
+    <PopoverTrigger render={<Button variant="outline" />}>Open popover</PopoverTrigger>
+    <PopoverContent align="start">
+      <PopoverHeader><PopoverTitle>Join codes</PopoverTitle><PopoverDescription>Anyone with an active code can join as a Member until it expires.</PopoverDescription></PopoverHeader>
+      <Button size="sm">Create join code</Button>
+    </PopoverContent>
+  </Popover>
+}
+
+export const overlayStories = { 'dropdown-menu': DropdownMenus, popover: Popovers, dialog: Dialogs, 'alert-dialog': AlertDialogs, sheet: Sheets, tooltip: Tooltips, sonner: Toasts }

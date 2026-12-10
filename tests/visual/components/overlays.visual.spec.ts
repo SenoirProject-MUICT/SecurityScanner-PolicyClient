@@ -34,6 +34,22 @@ test.describe('overlays @visual', () => {
       await expect(page).toHaveScreenshot(`select-open-${theme}.png`)
     })
 
+    test(`dropdown menu, ${theme}`, async ({ page }) => {
+      await openStory(page, 'dropdown-menu', theme)
+      await page.getByRole('button', { name: 'Open menu' }).press('Enter')
+      await expect(page.getByRole('menuitemradio', { name: 'Acme Security' })).toBeFocused()
+      await settle(page)
+      await expect(page).toHaveScreenshot(`dropdown-menu-${theme}.png`)
+    })
+
+    test(`popover, ${theme}`, async ({ page }) => {
+      await openStory(page, 'popover', theme)
+      await page.getByRole('button', { name: 'Open popover' }).press('Enter')
+      await expect(page.getByRole('button', { name: 'Create join code' })).toBeFocused()
+      await settle(page)
+      await expect(page).toHaveScreenshot(`popover-${theme}.png`)
+    })
+
     test(`tooltip, ${theme}`, async ({ page }) => {
       await openStory(page, 'tooltip', theme)
       await page.getByRole('button', { name: 'Hover me' }).hover()

@@ -5,6 +5,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/u
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChartContainer, ChartLegend, ChartLegendContent, type ChartConfig } from '@/components/ui/chart'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Separator } from '@/components/ui/separator'
@@ -90,4 +91,13 @@ function Charts() {
   </>
 }
 
-export const displayStories = { alert: Alerts, badge: Badges, card: Cards, chart: Charts, empty: Empties, separator: Separators, skeleton: Skeletons }
+function Collapsibles() {
+  return <div className="gallery-stack">
+    {[true, false].map((open) => <Collapsible key={String(open)} defaultOpen={open}>
+      <CollapsibleTrigger render={<Button variant="outline" />}>{open ? 'Open section' : 'Closed section'}</CollapsibleTrigger>
+      <CollapsibleContent><p>The content of the section.</p></CollapsibleContent>
+    </Collapsible>)}
+  </div>
+}
+
+export const displayStories = { collapsible: Collapsibles, alert: Alerts, badge: Badges, card: Cards, chart: Charts, empty: Empties, separator: Separators, skeleton: Skeletons }

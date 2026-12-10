@@ -18,7 +18,7 @@ test.describe('composite parts @visual', () => {
 
     test(`new policy dialog, ${theme}`, async ({ page }) => {
       await openApp(page, 'policies', { theme })
-      await page.getByRole('button', { name: 'New policy' }).first().click()
+      await page.getByRole('button', { name: 'Create a policy' }).click()
       await expect(page.getByRole('dialog', { name: 'Create a policy' })).toBeVisible()
       await page.mouse.move(0, 0)
       await expect(page).toHaveScreenshot(`new-policy-dialog-${theme}.png`)
@@ -64,6 +64,27 @@ for (const { width, viewport } of widths) {
         await expect(page.getByRole('dialog')).toBeVisible()
         await page.mouse.move(0, 0)
         await expect(page).toHaveScreenshot(`update-dialog-${width}-${theme}.png`)
+      })
+
+      test(`workspace menu, ${theme}`, async ({ page }) => {
+        await openApp(page, 'policies', { theme, workspaces: 2 })
+        await expect(page.getByText('Secure code review').first()).toBeVisible()
+        if (width === 'phone') await page.getByRole('button', { name: 'Toggle sidebar' }).click()
+        await page.getByRole('button', { name: /^Workspace menu/ }).press('Enter')
+        await expect(page.getByRole('menu')).toBeVisible()
+        await settle(page)
+        await page.mouse.move(0, 0)
+        await expect(page).toHaveScreenshot(`workspace-menu-${width}-${theme}.png`)
+      })
+
+      test(`join codes panel, ${theme}`, async ({ page }) => {
+        await openApp(page, 'team', { theme })
+        await page.getByRole('button', { name: /^Join codes/ }).press('Enter')
+        await expect(page.getByRole('dialog', { name: 'Join codes' })).toBeVisible()
+        await expect(page.getByText('No join codes yet')).toBeVisible()
+        await settle(page)
+        await page.mouse.move(0, 0)
+        await expect(page).toHaveScreenshot(`join-codes-${width}-${theme}.png`)
       })
 
       test(`policy cards with long text, ${theme}`, async ({ page }) => {
