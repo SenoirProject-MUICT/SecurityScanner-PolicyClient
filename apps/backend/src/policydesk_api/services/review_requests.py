@@ -1,6 +1,7 @@
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.validation import is_valid_uuid
 from policydesk_api.repositories import repository_integrations as repository
 
 
@@ -14,6 +15,11 @@ def list_review_requests(
 
 
 def get_review_request(user: AuthenticatedUser, workspace_id: str, request_id: str) -> dict:
+    if not is_valid_uuid(request_id):
+        raise HTTPException(
+            status_code=404,
+            detail="This review request could not be found. Refresh the page and try again.",
+        )
     row = repository.get_review_request_row(user.supabase, request_id, workspace_id)
     if not row:
         raise HTTPException(

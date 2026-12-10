@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
+from postgrest.exceptions import APIError
 
 from policydesk_api.api.v1.router import api_router
 from policydesk_api.core.config import get_settings
@@ -12,19 +13,31 @@ from policydesk_api.core.config import get_settings
 settings = get_settings()
 logger = logging.getLogger("policydesk.api")
 
+_POSTGREST_ERROR_MAP: dict[str, tuple[int, str]] = {
+    "22P02": (400, "Invalid identifier or parameter format."),
+    "22P05": (422, "Input contains an unsupported character."),
+    "22007": (422, "Enter a valid date in YYYY-MM-DD format."),
+    "22008": (422, "Enter a valid date in YYYY-MM-DD format."),
+    "23514": (422, "Input violates a data constraint."),
+    "23505": (409, "This record already exists."),
+    "42501": (403, "You do not have permission to perform this action."),
+    "PGRST116": (404, "The requested resource could not be found."),
+}
+
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
     description="Application API for Policy Desk workflows.",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+
+@app.exception_handler(APIError)
+async def handle_postgrest_error(request: Request, exc: APIError):
+    mapped = _POSTGREST_ERROR_MAP.get(exc.code or "")
+    if mapped is None:
+        raise exc
+    status_code, detail = mapped
+    return JSONResponse(status_code=status_code, content={"detail": detail})
 
 
 @app.middleware("http")
@@ -65,5 +78,15 @@ async def log_request_errors(request: Request, call_next):
 
     response.headers["X-Request-ID"] = request_id
     return response
+
+
+# Register CORS after log_request_errors so CORS is outermost and applies to 500 responses too.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 app.include_router(api_router, prefix=settings.api_prefix)

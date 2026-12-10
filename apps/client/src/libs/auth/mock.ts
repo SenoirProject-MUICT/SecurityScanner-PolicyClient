@@ -36,8 +36,18 @@ export const mockAuthService: AuthService = {
   async signOut() { writeSession(null); notify(null) },
   subscribe(listener) {
     const handler = (event: Event) => listener((event as CustomEvent<AuthUser | null>).detail)
+    const storageHandler = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== storageKey) return
+      listener(readSession())
+    }
     window.addEventListener('policy-desk:auth', handler)
-    return { unsubscribe: () => window.removeEventListener('policy-desk:auth', handler) }
+    window.addEventListener('storage', storageHandler)
+    return {
+      unsubscribe: () => {
+        window.removeEventListener('policy-desk:auth', handler)
+        window.removeEventListener('storage', storageHandler)
+      },
+    }
   },
 }
 

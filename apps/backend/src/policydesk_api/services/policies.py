@@ -7,6 +7,7 @@ from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.supabase import get_admin_client
+from policydesk_api.core.validation import is_valid_uuid
 from policydesk_api.repositories import policies as repository
 from policydesk_api.services.workspace_access import require_admin, require_member
 
@@ -161,6 +162,9 @@ def list_policy_activity(user: AuthenticatedUser, workspace_id: str) -> list[dic
 
 
 def record_policy_activity(user: AuthenticatedUser, workspace_id: str, policy_id: str, policy_name: str, activity_type: str) -> None:
+    require_member(user.supabase, workspace_id, user.id)
+    if not is_valid_uuid(policy_id):
+        raise HTTPException(status_code=422, detail="Enter a valid policy identifier.")
     repository.create_activity_row(user.supabase, workspace_id, user.id, policy_id, policy_name, activity_type)
 
 

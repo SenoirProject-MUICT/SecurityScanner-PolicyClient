@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
+from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
@@ -551,24 +552,31 @@ def _invite(
         raise HTTPException(status_code=409, detail="This email already belongs to the workspace.")
     auth_user = _find_auth_user(email)
     invited_id = None if auth_user else _send_invite(email)
-    row = (
-        admin.table("workspace_memberships")
-        .insert(
-            {
-                "workspace_id": workspace_id,
-                "user_id": auth_user["id"] if auth_user else invited_id,
-                "email": email,
-                "display_name": _display_name(auth_user) if auth_user else email.split("@")[0],
-                "role": role,
-                "status": "active" if auth_user else "invited",
-                "is_default": False,
-            }
+    try:
+        row = (
+            admin.table("workspace_memberships")
+            .insert(
+                {
+                    "workspace_id": workspace_id,
+                    "user_id": auth_user["id"] if auth_user else invited_id,
+                    "email": email,
+                    "display_name": _display_name(auth_user) if auth_user else email.split("@")[0],
+                    "role": role,
+                    "status": "active" if auth_user else "invited",
+                    "is_default": False,
+                }
+            )
+            .select("*")
+            .single()
+            .execute()
+            .data
         )
-        .select("*")
-        .single()
-        .execute()
-        .data
-    )
+    except APIError as exc:
+        if exc.code == "23505":
+            raise HTTPException(
+                status_code=409, detail="This email already belongs to the workspace."
+            ) from exc
+        raise
     return row
 
 
@@ -599,25 +607,51 @@ def _send_invite(email: str) -> str:
         "apikey": settings.supabase_service_role_key,
         "Authorization": f"Bearer {settings.supabase_service_role_key}",
     }
-    response = httpx.post(
-        f"{settings.supabase_url}/auth/v1/invite",
-        params={"redirect_to": settings.app_base_url},
-        json={"email": email},
-        headers=headers,
-        timeout=15,
-    )
-    response.raise_for_status()
+    try:
+        response = httpx.post(
+            f"{settings.supabase_url}/auth/v1/invite",
+            params={"redirect_to": settings.app_base_url},
+            json={"email": email},
+            headers=headers,
+            timeout=15,
+        )
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        if 400 <= status < 500:
+            raise HTTPException(status_code=422, detail="Enter a valid email address.") from exc
+        raise HTTPException(
+            status_code=502,
+            detail="Could not send the invitation email. Check the mail server settings and try again.",
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Could not send the invitation email. Check the mail server settings and try again.",
+        ) from exc
     return response.json()["id"]
 
 
+_FORBIDDEN_EMAIL_CHARS = set('<>()[]\\,;:"\x00')
+
+
 def _is_email(value: str) -> bool:
-    """name@domain.tld without whitespace. Plain string checks, so the time stays linear in the input."""
+    """name@domain.tld without whitespace or illegal characters. Plain string checks stay linear."""
     # 254 characters is the longest address a mailbox can have (RFC 5321).
-    if len(value) > 254 or any(character.isspace() for character in value):
+    if len(value) > 254 or any(
+        character.isspace() or character in _FORBIDDEN_EMAIL_CHARS or ord(character) < 32
+        for character in value
+    ):
         return False
-    local, _, domain = value.partition("@")
-    # The dot needs at least one character on each side of it.
-    return bool(local) and "@" not in domain and "." in domain[1:-1]
+    local, sep, domain = value.partition("@")
+    if not sep or not local or "@" in domain:
+        return False
+    if local.startswith(".") or local.endswith(".") or ".." in local:
+        return False
+    labels = domain.split(".")
+    if len(labels) < 2:
+        return False
+    return all(label and not label.startswith("-") and not label.endswith("-") for label in labels)
 
 
 def _display_name(user: dict | None) -> str:

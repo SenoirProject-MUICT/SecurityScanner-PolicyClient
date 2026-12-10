@@ -3,6 +3,7 @@ from fastapi import HTTPException
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import labels as repository
+from policydesk_api.services.workspace_access import require_member
 
 
 def list_labels(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
@@ -10,6 +11,7 @@ def list_labels(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
 
 
 def create_label(user: AuthenticatedUser, workspace_id: str, raw_name: str) -> dict:
+    require_member(user.supabase, workspace_id, user.id)
     name = _clean_name(raw_name)
     return _map_label(repository.create_label_row(user.supabase, workspace_id, user.id, user.name, name))
 
@@ -17,6 +19,8 @@ def create_label(user: AuthenticatedUser, workspace_id: str, raw_name: str) -> d
 def update_label(user: AuthenticatedUser, workspace_id: str, label_id: str, raw_name: str) -> dict:
     name = _clean_name(raw_name)
     existing = repository.get_label_row(user.supabase, label_id, workspace_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Label not found.")
     for policy in repository.list_policy_label_rows(user.supabase, workspace_id):
         labels = policy.get("labels") or []
         if existing["name"] in labels:
@@ -27,6 +31,8 @@ def update_label(user: AuthenticatedUser, workspace_id: str, label_id: str, raw_
 
 def delete_label(user: AuthenticatedUser, workspace_id: str, label_id: str) -> None:
     existing = repository.get_label_row(user.supabase, label_id, workspace_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Label not found.")
     # Labels still assigned to policies can't be deleted; remove them from those policies first.
     in_use = sum(1 for policy in repository.list_policy_label_rows(user.supabase, workspace_id) if existing["name"] in (policy.get("labels") or []))
     if in_use:

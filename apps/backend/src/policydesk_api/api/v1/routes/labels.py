@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from policydesk_api.api.dependencies import CurrentUser
+from policydesk_api.core.validation import reject_nul_bytes
 from policydesk_api.services import labels as service
 
 router = APIRouter(prefix="/labels", tags=["labels"])
@@ -9,6 +10,12 @@ router = APIRouter(prefix="/labels", tags=["labels"])
 
 class LabelInput(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+
+    @field_validator("name")
+    @classmethod
+    def _no_nul_name(cls, value: str) -> str:
+        reject_nul_bytes(value)
+        return value
 
 
 @router.get("")
