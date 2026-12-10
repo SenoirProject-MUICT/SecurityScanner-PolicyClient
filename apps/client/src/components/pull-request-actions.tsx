@@ -86,7 +86,8 @@ type DialogProps = { request: ReviewRequest; status: PullRequestStatus; actions:
 function MergeDialog({ open, onClose, ...props }: DialogProps & { open: boolean }) {
   return <Dialog open={open} onOpenChange={(next) => { if (!next && !props.actions.isMerging) onClose() }}>
     <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" finalFocus={() => document.getElementById('merge-pull-request') ?? replacement() ?? true}>
-      {open && <MergeForm {...props} onClose={onClose} />}
+      {/* No `open &&` here: the dialog unmounts this itself, after it has finished closing. */}
+      <MergeForm {...props} onClose={onClose} />
     </DialogContent>
   </Dialog>
 }

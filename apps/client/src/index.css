@@ -150,3 +150,19 @@
     }
   }
 }
+
+/* Native disclosures grow and shrink like CollapsibleContent. Browsers without ::details-content
+   open them at once, as before. The profile menu is a popover and fades instead (App.css). */
+details:not(.profile-menu) { interpolate-size: allow-keywords; }
+details:not(.profile-menu)::details-content {
+  height: 0;
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  transition: height 150ms ease-out, content-visibility 150ms ease-out allow-discrete;
+}
+details:not(.profile-menu)[open]::details-content { height: auto; }
+
+/* The universal reduced-motion rules do not match this pseudo-element. */
+@media (prefers-reduced-motion: reduce) {
+  details::details-content { transition-duration: 0.01ms !important; }
+}
