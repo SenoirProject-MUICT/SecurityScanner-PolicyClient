@@ -238,7 +238,6 @@
 }
 
 * { box-sizing: border-box; }
-button, input, textarea { font: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
 .app-shell { min-height: 100vh; color: var(--ink); background: var(--canvas); }
 .route-error-page { display: grid; min-height: 100vh; min-height: 100svh; place-items: center; padding: 32px 24px; color: var(--text-primary); background: var(--surface-canvas); }
