@@ -23,8 +23,8 @@ jobs:
       # nx-set-shas looks up the last successful run on main.
       actions: read
     outputs:
-      base: ${{ steps.demo.outputs.base }}
-      head: ${{ steps.demo.outputs.head }}
+      base: ${{ steps.shas.outputs.base }}
+      head: ${{ steps.shas.outputs.head }}
       client: ${{ steps.projects.outputs.client }}
       backend: ${{ steps.projects.outputs.backend }}
       database: ${{ steps.projects.outputs.database }}
@@ -39,14 +39,6 @@ jobs:
       - uses: ./.github/actions/setup-node
       - id: shas
         uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
-      # TEMPORARY demo, to be reverted: compare with the previous commit only, to show what one commit affects.
-      - id: demo
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          base=$(git rev-parse "$HEAD_SHA~1")
-          printf 'NX_BASE=%s\nNX_HEAD=%s\n' "$base" "$HEAD_SHA" >> "$GITHUB_ENV"
-          printf 'base=%s\nhead=%s\n' "$base" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
       # Which files belong to which project is in nx.json, .nxignore and each project.json.
       - id: projects
         run: |
