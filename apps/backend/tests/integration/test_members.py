@@ -5,8 +5,6 @@ import uuid
 import httpx
 import pytest
 
-from policydesk_api.services import workspace_members
-
 
 def test_a_join_code_makes_a_member(person, db):
     admin, joiner = person("Admin"), person("Joiner")
@@ -141,72 +139,60 @@ def test_inviting_an_existing_user_adds_them_at_once(team, person):
     )
 
 
-@pytest.fixture
-def mail(monkeypatch, stack):
-    """No mail server runs, so sending an invitation just creates the account it would have created."""
-    sent = []
-
-    def send(email: str) -> str:
-        sent.append(email)
-        headers = {"apikey": stack.service_key, "Authorization": f"Bearer {stack.service_key}"}
-        created = httpx.post(
-            f"{stack.url}/auth/v1/admin/users", headers=headers, json={"email": email}, timeout=20
-        )
-        created.raise_for_status()
-        return created.json()["id"]
-
-    monkeypatch.setattr(workspace_members, "_send_invite", send)
-    return sent
-
-
-def invited_row(team, db, mail, email: str) -> dict:
-    response = team.admin.members("invite", team.workspace, email=email, role="admin")
-    assert response.status_code == 200, response.text
-    assert mail == [email]
-    return db.select("workspace_memberships", workspace_id=team.workspace, email=email)[0]
-
-
-def test_an_invitation_waits_until_the_person_signs_in(team, db, mail, stack):
+def test_inviting_an_unregistered_email_is_refused_without_creating_an_account(
+    team, db, stack, api
+):
     email = f"new-{uuid.uuid4().hex[:10]}@example.com"
-    row = invited_row(team, db, mail, email)
-    assert (row["status"], row["role"]) == ("invited", "admin")
 
-    # They accept: set a password on the invited account and sign in.
+    response = team.admin.members("invite", team.workspace, email=email, role="member")
+
+    assert response.status_code == 404
+    assert "join code" in response.json()["detail"].lower()
+    assert db.select("workspace_memberships", workspace_id=team.workspace, email=email) == []
+
+    # No passwordless Auth account was pre-created, so the person can still sign up normally.
     headers = {"apikey": stack.service_key, "Authorization": f"Bearer {stack.service_key}"}
-    httpx.put(
-        f"{stack.url}/auth/v1/admin/users/{row['user_id']}",
-        headers=headers,
-        json={"password": "integration-test-password", "email_confirm": True},
-        timeout=20,
-    ).raise_for_status()
-    token = team.admin.api.post(
-        "/api/v1/auth/sign-in", json={"email": email, "password": "integration-test-password"}
-    ).json()["session"]["accessToken"]
-    listed = team.admin.api.post(
-        "/api/v1/workspace-members",
-        json={"action": "list-workspaces"},
-        headers={"Authorization": f"Bearer {token}"},
-    ).json()
+    users = httpx.get(
+        f"{stack.url}/auth/v1/admin/users", params={"per_page": 1000}, headers=headers, timeout=20
+    ).json()["users"]
+    assert all((user.get("email") or "").lower() != email for user in users)
 
-    assert [(item["workspaceId"], item["role"]) for item in listed["workspaces"]] == [
-        (team.workspace, "admin")
-    ]
+    signed_up = api.post(
+        "/api/v1/auth/sign-up",
+        json={"email": email, "password": "integration-test-password", "name": "New Teammate"},
+    )
+    assert signed_up.status_code == 200, signed_up.text
 
 
-@pytest.mark.xfail(
-    reason="BUG: SECURITY: ilike treats _ and % in the signer's email as wildcards, so they claim other people's invitations",
-    raises=AssertionError,
-)
-def test_an_invitation_is_only_for_the_exact_address(team, person, db, mail):
-    suffix = uuid.uuid4().hex[:10]
-    row = invited_row(team, db, mail, f"jane.doe-{suffix}@example.com")
-    # A different mailbox whose address contains "_", which SQL LIKE treats as "any character".
-    other = person("Other", email=f"jane_doe-{suffix}@example.com")
+def test_a_legacy_invited_row_is_not_auto_claimed_on_sign_up(team, person, db):
+    email = f"legacy-{uuid.uuid4().hex[:10]}@example.com"
+    inserted = db.insert(
+        "workspace_memberships",
+        {
+            "workspace_id": team.workspace,
+            "user_id": None,
+            "email": email,
+            "display_name": "Legacy",
+            "role": "admin",
+            "status": "invited",
+            "is_default": False,
+        },
+    )
+    assert inserted.is_success, inserted.text
+    row_id = inserted.json()[0]["id"]
 
-    listed = other.members("list-workspaces").json()["workspaces"]
+    newcomer = person("Newcomer", email=email)
+    assert newcomer.members("list-workspaces").json()["workspaces"] == []
+    assert db.select("workspace_memberships", id=row_id)[0]["status"] == "invited"
 
-    assert listed == []
-    assert db.select("workspace_memberships", id=row["id"])[0]["user_id"] == row["user_id"]
+    # Joining with an admin-shared join code activates them as a regular member, not admin.
+    assert newcomer.join(team.admin.join_code(team.workspace)["code"]).status_code == 200
+    updated = db.select("workspace_memberships", id=row_id)[0]
+    assert (updated["status"], updated["role"], updated["user_id"]) == (
+        "active",
+        "member",
+        newcomer.id,
+    )
 
 
 @pytest.mark.xfail(
