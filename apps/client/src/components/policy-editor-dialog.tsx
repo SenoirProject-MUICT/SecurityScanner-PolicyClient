@@ -15,6 +15,7 @@ import { isPolicyApproved, type Policy, type PolicyDraftInput, type PolicySubmit
 import { useLabels } from '@/libs/labels/hooks'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { PolicyLabelBadge } from '@/components/policy-label-badge'
+import { SettingsUnavailableNotice } from '@/components/settings-unavailable-notice'
 
 const schema = z.object({
   name: z.string().trim().min(3, 'Use at least 3 characters for the policy name.').max(80, 'Keep the policy name under 80 characters.'),
@@ -33,7 +34,7 @@ const emptyValues: Values = { name: '', description: '', labels: [], duration: '
 
 export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'>; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput) => Promise<Policy> }) {
   const { labels } = useLabels()
-  const { reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
+  const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const navigate = useWorkspaceNavigate()
   const [labelDialogOpen, setLabelDialogOpen] = useState(false)
   const [labelSearch, setLabelSearch] = useState('')
@@ -80,7 +81,11 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     : reviewEnabled === false && policy?.status === 'inactive' ? 'This policy is turned off. Saving keeps it off until an admin turns it on.' : ''
   const intro = reviewEnabled === undefined ? '' : reviewEnabled ? ' A workspace admin approves it before AI checks use it.' : isPublished ? ' Changes apply as soon as you save.' : ' Publish it now, or keep it as a draft.'
   // Without review, a published policy stays published; admins switch it off from its page.
-  const canSaveDraft = !(reviewEnabled === false && isPublished)
+  // Until the setting is known, don't offer to unpublish one either.
+  const canSaveDraft = !(isPublished && reviewEnabled !== true)
+  const unavailableMessage = `Policy review settings couldn’t be loaded right now, so ${canSaveDraft
+    ? `publishing and submitting are unavailable. You can still save this as a draft.${policy?.status === 'pending' ? ' Saving it as a draft withdraws it from review.' : ''}`
+    : 'changes can’t be saved right now.'}`
   const primaryContent = reviewEnabled ? <>Submit for approval<Send size={14} /></> : isPublished ? <>Save changes<Save size={14} /></> : <>Publish policy<Check size={14} /></>
   const primaryBusyLabel = reviewEnabled ? 'Submitting…' : isPublished ? 'Saving…' : 'Publishing…'
   return <><Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="policy-dialog"><DialogHeader className="policy-dialog-header"><span className="dialog-icon"><FileText size={18} /></span><div><DialogTitle>{policy ? 'Update policy' : 'Create a policy'}</DialogTitle><DialogDescription>Define the policy and when it applies.{intro}</DialogDescription></div></DialogHeader>
@@ -94,7 +99,9 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
       <Field><FieldLabel>Applies</FieldLabel><Controller control={form.control} name="duration" render={({ field }) => <ToggleGroup className="duration-toggle-group" variant="outline" value={[field.value]} onValueChange={(values) => { if (values[0]) field.onChange(values[0]) }} aria-label="Policy duration"><ToggleGroupItem value="permanent">Permanent</ToggleGroupItem><ToggleGroupItem value="range">Date range</ToggleGroupItem></ToggleGroup>} /><FieldDescription>{dateRange ? 'The policy applies only within these dates.' : 'Stays in effect until switched off.'}</FieldDescription>
         {dateRange && <div className="date-range-fields"><Controller control={form.control} name="effectiveFrom" render={({ field, fieldState }) => <Field data-invalid={fieldState.invalid}><FieldLabel htmlFor="effective-from">Starts on</FieldLabel><Input {...field} id="effective-from" type="date" aria-invalid={fieldState.invalid} />{fieldState.invalid && <FieldError errors={[fieldState.error]} />}</Field>} /><Controller control={form.control} name="effectiveUntil" render={({ field, fieldState }) => <Field data-invalid={fieldState.invalid}><FieldLabel htmlFor="effective-until">Ends on</FieldLabel><Input {...field} id="effective-until" type="date" aria-invalid={fieldState.invalid} />{fieldState.invalid && <FieldError errors={[fieldState.error]} />}</Field>} /></div>}
       </Field>
-    </FieldGroup><DialogFooter className="policy-dialog-footer"><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>{canSaveDraft && <Button type="button" variant="outline" disabled={savingAs !== null} onClick={form.handleSubmit((values) => submit(values, 'draft'))}>{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : 'Save as draft'}</Button>}<Button type="submit" disabled={savingAs !== null || reviewEnabled === undefined} className="dialog-submit">{savingAs !== null && savingAs !== 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {primaryBusyLabel}</> : primaryContent}</Button></DialogFooter></form>
+    </FieldGroup>
+    {reviewStatus === 'unavailable' && <SettingsUnavailableNotice id="policy-settings-unavailable" className="mt-4" message={unavailableMessage} onRetry={() => void refetchSettings()} />}
+    <DialogFooter className="policy-dialog-footer"><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>{canSaveDraft && <Button type="button" variant="outline" disabled={savingAs !== null} onClick={form.handleSubmit((values) => submit(values, 'draft'))}>{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : 'Save as draft'}</Button>}<Button type="submit" disabled={savingAs !== null || reviewStatus !== 'ready'} aria-describedby={reviewStatus === 'unavailable' ? 'policy-settings-unavailable' : undefined} className="dialog-submit">{savingAs !== null && savingAs !== 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {primaryBusyLabel}</> : reviewStatus === 'loading' ? <><LoaderCircle className="spin-icon" size={15} /> Checking settings…</> : primaryContent}</Button></DialogFooter></form>
   </DialogContent></Dialog>
   <Dialog open={labelDialogOpen} onOpenChange={(nextOpen) => { setLabelDialogOpen(nextOpen); if (!nextOpen) { setLabelSearch(''); setActiveLabelOption('') } }}><DialogContent className="label-picker-dialog" finalFocus={labelTriggerRef}><DialogHeader><DialogTitle>Choose labels</DialogTitle><DialogDescription>Select one or more existing labels for this policy.</DialogDescription></DialogHeader><Command className="label-command" label="Choose policy labels" shouldFilter value={activeLabelOption} onValueChange={setActiveLabelOption}><label className="label-picker-search"><Search aria-hidden="true" /><Command.Input value={labelSearch} onValueChange={setLabelSearch} placeholder="Search labels…" aria-label="Search labels" /></label><Command.List className="label-picker-options"><Command.Empty className="label-picker-no-results">{labels.length ? 'No labels match your search.' : 'No labels yet. Use the settings button to create one.'}</Command.Empty><Command.Group>{labels.map((label) => { const selected = currentLabels.includes(label); return <Command.Item value={label} key={label} aria-pressed={selected} onSelect={() => toggleLabel(label)} className="label-picker-option"><span className={`label-picker-check ${selected ? 'is-selected' : ''}`}>{selected && <Check aria-hidden="true" />}</span><span>{label}</span></Command.Item> })}</Command.Group></Command.List><div className="label-picker-keyboard"><span><kbd><ArrowUp /></kbd><kbd><ArrowDown /></kbd> navigate</span><span><kbd><CornerDownLeft /></kbd> toggle</span><kbd>ESC</kbd></div></Command><DialogFooter className="label-picker-footer"><span>{currentLabels.length} selected</span><Button type="button" onClick={() => setLabelDialogOpen(false)}>Done</Button></DialogFooter></DialogContent></Dialog></>
 }

@@ -8,6 +8,9 @@ import { workspaceSettingsQueryKeys } from './query-keys'
 
 const repository = useRuntimeModeStore.getState().isProd ? apiWorkspaceSettingsRepository : mockWorkspaceSettingsRepository
 
+/** "unavailable" means the read finished without a usable answer, so neither workflow may be assumed. */
+export type ReviewStatus = 'loading' | 'ready' | 'unavailable'
+
 export function useWorkspaceSettings() {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -28,11 +31,14 @@ export function useWorkspaceSettings() {
       queryClient.invalidateQueries({ queryKey: policyQueryKeys.allHistory(workspaceId) }),
     ]),
   })
+  const value: unknown = query.data?.policyReviewEnabled
+  const reviewStatus: ReviewStatus = typeof value === 'boolean' && !query.isError ? 'ready'
+    : query.isFetching || query.isPending ? 'loading' : 'unavailable'
   return {
-    settings: query.data,
-    /** Undefined until loaded, so callers don't flash the wrong workflow. */
-    reviewEnabled: query.data?.policyReviewEnabled,
-    error: query.error instanceof Error ? query.error.message : '',
+    reviewStatus,
+    /** Only set when ready, so only then is `settings` safe to show. */
+    settings: reviewStatus === 'ready' ? query.data : undefined,
+    reviewEnabled: reviewStatus === 'ready' ? query.data?.policyReviewEnabled : undefined,
     refetch: query.refetch,
     isFetching: query.isFetching,
     setPolicyReview: mutation.mutateAsync,
