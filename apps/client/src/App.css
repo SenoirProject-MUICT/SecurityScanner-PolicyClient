@@ -673,53 +673,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .label-cloud-item > span { display: grid; min-width: 20px; height: 20px; place-items: center; padding: 0 5px; color: var(--text-muted); background: var(--surface-hover); border-radius: 5px; font-size: 11px; }
 .labels-empty { margin: 15px 0 12px; color: var(--text-muted); font-size: 11px; line-height: 1.6; }
 .label-summary-card .subtle-action { height: 29px; gap: 5px; padding: 0; color: var(--text-muted); font-size: 12px; }
-.labels-page-grid { display: grid; grid-template-columns: minmax(250px, .72fr) minmax(0, 1.5fr); align-items: start; gap: 16px; }
-.labels-create-card form { display: grid; gap: 14px; }
-.label-submit { justify-self: start; }
-.label-total { display: inline-grid; min-width: 24px; height: 22px; place-items: center; margin-left: 5px; padding: 0 6px; color: var(--text-muted); background: var(--success-surface); border-radius: 999px; font-size: 11px; vertical-align: 2px; }
-.labels-list-card > [data-slot="card-content"] { padding: 0; }
-.managed-label-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; padding: 14px; }
-.managed-label-card { min-width: 0; cursor: pointer; background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: 10px; box-shadow: 0 1px 3px rgb(29 52 35 / 2%); transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease; }
-.managed-label-grid .managed-label-card { padding-block: 0; }
-.managed-label-card > [data-slot="card-content"] { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 11px 12px; }
-.managed-label-card .managed-label-name { max-width: 100%; min-height: 28px; overflow-wrap: anywhere; padding: 5px 10px; font-size: 13px; text-overflow: ellipsis; }
-.managed-label-card small { max-width: 100%; color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
-.managed-label-card button { width: auto; height: 32px; margin-top: auto; align-self: flex-end; justify-content: space-between; gap: 6px; padding-inline: 9px; color: var(--text-muted); font-size: 12px; }
-.managed-label-card button:disabled { color: var(--text-muted); background: var(--surface-subtle); opacity: .8; }
-.managed-label-card button svg { width: 13px; height: 13px; }
-.managed-label-card button:hover:not(:disabled) { color: var(--action-hover-text); background: var(--action-hover-surface); }
-.managed-label-context-trigger { min-width: 0; border-radius: 10px; outline: none; }
-.managed-label-context-trigger:focus-visible .managed-label-card { outline: 2px solid var(--action-focus-border); outline-offset: 2px; }
-.managed-label-card .managed-label-edit { display: block; width: fit-content; height: auto; min-width: 0; margin: 0; padding: 0; align-self: flex-start; border: 0; background: transparent; }
-.managed-label-card .managed-label-edit:disabled { cursor: default; opacity: 1; }
-.managed-label-header { display: flex; width: 100%; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.managed-label-remove-wrap { display: inline-flex; flex: 0 0 auto; border-radius: 8px; }
-.managed-label-remove-wrap:has(:disabled) { cursor: not-allowed; }
-.managed-label-card .managed-label-remove:disabled, .dark .managed-label-card .managed-label-remove:disabled { color: var(--text-muted); background: transparent; border-color: transparent; opacity: .4; }
-.label-context-item[data-disabled] { cursor: not-allowed; opacity: .5; }
-.managed-label-card .managed-label-remove { width: 28px; height: 28px; flex: 0 0 auto; margin: 0; padding: 0; align-self: flex-start; justify-content: center; color: var(--text-muted); }
-.managed-label-card .managed-label-remove:hover:not(:disabled), .managed-label-card .managed-label-remove:focus-visible { color: var(--danger-hover-text); background: var(--danger-hover-surface); }
-.dark .managed-label-card .managed-label-remove { color: var(--text-muted); background: transparent; border-color: transparent; }
-.dark .managed-label-card .managed-label-remove:hover:not(:disabled), .dark .managed-label-card .managed-label-remove:focus-visible { color: var(--danger-hover-text); background: var(--danger-hover-surface); border-color: transparent; }
-.label-context-positioner { z-index: 80; outline: none; }
-.label-context-popup { min-width: 160px; padding: 4px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--surface-panel); box-shadow: 0 8px 24px rgb(22 38 25 / 12%); color: var(--text-primary); }
-.label-context-item { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 9px; border-radius: 6px; outline: none; font-size: 13px; cursor: pointer; }
-.label-context-item[data-highlighted] { background: var(--surface-subtle); }
-.label-context-item[data-disabled] { opacity: .45; cursor: not-allowed; }
-.label-context-item svg { width: 14px; height: 14px; }
-.label-context-item.destructive { color: var(--danger-text); }
-.label-context-separator { height: 1px; margin: 4px 2px; background: var(--surface-hover); }
-.label-edit-dialog { gap: 22px; padding: 26px; }
-.label-edit-dialog [data-slot="dialog-header"] { gap: 9px; }
-.label-edit-dialog [data-slot="dialog-title"] { font-size: 20px; line-height: 1.25; }
-.label-edit-dialog [data-slot="dialog-description"] { max-width: 38ch; font-size: 14px; line-height: 1.55; }
-.label-edit-dialog form { display: grid; gap: 20px; }
-.label-edit-dialog [data-slot="field-group"] { gap: 9px; }
-.label-edit-dialog [data-slot="input"] { min-height: 42px; font-size: 15px; }
-.label-edit-dialog [data-slot="dialog-footer"] { margin: 0; padding: 0; border: 0; background: transparent; }
-.labels-manager-empty { display: grid; min-height: 200px; place-content: center; justify-items: center; gap: 8px; color: var(--text-muted); text-align: center; font-size: 12px; }
-.labels-manager-empty svg { width: 22px; color: var(--text-muted); }
-.labels-manager-empty strong { color: var(--text-secondary); font-size: 14px; }
 .label-select-row { display: flex; align-items: stretch; gap: 8px; }
 .label-select-trigger { display: flex; min-width: 0; min-height: 46px; flex: 1; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; color: var(--text-secondary); background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: 9px; cursor: pointer; font: inherit; text-align: left; transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease; }
 .label-select-trigger:hover, .label-select-trigger[aria-expanded="true"] { background: var(--surface-subtle); border-color: var(--action-focus-border); box-shadow: 0 0 0 3px var(--focus-shadow); }
@@ -801,11 +754,9 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
   .known-labels button:hover { color: var(--action-hover-text); background: var(--action-hover-surface); }
   .label-cloud-item:hover { background: var(--action-hover-surface); border-color: var(--action-hover-border); }
   .label-picker-option:hover { color: var(--action-hover-text); background: var(--action-hover-surface); }
-  .managed-label-card:hover { border-color: var(--action-hover-border); box-shadow: 0 5px 14px var(--action-hover-shadow); transform: translateY(-1px); }
 }
 
 @media (max-width: 970px) {
-  .labels-page-grid { grid-template-columns: 1fr; }
   .login-page { grid-template-columns: minmax(0, .9fr) minmax(390px, 1.1fr); }
   body:has(.login-page) { padding: 8px; }
   .login-page { height: calc(100svh - 16px); }
@@ -906,7 +857,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .dashboard-chart-card,
 .dark .recent-card,
 .dark .label-summary-card,
-.dark .label-context-popup,
 .dark .schedule-select-popup,
 .dark .ui-tooltip,
 .dark .policy-search-dialog,
@@ -932,7 +882,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .schedule-policy-row,
 .dark .schedule-policy-name,
 .dark .team-member-row,
-.dark .managed-label-card,
 .dark .settings-key-row { border-color: var(--border-subtle); }
 .dark .recent-row,
 .dark .catalog-list-row { color: var(--text-secondary); background-color: transparent; }
@@ -940,8 +889,7 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .catalog-list-row:hover { background: var(--surface-raised); }
 .dark .catalog-list-row strong,
 .dark .catalog-card strong,
-.dark .policy-command-copy strong,
-.dark .managed-label-card strong { color: var(--text-primary); }
+.dark .policy-command-copy strong { color: var(--text-primary); }
 .dark .metric-icon,
 .dark .metric-symbol,
 .dark .policy-symbol { background-color: var(--surface-selected); color: var(--text-secondary); }
@@ -1475,17 +1423,17 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 }
 
 .dashboard-stats > *, .dashboard-lower-grid > *, .dashboard-charts > *,
-.catalog-grid > *, .catalog-list > *, .managed-label-grid > *, .settings-grid > *,
+.catalog-grid > *, .catalog-list > *, .settings-grid > *,
 .detail-layout > *, .assistant-workspace > *, .assistant-rail > *, .schedule-events > *,
 .dashboard-policy-list > *, .label-cloud > * {
   animation: route-section-enter 260ms var(--ease-out) both;
 }
 .dashboard-stats > :nth-child(2), .dashboard-lower-grid > :nth-child(2), .dashboard-charts > :nth-child(2),
-.catalog-grid > :nth-child(2), .catalog-list > :nth-child(2), .managed-label-grid > :nth-child(2), .settings-grid > :nth-child(2),
+.catalog-grid > :nth-child(2), .catalog-list > :nth-child(2), .settings-grid > :nth-child(2),
 .detail-layout > :nth-child(2), .assistant-workspace > :nth-child(2), .assistant-rail > :nth-child(2), .schedule-events > :nth-child(2),
 .dashboard-policy-list > :nth-child(2), .label-cloud > :nth-child(2) { animation-delay: 45ms; }
 .dashboard-stats > :nth-child(3), .dashboard-stats > :nth-child(4), .catalog-grid > :nth-child(3), .catalog-grid > :nth-child(4),
-.managed-label-grid > :nth-child(3), .managed-label-grid > :nth-child(4), .schedule-events > :nth-child(3),
+.schedule-events > :nth-child(3),
 .dashboard-policy-list > :nth-child(3), .label-cloud > :nth-child(3), .label-cloud > :nth-child(4) { animation-delay: 80ms; }
 
 .ui-tooltip { z-index: 100; display: grid; max-width: 280px; gap: 5px; padding: 10px 12px; color: var(--text-primary); background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: 9px; box-shadow: 0 8px 24px rgb(31 55 38 / 12%); font-size: 12px; line-height: 1.4; }
@@ -2080,7 +2028,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .dashboard-policy-main > span,
 .dark .dashboard-empty,
 .dark .labels-empty,
-.dark .managed-label-card small,
 .dark .label-none,
 .dark .label-picker-no-results,
 .dark .label-picker-keyboard,
@@ -2132,7 +2079,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .related-policy,
 .dark .suggestion-button,
 .dark .label-picker-option,
-.dark .managed-label-card button,
 .dark .back-link,
 .dark .pagination-page,
 .dark .detail-actions button,
@@ -2174,7 +2120,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .schedule-policy-row,
 .dark .schedule-policy-name,
 .dark .team-member-row,
-.dark .managed-label-card,
 .dark .settings-key-row,
 .dark .team-role-note,
 .dark .workspace-settings-nav,
@@ -2188,8 +2133,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .label-cloud-item:hover,
 .dark .label-picker-option:hover,
 .dark .known-labels button:hover,
-.dark .managed-label-card button:hover:not(:disabled),
-.dark .label-context-item[data-highlighted],
 .dark .label-picker-option[aria-pressed="true"],
 .dark .label-picker-option[aria-pressed="true"]:hover,
 .dark .label-select-trigger:hover,
@@ -2242,7 +2185,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark input::placeholder,
 .dark textarea::placeholder { color: var(--text-muted); opacity: 1; }
 .dark .catalog-label-popover,
-.dark .label-context-popup,
 .dark .schedule-select-popup,
 .dark .policy-search-dialog,
 .dark .policy-dialog,
@@ -2260,8 +2202,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .label-picker-keyboard kbd,
 .dark .label-select-trigger,
 .dark .label-picker-option,
-.dark .label-context-popup,
-.dark .label-context-item,
 .dark .policy-command-item,
 .dark .policy-command-copy strong,
 .dark .policy-command-search input,
@@ -2279,13 +2219,10 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .catalog-label-trigger-copy small,
 .dark .catalog-label-trigger-copy strong,
 .dark .label-picker-search > svg,
-.dark .label-context-item svg,
 .dark .label-select-trigger > svg { color: var(--text-secondary); }
 .dark .label-cloud-item > span,
-.dark .label-total,
 .dark .label-picker-check:not(.is-selected) { color: var(--text-secondary); background: var(--surface-selected); border-color: var(--border-strong); }
 
-.dark .label-context-separator,
 .dark .login-divider::before,
 .dark .login-divider::after,
 .dark .prompt-check,
@@ -2294,8 +2231,7 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .schedule-detail-facts,
 .dark .team-role-note { border-color: var(--border); }
 .dark .login-divider::before,
-.dark .login-divider::after,
-.dark .label-context-separator { background: var(--border); }
+.dark .login-divider::after { background: var(--border); }
 
 .dark .label-tone-sage,
 .dark .status-active,
@@ -2329,7 +2265,6 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .workspace-settings-danger-link,
 .dark .workspace-settings-danger-link svg,
 .dark .detail-actions .delete-action,
-.dark .label-context-item.destructive,
 .dark .team-remove-button:hover { color: var(--danger-text-strong); }
 .dark .workspace-unsaved-bar { color: var(--text-primary); background: var(--surface-subtle); border-color: var(--border-strong); }
 .dark .workspace-manager-cover { background: radial-gradient(ellipse at 82% 8%, rgb(255 255 255 / 7%), transparent 35%), linear-gradient(135deg, #252525, var(--surface-panel) 65%, #202020); }

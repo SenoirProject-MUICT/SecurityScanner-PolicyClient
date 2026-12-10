@@ -87,8 +87,6 @@
 /* Label chips shrink and end in an ellipsis rather than being cut off on both sides. */
 .policy-label-badge { display: inline-block; max-width: 100%; min-width: 0; flex-shrink: 1; overflow: hidden; line-height: 14px; text-overflow: ellipsis; }
 .catalog-labels { width: 100%; min-width: 0; }
-.managed-label-card .managed-label-edit { max-width: 100%; flex: 0 1 auto; }
-.managed-label-card .managed-label-name { height: auto; line-height: 1.35; white-space: normal; }
 
 .dashboard-metric > [data-slot="card-content"] { grid-template-rows: minmax(25px, auto) 43px minmax(22px, auto); }
 .metric-note { white-space: normal; }

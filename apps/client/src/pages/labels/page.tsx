@@ -1,111 +1,169 @@
-import { useMemo, useRef, useState } from 'react'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { Controller, useForm } from 'react-hook-form'
-import { z } from 'zod'
-import { ArrowRight, Tag, Trash2 } from 'lucide-react'
-import { ContextMenu } from '@base-ui/react/context-menu'
-import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
+import { useEffect, useRef, useState } from 'react'
+import { Plus, Search, Tag, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { SectionHeading } from '@/components/app-shell'
 import { useLabels } from '@/libs/labels/hooks'
 import { usePolicies } from '@/libs/policies/hooks'
-import { PolicyLabelBadge } from '@/components/policy-label-badge'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
+import { LabelNameForm } from './label-name-form'
+import { LabelRow } from './label-row'
+import { RemoveLabelDialog } from './remove-label-dialog'
+import './labels.css'
 
-const schema = z.object({ name: z.string().trim().min(2, 'Use at least 2 characters.').max(32, 'Keep the label under 32 characters.') })
-type Values = z.infer<typeof schema>
+type Editor = { mode: 'create' } | { mode: 'rename'; name: string } | null
+
+const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
+const duplicateMessage = 'A label with this name already exists.'
 
 export function LabelsPage() {
   const { labels, labelRecords, isLoading, create, update, remove } = useLabels()
-  const { policies } = usePolicies()
+  const { policies, isLoading: policiesLoading, error: policiesError } = usePolicies()
   const navigate = useWorkspaceNavigate()
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { name: '' }, mode: 'onBlur' })
-  const editForm = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { name: '' }, mode: 'onBlur' })
-  const [selected, setSelected] = useState<(typeof labelRecords)[number] | null>(null)
-  const [dialogMode, setDialogMode] = useState<'edit' | 'delete' | null>(null)
+  const [editor, setEditor] = useState<Editor>(null)
+  const [filter, setFilter] = useState('')
+  const [removal, setRemoval] = useState<{ name: string; open: boolean } | null>(null)
+  const [isRemoving, setRemoving] = useState(false)
+  // The label to focus once its row is on screen again.
+  const focusName = useRef<string | null>(null)
   const removedRef = useRef(false)
-  const details = useMemo(() => labels.map((name) => ({ name, count: policies.filter((policy) => policy.labels.includes(name)).length, record: labelRecords.find((label) => label.name === name) })), [labels, labelRecords, policies])
+  const newButtonRef = useRef<HTMLButtonElement>(null)
+  const emptyButtonRef = useRef<HTMLButtonElement>(null)
 
-  async function ensureRecord(name: string, record: (typeof labelRecords)[number] | undefined) {
-    if (record) return record
-    const created = await create(name)
-    return created
+  const countsKnown = !policiesLoading && !policiesError
+  const countFor = (name: string) => policies.filter((policy) => policy.labels.includes(name)).length
+  const recordFor = (name: string) => labelRecords.find((label) => label.name === name)
+  const query = filter.trim().toLocaleLowerCase()
+  const visible = labels.filter((name) => name.toLocaleLowerCase().includes(query))
+  const isEmpty = !isLoading && labels.length === 0
+  const browse = (name: string) => navigate(`/policies?label=${encodeURIComponent(name)}`)
+
+  // After the editor closes, put focus back on the label it was about, wherever it now sorts.
+  useEffect(() => {
+    if (focusName.current === null) return
+    const target = [...document.querySelectorAll<HTMLElement>('[data-label-name]')].find((element) => element.dataset.labelName === focusName.current)
+    if (!target) return
+    target.focus()
+    focusName.current = null
+  })
+
+  function cancelCreate() {
+    setEditor(null)
+    requestAnimationFrame(() => (newButtonRef.current ?? emptyButtonRef.current)?.focus())
   }
 
-  async function openEdit(name: string, record: (typeof labelRecords)[number] | undefined) {
-    try {
-      const managed = await ensureRecord(name, record)
-      setSelected(managed)
-      // Reset on every open, so an abandoned edit or its error doesn't come back.
-      editForm.reset({ name: managed.name })
-      setDialogMode('edit')
-    } catch (cause) {
-      toast.error('Could not open label', { description: cause instanceof Error ? cause.message : 'Please try again.' })
-    }
+  function cancelRename(name: string) {
+    focusName.current = name
+    setEditor(null)
   }
 
-  async function openDelete(name: string, record: (typeof labelRecords)[number] | undefined) {
-    try {
-      const managed = await ensureRecord(name, record)
-      setSelected(managed)
-      removedRef.current = false
-      setDialogMode('delete')
-    } catch (cause) {
-      toast.error('Could not open label actions', { description: cause instanceof Error ? cause.message : 'Please try again.' })
-    }
+  async function submitCreate(name: string) {
+    // A name that only exists on policies may still be added to the library.
+    if (labelRecords.some((label) => sameName(label.name, name))) throw new Error(duplicateMessage)
+    await create(name)
+    focusName.current = name
+    setEditor(null)
+    setFilter('')
+    toast.success('Label created', { description: name })
   }
 
-  async function submit(values: Values) {
-    try {
-      await create(values.name.trim())
-      form.reset({ name: '' })
-      toast.success('Label created', { description: values.name.trim() })
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Please try again.'
-      form.setError('name', { message })
-    }
+  async function submitRename(oldName: string, name: string) {
+    if (name === oldName) return cancelRename(oldName)
+    // Renaming onto another label would silently merge the two on every policy.
+    if (labels.some((other) => other !== oldName && sameName(other, name))) throw new Error(duplicateMessage)
+    const record = recordFor(oldName) ?? await create(oldName)
+    await update(record.id, name)
+    focusName.current = name
+    setEditor(null)
+    setFilter('')
+    toast.success('Label updated', { description: name })
   }
 
-  async function submitEdit(values: Values) {
-    if (!selected) return
+  async function confirmRemove() {
+    if (!removal) return
+    setRemoving(true)
     try {
-      await update(selected.id, values.name.trim())
-      setDialogMode(null)
-      toast.success('Label updated', { description: values.name.trim() })
-    } catch (cause) {
-      editForm.setError('name', { message: cause instanceof Error ? cause.message : 'Please try again.' })
-    }
-  }
-
-  async function submitDelete() {
-    if (!selected) return
-    try {
-      await remove(selected.id)
+      const record = recordFor(removal.name) ?? await create(removal.name)
+      await remove(record.id)
       removedRef.current = true
-      setDialogMode(null)
-      toast.success('Label removed', { description: selected.name })
-      setSelected(null)
+      setRemoval({ ...removal, open: false })
+      toast.success('Label removed', { description: removal.name })
     } catch (cause) {
       toast.error('Could not remove label', { description: cause instanceof Error ? cause.message : 'Please try again.' })
+    } finally {
+      setRemoving(false)
     }
   }
 
-  return <>
-    <SectionHeading eyebrow="WORKSPACE ORGANIZATION" title="Labels" description="Create reusable labels here, then choose them when creating or editing a policy." action={<Button variant="outline" onClick={() => navigate('/policies')}>Browse policies <ArrowRight data-icon="inline-end" /></Button>} />
-    <div className="labels-page-grid">
-      <Card className="settings-card labels-create-card"><CardHeader className="settings-card-heading"><CardTitle>Create a label</CardTitle><CardDescription>Labels help your team group and find related policies.</CardDescription></CardHeader><CardContent>
-        <form onSubmit={form.handleSubmit(submit)} noValidate><FieldGroup><Controller control={form.control} name="name" render={({ field, fieldState }) => <Field data-invalid={fieldState.invalid}><FieldLabel htmlFor="label-name">Label name</FieldLabel><Input {...field} id="label-name" autoComplete="off" placeholder="e.g. Security" aria-invalid={fieldState.invalid} />{fieldState.error ? <FieldError errors={[fieldState.error]} /> : <FieldDescription>Use a short name your team will recognize.</FieldDescription>}</Field>} /></FieldGroup><Button type="submit" className="primary-action label-submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? 'Creating…' : 'Create label'}</Button></form>
-      </CardContent></Card>
-      <Card className="settings-card labels-list-card"><CardHeader className="settings-card-heading"><CardTitle>Your labels <span className="label-total">{isLoading ? '—' : labels.length}</span></CardTitle><CardDescription>Click a policy count to browse matching policies. Click a label to edit, or right-click for actions.</CardDescription></CardHeader><CardContent>{isLoading ? <div className="managed-label-grid" role="status" aria-label="Loading labels">{[0, 1, 2, 3].map((item) => <Skeleton className="h-28" key={item} />)}</div> : details.length ? <div className="managed-label-grid">{details.map(({ name, count, record }) => <ContextMenu.Root key={record?.id ?? name}><ContextMenu.Trigger className="managed-label-context-trigger"><Card className="managed-label-card" role="group" title={record ? `Created by ${record.createdBy}. Used by ${count} ${count === 1 ? 'policy' : 'policies'}. Click to edit; right-click for actions.` : `Used by ${count} ${count === 1 ? 'policy' : 'policies'}. Click to manage this label.`} onClick={() => void openEdit(name, record)}><CardContent><div className="managed-label-header"><button type="button" className="managed-label-edit" aria-label={`Edit ${name}`} onClick={(event) => { event.stopPropagation(); void openEdit(name, record) }}><PolicyLabelBadge label={name} className="managed-label-name" /></button><span className="managed-label-remove-wrap" title={count ? inUseMessage(count) : 'Remove label'}><Button type="button" variant="ghost" size="icon-sm" className="managed-label-remove" aria-label={count ? `Can’t remove ${name}: ${inUseMessage(count)}` : `Remove ${name}`} disabled={count > 0} onClick={(event) => { event.stopPropagation(); void openDelete(name, record) }}><Trash2 /></Button></span></div><small>{record ? `Created by ${record.createdBy}` : 'Used by existing policies'}</small><Button variant="outline" size="sm" disabled={count === 0} onClick={(event) => { event.stopPropagation(); navigate(`/policies?label=${encodeURIComponent(name)}`) }}>{count} {count === 1 ? 'policy' : 'policies'} <ArrowRight data-icon="inline-end" /></Button></CardContent></Card></ContextMenu.Trigger><ContextMenu.Portal><ContextMenu.Positioner className="label-context-positioner"><ContextMenu.Popup className="label-context-popup"><ContextMenu.Item className="label-context-item" onClick={() => void openEdit(name, record)}>Edit label</ContextMenu.Item><ContextMenu.Separator className="label-context-separator" /><ContextMenu.Item className="label-context-item destructive" disabled={count > 0} onClick={() => void openDelete(name, record)}><Trash2 />{count ? `Remove label (used by ${count} ${count === 1 ? 'policy' : 'policies'})` : 'Remove label'}</ContextMenu.Item></ContextMenu.Popup></ContextMenu.Positioner></ContextMenu.Portal></ContextMenu.Root>)}</div> : <div className="labels-manager-empty"><Tag /><strong>No labels yet</strong><span>Create your first label to make policies easier to organize.</span></div>}</CardContent></Card>
-    </div>
-    <Dialog open={dialogMode === 'edit'} onOpenChange={(open) => { if (!open) setDialogMode(null) }}><DialogContent className="label-edit-dialog sm:max-w-md"><DialogHeader><DialogTitle>Edit label</DialogTitle><DialogDescription>Rename this label. Policies that use it will be updated too.</DialogDescription></DialogHeader><form onSubmit={editForm.handleSubmit(submitEdit)} noValidate><FieldGroup><Field data-invalid={Boolean(editForm.formState.errors.name)}><FieldLabel htmlFor="edit-label-name">Label name</FieldLabel><Input id="edit-label-name" autoComplete="off" aria-invalid={Boolean(editForm.formState.errors.name)} {...editForm.register('name')} />{editForm.formState.errors.name && <FieldError errors={[editForm.formState.errors.name]} />}</Field></FieldGroup><DialogFooter><Button type="button" variant="outline" onClick={() => setDialogMode(null)}>Cancel</Button><Button type="submit" className="primary-action" disabled={editForm.formState.isSubmitting}>{editForm.formState.isSubmitting ? 'Saving…' : 'Save changes'}</Button></DialogFooter></form></DialogContent></Dialog>
-    <Dialog open={dialogMode === 'delete'} onOpenChange={(open) => { if (!open) setDialogMode(null) }}><DialogContent finalFocus={() => removedRef.current ? document.getElementById('label-name') : true}><DialogHeader><DialogTitle>Remove “{selected?.name}”?</DialogTitle><DialogDescription>This removes the label from your library. No policies use it.</DialogDescription></DialogHeader><DialogFooter><Button type="button" variant="outline" onClick={() => setDialogMode(null)}>Cancel</Button><Button type="button" variant="destructive" onClick={() => void submitDelete()}>Remove label</Button></DialogFooter></DialogContent></Dialog>
-  </>
-}
+  const newLabelButton = (ref: typeof newButtonRef) => <Button ref={ref} className="labels-pill" onClick={() => setEditor({ mode: 'create' })}><Plus data-icon="inline-start" />New label</Button>
 
-function inUseMessage(count: number) { return `Used by ${count} ${count === 1 ? 'policy' : 'policies'}. Remove it from ${count === 1 ? 'that policy' : 'those policies'} first.` }
+  return <div className="labels-page">
+    <header className="labels-header">
+      <h1>Labels</h1>
+      <span className="labels-total">{isLoading ? '—' : labels.length}</span>
+      <div className="labels-header-actions">
+        <Button variant="outline" className="labels-pill" onClick={() => navigate('/policies')}>Browse policies</Button>
+        {newLabelButton(newButtonRef)}
+      </div>
+    </header>
+
+    {!isLoading && labels.length > 0 && <div className="labels-filter">
+      <Search aria-hidden="true" />
+      <Input type="search" aria-label="Filter labels" placeholder="Filter labels" value={filter} onChange={(event) => setFilter(event.target.value)} />
+      {filter && <button type="button" aria-label="Clear filter" onClick={() => setFilter('')}><X aria-hidden="true" /></button>}
+    </div>}
+
+    {isEmpty && !editor ? <Empty className="labels-empty-state">
+      <EmptyHeader>
+        <EmptyMedia variant="icon"><Tag /></EmptyMedia>
+        <EmptyTitle>No labels yet</EmptyTitle>
+        <EmptyDescription>Labels group related policies. Create one here, then choose it when you create or edit a policy.</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>{newLabelButton(emptyButtonRef)}</EmptyContent>
+    </Empty>
+      : query && !visible.length && !editor ? <Empty className="labels-empty-state">
+        <EmptyHeader><EmptyTitle>No labels match “{filter.trim()}”</EmptyTitle></EmptyHeader>
+        <EmptyContent><Button variant="outline" className="labels-pill" onClick={() => setFilter('')}>Clear filter</Button></EmptyContent>
+      </Empty>
+        : <div className="labels-table" role="table" aria-label="Labels">
+          <div className="labels-row labels-head" role="row">
+            <span role="columnheader">Label</span><span role="columnheader">Policies</span><span role="columnheader">Created by</span><span role="columnheader"><span className="sr-only">Actions</span></span>
+          </div>
+          {editor?.mode === 'create' && <div className="labels-editor" role="row"><div role="cell" aria-colspan={4}>
+            <LabelNameForm hint="2–32 characters · Enter to create, Esc to cancel" submitLabel="Create label" pendingLabel="Creating…" onSubmit={submitCreate} onCancel={cancelCreate} />
+          </div></div>}
+          {isLoading ? <div role="row"><div role="cell" aria-colspan={4}><div role="status" aria-label="Loading labels">
+            {[96, 112, 84, 130].map((width) => <div className="labels-skeleton" key={width}><Skeleton style={{ width }} /></div>)}
+          </div></div></div>
+            : visible.map((name) => {
+              const record = recordFor(name)
+              const key = record?.id ?? name
+              const count = countsKnown ? countFor(name) : undefined
+              if (editor?.mode === 'rename' && editor.name === name) {
+                return <div className="labels-editor" role="row" key={key}><div role="cell" aria-colspan={4}>
+                  <LabelNameForm initialName={name} hint={count ? `Also renames it on ${count} ${count === 1 ? 'policy' : 'policies'}.` : 'Policies that use it are renamed too.'} submitLabel="Save" pendingLabel="Saving…" onSubmit={(next) => submitRename(name, next)} onCancel={() => cancelRename(name)} />
+                </div></div>
+              }
+              return <LabelRow key={key} name={name} createdBy={record?.createdBy} count={count}
+                onRename={() => setEditor({ mode: 'rename', name })}
+                onRemove={() => { removedRef.current = false; setRemoval({ name, open: true }) }}
+                onBrowse={() => browse(name)} />
+            })}
+        </div>}
+
+    <RemoveLabelDialog
+      open={Boolean(removal?.open)}
+      name={removal?.name ?? ''}
+      count={removal ? countFor(removal.name) : 0}
+      isRemoving={isRemoving}
+      onClose={() => setRemoval((current) => current && { ...current, open: false })}
+      onRemove={() => void confirmRemove()}
+      onBrowse={() => { if (removal) browse(removal.name) }}
+      finalFocus={() => removedRef.current
+        ? newButtonRef.current
+        : [...document.querySelectorAll<HTMLElement>('.labels-more')].find((element) => element.getAttribute('aria-label') === `Actions for ${removal?.name}`) ?? newButtonRef.current}
+    />
+  </div>
+}
