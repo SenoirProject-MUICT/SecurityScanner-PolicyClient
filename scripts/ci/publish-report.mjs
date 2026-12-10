@@ -7,7 +7,7 @@ import { summarize } from './summarize.mjs'
 
 const MARKER = '<!-- playwright-report -->'
 // What a Playwright report attaches. Anything else (an HTML file, say) is not served from our site.
-const ATTACHMENTS = new Set(['.png', '.jpg', '.jpeg', '.webm', '.zip', '.md', '.txt', '.json'])
+const ATTACHMENTS = new Set(['.png', '.jpg', '.jpeg', '.webm', '.zip', '.md', '.markdown', '.txt', '.json'])
 
 const { REPORT_DIR, PR = '', RUN_ID, RUN_ATTEMPT = '1', GITHUB_STEP_SUMMARY } = process.env
 if (!/^\d*$/.test(PR) || !/^\d+$/.test(RUN_ID) || !/^\d+$/.test(RUN_ATTEMPT)) throw new Error('Unexpected pull request or run number.')
