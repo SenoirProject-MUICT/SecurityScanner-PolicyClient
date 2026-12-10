@@ -108,7 +108,7 @@ The tests build the client and serve the production build. While writing a test,
 
 1. Open the **Playwright tests failed** comment on the pull request (also on the run's summary page).
 2. Click the name of the failed test. The report opens on that test, with its error, steps, screenshot and video.
-3. Click **View Trace** (or the trace under *Traces*) to step through every action, with the page, network calls and console at each moment. Every failed attempt has its own trace: pick *Run*, *Retry #1* or *Retry #2*. A passing attempt keeps none.
+3. Click **View Trace** at the top, or the preview picture under *Traces*, to step through every action, with the page, network calls and console at each moment. Every failed attempt has its own trace: pick *Run*, *Retry #1* or *Retry #2*. A passing attempt keeps none. The `trace` text link under the picture only downloads the zip.
 
 If the report link does not open, download the `playwright-report` artifact from the run, unzip it, and run `pnpm exec playwright show-report <folder>/html`. Reports are removed after 14 days or when the pull request closes. For a pull request from a fork, the report and comment appear a few minutes after CI finishes.
 
