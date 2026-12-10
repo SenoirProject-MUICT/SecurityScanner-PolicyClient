@@ -42,7 +42,7 @@ export function PullRequestChecks({ status, requestUrl }: { status: PullRequestS
 
   return <section aria-labelledby="checks-heading" className="mb-8 flex flex-col gap-3">
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-      <h2 id="checks-heading" className="text-lg font-semibold">Checks</h2>
+      <h2 id="checks-heading" className="text-lg font-medium">Checks</h2>
       {checks.length > 0 && <p className="text-sm text-muted-foreground" role="status">
         {status.checksState && <span className="font-medium text-foreground">{summaryMeta[status.checksState].label}: </span>}
         {counts.map(([count, label]) => `${count} ${label}`).join(', ')}

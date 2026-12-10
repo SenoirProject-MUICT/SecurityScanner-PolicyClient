@@ -124,6 +124,17 @@
     margin: 0;
   }
 
+  h1 {
+    font-weight: 600;
+  }
+
+  /* Browsers default these to bold. */
+  strong,
+  b,
+  th {
+    font-weight: 500;
+  }
+
   button,
   input,
   textarea {

@@ -19,7 +19,7 @@ export function ChangedFilesList({ files, summary, requestUrl }: ChangedFilesLis
   const groups = groupChangedFiles(files)
   return <section aria-labelledby="changed-files-heading" className="flex flex-col gap-4">
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-      <h2 id="changed-files-heading" className="text-lg font-semibold">Changed files</h2>
+      <h2 id="changed-files-heading" className="text-lg font-medium">Changed files</h2>
       <p className="text-sm text-muted-foreground">
         {summary.total} {summary.total === 1 ? 'file' : 'files'}
         {groups.map((group) => ` · ${summary[group.status]} ${group.label.toLowerCase()}`).join('')}
