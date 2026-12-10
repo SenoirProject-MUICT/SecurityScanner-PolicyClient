@@ -71,7 +71,7 @@ for (const theme of ['light', 'dark']) {
           const el = document.activeElement
           if (!el || el === document.body || el.dataset.seen) return null
           el.dataset.seen = '1'
-          const ringed = [el, el.closest('.catalog-search, .chat-composer, .team-filter')].some((node) => node && getComputedStyle(node).outlineStyle === 'solid' && parseFloat(getComputedStyle(node).outlineWidth) >= 2)
+          const ringed = [el, el.closest('.library-search, .chat-composer, .team-filter')].some((node) => node && getComputedStyle(node).outlineStyle === 'solid' && parseFloat(getComputedStyle(node).outlineWidth) >= 2)
           return { ringed, name: `${el.tagName.toLowerCase()} ${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24)}` }
         })
         if (!stop) break
@@ -84,8 +84,8 @@ for (const theme of ['light', 'dark']) {
 
 await check('status filter works with the arrow keys', {}, async (page) => {
   await go(page, '/policies')
-  await page.getByRole('button', { name: /Filter by status/ }).focus()
-  await press(page, 'Enter'); await press(page, 'ArrowDown'); await press(page, 'Enter')
+  await page.getByRole('group', { name: 'Filter by status' }).getByRole('button', { name: 'All', exact: true }).focus()
+  await press(page, 'ArrowRight'); await press(page, 'Enter')
   expect(/status=active/.test(page.url()), 'no status was chosen')
 })
 

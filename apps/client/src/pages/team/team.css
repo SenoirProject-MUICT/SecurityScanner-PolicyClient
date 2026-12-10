@@ -10,9 +10,6 @@
 
 .team-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .team-filter { display: flex; width: 280px; height: 34px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
-/* One ring around the pill, not a second one around the input inside it (see focus.css). */
-.team-filter:has(input:focus-visible) { outline: 2px solid var(--keyboard-ring); outline-offset: 2px; }
-.team-filter input:focus-visible { outline: none !important; }
 .team-filter svg { width: 15px; height: 15px; flex: none; color: var(--muted-foreground); }
 .team-filter input { min-width: 0; flex: 1; border: 0; outline: 0; background: transparent; color: var(--foreground); font-size: 13px; }
 .team-filter input::-webkit-search-cancel-button { display: none; }
