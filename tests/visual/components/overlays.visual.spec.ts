@@ -1,4 +1,4 @@
-import { expect, test, themes } from '../support/fixtures'
+import { expect, settle, test, themes } from '../support/fixtures'
 import { openStory } from '../support/gallery'
 
 const modal = [
@@ -23,8 +23,14 @@ test.describe('overlays @visual', () => {
       await openStory(page, 'select', theme)
       // Open from the keyboard: the list opens over the trigger, and a highlight that follows a
       // pointer there comes and goes between captures. This one follows focus.
+      // Park the pointer first, then wait until focus and the highlight have both landed on the
+      // chosen option and the list has been painted there.
+      await page.mouse.move(0, 0)
       await page.getByRole('combobox', { name: 'Role, chosen' }).press('Enter')
-      await expect(page.getByRole('option', { name: 'Member' })).toHaveAttribute('data-highlighted', '')
+      const option = page.getByRole('option', { name: 'Member' })
+      await expect(option).toBeFocused()
+      await expect(option).toHaveAttribute('data-highlighted', '')
+      await settle(page)
       await expect(page).toHaveScreenshot(`select-open-${theme}.png`)
     })
 
