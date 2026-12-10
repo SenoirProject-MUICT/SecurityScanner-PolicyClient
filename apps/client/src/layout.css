@@ -22,14 +22,6 @@
   .dashboard-policy-row { grid-template-columns: minmax(0, 1fr) auto 14px; }
   .dashboard-policy-tags { display: none; }
 
-  .library-toolbar { flex-wrap: wrap; gap: 10px; }
-  .catalog-search { width: 100%; order: 3; }
-  .catalog-label-trigger { flex: 1; order: 4; }
-  .sort-label { margin-left: auto; }
-  .policy-view-switcher { order: 5; }
-  .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .catalog-list-row { grid-template-columns: minmax(0, 1fr) auto 15px; }
-  .catalog-list-labels, .catalog-list-author, .catalog-list-updated { display: none; }
 
   .detail-layout, .assistant-workspace, .settings-grid { grid-template-columns: minmax(0, 1fr); }
 
@@ -55,7 +47,6 @@
 }
 
 @container page (max-width: 460px) {
-  .catalog-grid { grid-template-columns: minmax(0, 1fr); }
   .team-member-actions { max-width: 115px; gap: 4px; }
   .team-role-control select { width: 82px; }
   .team-skeleton-row { grid-template-columns: 38px minmax(0, 1fr); }
@@ -68,7 +59,6 @@
 .section-heading h1,
 .section-eyebrow,
 .detail-summary,
-.catalog-description,
 .approval-state-copy,
 .approval-event-body,
 .schedule-detail-description,
@@ -86,7 +76,6 @@
 
 /* Label chips shrink and end in an ellipsis rather than being cut off on both sides. */
 .policy-label-badge { display: inline-block; max-width: 100%; min-width: 0; flex-shrink: 1; overflow: hidden; line-height: 14px; text-overflow: ellipsis; }
-.catalog-labels { width: 100%; min-width: 0; }
 .managed-label-card .managed-label-edit { max-width: 100%; flex: 0 1 auto; }
 .managed-label-card .managed-label-name { height: auto; line-height: 1.35; white-space: normal; }
 

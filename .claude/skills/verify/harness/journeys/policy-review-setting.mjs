@@ -26,7 +26,6 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
   await member.getByRole('button', { name: /Join with a code/ }).click()
   await member.getByLabel('Join code').fill(code)
   await member.getByRole('button', { name: 'Join workspace' }).click()
-  await member.getByRole('button').filter({ hasText: `Review setting ${adminUser.name}` }).click()
   await member.waitForURL(new RegExp(ws))
   const memberShot = (name) => member.screenshot({ path: `${evidenceDir}/member-${name}.png`, fullPage: true })
 
@@ -115,11 +114,10 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
   assert(await admin.locator('.approval-banner').count() === 0, 'no banner when off')
   await shot('off-overview')
   await admin.goto(`/${ws}/policies?status=pending`)
-  await admin.getByRole('button', { name: 'Filter by status: All statuses' }).click()
-  assert(await admin.getByRole('option', { name: /Pending|Rejected/ }).count() === 0, 'no pending/rejected filter when off')
-  await admin.getByRole('option', { name: 'Draft' }).waitFor()
+  const statusTabs = admin.getByRole('group', { name: 'Filter by status' })
+  await statusTabs.getByRole('button', { name: 'Draft' }).waitFor()
+  assert(await statusTabs.getByRole('button', { name: /Pending|Rejected/ }).count() === 0, 'no pending/rejected filter when off')
   await shot('off-status-filter')
-  await admin.keyboard.press('Escape')
 
   // ---------- Direct calls while off ----------
   const token = async (user) => (await (await fetch(`${env.VERIFY_API_URL}/auth/sign-in`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: user.email, password: user.password }) })).json()).session.accessToken
