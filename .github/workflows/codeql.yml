@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # Documentation has no code to scan. Pushes to main and the weekly run still scan everything.
+    paths-ignore: ['**/*.md', 'docs/**']
   schedule:
     - cron: '41 21 * * 0' # Monday 04:41 in Bangkok
 

@@ -73,7 +73,7 @@ pnpm nx show projects --affected                 # what would run, including e2e
 
 Format with `ruff format <files>`. Install the same Python tools as CI with `apps/backend/.venv/bin/python -m pip install --group apps/backend/pyproject.toml:dev` (pip 25.1+).
 
-CI also runs CodeQL, a dependency review (fails on a new high-severity advisory) and the title check.
+CI also runs CodeQL (skipped for a pull request that only changes documentation), a dependency review (fails on a new high-severity advisory) and the title check.
 
 ## End-to-end tests
 
