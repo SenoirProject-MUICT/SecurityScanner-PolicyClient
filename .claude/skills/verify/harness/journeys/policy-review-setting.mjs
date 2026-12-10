@@ -14,9 +14,9 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
   const ws = await createWorkspace(admin, `Review setting ${adminUser.name}`)
 
   await admin.goto(`/${ws}/team`)
+  await admin.getByRole('button', { name: /^Join codes/ }).click()
   await admin.getByRole('button', { name: 'Create join code' }).click()
-  await admin.getByRole('button', { name: 'Create code' }).click()
-  const code = await admin.locator('.team-created-code code').innerText()
+  const code = await admin.locator('.team-code.is-new code').innerText()
   await admin.keyboard.press('Escape')
 
   const memberContext = await admin.context().browser().newContext({ baseURL: env.VERIFY_WEB_URL, viewport: { width: 1440, height: 900 } })

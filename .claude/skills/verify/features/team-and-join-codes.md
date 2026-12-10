@@ -25,11 +25,12 @@ Preconditions:
 
 - `DOCTOR OK`. User A has signed up and created a workspace; user B has signed up with no workspace.
 
-- **Create code (A).** On `/team` click `Create join code`, then `Create code` in the dialog. The code shows once (format `PD-XXXX-…`).
+- **Create code (A).** On `/team` click `Join codes` (a popover, or a bottom sheet under 768px), then `Create join code`. The new code appears at the top of the list (format `PD-XXXX-…`) with a `Copy code` button.
 - **Reveal (A).** Click `Reveal join code` on the code row, then `Copy join code`. Toast `Join code copied`.
 - **Join (B).** Setup screen → `Join with a code` → `Join code` field → `Join workspace`. B lands directly in A's workspace; on the picker it is labelled `Member`.
 - **Revoke (A).** `Revoke` → dialog `Revoke this join code?` → confirm. Toast `Join code revoked`. B's further attempts with that code fail with an alert.
-- **Disable member (A).** Change B's status. B's next load shows `Access is disabled` with `Check access` and `Sign out`.
+- **Change a role (A).** The `Role for <email>` select on B's row.
+- **Disable member (A).** `Actions for <name>` → `Deactivate`. B's next load shows `Access is disabled` with `Check access` and `Sign out`.
 - **Proof.** `sql("select user_id, role, status from public.workspace_memberships where workspace_id = '<id>'")` and `sql("select revoked_at is not null from public.workspace_join_codes where workspace_id = '<id>'")`.
 
 ## Gotchas

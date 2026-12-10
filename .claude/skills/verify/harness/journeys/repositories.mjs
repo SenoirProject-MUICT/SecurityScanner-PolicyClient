@@ -117,8 +117,8 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
 
   // --- A member who is not an admin ---
   await page.goto(`/${workspaceId}/team`)
+  await page.getByRole('button', { name: /^Join codes/ }).click()
   await page.getByRole('button', { name: 'Create join code' }).click()
-  await page.getByRole('button', { name: 'Create code' }).click()
   const code = (await page.getByText(/^PD-[A-Z0-9-]+$/).first().innerText()).trim()
   const memberContext = await page.context().browser().newContext({ baseURL: env.VERIFY_WEB_URL, viewport: { width: 1440, height: 900 } })
   const memberPage = await memberContext.newPage()

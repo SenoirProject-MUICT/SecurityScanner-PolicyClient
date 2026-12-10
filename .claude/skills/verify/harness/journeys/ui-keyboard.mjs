@@ -71,7 +71,7 @@ for (const theme of ['light', 'dark']) {
           const el = document.activeElement
           if (!el || el === document.body || el.dataset.seen) return null
           el.dataset.seen = '1'
-          const ringed = [el, el.closest('.catalog-search, .chat-composer')].some((node) => node && getComputedStyle(node).outlineStyle === 'solid' && parseFloat(getComputedStyle(node).outlineWidth) >= 2)
+          const ringed = [el, el.closest('.catalog-search, .chat-composer, .team-filter')].some((node) => node && getComputedStyle(node).outlineStyle === 'solid' && parseFloat(getComputedStyle(node).outlineWidth) >= 2)
           return { ringed, name: `${el.tagName.toLowerCase()} ${(el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 24)}` }
         })
         if (!stop) break
@@ -176,9 +176,10 @@ await check('collapsed sidebar names its icons and marks the current page', {}, 
 
 await check('the created join code can be copied by name', {}, async (page) => {
   await go(page, '/team')
+  await page.getByRole('button', { name: /^Join codes/ }).focus()
+  await press(page, 'Enter', 700)
   await open(page, 'Create join code')
-  await page.getByRole('button', { name: 'Create code' }).focus()
-  await press(page, 'Enter', 2000)
+  await page.waitForTimeout(1500)
   await expectFocus(page, 'Copy code')
 })
 
