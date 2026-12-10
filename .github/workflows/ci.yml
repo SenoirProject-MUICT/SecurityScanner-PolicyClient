@@ -1,4 +1,5 @@
-name: CI
+# The checks show as "Policy Platform / <group> / <job>". fork-follow-up.yml refers to this name.
+name: Policy Platform
 
 on:
   push:
@@ -88,157 +89,45 @@ jobs:
         run: node scripts/ci/apply-labels.mjs
 
   client:
-    # The branch ruleset requires a check with this name. See CONTRIBUTING.md before renaming it.
-    name: Lint and build
+    name: Client
     needs: affected
-    # While this name is a required check, a skip counts as a pass, so it is skipped only when
-    # detection positively says the client is untouched.
-    if: ${{ !cancelled() && needs.affected.outputs.client != 'false' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      NX_BASE: ${{ needs.affected.outputs.base }}
-      NX_HEAD: ${{ needs.affected.outputs.head }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-node
-      - run: pnpm nx affected -t lint typecheck build --exclude='*,!client'
+    if: needs.affected.outputs.client == 'true'
+    uses: ./.github/workflows/ci-client.yml
+    with:
+      base: ${{ needs.affected.outputs.base }}
+      head: ${{ needs.affected.outputs.head }}
 
   backend:
-    name: Backend checks
+    name: Backend
     needs: affected
     if: needs.affected.outputs.backend == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      NX_BASE: ${{ needs.affected.outputs.base }}
-      NX_HEAD: ${{ needs.affected.outputs.head }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-node
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: apps/backend/pyproject.toml
-      - name: Install
-        run: |
-          python -m pip install --quiet --upgrade 'pip>=25.1'
-          python -m pip install --quiet -e apps/backend --group apps/backend/pyproject.toml:dev
-      - run: pnpm nx affected -t lint typecheck test --exclude='*,!backend'
+    uses: ./.github/workflows/ci-backend.yml
+    with:
+      base: ${{ needs.affected.outputs.base }}
+      head: ${{ needs.affected.outputs.head }}
 
   database:
-    name: Migrations apply
+    name: Database
     needs: affected
     if: needs.affected.outputs.database == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      NX_BASE: ${{ needs.affected.outputs.base }}
-      NX_HEAD: ${{ needs.affected.outputs.head }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-node
-      - run: pnpm nx affected -t migrations-check
+    uses: ./.github/workflows/ci-database.yml
+    with:
+      base: ${{ needs.affected.outputs.base }}
+      head: ${{ needs.affected.outputs.head }}
 
-  e2e-mock:
-    name: E2E mock (${{ matrix.shard }}/2)
+  e2e:
+    name: E2E
     needs: affected
-    if: needs.affected.outputs.e2e-mock == 'true'
-    # Playwright 1.56 has no browsers for 26.04, which ubuntu-latest now is. Move on when upgrading it.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-node
-        with:
-          browser: 'true'
-      - name: Run tests
-        env:
-          PLAYWRIGHT_BLOB_OUTPUT_FILE: blob-report/mock-${{ matrix.shard }}.zip
-        run: pnpm nx run e2e:e2e-mock --shard=${{ matrix.shard }}/2
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: blob-report-mock-${{ matrix.shard }}
-          path: blob-report
-          retention-days: 7
-          if-no-files-found: ignore
-
-  e2e-stack:
-    name: E2E stack (${{ matrix.shard }}/3)
-    needs: affected
-    if: needs.affected.outputs.e2e-stack == 'true'
-    # Playwright 1.56 has no browsers for 26.04, which ubuntu-latest now is. Move on when upgrading it.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    env:
-      E2E_NO_MOCK_SERVER: '1'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-node
-        with:
-          browser: 'true'
-      - id: python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: .python-version
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: apps/backend/.venv
-          key: venv-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('apps/backend/pyproject.toml') }}
-      - name: Install the API
-        run: node scripts/install-backend.mjs --if-needed
-      # Fails the job if any migration does not apply to an empty database.
-      - name: Start Supabase and apply all migrations
-        run: scripts/ci/fresh-supabase.sh
-      - name: Run tests
-        env:
-          PLAYWRIGHT_BLOB_OUTPUT_FILE: blob-report/stack-${{ matrix.shard }}.zip
-        run: pnpm nx run e2e-stack:e2e-stack --shard=${{ matrix.shard }}/3
-      - name: Collect server logs
-        if: failure()
-        run: mkdir -p server-logs && cp .verify/run/*.log server-logs/ 2>/dev/null || true
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: server-logs-${{ matrix.shard }}
-          path: server-logs
-          retention-days: 7
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: blob-report-stack-${{ matrix.shard }}
-          path: blob-report
-          retention-days: 7
-          if-no-files-found: ignore
+    if: needs.affected.outputs.e2e-mock == 'true' || needs.affected.outputs.e2e-stack == 'true'
+    uses: ./.github/workflows/ci-e2e.yml
+    with:
+      mock: ${{ needs.affected.outputs.e2e-mock == 'true' }}
+      stack: ${{ needs.affected.outputs.e2e-stack == 'true' }}
 
   report:
     name: Test report
-    needs: [e2e-mock, e2e-stack]
-    if: ${{ !cancelled() && (needs.e2e-mock.result != 'skipped' || needs.e2e-stack.result != 'skipped') }}
+    needs: e2e
+    if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -279,7 +168,7 @@ jobs:
   # The one check to require in the branch ruleset. A skipped job is fine; a failed or cancelled one is not.
   result:
     name: CI result
-    needs: [affected, client, backend, database, e2e-mock, e2e-stack]
+    needs: [affected, client, backend, database, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
