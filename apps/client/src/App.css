@@ -927,7 +927,7 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .policy-fields [data-slot="field-description"] { color: var(--text-muted); font-size: 11px; }
 .policy-fields [data-slot="field-error"] { font-size: 12px; }
 .optional-label { margin-left: 4px; color: var(--text-muted); font-size: 11px; font-weight: 400; }
-.policy-dialog-footer { justify-content: flex-end; gap: 8px; padding: 16px 0 0; margin-top: 17px; border-top: 1px solid var(--border-default); }
+.policy-dialog-footer { justify-content: flex-end; gap: 8px; padding: 14px 24px; margin: 18px -24px -21px; border-top: 1px solid var(--border-default); }
 .policy-dialog-footer button { min-width: 101px; height: 34px; font-size: 12px; }
 .dialog-submit { gap: 7px; color: #fff; background: #3c7655; border-color: #3c7655; }
 .dialog-submit:hover { background: var(--green-dark); }

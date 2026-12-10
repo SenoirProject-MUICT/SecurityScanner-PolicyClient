@@ -3,12 +3,17 @@ from typing import Any
 
 import httpx
 from fastapi import APIRouter, Header, HTTPException
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.core.config import get_settings
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
+
+MAX_PASSWORD_UTF8_BYTES = 72
+PASSWORD_BYTE_LIMIT_MESSAGE = (
+    "Password must be 72 bytes or fewer in UTF-8 (non-Latin characters and emoji use multiple bytes)."
+)
 
 
 class SignInInput(BaseModel):
@@ -18,6 +23,13 @@ class SignInInput(BaseModel):
 
 class SignUpInput(SignInInput):
     name: str = Field(min_length=1, max_length=60)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password_utf8_bytes(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > MAX_PASSWORD_UTF8_BYTES:
+            raise ValueError(PASSWORD_BYTE_LIMIT_MESSAGE)
+        return value
 
 
 class RefreshInput(BaseModel):
@@ -86,8 +98,10 @@ async def _auth_request(method: str, path: str, *, json: dict | None = None, acc
     except ValueError:
         data = {}
     if not response.is_success:
-        detail = data.get("msg") or data.get("message") or data.get("error_description") or data.get("error") or "Authentication request failed."
-        raise HTTPException(status_code=response.status_code, detail=str(detail))
+        detail = str(data.get("msg") or data.get("message") or data.get("error_description") or data.get("error") or "Authentication request failed.")
+        if "password" in detail.lower() and "72 characters" in detail.lower():
+            detail = PASSWORD_BYTE_LIMIT_MESSAGE
+        raise HTTPException(status_code=response.status_code, detail=detail)
     return data if isinstance(data, dict) else {}
 
 
