@@ -1,0 +1,290 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  affected:
+    name: Find affected projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # nx-set-shas looks up the last successful run on main.
+      actions: read
+    outputs:
+      base: ${{ steps.shas.outputs.base }}
+      head: ${{ steps.shas.outputs.head }}
+      client: ${{ steps.projects.outputs.client }}
+      backend: ${{ steps.projects.outputs.backend }}
+      database: ${{ steps.projects.outputs.database }}
+      e2e-mock: ${{ steps.projects.outputs.e2e-mock }}
+      e2e-stack: ${{ steps.projects.outputs.e2e-stack }}
+      labels: ${{ steps.labels.outputs.labels }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-node
+      - id: shas
+        uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
+      # Which files belong to which project is in nx.json, .nxignore and each project.json.
+      - id: projects
+        run: |
+          affected=$(pnpm -s nx show projects --affected --json)
+          echo "Affected: $affected"
+          flag() { echo "$1=$(jq --arg p "$2" 'index($p) != null' <<<"$affected")" >> "$GITHUB_OUTPUT"; }
+          flag client client
+          flag backend backend
+          flag database database
+          flag e2e-mock e2e
+          flag e2e-stack e2e-stack
+          echo "Affected projects: \`$affected\`" >> "$GITHUB_STEP_SUMMARY"
+      - id: labels
+        if: github.event_name == 'pull_request'
+        run: |
+          labels=$(node scripts/ci/labels.mjs)
+          echo "labels=$labels" >> "$GITHUB_OUTPUT"
+          echo "$labels" > pr-labels.json
+      # For fork-follow-up.yml, which labels pull requests this run's token cannot.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: pr-labels
+          path: pr-labels.json
+          retention-days: 7
+
+  label:
+    name: Label pull request
+    needs: affected
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          LABELS: ${{ needs.affected.outputs.labels }}
+        run: node scripts/ci/apply-labels.mjs
+
+  client:
+    # The branch ruleset requires a check with this name. See CONTRIBUTING.md before renaming it.
+    name: Lint and build
+    needs: affected
+    # While this name is a required check, a skip counts as a pass, so it is skipped only when
+    # detection positively says the client is untouched.
+    if: ${{ !cancelled() && needs.affected.outputs.client != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NX_BASE: ${{ needs.affected.outputs.base }}
+      NX_HEAD: ${{ needs.affected.outputs.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-node
+      - run: pnpm nx affected -t lint typecheck build --exclude='*,!client'
+
+  backend:
+    name: Backend checks
+    needs: affected
+    if: needs.affected.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NX_BASE: ${{ needs.affected.outputs.base }}
+      NX_HEAD: ${{ needs.affected.outputs.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-node
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: apps/backend/pyproject.toml
+      - name: Install
+        run: |
+          python -m pip install --quiet --upgrade 'pip>=25.1'
+          python -m pip install --quiet -e apps/backend --group apps/backend/pyproject.toml:dev
+      - run: pnpm nx affected -t lint typecheck test --exclude='*,!backend'
+
+  database:
+    name: Migrations apply
+    needs: affected
+    if: needs.affected.outputs.database == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NX_BASE: ${{ needs.affected.outputs.base }}
+      NX_HEAD: ${{ needs.affected.outputs.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-node
+      - run: pnpm nx affected -t migrations-check
+
+  e2e-mock:
+    name: E2E mock (${{ matrix.shard }}/2)
+    needs: affected
+    if: needs.affected.outputs.e2e-mock == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node
+        with:
+          browser: 'true'
+      - name: Run tests
+        env:
+          PLAYWRIGHT_BLOB_OUTPUT_FILE: blob-report/mock-${{ matrix.shard }}.zip
+        run: pnpm nx run e2e:e2e-mock --shard=${{ matrix.shard }}/2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-mock-${{ matrix.shard }}
+          path: blob-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+  e2e-stack:
+    name: E2E stack (${{ matrix.shard }}/3)
+    needs: affected
+    if: needs.affected.outputs.e2e-stack == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    env:
+      E2E_NO_MOCK_SERVER: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node
+        with:
+          browser: 'true'
+      - id: python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/backend/.venv
+          key: venv-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('apps/backend/pyproject.toml') }}
+      - name: Install the API
+        run: node scripts/install-backend.mjs --if-needed
+      # Fails the job if any migration does not apply to an empty database.
+      - name: Start Supabase and apply all migrations
+        run: scripts/ci/fresh-supabase.sh
+      - name: Run tests
+        env:
+          PLAYWRIGHT_BLOB_OUTPUT_FILE: blob-report/stack-${{ matrix.shard }}.zip
+        run: pnpm nx run e2e-stack:e2e-stack --shard=${{ matrix.shard }}/3
+      - name: Collect server logs
+        if: failure()
+        run: mkdir -p server-logs && cp .verify/run/*.log server-logs/ 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: server-logs-${{ matrix.shard }}
+          path: server-logs
+          retention-days: 7
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-stack-${{ matrix.shard }}
+          path: blob-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+  report:
+    name: Test report
+    needs: [e2e-mock, e2e-stack]
+    if: ${{ !cancelled() && (needs.e2e-mock.result != 'skipped' || needs.e2e-stack.result != 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+      - uses: ./.github/actions/merge-report
+
+  # Pull requests from forks and Dependabot get a read-only token; fork-follow-up.yml publishes those.
+  publish:
+    name: Publish report
+    needs: report
+    if: >-
+      ${{ !cancelled() && needs.report.result == 'success' && (github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/publish-report
+        with:
+          pr: ${{ github.event.pull_request.number }}
+          run-id: ${{ github.run_id }}
+          run-attempt: ${{ github.run_attempt }}
+          github-token: ${{ github.token }}
+
+  # The one check to require in the branch ruleset. A skipped job is fine; a failed or cancelled one is not.
+  result:
+    name: CI result
+    needs: [affected, client, backend, database, e2e-mock, e2e-stack]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS" > /dev/null

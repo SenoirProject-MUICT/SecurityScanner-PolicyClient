@@ -1,0 +1,24 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "e2e",
+  "projectType": "application",
+  "implicitDependencies": [
+    "client"
+  ],
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "{workspaceRoot}/playwright.config.ts",
+      "sharedGlobals"
+    ]
+  },
+  "targets": {
+    "e2e-mock": {
+      "command": "playwright test --project=mock --project=mock-mobile",
+      "cache": false,
+      "inputs": [
+        "default"
+      ]
+    }
+  }
+}

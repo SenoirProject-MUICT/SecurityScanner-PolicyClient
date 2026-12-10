@@ -1,0 +1,37 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "client",
+  "projectType": "application",
+  "targets": {
+    "lint": {
+      "command": "eslint .",
+      "options": {
+        "cwd": "apps/client"
+      },
+      "inputs": [
+        "default"
+      ]
+    },
+    "typecheck": {
+      "command": "tsc -b",
+      "options": {
+        "cwd": "apps/client"
+      },
+      "inputs": [
+        "default"
+      ]
+    },
+    "build": {
+      "command": "vite build",
+      "options": {
+        "cwd": "apps/client"
+      },
+      "outputs": [
+        "{projectRoot}/dist"
+      ],
+      "inputs": [
+        "default"
+      ]
+    }
+  }
+}
