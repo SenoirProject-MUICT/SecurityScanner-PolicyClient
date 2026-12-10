@@ -28,7 +28,7 @@ await runJourney('pull-request-actions', async ({ page, shot, record, env, evide
   await page.getByRole('heading', { level: 1, name: 'Code review' }).waitFor()
   await button('Connect GitHub').click()
   await button('Install on octo-verify').click()
-  for (const name of ['web-app', 'api-service']) await page.getByRole('link').filter({ hasText: name }).getByText('Synced', { exact: true }).waitFor({ timeout: 60_000 })
+  for (const name of ['web-app', 'api-service']) await page.getByRole('link').filter({ hasText: name }).filter({ hasNotText: /Syncing|not counted yet/ }).waitFor({ timeout: 60_000 })
   const row = (number) => read(`pull ${number}`, `select m.state, m.checks_state from public.merge_requests m join public.repositories r on r.id = m.repository_id where r.workspace_id = '${workspaceId}' and m.number = ${number}`)
 
   // --- The queue says which pull requests are failing or still running ---

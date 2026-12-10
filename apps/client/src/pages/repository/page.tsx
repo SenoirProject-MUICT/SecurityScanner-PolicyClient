@@ -5,12 +5,23 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { GithubIcon } from '@/components/github-icon'
-import { RepositorySyncBadge } from '@/components/repository-connections'
 import { ReviewQueue } from '@/components/review-queue'
 import { formatRelative } from '@/libs/repositories/format'
 import { useRepositoryConnections } from '@/libs/repositories/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import type { RepositorySyncStatus } from '@/libs/repositories'
+
+const syncExceptions = {
+  idle: { label: 'Not synced', variant: 'outline' },
+  syncing: { label: 'Syncing', variant: 'secondary' },
+  failed: { label: 'Sync failed', variant: 'destructive' },
+} as const
+
+/** A repository in step with GitHub says nothing; only the exceptions are labelled. */
+function SyncException({ status }: { status: Exclude<RepositorySyncStatus, 'succeeded'> }) {
+  return <Badge variant={syncExceptions[status].variant}>{syncExceptions[status].label}</Badge>
+}
 
 export function RepositoryPage() {
   const { repositoryId } = useParams()
@@ -30,7 +41,7 @@ export function RepositoryPage() {
         <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
           {repository.name}
           {repository.isPrivate && <Badge variant="outline"><Lock />Private</Badge>}
-          <RepositorySyncBadge status={repository.syncStatus} />
+          {repository.syncStatus !== 'succeeded' && <SyncException status={repository.syncStatus} />}
         </h1>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <span>Default branch <code className="font-mono">{repository.defaultBranch}</code></span>

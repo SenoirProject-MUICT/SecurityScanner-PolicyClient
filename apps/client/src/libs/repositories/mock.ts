@@ -61,7 +61,7 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
           : { ...repository, syncStatus: 'succeeded', syncError: null, lastSyncedAt: now }
     ))
     const requests = record.requests.map((request) => request.repositoryId === failingId && shouldFail ? request : { ...request, lastSyncedAt: now })
-    const next: MockWorkspaceRecord = { connection: { ...record.connection, repositories }, requests, syncCount }
+    const next: MockWorkspaceRecord = { connection: { ...record.connection, repositories, lastSyncedAt: now, syncError: null }, requests, syncCount }
     writeStore({ ...store, [workspaceId]: next })
     return withOpenCounts(next)
   },
