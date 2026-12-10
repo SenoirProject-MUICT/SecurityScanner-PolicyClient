@@ -12,7 +12,7 @@ import threading
 import time
 from datetime import UTC, datetime
 from typing import NamedTuple
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
@@ -83,7 +83,11 @@ def callback_redirect(state: str | None, code: str | None, error: str | None) ->
         query = {"github_link_code": code, "github_link_state": state}
     else:
         query = {"github_link_error": "github_error"}
-    return f"{get_settings().app_base_url.rstrip('/')}/{data['w']}/{data['p']}?{urlencode(query)}"
+    # The path comes from the signed state and every segment is percent-encoded, so the redirect
+    # always stays on the configured app origin; the GitHub values only travel in the query string.
+    base = get_settings().app_base_url.rstrip("/")
+    path = "/".join(quote(str(part), safe="") for part in (data["w"], *str(data["p"]).split("/")))
+    return f"{base}/{path}?{urlencode(query)}"
 
 
 def complete_link(user: AuthenticatedUser, code: str, state: str) -> dict:
