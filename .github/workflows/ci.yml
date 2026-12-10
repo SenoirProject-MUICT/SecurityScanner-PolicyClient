@@ -154,7 +154,8 @@ jobs:
     name: E2E mock (${{ matrix.shard }}/2)
     needs: affected
     if: needs.affected.outputs.e2e-mock == 'true'
-    runs-on: ubuntu-latest
+    # Playwright 1.56 has no browsers for 26.04, which ubuntu-latest now is. Move on when upgrading it.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -183,7 +184,8 @@ jobs:
     name: E2E stack (${{ matrix.shard }}/3)
     needs: affected
     if: needs.affected.outputs.e2e-stack == 'true'
-    runs-on: ubuntu-latest
+    # Playwright 1.56 has no browsers for 26.04, which ubuntu-latest now is. Move on when upgrading it.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
