@@ -1075,6 +1075,9 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .profile-menu-item:hover { color: var(--action-hover-text); background: var(--action-hover-surface); }
 .profile-signout { color: var(--danger-text); }
 .profile-signout svg { color: var(--danger-text); }
+/* The popover has its own entrance; fading what <details> reveals gives it an exit too. */
+.profile-menu::details-content { opacity: 0; transition: opacity 120ms var(--ease-out), content-visibility 120ms var(--ease-out) allow-discrete; }
+.profile-menu[open]::details-content { opacity: 1; }
 @keyframes profile-pop-in { from { opacity: 0; transform: translateY(-4px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
 /* Card headings use typography and spacing instead of decorative lead icons. */
