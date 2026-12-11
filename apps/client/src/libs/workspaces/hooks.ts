@@ -111,16 +111,25 @@ export function useWorkspaceInvites() {
     queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.invites(userId) }),
     queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(userId) }),
   ])
-  const acceptMutation = useMutation({ mutationKey: workspaceMutationKeys.acceptInvite(), mutationFn: (inviteId: string) => acceptWorkspaceInvite(inviteId), onSuccess: refresh })
+  const acceptMutation = useMutation({
+    mutationKey: workspaceMutationKeys.acceptInvite(),
+    mutationFn: ({ inviteId }: { inviteId: string; open?: OpenWorkspace }) => acceptWorkspaceInvite(inviteId),
+    // Open the accepted workspace before the list changes: otherwise the account briefly has a
+    // workspace while still on "/", and the picker replaces setup until navigation catches up.
+    onSuccess: async (workspaceId, { open }) => {
+      await open?.(workspaceId)
+      await refresh()
+    },
+  })
   const declineMutation = useMutation({ mutationKey: workspaceMutationKeys.declineInvite(), mutationFn: (inviteId: string) => declineWorkspaceInvite(inviteId), onSuccess: refresh })
-  const pendingInviteId = acceptMutation.isPending ? acceptMutation.variables : declineMutation.isPending ? declineMutation.variables : ''
+  const pendingInviteId = acceptMutation.isPending ? acceptMutation.variables?.inviteId : declineMutation.isPending ? declineMutation.variables : ''
   return {
     invites: invitesQuery.data ?? [],
     isLoading: Boolean(user) && invitesQuery.isPending,
     error: invitesQuery.error instanceof Error ? invitesQuery.error.message : '',
     refetch: invitesQuery.refetch,
     refresh,
-    acceptInvite: acceptMutation.mutateAsync,
+    acceptInvite: (inviteId: string, open?: OpenWorkspace) => acceptMutation.mutateAsync({ inviteId, open }),
     declineInvite: declineMutation.mutateAsync,
     isAccepting: acceptMutation.isPending,
     isDeclining: declineMutation.isPending,

@@ -1,7 +1,6 @@
-import { test } from '../support/fixtures'
-import { expect } from '../support/fixtures'
+import { expect, test } from '../support/fixtures'
 import { openInvites } from '../support/invitations'
-import { createOption, heading } from '../support/onboarding'
+import { createOption, heading, pickerWasShown, watchForPicker } from '../support/onboarding'
 
 test.describe.configure({ timeout: 120_000 })
 
@@ -13,13 +12,39 @@ test.describe('accepting an invitation', () => {
     const section = page.getByRole('region', { name: 'Pending invitations' })
     await expect(section).toBeVisible()
     await expect(section.getByText(session.invite.workspaceName, { exact: true })).toBeVisible()
-    await expect(section.getByText(`Invited by ${session.invite.invitedBy}`, { exact: true })).toBeVisible()
+    await expect(section.locator('.workspace-invite-meta')).toContainText(`Invited by ${session.invite.invitedBy}`)
+    await expect(section.locator('.workspace-invite-meta')).toHaveText(/^Invited by .+ · .+ ago$/)
     await expect(section.locator('time')).toHaveAttribute('datetime', session.invite.invitedAt)
 
     await section.getByRole('button', { name: `Accept invitation to ${session.invite.workspaceName}` }).click()
     await expect(page).toHaveURL(new RegExp(`/${session.invite.workspaceId}$`))
     await expect(page.getByRole('region', { name: 'Getting started' })).toBeVisible()
     await expect(page.getByText(/Workspace joined/)).toBeVisible()
+  })
+
+  test('opens the accepted workspace before the workspace list refreshes @regression', async ({ page, mode }) => {
+    test.skip(mode !== 'stack', 'The delayed workspace list is injected into stack responses')
+    await watchForPicker(page)
+    const session = await openInvites(page, mode)
+    const section = page.getByRole('region', { name: 'Pending invitations' })
+    await expect(section).toBeVisible()
+    // The first list request after Accept must already see the accepted workspace in the URL.
+    let pathWhenListed = ''
+    let accepting = false
+    await page.route('**/workspace-members', async (route) => {
+      if (accepting && !pathWhenListed && route.request().postDataJSON()?.action === 'list-workspaces') {
+        pathWhenListed = new URL(page.url()).pathname
+        await new Promise((resolve) => setTimeout(resolve, 800))
+      }
+      await route.continue()
+    })
+    accepting = true
+    await section.getByRole('button', { name: `Accept invitation to ${session.invite.workspaceName}` }).click()
+
+    await expect(page).toHaveURL(new RegExp(`/${session.invite.workspaceId}$`))
+    await expect(page.getByRole('region', { name: 'Getting started' })).toBeVisible()
+    expect(pathWhenListed).toBe(`/${session.invite.workspaceId}`)
+    expect(await pickerWasShown(page)).toBe(false)
   })
 
   test('a double click accepts once and shows no conflict @regression', async ({ page, mode }) => {
@@ -48,6 +73,7 @@ test.describe('accepting an invitation', () => {
     const section = page.getByRole('region', { name: 'Pending invitations' })
     await expect(section.getByText(session.invite.workspaceName, { exact: true })).toBeVisible()
     await expect(section.getByText(/Invited by/)).toHaveCount(0)
+    await expect(section.locator('.workspace-invite-meta')).toHaveText(/^Invited .+ ago$/)
     await expect(section.locator('time')).toBeVisible()
   })
 

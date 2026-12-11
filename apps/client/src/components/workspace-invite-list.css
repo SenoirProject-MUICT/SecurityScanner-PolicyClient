@@ -14,9 +14,9 @@
 .workspace-invite-tile { display: grid; width: 34px; height: 34px; place-items: center; overflow: hidden; color: var(--success-text); background: var(--success-surface); border-radius: 9px; font-size: 12px; font-weight: 600; }
 .workspace-invite-copy { display: grid; min-width: 0; gap: 3px; }
 .workspace-invite-workspace { overflow-wrap: anywhere; color: var(--text-primary); font-size: 14px; font-weight: 600; line-height: 1.3; }
-.workspace-invite-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
-.workspace-invite-meta time { color: var(--text-secondary); }
-.workspace-invite-dot { color: var(--text-subtle); }
+.workspace-invite-meta { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.workspace-invite-meta time { color: inherit; }
+.workspace-invite-dot { color: inherit; }
 .workspace-invite-actions { display: flex; align-items: center; gap: 8px; }
 .workspace-invite-actions [data-slot="button"] { min-height: 36px; }
 

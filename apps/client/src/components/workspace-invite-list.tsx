@@ -10,7 +10,6 @@ import type { WorkspaceInvite } from '@/libs/workspaces'
 import { useWorkspaceInvites } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { formatRelative } from '@/libs/repositories/format'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { getInitials } from '@/libs/utils'
 import './workspace-invite-list.css'
 
@@ -23,7 +22,6 @@ type Props = { className?: string }
  */
 export function WorkspaceInviteList({ className = '' }: Props) {
   const navigate = useNavigate()
-  const enterWorkspace = useWorkspaceStore((state) => state.enterWorkspace)
   const { invites, isLoading, error, refetch, refresh, acceptInvite, declineInvite, isAccepting, isDeclining, pendingInviteId } = useWorkspaceInvites()
   const [actionError, setActionError] = useState('')
   const [announcement, setAnnouncement] = useState('')
@@ -39,11 +37,9 @@ export function WorkspaceInviteList({ className = '' }: Props) {
     setActionError('')
     setAnnouncement('')
     try {
-      const workspaceId = await acceptInvite(invite.inviteId)
+      await acceptInvite(invite.inviteId, (workspaceId) => navigate(withWorkspaceId('/', workspaceId), { replace: true }))
       setAnnouncement(`Invitation to ${invite.workspaceName} accepted`)
       toast.success('Invitation accepted', { description: `You now have access to ${invite.workspaceName}.` })
-      enterWorkspace(workspaceId)
-      navigate(withWorkspaceId('/', workspaceId), { replace: true })
     } catch (cause) {
       const detail = message(cause)
       setActionError(detail)
@@ -103,8 +99,9 @@ export function WorkspaceInviteList({ className = '' }: Props) {
             <div className="workspace-invite-copy">
               <strong className="workspace-invite-workspace">{invite.workspaceName}</strong>
               <p className="workspace-invite-meta">
-                {invite.invitedBy && <><span>Invited by {invite.invitedBy}</span><span className="workspace-invite-dot" aria-hidden="true">·</span></>}
-                <time dateTime={invite.invitedAt} title={absoluteDate(invite.invitedAt)}>Invited {formatRelative(invite.invitedAt)}</time>
+                {invite.invitedBy
+                  ? <>Invited by {invite.invitedBy} <span className="workspace-invite-dot" aria-hidden="true">·</span> <time dateTime={invite.invitedAt} title={absoluteDate(invite.invitedAt)}>{formatRelative(invite.invitedAt)}</time></>
+                  : <time dateTime={invite.invitedAt} title={absoluteDate(invite.invitedAt)}>Invited {formatRelative(invite.invitedAt)}</time>}
               </p>
             </div>
             <div className="workspace-invite-actions">
