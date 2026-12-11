@@ -147,14 +147,34 @@ def test_the_users_local_date_decides_scheduled_not_the_servers(team):
     ]
 
 
-def test_an_implausible_local_date_is_refused(team):
+def test_an_implausible_local_date_falls_back_to_the_servers_date(team):
+    tomorrow = (datetime.now(UTC).date() + timedelta(days=1)).isoformat()
     response = team.member.post(
         "/policies",
         team.workspace,
-        json={"name": "Bad date", "status": "active", "localDate": "2020-01-01"},
+        json={
+            "name": "Far-off clock",
+            "status": "active",
+            "effectiveFrom": tomorrow,
+            "effectiveUntil": tomorrow,
+            "localDate": "2020-01-01",
+        },
     )
 
-    assert response.status_code == 422
+    # The implausible date is ignored, so the server's UTC date decides: tomorrow is scheduled.
+    assert response.status_code == 201
+    assert types(rows_for(team.member, team.workspace, response.json()["id"])) == [
+        "added",
+        "scheduled",
+    ]
+    assert (
+        team.member.post(
+            "/policies",
+            team.workspace,
+            json={"name": "Broken date", "status": "active", "localDate": "yesterday"},
+        ).status_code
+        == 422
+    )
 
 
 def test_submitting_and_rejecting_write_no_activity(team):

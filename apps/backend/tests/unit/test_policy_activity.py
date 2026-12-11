@@ -224,14 +224,25 @@ def test_without_a_local_date_the_server_falls_back_to_its_own_date(repo):
     assert repo.activity_types == ["added", "scheduled"]
 
 
-@pytest.mark.parametrize(
-    "bad_date",
-    ["2026-12-11", "2026-12-15", "2026-12-13T00:00:00", "13/12/2026", "yesterday"],
-)
-def test_an_implausible_or_malformed_local_date_is_refused(repo, bad_date):
-    # The pinned UTC date is 2026-12-13, so only 12-12, 12-13 and 12-14 are plausible.
+@pytest.mark.parametrize("bad_date", ["2026-12-13T00:00:00", "13/12/2026", "yesterday"])
+def test_a_malformed_local_date_is_refused(repo, bad_date):
     with pytest.raises(ValidationError):
         payload(local_date=bad_date)
+
+
+@pytest.mark.parametrize("far_date", ["2026-12-11", "2026-12-15", "2020-01-01"])
+def test_an_implausible_local_date_falls_back_to_the_servers_date(repo, far_date):
+    # Input validation is pinned to 2026-12-13, so these are well-formed but implausible.
+    # The date only affects a history label, so the change stands and the server's own
+    # UTC date (pinned to 2026-12-11) decides, as when no date is sent at all.
+    policy = policies.create_policy(
+        make_user(),
+        WORKSPACE,
+        payload(status="active", effective_from=BANGKOK_LOCAL_TODAY, local_date=far_date),
+    )
+
+    assert policy["status"] == "active"
+    assert repo.activity_types == ["added", "scheduled"]
 
 
 def test_activity_rows_carry_the_acting_user(repo):

@@ -26,8 +26,10 @@ def _utc_today() -> date:
 def _validate_local_date(value: str | None) -> str | None:
     """The acting user's calendar date, so "scheduled" matches the badge the client shows.
 
-    Real time zones span UTC-12 to UTC+14, so only one day either side of the server's
-    UTC date is plausible; anything further is a broken or lying clock and is refused.
+    A malformed value is refused. A well-formed but implausible one — real time zones span
+    UTC-12 to UTC+14, so at most one day either side of the server's UTC date — only
+    affects a history label, so it is treated as absent and the caller falls back to the
+    server's UTC date rather than failing the whole change.
     """
     if value is None:
         return None
@@ -36,7 +38,7 @@ def _validate_local_date(value: str | None) -> str | None:
         return None
     offset = (date.fromisoformat(parsed) - _utc_today()).days
     if abs(offset) > MAX_LOCAL_DATE_OFFSET_DAYS:
-        raise ValueError("localDate must be the date where you are, within one day of today.")
+        return None
     return parsed
 
 
