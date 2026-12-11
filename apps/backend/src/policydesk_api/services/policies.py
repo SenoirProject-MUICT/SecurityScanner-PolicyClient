@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -9,6 +10,8 @@ from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import policies as repository
 from policydesk_api.services.workspace_access import require_admin, require_member
+
+logger = logging.getLogger("policydesk.api.policies")
 
 # Changing any of these after review invalidates the approval decision.
 MATERIAL_FIELDS = ("name", "description", "labels", "effective_from", "effective_until")
@@ -378,15 +381,29 @@ def _activity_entries(policy: dict, local_date: str | None) -> list[str]:
 
 
 def _record_activity(user: AuthenticatedUser, policy: dict, activity_type: str) -> None:
-    """Write one activity entry for a change that has already succeeded durably."""
-    repository.create_activity_row(
-        get_admin_client(),
-        policy["workspace_id"],
-        user.id,
-        policy["id"],
-        policy["name"],
-        activity_type,
-    )
+    """Write one activity entry for a change that has already succeeded durably.
+
+    The entry feeds the activity chart, but is not part of the change: the client code this
+    replaces deliberately did not let a failed entry block a change, and neither does the
+    server. A failure is logged and swallowed, so the change's result — and its approval
+    event — still reach the user.
+    """
+    try:
+        repository.create_activity_row(
+            get_admin_client(),
+            policy["workspace_id"],
+            user.id,
+            policy["id"],
+            policy["name"],
+            activity_type,
+        )
+    except Exception:
+        logger.exception(
+            "Could not record policy activity policy_id=%s type=%s workspace_id=%s",
+            policy["id"],
+            activity_type,
+            policy["workspace_id"],
+        )
 
 
 def _utc_today() -> str:

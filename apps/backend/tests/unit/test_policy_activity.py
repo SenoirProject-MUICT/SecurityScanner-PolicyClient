@@ -27,6 +27,7 @@ class FakePolicyRepository:
         self.review = False
         self.admins = 1
         self.conflict = False
+        self.activity_error: Exception | None = None
 
     def add(self, **overrides) -> dict:
         row = {
@@ -78,6 +79,8 @@ class FakePolicyRepository:
     def create_activity_row(
         self, client, workspace_id, owner_id, policy_id, policy_name, activity_type
     ):
+        if self.activity_error is not None:
+            raise self.activity_error
         self.activities.append(
             {
                 "workspace_id": workspace_id,
@@ -90,6 +93,10 @@ class FakePolicyRepository:
 
     def count_active_admins(self, admin, workspace_id):
         return self.admins
+
+    @property
+    def actions(self):
+        return [event["action"] for event in self.events]
 
     @property
     def activity_types(self):
@@ -128,6 +135,49 @@ def update_payload(expected_version: int = 1, **overrides) -> PolicyUpdateInput:
     }
     values.update(overrides)
     return PolicyUpdateInput(**values)
+
+
+def test_a_failed_activity_write_does_not_fail_the_create(repo):
+    # The change is durable by the time the entry is written; a failed entry must not
+    # make the user believe their policy was not created, nor skip its approval event.
+    repo.activity_error = RuntimeError("activity table unavailable")
+
+    policy = policies.create_policy(
+        make_user(), WORKSPACE, payload(status="active", local_date="2026-12-13")
+    )
+
+    assert policy["status"] == "active"
+    assert repo.activity_types == []
+    assert repo.actions == ["published"]
+
+
+def test_a_failed_activity_write_does_not_fail_the_approval(repo):
+    # The approval event carries the approver, note and self-approved flag; it must be
+    # recorded even when the activity entry cannot be. Approving a future-dated policy
+    # is the case that tries to write the entry before the approval event.
+    repo.review, repo.admins = True, 2
+    repo.activity_error = RuntimeError("activity table unavailable")
+    row = repo.add(status="pending", submitted_by="user-2", effective_from="2026-12-14")
+
+    policy = policies.approve_policy(
+        make_user(), WORKSPACE, row["id"], "ok", 1, local_date="2026-12-13"
+    )
+
+    assert policy["status"] == "active"
+    assert repo.activity_types == []
+    assert repo.actions == ["approved"]
+    assert repo.events[-1]["note"] == "ok"
+    assert repo.events[-1]["self_approved"] is False
+
+
+def test_a_failed_activity_write_does_not_fail_the_removal(repo):
+    repo.activity_error = RuntimeError("activity table unavailable")
+    row = repo.add(status="active", name="Retire me")
+
+    policies.delete_policy(make_user(), WORKSPACE, row["id"])
+
+    assert row["id"] not in repo.rows
+    assert repo.activity_types == []
 
 
 @pytest.mark.parametrize(
