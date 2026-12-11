@@ -7,13 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
-import { GettingStarted, SetupNextStep } from '@/components/getting-started'
+import { GettingStarted, GettingStartedLoading, SetupNextStep } from '@/components/getting-started'
 import type { PolicyStarter } from '@/constants/policy-starters'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { PolicySchedule } from '@/components/policy-schedule'
 import { SectionHeading } from '@/components/app-shell'
 import { usePolicies } from '@/libs/policies/hooks'
+import { wasWorkspaceEmpty } from '@/libs/policies/empty-workspace'
 import { useAuth } from '@/stores/auth-store'
 import { useLabels } from '@/libs/labels/hooks'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
@@ -90,6 +91,12 @@ export function OverviewPage() {
       <p>{error}</p>
       <Button variant="outline" onClick={() => { void refetch(); void refetchLabels() }}>Try again</Button>
     </section>
+    <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} />
+  </>
+  // Every branch keeps the one editor: it reads the policy list through useLabels, so mounting a new
+  // one on the error screen would fetch again and swap that screen straight back to loading.
+  if (isLoading && user && wasWorkspaceEmpty(user.id, selectedWorkspaceId)) return <>
+    <GettingStartedLoading />
     <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} />
   </>
   // Nothing has happened here yet, so a dashboard would be all zeros.

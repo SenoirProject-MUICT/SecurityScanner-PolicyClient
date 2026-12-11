@@ -1,7 +1,9 @@
+import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { workspaceSettingsQueryKeys } from '@/libs/workspace-settings/query-keys'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { rememberWorkspaceEmpty } from './empty-workspace'
 import { policyMutationKeys, policyQueryKeys } from './query-keys'
 import { approvePolicy, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, recordPolicyActivity, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyActivityType, type PolicyDraftInput, type PolicyToggleStatus } from './index'
 
@@ -20,6 +22,12 @@ export function usePolicies() {
     queryFn: () => listPolicyActivity(workspaceId),
     enabled: Boolean(workspaceId),
   })
+
+  const isLoaded = policiesQuery.isSuccess && activityQuery.isSuccess
+  const isEmpty = !policiesQuery.data?.length && !activityQuery.data?.length
+  useEffect(() => {
+    if (user && workspaceId && isLoaded) rememberWorkspaceEmpty(user.id, workspaceId, isEmpty)
+  }, [user, workspaceId, isLoaded, isEmpty])
 
   const recordActivity = async (policy: Pick<Policy, 'id' | 'name' | 'workspaceId'>, type: PolicyActivityType) => {
     if (!user) return
@@ -50,7 +58,11 @@ export function usePolicies() {
       return policy
     },
     onError: refreshSettings,
-    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
+    onSuccess: async () => {
+      // Forget at once: a reload must not wait for the lists below to say so.
+      if (user) rememberWorkspaceEmpty(user.id, workspaceId, false)
+      await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()])
+    },
   })
   const updateMutation = useMutation({
     mutationKey: policyMutationKeys.update(workspaceId),

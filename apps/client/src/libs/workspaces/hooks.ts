@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { workspaceMutationKeys, workspaceQueryKeys } from './query-keys'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -41,6 +42,10 @@ export function useWorkspaces() {
     mutationKey: workspaceMutationKeys.create(),
     mutationFn: ({ name }: { name: string; open?: OpenWorkspace }) => createWorkspace(name),
     onSuccess: async (workspaceId, { open }) => {
+      // A workspace just made is empty, so its Overview need not wait to say so. Dated 0, the
+      // server is still asked.
+      queryClient.setQueryData(policyQueryKeys.list(workspaceId), [], { updatedAt: 0 })
+      queryClient.setQueryData(policyQueryKeys.activity(workspaceId), [], { updatedAt: 0 })
       await open?.(workspaceId)
       await queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') })
     },
