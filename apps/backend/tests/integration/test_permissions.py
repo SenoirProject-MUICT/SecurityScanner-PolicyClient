@@ -20,6 +20,7 @@ ADMIN_ACTIONS = [
     ("post", "/policies/{policy}/approve", {"note": ""}),
     ("post", "/policies/{policy}/reject", {"note": "no"}),
     ("patch", "/policies/{policy}/status", {"status": "inactive"}),
+    ("delete", "/policies/{policy}", None),
     ("get", "/integrations/github/install-url", None),
     ("get", "/integrations/github/pending-installations?token=t", None),
     ("post", "/integrations/github/pending-installations", {"token": "t", "installationId": 1}),
@@ -45,6 +46,31 @@ def test_a_member_cannot_do_admin_actions(team, method, path, body):
     )
 
     assert response.status_code == 403, response.text
+
+
+def test_a_member_cannot_delete_an_approved_policy(team, db):
+    active = team.admin.policy(team.workspace, name="Active policy")
+    inactive = team.admin.policy(team.workspace, name="Inactive policy")
+    team.admin.patch(
+        f"/policies/{inactive['id']}/status", team.workspace, json={"status": "inactive"}
+    )
+
+    assert team.member.delete(f"/policies/{active['id']}", team.workspace).status_code == 403
+    assert team.member.delete(f"/policies/{inactive['id']}", team.workspace).status_code == 403
+    assert len(db.select("policies", workspace_id=team.workspace)) == 2
+
+
+def test_a_member_cannot_rename_or_delete_a_label(team, db):
+    label = team.member.post("/labels", team.workspace, json={"name": "Security"}).json()
+
+    assert (
+        team.member.patch(
+            f"/labels/{label['id']}", team.workspace, json={"name": "Safety"}
+        ).status_code
+        == 403
+    )
+    assert team.member.delete(f"/labels/{label['id']}", team.workspace).status_code == 403
+    assert db.select("policy_labels", id=label["id"])[0]["name"] == "Security"
 
 
 MEMBER_ADMIN_ACTIONS = [
@@ -166,8 +192,7 @@ def test_a_stranger_cannot_change_another_workspace(filled, stranger, db):
     assert (
         stranger.put(f"/policies/{filled.policy['id']}", stranger.own, json=body).status_code == 404
     )
-    # Delete answers 204 either way; the row has to survive it.
-    stranger.delete(f"/policies/{filled.policy['id']}", filled.workspace)
+    assert stranger.delete(f"/policies/{filled.policy['id']}", filled.workspace).status_code == 403
     stranger.delete(f"/policies/{filled.policy['id']}", stranger.own)
 
     assert db.select("policies", workspace_id=filled.workspace) == before

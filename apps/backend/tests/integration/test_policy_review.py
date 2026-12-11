@@ -160,7 +160,8 @@ def test_deleting_a_policy_and_its_activity_log(team):
     policy = team.member.policy(team.workspace)
     activity = {"policyId": policy["id"], "policyName": policy["name"], "activityType": "removed"}
 
-    assert team.member.delete(f"/policies/{policy['id']}", team.workspace).status_code == 204
+    assert team.member.delete(f"/policies/{policy['id']}", team.workspace).status_code == 403
+    assert team.admin.delete(f"/policies/{policy['id']}", team.workspace).status_code == 204
     assert team.member.post("/policies/activity", team.workspace, json=activity).status_code == 204
 
     assert team.member.get("/policies", team.workspace).json() == []
