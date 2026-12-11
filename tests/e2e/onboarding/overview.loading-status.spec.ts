@@ -1,6 +1,9 @@
 import { expect, test } from '../support/fixtures'
 import { openApp } from '../../visual/support/app'
 
+// openApp seeds a workspace through the mock client; stack mode has no such workspace to open.
+test.skip(({ mode }) => mode !== 'mock', 'The Overview placeholders are seeded through the mock client.')
+
 /**
  * The Overview brings several loading placeholders up at once. This records every `role="status"`
  * that ever announced loading while the dashboard was on screen, so a momentary duplicate cannot
