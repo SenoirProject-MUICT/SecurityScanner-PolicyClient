@@ -54,6 +54,17 @@ def test_a_member_cannot_insert_an_active_policy(setup, db):
     assert len(db.select("policies", workspace_id=setup.workspace)) == 1
 
 
+@pytest.mark.parametrize("who", ["member", "admin"])
+def test_nobody_can_delete_a_policy_directly(setup, db, who):
+    setup.admin.post(f"/policies/{setup.pending['id']}/approve", setup.workspace, json={})
+    token_holder = getattr(setup, who)
+
+    response = token_holder.rest.delete("policies", id=setup.pending["id"])
+
+    assert refused(response), response.text
+    assert db.select("policies", id=setup.pending["id"])
+
+
 def test_a_member_cannot_turn_review_off_directly(setup, db):
     assert refused(
         setup.member.rest.update("workspaces", {"policy_review_enabled": False}, id=setup.workspace)
@@ -220,15 +231,75 @@ def test_even_the_service_role_cannot_leave_a_pending_policy_while_review_is_off
     assert "review is turned off" in response.text
 
 
-@pytest.mark.xfail(
-    reason="BUG: the in-use rule lives only in the API; RLS lets any member delete the label",
-    raises=AssertionError,
-)
 def test_a_label_in_use_cannot_be_deleted_directly(team, db):
     label = team.admin.post("/labels", team.workspace, json={"name": "Security"}).json()
     team.admin.policy(team.workspace, labels=["Security"])
-    assert team.member.delete(f"/labels/{label['id']}", team.workspace).status_code == 409
+    assert team.admin.delete(f"/labels/{label['id']}", team.workspace).status_code == 409
 
-    team.member.rest.delete("policy_labels", id=label["id"])
+    response = team.member.rest.delete("policy_labels", id=label["id"])
 
+    assert refused(response), response.text
     assert db.select("policy_labels", id=label["id"]), "the API's in-use rule was bypassed"
+
+
+def test_direct_writes_to_policy_labels_are_refused(team, db):
+    label = team.admin.post("/labels", team.workspace, json={"name": "Security"}).json()
+    before = db.select("policy_labels", workspace_id=team.workspace)
+
+    assert refused(
+        team.member.rest.insert(
+            "policy_labels",
+            {
+                "workspace_id": team.workspace,
+                "owner_id": team.member.id,
+                "created_by": "Admin",
+                "name": "Direct",
+            },
+        )
+    )
+    assert refused(team.member.rest.update("policy_labels", {"name": "Renamed"}, id=label["id"]))
+    assert refused(
+        team.member.rest.rpc(
+            "rename_policy_label",
+            {
+                "p_workspace_id": team.workspace,
+                "p_label_id": label["id"],
+                "p_new_name": "Renamed",
+            },
+        )
+    )
+    assert db.select("policy_labels", workspace_id=team.workspace) == before
+
+
+def test_direct_writes_to_policy_activity_are_refused(team, db):
+    policy = team.admin.policy(team.workspace, name="Tracked")
+    assert (
+        team.admin.post(
+            "/policies/activity",
+            team.workspace,
+            json={"policyId": policy["id"], "policyName": policy["name"], "activityType": "added"},
+        ).status_code
+        == 204
+    )
+    before = db.select("policy_activity", workspace_id=team.workspace)
+
+    assert refused(
+        team.member.rest.insert(
+            "policy_activity",
+            {
+                "workspace_id": team.workspace,
+                "owner_id": team.member.id,
+                "policy_id": policy["id"],
+                "policy_name": "Forged",
+                "activity_type": "removed",
+                "occurred_at": "2001-01-01T00:00:00Z",
+            },
+        )
+    )
+    assert refused(
+        team.member.rest.update(
+            "policy_activity", {"policy_name": "Edited"}, workspace_id=team.workspace
+        )
+    )
+    assert refused(team.member.rest.delete("policy_activity", workspace_id=team.workspace))
+    assert db.select("policy_activity", workspace_id=team.workspace) == before
