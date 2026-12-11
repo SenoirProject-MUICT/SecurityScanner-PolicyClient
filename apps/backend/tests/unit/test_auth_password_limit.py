@@ -53,11 +53,19 @@ def test_auth_request_rewrites_supabase_72_char_password_error(monkeypatch):
                 json={"msg": "Password cannot be longer than 72 characters"},
             )
 
-    monkeypatch.setattr(auth_routes, "get_settings", lambda: type("S", (), {"supabase_url": "https://auth.test", "supabase_anon_key": "anon"})())
+    monkeypatch.setattr(
+        auth_routes,
+        "get_settings",
+        lambda: type("S", (), {"supabase_url": "https://auth.test", "supabase_anon_key": "anon"})(),
+    )
     monkeypatch.setattr(auth_routes.httpx, "AsyncClient", FakeClient)
 
     with pytest.raises(HTTPException) as exc_info:
-        asyncio.run(auth_routes._auth_request("POST", "/signup", json={"email": "suda@example.com", "password": "ก" * 30}))
+        asyncio.run(
+            auth_routes._auth_request(
+                "POST", "/signup", json={"email": "suda@example.com", "password": "ก" * 30}
+            )
+        )
 
     assert exc_info.value.status_code == 422
     assert "72 bytes" in exc_info.value.detail
