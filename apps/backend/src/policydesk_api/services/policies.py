@@ -7,6 +7,7 @@ from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.supabase import get_admin_client
+from policydesk_api.core.validation import is_valid_uuid
 from policydesk_api.repositories import policies as repository
 from policydesk_api.services.workspace_access import require_admin, require_member
 
@@ -17,6 +18,7 @@ REVIEW_OFF = "Policy review is turned off for this workspace."
 
 
 def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
+    require_member(user.supabase, workspace_id, user.id)
     return [_map_policy(row) for row in repository.list_policy_rows(user.supabase, workspace_id)]
 
 
@@ -178,10 +180,16 @@ def delete_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) ->
     require_admin(
         user.supabase, workspace_id, user.id, "Only workspace admins can delete policies."
     )
-    repository.delete_policy_row(get_admin_client(), policy_id, workspace_id)
+    deleted = repository.delete_policy_row(get_admin_client(), policy_id, workspace_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=404,
+            detail="This policy could not be found. Refresh the page and try again.",
+        )
 
 
 def list_policy_history(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> list[dict]:
+    require_member(user.supabase, workspace_id, user.id)
     return [
         {
             "id": row["id"],
@@ -201,6 +209,7 @@ def list_policy_history(user: AuthenticatedUser, workspace_id: str, policy_id: s
 
 
 def list_policy_activity(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
+    require_member(user.supabase, workspace_id, user.id)
     return [
         {
             "id": row["id"],
@@ -218,6 +227,8 @@ def record_policy_activity(
     user: AuthenticatedUser, workspace_id: str, policy_id: str, policy_name: str, activity_type: str
 ) -> None:
     require_member(user.supabase, workspace_id, user.id)
+    if not is_valid_uuid(policy_id):
+        raise HTTPException(status_code=422, detail="Enter a valid policy identifier.")
     repository.create_activity_row(
         get_admin_client(), workspace_id, user.id, policy_id, policy_name, activity_type
     )

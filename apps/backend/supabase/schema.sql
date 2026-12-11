@@ -65,6 +65,57 @@ create trigger normalize_workspace_membership_email
   before insert or update of email on public.workspace_memberships
   for each row execute function public.normalize_workspace_membership_email();
 
+update public.workspace_memberships
+set is_default = false
+where status <> 'active' and is_default;
+
+create or replace function public.enforce_workspace_last_admin()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if old.role = 'admin' and old.status = 'active' and (
+    tg_op = 'DELETE'
+    or new.role <> 'admin'
+    or new.status <> 'active'
+    or new.workspace_id <> old.workspace_id
+  ) then
+    if tg_op = 'DELETE'
+      and old.user_id is not null
+      and not exists (select 1 from auth.users where id = old.user_id)
+    then
+      return old;
+    end if;
+
+    perform 1 from public.workspaces where id = old.workspace_id for update;
+    if not found then
+      return old;
+    end if;
+
+    if not exists (
+      select 1
+      from public.workspace_memberships
+      where workspace_id = old.workspace_id
+        and role = 'admin'
+        and status = 'active'
+        and id <> old.id
+    ) then
+      raise exception 'A workspace must have at least one active admin.'
+        using errcode = 'check_violation';
+    end if;
+  end if;
+
+  return case when tg_op = 'DELETE' then old else new end;
+end;
+$$;
+
+drop trigger if exists enforce_workspace_last_admin on public.workspace_memberships;
+create trigger enforce_workspace_last_admin
+  before update of role, status, workspace_id or delete on public.workspace_memberships
+  for each row execute function public.enforce_workspace_last_admin();
+
 -- Invitation codes are generated and validated by the FastAPI workspace service.
 -- Codes are hashed for lookup and encrypted for admin-only recovery through the API.
 create table if not exists public.workspace_join_codes (
@@ -702,3 +753,102 @@ alter table public.merge_requests add column if not exists checks_state text
 -- deletes with the service role, so non-admins cannot delete policies via REST.
 revoke delete on table public.policies from anon, authenticated;
 drop policy if exists "Workspace members can delete policies" on public.policies;
+
+-- Replaces the changed-file list for a merge request in a single transaction,
+-- locking the parent merge_requests row so concurrent webhook deliveries for
+-- the same pull request serialize cleanly without unique-key collisions.
+create or replace function public.replace_merge_request_files(
+  p_merge_request_id uuid,
+  p_workspace_id uuid,
+  p_files jsonb
+)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform 1
+  from public.merge_requests
+  where id = p_merge_request_id
+    and workspace_id = p_workspace_id
+  for update;
+
+  if not found then
+    return;
+  end if;
+
+  with incoming as (
+    select distinct on (item->>'filename')
+      item->>'filename' as filename,
+      item->>'previous_filename' as previous_filename,
+      item->>'status' as status,
+      coalesce((item->>'additions')::integer, 0) as additions,
+      coalesce((item->>'deletions')::integer, 0) as deletions,
+      coalesce((item->>'changes')::integer, 0) as changes,
+      item->>'patch' as patch,
+      item->>'blob_sha' as blob_sha
+    from jsonb_array_elements(coalesce(p_files, '[]'::jsonb)) as item
+    where item->>'filename' is not null
+    order by item->>'filename'
+  )
+  delete from public.merge_request_files existing
+  where existing.merge_request_id = p_merge_request_id
+    and existing.workspace_id = p_workspace_id
+    and not exists (
+      select 1
+      from incoming
+      where incoming.filename = existing.filename
+    );
+
+  with incoming as (
+    select distinct on (item->>'filename')
+      item->>'filename' as filename,
+      item->>'previous_filename' as previous_filename,
+      item->>'status' as status,
+      coalesce((item->>'additions')::integer, 0) as additions,
+      coalesce((item->>'deletions')::integer, 0) as deletions,
+      coalesce((item->>'changes')::integer, 0) as changes,
+      item->>'patch' as patch,
+      item->>'blob_sha' as blob_sha
+    from jsonb_array_elements(coalesce(p_files, '[]'::jsonb)) as item
+    where item->>'filename' is not null
+    order by item->>'filename'
+  )
+  insert into public.merge_request_files (
+    workspace_id,
+    merge_request_id,
+    filename,
+    previous_filename,
+    status,
+    additions,
+    deletions,
+    changes,
+    patch,
+    blob_sha
+  )
+  select
+    p_workspace_id,
+    p_merge_request_id,
+    incoming.filename,
+    incoming.previous_filename,
+    incoming.status,
+    incoming.additions,
+    incoming.deletions,
+    incoming.changes,
+    incoming.patch,
+    incoming.blob_sha
+  from incoming
+  on conflict (merge_request_id, filename) do update
+  set
+    previous_filename = excluded.previous_filename,
+    status = excluded.status,
+    additions = excluded.additions,
+    deletions = excluded.deletions,
+    changes = excluded.changes,
+    patch = excluded.patch,
+    blob_sha = excluded.blob_sha;
+end;
+$$;
+
+revoke all on function public.replace_merge_request_files(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.replace_merge_request_files(uuid, uuid, jsonb) to service_role;

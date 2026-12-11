@@ -1,0 +1,108 @@
+"""Webhook delivery deduplication, failed-delivery redelivery, and atomic file sync."""
+
+from policydesk_api.repositories import repository_integrations
+from policydesk_api.services import github_webhooks
+
+
+class FakeDeliveryRepo:
+    def __init__(self) -> None:
+        self.rows: dict[str, dict] = {}
+        self.finished: list[tuple[str, str, str | None]] = []
+
+    def create_delivery_row(self, admin, delivery_id: str, event: str, action: str | None):
+        if delivery_id in self.rows:
+            return None
+        row = {
+            "id": f"row-{len(self.rows) + 1}",
+            "delivery_id": delivery_id,
+            "event": event,
+            "action": action,
+            "outcome": "pending",
+            "error": None,
+        }
+        self.rows[delivery_id] = row
+        return dict(row)
+
+    def claim_failed_delivery_row(self, admin, delivery_id: str, event: str, action: str | None):
+        row = self.rows.get(delivery_id)
+        if not row or row["outcome"] != "failed":
+            return None
+        row.update({"event": event, "action": action, "outcome": "pending", "error": None})
+        return dict(row)
+
+    def finish_delivery_row(
+        self, admin, delivery_row_id: str, outcome: str, error: str | None = None
+    ):
+        self.finished.append((delivery_row_id, outcome, error))
+        for row in self.rows.values():
+            if row["id"] == delivery_row_id:
+                row["outcome"] = outcome
+                row["error"] = error
+
+
+def test_failed_webhook_delivery_can_be_redelivered_with_same_id(monkeypatch):
+    repo = FakeDeliveryRepo()
+    monkeypatch.setattr(github_webhooks, "get_admin_client", object)
+    monkeypatch.setattr(github_webhooks, "repository", repo)
+
+    payload = {"action": "edited"}
+    status, delivery = github_webhooks.record_delivery("guid-1", "pull_request", payload)
+    assert status == "accepted"
+    assert delivery is not None
+
+    # Simulate a failed first attempt.
+    repo.finish_delivery_row(None, delivery["id"], "failed", "GitHub 502")
+
+    # Redelivery with the same X-GitHub-Delivery should be accepted again.
+    retry_status, retry_delivery = github_webhooks.record_delivery(
+        "guid-1", "pull_request", payload
+    )
+    assert retry_status == "accepted"
+    assert retry_delivery is not None
+    assert retry_delivery["id"] == delivery["id"]
+    assert repo.rows["guid-1"]["outcome"] == "pending"
+
+
+def test_processed_and_pending_webhook_deliveries_stay_duplicates(monkeypatch):
+    repo = FakeDeliveryRepo()
+    monkeypatch.setattr(github_webhooks, "get_admin_client", object)
+    monkeypatch.setattr(github_webhooks, "repository", repo)
+
+    payload = {"action": "synchronize"}
+    status, delivery = github_webhooks.record_delivery("guid-2", "pull_request", payload)
+    assert status == "accepted"
+    assert delivery is not None
+
+    # Still pending -> duplicate.
+    assert github_webhooks.record_delivery("guid-2", "pull_request", payload) == ("duplicate", None)
+
+    # Once processed -> still duplicate.
+    repo.finish_delivery_row(None, delivery["id"], "processed")
+    assert github_webhooks.record_delivery("guid-2", "pull_request", payload) == ("duplicate", None)
+
+
+def test_replace_request_file_rows_uses_atomic_rpc():
+    calls: list[tuple[str, dict]] = []
+
+    class FakeExec:
+        data = None
+
+        def execute(self):
+            return self
+
+    class FakeAdmin:
+        def rpc(self, name: str, params: dict):
+            calls.append((name, params))
+            return FakeExec()
+
+    files = [
+        {"filename": "a.py", "status": "modified", "additions": 1, "deletions": 0, "changes": 1}
+    ]
+    repository_integrations.replace_request_file_rows(FakeAdmin(), "mr-1", "ws-1", files)
+
+    assert calls == [
+        (
+            "replace_merge_request_files",
+            {"p_merge_request_id": "mr-1", "p_workspace_id": "ws-1", "p_files": files},
+        )
+    ]

@@ -1,15 +1,17 @@
 from typing import Any
 
+from policydesk_api.repositories.pagination import fetch_all_rows
+
 
 def list_label_rows(client: Any, workspace_id: str) -> list[dict]:
-    return (
-        client.table("policy_labels")
-        .select("*")
-        .eq("workspace_id", workspace_id)
-        .order("name")
-        .execute()
-        .data
-        or []
+    return fetch_all_rows(
+        lambda: (
+            client.table("policy_labels")
+            .select("*")
+            .eq("workspace_id", workspace_id)
+            .order("name")
+            .order("id")
+        )
     )
 
 

@@ -45,6 +45,8 @@ export function useLabels() {
     labelRecords,
     labels,
     isLoading: Boolean(workspaceId) && labelsQuery.isPending,
+    error: labelsQuery.error instanceof Error ? labelsQuery.error.message : '',
+    refetch: labelsQuery.refetch,
     create: createMutation.mutateAsync,
     update: (id: string, name: string) => updateMutation.mutateAsync({ id, name }),
     remove: removeMutation.mutateAsync,

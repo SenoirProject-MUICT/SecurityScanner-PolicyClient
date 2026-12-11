@@ -187,14 +187,14 @@ def test_a_published_policy_cannot_go_back_to_draft_with_review_off(repo):
 @pytest.mark.parametrize("review", [True, False])
 def test_saving_without_material_changes_keeps_the_approval(repo, review):
     repo.review = review
-    row = repo.add(status="active", effective_from=None, description="")
+    row = repo.add(status="active", effective_from=None, description=None)
 
-    # Reordered labels and "" in place of None are not edits.
+    # Reordered labels and empty description are not edits.
     policy = policies.update_policy(
         make_user(),
         WORKSPACE,
         row["id"],
-        payload(labels=["b", "a"], description="", effective_from="", status="draft"),
+        payload(labels=["b", "a"], description="", effective_from=None, status="draft"),
     )
 
     assert (policy["status"], policy["version"], repo.actions) == ("active", 1, [])

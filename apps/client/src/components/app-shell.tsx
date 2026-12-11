@@ -36,9 +36,10 @@ function AppLayout() {
     // The route blocker can't undo enterWorkspace, so stop before the edit is thrown away.
     if (hasUnsavedChanges) { toast.warning('Save or discard your workspace name change before leaving.'); return }
     enterWorkspace(workspaceId)
-    const restOfPath = location.pathname.split('/').filter(Boolean).slice(1).join('/')
-    const targetPath = withWorkspaceId(restOfPath ? `/${restOfPath}` : '/', workspaceId)
-    navigate(`${targetPath}${location.search}${location.hash}`, { replace: true })
+    const segments = location.pathname.split('/').filter(Boolean).slice(1)
+    const isDetailRoute = (segments[0] === 'policies' && segments.length > 1) || (segments[0] === 'repositories' && segments.length > 1)
+    const targetPath = withWorkspaceId(isDetailRoute ? `/${segments[0]}` : segments.length ? `/${segments.join('/')}` : '/', workspaceId)
+    navigate(isDetailRoute ? targetPath : `${targetPath}${location.search}${location.hash}`, { replace: true })
   }
   return <div className="app-shell">
     <NavigationProgress state={navigationState} />

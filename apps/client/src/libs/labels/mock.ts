@@ -1,6 +1,6 @@
 import type { LabelRepository, PolicyLabel } from './types'
 import { simulateMockLoading } from '@/libs/mock-delay'
-import { getMockWorkspaceId } from '@/libs/workspaces/mock'
+import { getMockWorkspaceAccess, getMockWorkspaceId } from '@/libs/workspaces/mock'
 import { BRAND } from '@/constants/brand'
 
 const storageKey = 'policy-desk.labels.v1'
@@ -11,6 +11,8 @@ const defaults = ['Engineering', 'Security', 'Product', 'Operations'].map((name,
 export const mockLabelRepository: LabelRepository = {
   async list(workspaceId) {
     await simulateMockLoading()
+    const access = getMockWorkspaceAccess(workspaceId)
+    if (!access.user || !access.role) throw new Error('You are not an active member of this workspace.')
     const labels = readLabels()
     const scoped = labels.filter((label) => label.workspaceId === workspaceId)
     if (!scoped.length) {
