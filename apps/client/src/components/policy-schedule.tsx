@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Skeleton } from '@/components/ui/skeleton'
 import { getPolicyLifecycle, policyLifecycleLabels, toDateKey, type Policy } from '@/libs/policies'
 import { Select } from '@base-ui/react/select'
+import { popupMotion } from '@/libs/popup-motion'
 
 const WEEKDAYS = Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(new Date(2024, 0, index + 7)))
 
@@ -122,6 +123,6 @@ function ScheduleSelect({ ariaLabel, value, items, onChange }: { ariaLabel: stri
   const selected = items.find((item) => item.value === value)?.label ?? value
   return <Select.Root value={value} onValueChange={onChange}>
     <Select.Trigger className="schedule-select-trigger" aria-label={ariaLabel}><Select.Value>{selected}</Select.Value><Select.Icon><ChevronRight className="schedule-select-chevron" /></Select.Icon></Select.Trigger>
-    <Select.Portal><Select.Positioner className="schedule-select-positioner" sideOffset={6}><Select.Popup className="schedule-select-popup"><Select.List>{items.map((item) => <Select.Item key={item.value} value={item.value} className="schedule-select-item"><Select.ItemText>{item.label}</Select.ItemText><Select.ItemIndicator>✓</Select.ItemIndicator></Select.Item>)}</Select.List></Select.Popup></Select.Positioner></Select.Portal>
+    <Select.Portal><Select.Positioner className="schedule-select-positioner" sideOffset={6}><Select.Popup className={`schedule-select-popup ${popupMotion}`}><Select.List>{items.map((item) => <Select.Item key={item.value} value={item.value} className="schedule-select-item"><Select.ItemText>{item.label}</Select.ItemText><Select.ItemIndicator>✓</Select.ItemIndicator></Select.Item>)}</Select.List></Select.Popup></Select.Positioner></Select.Portal>
   </Select.Root>
 }

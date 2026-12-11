@@ -58,7 +58,7 @@ def test_delete_policy_uses_admin_client_after_admin_check(monkeypatch):
 def test_update_label_requires_admin(monkeypatch):
     updated = []
     monkeypatch.setattr(labels, "require_admin", forbid_admin)
-    monkeypatch.setattr(labels.repository, "update_label_row", lambda *args: updated.append(args))
+    monkeypatch.setattr(labels.repository, "rename_label_row", lambda *args: updated.append(args))
 
     with pytest.raises(HTTPException) as refused:
         labels.update_label(make_user(), WORKSPACE, "label-1", "Safety")
@@ -89,6 +89,8 @@ def test_create_and_list_labels_remain_available_to_members(monkeypatch):
         "created_at": "2026-01-01T00:00:00Z",
     }
     monkeypatch.setattr(labels, "require_admin", forbid_admin)
+    monkeypatch.setattr(labels, "require_member", lambda *args: None)
+    monkeypatch.setattr(labels, "get_admin_client", object)
     monkeypatch.setattr(labels.repository, "list_label_rows", lambda *args: [row])
     monkeypatch.setattr(labels.repository, "create_label_row", lambda *args: row)
 

@@ -217,8 +217,9 @@ def list_policy_activity(user: AuthenticatedUser, workspace_id: str) -> list[dic
 def record_policy_activity(
     user: AuthenticatedUser, workspace_id: str, policy_id: str, policy_name: str, activity_type: str
 ) -> None:
+    require_member(user.supabase, workspace_id, user.id)
     repository.create_activity_row(
-        user.supabase, workspace_id, user.id, policy_id, policy_name, activity_type
+        get_admin_client(), workspace_id, user.id, policy_id, policy_name, activity_type
     )
 
 

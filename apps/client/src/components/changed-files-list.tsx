@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronRight, ExternalLink } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { cn } from '@/libs/utils'
 import { groupChangedFiles, parseDiffLines, type DiffLineKind } from '@/libs/repositories/files'
 import type { ChangedFile, ChangedFileSummary } from '@/libs/repositories'
@@ -36,23 +37,22 @@ export function ChangedFilesList({ files, summary, requestUrl }: ChangedFilesLis
 
 function ChangedFileRow({ file, requestUrl }: { file: ChangedFile; requestUrl: string }) {
   const [open, setOpen] = useState(false)
-  const panelId = `patch-${file.id}`
-  return <div className="rounded-lg border bg-card text-card-foreground">
-    <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-2 rounded-lg p-3 text-left text-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none">
+  return <Collapsible open={open} onOpenChange={setOpen} className="rounded-lg border bg-card text-card-foreground">
+    <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-lg p-3 text-left text-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none">
       <ChevronRight aria-hidden="true" className={cn('size-4 shrink-0 transition-transform', open && 'rotate-90')} />
       <span className="min-w-0 flex-1 break-all font-mono">
         {file.previousPath ? <><span className="text-muted-foreground">{file.previousPath}</span> → {file.path}</> : file.path}
       </span>
       <Badge variant="outline" className="font-mono text-primary">+{file.additions}</Badge>
       <Badge variant="outline" className="font-mono text-destructive">−{file.deletions}</Badge>
-    </button>
-    {open && <div id={panelId} className="border-t">
+    </CollapsibleTrigger>
+    <CollapsibleContent className="border-t">
       {file.patch === null
         ? <p className="flex flex-wrap items-center gap-2 p-3 text-sm text-muted-foreground">The diff is not available for this file. GitHub does not return a patch for binary or very large files.
             <a href={requestUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">View it on GitHub<ExternalLink aria-hidden="true" className="size-3.5" /></a></p>
         : <PatchPreview patch={file.patch} requestUrl={requestUrl} />}
-    </div>}
-  </div>
+    </CollapsibleContent>
+  </Collapsible>
 }
 
 function PatchPreview({ patch, requestUrl }: { patch: string; requestUrl: string }) {

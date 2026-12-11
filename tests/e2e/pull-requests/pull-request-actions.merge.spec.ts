@@ -1,4 +1,5 @@
 import { action, authorizeGithub, checkRun, expect, githubLogin, openPull, test } from '../support/fake-github'
+import { recordMotion } from '../support/motion'
 
 test.describe('Merging a pull request', () => {
   test.skip(({ mode }) => mode !== 'stack', 'needs the API and the fake GitHub')
@@ -20,6 +21,19 @@ test.describe('Merging a pull request', () => {
       { action: 'merge', repository: 'api-service', number: 7, by: githubLogin, method: 'squash', title: 'Limit join codes (edited)', message: 'Edited message.' },
     ])
     expect(github.row(7)).toMatch(/^merged\|/)
+  })
+
+  test('keeps the form in the dialog while it closes @regression', async ({ admin, github }) => {
+    await openPull(admin, github.path(7))
+    await authorizeGithub(admin)
+    await action(admin, 'Merge…').click()
+    await expect(admin.getByRole('dialog').getByLabel('Commit title')).toBeVisible()
+    const motion = await recordMotion(admin, '[data-slot="dialog-content"]')
+
+    await admin.keyboard.press('Escape')
+
+    const [exit] = await motion.expectStarted('exit')
+    expect(exit.text).toContain('Commit title')
   })
 
   test('offers only the methods the repository allows @regression', async ({ admin, github }) => {

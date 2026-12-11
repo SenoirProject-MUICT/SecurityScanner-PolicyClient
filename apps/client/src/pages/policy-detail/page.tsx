@@ -36,6 +36,8 @@ export function PolicyDetailPage() {
   const [editorOpen, setEditorOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [decision, setDecision] = useState<Decision | null>(null)
+  // Outlives `decision`, so the dialog still has its wording while it closes.
+  const [shownDecision, setShownDecision] = useState<Decision | null>(null)
   const [note, setNote] = useState('')
   const [noteError, setNoteError] = useState('')
   const decidedRef = useRef(false)
@@ -71,7 +73,7 @@ export function PolicyDetailPage() {
     } catch (cause) { toast.error('Could not publish policy', { description: getMessage(cause) }) }
   }
 
-  function openDecision(next: Decision) { decidedRef.current = false; setDecision(next); setNote(''); setNoteError('') }
+  function openDecision(next: Decision) { decidedRef.current = false; setDecision(next); setShownDecision(next); setNote(''); setNoteError('') }
 
   async function confirmDecision() {
     if (!policy || !decision) return
@@ -95,13 +97,13 @@ export function PolicyDetailPage() {
   if (error) return <section className="page-empty"><h1>Could not load this policy</h1><p>{error}</p><Button variant="outline" onClick={() => navigate('/policies')}>Back to policies</Button></section>
   if (!policy) return <section className="page-empty"><h1>Policy not found</h1><p>It may have been removed or you may not have access to it.</p><Button variant="outline" onClick={() => navigate('/policies')}>Back to policies</Button></section>
 
-  const copy = decision ? decisionCopy[decision] : null
+  const copy = shownDecision ? decisionCopy[shownDecision] : null
   const approval = <PolicyApprovalCard policy={policy} reviewStatus={reviewStatus} reviewEnabled={reviewEnabled} onRetrySettings={() => void refetchSettings()} events={history.events} isLoading={history.isLoading} error={history.error} access={access} isBusy={isWorkflowUpdating} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onEdit={() => setEditorOpen(true)} />
   return <><PolicyDetail policy={policy} policies={policies} approval={approval} canToggle={isAdmin} canDelete={isAdmin} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} onBack={() => navigate('/policies')} onOpenPolicy={(item) => navigate(`/policies/${item.id}`)} onEdit={() => setEditorOpen(true)} onDelete={() => { if (isAdmin) setConfirmDelete(true) }} onToggle={(status) => void toggle(status)} /><PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} />
     <Dialog open={decision !== null && reviewEnabled === true} onOpenChange={(open) => { if (!open) setDecision(null) }}><DialogContent className="approval-dialog" finalFocus={() => decidedRef.current ? document.getElementById('approval-summary') : true}>{copy && <form onSubmit={(event) => { event.preventDefault(); void confirmDecision() }} noValidate>
       <DialogHeader><DialogTitle>{copy.title}</DialogTitle><DialogDescription>“{policy.name}” · {copy.description}</DialogDescription></DialogHeader>
-      <Field data-invalid={Boolean(noteError)} className="approval-note-field"><FieldLabel htmlFor="approval-note">{copy.label} {decision !== 'reject' && <span className="optional-label">Optional</span>}</FieldLabel><Textarea id="approval-note" value={note} onChange={(event) => { setNote(event.target.value); if (noteError) setNoteError('') }} aria-invalid={Boolean(noteError)} placeholder={copy.placeholder} rows={4} maxLength={1000} />{noteError ? <FieldError>{noteError}</FieldError> : <FieldDescription>Saved in the policy’s activity history.</FieldDescription>}</Field>
-      <DialogFooter className="approval-dialog-footer"><Button type="button" variant="outline" onClick={() => setDecision(null)}>Cancel</Button><Button type="submit" disabled={isWorkflowUpdating} className={decision === 'reject' ? 'confirm-delete' : 'dialog-submit'}>{isWorkflowUpdating ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : copy.confirm}</Button></DialogFooter>
+      <Field data-invalid={Boolean(noteError)} className="approval-note-field"><FieldLabel htmlFor="approval-note">{copy.label} {shownDecision !== 'reject' && <span className="optional-label">Optional</span>}</FieldLabel><Textarea id="approval-note" value={note} onChange={(event) => { setNote(event.target.value); if (noteError) setNoteError('') }} aria-invalid={Boolean(noteError)} placeholder={copy.placeholder} rows={4} maxLength={1000} />{noteError ? <FieldError>{noteError}</FieldError> : <FieldDescription>Saved in the policy’s activity history.</FieldDescription>}</Field>
+      <DialogFooter className="approval-dialog-footer"><Button type="button" variant="outline" onClick={() => setDecision(null)}>Cancel</Button><Button type="submit" disabled={isWorkflowUpdating} className={shownDecision === 'reject' ? 'confirm-delete' : 'dialog-submit'}>{isWorkflowUpdating ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : copy.confirm}</Button></DialogFooter>
     </form>}</DialogContent></Dialog>
     <AlertDialog open={isAdmin && confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent className="delete-dialog"><AlertDialogHeader><AlertDialogTitle>Remove this policy?</AlertDialogTitle><AlertDialogDescription>“{policy.name}” will be removed from your library. This can’t be undone.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Keep policy</AlertDialogCancel><AlertDialogAction className="confirm-delete" onClick={() => void deleteCurrent()}>Remove policy</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </>

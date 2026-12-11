@@ -1,9 +1,14 @@
 from fastapi import HTTPException
+from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import labels as repository
-from policydesk_api.services.workspace_access import require_admin
+from policydesk_api.services.workspace_access import require_admin, require_member
+
+MIN_LABEL_LENGTH = 2
+MAX_LABEL_LENGTH = 32
+DUPLICATE_LABEL = "A label with this name already exists."
 
 
 def list_labels(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
@@ -12,49 +17,57 @@ def list_labels(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
 
 def create_label(user: AuthenticatedUser, workspace_id: str, raw_name: str) -> dict:
     name = _clean_name(raw_name)
-    return _map_label(
-        repository.create_label_row(user.supabase, workspace_id, user.id, user.name, name)
-    )
+    require_member(user.supabase, workspace_id, user.id)
+    try:
+        row = repository.create_label_row(
+            get_admin_client(), workspace_id, user.id, user.name, name
+        )
+    except APIError as error:
+        if error.code == "23505":
+            raise HTTPException(status_code=409, detail=DUPLICATE_LABEL) from error
+        raise
+    return _map_label(row)
 
 
 def update_label(user: AuthenticatedUser, workspace_id: str, label_id: str, raw_name: str) -> dict:
-    require_admin(user.supabase, workspace_id, user.id, "Only workspace admins can rename labels.")
     name = _clean_name(raw_name)
-    existing = repository.get_label_row(user.supabase, label_id, workspace_id)
-    for policy in repository.list_policy_label_rows(user.supabase, workspace_id):
-        labels = policy.get("labels") or []
-        if existing["name"] in labels:
-            # Policies are written with the service role; RLS on the read above limits this to members.
-            repository.replace_policy_label(
-                get_admin_client(),
-                policy["id"],
-                workspace_id,
-                [name if label == existing["name"] else label for label in labels],
-            )
-    return _map_label(repository.update_label_row(user.supabase, label_id, workspace_id, name))
+    require_admin(user.supabase, workspace_id, user.id, "Only workspace admins can rename labels.")
+    try:
+        row = repository.rename_label_row(get_admin_client(), workspace_id, label_id, name)
+    except APIError as error:
+        if error.code == "23505":
+            raise HTTPException(status_code=409, detail=DUPLICATE_LABEL) from error
+        raise
+    if not row:
+        raise HTTPException(status_code=404, detail="This label could not be found.")
+    return _map_label(row)
 
 
 def delete_label(user: AuthenticatedUser, workspace_id: str, label_id: str) -> None:
     require_admin(user.supabase, workspace_id, user.id, "Only workspace admins can delete labels.")
-    existing = repository.get_label_row(user.supabase, label_id, workspace_id)
+    admin = get_admin_client()
+    existing = repository.get_label_row(admin, label_id, workspace_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="This label could not be found.")
     # Labels still assigned to policies can't be deleted; remove them from those policies first.
-    in_use = sum(
-        1
-        for policy in repository.list_policy_label_rows(user.supabase, workspace_id)
-        if existing["name"] in (policy.get("labels") or [])
-    )
+    in_use = repository.count_policies_with_label(admin, workspace_id, existing["name"])
     if in_use:
         raise HTTPException(
             status_code=409,
             detail=f"This label is used by {in_use} {'policy' if in_use == 1 else 'policies'}. Remove it from {'that policy' if in_use == 1 else 'those policies'} first.",
         )
-    repository.delete_label_row(user.supabase, label_id, workspace_id)
+    repository.delete_label_row(admin, label_id, workspace_id)
 
 
 def _clean_name(raw_name: str) -> str:
     name = raw_name.strip()
     if not name:
         raise HTTPException(status_code=422, detail="Enter a label name.")
+    if not (MIN_LABEL_LENGTH <= len(name) <= MAX_LABEL_LENGTH):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Label name must be between {MIN_LABEL_LENGTH} and {MAX_LABEL_LENGTH} characters.",
+        )
     return name
 
 
