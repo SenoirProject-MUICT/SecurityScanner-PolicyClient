@@ -220,6 +220,6 @@ def test_concurrent_duplicate_invite_returns_409(monkeypatch):
 
     with pytest.raises(HTTPException) as exc:
         members_service._invite(
-            admin, "00000000-0000-0000-0000-000000000001", make_user(), "dup@example.com", "member"
+            admin, "00000000-0000-0000-0000-000000000001", make_user(), "dup@example.com"
         )
     assert exc.value.status_code == 409
