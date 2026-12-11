@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SectionHeading } from '@/components/app-shell'
+import { Skeleton } from '@/components/ui/skeleton'
 import { POLICY_STARTERS, type PolicyStarter } from '@/constants/policy-starters'
 import { useGithubStatus, useRepositoryConnections } from '@/libs/repositories/hooks'
 import { useWorkspaceJoinCodes, useWorkspaceMembers } from '@/libs/workspaces/hooks'
@@ -53,6 +54,41 @@ export function GettingStarted({ workspaceName, isAdmin, onCreatePolicy, onNavig
       <li><StepLink {...github} onClick={() => onNavigate('/repositories')} /></li>
     </ol>
   </section>
+}
+
+/**
+ * Stands in while a workspace that was empty last time loads. It has the shape of the setup screen
+ * and none of its words, as someone may have added a policy since.
+ */
+export function GettingStartedLoading() {
+  return <div className="getting-started getting-started-loading" role="status">
+    <span className="sr-only">Loading workspace setup…</span>
+    <div aria-hidden="true">
+      <div className="section-heading"><Skeleton className="loading-setup-title" /></div>
+      <div className="setup-count"><span className="setup-bar">{[1, 2, 3].map((step) => <i key={step} />)}</span><Skeleton className="loading-setup-count" /></div>
+      <ol className="setup-steps">
+        <li><LoadingStep className="is-done" /></li>
+        <li>
+          <div className="setup-current">
+            <Skeleton className="loading-setup-mark" />
+            <Skeleton className="loading-setup-line" />
+            <Skeleton className="loading-setup-detail" />
+            <Skeleton className="loading-setup-button" />
+            <Skeleton className="loading-setup-summary" />
+          </div>
+        </li>
+        <li><LoadingStep hasDetail /></li>
+        <li><LoadingStep hasDetail /></li>
+      </ol>
+    </div>
+  </div>
+}
+
+function LoadingStep({ className = '', hasDetail = false }: { className?: string; hasDetail?: boolean }) {
+  return <div className={`setup-row ${className}`}>
+    <Skeleton className="loading-setup-mark" />
+    <span><Skeleton className="loading-setup-line" />{hasDetail && <Skeleton className="loading-setup-subline" />}</span>
+  </div>
 }
 
 /**
