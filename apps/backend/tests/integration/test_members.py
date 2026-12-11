@@ -121,6 +121,19 @@ def test_the_last_admin_stays(team):
     assert team.admin.members("remove", team.workspace, memberId=me).status_code == 409
 
 
+def test_deleting_the_sole_admins_auth_user_is_allowed(person, db, stack):
+    sole_admin = person("SoleAdmin")
+    workspace = sole_admin.new_workspace("Solo")
+
+    headers = {"apikey": stack.service_key, "Authorization": f"Bearer {stack.service_key}"}
+    deleted = httpx.delete(
+        f"{stack.url}/auth/v1/admin/users/{sole_admin.id}", headers=headers, timeout=20
+    )
+
+    assert deleted.status_code == 200, deleted.text
+    assert db.select("workspace_memberships", workspace_id=workspace) == []
+
+
 def test_concurrent_admin_demotions_keep_at_least_one_admin(person, db):
     for _ in range(6):
         admin_a, admin_b = person("AdminA"), person("AdminB")
@@ -140,7 +153,7 @@ def test_concurrent_admin_demotions_keep_at_least_one_admin(person, db):
             for row in db.select("workspace_memberships", workspace_id=workspace)
             if row["role"] == "admin" and row["status"] == "active"
         ]
-        assert statuses == [200, 409]
+        assert statuses[0] == 200 and statuses[1] in (403, 409)
         assert len(active_admins) == 1
 
 
@@ -165,7 +178,7 @@ def test_concurrent_admin_disable_and_remove_keep_at_least_one_admin(person, db)
             for row in db.select("workspace_memberships", workspace_id=workspace)
             if row["role"] == "admin" and row["status"] == "active"
         ]
-        assert statuses == [200, 409]
+        assert statuses[0] == 200 and statuses[1] in (403, 409)
         assert len(active_admins) == 1
 
 

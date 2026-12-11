@@ -72,6 +72,7 @@ where status <> 'active' and is_default;
 create or replace function public.enforce_workspace_last_admin()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 begin
@@ -81,6 +82,13 @@ begin
     or new.status <> 'active'
     or new.workspace_id <> old.workspace_id
   ) then
+    if tg_op = 'DELETE'
+      and old.user_id is not null
+      and not exists (select 1 from auth.users where id = old.user_id)
+    then
+      return old;
+    end if;
+
     perform 1 from public.workspaces where id = old.workspace_id for update;
     if not found then
       return old;
