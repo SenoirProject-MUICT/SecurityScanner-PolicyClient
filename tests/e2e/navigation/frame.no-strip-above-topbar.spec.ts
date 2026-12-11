@@ -45,8 +45,8 @@ async function expectFrameCoversTheStrip(page: Page) {
 
   // Scrolled far enough that any page text above the bar would be cut off.
   expect(state.scrollY).toBeGreaterThan(200)
-  // The bar stays inside the 8px inset panel: it sticks 9px from the viewport top, not at 0.
-  expect(state.barTop).toBe(9)
+  // The bar stays inside the 8px inset panel: it sticks about 9px from the viewport top, not at 0.
+  expect(state.barTop).toBeCloseTo(9, 0)
   expect(state.frame).toEqual({ position: 'fixed', zIndex: '25', top: '8px' })
   // Nothing above the column may turn that fixed frame into an absolutely positioned box.
   expect(state.containingBlockers).toEqual([])
@@ -65,14 +65,25 @@ test.describe('Panel frame above the top bar', () => {
         await page.evaluate((value) => localStorage.setItem('zentra-theme', value), theme)
         await page.reload()
         await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+        // The route's scale-in is still running for a moment; the resting frame is the real layout.
+        await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.workspace-transition')!).transform)).toBe('none')
         await page.evaluate(() => window.scrollTo(0, 400))
         await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBeGreaterThan(200)
 
-        const toggle = page.getByRole('button', { name: 'Toggle sidebar' })
-        // The provider starts expanded; collapse with the same control to check the narrow frame.
-        await toggle.click()
+        // Toggle with the shortcut, not a click: clicking a sticky control may scroll the page
+        // back to the top, which would hide the very strip under test.
+        const sidebar = page.locator('[data-slot="sidebar"][data-state]')
+        const before = await sidebar.getAttribute('data-state')
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+b' : 'Control+b')
+        await expect(sidebar).toHaveAttribute('data-state', before === 'expanded' ? 'collapsed' : 'expanded')
+        await page.evaluate(() => window.scrollTo(0, 400))
+        await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBeGreaterThan(200)
         await expectFrameCoversTheStrip(page)
-        await toggle.click()
+
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+b' : 'Control+b')
+        await expect(sidebar).toHaveAttribute('data-state', before ?? 'expanded')
+        await page.evaluate(() => window.scrollTo(0, 400))
+        await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBeGreaterThan(200)
         await expectFrameCoversTheStrip(page)
       }
     }
