@@ -192,14 +192,25 @@ def test_review_request_non_uuid_returns_404():
     assert exc.value.status_code == 404
 
 
-def test_send_invite_mail_failure_returns_502(monkeypatch):
+@pytest.mark.parametrize(
+    ("upstream_status", "expected_status"),
+    [
+        (400, 422),
+        (422, 422),
+        (429, 429),
+        (401, 502),
+        (403, 502),
+        (500, 502),
+    ],
+)
+def test_send_invite_upstream_status_mapping(monkeypatch, upstream_status, expected_status):
     request = httpx.Request("POST", "http://supabase.test/auth/v1/invite")
-    response = httpx.Response(500, request=request, json={"msg": "Error sending invite email"})
+    response = httpx.Response(upstream_status, request=request, json={"msg": "upstream error"})
     monkeypatch.setattr(members_service.httpx, "post", lambda *_args, **_kwargs: response)
 
     with pytest.raises(HTTPException) as exc:
         members_service._send_invite("newbie@example.com")
-    assert exc.value.status_code == 502
+    assert exc.value.status_code == expected_status
 
 
 def test_concurrent_duplicate_invite_returns_409(monkeypatch):

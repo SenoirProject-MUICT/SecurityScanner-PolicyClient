@@ -622,8 +622,13 @@ def _send_invite(email: str) -> str:
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
-        if 400 <= status < 500:
+        if status in (400, 422):
             raise HTTPException(status_code=422, detail="Enter a valid email address.") from exc
+        if status == 429:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many invitations were sent. Try again later.",
+            ) from exc
         raise HTTPException(
             status_code=502,
             detail="Could not send the invitation email. Check the mail server settings and try again.",
