@@ -65,6 +65,57 @@ create trigger normalize_workspace_membership_email
   before insert or update of email on public.workspace_memberships
   for each row execute function public.normalize_workspace_membership_email();
 
+update public.workspace_memberships
+set is_default = false
+where status <> 'active' and is_default;
+
+create or replace function public.enforce_workspace_last_admin()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if old.role = 'admin' and old.status = 'active' and (
+    tg_op = 'DELETE'
+    or new.role <> 'admin'
+    or new.status <> 'active'
+    or new.workspace_id <> old.workspace_id
+  ) then
+    if tg_op = 'DELETE'
+      and old.user_id is not null
+      and not exists (select 1 from auth.users where id = old.user_id)
+    then
+      return old;
+    end if;
+
+    perform 1 from public.workspaces where id = old.workspace_id for update;
+    if not found then
+      return old;
+    end if;
+
+    if not exists (
+      select 1
+      from public.workspace_memberships
+      where workspace_id = old.workspace_id
+        and role = 'admin'
+        and status = 'active'
+        and id <> old.id
+    ) then
+      raise exception 'A workspace must have at least one active admin.'
+        using errcode = 'check_violation';
+    end if;
+  end if;
+
+  return case when tg_op = 'DELETE' then old else new end;
+end;
+$$;
+
+drop trigger if exists enforce_workspace_last_admin on public.workspace_memberships;
+create trigger enforce_workspace_last_admin
+  before update of role, status, workspace_id or delete on public.workspace_memberships
+  for each row execute function public.enforce_workspace_last_admin();
+
 -- Invitation codes are generated and validated by the FastAPI workspace service.
 -- Codes are hashed for lookup and encrypted for admin-only recovery through the API.
 create table if not exists public.workspace_join_codes (
