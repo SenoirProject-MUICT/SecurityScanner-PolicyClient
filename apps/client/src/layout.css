@@ -63,7 +63,6 @@
 
 /* Overlays stay inside the viewport and scroll. */
 [data-slot="dialog-content"], [data-slot="alert-dialog-content"] { max-height: calc(100dvh - 24px); overflow-y: auto; }
-.policy-dialog-footer { margin: 17px 0 0; }
 .catalog-label-popover { display: flex; max-height: var(--available-height); flex-direction: column; }
 .catalog-label-command { display: flex; min-height: 0; flex-direction: column; }
 .catalog-label-command > :not(.catalog-label-options) { flex: 0 0 auto; }
@@ -80,5 +79,5 @@
 @media (max-width: 480px) {
   /* flex: 1 collapsed these to nothing once the footer stacked into a column. */
   .policy-dialog-footer button { height: 36px; flex: none; }
-  .policy-dialog-footer { margin-bottom: -17px; padding: 12px 0 17px; }
+  .policy-dialog-footer { margin: 16px -16px -17px; padding: 12px 16px 17px; }
 }

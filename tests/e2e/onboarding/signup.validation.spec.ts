@@ -28,6 +28,22 @@ test.describe('sign-up validation', () => {
     expect(requests).toEqual([])
   })
 
+  test('explains the 72-byte UTF-8 limit for multibyte passwords @regression', async ({ page }) => {
+    const requests: string[] = []
+    page.on('request', (request) => { if (request.url().includes('/auth/sign-up')) requests.push(request.url()) })
+    await page.goto('/login')
+    await button(page, 'Create an account').click()
+    await page.getByLabel('Your name').fill('Suda')
+    await page.getByLabel('Email address').fill(newPerson().email)
+    // 30 Thai characters = 90 UTF-8 bytes (> 72-byte limit).
+    await page.getByLabel('Password').fill('ก'.repeat(30))
+    await button(page, 'Create account').click()
+    await expect(page.getByText(/72 bytes.*UTF-8/i)).toBeVisible()
+    await expect(page.getByText(/72 characters/i)).toHaveCount(0)
+    await expect(page.getByLabel('Password')).toHaveAttribute('aria-invalid', 'true')
+    expect(requests).toEqual([])
+  })
+
   test('shows an API validation error as text, not [object Object] @regression', async ({ page, mode }) => {
     test.skip(mode !== 'stack', 'The API produces this error')
     await page.goto('/login')

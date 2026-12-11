@@ -13,10 +13,20 @@ import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { BrandLogo } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
 
+const MAX_PASSWORD_UTF8_BYTES = 72
+const PASSWORD_BYTE_LIMIT_MESSAGE = 'Password must be 72 bytes or fewer in UTF-8 (non-Latin characters and emoji use multiple bytes).'
+const utf8Encoder = new TextEncoder()
+
 const email = z.email('Enter a valid email address.')
 // The length rule belongs to new passwords only; sign-in just needs whatever the account already has.
 const signInSchema = z.object({ name: z.string(), email, password: z.string().min(1, 'Enter your password.') })
-const signUpSchema = z.object({ name: z.string().trim().min(1, 'Enter your name.').max(60, 'Use 60 characters or fewer.'), email, password: z.string().min(8, 'Use at least 8 characters.') })
+const signUpSchema = z.object({
+  name: z.string().trim().min(1, 'Enter your name.').max(60, 'Use 60 characters or fewer.'),
+  email,
+  password: z.string()
+    .min(8, 'Use at least 8 characters.')
+    .refine((value) => utf8Encoder.encode(value).length <= MAX_PASSWORD_UTF8_BYTES, PASSWORD_BYTE_LIMIT_MESSAGE),
+})
 type Values = z.infer<typeof signInSchema>
 
 export function LoginPage() {
@@ -78,9 +88,10 @@ export function LoginPage() {
   </main>
 }
 
-/** Reword the two errors Supabase Auth returns that don't tell people what to do next. */
+/** Reword Supabase Auth errors that don't tell people what to do next. */
 function friendlyAuthError(message: string) {
   if (message === 'User already registered') return 'An account with this email already exists. Sign in instead.'
   if (message === 'Invalid login credentials') return 'That email and password don’t match. Check them and try again.'
+  if (/password/i.test(message) && /72\s+characters/i.test(message)) return PASSWORD_BYTE_LIMIT_MESSAGE
   return message
 }
