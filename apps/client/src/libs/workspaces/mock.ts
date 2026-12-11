@@ -1,18 +1,20 @@
 import { simulateMockLoading } from '@/libs/mock-delay'
-import type { CreatedWorkspaceJoinCode, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService } from './types'
+import type { CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService } from './types'
 import { WorkspaceAccessDeniedError } from './errors'
 
 const storageKey = 'policy-desk.mock-workspaces.v1'
 type MockWorkspace = { id: string; name: string; createdAt: string; policyReviewEnabled?: boolean }
 type MockJoinCode = WorkspaceJoinCode & { codeHash: string; code?: string }
-type MockData = { workspaces: MockWorkspace[]; members: WorkspaceMember[]; joinCodes: MockJoinCode[] }
+type MockMember = WorkspaceMember & { invitedBy?: string }
+type MockData = { workspaces: MockWorkspace[]; members: MockMember[]; joinCodes: MockJoinCode[] }
 
 export const mockWorkspaceMemberService: WorkspaceMemberService = {
   async listWorkspaces(user) {
     await simulateMockLoading()
     const data = readData()
     const active = data.members.filter((member) => member.userId === user.id && member.status === 'active')
-    if (!active.length && data.members.some((member) => member.userId === user.id)) throw new WorkspaceAccessDeniedError()
+    // A pending invitation is not a membership yet; it must not hide the setup screen.
+    if (!active.length && data.members.some((member) => member.userId === user.id && member.status !== 'invited')) throw new WorkspaceAccessDeniedError()
     // A new user has no workspace yet; return none so the app shows workspace setup.
     if (!active.length) return []
     if (!active.some((member) => member.isDefault)) {
@@ -20,6 +22,47 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
       writeData(data)
     }
     return active.map((member) => ({ id: member.workspaceId, name: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', role: member.role, isDefault: member.isDefault }))
+  },
+  async listInvites() {
+    await simulateMockLoading()
+    const user = readCurrentUser()
+    const data = readData()
+    if (!user) return []
+    return data.members
+      .filter((member) => member.userId === user.id && member.status === 'invited')
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((member): WorkspaceInvite => ({ inviteId: member.id, workspaceId: member.workspaceId, workspaceName: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', invitedBy: member.invitedBy ?? '', invitedAt: member.createdAt }))
+  },
+  async acceptInvite(inviteId) {
+    await simulateMockLoading()
+    const user = readCurrentUser()
+    if (!user) throw new Error('Sign in to accept this invitation.')
+    const data = readData()
+    const member = data.members.find((item) => item.id === inviteId && item.userId === user.id)
+    if (!inviteId) throw new Error('Choose a valid invitation.')
+    if (!member) throw new Error('This invitation is no longer available. Ask for a new one.')
+    if (member.status === 'active') throw new Error('You already belong to this workspace.')
+    if (member.status !== 'invited') throw new Error('This invitation is no longer available. Ask for a new one.')
+    // One conditional update, like the server: a double click cannot accept twice.
+    member.status = 'active'
+    member.name = user.name
+    member.email = user.email
+    if (!data.members.some((item) => item.userId === user.id && item.status === 'active' && item.isDefault)) member.isDefault = true
+    writeData(data)
+    return member.workspaceId
+  },
+  async declineInvite(inviteId) {
+    await simulateMockLoading()
+    const user = readCurrentUser()
+    if (!user) throw new Error('Sign in to decline this invitation.')
+    const data = readData()
+    const member = data.members.find((item) => item.id === inviteId && item.userId === user.id)
+    if (!inviteId) throw new Error('Choose a valid invitation.')
+    if (!member) throw new Error('This invitation is no longer available. Ask for a new one.')
+    if (member.status === 'active') throw new Error('You already belong to this workspace.')
+    if (member.status !== 'invited') throw new Error('This invitation is no longer available. Ask for a new one.')
+    data.members = data.members.filter((item) => item.id !== inviteId)
+    writeData(data)
   },
   async createWorkspace(name) {
     await simulateMockLoading()
@@ -98,7 +141,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     const account = data.members.find((member) => member.userId && member.email.toLowerCase() === normalized)
     if (!account) throw new Error('No registered account was found for that email. Email invites only add existing accounts—share a join code for new teammates.')
     // The invitation is pending: the invited account gets access only when they accept it.
-    data.members.push({ id: `mock-membership-${hash(`${workspaceId}:${account.userId}`)}`, workspaceId, userId: account.userId, email: normalized, name: account.name, role: 'member', status: 'invited', isDefault: false, createdAt: new Date().toISOString() })
+    data.members.push({ id: `mock-membership-${hash(`${workspaceId}:${account.userId}`)}`, workspaceId, userId: account.userId, email: normalized, name: account.name, role: 'member', status: 'invited', isDefault: false, createdAt: new Date().toISOString(), invitedBy: readCurrentUser()?.name ?? '' })
     writeData(data)
   },
   async listJoinCodes(workspaceId) {

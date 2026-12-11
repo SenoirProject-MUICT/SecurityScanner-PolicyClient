@@ -13,6 +13,7 @@ import { useAuthMutations } from '@/libs/auth/hooks'
 import type { WorkspaceOption } from '@/libs/workspaces'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { BrandLogo } from '@/components/brand-logo'
+import { WorkspaceInviteList } from '@/components/workspace-invite-list'
 import { BRAND } from '@/constants/brand'
 import { JOIN_CODE_HINT, JOIN_CODE_PLACEHOLDER, WORKSPACE_NAME_HINT, WORKSPACE_NAME_PLACEHOLDER } from '@/constants/workspace-form'
 import { getInitials } from '@/libs/utils'
@@ -112,6 +113,8 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
       </div>
 
       {accessNotice && <Alert variant="destructive"><AlertDescription>{accessNotice}</AlertDescription></Alert>}
+
+      <WorkspaceInviteList className="workspace-manager-invites" />
 
       <div className="workspace-manager-list">
         {workspaces.map((workspace, index) => <WorkspaceCard key={workspace.id} workspace={workspace} variant={index % 3} onSelect={enterWorkspace} />)}

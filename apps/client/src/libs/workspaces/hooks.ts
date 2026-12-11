@@ -4,7 +4,7 @@ import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { workspaceMutationKeys, workspaceQueryKeys } from './query-keys'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import { createWorkspace, deleteWorkspace, inviteWorkspaceMember, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, updateWorkspace, type WorkspaceMemberStatus, type WorkspaceRole } from './index'
+import { createWorkspace, deleteWorkspace, inviteWorkspaceMember, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, updateWorkspace, acceptWorkspaceInvite, declineWorkspaceInvite, listWorkspaceInvites, type WorkspaceMemberStatus, type WorkspaceRole } from './index'
 import { WorkspaceAccessDeniedError } from './errors'
 
 const WORKSPACE_QUERY_RETRY_LIMIT = 2
@@ -88,6 +88,43 @@ export function useWorkspaces() {
     updateWorkspace: (workspaceId: string, name: string) => updateMutation.mutateAsync({ workspaceId, name }),
     deleteWorkspace: deleteMutation.mutateAsync,
     isMutating: createMutation.isPending || joinMutation.isPending || updateMutation.isPending || deleteMutation.isPending,
+  }
+}
+
+/**
+ * The signed-in account's pending invitations. A failure here is reported, never thrown: the
+ * setup and picker screens must still let someone create or join a workspace.
+ */
+export function useWorkspaceInvites() {
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const userId = user?.id ?? ''
+  const invitesQuery = useQuery({
+    queryKey: workspaceQueryKeys.invites(userId),
+    queryFn: listWorkspaceInvites,
+    enabled: Boolean(user),
+    retry: 1,
+    refetchOnWindowFocus: true,
+  })
+  // Accepting changes the workspace list too; declining only removes an invitation.
+  const refresh = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.invites(userId) }),
+    queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(userId) }),
+  ])
+  const acceptMutation = useMutation({ mutationKey: workspaceMutationKeys.acceptInvite(), mutationFn: (inviteId: string) => acceptWorkspaceInvite(inviteId), onSuccess: refresh })
+  const declineMutation = useMutation({ mutationKey: workspaceMutationKeys.declineInvite(), mutationFn: (inviteId: string) => declineWorkspaceInvite(inviteId), onSuccess: refresh })
+  const pendingInviteId = acceptMutation.isPending ? acceptMutation.variables : declineMutation.isPending ? declineMutation.variables : ''
+  return {
+    invites: invitesQuery.data ?? [],
+    isLoading: Boolean(user) && invitesQuery.isPending,
+    error: invitesQuery.error instanceof Error ? invitesQuery.error.message : '',
+    refetch: invitesQuery.refetch,
+    refresh,
+    acceptInvite: acceptMutation.mutateAsync,
+    declineInvite: declineMutation.mutateAsync,
+    isAccepting: acceptMutation.isPending,
+    isDeclining: declineMutation.isPending,
+    pendingInviteId,
   }
 }
 

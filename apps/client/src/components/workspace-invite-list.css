@@ -1,0 +1,44 @@
+/* Pending invitations, shared by the first-run setup screen and the workspace picker. */
+.workspace-setup-invites { margin-bottom: 16px; }
+.workspace-manager-invites { margin-bottom: 22px; }
+.workspace-invites { width: 100%; padding: 16px; text-align: left; background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: 16px; box-shadow: 0 8px 24px rgba(35, 75, 47, .04); }
+.workspace-invites-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.workspace-invites-heading > svg { width: 16px; height: 16px; color: var(--success-text); }
+.workspace-invites-heading h2 { margin: 0; color: var(--text-primary); font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+.workspace-invites-count { display: inline-grid; min-width: 20px; height: 20px; padding: 0 6px; place-items: center; color: var(--brand-foreground); background: var(--brand); border-radius: 999px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.workspace-invites-alert { margin-bottom: 10px; }
+.workspace-invites-alert [data-slot="alert-description"] { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+
+.workspace-invite-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.workspace-invite { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; background: var(--surface-subtle); border: 1px solid var(--border-subtle); border-radius: 12px; }
+.workspace-invite-tile { display: grid; width: 34px; height: 34px; place-items: center; overflow: hidden; color: var(--success-text); background: var(--success-surface); border-radius: 9px; font-size: 12px; font-weight: 600; }
+.workspace-invite-copy { display: grid; min-width: 0; gap: 3px; }
+.workspace-invite-workspace { overflow-wrap: anywhere; color: var(--text-primary); font-size: 14px; font-weight: 600; line-height: 1.3; }
+.workspace-invite-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
+.workspace-invite-meta time { color: var(--text-secondary); }
+.workspace-invite-dot { color: var(--text-subtle); }
+.workspace-invite-actions { display: flex; align-items: center; gap: 8px; }
+.workspace-invite-actions [data-slot="button"] { min-height: 36px; }
+
+.workspace-invite.is-loading { align-items: start; }
+.workspace-invite.is-loading [data-slot="skeleton"] { background: var(--border-default); }
+.workspace-invite-title-line { width: min(190px, 62%); height: 14px; }
+.workspace-invite-meta-line { width: min(250px, 80%); height: 12px; }
+
+.sidebar-workspace { position: relative; }
+.sidebar-invite-dot { display: inline-grid; min-width: 16px; height: 16px; padding: 0 4px; flex: 0 0 auto; place-items: center; color: var(--brand-foreground); background: var(--brand); border-radius: 999px; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.sidebar-invite-count { display: inline-grid; min-width: 18px; height: 18px; padding: 0 5px; margin-left: auto; place-items: center; color: var(--brand-foreground); background: var(--brand); border-radius: 999px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+[data-slot="sidebar"][data-collapsible="icon"] .sidebar-invite-dot { position: absolute; top: -1px; right: 0; }
+
+@media (max-width: 600px) {
+  .workspace-invites { padding: 14px; border-radius: 14px; }
+  .workspace-invite { grid-template-columns: 30px minmax(0, 1fr); align-items: start; gap: 10px; padding: 12px; }
+  .workspace-invite-tile { width: 30px; height: 30px; border-radius: 8px; font-size: 11px; }
+  .workspace-invite-actions { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 2px; }
+  .workspace-invite-actions [data-slot="button"] { min-height: 44px; }
+  .workspace-invite.is-loading { grid-template-columns: 30px minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-invites [data-slot="skeleton"] { animation: none; }
+}

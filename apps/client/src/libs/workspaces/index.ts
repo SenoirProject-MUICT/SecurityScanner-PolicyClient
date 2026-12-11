@@ -2,10 +2,13 @@ import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { mockWorkspaceMemberService } from './mock'
 import { apiWorkspaceMemberService } from './api'
 
-export type { CreatedWorkspaceJoinCode, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceMemberStatus, WorkspaceOption, WorkspaceRole } from './types'
+export type { CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceMemberStatus, WorkspaceOption, WorkspaceRole } from './types'
 
 const service = useRuntimeModeStore.getState().isProd ? apiWorkspaceMemberService : mockWorkspaceMemberService
 export const listWorkspaces = service.listWorkspaces.bind(service)
+export const listWorkspaceInvites = service.listInvites.bind(service)
+export const acceptWorkspaceInvite = service.acceptInvite.bind(service)
+export const declineWorkspaceInvite = service.declineInvite.bind(service)
 export const createWorkspace = service.createWorkspace.bind(service)
 export const joinWorkspace = service.joinWorkspace.bind(service)
 export const updateWorkspace = service.updateWorkspace.bind(service)
