@@ -2,6 +2,7 @@ import { CircleCheck, CircleX, Clock, History, Pencil, Power, PowerOff, RotateCc
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingStatus } from '@/components/ui/loading-status'
 import { SettingsUnavailableNotice } from '@/components/settings-unavailable-notice'
 import type { ReviewStatus } from '@/libs/workspace-settings/hooks'
 import type { Policy, PolicyApprovalAction, PolicyApprovalEvent } from '@/libs/policies'
@@ -49,7 +50,7 @@ export function PolicyApprovalCard({ policy, reviewStatus, reviewEnabled, onRetr
     <div className="approval-state">
       {reviewStatus !== 'ready' ? <div className="approval-state-copy flex-1" id="approval-summary" tabIndex={-1}>
         {reviewStatus === 'loading'
-          ? <div className="grid gap-2" role="status" aria-label="Loading policy review setting"><Skeleton className="h-3 w-20" /><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-full max-w-sm" /></div>
+          ? <LoadingStatus className="grid gap-2" label="Loading policy review setting"><Skeleton className="h-3 w-20" /><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-full max-w-sm" /></LoadingStatus>
           : <SettingsUnavailableNotice message="Policy review settings couldn’t be loaded right now, so this policy’s workflow actions are unavailable." onRetry={onRetrySettings} />}
       </div> : <><div className="approval-state-copy" id="approval-summary" tabIndex={-1}><p className="section-eyebrow">{reviewEnabled === false ? 'PUBLISHING' : 'APPROVAL'}</p><h2>{summary.title}</h2><p>{summary.description}</p>
         {reviewEnabled && policy.status === 'rejected' && decision?.note && <blockquote className="approval-reason"><strong>{decision.actorName} wrote</strong>{decision.note}</blockquote>}
@@ -65,7 +66,7 @@ export function PolicyApprovalCard({ policy, reviewStatus, reviewEnabled, onRetr
     </div>
     <section className="approval-history" aria-labelledby="approval-history-heading">
       <p className="section-eyebrow" id="approval-history-heading"><History aria-hidden="true" /> ACTIVITY HISTORY</p>
-      {isLoading ? <div className="approval-history-loading" aria-label="Loading approval history">{[0, 1].map((item) => <Skeleton key={item} />)}</div>
+      {isLoading ? <LoadingStatus className="approval-history-loading" label="Loading approval history">{[0, 1].map((item) => <Skeleton key={item} />)}</LoadingStatus>
         : error ? <p className="muted-copy" role="alert">Could not load the approval history: {error}</p>
         : events.length ? <ol className="approval-timeline">{events.map((event) => { const { verb, icon: Icon } = actionCopy[event.action]; return <li key={event.id} className={`approval-event is-${event.action}`}>
           <span className="approval-event-icon"><Icon aria-hidden="true" /></span>

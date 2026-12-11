@@ -2,6 +2,7 @@ import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
 import { ApiRoute, HttpStatus } from './routes'
 import { apiBaseUrl } from './config'
 import { clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession, type ApiSession } from '@/libs/auth/session'
+import { BRAND } from '@/constants/brand'
 
 export { apiBaseUrl } from './config'
 export { ApiRoute, HttpMethod, HttpStatus } from './routes'
@@ -38,8 +39,15 @@ function expireSession() {
 
 function toApiError(error: unknown): unknown {
   if (axios.isAxiosError<ErrorBody>(error)) {
-    const data = error.response?.data
-    return new ApiError(errorDetail(data?.detail) || data?.error || error.message || 'API request failed.', error.response?.status ?? 0, { cause: error })
+    // Without a response the transport words ("Network Error", "timeout of 10000ms exceeded") tell
+    // people nothing, and they would surface on every screen. A cancelled request keeps its own
+    // message so callers that check for cancellation behave as before.
+    if (!error.response) {
+      const cancelled = axios.isCancel(error) || error.code === 'ERR_CANCELED'
+      return new ApiError(cancelled ? error.message : `Could not reach ${BRAND.name}. Check your connection and try again.`, 0, { cause: error })
+    }
+    const data = error.response.data
+    return new ApiError(errorDetail(data?.detail) || data?.error || error.message || 'API request failed.', error.response.status, { cause: error })
   }
   return error
 }

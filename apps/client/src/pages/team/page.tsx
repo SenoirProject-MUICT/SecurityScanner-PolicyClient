@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingStatus } from '@/components/ui/loading-status'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceMembers, useWorkspaces } from '@/libs/workspaces/hooks'
 import type { WorkspaceMember, WorkspaceRole } from '@/libs/workspaces'
@@ -104,7 +105,7 @@ function TeamView() {
     </div>
 
     {isLoading
-      ? <div className="team-list" aria-label="Loading team members">{[0, 1, 2].map((item) => <div className="team-row" key={item}><Skeleton className="team-avatar" /><div className="team-identity"><Skeleton className="h-3 w-36" /><Skeleton className="h-3 w-52 max-w-full" /></div></div>)}</div>
+      ? <LoadingStatus className="team-list" label="Loading team members">{[0, 1, 2].map((item) => <div className="team-row" key={item}><Skeleton className="team-avatar" /><div className="team-identity"><Skeleton className="h-3 w-36" /><Skeleton className="h-3 w-52 max-w-full" /></div></div>)}</LoadingStatus>
       : shown.length
         ? <ul className="team-list" aria-label="Workspace members">{shown.map((member) => <MemberRow
             key={member.id}

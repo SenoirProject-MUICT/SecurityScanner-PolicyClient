@@ -59,7 +59,7 @@ function PatchPreview({ patch, requestUrl }: { patch: string; requestUrl: string
   const lines = parseDiffLines(patch)
   const visible = lines.slice(0, PATCH_LINE_LIMIT)
   return <>
-    <pre className="overflow-x-auto py-1 font-mono text-xs leading-5" aria-label="Patch preview">{visible.map((line, index) => <code key={index} className={cn('block min-w-max px-3 whitespace-pre', diffLineStyles[line.kind])}>{line.text || ' '}</code>)}</pre>
+    <pre className="overflow-x-auto py-1 font-mono text-xs leading-5" role="group" aria-label="Patch preview">{visible.map((line, index) => <code key={index} className={cn('block min-w-max px-3 whitespace-pre', diffLineStyles[line.kind])}>{line.text || ' '}</code>)}</pre>
     {lines.length > visible.length && <p className="border-t p-3 text-sm text-muted-foreground">Showing the first {PATCH_LINE_LIMIT} of {lines.length} lines. <a href={requestUrl} target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">View the full diff on GitHub</a></p>}
   </>
 }

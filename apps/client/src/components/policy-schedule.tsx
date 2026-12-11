@@ -9,13 +9,14 @@ import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingStatus } from '@/components/ui/loading-status'
 import { getPolicyLifecycle, policyLifecycleLabels, toDateKey, type Policy } from '@/libs/policies'
 import { Select } from '@base-ui/react/select'
 import { popupMotion } from '@/libs/popup-motion'
 
 const WEEKDAYS = Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(new Date(2024, 0, index + 7)))
 
-export function PolicySchedule({ isLoading = false }: { isLoading?: boolean }) {
+export function PolicySchedule({ isLoading = false, announceLoading = true }: { isLoading?: boolean; announceLoading?: boolean }) {
   const { policies } = usePolicies()
   const navigate = useWorkspaceNavigate()
   const [viewMonth, setViewMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1) })
@@ -54,7 +55,7 @@ export function PolicySchedule({ isLoading = false }: { isLoading?: boolean }) {
       <div className="schedule-content-layout">
       <TooltipProvider delay={350}>
       <div className="schedule-scroll" role="region" aria-label={`Policy calendar for ${monthLabel}`} tabIndex={0}>
-        {isLoading ? <div className="calendar-loading" aria-label="Loading schedule"><div className="calendar-loading-weekdays">{Array.from({ length: 7 }, (_, index) => <Skeleton key={index} />)}</div>{Array.from({ length: 5 }, (_, week) => <div className="calendar-loading-week" key={week}>{Array.from({ length: 7 }, (_, day) => <Skeleton key={day} />)}</div>)}</div> : <>
+        {isLoading ? <LoadingStatus className="calendar-loading" label="Loading schedule" announce={announceLoading}><div className="calendar-loading-weekdays">{Array.from({ length: 7 }, (_, index) => <Skeleton key={index} />)}</div>{Array.from({ length: 5 }, (_, week) => <div className="calendar-loading-week" key={week}>{Array.from({ length: 7 }, (_, day) => <Skeleton key={day} />)}</div>)}</LoadingStatus> : <>
         <div className="calendar-month-grid">
           <div className="calendar-weekdays">{WEEKDAYS.map((weekday) => <span key={weekday}>{weekday}</span>)}</div>
           <div className="calendar-weeks">{weeks.map((week) => {
@@ -74,7 +75,7 @@ export function PolicySchedule({ isLoading = false }: { isLoading?: boolean }) {
       </div>
       </TooltipProvider>
       <aside className="schedule-detail-panel" aria-live="polite">
-        {isLoading ? <div className="schedule-detail-loading" aria-label="Loading policy details"><Skeleton className="loading-detail-label" /><Skeleton className="loading-detail-title" /><Skeleton className="loading-detail-copy" /><Skeleton className="loading-detail-copy short" /></div> : selectedPolicy ? <>
+        {isLoading ? <LoadingStatus className="schedule-detail-loading" label="Loading policy details" announce={announceLoading}><Skeleton className="loading-detail-label" /><Skeleton className="loading-detail-title" /><Skeleton className="loading-detail-copy" /><Skeleton className="loading-detail-copy short" /></LoadingStatus> : selectedPolicy ? <>
           <div className="schedule-detail-topline"><span>POLICY DETAILS</span><button type="button" aria-label="Clear selected policy" onClick={() => { (document.querySelector<HTMLElement>('.schedule-bar.is-selected') ?? document.querySelector<HTMLElement>('.schedule-scroll'))?.focus(); setSelectedPolicyId(null) }}>×</button></div>
           <h3>{selectedPolicy.name}</h3>
           <PolicyStatusBadge policy={selectedPolicy} />

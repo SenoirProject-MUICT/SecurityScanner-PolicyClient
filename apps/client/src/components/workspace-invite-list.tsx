@@ -86,7 +86,7 @@ export function WorkspaceInviteList({ className = '' }: Props) {
 
   const show = isLoading || Boolean(error) || Boolean(actionError) || invites.length > 0
   return <>
-    <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
+    <p className="sr-only" role="status" aria-live="polite">{announcement || (isLoading && !invites.length ? 'Loading invitations' : '')}</p>
     {show && <section className={`workspace-invites${className ? ` ${className}` : ''}`} aria-label="Pending invitations" aria-busy={isLoading && !invites.length}>
       <div className="workspace-invites-heading"><MailPlus aria-hidden="true" /><h2>Pending invitations</h2>{!isLoading && invites.length > 0 && <span className="workspace-invites-count" aria-hidden="true">{invites.length}</span>}</div>
       {error && <Alert variant="destructive" className="workspace-invites-alert"><AlertCircle aria-hidden="true" /><AlertDescription>Couldn’t load invitations. You can still create or join a workspace. <Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>}
