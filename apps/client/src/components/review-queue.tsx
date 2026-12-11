@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingStatus } from '@/components/ui/loading-status'
 import { ReviewRequestCard } from '@/components/review-request-card'
 import { useReviewRequests } from '@/libs/repositories/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
@@ -37,7 +38,7 @@ export function ReviewQueue({ repositoryId, isImporting, lastSyncedAt }: ReviewQ
     </div>
     {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}
     {isLoading
-      ? <div className="flex flex-col gap-3" aria-label="Loading pull requests">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-24 w-full" />)}</div>
+      ? <LoadingStatus className="flex flex-col gap-3" label="Loading pull requests">{[0, 1, 2].map((item) => <Skeleton key={item} className="h-24 w-full" />)}</LoadingStatus>
       : requests.length === 0
         ? <Empty className="border">
             <EmptyHeader>

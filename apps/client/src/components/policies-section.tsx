@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import { getPolicyLifecycle, type Policy } from '@/libs/policies'
 import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingStatus } from '@/components/ui/loading-status'
 import { useLabels } from '@/libs/labels/hooks'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { PolicyLabelDot } from '@/components/policy-label-badge'
@@ -150,7 +151,7 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
         <ToggleGroupItem value="list" aria-label="List view" title="List view"><List /></ToggleGroupItem>
       </ToggleGroup>
     </div>
-    {isLoading ? <div className={view === 'grid' ? 'library-grid' : 'library-list'} aria-label="Loading policies">{[0, 1, 2, 3, 4, 5].map((index) => <Skeleton className={view === 'grid' ? 'library-card-skeleton' : 'library-row-skeleton'} key={index} />)}</div>
+    {isLoading ? <LoadingStatus className={view === 'grid' ? 'library-grid' : 'library-list'} label="Loading policies">{[0, 1, 2, 3, 4, 5].map((index) => <Skeleton className={view === 'grid' ? 'library-card-skeleton' : 'library-row-skeleton'} key={index} />)}</LoadingStatus>
       : loadError && !policies.length ? <div className="empty-library" role="alert"><span className="empty-library-icon"><AlertCircle size={21} /></span><h2>Could not load policies</h2><p>{loadError}</p>{onRetry && <Button variant="outline" onClick={onRetry}>Try again</Button>}</div>
       : visible.length ? view === 'grid' ? <div className="library-grid">{visible.map((policy) => <PolicyCard policy={policy} onOpen={onOpenPolicy} key={policy.id} />)}</div>
         : <div className="library-list">
