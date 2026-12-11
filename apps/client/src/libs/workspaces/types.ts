@@ -38,7 +38,7 @@ export type WorkspaceMemberService = {
   updateWorkspace(workspaceId: string, name: string): Promise<void>
   deleteWorkspace(workspaceId: string): Promise<void>
   listMembers(workspaceId: string): Promise<{ members: WorkspaceMember[]; canManage: boolean }>
-  invite(workspaceId: string, email: string, role: WorkspaceRole): Promise<void>
+  invite(workspaceId: string, email: string): Promise<void>
   listJoinCodes(workspaceId: string): Promise<WorkspaceJoinCode[]>
   createJoinCode(workspaceId: string, expiresInDays: number): Promise<CreatedWorkspaceJoinCode>
   revealJoinCode(workspaceId: string, codeId: string): Promise<string>

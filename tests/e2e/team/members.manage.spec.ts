@@ -1,5 +1,5 @@
 import { expect, test, uniqueId } from '../support/fixtures'
-import { apiSignUp } from '../support/stack-team'
+import { apiSignUp, apiWorkspaceAction } from '../support/stack-team'
 import { emailOf, memberRow, memberRows, openMemberMenu, openTeam, roleSelect } from '../support/team-page'
 
 const option = (name: string) => ({ name: new RegExp(`^${name}`) })
@@ -94,23 +94,40 @@ test('inviting an unregistered email explains to share a join code @smoke', asyn
   const dialog = page.getByRole('dialog', { name: 'Invite a member' })
   await expect(dialog).toContainText(/join code/i)
   await dialog.getByLabel('Email address').fill(email)
-  await dialog.getByRole('button', { name: 'Add member' }).click()
+  await dialog.getByRole('button', { name: 'Send invitation' }).click()
   await expect(dialog.getByRole('alert')).toContainText(/join code/i)
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toBeHidden()
   await expect(memberRow(page, email)).toHaveCount(0)
 })
 
-test('inviting an existing account adds it as an active member @regression', async ({ team, mode }) => {
+test('the invite form offers no role choice @smoke', async ({ team }) => {
+  const page = await openTeam(team)
+  await page.getByRole('button', { name: 'Invite member' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Invite a member' })
+
+  await expect(dialog).toContainText(/accept/i)
+  await expect(dialog.getByRole('combobox')).toHaveCount(0)
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+})
+
+test('inviting an existing account creates a pending invitation @regression', async ({ team, mode }) => {
   test.skip(mode !== 'stack', 'the mock client has no separate accounts')
-  const { email } = await apiSignUp('Casey Existing', `existing-${uniqueId()}@example.com`)
+  const { email, token } = await apiSignUp('Casey Existing', `existing-${uniqueId()}@example.com`)
   const page = await openTeam(team)
   await page.getByRole('button', { name: 'Invite member' }).click()
   const dialog = page.getByRole('dialog', { name: 'Invite a member' })
   await dialog.getByLabel('Email address').fill(email)
-  await dialog.getByRole('button', { name: 'Add member' }).click()
+  await dialog.getByRole('button', { name: 'Send invitation' }).click()
+  await expect(page.getByText('Invitation sent')).toBeVisible()
   await expect(dialog).toBeHidden()
   await expect(memberRow(page, email).getByText('Casey Existing')).toBeVisible()
-  await expect(memberRow(page, email).getByText('Invited')).toHaveCount(0)
+  await expect(memberRow(page, email).getByText('Invited')).toBeVisible()
   await expect(memberRows(page)).toHaveCount(3)
+
+  // The invitation grants nothing until the invited account accepts it.
+  const listed = await apiWorkspaceAction(token, { action: 'list-workspaces' })
+  expect(listed.workspaces).toEqual([])
 })

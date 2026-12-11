@@ -22,7 +22,7 @@ export const apiWorkspaceMemberService: WorkspaceMemberService = {
     const data = await invoke<{ members: FunctionMember[]; canManage: boolean }>({ action: 'list-members', workspaceId })
     return { members: data.members.map(mapMember), canManage: data.canManage }
   },
-  async invite(workspaceId, email, role) { await invoke({ action: 'invite', workspaceId, email, role }) },
+  async invite(workspaceId, email) { await invoke({ action: 'invite', workspaceId, email }) },
   async listJoinCodes(workspaceId) {
     const data = await invoke<{ joinCodes: Array<{ id: string; workspace_id: string; expires_at: string; created_at: string; revoked_at: string | null; code_available: boolean }> }>({ action: 'list-join-codes', workspaceId })
     return data.joinCodes.map((code): WorkspaceJoinCode => ({ id: code.id, workspaceId: code.workspace_id, expiresAt: code.expires_at, createdAt: code.created_at, revokedAt: code.revoked_at, codeAvailable: code.code_available }))

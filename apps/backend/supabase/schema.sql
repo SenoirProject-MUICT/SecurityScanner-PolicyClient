@@ -27,6 +27,7 @@ create table if not exists public.workspace_memberships (
 alter table public.workspace_memberships alter column user_id drop not null;
 alter table public.workspace_memberships add column if not exists email text;
 alter table public.workspace_memberships add column if not exists display_name text not null default '';
+alter table public.workspace_memberships add column if not exists invited_by uuid references auth.users(id) on delete set null;
 alter table public.workspace_memberships drop constraint if exists workspace_memberships_status_check;
 alter table public.workspace_memberships add constraint workspace_memberships_status_check
   check (status in ('active', 'invited', 'disabled'));
@@ -591,6 +592,10 @@ revoke insert, update on table public.policies from anon, authenticated;
 drop policy if exists "Workspace members can create policies" on public.policies;
 drop policy if exists "Workspace members can update policies" on public.policies;
 revoke insert, update, delete on table public.workspaces from anon, authenticated;
+-- Memberships likewise: the API's service role is the only writer. Revoking the
+-- grants (not just relying on RLS default-deny) also keeps TRUNCATE, which row
+-- level security never covers, out of client roles' reach.
+revoke insert, update, delete, truncate on table public.workspace_memberships from anon, authenticated;
 
 -- A review-off workspace can never hold a policy that is waiting for review, even
 -- if the setting changes while a submission is being saved.

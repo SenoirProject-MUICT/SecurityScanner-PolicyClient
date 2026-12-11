@@ -20,6 +20,7 @@ class WorkspaceAction(BaseModel):
     status: str | None = None
     member_id: str | None = None
     code_id: str | None = None
+    invite_id: str | None = None
     expires_in_days: int | None = None
 
     @field_validator("action", "name", "code", "email", "role", "status")
