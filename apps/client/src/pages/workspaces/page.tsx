@@ -40,6 +40,9 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
   const [workspaceName, setWorkspaceName] = useState('')
   const [createError, setCreateError] = useState('')
   const [cameBack, setCameBack] = useState(false)
+  // React state updates on the next render; Enter plus a click, or a double-click, would slip past `disabled`.
+  const createSubmitRef = useRef(false)
+  const joinSubmitRef = useRef(false)
 
   useEffect(() => {
     function closeMenu(event: PointerEvent) { if (!profileMenuRef.current?.contains(event.target as Node)) profileMenuRef.current?.removeAttribute('open') }
@@ -56,6 +59,8 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
 
   async function submitWorkspace(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (joinSubmitRef.current) return
+    joinSubmitRef.current = true
     setFormError('')
     try {
       await joinWorkspace(formValue.trim())
@@ -63,15 +68,19 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
       setFormValue('')
       toast.success('Workspace joined')
     } catch (cause) { setFormError(message(cause)) }
+    finally { joinSubmitRef.current = false }
   }
 
   async function submitCreateWorkspace(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (createSubmitRef.current) return
+    createSubmitRef.current = true
     setCreateError('')
     try {
       await createWorkspace(workspaceName.trim())
       toast.success('Workspace created')
     } catch (cause) { setCreateError(message(cause)) }
+    finally { createSubmitRef.current = false }
   }
 
   async function handleSignOut() {
