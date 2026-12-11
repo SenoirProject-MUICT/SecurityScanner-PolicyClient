@@ -52,11 +52,21 @@ export function PolicyDetailPage() {
     if (!policy) throw new Error('Policy not found')
     try {
       const saved = await update(policy.id, input, expectedVersion ?? policy.version)
-      if (signal?.aborted) return saved
+      const outcome = saved.status === 'pending' && (policy.status !== 'pending' || saved.version !== policy.version)
+        ? 'Policy submitted for approval'
+        : saved.status === 'active' && policy.status === 'draft'
+          ? 'Policy published'
+          : 'Policy updated'
+      if (signal?.aborted) {
+        // Cancel closed the dialog, but the server already applied the change. Say so instead of hiding it.
+        toast.success(`${outcome} before you cancelled`, {
+          description: saved.name,
+          action: { label: 'Open policy', onClick: () => navigate(`/policies/${saved.id}`) },
+        })
+        return saved
+      }
       setEditorOpen(false)
-      const submitted = saved.status === 'pending' && (policy.status !== 'pending' || saved.version !== policy.version)
-      const published = saved.status === 'active' && policy.status === 'draft'
-      toast.success(submitted ? 'Policy submitted for approval' : published ? 'Policy published' : 'Policy updated', { description: saved.name })
+      toast.success(outcome, { description: saved.name })
       return saved
     } catch (cause) {
       if (!signal?.aborted) toast.error('Could not update policy', { description: getMessage(cause) })

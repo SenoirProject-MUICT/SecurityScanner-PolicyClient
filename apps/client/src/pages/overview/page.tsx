@@ -73,11 +73,20 @@ export function OverviewPage() {
   const activityTotals = trend.reduce((totals, day) => ({ added: totals.added + day.added, removed: totals.removed + day.removed, draft: totals.draft + day.draft, scheduled: totals.scheduled + day.scheduled }), { added: 0, removed: 0, draft: 0, scheduled: 0 })
   const statusData = [{ name: 'active', count: activeCount }, { name: 'scheduled', count: scheduledCount }, ...(reviewEnabled ? [{ name: 'pending', count: pendingCount }, { name: 'rejected', count: rejectedCount }] : []), { name: 'inactive', count: inactiveCount }, { name: 'draft', count: draftCount }]
 
-  async function save(input: PolicyDraftInput) {
+  async function save(input: PolicyDraftInput, signal?: AbortSignal) {
     try {
       const policy = await create(input)
+      const outcome = policy.status === 'pending' ? 'Policy submitted for approval' : policy.status === 'active' ? 'Policy published' : 'Draft saved'
+      if (signal?.aborted) {
+        // Cancel closed the dialog, but the server already applied the change. Say so instead of hiding it.
+        toast.success(`${outcome} before you cancelled`, {
+          description: policy.name,
+          action: { label: 'Open policy', onClick: () => navigate(`/policies/${policy.id}`) },
+        })
+        return policy
+      }
       setEditorOpen(false)
-      toast.success(policy.status === 'pending' ? 'Policy submitted for approval' : policy.status === 'active' ? 'Policy published' : 'Draft saved', { description: policy.name })
+      toast.success(outcome, { description: policy.name })
       navigate(`/policies/${policy.id}`)
       return policy
     } catch (cause) { toast.error('Could not create policy', { description: getMessage(cause) }); throw cause }
