@@ -138,11 +138,11 @@ await runJourney('policy-review-setting', async ({ page: admin, env, shot, recor
   assert(spare.status === 'active', 'the API, not the client, decides the status')
   const apiDraft = await expectStatus('off: create draft', api(memberToken, 'POST', '/policies', { name: 'API draft', status: 'draft' }), 201)
   await expectStatus('off: member submit', api(memberToken, 'POST', `/policies/${apiDraft.id}/submit`, {}), 409)
-  await expectStatus('off: admin approve', api(adminToken, 'POST', `/policies/${apiDraft.id}/approve`, {}), 409)
-  await expectStatus('off: admin reject', api(adminToken, 'POST', `/policies/${apiDraft.id}/reject`, { note: 'no' }), 409)
-  await expectStatus('off: member approve', api(memberToken, 'POST', `/policies/${apiDraft.id}/approve`, {}), 403)
+  await expectStatus('off: admin approve', api(adminToken, 'POST', `/policies/${apiDraft.id}/approve`, { expectedVersion: 1 }), 409)
+  await expectStatus('off: admin reject', api(adminToken, 'POST', `/policies/${apiDraft.id}/reject`, { note: 'no', expectedVersion: 1 }), 409)
+  await expectStatus('off: member approve', api(memberToken, 'POST', `/policies/${apiDraft.id}/approve`, { expectedVersion: 1 }), 403)
   await expectStatus('off: member turns policy off', api(memberToken, 'PATCH', `/policies/${spare.id}/status`, { status: 'inactive' }), 403)
-  await expectStatus('off: published back to draft', api(memberToken, 'PUT', `/policies/${spare.id}`, { name: 'Changed', status: 'draft' }), 409)
+  await expectStatus('off: published back to draft', api(memberToken, 'PUT', `/policies/${spare.id}`, { name: 'Changed', status: 'draft', expectedVersion: 1 }), 409)
   await expectStatus('off: member changes setting', api(memberToken, 'PUT', '/workspace-settings', { policyReviewEnabled: true }), 403)
 
   const rest = async (who, method, path, body) => {
