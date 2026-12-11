@@ -96,7 +96,7 @@ export function useWorkspaceMembers() {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const membersQuery = useQuery({ queryKey: workspaceQueryKeys.members(workspaceId), queryFn: () => listWorkspaceMembers(workspaceId), enabled: Boolean(workspaceId) })
   const invalidate = () => queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.members(workspaceId) })
-  const inviteMutation = useMutation({ mutationKey: workspaceMutationKeys.invite(workspaceId), mutationFn: ({ email, role }: { email: string; role: WorkspaceRole }) => inviteWorkspaceMember(workspaceId, email, role), onSuccess: invalidate })
+  const inviteMutation = useMutation({ mutationKey: workspaceMutationKeys.invite(workspaceId), mutationFn: ({ email }: { email: string }) => inviteWorkspaceMember(workspaceId, email), onSuccess: invalidate })
   const roleMutation = useMutation({ mutationKey: workspaceMutationKeys.changeRole(workspaceId), mutationFn: ({ memberId, role }: { memberId: string; role: WorkspaceRole }) => setWorkspaceMemberRole(workspaceId, memberId, role), onSuccess: invalidate })
   const statusMutation = useMutation({ mutationKey: workspaceMutationKeys.changeStatus(workspaceId), mutationFn: ({ memberId, status }: { memberId: string; status: Exclude<WorkspaceMemberStatus, 'invited'> }) => setWorkspaceMemberStatus(workspaceId, memberId, status), onSuccess: invalidate })
   const removeMutation = useMutation({ mutationKey: workspaceMutationKeys.removeMember(workspaceId), mutationFn: removeWorkspaceMember.bind(null, workspaceId), onSuccess: invalidate })
@@ -105,7 +105,7 @@ export function useWorkspaceMembers() {
     canManage: membersQuery.data?.canManage ?? false,
     isLoading: Boolean(workspaceId) && membersQuery.isPending,
     error: membersQuery.error instanceof Error ? membersQuery.error.message : '',
-    invite: (email: string, role: WorkspaceRole) => inviteMutation.mutateAsync({ email, role }),
+    invite: (email: string) => inviteMutation.mutateAsync({ email }),
     changeRole: (memberId: string, role: WorkspaceRole) => roleMutation.mutateAsync({ memberId, role }),
     changeStatus: (memberId: string, status: Exclude<WorkspaceMemberStatus, 'invited'>) => statusMutation.mutateAsync({ memberId, status }),
     remove: removeMutation.mutateAsync,
