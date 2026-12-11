@@ -75,6 +75,8 @@ test('removing a member is confirmed, and focus stays on the page @regression', 
 
   await openMemberMenu(page, them)
   await page.getByRole('menuitem', { name: 'Remove from workspace…' }).click()
+  await expect(confirm).toContainText(/active join codes/i)
+  await expect(confirm).toContainText(/deactivate/i)
   await confirm.getByRole('button', { name: 'Cancel' }).click()
   await expect(memberRow(page, them).getByRole('button', { name: /^Actions for / })).toBeFocused()
 
@@ -85,26 +87,17 @@ test('removing a member is confirmed, and focus stays on the page @regression', 
   await expect(page.getByRole('button', { name: 'Invite member' })).toBeFocused()
 })
 
-test('an invitation is listed as Invited and can be cancelled @smoke', async ({ team, mode }) => {
-  // The verify stack runs without a mail server, so the real API cannot invite a new address there.
-  test.skip(mode === 'stack', 'needs a mail server')
+test('inviting an unregistered email explains to share a join code @smoke', async ({ team }) => {
   const page = await openTeam(team)
   const email = `invite-${uniqueId()}@example.com`
   await page.getByRole('button', { name: 'Invite member' }).click()
   const dialog = page.getByRole('dialog', { name: 'Invite a member' })
+  await expect(dialog).toContainText(/join code/i)
   await dialog.getByLabel('Email address').fill(email)
-  await dialog.getByRole('combobox', { name: 'Workspace role' }).click()
-  await page.getByRole('option', option('Admin')).click()
-  await dialog.getByRole('button', { name: 'Send invitation' }).click()
+  await dialog.getByRole('button', { name: 'Add member' }).click()
+  await expect(dialog.getByRole('alert')).toContainText(/join code/i)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toBeHidden()
-  await expect(memberRow(page, email).getByText('Invited')).toBeVisible()
-  await expect(roleSelect(page, email)).toContainText('Admin')
-  await expect(page.getByText('2 active · 1 invited')).toBeVisible()
-
-  await openMemberMenu(page, email)
-  await expect(page.getByRole('menuitem')).toHaveCount(1)
-  await page.getByRole('menuitem', { name: 'Cancel invitation…' }).click()
-  await page.getByRole('alertdialog', { name: 'Cancel this invitation?' }).getByRole('button', { name: 'Cancel invitation' }).click()
   await expect(memberRow(page, email)).toHaveCount(0)
 })
 
@@ -115,7 +108,7 @@ test('inviting an existing account adds it as an active member @regression', asy
   await page.getByRole('button', { name: 'Invite member' }).click()
   const dialog = page.getByRole('dialog', { name: 'Invite a member' })
   await dialog.getByLabel('Email address').fill(email)
-  await dialog.getByRole('button', { name: 'Send invitation' }).click()
+  await dialog.getByRole('button', { name: 'Add member' }).click()
   await expect(dialog).toBeHidden()
   await expect(memberRow(page, email).getByText('Casey Existing')).toBeVisible()
   await expect(memberRow(page, email).getByText('Invited')).toHaveCount(0)

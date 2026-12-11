@@ -18,7 +18,9 @@ def _user(user_id: str = "user-1", name: str = "Member") -> SimpleNamespace:
 def test_invalid_label_lengths_are_rejected_before_any_database_call(monkeypatch, raw_name):
     user = _user()
     require_member = MagicMock()
+    require_admin = MagicMock()
     monkeypatch.setattr(service, "require_member", require_member)
+    monkeypatch.setattr(service, "require_admin", require_admin)
 
     with pytest.raises(HTTPException) as create_error:
         service.create_label(user, "ws-1", raw_name)
@@ -29,6 +31,7 @@ def test_invalid_label_lengths_are_rejected_before_any_database_call(monkeypatch
     assert update_error.value.status_code == 422
 
     require_member.assert_not_called()
+    require_admin.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -60,7 +63,7 @@ def test_duplicate_create_maps_unique_violation_to_conflict(monkeypatch):
 
 def test_duplicate_rename_maps_unique_violation_to_conflict(monkeypatch):
     user = _user()
-    monkeypatch.setattr(service, "require_member", MagicMock())
+    monkeypatch.setattr(service, "require_admin", MagicMock())
     monkeypatch.setattr(service, "get_admin_client", MagicMock())
     monkeypatch.setattr(
         service.repository,
@@ -75,7 +78,7 @@ def test_duplicate_rename_maps_unique_violation_to_conflict(monkeypatch):
 
 def test_rename_of_missing_label_returns_not_found(monkeypatch):
     user = _user()
-    monkeypatch.setattr(service, "require_member", MagicMock())
+    monkeypatch.setattr(service, "require_admin", MagicMock())
     monkeypatch.setattr(service, "get_admin_client", MagicMock())
     monkeypatch.setattr(service.repository, "rename_label_row", MagicMock(return_value=None))
 

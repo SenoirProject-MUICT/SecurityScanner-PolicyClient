@@ -126,7 +126,6 @@ def test_resolve_user_workspaces_matches_email_with_exact_lowercase_equality(raw
     assert ilike_calls == []
     assert email_eq_calls == [
         ("workspace_memberships", "eq", ("email", expected)),
-        ("workspace_memberships", "eq", ("email", expected)),
     ]
 
 

@@ -3,7 +3,6 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -113,9 +112,7 @@ def test_other_schemas_reject_nul_bytes():
 
 
 def test_update_and_delete_missing_label_returns_404(monkeypatch):
-    monkeypatch.setattr(
-        labels_service, "require_member", lambda *_args: {"role": "member", "status": "active"}
-    )
+    monkeypatch.setattr(labels_service, "require_admin", lambda *_args: None)
     monkeypatch.setattr(labels_service, "get_admin_client", lambda: object())
     monkeypatch.setattr(labels_service.repository, "rename_label_row", lambda *_args: None)
     monkeypatch.setattr(labels_service.repository, "get_label_row", lambda *_args: None)
@@ -192,27 +189,6 @@ def test_review_request_non_uuid_returns_404():
     assert exc.value.status_code == 404
 
 
-@pytest.mark.parametrize(
-    ("upstream_status", "expected_status"),
-    [
-        (400, 422),
-        (422, 422),
-        (429, 429),
-        (401, 502),
-        (403, 502),
-        (500, 502),
-    ],
-)
-def test_send_invite_upstream_status_mapping(monkeypatch, upstream_status, expected_status):
-    request = httpx.Request("POST", "http://supabase.test/auth/v1/invite")
-    response = httpx.Response(upstream_status, request=request, json={"msg": "upstream error"})
-    monkeypatch.setattr(members_service.httpx, "post", lambda *_args, **_kwargs: response)
-
-    with pytest.raises(HTTPException) as exc:
-        members_service._send_invite("newbie@example.com")
-    assert exc.value.status_code == expected_status
-
-
 def test_concurrent_duplicate_invite_returns_409(monkeypatch):
     select_chain = MagicMock()
     select_chain.select.return_value = select_chain
@@ -235,7 +211,11 @@ def test_concurrent_duplicate_invite_returns_409(monkeypatch):
     monkeypatch.setattr(
         members_service,
         "_find_auth_user",
-        lambda _email: {"id": "user-2", "email": "dup@example.com"},
+        lambda _email: {
+            "id": "user-2",
+            "email": "dup@example.com",
+            "email_confirmed_at": "2026-01-01T00:00:00Z",
+        },
     )
 
     with pytest.raises(HTTPException) as exc:

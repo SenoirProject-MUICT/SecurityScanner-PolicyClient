@@ -9,6 +9,7 @@ type Props = {
   createdBy?: string
   /** `undefined` while the policies that decide it are not known. */
   count?: number
+  canManage: boolean
   onRename: () => void
   onRemove: () => void
   onBrowse: () => void
@@ -16,10 +17,11 @@ type Props = {
 
 const countText = (count: number) => `${count} ${count === 1 ? 'policy' : 'policies'}`
 
-export function LabelRow({ name, createdBy, count, onRename, onRemove, onBrowse }: Props) {
+export function LabelRow({ name, createdBy, count, canManage, onRename, onRemove, onBrowse }: Props) {
   const [open, setOpen] = useState(false)
   // Rename and Remove move focus elsewhere, so the menu must not take it back.
   const returnFocus = useRef(true)
+  const hasMenu = canManage || Boolean(count)
 
   function changeOpen(next: boolean) {
     if (next) returnFocus.current = true
@@ -27,6 +29,7 @@ export function LabelRow({ name, createdBy, count, onRename, onRemove, onBrowse 
   }
 
   function openFromRow(event: MouseEvent) {
+    if (!hasMenu) return
     event.preventDefault()
     changeOpen(true)
   }
@@ -36,11 +39,13 @@ export function LabelRow({ name, createdBy, count, onRename, onRemove, onBrowse 
     action()
   }
 
+  const chip = <span className="labels-chip"><span className="labels-dot" style={{ background: `var(--label-${labelTone(name)}-text)` }} aria-hidden="true" /><span>{name}</span></span>
+
   return <div className="labels-row" role="row" data-open={open || undefined} onContextMenu={openFromRow}>
     <div className="labels-cell labels-cell-name" role="cell">
-      <button type="button" className="labels-name" data-label-name={name} aria-label={`Rename ${name}`} title={name} onClick={onRename}>
-        <span className="labels-chip"><span className="labels-dot" style={{ background: `var(--label-${labelTone(name)}-text)` }} aria-hidden="true" /><span>{name}</span></span>
-      </button>
+      {canManage
+        ? <button type="button" className="labels-name" data-label-name={name} aria-label={`Rename ${name}`} title={name} onClick={onRename}>{chip}</button>
+        : <span className="labels-name" data-label-name={name} title={name} tabIndex={-1}>{chip}</span>}
     </div>
     <div className="labels-cell labels-cell-count" role="cell">
       {count === undefined ? <span className="labels-muted">—</span>
@@ -53,15 +58,17 @@ export function LabelRow({ name, createdBy, count, onRename, onRemove, onBrowse 
         : <span className="labels-muted">Added on a policy</span>}
     </div>
     <div className="labels-cell labels-cell-menu" role="cell">
-      <DropdownMenu open={open} onOpenChange={changeOpen}>
+      {hasMenu && <DropdownMenu open={open} onOpenChange={changeOpen}>
         <DropdownMenuTrigger className="labels-more" aria-label={`Actions for ${name}`}><Ellipsis aria-hidden="true" /></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52" finalFocus={() => returnFocus.current}>
-          <DropdownMenuItem onClick={() => handOff(onRename)}><Pencil aria-hidden="true" />Rename</DropdownMenuItem>
+          {canManage && <DropdownMenuItem onClick={() => handOff(onRename)}><Pencil aria-hidden="true" />Rename</DropdownMenuItem>}
           {Boolean(count) && <DropdownMenuItem onClick={onBrowse}><FileText aria-hidden="true" />View {countText(count!)}</DropdownMenuItem>}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-destructive data-highlighted:text-destructive [&_svg]:text-destructive" disabled={count === undefined} onClick={() => handOff(onRemove)}><Trash2 aria-hidden="true" />Remove label…</DropdownMenuItem>
+          {canManage && <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-destructive data-highlighted:text-destructive [&_svg]:text-destructive" disabled={count === undefined} onClick={() => handOff(onRemove)}><Trash2 aria-hidden="true" />Remove label…</DropdownMenuItem>
+          </>}
         </DropdownMenuContent>
-      </DropdownMenu>
+      </DropdownMenu>}
     </div>
   </div>
 }

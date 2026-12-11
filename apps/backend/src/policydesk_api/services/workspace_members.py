@@ -351,6 +351,7 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         "user_id": user.id,
         "email": email,
         "display_name": user.name,
+        "role": "member",
         "status": "active",
         "is_default": is_default,
         "updated_at": datetime.now(UTC).isoformat(),
@@ -359,27 +360,13 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         admin.table("workspace_memberships").update(values).eq("id", invited["id"]).execute()
     else:
         admin.table("workspace_memberships").insert(
-            {**values, "workspace_id": join_code["workspace_id"], "role": "member"}
+            {**values, "workspace_id": join_code["workspace_id"]}
         ).execute()
     return {"success": True, "workspaceId": join_code["workspace_id"]}
 
 
 def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
     email = user.email.strip().lower()
-    # Membership emails are stored normalized to lowercase; match by exact equality.
-    pending = (
-        (
-            admin.table("workspace_memberships")
-            .select("id,workspace_id")
-            .eq("email", email)
-            .eq("status", "invited")
-            .execute()
-            .data
-            or []
-        )
-        if email
-        else []
-    )
     active = (
         admin.table("workspace_memberships")
         .select("id,is_default")
@@ -390,11 +377,10 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
         or []
     )
     logger.info(
-        "Workspace membership lookup user_id=%s email_present=%s active_by_user_id=%s invited_by_email=%s",
+        "Workspace membership lookup user_id=%s email_present=%s active_by_user_id=%s",
         user.id,
         bool(email),
         len(active),
-        len(pending),
     )
     if not active and email:
         # Auth accounts can be recreated for an existing email. Reattach active
@@ -461,18 +447,6 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
             .data
             or []
         )
-    if pending:
-        has_default = any(row["is_default"] for row in active)
-        for index, invite in enumerate(pending):
-            admin.table("workspace_memberships").update(
-                {
-                    "user_id": user.id,
-                    "status": "active",
-                    "is_default": not active and index == 0 and not has_default,
-                    "display_name": user.name,
-                    "updated_at": datetime.now(UTC).isoformat(),
-                }
-            ).eq("id", invite["id"]).execute()
     rows = (
         admin.table("workspace_memberships")
         .select("workspace_id,role,is_default,status")
@@ -555,18 +529,22 @@ def _invite(
     if duplicate:
         raise HTTPException(status_code=409, detail="This email already belongs to the workspace.")
     auth_user = _find_auth_user(email)
-    invited_id = None if auth_user else _send_invite(email)
+    if not auth_user or not auth_user.get("email_confirmed_at"):
+        raise HTTPException(
+            status_code=404,
+            detail="No registered account was found for that email. Email invites only add existing accounts—share a join code for new teammates.",
+        )
     try:
         row = (
             admin.table("workspace_memberships")
             .insert(
                 {
                     "workspace_id": workspace_id,
-                    "user_id": auth_user["id"] if auth_user else invited_id,
+                    "user_id": auth_user["id"],
                     "email": email,
-                    "display_name": _display_name(auth_user) if auth_user else email.split("@")[0],
+                    "display_name": _display_name(auth_user),
                     "role": role,
-                    "status": "active" if auth_user else "invited",
+                    "status": "active",
                     "is_default": False,
                 }
             )
@@ -603,42 +581,6 @@ def _find_auth_user(email: str) -> dict | None:
         if matched or len(users) < 1000:
             return matched
     return None
-
-
-def _send_invite(email: str) -> str:
-    settings = get_settings()
-    headers = {
-        "apikey": settings.supabase_service_role_key,
-        "Authorization": f"Bearer {settings.supabase_service_role_key}",
-    }
-    try:
-        response = httpx.post(
-            f"{settings.supabase_url}/auth/v1/invite",
-            params={"redirect_to": settings.app_base_url},
-            json={"email": email},
-            headers=headers,
-            timeout=15,
-        )
-        response.raise_for_status()
-    except httpx.HTTPStatusError as exc:
-        status = exc.response.status_code
-        if status in (400, 422):
-            raise HTTPException(status_code=422, detail="Enter a valid email address.") from exc
-        if status == 429:
-            raise HTTPException(
-                status_code=429,
-                detail="Too many invitations were sent. Try again later.",
-            ) from exc
-        raise HTTPException(
-            status_code=502,
-            detail="Could not send the invitation email. Check the mail server settings and try again.",
-        ) from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="Could not send the invitation email. Check the mail server settings and try again.",
-        ) from exc
-    return response.json()["id"]
 
 
 _FORBIDDEN_EMAIL_CHARS = set('<>()[]\\,;:"\x00')

@@ -79,3 +79,38 @@ def test_a_pathological_address_is_refused_quickly(email):
 
     assert refusal(email) == BAD_EMAIL
     assert time.perf_counter() - started < 0.5
+
+
+class _EmptyDuplicateQuery:
+    def table(self, name):
+        return self
+
+    def select(self, *args, **kwargs):
+        return self
+
+    def eq(self, *args, **kwargs):
+        return self
+
+    def limit(self, *args, **kwargs):
+        return self
+
+    def execute(self):
+        return type("Resp", (), {"data": []})()
+
+
+@pytest.mark.parametrize(
+    "found_user",
+    [
+        None,
+        {"id": "u-unconfirmed", "email": "new@example.com", "email_confirmed_at": None},
+    ],
+    ids=["no-account", "unconfirmed-account"],
+)
+def test_inviting_without_a_registered_account_is_refused(monkeypatch, found_user):
+    monkeypatch.setattr(members, "_find_auth_user", lambda email: found_user)
+
+    with pytest.raises(HTTPException) as refused:
+        members._invite(_EmptyDuplicateQuery(), "w", make_user(), "new@example.com", "member")
+
+    assert refused.value.status_code == 404
+    assert "join code" in refused.value.detail.lower()
