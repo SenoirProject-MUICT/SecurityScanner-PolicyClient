@@ -46,7 +46,7 @@ export function SettingsPage() {
   }
 
   return <>
-    <SectionHeading eyebrow="YOUR WORKSPACE" title="Settings" description="Manage your profile and see how this workspace connects to policy data." />
+    <SectionHeading eyebrow="YOUR ACCOUNT" title="Account settings" description="Manage your profile and see how the app is connected." />
     <div className="settings-grid">
       <Card className="settings-card">
         <CardHeader className="settings-card-heading"><CardTitle>Profile</CardTitle><CardDescription>Update the name shown beside policies you create.</CardDescription></CardHeader>
@@ -66,7 +66,7 @@ export function SettingsPage() {
         <CardContent>
           <div className="settings-connection-status"><span className={`status-dot ${isProd ? 'is-connected' : ''}`} /><div><strong>{isProd ? `${BRAND.name} API mode` : 'Local mock mode'}</strong><span>{isProd ? 'Your browser sends requests to the backend. Supabase credentials stay on the server.' : 'Your policies and account stay in this browser for this demo.'}</span></div></div>
           <div className="settings-key-list"><ConnectionRow label="API endpoint" configured={isProd} value={isProd ? apiBaseUrl : undefined} /></div>
-          <p className="settings-hint">Configure <code>VITE_API_BASE_URL</code> in <code>apps/client/.env</code> and Supabase server keys in <code>apps/backend/.env</code>.</p>
+          {import.meta.env.DEV && <p className="settings-hint">Configure <code>VITE_API_BASE_URL</code> in <code>apps/client/.env</code> and Supabase server keys in <code>apps/backend/.env</code>.</p>}
         </CardContent>
       </Card>
       <Card className="settings-card">

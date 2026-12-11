@@ -97,8 +97,8 @@ function NavigationProgress({ state }: { state: 'idle' | 'loading' | 'submitting
   return <div className={`navigation-progress ${visible ? 'is-visible' : ''} ${pending ? 'is-pending' : ''}`} aria-hidden="true"><span /></div>
 }
 
-export function SectionHeading({ eyebrow, title, description, action }: { eyebrow?: string; title: string; description?: string; action?: ReactNode }) {
-  return <div className="section-heading"><div>{eyebrow && <p className="section-eyebrow">{eyebrow}</p>}<h1>{title}</h1>{description && <p className="section-description">{description}</p>}</div>{action && <div className="section-action">{action}</div>}</div>
+export function SectionHeading({ eyebrow, title, description, action, clampTitle }: { eyebrow?: string; title: string; description?: string; action?: ReactNode; clampTitle?: boolean }) {
+  return <div className="section-heading"><div>{eyebrow && <p className="section-eyebrow">{eyebrow}</p>}<h1 className={clampTitle ? 'line-clamp-2' : undefined} title={clampTitle ? title : undefined}>{title}</h1>{description && <p className="section-description">{description}</p>}</div>{action && <div className="section-action">{action}</div>}</div>
 }
 
 function getRouteTitle(pathname: string) {

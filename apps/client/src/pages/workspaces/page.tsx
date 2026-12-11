@@ -14,6 +14,7 @@ import type { WorkspaceOption } from '@/libs/workspaces'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { BrandLogo } from '@/components/brand-logo'
 import { WorkspaceInviteList } from '@/components/workspace-invite-list'
+import { WorkspaceNameCounter } from '@/components/workspace-name-counter'
 import { BRAND } from '@/constants/brand'
 import { JOIN_CODE_HINT, JOIN_CODE_PLACEHOLDER, WORKSPACE_NAME_HINT, WORKSPACE_NAME_PLACEHOLDER } from '@/constants/workspace-form'
 import { getInitials } from '@/libs/utils'
@@ -107,7 +108,7 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
       <form className="workspace-create-form" onSubmit={(event) => void submitCreateWorkspace(event)}>
         <label htmlFor="workspace-create-name">Workspace name</label>
         <Input id="workspace-create-name" autoFocus required maxLength={100} value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} placeholder={WORKSPACE_NAME_PLACEHOLDER} aria-describedby="workspace-create-hint" />
-        <p id="workspace-create-hint" className="workspace-field-hint">{WORKSPACE_NAME_HINT}</p>
+        <p id="workspace-create-hint" className="workspace-field-hint">{WORKSPACE_NAME_HINT}<WorkspaceNameCounter length={workspaceName.length} /></p>
         {createError && <Alert variant="destructive"><AlertDescription>{createError}</AlertDescription></Alert>}
         <Button className="primary-action" type="submit" disabled={isMutating || !workspaceName.trim()}>{isMutating ? 'Creating workspace…' : 'Create workspace'}<ArrowRight data-icon="inline-end" /></Button>
       </form>

@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { BRAND } from '@/constants/brand'
 import { shortSha } from '@/libs/repositories/format'
 import { usePullRequestActions } from '@/libs/repositories/hooks'
 import type { MergeMethod, PullRequestStatus, ReviewRequest } from '@/libs/repositories'
@@ -196,7 +197,7 @@ function PermissionNotice({ permissions }: { permissions: PullRequestStatus['per
       <span>
         {permissions.fixedBy === 'owner'
           ? `An owner of ${permissions.account} has to approve the App’s new permissions on GitHub.`
-          : 'Whoever runs PolicyDesk has to add these to the App on GitHub, and then an owner approves them.'}
+          : `Whoever runs ${BRAND.name} has to add these to the App on GitHub, and then an owner approves them.`}
         {' '}Missing: {permissions.grant.join(', ')}. Until then some checks or actions are unavailable.
       </span>
       {permissions.url && <a href={permissions.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">{permissions.fixedBy === 'owner' ? 'Review permissions on GitHub' : 'Open the App’s permissions'}<ExternalLink aria-hidden="true" className="size-3.5" /></a>}

@@ -31,7 +31,7 @@ export function GettingStarted({ workspaceName, isAdmin, onCreatePolicy, onNavig
   }, [isAdmin, progressKey])
 
   return <section aria-label="Getting started" className="getting-started">
-    <SectionHeading title={`Set up ${workspaceName}`} />
+    <SectionHeading title={`Set up ${workspaceName}`} clampTitle />
     <SetupCount done={team.done ? 2 : 1} isLoading={team.isLoading} />
     <ol className="setup-steps">
       <li><div className="setup-row is-done"><StepMark done /><strong>{isAdmin ? 'Workspace created' : 'Workspace joined'}<span className="sr-only">, done</span></strong></div></li>

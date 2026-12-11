@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { SectionHeading } from '@/components/app-shell'
 import { PolicyReviewSettings } from '@/components/policy-review-settings'
 import { WorkspaceCard } from '@/components/workspace-card'
+import { WorkspaceNameCounter } from '@/components/workspace-name-counter'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -115,8 +116,8 @@ export function WorkspaceManagementPage() {
             <FieldGroup>
               <Field data-invalid={nameError ? true : undefined}>
                 <FieldLabel htmlFor="workspace-name">Workspace name</FieldLabel>
-                <Input id="workspace-name" value={name} maxLength={100} required disabled={!isAdmin} aria-invalid={Boolean(nameError)} onChange={(event) => { setNameState({ workspaceId: workspace.id, value: event.target.value }); setNameError('') }} />
-                <FieldDescription>{isAdmin ? 'Choose a name your team will recognize.' : 'Only workspace admins can change this name.'}</FieldDescription>
+                <Input id="workspace-name" value={name} maxLength={100} required disabled={!isAdmin} aria-invalid={Boolean(nameError)} aria-describedby="workspace-name-hint" onChange={(event) => { setNameState({ workspaceId: workspace.id, value: event.target.value }); setNameError('') }} />
+                <FieldDescription id="workspace-name-hint">{isAdmin ? 'Choose a name your team will recognize.' : 'Only workspace admins can change this name.'}<WorkspaceNameCounter length={name.length} /></FieldDescription>
                 {isAdmin && nameError && <Alert variant="destructive"><AlertDescription>{nameError}</AlertDescription></Alert>}
               </Field>
             </FieldGroup>
