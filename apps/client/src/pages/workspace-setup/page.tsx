@@ -11,6 +11,7 @@ import type { useWorkspaces } from '@/libs/workspaces/hooks'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import { BrandLogo } from '@/components/brand-logo'
 import { WorkspaceInviteList } from '@/components/workspace-invite-list'
+import { WorkspaceNameCounter } from '@/components/workspace-name-counter'
 import { BRAND } from '@/constants/brand'
 import { JOIN_CODE_HINT, JOIN_CODE_PLACEHOLDER, WORKSPACE_NAME_HINT, WORKSPACE_NAME_PLACEHOLDER } from '@/constants/workspace-form'
 
@@ -73,7 +74,7 @@ export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspa
           {mode === 'create'
             ? <Input key="name" ref={inputRef} id="workspace-setup-input" autoFocus required maxLength={100} value={workspaceName} onChange={(event) => { setWorkspaceName(event.target.value); setSubmitError('') }} placeholder={WORKSPACE_NAME_PLACEHOLDER} aria-describedby="workspace-setup-hint" />
             : <Input key="code" ref={inputRef} id="workspace-setup-input" autoFocus required maxLength={40} autoCapitalize="characters" autoComplete="off" spellCheck={false} value={joinCode} onChange={(event) => { setJoinCode(event.target.value.toUpperCase()); setSubmitError('') }} placeholder={JOIN_CODE_PLACEHOLDER} aria-invalid={Boolean(submitError)} aria-describedby="workspace-setup-hint" />}
-          <p id="workspace-setup-hint" className="workspace-field-hint">{mode === 'create' ? WORKSPACE_NAME_HINT : JOIN_CODE_HINT}</p>
+          <p id="workspace-setup-hint" className="workspace-field-hint">{mode === 'create' ? <>{WORKSPACE_NAME_HINT}<WorkspaceNameCounter length={workspaceName.length} /></> : JOIN_CODE_HINT}</p>
           </div>
           <Button className="primary-action workspace-setup-submit" type="submit" disabled={isMutating || (mode === 'create' ? !workspaceName.trim() : !joinCode.trim())}>{isMutating ? (mode === 'create' ? 'Creating workspace…' : 'Joining…') : mode === 'create' ? 'Create workspace' : 'Join workspace'}<ArrowRight aria-hidden="true" /></Button>
         </form>

@@ -121,6 +121,7 @@
     @apply bg-background text-foreground;
     min-width: 320px;
     min-height: 100vh;
+    min-height: 100svh;
     margin: 0;
   }
 

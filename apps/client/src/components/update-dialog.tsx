@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ReleaseList } from '@/components/release-list'
+import { BRAND } from '@/constants/brand'
 import { startUpdate, UpdateRefused, type UpdateInfo } from '@/libs/updates/api'
 import { useUpdateStore } from '@/stores/update-store'
 import './updates.css'
@@ -47,7 +48,7 @@ export function UpdateDialog({ info, workspaceId, open, onOpenChange }: Props) {
       </DialogHeader>
       {confirming
         ? <ul className="update-facts">
-          <li>Policy Desk stops for a few minutes, so everyone using it should save first.</li>
+          <li>{BRAND.name} stops for a few minutes, so everyone using it should save first.</li>
           {migrations && <li>The database changes. It is backed up first, and restored if the update fails.</li>}
           {breaking && <li><strong>Includes breaking changes.</strong> Check the release notes for anything you need to do.</li>}
         </ul>

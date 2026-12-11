@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { GitPullRequest, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { BRAND } from '@/constants/brand'
 
 type RepositoryConnectCardProps = {
   isAdmin: boolean
@@ -17,7 +18,7 @@ export function RepositoryConnectCard({ isAdmin, isConfigured, isConnecting, tak
 
   return <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-9 text-center">
     <h2 className="text-[15px] font-medium">Connect GitHub</h2>
-    <p className="max-w-[56ch] text-muted-foreground">Bring pull requests into a review queue next to your policies. PolicyDesk reads pull requests and their checks from the repositories you pick on GitHub. It merges, closes, or reopens a pull request only when someone asks it to, under their own GitHub account.</p>
+    <p className="max-w-[56ch] text-muted-foreground">Bring pull requests into a review queue next to your policies. {BRAND.name} reads pull requests and their checks from the repositories you pick on GitHub. It merges, closes, or reopens a pull request only when someone asks it to, under their own GitHub account.</p>
     {!isAdmin
       ? <p className="font-medium">Ask a workspace admin to connect GitHub.</p>
       : isConfigured
@@ -27,7 +28,7 @@ export function RepositoryConnectCard({ isAdmin, isConfigured, isConnecting, tak
           </>
         : <div className="flex max-w-[56ch] flex-col gap-1 [overflow-wrap:anywhere]">
             <p className="font-medium">GitHub isn’t set up on this server yet.</p>
-            <p className="text-muted-foreground">Whoever runs PolicyDesk does this once: run <code className="font-mono text-foreground">pnpm github:setup</code>, then restart the API. Manual steps are in <code className="font-mono text-foreground">apps/backend/README.md</code>.</p>
+            <p className="text-muted-foreground">Whoever runs {BRAND.name} does this once: run <code className="font-mono text-foreground">pnpm github:setup</code>, then restart the API. Manual steps are in <code className="font-mono text-foreground">apps/backend/README.md</code>.</p>
           </div>}
     <p className="text-muted-foreground">Optional: your policy workspace works fully without GitHub.</p>
   </div>

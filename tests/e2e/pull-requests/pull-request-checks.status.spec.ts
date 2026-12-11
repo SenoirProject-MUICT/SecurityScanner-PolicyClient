@@ -98,7 +98,7 @@ test.describe('GitHub App without the new permissions', () => {
     try {
       await openPull(admin, github.path(12))
 
-      await expect(admin.getByText('Whoever runs PolicyDesk has to add these')).toBeVisible()
+      await expect(admin.getByText('Whoever runs Zentra has to add these')).toBeVisible()
     } finally {
       await control('settings', { appPermissions })
     }
