@@ -690,6 +690,9 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .duration-toggle-group { grid-template-columns: repeat(2, 1fr); }
 .status-toggle-group [data-slot="toggle-group-item"], .duration-toggle-group [data-slot="toggle-group-item"] { min-height: 35px; border: 1px solid var(--border-default); border-radius: 7px; color: var(--text-muted); font-size: 11px; }
 .status-toggle-group [data-pressed], .duration-toggle-group [data-pressed] { color: var(--success-text); background: var(--success-surface); border-color: var(--border-default); }
+/* The editor's Permanent / Date range choice is a control, not a passive surface. */
+.duration-toggle-group [data-slot="toggle-group-item"]:not([data-pressed]) { border-color: var(--border-control); }
+.dark .duration-toggle-group [data-slot="toggle-group-item"]:not([data-pressed]) { border-color: var(--border-control); }
 .date-range-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 11px; }
 .date-range-fields input { min-width: 0; }
 .policy-fields [data-slot="field"] > [data-slot="field-description"] { line-height: 1.45; }
@@ -1876,6 +1879,14 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .chart-range-select,
 .dark .schedule-range-controls button:not(.schedule-select-trigger),
 .dark .schedule-select-trigger { border-color: var(--border-control); }
+
+/* Disabled controls are exempt from the stronger edge, in both themes. */
+input:disabled,
+textarea:disabled,
+select:disabled,
+.dark input:disabled,
+.dark textarea:disabled,
+.dark select:disabled { border-color: var(--action-disabled-border); }
 
 .dark input::placeholder,
 .dark textarea::placeholder { color: var(--text-muted); opacity: 1; }

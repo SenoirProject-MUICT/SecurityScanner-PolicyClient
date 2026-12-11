@@ -111,5 +111,23 @@ for (const theme of themes) {
       await expect(toggle).toHaveAttribute('aria-checked', 'false')
       await expectThreeToOne(toggle, 'unchecked switch')
     })
+
+    test(`the policy editor’s Date range choice reaches 3:1 @a11y`, async ({ page }) => {
+      await openApp(page, '', { theme })
+      await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+      await page.getByRole('button', { name: 'Create a policy' }).first().click()
+      const dateRange = page.getByRole('button', { name: 'Date range' })
+      await expect(dateRange).toBeVisible()
+      await expectThreeToOne(dateRange, 'Date range button')
+    })
+
+    test(`a disabled input keeps its faint border @a11y`, async ({ page }) => {
+      await openApp(page, 'settings', { theme })
+      const email = page.locator('#profile-email')
+      await expect(email).toBeDisabled()
+      const border = await email.evaluate((element) => getComputedStyle(element).borderTopColor)
+      // Disabled controls stay out of the stronger control edge in both themes.
+      expect(border, 'disabled email border').toBe(theme === 'light' ? 'rgb(232, 236, 230)' : 'rgb(58, 58, 58)')
+    })
   })
 }
