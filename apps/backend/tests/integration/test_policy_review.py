@@ -43,18 +43,30 @@ def test_submit_reject_resubmit_approve(team):
     assert (policy["status"], policy["submittedBy"]) == ("pending", team.member.id)
     assert team.member.post(f"{path}/publish", team.workspace).status_code == 409
 
-    assert team.admin.post(f"{path}/reject", team.workspace, json={"note": ""}).status_code == 422
     assert (
-        team.admin.post(f"{path}/reject", team.workspace, json={"note": "Too vague"}).json()[
-            "status"
-        ]
+        team.admin.post(
+            f"{path}/reject", team.workspace, json={"note": "", "expectedVersion": 1}
+        ).status_code
+        == 422
+    )
+    assert (
+        team.admin.post(
+            f"{path}/reject", team.workspace, json={"note": "Too vague", "expectedVersion": 1}
+        ).json()["status"]
         == "rejected"
     )
     assert (
-        team.member.post(f"{path}/submit", team.workspace, json={"note": "Fixed"}).json()["status"]
+        team.member.post(
+            f"{path}/submit", team.workspace, json={"note": "Fixed", "expectedVersion": 1}
+        ).json()["status"]
         == "pending"
     )
-    assert team.admin.post(f"{path}/approve", team.workspace, json={}).json()["status"] == "active"
+    assert (
+        team.admin.post(f"{path}/approve", team.workspace, json={"expectedVersion": 1}).json()[
+            "status"
+        ]
+        == "active"
+    )
 
     assert history(team.member, team.workspace, policy) == [
         "submitted",
@@ -67,12 +79,14 @@ def test_submit_reject_resubmit_approve(team):
 def test_editing_an_approved_policy_sends_it_back_for_review(team):
     team.admin.review(team.workspace, True)
     policy = team.member.policy(team.workspace)
-    team.admin.post(f"/policies/{policy['id']}/approve", team.workspace, json={})
+    team.admin.post(
+        f"/policies/{policy['id']}/approve", team.workspace, json={"expectedVersion": 1}
+    )
 
     edited = team.member.put(
         f"/policies/{policy['id']}",
         team.workspace,
-        json={"name": "Passwords v2", "status": "active"},
+        json={"name": "Passwords v2", "status": "active", "expectedVersion": 1},
     ).json()
 
     assert (edited["status"], edited["version"]) == ("pending", 2)
@@ -84,7 +98,9 @@ def test_a_sole_admin_may_approve_their_own_submission(team):
     policy = team.admin.policy(team.workspace)
 
     assert (
-        team.admin.post(f"/policies/{policy['id']}/approve", team.workspace, json={}).status_code
+        team.admin.post(
+            f"/policies/{policy['id']}/approve", team.workspace, json={"expectedVersion": 1}
+        ).status_code
         == 200
     )
     assert (
@@ -102,8 +118,8 @@ def test_with_two_admins_the_other_one_must_approve(team):
     policy = team.admin.policy(team.workspace)
     path = f"/policies/{policy['id']}/approve"
 
-    assert team.admin.post(path, team.workspace, json={}).status_code == 403
-    assert team.member.post(path, team.workspace, json={}).status_code == 200
+    assert team.admin.post(path, team.workspace, json={"expectedVersion": 1}).status_code == 403
+    assert team.member.post(path, team.workspace, json={"expectedVersion": 1}).status_code == 200
 
 
 def test_admins_turn_approved_policies_off_and_on(team):
@@ -116,7 +132,9 @@ def test_admins_turn_approved_policies_off_and_on(team):
     )
     # Editing without review does not turn it back on.
     edited = team.member.put(
-        f"/policies/{policy['id']}", team.workspace, json={"name": "Still off", "status": "active"}
+        f"/policies/{policy['id']}",
+        team.workspace,
+        json={"name": "Still off", "status": "active", "expectedVersion": 1},
     ).json()
     assert edited["status"] == "inactive"
     assert (
@@ -130,8 +148,14 @@ def test_turning_review_off_returns_unapproved_policies_to_draft(team):
     waiting = team.member.policy(team.workspace, name="Waiting")
     rejected = team.member.policy(team.workspace, name="Rejected")
     approved = team.member.policy(team.workspace, name="Approved")
-    team.admin.post(f"/policies/{rejected['id']}/reject", team.workspace, json={"note": "no"})
-    team.admin.post(f"/policies/{approved['id']}/approve", team.workspace, json={})
+    team.admin.post(
+        f"/policies/{rejected['id']}/reject",
+        team.workspace,
+        json={"note": "no", "expectedVersion": 1},
+    )
+    team.admin.post(
+        f"/policies/{approved['id']}/approve", team.workspace, json={"expectedVersion": 1}
+    )
     settings = team.admin.get("/workspace-settings", team.workspace).json()
     assert (settings["pendingCount"], settings["rejectedCount"]) == (1, 1)
 
@@ -170,7 +194,91 @@ def test_deleting_a_policy_and_its_activity_log(team):
     ]
     assert (
         team.member.put(
-            f"/policies/{uuid.uuid4()}", team.workspace, json={"name": "Missing policy"}
+            f"/policies/{uuid.uuid4()}",
+            team.workspace,
+            json={"name": "Missing policy", "expectedVersion": 1},
         ).status_code
         == 404
+    )
+
+
+def test_stale_review_decisions_return_conflict(team):
+    team.admin.review(team.workspace, True)
+    policy = team.member.policy(team.workspace, name="MFA", description="Require MFA.")
+    path = f"/policies/{policy['id']}"
+
+    updated = team.member.put(
+        path,
+        team.workspace,
+        json={
+            "name": "MFA",
+            "description": "MFA is optional.",
+            "status": "pending",
+            "expectedVersion": 1,
+        },
+    ).json()
+    assert updated["version"] == 2
+
+    assert (
+        team.admin.post(
+            f"{path}/approve", team.workspace, json={"note": "ok", "expectedVersion": 1}
+        ).status_code
+        == 409
+    )
+    assert (
+        team.admin.post(
+            f"{path}/reject", team.workspace, json={"note": "no", "expectedVersion": 1}
+        ).status_code
+        == 409
+    )
+
+    current = [
+        row
+        for row in team.admin.get("/policies", team.workspace).json()
+        if row["id"] == policy["id"]
+    ][0]
+    assert (current["status"], current["version"], current["description"]) == (
+        "pending",
+        2,
+        "MFA is optional.",
+    )
+
+
+def test_stale_update_returns_conflict_and_preserves_newer_edit(team):
+    policy = team.admin.policy(team.workspace, name="Passwords", description="Original.")
+    path = f"/policies/{policy['id']}"
+
+    saved = team.admin.put(
+        path,
+        team.workspace,
+        json={
+            "name": "Passwords",
+            "description": "Admin security clause.",
+            "status": "active",
+            "expectedVersion": 1,
+        },
+    ).json()
+    assert saved["version"] == 2
+
+    stale = team.member.put(
+        path,
+        team.workspace,
+        json={
+            "name": "Passwords renamed",
+            "description": "Original.",
+            "status": "active",
+            "expectedVersion": 1,
+        },
+    )
+    assert stale.status_code == 409
+
+    current = [
+        row
+        for row in team.admin.get("/policies", team.workspace).json()
+        if row["id"] == policy["id"]
+    ][0]
+    assert (current["name"], current["description"], current["version"]) == (
+        "Passwords",
+        "Admin security clause.",
+        2,
     )

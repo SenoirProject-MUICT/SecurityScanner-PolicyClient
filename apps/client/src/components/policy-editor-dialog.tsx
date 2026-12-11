@@ -6,7 +6,8 @@ import { Command } from 'cmdk'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm, useFormState, useWatch } from 'react-hook-form'
 import { z } from 'zod'
-import { ArrowDown, ArrowUp, Check, ChevronDown, CornerDownLeft, FileText, Info, LoaderCircle, Save, Search, Send, Settings2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronDown, CornerDownLeft, FileText, Info, LoaderCircle, Save, Search, Send, Settings2, TriangleAlert } from 'lucide-react'
+import { ApiError, HttpStatus } from '@/libs/api/client'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -55,16 +56,28 @@ const schema = z.object({
 type Values = z.infer<typeof schema>
 const emptyValues: Values = { name: '', description: '', labels: [], duration: 'permanent', effectiveFrom: '', effectiveUntil: '' }
 
-export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'>; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput, signal?: AbortSignal) => Promise<Policy> }) {
+function toFormValues(policy: Policy): Values {
+  return {
+    name: policy.name, description: policy.description, labels: policy.labels,
+    duration: policy.effectiveFrom || policy.effectiveUntil ? 'range' : 'permanent',
+    effectiveFrom: policy.effectiveFrom ?? '', effectiveUntil: policy.effectiveUntil ?? '',
+  }
+}
+
+export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave, onReloadLatest }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'>; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number) => Promise<Policy>; onReloadLatest?: () => Promise<Policy | undefined> }) {
   const { labels } = useLabels()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const navigate = useWorkspaceNavigate()
   const [labelDialogOpen, setLabelDialogOpen] = useState(false)
   const [labelSearch, setLabelSearch] = useState('')
   const labelTriggerRef = useRef<HTMLButtonElement>(null)
+  const wasOpenRef = useRef(false)
   const submitControllerRef = useRef<AbortController | null>(null)
   const [activeLabelOption, setActiveLabelOption] = useState('')
   const [savingAs, setSavingAs] = useState<PolicySubmitStatus | null>(null)
+  const [baseVersion, setBaseVersion] = useState<number | null>(null)
+  const [conflictMessage, setConflictMessage] = useState('')
+  const [isReloading, setIsReloading] = useState(false)
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false)
   const [discarding, setDiscarding] = useState(false)
   if (!open && (confirmDiscardOpen || discarding)) {
@@ -82,15 +95,17 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
 
   useEffect(() => {
     if (!open) {
+      wasOpenRef.current = false
       submitControllerRef.current?.abort()
       submitControllerRef.current = null
       return
     }
-    form.reset(policy ? {
-      name: policy.name, description: policy.description, labels: policy.labels,
-      duration: policy.effectiveFrom || policy.effectiveUntil ? 'range' : 'permanent',
-      effectiveFrom: policy.effectiveFrom ?? '', effectiveUntil: policy.effectiveUntil ?? '',
-    } : { ...emptyValues, ...starter })
+    // Keep the user's typed text and base version intact if the policy refetches while the dialog is open.
+    if (wasOpenRef.current) return
+    wasOpenRef.current = true
+    setBaseVersion(policy?.version ?? null)
+    setConflictMessage('')
+    form.reset(policy ? toFormValues(policy) : { ...emptyValues, ...starter })
   }, [open, policy, starter, form])
 
   useEffect(() => () => { submitControllerRef.current?.abort() }, [])
@@ -100,12 +115,17 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     const controller = new AbortController()
     submitControllerRef.current = controller
     flushSync(() => setSavingAs(status))
+    setConflictMessage('')
     try {
       await onSave({
         name: values.name.trim(), description: values.description.trim(), labels: values.labels,
         status, effectiveFrom: values.duration === 'range' ? values.effectiveFrom : null,
         effectiveUntil: values.duration === 'range' ? values.effectiveUntil : null,
-      }, controller.signal)
+      }, controller.signal, baseVersion ?? undefined)
+    } catch (error) {
+      if (!controller.signal.aborted && error instanceof ApiError && error.status === HttpStatus.Conflict) {
+        setConflictMessage(error.message)
+      }
     } finally {
       if (submitControllerRef.current === controller) {
         submitControllerRef.current = null
@@ -156,6 +176,19 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     }
   }
 
+  async function loadLatest() {
+    if (!onReloadLatest) return
+    setIsReloading(true)
+    try {
+      const latest = await onReloadLatest()
+      if (latest) {
+        setBaseVersion(latest.version)
+        setConflictMessage('')
+        form.reset(toFormValues(latest))
+      }
+    } finally { setIsReloading(false) }
+  }
+
   function toggleLabel(label: string) {
     const selected = currentLabels.includes(label)
     form.setValue('labels', selected ? currentLabels.filter((item) => item !== label) : [...currentLabels, label], { shouldDirty: true, shouldValidate: true })
@@ -188,6 +221,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
         {dateRange && <div className="date-range-fields"><Controller control={form.control} name="effectiveFrom" render={({ field, fieldState }) => <Field data-invalid={fieldState.invalid}><FieldLabel htmlFor="effective-from">Starts on</FieldLabel><Input {...field} id="effective-from" type="date" min={`${MIN_EFFECTIVE_YEAR}-01-01`} max={`${MAX_EFFECTIVE_YEAR}-12-31`} aria-invalid={fieldState.invalid} />{fieldState.invalid && <FieldError errors={[fieldState.error]} />}</Field>} /><Controller control={form.control} name="effectiveUntil" render={({ field, fieldState }) => <Field data-invalid={fieldState.invalid}><FieldLabel htmlFor="effective-until">Ends on</FieldLabel><Input {...field} id="effective-until" type="date" min={`${MIN_EFFECTIVE_YEAR}-01-01`} max={`${MAX_EFFECTIVE_YEAR}-12-31`} aria-invalid={fieldState.invalid} />{fieldState.invalid && <FieldError errors={[fieldState.error]} />}</Field>} /></div>}
       </Field>
     </FieldGroup>
+    {conflictMessage && <div className="policy-approval-notice items-center mt-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{conflictMessage} Your typed changes are still here.</span>{policy && onReloadLatest && <Button type="button" variant="outline" size="sm" disabled={isReloading} onClick={() => void loadLatest()}>{isReloading ? 'Loading…' : 'Load latest'}</Button>}</div>}
     {reviewStatus === 'unavailable' && <SettingsUnavailableNotice id="policy-settings-unavailable" className="mt-4" message={unavailableMessage} onRetry={() => void refetchSettings()} />}
     <DialogFooter className="policy-dialog-footer"><Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>Cancel</Button>{canSaveDraft && <Button type="button" variant="outline" disabled={savingAs !== null} onClick={(event) => void form.handleSubmit((values) => submit(values, 'draft'))(event)}>{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : 'Save as draft'}</Button>}<Button type="submit" disabled={savingAs !== null || reviewStatus !== 'ready'} aria-describedby={reviewStatus === 'unavailable' ? 'policy-settings-unavailable' : undefined} className="dialog-submit">{savingAs !== null && savingAs !== 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {primaryBusyLabel}</> : reviewStatus === 'loading' ? <><LoaderCircle className="spin-icon" size={15} /> Checking settings…</> : primaryContent}</Button></DialogFooter></form>
   </DialogContent></Dialog>

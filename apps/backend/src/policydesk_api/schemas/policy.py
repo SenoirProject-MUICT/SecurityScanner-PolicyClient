@@ -97,12 +97,32 @@ class PolicyInput(BaseModel):
         return self
 
 
+class PolicyUpdateInput(PolicyInput):
+    expected_version: int = Field(ge=1)
+
+
 class PolicyStatusInput(BaseModel):
     status: Literal["active", "inactive"]
 
 
 class ApprovalDecisionInput(BaseModel):
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
     note: str = Field(default="", max_length=1000)
+    expected_version: int | None = Field(default=None, ge=1)
+
+    @field_validator("note")
+    @classmethod
+    def _no_nul_note(cls, value: str) -> str:
+        reject_nul_bytes(value)
+        return value
+
+
+class ReviewDecisionInput(BaseModel):
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+    note: str = Field(default="", max_length=1000)
+    expected_version: int = Field(ge=1)
 
     @field_validator("note")
     @classmethod

@@ -15,6 +15,9 @@ from policydesk_api.services.workspace_access import require_admin, require_memb
 MATERIAL_FIELDS = ("name", "description", "labels", "effective_from", "effective_until")
 APPROVED_STATUSES = ("active", "inactive")
 REVIEW_OFF = "Policy review is turned off for this workspace."
+CONFLICT_DETAIL = (
+    "This policy changed while you were working on it. Refresh to see the latest version."
+)
 
 
 def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
@@ -42,7 +45,10 @@ def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> d
 def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, payload: Any) -> dict:
     require_member(user.supabase, workspace_id, user.id)
     existing = _get_policy(user, workspace_id, policy_id)
+    if existing["version"] != payload.expected_version:
+        raise HTTPException(status_code=409, detail=CONFLICT_DETAIL)
     values = payload.model_dump(by_alias=False)
+    expected_version = values.pop("expected_version")
     requested_status = values.pop("status")
     review_enabled = repository.get_review_enabled(user.supabase, workspace_id)
     was_approved = existing["status"] in APPROVED_STATUSES
@@ -72,8 +78,8 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
         updates.update({"submitted_by": user.id, "submitted_at": _now()})
     elif status == "draft":
         updates.update({"submitted_by": None, "submitted_at": None})
-    policy = _write(
-        lambda: repository.update_policy_row(get_admin_client(), policy_id, workspace_id, updates)
+    policy = _transition(
+        user, existing, [existing["status"]], updates, expected_version=expected_version
     )
 
     if review_enabled and material and was_approved:
@@ -105,7 +111,13 @@ def publish_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) -
     return _map_policy(policy)
 
 
-def submit_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, note: str) -> dict:
+def submit_policy(
+    user: AuthenticatedUser,
+    workspace_id: str,
+    policy_id: str,
+    note: str,
+    expected_version: int | None = None,
+) -> dict:
     require_member(user.supabase, workspace_id, user.id)
     _require_review(user, workspace_id)
     existing = _get_policy(user, workspace_id, policy_id)
@@ -113,17 +125,22 @@ def submit_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, no
         raise HTTPException(
             status_code=409, detail="Only draft or rejected policies can be submitted for approval."
         )
+    if expected_version is not None and existing["version"] != expected_version:
+        raise HTTPException(status_code=409, detail=CONFLICT_DETAIL)
     policy = _transition(
         user,
         existing,
         ["draft", "rejected"],
         {"status": "pending", "submitted_by": user.id, "submitted_at": _now()},
+        expected_version=expected_version,
     )
     _record_event(user, policy, "submitted", note)
     return _map_policy(policy)
 
 
-def approve_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, note: str) -> dict:
+def approve_policy(
+    user: AuthenticatedUser, workspace_id: str, policy_id: str, note: str, expected_version: int
+) -> dict:
     _require_admin(user, workspace_id)
     _require_review(user, workspace_id)
     existing = _get_policy(user, workspace_id, policy_id)
@@ -131,18 +148,24 @@ def approve_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, n
         raise HTTPException(
             status_code=409, detail="Only policies waiting for approval can be approved."
         )
+    if existing["version"] != expected_version:
+        raise HTTPException(status_code=409, detail=CONFLICT_DETAIL)
     # Separation of duties: a different admin approves, unless the submitter is the only admin.
     self_approved = existing.get("submitted_by") == user.id
     if self_approved and repository.count_active_admins(get_admin_client(), workspace_id) > 1:
         raise HTTPException(
             status_code=403, detail="Another admin must approve a policy you submitted."
         )
-    policy = _transition(user, existing, ["pending"], {"status": "active"})
+    policy = _transition(
+        user, existing, ["pending"], {"status": "active"}, expected_version=expected_version
+    )
     _record_event(user, policy, "approved", note, self_approved=self_approved)
     return _map_policy(policy)
 
 
-def reject_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, note: str) -> dict:
+def reject_policy(
+    user: AuthenticatedUser, workspace_id: str, policy_id: str, note: str, expected_version: int
+) -> dict:
     _require_admin(user, workspace_id)
     _require_review(user, workspace_id)
     reason = note.strip()
@@ -155,7 +178,11 @@ def reject_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, no
         raise HTTPException(
             status_code=409, detail="Only policies waiting for approval can be rejected."
         )
-    policy = _transition(user, existing, ["pending"], {"status": "rejected"})
+    if existing["version"] != expected_version:
+        raise HTTPException(status_code=409, detail=CONFLICT_DETAIL)
+    policy = _transition(
+        user, existing, ["pending"], {"status": "rejected"}, expected_version=expected_version
+    )
     _record_event(user, policy, "rejected", reason)
     return _map_policy(policy)
 
@@ -171,7 +198,7 @@ def set_policy_status(
         )
     if existing["status"] == status:
         return _map_policy(existing)
-    policy = _transition(user, existing, list(APPROVED_STATUSES), {"status": status})
+    policy = _transition(user, existing, [existing["status"]], {"status": status})
     _record_event(user, policy, "reactivated" if status == "active" else "deactivated")
     return _map_policy(policy)
 
@@ -245,23 +272,25 @@ def _get_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> d
 
 
 def _transition(
-    user: AuthenticatedUser, existing: dict, from_statuses: list[str], values: dict
+    user: AuthenticatedUser,
+    existing: dict,
+    from_statuses: list[str],
+    values: dict,
+    expected_version: int | None = None,
 ) -> dict:
+    version = existing["version"] if expected_version is None else expected_version
     policy = _write(
         lambda: repository.transition_policy_row(
             get_admin_client(),
             existing["id"],
             existing["workspace_id"],
             from_statuses,
-            existing["version"],
+            version,
             values,
         )
     )
     if not policy:
-        raise HTTPException(
-            status_code=409,
-            detail="This policy changed while you were working on it. Refresh to see the latest version.",
-        )
+        raise HTTPException(status_code=409, detail=CONFLICT_DETAIL)
     return policy
 
 

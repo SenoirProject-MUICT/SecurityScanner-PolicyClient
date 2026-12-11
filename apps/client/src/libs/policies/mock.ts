@@ -1,6 +1,9 @@
 import type { Policy, PolicyActivity, PolicyApprovalAction, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyStatus } from './types'
+import { ApiError, HttpStatus } from '@/libs/api/client'
 import { simulateMockLoading } from '@/libs/mock-delay'
 import { getMockWorkspaceAccess, getMockWorkspaceId } from '@/libs/workspaces/mock'
+
+const conflictMessage = 'This policy changed while you were working on it. Refresh to see the latest version.'
 
 const storageKey = 'policy-desk.policies.v2'
 const activityStorageKey = 'policy-desk.activity.v1'
@@ -51,6 +54,7 @@ export const mockPolicyRepository: PolicyRepository = {
   async update(id, input) {
     const current = readLocalPolicies()
     const existing = findPolicy(current, id, input.workspaceId)
+    if (existing.version !== input.expectedVersion) throw new ApiError(conflictMessage, HttpStatus.Conflict)
     const material = materialKey(existing) !== materialKey(input)
     const wasApproved = approvedStatuses.includes(existing.status)
     // Nothing reviewed has changed, so the existing approval still stands.
@@ -91,19 +95,21 @@ export const mockPolicyRepository: PolicyRepository = {
     recordEvent(updated, 'published')
     return updated
   },
-  async submit(id, workspaceId, note) {
+  async submit(id, workspaceId, note, expectedVersion) {
     requireReview(workspaceId)
     const existing = findPolicy(readLocalPolicies(), id, workspaceId)
     if (existing.status !== 'draft' && existing.status !== 'rejected') throw new Error('Only draft or rejected policies can be submitted for approval.')
+    if (expectedVersion !== undefined && existing.version !== expectedVersion) throw new ApiError(conflictMessage, HttpStatus.Conflict)
     const updated = transition(existing, { status: 'pending', submittedBy: currentUser().id, submittedAt: new Date().toISOString() })
     recordEvent(updated, 'submitted', note)
     return updated
   },
-  async approve(id, workspaceId, note) {
+  async approve(id, workspaceId, note, expectedVersion) {
     const access = requireAdmin(workspaceId)
     requireReview(workspaceId)
     const existing = findPolicy(readLocalPolicies(), id, workspaceId)
     if (existing.status !== 'pending') throw new Error('Only policies waiting for approval can be approved.')
+    if (existing.version !== expectedVersion) throw new ApiError(conflictMessage, HttpStatus.Conflict)
     // Separation of duties: a different admin approves, unless the submitter is the only admin.
     const selfApproved = existing.submittedBy === access.user.id
     if (selfApproved && access.activeAdminCount > 1) throw new Error('Another admin must approve a policy you submitted.')
@@ -111,13 +117,14 @@ export const mockPolicyRepository: PolicyRepository = {
     recordEvent(updated, 'approved', note, selfApproved)
     return updated
   },
-  async reject(id, workspaceId, note) {
+  async reject(id, workspaceId, note, expectedVersion) {
     requireAdmin(workspaceId)
     requireReview(workspaceId)
     const reason = note.trim()
     if (!reason) throw new Error('Explain why the policy is rejected so the author can fix it.')
     const existing = findPolicy(readLocalPolicies(), id, workspaceId)
     if (existing.status !== 'pending') throw new Error('Only policies waiting for approval can be rejected.')
+    if (existing.version !== expectedVersion) throw new ApiError(conflictMessage, HttpStatus.Conflict)
     const updated = transition(existing, { status: 'rejected' })
     recordEvent(updated, 'rejected', reason)
     return updated

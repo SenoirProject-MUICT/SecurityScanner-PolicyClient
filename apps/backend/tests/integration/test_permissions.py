@@ -17,8 +17,8 @@ def test_requests_without_a_valid_token_are_refused(api):
 
 ADMIN_ACTIONS = [
     ("put", "/workspace-settings", {"policyReviewEnabled": False}),
-    ("post", "/policies/{policy}/approve", {"note": ""}),
-    ("post", "/policies/{policy}/reject", {"note": "no"}),
+    ("post", "/policies/{policy}/approve", {"note": "", "expectedVersion": 1}),
+    ("post", "/policies/{policy}/reject", {"note": "no", "expectedVersion": 1}),
     ("patch", "/policies/{policy}/status", {"status": "inactive"}),
     ("delete", "/policies/{policy}", None),
     ("get", "/integrations/github/install-url", None),
@@ -175,7 +175,7 @@ def test_another_workspaces_records_cannot_be_fetched(filled, stranger):
 
 def test_a_stranger_cannot_change_another_workspace(filled, stranger, db):
     before = db.select("policies", workspace_id=filled.workspace)
-    body = {"name": "Hijacked", "status": "active"}
+    body = {"name": "Hijacked", "status": "active", "expectedVersion": 1}
 
     assert stranger.post("/policies", filled.workspace, json=body).status_code == 403
     assert (

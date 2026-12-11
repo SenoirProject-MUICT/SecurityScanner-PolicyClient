@@ -31,20 +31,6 @@ def create_policy_row(client: Any, values: dict) -> dict:
     return client.table("policies").insert(values).select("*").single().execute().data
 
 
-def update_policy_row(client: Any, policy_id: str, workspace_id: str, values: dict) -> dict:
-    values["updated_at"] = datetime.now(UTC).isoformat()
-    return (
-        client.table("policies")
-        .update(values)
-        .eq("id", policy_id)
-        .eq("workspace_id", workspace_id)
-        .select("*")
-        .single()
-        .execute()
-        .data
-    )
-
-
 def transition_policy_row(
     client: Any,
     policy_id: str,

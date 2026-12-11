@@ -58,7 +58,9 @@ export async function createStackTeam(adminPage: Page, newPage: () => Promise<Pa
       return ok(await api('POST', `/policies${query}`, people[role].token, { name, status: save === 'draft' ? 'draft' : 'pending' }), 'create policy').id
     },
     async reject(policyId, reason) {
-      ok(await api('POST', `/policies/${policyId}/reject${query}`, admin.token, { note: reason }), 'reject')
+      const policies = ok(await api('GET', `/policies${query}`, admin.token), 'list policies')
+      const current = policies.find((item: { id: string; version: number }) => item.id === policyId)
+      ok(await api('POST', `/policies/${policyId}/reject${query}`, admin.token, { note: reason, expectedVersion: current?.version ?? 1 }), 'reject')
     },
     async promoteMember() {
       const { members } = await action(admin.token, { action: 'list-members', workspaceId })

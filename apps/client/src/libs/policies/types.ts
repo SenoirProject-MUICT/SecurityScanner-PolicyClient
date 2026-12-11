@@ -40,17 +40,18 @@ export type PolicyApprovalEvent = {
 }
 export type PolicyFields = Pick<Policy, 'name' | 'description' | 'labels' | 'effectiveFrom' | 'effectiveUntil'> & { status: PolicySubmitStatus }
 export type PolicyInput = PolicyFields & Pick<Policy, 'workspaceId' | 'ownerId' | 'createdBy'>
+export type PolicyUpdateInput = PolicyInput & { expectedVersion: number }
 export type PolicyDraftInput = PolicyFields
 export type PolicyRepository = {
   list(workspaceId: string): Promise<Policy[]>
   create(input: PolicyInput): Promise<Policy>
-  update(id: string, input: PolicyInput): Promise<Policy>
+  update(id: string, input: PolicyUpdateInput): Promise<Policy>
   delete(id: string, workspaceId: string): Promise<void>
   setStatus(id: string, status: PolicyToggleStatus, workspaceId: string): Promise<Policy>
   publish(id: string, workspaceId: string): Promise<Policy>
-  submit(id: string, workspaceId: string, note: string): Promise<Policy>
-  approve(id: string, workspaceId: string, note: string): Promise<Policy>
-  reject(id: string, workspaceId: string, note: string): Promise<Policy>
+  submit(id: string, workspaceId: string, note: string, expectedVersion?: number): Promise<Policy>
+  approve(id: string, workspaceId: string, note: string, expectedVersion: number): Promise<Policy>
+  reject(id: string, workspaceId: string, note: string, expectedVersion: number): Promise<Policy>
   listHistory(id: string, workspaceId: string): Promise<PolicyApprovalEvent[]>
   listActivity(workspaceId: string): Promise<PolicyActivity[]>
   recordActivity(policy: Pick<Policy, 'id' | 'name' | 'workspaceId'>, type: PolicyActivityType, ownerId: string): Promise<void>
