@@ -2108,9 +2108,24 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 
   .workspace-setup-account .workspace-setup-signout { display: inline-flex; min-height: 44px; align-items: center; padding-inline: 6px; margin-block: -14px; vertical-align: middle; }
 
-  /* A toast that opens while a dialog is up must not cover the dialog's Save or Cancel buttons. */
-  body:has([data-sonner-toast]) [data-slot="dialog-content"]:has([data-slot="dialog-footer"]),
-  body:has([data-sonner-toast]) [data-slot="alert-dialog-content"]:has([data-slot="alert-dialog-footer"]) { padding-bottom: 112px; }
+  /*
+   * A dialog's footer must never move because a toast appears or expires. While a dialog, alert
+   * dialog, or sheet is open, move the existing bottom toaster to the top instead of reserving
+   * space inside the overlay. The same toast element is moved (not remounted), so it is neither
+   * lost nor announced again.
+   */
+  body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]) [data-sonner-toaster] {
+    top: calc(12px + env(safe-area-inset-top)) !important;
+    bottom: auto !important;
+  }
+  body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]) [data-sonner-toaster] [data-sonner-toast] {
+    top: 0;
+    bottom: auto;
+    --lift: 1;
+  }
+  body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]) [data-sonner-toaster] [data-sonner-toast]:not([data-mounted="true"]) {
+    --y: translateY(-100%) !important;
+  }
 }
 
 /* The policy editor keeps a sticky 3-button footer; leave room below a focused field for it. */
