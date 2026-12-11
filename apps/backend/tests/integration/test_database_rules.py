@@ -54,6 +54,17 @@ def test_a_member_cannot_insert_an_active_policy(setup, db):
     assert len(db.select("policies", workspace_id=setup.workspace)) == 1
 
 
+@pytest.mark.parametrize("who", ["member", "admin"])
+def test_nobody_can_delete_a_policy_directly(setup, db, who):
+    setup.admin.post(f"/policies/{setup.pending['id']}/approve", setup.workspace, json={})
+    token_holder = getattr(setup, who)
+
+    response = token_holder.rest.delete("policies", id=setup.pending["id"])
+
+    assert refused(response), response.text
+    assert db.select("policies", id=setup.pending["id"])
+
+
 def test_a_member_cannot_turn_review_off_directly(setup, db):
     assert refused(
         setup.member.rest.update("workspaces", {"policy_review_enabled": False}, id=setup.workspace)
@@ -223,7 +234,7 @@ def test_even_the_service_role_cannot_leave_a_pending_policy_while_review_is_off
 def test_a_label_in_use_cannot_be_deleted_directly(team, db):
     label = team.admin.post("/labels", team.workspace, json={"name": "Security"}).json()
     team.admin.policy(team.workspace, labels=["Security"])
-    assert team.member.delete(f"/labels/{label['id']}", team.workspace).status_code == 409
+    assert team.admin.delete(f"/labels/{label['id']}", team.workspace).status_code == 409
 
     response = team.member.rest.delete("policy_labels", id=label["id"])
 

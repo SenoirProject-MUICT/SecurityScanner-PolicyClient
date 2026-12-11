@@ -160,7 +160,11 @@ details:not(.profile-menu)::details-content {
   overflow-clip-margin: 4px;
   transition: height 150ms ease-out, content-visibility 150ms ease-out allow-discrete;
 }
-details:not(.profile-menu)[open]::details-content { height: auto; }
+/* Flip content-visibility to visible synchronously on open so immediate Enter -> Tab focuses descendants. */
+details:not(.profile-menu)[open]::details-content {
+  height: auto;
+  transition: height 150ms ease-out;
+}
 
 /* The universal reduced-motion rules do not match this pseudo-element. */
 @media (prefers-reduced-motion: reduce) {

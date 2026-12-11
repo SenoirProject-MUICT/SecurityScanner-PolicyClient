@@ -10,7 +10,7 @@ const run = (command, args) => execFileSync(command, args, { encoding: 'utf8', m
 const SHARED = /^(\.github\/|scripts\/ci\/|(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|nx\.json|\.nxignore|\.nvmrc|\.python-version)$)/
 const CI_FILES = /^(\.github\/(workflows|actions)\/|scripts\/ci\/|(nx\.json|\.nxignore)$|\.github\/dependabot\.yml$)/
 // Test code itself. The e2e projects are also "affected" by application changes, which is not this.
-const TEST_FILES = /^(tests\/(?!e2e-stack\/project\.json$|e2e\/project\.json$)|apps\/backend\/tests\/|playwright\.config\.ts$|\.claude\/skills\/verify\/(scripts|harness)\/)/
+const TEST_FILES = /^(tests\/(?!e2e-stack\/project\.json$|e2e\/project\.json$)|apps\/backend\/tests\/|playwright(\.visual|\.merge)?\.config\.ts$|\.claude\/skills\/verify\/(scripts|harness)\/)/
 const DOCS = /\.md$|^docs\//
 
 const files = run('git', ['diff', '--name-only', '--no-renames', process.env.NX_BASE, process.env.NX_HEAD]).split('\n').filter(Boolean)
