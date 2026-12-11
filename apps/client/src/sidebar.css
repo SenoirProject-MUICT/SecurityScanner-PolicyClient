@@ -49,6 +49,9 @@
 
 /* Workspace row: the switcher, then two small actions. */
 .app-sidebar-header { flex-direction: row; align-items: center; gap: 2px; padding: 8px 8px 10px; }
+/* The drawer's close button gets its own row, so it never covers the workspace row. */
+.app-sidebar-drawer-bar { display: flex; justify-content: flex-end; padding: 6px 8px 0; }
+.app-sidebar-close { width: 44px; height: 44px; }
 .sidebar-workspace { display: flex; min-width: 0; height: 28px; flex: 1; align-items: center; gap: 8px; padding: 0 6px; color: var(--text-primary); border-radius: 6px; font-size: 13px; font-weight: 500; text-align: left; }
 .sidebar-workspace > svg { width: 14px; height: 14px; flex: 0 0 auto; color: var(--text-muted); }
 .sidebar-workspace:hover, .sidebar-workspace[data-popup-open] { background: var(--nav-hover); }

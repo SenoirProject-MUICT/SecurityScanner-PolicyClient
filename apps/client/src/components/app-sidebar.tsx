@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { useTheme } from 'next-themes'
-import { Building2, ChevronDown, LogOut, MailPlus, Moon, Search, SquarePen, Sun, UserRound, type LucideIcon } from 'lucide-react'
+import { Building2, ChevronDown, LogOut, MailPlus, Moon, Search, SquarePen, Sun, UserRound, X, type LucideIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -68,6 +68,9 @@ export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWor
   }
 
   return <Sidebar collapsible="icon" className="app-sidebar">
+    {isMobile && <div className="app-sidebar-drawer-bar">
+      <button type="button" className="sidebar-action app-sidebar-close" aria-label="Close menu" onClick={() => setOpenMobile(false)}><X aria-hidden="true" strokeWidth={1.75} /></button>
+    </div>}
     <SidebarHeader className="app-sidebar-header">
       <WorkspaceMenu workspaceId={workspaceId} workspaceName={workspaceName} workspaces={workspaces} onSelectWorkspace={onSelectWorkspace} />
       <HeaderAction label="Search policies" icon={Search} onClick={openSearch} onIntent={onSearchIntent} />
