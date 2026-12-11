@@ -11,21 +11,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
   async listWorkspaces(user) {
     await simulateMockLoading()
     const data = readData()
-    let active = data.members.filter((member) => member.userId === user.id && member.status === 'active')
-    if (!active.length) {
-      const invitations = data.members.filter((member) => member.email.toLowerCase() === user.email.toLowerCase() && member.status === 'invited')
-      if (invitations.length) {
-        const hasDefault = data.members.some((member) => member.userId === user.id && member.status === 'active' && member.isDefault)
-        for (const invitation of invitations) {
-          invitation.userId = user.id
-          invitation.name = user.name
-          invitation.status = 'active'
-          invitation.isDefault = !hasDefault && invitation === invitations[0]
-        }
-        active = invitations
-        writeData(data)
-      }
-    }
+    const active = data.members.filter((member) => member.userId === user.id && member.status === 'active')
     if (!active.length && data.members.some((member) => member.userId === user.id)) throw new WorkspaceAccessDeniedError()
     // A new user has no workspace yet; return none so the app shows workspace setup.
     if (!active.length) return []
@@ -105,9 +91,12 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
   async invite(workspaceId, email, role) {
     await simulateMockLoading()
     const data = readData()
+    const normalized = email.trim().toLowerCase()
     const workspaceMembers = requireAdmin(data, workspaceId)
-    if (workspaceMembers.some((member) => member.email.toLowerCase() === email.toLowerCase())) throw new Error('This email already belongs to the workspace.')
-    data.members.push({ id: `mock-invite-${hash(`${workspaceId}:${email.toLowerCase()}`)}`, workspaceId, userId: null, email: email.trim().toLowerCase(), name: '', role, status: 'invited', isDefault: false, createdAt: new Date().toISOString() })
+    if (workspaceMembers.some((member) => member.email.toLowerCase() === normalized)) throw new Error('This email already belongs to the workspace.')
+    const account = data.members.find((member) => member.userId && member.email.toLowerCase() === normalized)
+    if (!account) throw new Error('No registered account was found for that email. Email invites only add existing accounts—share a join code for new teammates.')
+    data.members.push({ id: `mock-membership-${hash(`${workspaceId}:${account.userId}`)}`, workspaceId, userId: account.userId, email: normalized, name: account.name, role, status: 'active', isDefault: false, createdAt: new Date().toISOString() })
     writeData(data)
   },
   async listJoinCodes(workspaceId) {

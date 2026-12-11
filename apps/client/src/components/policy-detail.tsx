@@ -7,11 +7,11 @@ import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import { isPolicyApproved, toDateKey, type Policy, type PolicyToggleStatus } from '@/libs/policies'
 import { PolicyLabelBadge } from '@/components/policy-label-badge'
 
-export function PolicyDetail({ policy, policies, approval, canToggle, isStatusUpdating = false, onBack, onOpenPolicy, onEdit, onDelete, onToggle }: { policy: Policy; policies: Policy[]; approval: React.ReactNode; canToggle: boolean; isStatusUpdating?: boolean; onBack: () => void; onOpenPolicy: (policy: Policy) => void; onEdit: () => void; onDelete: () => void; onToggle: (status: PolicyToggleStatus) => void }) {
+export function PolicyDetail({ policy, policies, approval, canToggle, canDelete, isStatusUpdating = false, onBack, onOpenPolicy, onEdit, onDelete, onToggle }: { policy: Policy; policies: Policy[]; approval: React.ReactNode; canToggle: boolean; canDelete: boolean; isStatusUpdating?: boolean; onBack: () => void; onOpenPolicy: (policy: Policy) => void; onEdit: () => void; onDelete: () => void; onToggle: (status: PolicyToggleStatus) => void }) {
   const related = policies.filter((candidate) => candidate.id !== policy.id && candidate.labels.some((label) => policy.labels.some((tag) => tag.toLocaleLowerCase() === label.toLocaleLowerCase()))).slice(0, 4)
   return <>
     <button className="back-link" onClick={onBack}><ArrowLeft size={15} /> Back to policies</button>
-    <SectionHeading eyebrow="POLICY DETAILS" title={policy.name} action={<div className="detail-actions"><Button variant="outline" onClick={onEdit}><Pencil data-icon="inline-start" /> Edit</Button><Button className="delete-action" variant="outline" onClick={onDelete}><Trash2 data-icon="inline-start" /> Remove</Button></div>} />
+    <SectionHeading eyebrow="POLICY DETAILS" title={policy.name} action={<div className="detail-actions"><Button variant="outline" onClick={onEdit}><Pencil data-icon="inline-start" /> Edit</Button>{canDelete && <Button className="delete-action" variant="outline" onClick={onDelete}><Trash2 data-icon="inline-start" /> Remove</Button>}</div>} />
     <div className="detail-layout">
       <section className="detail-main">
         <Card className="detail-card policy-content-card"><CardContent>
