@@ -2,6 +2,8 @@ import type { Locator } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { mockKeys } from '../support/mock-team'
 
+test.skip(({ mode }) => mode !== 'mock', 'The workspace setup state is seeded through the mock client.')
+
 type Box = { x: number; y: number; width: number; height: number } | null
 
 function overlaps(a: Box, b: Box) {
