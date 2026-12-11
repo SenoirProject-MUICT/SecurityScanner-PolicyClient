@@ -31,6 +31,7 @@ jobs:
       database: ${{ steps.projects.outputs.database }}
       e2e-mock: ${{ steps.projects.outputs.e2e-mock }}
       e2e-stack: ${{ steps.projects.outputs.e2e-stack }}
+      visual: ${{ steps.projects.outputs.visual }}
       labels: ${{ steps.labels.outputs.labels }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +52,7 @@ jobs:
           flag database database
           flag e2e-mock e2e
           flag e2e-stack e2e-stack
+          flag visual visual
           echo "Affected projects: \`$affected\`" >> "$GITHUB_STEP_SUMMARY"
       - id: labels
         if: github.event_name == 'pull_request'
@@ -124,10 +126,16 @@ jobs:
       mock: ${{ needs.affected.outputs.e2e-mock == 'true' }}
       stack: ${{ needs.affected.outputs.e2e-stack == 'true' }}
 
+  visual:
+    name: Visual
+    needs: affected
+    if: needs.affected.outputs.visual == 'true'
+    uses: ./.github/workflows/ci-visual.yml
+
   report:
     name: Test report
-    needs: e2e
-    if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
+    needs: [e2e, visual]
+    if: ${{ !cancelled() && (needs.e2e.result != 'skipped' || needs.visual.result != 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -168,7 +176,7 @@ jobs:
   # The one check to require in the branch ruleset. A skipped job is fine; a failed or cancelled one is not.
   result:
     name: CI result
-    needs: [affected, client, backend, database, e2e]
+    needs: [affected, client, backend, database, e2e, visual]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
