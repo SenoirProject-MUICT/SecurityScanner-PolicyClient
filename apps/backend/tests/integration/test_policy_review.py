@@ -169,6 +169,8 @@ def test_deleting_a_policy_and_its_activity_log(team):
         "removed"
     ]
     assert (
-        team.member.put(f"/policies/{uuid.uuid4()}", team.workspace, json={"name": "x"}).status_code
+        team.member.put(
+            f"/policies/{uuid.uuid4()}", team.workspace, json={"name": "Missing policy"}
+        ).status_code
         == 404
     )

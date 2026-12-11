@@ -47,7 +47,9 @@ def test_delete_policy_uses_admin_client_after_admin_check(monkeypatch):
     monkeypatch.setattr(
         policies.repository,
         "delete_policy_row",
-        lambda client, policy_id, workspace_id: calls.append((client, policy_id, workspace_id)),
+        lambda client, policy_id, workspace_id: (
+            calls.append((client, policy_id, workspace_id)) or True
+        ),
     )
 
     policies.delete_policy(make_user(), WORKSPACE, "policy-1")

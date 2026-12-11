@@ -297,6 +297,14 @@ def _create_workspace(admin: Any, user: AuthenticatedUser, name: str | None) -> 
                 "is_default": is_default,
             }
         ).execute()
+    except APIError as error:
+        admin.table("workspaces").delete().eq("id", workspace["id"]).execute()
+        if error.code == "23505":
+            raise HTTPException(
+                status_code=409,
+                detail="Another workspace was just created for your account. Refresh and try again.",
+            ) from error
+        raise
     except Exception:
         admin.table("workspaces").delete().eq("id", workspace["id"]).execute()
         raise
@@ -366,6 +374,54 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         if email
         else None
     )
+    try:
+        _write_join_membership(admin, join_code["workspace_id"], user, email, invited, is_default)
+    except APIError as error:
+        if error.code != "23505":
+            raise
+        current = _maybe_data(
+            admin.table("workspace_memberships")
+            .select("id,status")
+            .eq("workspace_id", join_code["workspace_id"])
+            .eq("user_id", user.id)
+            .maybe_single()
+            .execute()
+        )
+        if current and current["status"] == "disabled":
+            raise HTTPException(
+                status_code=403,
+                detail="Your access to this workspace is disabled. Contact an admin.",
+            ) from error
+        if current and current["status"] == "active":
+            raise HTTPException(
+                status_code=409, detail="You already belong to this workspace."
+            ) from error
+        if is_default:
+            try:
+                _write_join_membership(
+                    admin, join_code["workspace_id"], user, email, invited, False
+                )
+            except APIError as retry_error:
+                if retry_error.code == "23505":
+                    raise HTTPException(
+                        status_code=409, detail="You already belong to this workspace."
+                    ) from retry_error
+                raise
+        else:
+            raise HTTPException(
+                status_code=409, detail="You already belong to this workspace."
+            ) from error
+    return {"success": True, "workspaceId": join_code["workspace_id"]}
+
+
+def _write_join_membership(
+    admin: Any,
+    workspace_id: str,
+    user: AuthenticatedUser,
+    email: str,
+    invited: dict | None,
+    is_default: bool,
+) -> None:
     values = {
         "user_id": user.id,
         "email": email,
@@ -376,12 +432,20 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         "updated_at": datetime.now(UTC).isoformat(),
     }
     if invited:
-        admin.table("workspace_memberships").update(values).eq("id", invited["id"]).execute()
+        updated = (
+            admin.table("workspace_memberships")
+            .update(values)
+            .eq("id", invited["id"])
+            .eq("status", "invited")
+            .execute()
+            .data
+        )
+        if not updated:
+            raise HTTPException(status_code=409, detail="You already belong to this workspace.")
     else:
         admin.table("workspace_memberships").insert(
-            {**values, "workspace_id": join_code["workspace_id"]}
+            {**values, "workspace_id": workspace_id}
         ).execute()
-    return {"success": True, "workspaceId": join_code["workspace_id"]}
 
 
 def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:

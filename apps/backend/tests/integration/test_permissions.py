@@ -154,13 +154,13 @@ def filled(team, github):
         "/repository-connections",
     ],
 )
-def test_another_workspaces_lists_come_back_empty(filled, stranger, path):
+def test_another_workspaces_lists_are_forbidden(filled, stranger, path):
     url = path.format(policy=filled.policy["id"])
     assert filled.admin.get(url, filled.workspace).json(), "the workspace has data to leak"
 
     response = stranger.get(url, filled.workspace)
 
-    assert (response.status_code, response.json()) == (200, [])
+    assert response.status_code == 403
 
 
 def test_another_workspaces_records_cannot_be_fetched(filled, stranger):
@@ -193,7 +193,7 @@ def test_a_stranger_cannot_change_another_workspace(filled, stranger, db):
         stranger.put(f"/policies/{filled.policy['id']}", stranger.own, json=body).status_code == 404
     )
     assert stranger.delete(f"/policies/{filled.policy['id']}", filled.workspace).status_code == 403
-    stranger.delete(f"/policies/{filled.policy['id']}", stranger.own)
+    assert stranger.delete(f"/policies/{filled.policy['id']}", stranger.own).status_code == 404
 
     assert db.select("policies", workspace_id=filled.workspace) == before
 

@@ -19,16 +19,20 @@ logger = logging.getLogger("policydesk.api.repository_sync")
 SyncStatus = Literal["idle", "syncing", "succeeded", "failed"]
 
 
+def _clean_text(value: str | None) -> str | None:
+    return value.replace("\x00", "") if isinstance(value, str) else value
+
+
 def repository_values(connection: dict, repo: github.Repository) -> dict:
     return {
         "workspace_id": connection["workspace_id"],
         "connection_id": connection["id"],
         "provider_repository_id": repo.id,
-        "owner": repo.owner,
-        "name": repo.name,
-        "full_name": repo.full_name,
-        "html_url": repo.html_url,
-        "default_branch": repo.default_branch,
+        "owner": _clean_text(repo.owner) or "",
+        "name": _clean_text(repo.name) or "",
+        "full_name": _clean_text(repo.full_name) or "",
+        "html_url": _clean_text(repo.html_url) or "",
+        "default_branch": _clean_text(repo.default_branch) or "",
         "is_private": repo.is_private,
     }
 
@@ -45,17 +49,17 @@ def request_values(
         "repository_id": repository_row["id"],
         "provider_request_id": pr.id,
         "number": pr.number,
-        "title": pr.title,
-        "description": pr.body,
-        "html_url": pr.html_url,
+        "title": _clean_text(pr.title) or "",
+        "description": _clean_text(pr.body) or "",
+        "html_url": _clean_text(pr.html_url) or "",
         "state": pr.state,
         "is_draft": pr.is_draft,
-        "author_login": pr.author_login,
-        "author_avatar_url": pr.author_avatar_url,
-        "source_branch": pr.source_branch,
-        "target_branch": pr.target_branch,
-        "head_sha": pr.head_sha,
-        "base_sha": pr.base_sha,
+        "author_login": _clean_text(pr.author_login) or "",
+        "author_avatar_url": _clean_text(pr.author_avatar_url),
+        "source_branch": _clean_text(pr.source_branch) or "",
+        "target_branch": _clean_text(pr.target_branch) or "",
+        "head_sha": _clean_text(pr.head_sha) or "",
+        "base_sha": _clean_text(pr.base_sha) or "",
         "checks_state": checks_state,
         "files_added": counts["added"],
         "files_modified": counts["modified"],
@@ -72,14 +76,14 @@ def request_values(
 
 def file_values(file: github.ChangedFile) -> dict:
     return {
-        "filename": file.filename,
-        "previous_filename": file.previous_filename,
+        "filename": _clean_text(file.filename) or "",
+        "previous_filename": _clean_text(file.previous_filename),
         "status": file.status,
         "additions": file.additions,
         "deletions": file.deletions,
         "changes": file.changes,
-        "patch": file.patch,
-        "blob_sha": file.blob_sha,
+        "patch": _clean_text(file.patch),
+        "blob_sha": _clean_text(file.blob_sha),
     }
 
 
@@ -181,6 +185,9 @@ def _mirror_repositories(admin: Any, app: GitHubApp, connection: dict) -> list[d
             for repo in visible
             if repo.id not in known
         ],
+    )
+    repository.delete_request_rows_outside_workspace(
+        admin, [row["id"] for row in rows], connection["workspace_id"]
     )
     repository.delete_repositories_except(
         admin, connection["id"], connection["workspace_id"], [repo.id for repo in visible]

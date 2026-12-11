@@ -3,11 +3,13 @@ from fastapi import HTTPException
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.validation import is_valid_uuid
 from policydesk_api.repositories import repository_integrations as repository
+from policydesk_api.services.workspace_access import require_member
 
 
 def list_review_requests(
     user: AuthenticatedUser, workspace_id: str, repository_id: str | None, state: str
 ) -> list[dict]:
+    require_member(user.supabase, workspace_id, user.id)
     rows = repository.list_review_request_rows(
         user.supabase, workspace_id, repository_id, None if state == "all" else state
     )

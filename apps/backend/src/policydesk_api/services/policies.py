@@ -18,6 +18,7 @@ REVIEW_OFF = "Policy review is turned off for this workspace."
 
 
 def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
+    require_member(user.supabase, workspace_id, user.id)
     return [_map_policy(row) for row in repository.list_policy_rows(user.supabase, workspace_id)]
 
 
@@ -179,10 +180,16 @@ def delete_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) ->
     require_admin(
         user.supabase, workspace_id, user.id, "Only workspace admins can delete policies."
     )
-    repository.delete_policy_row(get_admin_client(), policy_id, workspace_id)
+    deleted = repository.delete_policy_row(get_admin_client(), policy_id, workspace_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=404,
+            detail="This policy could not be found. Refresh the page and try again.",
+        )
 
 
 def list_policy_history(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> list[dict]:
+    require_member(user.supabase, workspace_id, user.id)
     return [
         {
             "id": row["id"],
@@ -202,6 +209,7 @@ def list_policy_history(user: AuthenticatedUser, workspace_id: str, policy_id: s
 
 
 def list_policy_activity(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
+    require_member(user.supabase, workspace_id, user.id)
     return [
         {
             "id": row["id"],

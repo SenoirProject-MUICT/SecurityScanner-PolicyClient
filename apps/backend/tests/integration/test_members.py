@@ -188,7 +188,7 @@ def test_removing_a_member_ends_their_access(team):
     )
 
     assert team.member.members("list-members", team.workspace).status_code == 403
-    assert team.member.get("/policies", team.workspace).json() == []
+    assert team.member.get("/policies", team.workspace).status_code == 403
 
 
 def test_renaming_and_deleting_the_workspace(team, db):
