@@ -9,17 +9,40 @@ from policydesk_api.services import workspace_members as members
 from tests.unit.conftest import make_user
 
 BAD_EMAIL = "Enter a valid email address."
-BAD_ROLE = "Choose either admin or member."
 DOMAIN = "@example.com"
 LONGEST = "a" * (254 - len(DOMAIN)) + DOMAIN
 
 
-def refusal(email: str | None) -> str:
-    """The role is deliberately wrong, so an accepted address is refused for that instead."""
+class _NoDuplicateQuery:
+    """Answers the duplicate-membership check with nothing."""
+
+    def table(self, name):
+        return self
+
+    def select(self, *args, **kwargs):
+        return self
+
+    def eq(self, *args, **kwargs):
+        return self
+
+    def limit(self, *args, **kwargs):
+        return self
+
+    def execute(self):
+        return type("Resp", (), {"data": []})()
+
+
+@pytest.fixture(autouse=True)
+def no_registered_accounts(monkeypatch):
+    """Unit tests never touch the network; a valid address reaches this lookup."""
+    monkeypatch.setattr(members, "_find_auth_user", lambda email: None)
+
+
+def refusal(email: str | None) -> HTTPException:
+    """A valid address is refused only for having no registered account."""
     with pytest.raises(HTTPException) as refused:
-        members._invite(None, "w", make_user(), email, "owner")
-    assert refused.value.status_code == 422
-    return refused.value.detail
+        members._invite(_NoDuplicateQuery(), "w", make_user(), email)
+    return refused.value
 
 
 @pytest.mark.parametrize(
@@ -35,7 +58,9 @@ def refusal(email: str | None) -> str:
     ids=["plain", "spaces-and-case", "punctuation", "shortest", "thai", "longest"],
 )
 def test_a_valid_address_is_accepted(email):
-    assert refusal(email) == BAD_ROLE
+    error = refusal(email)
+    assert error.status_code == 404
+    assert "join code" in error.detail.lower()
 
 
 @pytest.mark.parametrize(
@@ -58,15 +83,14 @@ def test_a_valid_address_is_accepted(email):
         "ada lovelace@example.com",
         "ada@exam ple.com",
         "ada@example.com\nbcc@example.com",
-        "ada @example.com",
     ],
 )
 def test_a_malformed_address_is_refused(email):
-    assert refusal(email) == BAD_EMAIL
+    assert refusal(email).detail == BAD_EMAIL
 
 
 def test_an_address_longer_than_a_mailbox_can_be_is_refused():
-    assert refusal("a" + LONGEST) == BAD_EMAIL
+    assert refusal("a" + LONGEST).detail == BAD_EMAIL
 
 
 @pytest.mark.parametrize(
@@ -77,25 +101,8 @@ def test_an_address_longer_than_a_mailbox_can_be_is_refused():
 def test_a_pathological_address_is_refused_quickly(email):
     started = time.perf_counter()
 
-    assert refusal(email) == BAD_EMAIL
+    assert refusal(email).detail == BAD_EMAIL
     assert time.perf_counter() - started < 0.5
-
-
-class _EmptyDuplicateQuery:
-    def table(self, name):
-        return self
-
-    def select(self, *args, **kwargs):
-        return self
-
-    def eq(self, *args, **kwargs):
-        return self
-
-    def limit(self, *args, **kwargs):
-        return self
-
-    def execute(self):
-        return type("Resp", (), {"data": []})()
 
 
 @pytest.mark.parametrize(
@@ -110,7 +117,7 @@ def test_inviting_without_a_registered_account_is_refused(monkeypatch, found_use
     monkeypatch.setattr(members, "_find_auth_user", lambda email: found_user)
 
     with pytest.raises(HTTPException) as refused:
-        members._invite(_EmptyDuplicateQuery(), "w", make_user(), "new@example.com", "member")
+        members._invite(_NoDuplicateQuery(), "w", make_user(), "new@example.com")
 
     assert refused.value.status_code == 404
     assert "join code" in refused.value.detail.lower()

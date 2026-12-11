@@ -1,6 +1,8 @@
 """Connecting GitHub, importing, syncing and webhooks, with GitHub faked."""
 
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -149,6 +151,53 @@ def test_an_account_belongs_to_one_workspace(connected, person):
 
     assert query == {"github": "error", "reason": "already_connected"}
     assert connected.admin.connections(connected.workspace)[0]["id"] == connected.connection["id"]
+
+
+def test_reconnecting_your_own_workspace_keeps_the_connection(connected, db):
+    query = github_returns(connected.admin.api, connected.admin.start_connect(connected.workspace))
+
+    assert query == {"github": "connected"}
+    row = db.select("repository_connections", installation_id=connected.installation["id"])[0]
+    assert (row["workspace_id"], row["id"]) == (connected.workspace, connected.connection["id"])
+    assert connected.admin.connections(connected.workspace)[0]["id"] == connected.connection["id"]
+
+
+def test_concurrent_claims_of_one_installation_succeed_once(person, github, db):
+    """DB-05: two workspaces racing to link the same installation — the database's
+    unique constraint must let exactly one claim win, not both."""
+    installation = github.install("web-app")
+    admin_a, admin_b = person("AdminA"), person("AdminB")
+    workspace_a = admin_a.new_workspace("Alpha")
+    workspace_b = admin_b.new_workspace("Beta")
+    # Each admin authorizes while the installation is still unclaimed.
+    query_a = github_returns(admin_a.api, admin_a.start_connect(workspace_a), installation["id"])
+    query_b = github_returns(admin_b.api, admin_b.start_connect(workspace_b), installation["id"])
+
+    barrier = threading.Barrier(2)
+
+    def finish(admin, workspace, query):
+        barrier.wait()  # both link requests hit the API at the same instant
+        return admin.finish_connect(workspace, query), admin, workspace
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(finish, admin_a, workspace_a, query_a)
+        second = pool.submit(finish, admin_b, workspace_b, query_b)
+        by_status = sorted([first.result(), second.result()], key=lambda item: item[0].status_code)
+
+    (winner_response, winner, winner_workspace), (loser_response, loser, loser_workspace) = (
+        by_status
+    )
+    assert (winner_response.status_code, loser_response.status_code) == (201, 409), by_status
+    assert "already connected" in loser_response.json()["detail"].lower()
+
+    # Exactly one row exists, and it still belongs to the workspace that won.
+    rows = db.select("repository_connections", installation_id=installation["id"])
+    assert len(rows) == 1
+    assert rows[0]["workspace_id"] == winner_workspace
+    assert db.select("repository_connections", workspace_id=loser_workspace) == []
+    assert [connection["id"] for connection in winner.connections(winner_workspace)] == [
+        rows[0]["id"]
+    ]
 
 
 def test_an_admin_demoted_while_on_github_is_refused(connected, installation):

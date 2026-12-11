@@ -89,7 +89,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     if (!caller || caller.status !== 'active') throw new Error('You are not an active member of this workspace.')
     return { members: [...members].sort((a, b) => a.createdAt.localeCompare(b.createdAt)), canManage: caller.role === 'admin' }
   },
-  async invite(workspaceId, email, role) {
+  async invite(workspaceId, email) {
     await simulateMockLoading()
     const data = readData()
     const normalized = email.trim().toLowerCase()
@@ -97,7 +97,8 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     if (workspaceMembers.some((member) => member.email.toLowerCase() === normalized)) throw new Error('This email already belongs to the workspace.')
     const account = data.members.find((member) => member.userId && member.email.toLowerCase() === normalized)
     if (!account) throw new Error('No registered account was found for that email. Email invites only add existing accounts—share a join code for new teammates.')
-    data.members.push({ id: `mock-membership-${hash(`${workspaceId}:${account.userId}`)}`, workspaceId, userId: account.userId, email: normalized, name: account.name, role, status: 'active', isDefault: false, createdAt: new Date().toISOString() })
+    // The invitation is pending: the invited account gets access only when they accept it.
+    data.members.push({ id: `mock-membership-${hash(`${workspaceId}:${account.userId}`)}`, workspaceId, userId: account.userId, email: normalized, name: account.name, role: 'member', status: 'invited', isDefault: false, createdAt: new Date().toISOString() })
     writeData(data)
   },
   async listJoinCodes(workspaceId) {

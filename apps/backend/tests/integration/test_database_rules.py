@@ -182,6 +182,33 @@ def test_row_level_security_isolates_workspaces(setup, person, anon, db, table):
     assert refused(response) or response.json() == []
 
 
+def test_membership_write_grants_are_revoked_from_client_roles(team, db):
+    """DB-04: RLS default-deny already blocks these; the grants must be gone too,
+    so a future permissive write policy cannot reopen the table, and TRUNCATE
+    (which RLS never covers) stays out of client roles' reach."""
+    before = db.select("workspace_memberships", workspace_id=team.workspace)
+
+    insert = team.member.rest.insert(
+        "workspace_memberships",
+        {
+            "workspace_id": team.workspace,
+            "user_id": team.member.id,
+            "role": "admin",
+            "status": "active",
+        },
+    )
+    update = team.member.rest.update(
+        "workspace_memberships", {"role": "admin"}, user_id=team.member.id
+    )
+    delete = team.member.rest.delete("workspace_memberships", user_id=team.member.id)
+
+    for response in (insert, update, delete):
+        assert response.status_code == 403, response.text
+        assert "permission denied for table workspace_memberships" in response.text
+
+    assert db.select("workspace_memberships", workspace_id=team.workspace) == before
+
+
 def test_a_stranger_cannot_write_into_a_workspace(setup, person, db):
     outsider = person("Outsider")
 
