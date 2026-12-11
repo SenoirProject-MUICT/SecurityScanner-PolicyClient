@@ -15,6 +15,7 @@ import { PolicyLabelDot } from '@/components/policy-label-badge'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { getInitials } from '@/libs/utils'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { useIsMobile } from '@/libs/hooks/use-mobile'
 import './policies.css'
 
 type PolicyView = 'grid' | 'list'
@@ -51,6 +52,7 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
 }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const isMobile = useIsMobile()
   const { labels } = useLabels()
   const query = searchParams.get('q') ?? ''
   const statusParam = searchParams.get('status')
@@ -123,8 +125,8 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
   return <div className="policy-library">
     <header className="library-header">
       <div className="library-title"><h1>All policies</h1><span className="library-total">{isLoading || loadError ? '—' : filtered.length}{!isLoading && !loadError && <span className="sr-only"> {filtered.length === 1 ? 'policy' : 'policies'}</span>}</span></div>
-      {/* The sidebar creates policies; an empty library also offers it here. */}
-      {!isLoading && !loadError && policies.length === 0 && <Button className="primary-action library-new" onClick={onCreate}><Plus aria-hidden="true" /> New policy</Button>}
+      {/* Desktop keeps the sidebar's create action. On phones the sidebar is a closed drawer, so the header keeps a reachable action even once the library has policies. */}
+      {!isLoading && !loadError && (isMobile || policies.length === 0) && <Button className="primary-action library-new" onClick={onCreate}><Plus aria-hidden="true" /> New policy</Button>}
     </header>
     {loadError && policies.length > 0 && <div className="inline-alert" role="alert"><ShieldCheck size={16} /><span>Could not load your policies: {loadError}</span>{onRetry && <Button variant="outline" size="sm" onClick={onRetry}>Try again</Button>}</div>}
     <div className="library-toolbar-row">

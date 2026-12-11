@@ -2083,3 +2083,37 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
   .approval-history { padding: 14px 16px 18px; }
   .approval-banner { flex-wrap: wrap; }
 }
+
+/*
+ * Phone basics. Desktop keeps its denser controls; below 768px the inputs are 16px so iOS does not
+ * zoom the page on focus, the small auth links get a 44px tap area without moving the form, and a
+ * toast that appears while a dialog is open sits clear of its Save/Cancel footer.
+ */
+@media (max-width: 767px) {
+  .login-field input,
+  .policy-fields input,
+  .policy-fields textarea,
+  .catalog-label-search input,
+  .label-picker-search input,
+  .chat-composer textarea,
+  .chart-range-select,
+  .policy-library .library-search input { font-size: 16px; }
+
+  /* The 44px box extends into the 16px gaps above and below; 2px of clearance stays on each side. */
+  .forgot-link { display: inline-flex; min-height: 44px; align-items: center; padding-inline: 6px; margin-top: -15px; margin-bottom: -14px; }
+
+  /* Negative block margins keep the following divider and demo button where they were. */
+  .login-switch { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; margin-top: 10.5px; margin-bottom: -20.5px; }
+  .login-switch button { display: inline-flex; min-height: 44px; align-items: center; padding-inline: 6px; }
+
+  .workspace-setup-account .workspace-setup-signout { display: inline-flex; min-height: 44px; align-items: center; padding-inline: 6px; margin-block: -14px; vertical-align: middle; }
+
+  /* A toast that opens while a dialog is up must not cover the dialog's Save or Cancel buttons. */
+  body:has([data-sonner-toast]) [data-slot="dialog-content"]:has([data-slot="dialog-footer"]),
+  body:has([data-sonner-toast]) [data-slot="alert-dialog-content"]:has([data-slot="alert-dialog-footer"]) { padding-bottom: 112px; }
+}
+
+/* The policy editor keeps a sticky 3-button footer; leave room below a focused field for it. */
+@media (max-width: 480px) {
+  .policy-dialog { scroll-padding-bottom: 164px; }
+}
