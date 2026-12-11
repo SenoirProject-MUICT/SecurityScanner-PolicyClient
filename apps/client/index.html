@@ -9,9 +9,14 @@
     <title>Zentra</title>
     <script>
       try {
-        const theme = localStorage.getItem('zentra-theme') || localStorage.getItem('policydesk-theme') || 'dark';
-        if (theme === 'light' || theme === 'dark') localStorage.setItem('zentra-theme', theme);
+        // The saved choice wins. With nothing saved (or "system") the device decides. The old key
+        // is still read, and its choice is copied to the new key so the app agrees with this script.
+        const isChoice = (value) => value === 'light' || value === 'dark';
+        const saved = localStorage.getItem('zentra-theme') || localStorage.getItem('policydesk-theme');
+        if (!localStorage.getItem('zentra-theme') && isChoice(localStorage.getItem('policydesk-theme'))) localStorage.setItem('zentra-theme', localStorage.getItem('policydesk-theme'));
+        const theme = isChoice(saved) ? saved : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
         document.documentElement.classList.toggle('dark', theme === 'dark');
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#111813' : '#f6f8f5');
       } catch {}
     </script>
   </head>

@@ -1077,6 +1077,12 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .profile-menu-heading { display: flex; align-items: center; gap: 10px; padding: 4px 4px 11px; }
 .profile-menu-divider { height: 1px; margin: 0 0 7px; background: var(--surface-hover); }
 .profile-menu-item { display: flex; width: 100%; min-height: 38px; align-items: center; gap: 10px; padding: 0 9px; color: var(--text-secondary); background: transparent; border: 0; border-radius: 8px; text-align: left; text-decoration: none; cursor: pointer; font-size: 12px; transition: background-color 120ms ease, color 120ms ease; }
+/* Appearance: a labelled group of the same three choices as the sidebar menu. */
+.profile-theme { display: grid; gap: 1px; padding-bottom: 7px; }
+.profile-theme-label { margin: 0 0 3px; padding: 0 9px; color: var(--text-muted); font-size: 11px; font-weight: 500; }
+.profile-theme-choice[aria-checked="true"] { color: var(--text-primary); background: var(--surface-hover); }
+.profile-theme-choice .profile-theme-check { width: 14px; height: 14px; margin-left: auto; color: var(--success-text); }
+@media (max-width: 767px), (max-height: 480px) and (pointer: coarse) { .profile-theme-choice { min-height: 44px; } }
 .profile-menu-item svg { width: 15px; height: 15px; color: var(--text-muted); }
 .profile-menu-item:hover { color: var(--action-hover-text); background: var(--action-hover-surface); }
 .profile-signout { color: var(--danger-text); }
