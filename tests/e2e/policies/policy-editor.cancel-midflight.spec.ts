@@ -19,9 +19,9 @@ async function holdFirst(page: Page, pattern: RegExp, method: string) {
 test.describe('cancelling while a save is in flight', () => {
   test.skip(({ mode }) => mode !== 'stack', 'the mock client cannot hold a request open long enough to cancel')
 
-  test('says a new policy was published before the cancel, and links to it @regression', async ({ page, team }) => {
+  test('says a new policy was published before the cancel, and links to it @regression', async ({ team }) => {
     const name = `Midflight cancel ${uniqueId()}`
-    await team.as('member')
+    const page = await team.as('member')
     const dialog = await openNewPolicy(page, team, name)
     await holdFirst(page, /\/api\/v1\/policies\?/, 'POST')
 
@@ -40,10 +40,10 @@ test.describe('cancelling while a save is in flight', () => {
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
   })
 
-  test('says an edited policy was saved before the cancel @regression', async ({ page, team }) => {
+  test('says an edited policy was saved before the cancel @regression', async ({ team }) => {
     await team.setReview(false)
     const id = await team.createPolicy('member', 'Edited midflight', 'publish')
-    await team.as('member')
+    const page = await team.as('member')
     await openPolicy(page, team, id)
     const dialog = await editSummary(page, 'Changed while the save was held open.')
     await holdFirst(page, /\/api\/v1\/policies\/[^/?]+\?/, 'PUT')
