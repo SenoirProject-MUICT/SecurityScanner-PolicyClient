@@ -29,7 +29,7 @@
     "test:visual:update": "node scripts/visual-tests.mjs --update"
   },
   "devDependencies": {
-    "@playwright/test": "1.56.1",
+    "@playwright/test": "1.65.2",
     "nx": "24.1.1"
   }
 }
