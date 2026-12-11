@@ -553,24 +553,31 @@ def _invite(
             status_code=404,
             detail="No registered account was found for that email. Email invites only add existing accounts—share a join code for new teammates.",
         )
-    row = (
-        admin.table("workspace_memberships")
-        .insert(
-            {
-                "workspace_id": workspace_id,
-                "user_id": auth_user["id"],
-                "email": email,
-                "display_name": _display_name(auth_user),
-                "role": role,
-                "status": "active",
-                "is_default": False,
-            }
+    try:
+        row = (
+            admin.table("workspace_memberships")
+            .insert(
+                {
+                    "workspace_id": workspace_id,
+                    "user_id": auth_user["id"],
+                    "email": email,
+                    "display_name": _display_name(auth_user),
+                    "role": role,
+                    "status": "active",
+                    "is_default": False,
+                }
+            )
+            .select("*")
+            .single()
+            .execute()
+            .data
         )
-        .select("*")
-        .single()
-        .execute()
-        .data
-    )
+    except APIError as exc:
+        if exc.code == "23505":
+            raise HTTPException(
+                status_code=409, detail="This email already belongs to the workspace."
+            ) from exc
+        raise
     return row
 
 
@@ -595,14 +602,26 @@ def _find_auth_user(email: str) -> dict | None:
     return None
 
 
+_FORBIDDEN_EMAIL_CHARS = set('<>()[]\\,;:"\x00')
+
+
 def _is_email(value: str) -> bool:
-    """name@domain.tld without whitespace. Plain string checks, so the time stays linear in the input."""
+    """name@domain.tld without whitespace or illegal characters. Plain string checks stay linear."""
     # 254 characters is the longest address a mailbox can have (RFC 5321).
-    if len(value) > 254 or any(character.isspace() for character in value):
+    if len(value) > 254 or any(
+        character.isspace() or character in _FORBIDDEN_EMAIL_CHARS or ord(character) < 32
+        for character in value
+    ):
         return False
-    local, _, domain = value.partition("@")
-    # The dot needs at least one character on each side of it.
-    return bool(local) and "@" not in domain and "." in domain[1:-1]
+    local, sep, domain = value.partition("@")
+    if not sep or not local or "@" in domain:
+        return False
+    if local.startswith(".") or local.endswith(".") or ".." in local:
+        return False
+    labels = domain.split(".")
+    if len(labels) < 2:
+        return False
+    return all(label and not label.startswith("-") and not label.endswith("-") for label in labels)
 
 
 def _display_name(user: dict | None) -> str:

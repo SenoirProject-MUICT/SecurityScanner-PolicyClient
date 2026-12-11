@@ -11,7 +11,7 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
       retry: (failureCount, error) => !(error instanceof Error && /sign in|session is invalid/i.test(error.message)) && failureCount < 2,
     },
-    mutations: { retry: 0 },
+    mutations: { retry: 0, networkMode: 'always' },
   },
 })
 

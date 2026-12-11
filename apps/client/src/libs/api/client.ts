@@ -1,7 +1,7 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
 import { ApiRoute, HttpStatus } from './routes'
 import { apiBaseUrl } from './config'
-import { clearApiSession, readApiSession, saveApiSession, type ApiSession } from '@/libs/auth/session'
+import { clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession, type ApiSession } from '@/libs/auth/session'
 
 export { apiBaseUrl } from './config'
 export { ApiRoute, HttpMethod } from './routes'
@@ -27,8 +27,21 @@ function getAccessToken(accessToken: string | null | undefined) {
   return accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
 }
 
-function isUnauthorizedError(error: unknown, authenticate: boolean, session: ApiSession | null, path: string) : boolean {
-  return Boolean(axios.isAxiosError(error) && error.response?.status === HttpStatus.Unauthorized && authenticate && session?.refreshToken && path !== ApiRoute.auth.refresh)
+function isUnauthorizedResponse(error: unknown, authenticate: boolean, path: string): boolean {
+  return Boolean(axios.isAxiosError(error) && error.response?.status === HttpStatus.Unauthorized && authenticate && path !== ApiRoute.auth.refresh)
+}
+
+function expireSession() {
+  clearApiSession()
+  notifyApiAuthChange(null)
+}
+
+function toApiError(error: unknown): unknown {
+  if (axios.isAxiosError<ErrorBody>(error)) {
+    const data = error.response?.data
+    return new ApiError(errorDetail(data?.detail) || data?.error || error.message || 'API request failed.', error.response?.status ?? 0, { cause: error })
+  }
+  return error
 }
 
 export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {}, authenticate = true): Promise<T> {
@@ -38,32 +51,31 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
     headers: { ...config.headers, ...getAccessToken(session?.accessToken) },
   }
 
-
   try {
     const response = await http.request<T>({ url: path, ...requestConfig })
     return response.data
   } catch (error) {
-    // Check if the error is an unauthorized error
-    const isUnauthorized = isUnauthorizedError(error, authenticate, session, path)
-    const refreshToken = session?.refreshToken
-
-    if (isUnauthorized && refreshToken) {
-      const refreshed = await refreshSession(refreshToken)
-      if (refreshed) {
-        const retryConfig: AxiosRequestConfig = {
-          ...requestConfig,
-          headers: { ...requestConfig.headers, Authorization: `Bearer ${refreshed.accessToken}` },
+    if (isUnauthorizedResponse(error, authenticate, path)) {
+      const refreshToken = session?.refreshToken
+      if (refreshToken) {
+        const refreshed = await refreshSession(refreshToken)
+        if (refreshed) {
+          const retryConfig: AxiosRequestConfig = {
+            ...requestConfig,
+            headers: { ...requestConfig.headers, Authorization: `Bearer ${refreshed.accessToken}` },
+          }
+          try {
+            return (await http.request<T>({ url: path, ...retryConfig })).data
+          } catch (retryError) {
+            if (isUnauthorizedResponse(retryError, authenticate, path)) expireSession()
+            throw toApiError(retryError)
+          }
         }
-        return (await http.request<T>({ url: path, ...retryConfig })).data
       }
-      clearApiSession()
+      expireSession()
     }
 
-    if (axios.isAxiosError<ErrorBody>(error)) {
-      const data = error.response?.data
-      throw new ApiError(errorDetail(data?.detail) || data?.error || error.message || 'API request failed.', error.response?.status ?? 0, { cause: error })
-    }
-    throw error
+    throw toApiError(error)
   }
 }
 
