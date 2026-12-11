@@ -175,7 +175,10 @@ def set_policy_status(
 
 
 def delete_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> None:
-    repository.delete_policy_row(user.supabase, policy_id, workspace_id)
+    require_admin(
+        user.supabase, workspace_id, user.id, "Only workspace admins can delete policies."
+    )
+    repository.delete_policy_row(get_admin_client(), policy_id, workspace_id)
 
 
 def list_policy_history(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> list[dict]:

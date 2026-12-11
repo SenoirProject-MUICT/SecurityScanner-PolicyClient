@@ -1,0 +1,98 @@
+"""Unit tests for admin-only policy deletion and label rename/delete rules."""
+
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+
+from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.services import labels, policies
+
+WORKSPACE = "workspace-1"
+
+
+def make_user(user_id: str = "user-1") -> AuthenticatedUser:
+    return AuthenticatedUser(
+        id=user_id,
+        email=f"{user_id}@example.com",
+        name="User",
+        access_token="token",
+        supabase=SimpleNamespace(),
+    )
+
+
+def forbid_admin(_client, _workspace_id, _user_id, detail: str) -> None:
+    raise HTTPException(status_code=403, detail=detail)
+
+
+def test_delete_policy_requires_admin(monkeypatch):
+    deleted = []
+    monkeypatch.setattr(policies, "require_admin", forbid_admin)
+    monkeypatch.setattr(
+        policies.repository, "delete_policy_row", lambda *args: deleted.append(args)
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        policies.delete_policy(make_user(), WORKSPACE, "policy-1")
+
+    assert refused.value.status_code == 403
+    assert deleted == []
+
+
+def test_delete_policy_uses_admin_client_after_admin_check(monkeypatch):
+    admin_client = object()
+    calls = []
+    monkeypatch.setattr(policies, "require_admin", lambda *args: None)
+    monkeypatch.setattr(policies, "get_admin_client", lambda: admin_client)
+    monkeypatch.setattr(
+        policies.repository,
+        "delete_policy_row",
+        lambda client, policy_id, workspace_id: calls.append((client, policy_id, workspace_id)),
+    )
+
+    policies.delete_policy(make_user(), WORKSPACE, "policy-1")
+
+    assert calls == [(admin_client, "policy-1", WORKSPACE)]
+
+
+def test_update_label_requires_admin(monkeypatch):
+    updated = []
+    monkeypatch.setattr(labels, "require_admin", forbid_admin)
+    monkeypatch.setattr(labels.repository, "rename_label_row", lambda *args: updated.append(args))
+
+    with pytest.raises(HTTPException) as refused:
+        labels.update_label(make_user(), WORKSPACE, "label-1", "Safety")
+
+    assert refused.value.status_code == 403
+    assert updated == []
+
+
+def test_delete_label_requires_admin(monkeypatch):
+    deleted = []
+    monkeypatch.setattr(labels, "require_admin", forbid_admin)
+    monkeypatch.setattr(labels.repository, "delete_label_row", lambda *args: deleted.append(args))
+
+    with pytest.raises(HTTPException) as refused:
+        labels.delete_label(make_user(), WORKSPACE, "label-1")
+
+    assert refused.value.status_code == 403
+    assert deleted == []
+
+
+def test_create_and_list_labels_remain_available_to_members(monkeypatch):
+    row = {
+        "id": "label-1",
+        "workspace_id": WORKSPACE,
+        "name": "Security",
+        "owner_id": "user-1",
+        "created_by": "User",
+        "created_at": "2026-01-01T00:00:00Z",
+    }
+    monkeypatch.setattr(labels, "require_admin", forbid_admin)
+    monkeypatch.setattr(labels, "require_member", lambda *args: None)
+    monkeypatch.setattr(labels, "get_admin_client", object)
+    monkeypatch.setattr(labels.repository, "list_label_rows", lambda *args: [row])
+    monkeypatch.setattr(labels.repository, "create_label_row", lambda *args: row)
+
+    assert [item["name"] for item in labels.list_labels(make_user(), WORKSPACE)] == ["Security"]
+    assert labels.create_label(make_user(), WORKSPACE, "Security")["name"] == "Security"

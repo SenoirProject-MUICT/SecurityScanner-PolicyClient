@@ -21,10 +21,11 @@
 .labels-muted { color: var(--muted-foreground); }
 .labels-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.labels-name { display: flex; max-width: 100%; min-width: 0; min-height: 32px; align-items: center; padding: 0; color: var(--foreground); background: transparent; border: 0; border-radius: 999px; cursor: pointer; }
+.labels-name { display: flex; max-width: 100%; min-width: 0; min-height: 32px; align-items: center; padding: 0; color: var(--foreground); background: transparent; border: 0; border-radius: 999px; }
+button.labels-name { cursor: pointer; }
 .labels-chip { display: inline-flex; min-width: 0; height: 24px; align-items: center; gap: 7px; padding-inline: 10px; border: 1px solid var(--border); border-radius: 999px; font-weight: 500; }
 .labels-chip > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.labels-name:hover .labels-chip { border-color: var(--muted-foreground); }
+button.labels-name:hover .labels-chip { border-color: var(--muted-foreground); }
 .labels-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 
 .labels-count { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; color: var(--foreground); background: transparent; border: 0; border-radius: 4px; cursor: pointer; white-space: nowrap; }
