@@ -23,6 +23,7 @@ import { navigationGroups, type NavigationGroup } from '@/constants/navigation'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
+import { getInitials } from '@/libs/utils'
 
 type AppSidebarProps = {
   workspaceId: string
@@ -82,10 +83,11 @@ export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWor
 }
 
 function Section({ group, workspaceId, iconOnly, open, onOpenChange }: { group: NavigationGroup; workspaceId: string; iconOnly: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { setOpenMobile } = useSidebar()
   const items = <SidebarGroupContent>
     <SidebarMenu aria-label={group.label}>
       {group.items.map(({ to, label, end, icon: Icon }) => <SidebarMenuItem key={to}>
-        <SidebarMenuButton tooltip={label} render={<NavLink to={withWorkspaceId(to, workspaceId)} end={end} />}>
+        <SidebarMenuButton tooltip={label} render={<NavLink to={withWorkspaceId(to, workspaceId)} end={end} onClick={() => setOpenMobile(false)} />}>
           <Icon aria-hidden="true" strokeWidth={1.75} /><span>{label}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>)}
@@ -172,5 +174,3 @@ function readClosedSections(): string[] {
     return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []
   } catch { return [] }
 }
-
-function getInitials(value: string) { return value.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('') }

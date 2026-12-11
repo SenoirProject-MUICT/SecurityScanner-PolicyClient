@@ -15,18 +15,20 @@ import { ThemeToggle } from '@/components/theme-toggle'
 import { BrandLogo } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
 import { JOIN_CODE_HINT, JOIN_CODE_PLACEHOLDER, WORKSPACE_NAME_HINT, WORKSPACE_NAME_PLACEHOLDER } from '@/constants/workspace-form'
+import { getInitials } from '@/libs/utils'
 
 type WorkspaceDialogMode = 'join' | null
 
 type Props = {
   workspaces: WorkspaceOption[]
+  accessNotice?: string | null
   enterWorkspace: (workspaceId: string) => void
   createWorkspace: (name: string) => Promise<unknown>
   joinWorkspace: (code: string) => Promise<unknown>
   isMutating: boolean
 }
 
-export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, joinWorkspace, isMutating }: Props) {
+export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, createWorkspace, joinWorkspace, isMutating }: Props) {
   const reduceMotion = useReducedMotion()
   const profileMenuRef = useRef<HTMLDetailsElement>(null)
   const { user } = useAuth()
@@ -109,6 +111,8 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
         </div>
       </div>
 
+      {accessNotice && <Alert variant="destructive"><AlertDescription>{accessNotice}</AlertDescription></Alert>}
+
       <div className="workspace-manager-list">
         {workspaces.map((workspace, index) => <WorkspaceCard key={workspace.id} workspace={workspace} variant={index % 3} onSelect={enterWorkspace} />)}
       </div>
@@ -127,4 +131,3 @@ export function WorkspacesPage({ workspaces, enterWorkspace, createWorkspace, jo
 }
 
 function message(error: unknown) { return error instanceof Error ? error.message : 'Something went wrong. Try again.' }
-function getInitials(value: string) { return value.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('') }

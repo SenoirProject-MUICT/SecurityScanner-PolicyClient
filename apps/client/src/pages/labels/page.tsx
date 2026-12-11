@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, Search, Tag, X } from 'lucide-react'
+import { AlertCircle, Plus, Search, Tag, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -20,7 +20,7 @@ const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleL
 const duplicateMessage = 'A label with this name already exists.'
 
 export function LabelsPage() {
-  const { labels, labelRecords, isLoading, create, update, remove } = useLabels()
+  const { labels, labelRecords, isLoading, error, refetch, create, update, remove } = useLabels()
   const { policies, isLoading: policiesLoading, error: policiesError } = usePolicies()
   const { workspaces, selectedWorkspaceId } = useWorkspaces()
   const navigate = useWorkspaceNavigate()
@@ -40,7 +40,7 @@ export function LabelsPage() {
   const recordFor = (name: string) => labelRecords.find((label) => label.name === name)
   const query = filter.trim().toLocaleLowerCase()
   const visible = labels.filter((name) => name.toLocaleLowerCase().includes(query))
-  const isEmpty = !isLoading && labels.length === 0
+  const isEmpty = !isLoading && !error && labels.length === 0
   const browse = (name: string) => navigate(`/policies?label=${encodeURIComponent(name)}`)
 
   // After the editor closes, put focus back on the label it was about, wherever it now sorts.
@@ -105,20 +105,30 @@ export function LabelsPage() {
   return <div className="labels-page">
     <header className="labels-header">
       <h1>Labels</h1>
-      <span className="labels-total">{isLoading ? '—' : labels.length}</span>
+      <span className="labels-total">{isLoading || error ? '—' : labels.length}</span>
       <div className="labels-header-actions">
         <Button variant="outline" className="labels-pill" onClick={() => navigate('/policies')}>Browse policies</Button>
         {newLabelButton(newButtonRef)}
       </div>
     </header>
 
-    {!isLoading && labels.length > 0 && <div className="labels-filter">
+    {!isLoading && !error && labels.length > 0 && <div className="labels-filter">
       <Search aria-hidden="true" />
       <Input type="search" aria-label="Filter labels" placeholder="Filter labels" value={filter} onChange={(event) => setFilter(event.target.value)} />
       {filter && <button type="button" aria-label="Clear filter" onClick={() => setFilter('')}><X aria-hidden="true" /></button>}
     </div>}
 
-    {isEmpty && !editor ? <Empty className="labels-empty-state">
+    {!isLoading && error && labels.length > 0 && <div className="page-alert" role="alert"><span>Could not refresh labels: {error}</span><Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button></div>}
+
+    {!isLoading && error && !labels.length ? <Empty className="labels-empty-state" role="alert">
+      <EmptyHeader>
+        <EmptyMedia variant="icon"><AlertCircle /></EmptyMedia>
+        <EmptyTitle>Could not load labels</EmptyTitle>
+        <EmptyDescription>{error}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent><Button variant="outline" className="labels-pill" onClick={() => void refetch()}>Try again</Button></EmptyContent>
+    </Empty>
+      : isEmpty && !editor ? <Empty className="labels-empty-state">
       <EmptyHeader>
         <EmptyMedia variant="icon"><Tag /></EmptyMedia>
         <EmptyTitle>No labels yet</EmptyTitle>

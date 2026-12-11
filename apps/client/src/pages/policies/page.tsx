@@ -8,7 +8,7 @@ import { usePolicies } from '@/libs/policies/hooks'
 import type { Policy, PolicyDraftInput } from '@/libs/policies'
 
 export function PoliciesPage() {
-  const { policies, isLoading, error, create } = usePolicies()
+  const { policies, isLoading, error, refetch, create } = usePolicies()
   const navigate = useWorkspaceNavigate()
   const [openedHere, setEditorOpen] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
@@ -39,7 +39,7 @@ export function PoliciesPage() {
     }
   }
 
-  return <><PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={() => setEditorOpen(true)} /><PolicyEditorDialog open={editorOpen} policy={null} onOpenChange={changeEditorOpen} onSave={save} /></>
+  return <><PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={() => setEditorOpen(true)} /><PolicyEditorDialog open={editorOpen} policy={null} onOpenChange={changeEditorOpen} onSave={save} /></>
 }
 
 function getMessage(error: unknown) { return error instanceof Error ? error.message : 'Please try again.' }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { ArrowRight, Check, FileText, LayoutGrid, List, Plus, Search, ShieldCheck, Tag } from 'lucide-react'
+import { AlertCircle, ArrowRight, Check, FileText, LayoutGrid, List, Plus, Search, ShieldCheck, Tag } from 'lucide-react'
 import { Command } from 'cmdk'
 import { Popover } from '@base-ui/react/popover'
 import { popupMotion } from '@/libs/popup-motion'
@@ -14,7 +14,21 @@ import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { PolicyLabelDot } from '@/components/policy-label-badge'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { getInitials } from '@/libs/utils'
+import { useWorkspaceStore } from '@/stores/workspace-store'
 import './policies.css'
+
+type PolicyView = 'grid' | 'list'
+const persistedListState = new Map<string, { pageIndex: number; view: PolicyView }>()
+
+function parsePageParam(value: string | null): number | null {
+  if (!value) return null
+  const parsed = Number.parseInt(value, 10)
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed - 1 : null
+}
+
+function parseViewParam(value: string | null): PolicyView | null {
+  return value === 'grid' || value === 'list' ? value : null
+}
 
 const PAGE_SIZE = 8
 const NO_SUMMARY = 'A policy with no summary yet.'
@@ -27,14 +41,16 @@ const statusOptions = [
   { value: 'draft', label: 'Draft' },
 ] as const
 
-export function PoliciesSection({ policies, isLoading, loadError, onOpenPolicy, onCreate }: {
+export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpenPolicy, onCreate }: {
   policies: Policy[]
   isLoading: boolean
   loadError: string
+  onRetry?: () => void
   onOpenPolicy: (policy: Policy) => void
   onCreate: () => void
 }) {
   const [searchParams, setSearchParams] = useSearchParams()
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { labels } = useLabels()
   const query = searchParams.get('q') ?? ''
   const statusParam = searchParams.get('status')
@@ -43,8 +59,9 @@ export function PoliciesSection({ policies, isLoading, loadError, onOpenPolicy, 
   const selectedStatus: string = statusParam && statusOptions.some((option) => option.value === statusParam) && (reviewEnabled || (statusParam !== 'pending' && statusParam !== 'rejected')) ? statusParam : ''
   const selectedLabels = useMemo(() => searchParams.getAll('label'), [searchParams])
   const labelFilterText = selectedLabels.length === 0 ? 'All labels' : selectedLabels.length === 1 ? selectedLabels[0] : `${selectedLabels.length} labels selected`
-  const [pageIndex, setPageIndex] = useState(0)
-  const [view, setView] = useState<'grid' | 'list'>('grid')
+  const saved = persistedListState.get(workspaceId)
+  const [pageIndex, setPageIndexState] = useState(() => parsePageParam(searchParams.get('page')) ?? saved?.pageIndex ?? 0)
+  const [view, setViewState] = useState<PolicyView>(() => parseViewParam(searchParams.get('view')) ?? saved?.view ?? 'grid')
   const [labelPopoverOpen, setLabelPopoverOpen] = useState(false)
   const [labelQuery, setLabelQuery] = useState('')
   const filtered = useMemo(() => {
@@ -57,14 +74,30 @@ export function PoliciesSection({ policies, isLoading, loadError, onOpenPolicy, 
     })
   }, [policies, query, selectedLabels, selectedStatus])
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const visible = filtered.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE)
+  const safePageIndex = Math.min(pageIndex, pageCount - 1)
+  const visible = filtered.slice(safePageIndex * PAGE_SIZE, (safePageIndex + 1) * PAGE_SIZE)
 
+  function updatePage(nextPage: number, params = new URLSearchParams(searchParams)) {
+    const clamped = Math.max(0, nextPage)
+    setPageIndexState(clamped)
+    if (workspaceId) persistedListState.set(workspaceId, { pageIndex: clamped, view })
+    if (clamped > 0) params.set('page', String(clamped + 1))
+    else params.delete('page')
+    setSearchParams(params, { replace: true })
+  }
+  function updateView(nextView: PolicyView) {
+    setViewState(nextView)
+    if (workspaceId) persistedListState.set(workspaceId, { pageIndex: safePageIndex, view: nextView })
+    const next = new URLSearchParams(searchParams)
+    if (nextView === 'list') next.set('view', 'list')
+    else next.delete('view')
+    setSearchParams(next, { replace: true })
+  }
   function changeFilter(key: 'q' | 'status', value: string) {
     const next = new URLSearchParams(searchParams)
     if (value) next.set(key, value)
     else next.delete(key)
-    setSearchParams(next, { replace: true })
-    setPageIndex(0)
+    updatePage(0, next)
   }
   function toggleLabel(label: string) {
     const next = new URLSearchParams(searchParams)
@@ -72,26 +105,28 @@ export function PoliciesSection({ policies, isLoading, loadError, onOpenPolicy, 
     next.delete('label')
     const updated = selected.includes(label) ? selected.filter((item) => item !== label) : [...selected, label]
     updated.forEach((item) => next.append('label', item))
-    setSearchParams(next, { replace: true })
-    setPageIndex(0)
+    updatePage(0, next)
   }
   function clearLabelFilter() {
     const next = new URLSearchParams(searchParams)
     next.delete('label')
-    setSearchParams(next, { replace: true })
-    setPageIndex(0)
+    updatePage(0, next)
   }
-  function clearFilters() { setSearchParams({}, { replace: true }); setPageIndex(0) }
+  function clearFilters() {
+    const next = new URLSearchParams()
+    if (view === 'list') next.set('view', 'list')
+    updatePage(0, next)
+  }
 
   const isFiltered = Boolean(query || selectedLabels.length || selectedStatus)
 
   return <div className="policy-library">
     <header className="library-header">
-      <div className="library-title"><h1>All policies</h1><span className="library-total">{isLoading ? '—' : filtered.length}<span className="sr-only"> {filtered.length === 1 ? 'policy' : 'policies'}</span></span></div>
+      <div className="library-title"><h1>All policies</h1><span className="library-total">{isLoading || loadError ? '—' : filtered.length}{!isLoading && !loadError && <span className="sr-only"> {filtered.length === 1 ? 'policy' : 'policies'}</span>}</span></div>
       {/* The sidebar creates policies; an empty library also offers it here. */}
-      {!isLoading && policies.length === 0 && <Button className="primary-action library-new" onClick={onCreate}><Plus aria-hidden="true" /> New policy</Button>}
+      {!isLoading && !loadError && policies.length === 0 && <Button className="primary-action library-new" onClick={onCreate}><Plus aria-hidden="true" /> New policy</Button>}
     </header>
-    {loadError && <div className="inline-alert" role="alert"><ShieldCheck size={16} /> Could not load your policies: {loadError}</div>}
+    {loadError && policies.length > 0 && <div className="inline-alert" role="alert"><ShieldCheck size={16} /><span>Could not load your policies: {loadError}</span>{onRetry && <Button variant="outline" size="sm" onClick={onRetry}>Try again</Button>}</div>}
     <div className="library-toolbar-row">
       <ToggleGroup className="library-tabs" value={[selectedStatus || 'all']} onValueChange={(values) => { if (values[0]) changeFilter('status', values[0] === 'all' ? '' : values[0]) }} aria-label="Filter by status">
         <ToggleGroupItem value="all">All</ToggleGroupItem>
@@ -103,24 +138,25 @@ export function PoliciesSection({ policies, isLoading, loadError, onOpenPolicy, 
         <Popover.Portal><Popover.Positioner side="bottom" align="end" sideOffset={7} className="catalog-label-positioner"><Popover.Popup className={`catalog-label-popover ${popupMotion}`}><Command className="catalog-label-command" label="Filter policies by label" shouldFilter>
           <label className="catalog-label-search"><Search aria-hidden="true" /><Command.Input autoFocus value={labelQuery} onValueChange={setLabelQuery} placeholder="Search labels…" aria-label="Search labels" /></label>
           <Command.List className="catalog-label-options"><Command.Empty className="catalog-label-empty">{labels.length ? 'No labels match your search.' : 'No labels yet.'}</Command.Empty>
-            <Command.Group heading="LABELS"><Command.Item value="All labels" onSelect={clearLabelFilter} className="catalog-label-option" aria-pressed={selectedLabels.length === 0}><span>All labels</span><span className="catalog-option-check">{selectedLabels.length === 0 && <Check aria-hidden="true" />}</span></Command.Item>{labels.map((label) => { const selected = selectedLabels.includes(label); return <Command.Item key={label} value={label} onSelect={() => toggleLabel(label)} className="catalog-label-option" aria-pressed={selected}><span>{label}</span><span className="catalog-option-check">{selected && <Check aria-hidden="true" />}</span></Command.Item> })}</Command.Group>
+            <Command.Group heading="LABELS"><Command.Item value="[*]" keywords={['All labels']} onSelect={clearLabelFilter} className="catalog-label-option" aria-pressed={selectedLabels.length === 0}><span>All labels</span><span className="catalog-option-check">{selectedLabels.length === 0 && <Check aria-hidden="true" />}</span></Command.Item>{labels.map((label) => { const selected = selectedLabels.includes(label); return <Command.Item key={label} value={`[:]${label}`} keywords={[label]} onSelect={() => toggleLabel(label)} className="catalog-label-option" aria-pressed={selected}><span>{label}</span><span className="catalog-option-check">{selected && <Check aria-hidden="true" />}</span></Command.Item> })}</Command.Group>
           </Command.List>
           <div className="catalog-label-footer"><span>{selectedLabels.length} selected</span><button type="button" disabled={!selectedLabels.length} onClick={clearLabelFilter}>Clear</button><div className="catalog-label-hint"><kbd>↑</kbd><kbd>↓</kbd> navigate <kbd>↵</kbd> toggle</div></div>
         </Command></Popover.Popup></Popover.Positioner></Popover.Portal>
       </Popover.Root>
-      <ToggleGroup className="library-views" value={[view]} onValueChange={(values) => { if (values[0] === 'grid' || values[0] === 'list') setView(values[0]) }} aria-label="Policy view">
+      <ToggleGroup className="library-views" value={[view]} onValueChange={(values) => { if (values[0] === 'grid' || values[0] === 'list') updateView(values[0]) }} aria-label="Policy view">
         <ToggleGroupItem value="grid" aria-label="Grid view" title="Grid view"><LayoutGrid /></ToggleGroupItem>
         <ToggleGroupItem value="list" aria-label="List view" title="List view"><List /></ToggleGroupItem>
       </ToggleGroup>
     </div>
     {isLoading ? <div className={view === 'grid' ? 'library-grid' : 'library-list'} aria-label="Loading policies">{[0, 1, 2, 3, 4, 5].map((index) => <Skeleton className={view === 'grid' ? 'library-card-skeleton' : 'library-row-skeleton'} key={index} />)}</div>
+      : loadError && !policies.length ? <div className="empty-library" role="alert"><span className="empty-library-icon"><AlertCircle size={21} /></span><h2>Could not load policies</h2><p>{loadError}</p>{onRetry && <Button variant="outline" onClick={onRetry}>Try again</Button>}</div>
       : visible.length ? view === 'grid' ? <div className="library-grid">{visible.map((policy) => <PolicyCard policy={policy} onOpen={onOpenPolicy} key={policy.id} />)}</div>
         : <div className="library-list">
           <div className="library-row library-row-head" aria-hidden="true"><span>Status</span><span>Policy</span><span className="library-labels">Labels</span><span>Created by</span><span className="library-date">Updated</span></div>
           {visible.map((policy) => <PolicyRow policy={policy} onOpen={onOpenPolicy} key={policy.id} />)}
         </div>
       : <div className="empty-library"><span className="empty-library-icon"><FileText size={21} /></span><h2>{isFiltered ? 'No policies found' : 'Your library is ready'}</h2><p>{isFiltered ? 'Try another search or filter, or clear the filters.' : 'Create your first policy to start building your library.'}</p>{isFiltered ? <Button variant="outline" onClick={clearFilters}>Clear filters</Button> : <Button className="primary-action" onClick={onCreate}><Plus size={15} /> Create first policy</Button>}</div>}
-    {!isLoading && filtered.length > PAGE_SIZE && <div className="pagination"><span>Showing {pageIndex * PAGE_SIZE + 1}–{Math.min((pageIndex + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}</span><div><Button variant="outline" size="sm" focusableWhenDisabled disabled={pageIndex === 0} onClick={() => setPageIndex((current) => current - 1)}>Previous</Button><span className="pagination-page">{pageIndex + 1} / {pageCount}</span><Button variant="outline" size="sm" focusableWhenDisabled disabled={pageIndex >= pageCount - 1} onClick={() => setPageIndex((current) => current + 1)}>Next <ArrowRight size={13} /></Button></div></div>}
+    {!isLoading && !loadError && filtered.length > PAGE_SIZE && <div className="pagination"><span>Showing {safePageIndex * PAGE_SIZE + 1}–{Math.min((safePageIndex + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}</span><div><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex === 0} onClick={() => updatePage(safePageIndex - 1)}>Previous</Button><span className="pagination-page">{safePageIndex + 1} / {pageCount}</span><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex >= pageCount - 1} onClick={() => updatePage(safePageIndex + 1)}>Next <ArrowRight size={13} /></Button></div></div>}
   </div>
 }
 
