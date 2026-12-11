@@ -29,10 +29,23 @@ export type WorkspaceJoinCode = {
   codeAvailable: boolean
 }
 
+/** A pending invitation for the signed-in account, as listed by `list-invites`. */
+export type WorkspaceInvite = {
+  inviteId: string
+  workspaceId: string
+  workspaceName: string
+  /** Display name of the admin who sent it, or an empty string when unknown. */
+  invitedBy: string
+  invitedAt: string
+}
+
 export type CreatedWorkspaceJoinCode = WorkspaceJoinCode & { code: string }
 
 export type WorkspaceMemberService = {
   listWorkspaces(user: { id: string; email: string; name: string }): Promise<WorkspaceOption[]>
+  listInvites(): Promise<WorkspaceInvite[]>
+  acceptInvite(inviteId: string): Promise<string>
+  declineInvite(inviteId: string): Promise<void>
   createWorkspace(name: string): Promise<string>
   joinWorkspace(code: string): Promise<string | undefined>
   updateWorkspace(workspaceId: string, name: string): Promise<void>

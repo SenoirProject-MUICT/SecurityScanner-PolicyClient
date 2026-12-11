@@ -21,7 +21,26 @@ export async function recordMotion(page: Page, selector: string) {
         const own = (animation as CSSAnimation).animationName ?? (animation as CSSTransition).transitionProperty
         return own === name && effect.target === element && (effect.pseudoElement ?? '') === pseudoElement
       })
-      log.push({ name, ms: Number(running?.effect?.getTiming().duration ?? 0), text: element.textContent ?? '' })
+      // A busy machine can finish a short animation before this handler runs, and getAnimations()
+      // then leaves it out. Read the declared duration instead of reporting 0.
+      const declared = (): number => {
+        const style = getComputedStyle(element, pseudoElement || null)
+        const pick = (list: string, index: number) => {
+          const values = list.split(',').map((value) => value.trim())
+          return values[index % values.length] ?? '0s'
+        }
+        if (animationName) {
+          const index = style.animationName.split(',').map((value) => value.trim()).indexOf(animationName)
+          return Number.parseFloat(pick(style.animationDuration, Math.max(0, index))) * 1000
+        }
+        const properties = style.transitionProperty.split(',').map((value) => value.trim())
+        let index = properties.indexOf(propertyName)
+        if (index < 0) index = properties.indexOf('all')
+        return Number.parseFloat(pick(style.transitionDuration, index < 0 ? 0 : index)) * 1000
+      }
+      const measured = Number(running?.effect?.getTiming().duration ?? 0)
+      const ms = running && Number.isFinite(measured) ? measured : declared()
+      log.push({ name, ms: Number.isFinite(ms) ? ms : 0, text: element.textContent ?? '' })
     }
     document.addEventListener('animationstart', record, true)
     document.addEventListener('transitionrun', record, true)

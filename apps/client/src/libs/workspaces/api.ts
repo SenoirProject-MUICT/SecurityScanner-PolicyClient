@@ -1,6 +1,6 @@
 import { apiRequest, ApiError, ApiRoute, HttpMethod } from '@/libs/api/client'
 import { WorkspaceAccessDeniedError } from './errors'
-import type { CreatedWorkspaceJoinCode, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceOption, WorkspaceRole } from './types'
+import type { CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceOption, WorkspaceRole } from './types'
 
 type FunctionMember = { id: string; workspace_id: string; user_id: string | null; email: string | null; display_name: string; role: WorkspaceRole; status: WorkspaceMember['status']; is_default: boolean; created_at: string }
 
@@ -14,6 +14,15 @@ export const apiWorkspaceMemberService: WorkspaceMemberService = {
       throw error
     }
   },
+  async listInvites() {
+    const data = await invoke<{ invites: WorkspaceInvite[] }>({ action: 'list-invites' })
+    return data.invites ?? []
+  },
+  async acceptInvite(inviteId) {
+    const data = await invoke<{ success: boolean; workspaceId: string }>({ action: 'accept-invite', inviteId })
+    return data.workspaceId
+  },
+  async declineInvite(inviteId) { await invoke({ action: 'decline-invite', inviteId }) },
   async createWorkspace(name) { return (await invoke<{ workspace: { workspaceId: string } }>({ action: 'create-workspace', name })).workspace.workspaceId },
   async joinWorkspace(code) { return (await invoke<{ workspaceId?: string }>({ action: 'join-workspace', code })).workspaceId },
   async updateWorkspace(workspaceId, name) { await invoke({ action: 'update-workspace', workspaceId, name }) },

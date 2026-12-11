@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { useTheme } from 'next-themes'
-import { Building2, ChevronDown, LogOut, Moon, Search, SquarePen, Sun, UserRound, type LucideIcon } from 'lucide-react'
+import { Building2, ChevronDown, LogOut, MailPlus, Moon, Search, SquarePen, Sun, UserRound, type LucideIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -22,8 +22,10 @@ import { AppVersionStatus } from '@/components/app-version-status'
 import { navigationGroups, type NavigationGroup } from '@/constants/navigation'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
+import { useWorkspaceInvites } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { getInitials } from '@/libs/utils'
+import './workspace-invite-list.css'
 
 type AppSidebarProps = {
   workspaceId: string
@@ -125,6 +127,8 @@ function CollapsedTooltip({ label, children }: { label: string; children: ReactE
 function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelectWorkspace }: Pick<AppSidebarProps, 'workspaceId' | 'workspaceName' | 'workspaces' | 'onSelectWorkspace'>) {
   const { user } = useAuth()
   const { signOut } = useAuthMutations()
+  const { invites } = useWorkspaceInvites()
+  const inviteCount = invites.length
   const navigate = useNavigate()
   const { setOpenMobile } = useSidebar()
   const { resolvedTheme, setTheme } = useTheme()
@@ -135,9 +139,10 @@ function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelectWorkspa
 
   return <DropdownMenu>
     <CollapsedTooltip label={workspaceName}>
-      <DropdownMenuTrigger className="sidebar-workspace" aria-label={`Workspace menu, currently ${workspaceName}`}>
+      <DropdownMenuTrigger className="sidebar-workspace" aria-label={`Workspace menu, currently ${workspaceName}${inviteCount ? `, ${inviteCount} pending ${inviteCount === 1 ? 'invitation' : 'invitations'}` : ''}`}>
         <span className="sidebar-workspace-tile" aria-hidden="true">{getInitials(workspaceName)}</span>
         <span className="sidebar-workspace-current">{workspaceName}</span>
+        {inviteCount > 0 && <span className="sidebar-invite-dot" aria-hidden="true">{inviteCount > 9 ? '9+' : inviteCount}</span>}
         <ChevronDown aria-hidden="true" />
       </DropdownMenuTrigger>
     </CollapsedTooltip>
@@ -158,6 +163,7 @@ function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelectWorkspa
           </DropdownMenuRadioItem>)}
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>
+      {inviteCount > 0 && <DropdownMenuLinkItem closeOnClick render={<NavLink to="/" />} onClick={() => setOpenMobile(false)}><MailPlus aria-hidden="true" />Pending invitations<span className="sidebar-invite-count" aria-hidden="true">{inviteCount}</span><span className="sr-only"> {inviteCount}</span></DropdownMenuLinkItem>}
       <DropdownMenuLinkItem closeOnClick render={<NavLink to="/" />} onClick={() => setOpenMobile(false)}><Building2 aria-hidden="true" />Manage workspaces</DropdownMenuLinkItem>
       <DropdownMenuSeparator />
       <DropdownMenuLinkItem closeOnClick render={<NavLink to={withWorkspaceId('/settings', workspaceId)} />} onClick={() => setOpenMobile(false)}><UserRound aria-hidden="true" />Account settings</DropdownMenuLinkItem>
