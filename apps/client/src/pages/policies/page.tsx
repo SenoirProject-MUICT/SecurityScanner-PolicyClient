@@ -27,9 +27,16 @@ export function PoliciesPage() {
   async function save(input: PolicyDraftInput, signal?: AbortSignal): Promise<Policy> {
     try {
       const created = await create(input)
-      if (signal?.aborted) return created
+      if (signal?.aborted) {
+        // Cancel closed the dialog, but the server already applied the change. Say so instead of hiding it.
+        toast.success(`${savedLabel(created)} before you cancelled`, {
+          description: created.name,
+          action: { label: 'Open policy', onClick: () => navigate(`/policies/${created.id}`) },
+        })
+        return created
+      }
       setEditorOpen(false)
-      toast.success(created.status === 'pending' ? 'Policy submitted for approval' : created.status === 'active' ? 'Policy published' : 'Draft saved', { description: created.name })
+      toast.success(savedLabel(created), { description: created.name })
       // Replace the ?new=1 entry, so Back does not open the editor again.
       navigate(`/policies/${created.id}`, { replace: requested })
       return created
@@ -43,3 +50,4 @@ export function PoliciesPage() {
 }
 
 function getMessage(error: unknown) { return error instanceof Error ? error.message : 'Please try again.' }
+function savedLabel(policy: Policy) { return policy.status === 'pending' ? 'Policy submitted for approval' : policy.status === 'active' ? 'Policy published' : 'Draft saved' }

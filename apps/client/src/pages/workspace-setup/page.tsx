@@ -26,6 +26,8 @@ export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspa
   const navigate = useNavigate()
   const { signOut, isPending: isSigningOut } = useAuthMutations()
   const inputRef = useRef<HTMLInputElement>(null)
+  // React state updates on the next render; Enter plus a click, or a quick double-click, would slip past `disabled`.
+  const submitLockRef = useRef(false)
   const [mode, setMode] = useState<SetupMode | null>(null)
   const [previousMode, setPreviousMode] = useState<SetupMode | null>(null)
   const [workspaceName, setWorkspaceName] = useState('')
@@ -34,6 +36,8 @@ export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspa
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitLockRef.current) return
+    submitLockRef.current = true
     setSubmitError('')
     try {
       if (mode === 'create') { await createWorkspace(workspaceName.trim()); toast.success('Workspace created') }
@@ -42,7 +46,7 @@ export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspa
       setSubmitError(cause instanceof Error ? cause.message : 'Could not update workspace access. Try again.')
       // The disabled submit button drops focus; put it back where the fix happens.
       inputRef.current?.focus()
-    }
+    } finally { submitLockRef.current = false }
   }
 
   async function handleSignOut() {

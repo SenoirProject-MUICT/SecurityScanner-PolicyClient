@@ -39,7 +39,9 @@ function AppLayout() {
     const segments = location.pathname.split('/').filter(Boolean).slice(1)
     const isDetailRoute = (segments[0] === 'policies' && segments.length > 1) || (segments[0] === 'repositories' && segments.length > 1)
     const targetPath = withWorkspaceId(isDetailRoute ? `/${segments[0]}` : segments.length ? `/${segments.join('/')}` : '/', workspaceId)
-    navigate(isDetailRoute ? targetPath : `${targetPath}${location.search}${location.hash}`, { replace: true })
+    // Filters describe the workspace being left; carrying them over hides the new workspace's content.
+    const search = isDetailRoute ? '' : withoutWorkspaceFilters(location.search)
+    navigate(`${targetPath}${search}${location.hash}`, { replace: true })
   }
   return <div className="app-shell">
     <NavigationProgress state={navigationState} />
@@ -106,4 +108,14 @@ function getRouteTitle(pathname: string) {
   if (routePath === '/workspace-management') return 'Workspace settings'
   if (routePath === '/settings') return 'Account settings'
   return navigationGroups.flatMap((group) => group.items).find((item) => item.to === routePath)?.label ?? 'Overview'
+}
+
+/** Query values that describe one workspace's list state (filters, paging, the create dialog). */
+const workspaceViewParams = ['label', 'q', 'status', 'page', 'new']
+
+function withoutWorkspaceFilters(search: string) {
+  const params = new URLSearchParams(search)
+  for (const name of workspaceViewParams) params.delete(name)
+  const remaining = params.toString()
+  return remaining ? `?${remaining}` : ''
 }

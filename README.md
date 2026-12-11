@@ -100,8 +100,10 @@ The database lives in Docker volumes named after `project_id` in [`apps/backend/
 
 Policy Desk updates from [GitHub releases](https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/releases), not from `main`. The version you run is shown at the bottom of the sidebar and under **Account settings → About**; click it for **What’s new**, the notes of past releases. A copy that is not on a release shows `dev (abc1234)`.
 
-- **In the app:** workspace admins get a notice once per release, and the sidebar version says **Update available**. Either opens the notes of every release since yours, then **Continue** and **Update**. Keep the tab and the `pnpm start` terminal open; the app restarts by itself and shows the new version.
+- **In the app:** the installation’s update admin gets a notice once per release, and the sidebar version says **Update available**. Either opens the notes of every release since yours, then **Continue** and **Update**. Keep the tab and the `pnpm start` terminal open; the app restarts by itself and shows the new version.
 - **In a terminal:** stop Policy Desk with Ctrl+C, then run `pnpm update-app` and `pnpm start`. `pnpm update-app --check` only reports.
+
+By default the update admin is the active admin of the workspace created first on this installation, so on a fresh install it is the first person to sign up and create a workspace. On a shared install, set `POLICYDESK_UPDATE_ADMIN_EMAILS` so a chosen operator, not whoever happened to create the first workspace, can update. Being an admin of some other workspace is not enough.
 
 The updater downloads that release's tag, runs `pnpm install:all` and a build, and, if the release adds migrations, backs up the local database before applying them. If any step fails, or the new version does not start, it puts the previous version and database back and says what happened. Your `.env` files are not touched. The log is in `.update/update.log`, and the last three database backups are in `.update/backups/` (they contain your data).
 
@@ -118,6 +120,7 @@ After an update the repository is on the release tag rather than a branch. To fo
 | --- | --- |
 | `POLICYDESK_UPDATE_CHECK=false` | The app never asks GitHub about releases. |
 | `POLICYDESK_UPDATE_REPOSITORY=owner/name` | Update from your fork's releases. Its code will run on your computer. |
+| `POLICYDESK_UPDATE_ADMIN_EMAILS=["you@example.com"]` | Who can update from the app, as a JSON list of addresses. When set, only these accounts can, instead of the admin of the workspace created first. |
 
 The check is an unauthenticated request to the public GitHub API, cached for an hour; when GitHub cannot be reached, the notes fetched last are shown, or a link to the releases page. A private repository is not supported.
 
