@@ -172,11 +172,7 @@ TABLES = [
 def test_row_level_security_isolates_workspaces(setup, person, anon, db, table):
     column = "id" if table == "workspaces" else "workspace_id"
     setup.admin.post("/labels", setup.workspace, json={"name": "Label"})
-    setup.admin.post(
-        "/policies/activity",
-        setup.workspace,
-        json={"policyId": setup.pending["id"], "policyName": "Waiting", "activityType": "added"},
-    )
+    # Creating the pending policy already recorded its "added" activity entry.
     assert db.select(table, **{column: setup.workspace}), "there is something to hide"
     outsider = person("Outsider")
     outsider.new_workspace("Elsewhere")
@@ -300,14 +296,7 @@ def test_direct_writes_to_policy_labels_are_refused(team, db):
 
 def test_direct_writes_to_policy_activity_are_refused(team, db):
     policy = team.admin.policy(team.workspace, name="Tracked")
-    assert (
-        team.admin.post(
-            "/policies/activity",
-            team.workspace,
-            json={"policyId": policy["id"], "policyName": policy["name"], "activityType": "added"},
-        ).status_code
-        == 204
-    )
+    # Creating the policy wrote its "added" entry through the API; only the API can write.
     before = db.select("policy_activity", workspace_id=team.workspace)
 
     assert refused(

@@ -51,24 +51,22 @@ def test_unknown_label_returns_404(team):
     assert team.admin.delete(f"/labels/{missing}", team.workspace).status_code == 404
 
 
-def test_non_member_label_and_activity_return_403(team):
-    assert team.outsider.post("/labels", team.workspace, json={"name": "Sneaky"}).status_code == 403
-    assert (
-        team.outsider.post(
-            "/policies/activity",
-            team.workspace,
-            json={"policyId": str(uuid4()), "policyName": "X", "activityType": "added"},
-        ).status_code
-        == 403
-    )
+def test_non_member_label_returns_403_and_activity_writes_are_gone(team, person):
+    outsider = person("Outsider")
+    assert outsider.post("/labels", team.workspace, json={"name": "Sneaky"}).status_code == 403
+
+    # The server records activity as part of each policy change; nobody can append entries.
+    forged = {"policyId": str(uuid4()), "policyName": "X", "activityType": "added"}
+    for who in (team.member, team.admin, outsider):
+        assert who.post("/policies/activity", team.workspace, json=forged).status_code == 405
 
 
-def test_activity_with_non_uuid_policy_id_returns_422(team):
+def test_activity_with_non_uuid_policy_id_is_no_longer_accepted(team):
     assert (
         team.member.post(
             "/policies/activity",
             team.workspace,
             json={"policyId": "abc", "policyName": "X", "activityType": "added"},
         ).status_code
-        == 422
+        == 405
     )

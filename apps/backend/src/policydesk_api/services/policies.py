@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -7,9 +8,10 @@ from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.supabase import get_admin_client
-from policydesk_api.core.validation import is_valid_uuid
 from policydesk_api.repositories import policies as repository
 from policydesk_api.services.workspace_access import require_admin, require_member
+
+logger = logging.getLogger("policydesk.api.policies")
 
 # Changing any of these after review invalidates the approval decision.
 MATERIAL_FIELDS = ("name", "description", "labels", "effective_from", "effective_until")
@@ -28,6 +30,7 @@ def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
 def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> dict:
     require_member(user.supabase, workspace_id, user.id)
     values = payload.model_dump(by_alias=False)
+    local_date = values.pop("local_date", None)
     values["status"] = _resolve_status(user, workspace_id, values["status"])
     values.update(
         {"workspace_id": workspace_id, "owner_id": user.id, "created_by": user.name, "version": 1}
@@ -35,6 +38,9 @@ def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> d
     if values["status"] == "pending":
         values.update({"submitted_by": user.id, "submitted_at": _now()})
     policy = _write(lambda: repository.create_policy_row(get_admin_client(), values))
+    _record_activity(user, policy, "added")
+    for activity_type in _activity_entries(policy, local_date):
+        _record_activity(user, policy, activity_type)
     if policy["status"] == "pending":
         _record_event(user, policy, "submitted")
     elif policy["status"] == "active":
@@ -48,6 +54,7 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
     if existing["version"] != payload.expected_version:
         raise HTTPException(status_code=409, detail=CONFLICT_DETAIL)
     values = payload.model_dump(by_alias=False)
+    local_date = values.pop("local_date", None)
     expected_version = values.pop("expected_version")
     requested_status = values.pop("status")
     review_enabled = repository.get_review_enabled(user.supabase, workspace_id)
@@ -82,6 +89,8 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
         user, existing, [existing["status"]], updates, expected_version=expected_version
     )
 
+    for activity_type in _activity_entries(policy, local_date):
+        _record_activity(user, policy, activity_type)
     if review_enabled and material and was_approved:
         _record_event(
             user,
@@ -96,7 +105,9 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
     return _map_policy(policy)
 
 
-def publish_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> dict:
+def publish_policy(
+    user: AuthenticatedUser, workspace_id: str, policy_id: str, local_date: str | None = None
+) -> dict:
     require_member(user.supabase, workspace_id, user.id)
     if repository.get_review_enabled(user.supabase, workspace_id):
         raise HTTPException(
@@ -107,6 +118,8 @@ def publish_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) -
     if existing["status"] != "draft":
         raise HTTPException(status_code=409, detail="Only draft policies can be published.")
     policy = _transition(user, existing, ["draft"], {"status": "active"})
+    for activity_type in _activity_entries(policy, local_date):
+        _record_activity(user, policy, activity_type)
     _record_event(user, policy, "published")
     return _map_policy(policy)
 
@@ -139,7 +152,12 @@ def submit_policy(
 
 
 def approve_policy(
-    user: AuthenticatedUser, workspace_id: str, policy_id: str, note: str, expected_version: int
+    user: AuthenticatedUser,
+    workspace_id: str,
+    policy_id: str,
+    note: str,
+    expected_version: int,
+    local_date: str | None = None,
 ) -> dict:
     _require_admin(user, workspace_id)
     _require_review(user, workspace_id)
@@ -159,6 +177,8 @@ def approve_policy(
     policy = _transition(
         user, existing, ["pending"], {"status": "active"}, expected_version=expected_version
     )
+    for activity_type in _activity_entries(policy, local_date):
+        _record_activity(user, policy, activity_type)
     _record_event(user, policy, "approved", note, self_approved=self_approved)
     return _map_policy(policy)
 
@@ -188,7 +208,11 @@ def reject_policy(
 
 
 def set_policy_status(
-    user: AuthenticatedUser, workspace_id: str, policy_id: str, status: str
+    user: AuthenticatedUser,
+    workspace_id: str,
+    policy_id: str,
+    status: str,
+    local_date: str | None = None,
 ) -> dict:
     _require_admin(user, workspace_id)
     existing = _get_policy(user, workspace_id, policy_id)
@@ -199,6 +223,8 @@ def set_policy_status(
     if existing["status"] == status:
         return _map_policy(existing)
     policy = _transition(user, existing, [existing["status"]], {"status": status})
+    for activity_type in _activity_entries(policy, local_date):
+        _record_activity(user, policy, activity_type)
     _record_event(user, policy, "reactivated" if status == "active" else "deactivated")
     return _map_policy(policy)
 
@@ -207,12 +233,15 @@ def delete_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) ->
     require_admin(
         user.supabase, workspace_id, user.id, "Only workspace admins can delete policies."
     )
+    existing = _get_policy(user, workspace_id, policy_id)
     deleted = repository.delete_policy_row(get_admin_client(), policy_id, workspace_id)
     if not deleted:
         raise HTTPException(
             status_code=404,
             detail="This policy could not be found. Refresh the page and try again.",
         )
+    # The activity row keeps the removed policy's name; the history outlives the policy.
+    _record_activity(user, existing, "removed")
 
 
 def list_policy_history(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> list[dict]:
@@ -248,17 +277,6 @@ def list_policy_activity(user: AuthenticatedUser, workspace_id: str) -> list[dic
         }
         for row in repository.list_activity_rows(user.supabase, workspace_id)
     ]
-
-
-def record_policy_activity(
-    user: AuthenticatedUser, workspace_id: str, policy_id: str, policy_name: str, activity_type: str
-) -> None:
-    require_member(user.supabase, workspace_id, user.id)
-    if not is_valid_uuid(policy_id):
-        raise HTTPException(status_code=422, detail="Enter a valid policy identifier.")
-    repository.create_activity_row(
-        get_admin_client(), workspace_id, user.id, policy_id, policy_name, activity_type
-    )
 
 
 def _get_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> dict:
@@ -342,6 +360,55 @@ def _record_event(
             "self_approved": self_approved,
         },
     )
+
+
+def _activity_entries(policy: dict, local_date: str | None) -> list[str]:
+    """The activity a change records, decided by the acting user's calendar date.
+
+    "Scheduled" must match the badge the client renders (local date), not the server's UTC
+    date: between 00:00 and 07:00 in Asia/Bangkok the UTC date is still yesterday.
+    """
+    if policy["status"] == "draft":
+        return ["draft"]
+    today = local_date or _utc_today()
+    if (
+        policy["status"] == "active"
+        and policy.get("effective_from")
+        and policy["effective_from"] > today
+    ):
+        return ["scheduled"]
+    return []
+
+
+def _record_activity(user: AuthenticatedUser, policy: dict, activity_type: str) -> None:
+    """Write one activity entry for a change that has already succeeded durably.
+
+    The entry feeds the activity chart, but is not part of the change: the client code this
+    replaces deliberately did not let a failed entry block a change, and neither does the
+    server. A failure is logged and swallowed, so the change's result — and its approval
+    event — still reach the user.
+    """
+    try:
+        repository.create_activity_row(
+            get_admin_client(),
+            policy["workspace_id"],
+            user.id,
+            policy["id"],
+            policy["name"],
+            activity_type,
+        )
+    except Exception:
+        logger.exception(
+            "Could not record policy activity policy_id=%s type=%s workspace_id=%s",
+            policy["id"],
+            activity_type,
+            policy["workspace_id"],
+        )
+
+
+def _utc_today() -> str:
+    """The server's UTC date: the fallback when a request carries no local date."""
+    return datetime.now(UTC).date().isoformat()
 
 
 def _material_values(values: dict) -> tuple:

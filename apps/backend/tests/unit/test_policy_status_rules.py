@@ -15,6 +15,7 @@ class FakePolicyRepository:
     def __init__(self) -> None:
         self.rows: dict[str, dict] = {}
         self.events: list[dict] = []
+        self.activities: list[dict] = []
         self.review = False
         self.admins = 1
         self.conflict = False
@@ -65,6 +66,19 @@ class FakePolicyRepository:
 
     def create_approval_event_row(self, admin, values):
         self.events.append(values)
+
+    def create_activity_row(
+        self, client, workspace_id, owner_id, policy_id, policy_name, activity_type
+    ):
+        self.activities.append(
+            {
+                "workspace_id": workspace_id,
+                "owner_id": owner_id,
+                "policy_id": policy_id,
+                "policy_name": policy_name,
+                "activity_type": activity_type,
+            }
+        )
 
     def count_active_admins(self, admin, workspace_id):
         return self.admins

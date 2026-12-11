@@ -39,7 +39,9 @@ export type PolicyApprovalEvent = {
   occurredAt: string
 }
 export type PolicyFields = Pick<Policy, 'name' | 'description' | 'labels' | 'effectiveFrom' | 'effectiveUntil'> & { status: PolicySubmitStatus }
-export type PolicyInput = PolicyFields & Pick<Policy, 'workspaceId' | 'ownerId' | 'createdBy'>
+/** Context the server needs to record history for a change: the acting user's local date. */
+export type ChangeContext = { localDate: string }
+export type PolicyInput = PolicyFields & Pick<Policy, 'workspaceId' | 'ownerId' | 'createdBy'> & ChangeContext
 export type PolicyUpdateInput = PolicyInput & { expectedVersion: number }
 export type PolicyDraftInput = PolicyFields
 export type PolicyRepository = {
@@ -47,12 +49,11 @@ export type PolicyRepository = {
   create(input: PolicyInput): Promise<Policy>
   update(id: string, input: PolicyUpdateInput): Promise<Policy>
   delete(id: string, workspaceId: string): Promise<void>
-  setStatus(id: string, status: PolicyToggleStatus, workspaceId: string): Promise<Policy>
-  publish(id: string, workspaceId: string): Promise<Policy>
+  setStatus(id: string, status: PolicyToggleStatus, workspaceId: string, localDate: string): Promise<Policy>
+  publish(id: string, workspaceId: string, localDate: string): Promise<Policy>
   submit(id: string, workspaceId: string, note: string, expectedVersion?: number): Promise<Policy>
-  approve(id: string, workspaceId: string, note: string, expectedVersion: number): Promise<Policy>
+  approve(id: string, workspaceId: string, note: string, expectedVersion: number, localDate: string): Promise<Policy>
   reject(id: string, workspaceId: string, note: string, expectedVersion: number): Promise<Policy>
   listHistory(id: string, workspaceId: string): Promise<PolicyApprovalEvent[]>
   listActivity(workspaceId: string): Promise<PolicyActivity[]>
-  recordActivity(policy: Pick<Policy, 'id' | 'name' | 'workspaceId'>, type: PolicyActivityType, ownerId: string): Promise<void>
 }

@@ -42,8 +42,30 @@ def test_delete_policy_requires_admin(monkeypatch):
 def test_delete_policy_uses_admin_client_after_admin_check(monkeypatch):
     admin_client = object()
     calls = []
+    recorded = []
     monkeypatch.setattr(policies, "require_admin", lambda *args: None)
     monkeypatch.setattr(policies, "get_admin_client", lambda: admin_client)
+    monkeypatch.setattr(
+        policies.repository,
+        "get_policy_row",
+        lambda client, policy_id, workspace_id: {
+            "id": policy_id,
+            "workspace_id": workspace_id,
+            "name": "Passwords",
+            "description": "",
+            "labels": [],
+            "status": "active",
+            "effective_from": None,
+            "effective_until": None,
+            "version": 1,
+            "owner_id": "user-1",
+            "created_by": "User",
+            "submitted_by": None,
+            "submitted_at": None,
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z",
+        },
+    )
     monkeypatch.setattr(
         policies.repository,
         "delete_policy_row",
@@ -51,10 +73,19 @@ def test_delete_policy_uses_admin_client_after_admin_check(monkeypatch):
             calls.append((client, policy_id, workspace_id)) or True
         ),
     )
+    monkeypatch.setattr(
+        policies.repository,
+        "create_activity_row",
+        lambda client, workspace_id, owner_id, policy_id, policy_name, activity_type: (
+            recorded.append((client, activity_type, policy_name))
+        ),
+    )
 
     policies.delete_policy(make_user(), WORKSPACE, "policy-1")
 
     assert calls == [(admin_client, "policy-1", WORKSPACE)]
+    # The removal is recorded through the admin client, with the deleted policy's name.
+    assert recorded == [(admin_client, "removed", "Passwords")]
 
 
 def test_update_label_requires_admin(monkeypatch):
