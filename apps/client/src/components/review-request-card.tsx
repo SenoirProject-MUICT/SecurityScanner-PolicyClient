@@ -22,7 +22,7 @@ export function ReviewRequestCard({ request, to }: { request: ReviewRequest; to:
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
       <span>#{request.number}</span>
       <span>by {request.author.login}</span>
-      <span className="flex items-center gap-1"><GitBranch aria-hidden="true" className="size-3.5" />{request.sourceBranch} → {request.targetBranch}</span>
+      <span className="flex min-w-0 items-center gap-1"><GitBranch aria-hidden="true" className="size-3.5 shrink-0" /><span className="min-w-0 wrap-anywhere">{request.sourceBranch} → {request.targetBranch}</span></span>
       <span>Updated {formatRelative(request.updatedAt)}</span>
     </div>
     <div className="flex flex-wrap items-center gap-3 text-sm">

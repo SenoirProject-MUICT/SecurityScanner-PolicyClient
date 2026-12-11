@@ -13,6 +13,7 @@ import { generateMockPolicy } from '@/libs/policy-assistant'
 import { BRAND } from '@/constants/brand'
 import type { Policy, PolicyDraftInput } from '@/libs/policies'
 
+const MIN_POLICY_NAME_LENGTH = 3
 const promptSchema = z.object({ prompt: z.string().trim().min(12, 'Add a little more detail so the draft has useful context.').max(1200, 'Keep your description under 1,200 characters.') })
 type PromptValues = z.infer<typeof promptSchema>
 const suggestions = ['A process for reviewing security incidents', 'Guidelines for accessible UI changes', 'How to handle customer data safely']
@@ -32,9 +33,12 @@ export function PolicyAssistant({ onSave }: { onSave: (input: PolicyDraftInput) 
 
   async function addPolicy() {
     if (!draft || isSaving) return
+    const name = draft.name.trim()
+    const description = draft.description.trim()
+    if (name.length < MIN_POLICY_NAME_LENGTH || !description) return
     setIsSaving(true)
     try {
-      await onSave(draft)
+      await onSave({ ...draft, name, description })
       setSaved(true)
       setDraft(null)
       setLastPrompt('')
@@ -43,6 +47,8 @@ export function PolicyAssistant({ onSave }: { onSave: (input: PolicyDraftInput) 
       toast.error('Could not add the policy', { description: cause instanceof Error ? cause.message : 'Please try again.' })
     } finally { setIsSaving(false) }
   }
+
+  const nameTooShort = Boolean(draft && draft.name.trim().length < MIN_POLICY_NAME_LENGTH)
 
   return <>
     <SectionHeading eyebrow="POLICY ASSISTANT" title="A first draft, from a few words." description="Describe the policy you need. Review the structure, then add it to your library." />
@@ -53,8 +59,8 @@ export function PolicyAssistant({ onSave }: { onSave: (input: PolicyDraftInput) 
           <div className="assistant-message"><span className="assistant-message-avatar"><WandSparkles size={14} /></span><div><p>Tell me what your team needs a policy for. I’ll shape it into a title and summary you can review.</p><small>{BRAND.name} · Draft assistant</small></div></div>
           {lastPrompt && <div className="user-message"><p>{lastPrompt}</p></div>}
           {draft && <div className="assistant-message generated-message"><span className="assistant-message-avatar"><Sparkles size={14} /></span><div className="generated-content"><div className="generated-intro"><strong>Here’s a starting point.</strong><span>Review and edit it before adding.</span></div>
-            <Card className="generated-card"><CardContent><div className="generated-label"><FileText size={14} /> POLICY DRAFT <span className="draft-status">Editable</span></div><label className="draft-field-label">Policy name<input value={draft.name} maxLength={80} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label><label className="draft-field-label">Summary<textarea rows={4} maxLength={500} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
-              <div className="draft-actions"><Button className="primary-action" disabled={isSaving || !draft.name.trim() || !draft.description.trim()} onClick={() => void addPolicy()}><Plus size={15} /> {isSaving ? 'Adding…' : 'Add to policies'}</Button><Button variant="ghost" onClick={() => { setDraft(null); setLastPrompt(''); setSaved(false); form.reset() }}><RotateCcw size={14} /> Start over</Button></div>
+            <Card className="generated-card"><CardContent><div className="generated-label"><FileText size={14} /> POLICY DRAFT <span className="draft-status">Editable</span></div><label className="draft-field-label">Policy name<input value={draft.name} maxLength={80} aria-invalid={nameTooShort} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />{nameTooShort && <span className="text-xs font-normal text-destructive" role="alert">Use at least 3 characters for the policy name.</span>}</label><label className="draft-field-label">Summary<textarea rows={4} maxLength={500} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></label>
+              <div className="draft-actions"><Button className="primary-action" disabled={isSaving || nameTooShort || !draft.description.trim()} onClick={() => void addPolicy()}><Plus size={15} /> {isSaving ? 'Adding…' : 'Add to policies'}</Button><Button variant="ghost" onClick={() => { setDraft(null); setLastPrompt(''); setSaved(false); form.reset() }}><RotateCcw size={14} /> Start over</Button></div>
             </CardContent></Card><small className="assistant-disclaimer">Local preview uses a simple template. Connect an AI provider to generate policy guidance from a model.</small></div></div>}
           {saved && <div className="assistant-message saved-message"><span className="assistant-message-avatar"><Check size={14} /></span><p>Added to your policy library. You can find and update it in Policies.</p></div>}
         </div>
