@@ -119,6 +119,7 @@ export function usePolicies() {
     activity: activityQuery.data ?? [],
     isLoading: Boolean(workspaceId) && policiesQuery.isPending,
     error: policiesQuery.error instanceof Error ? policiesQuery.error.message : '',
+    refetch: () => Promise.all([policiesQuery.refetch(), activityQuery.refetch()]),
     create: createMutation.mutateAsync,
     update: (id: string, input: PolicyDraftInput) => updateMutation.mutateAsync({ id, input }),
     remove: removeMutation.mutateAsync,

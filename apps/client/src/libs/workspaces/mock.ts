@@ -86,7 +86,8 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     const members = data.members.filter((member) => member.workspaceId === workspaceId)
     if (!members.length) throw new Error('Workspace not found or you do not have access.')
     const caller = members.find((member) => member.userId === readCurrentUserId())
-    return { members: [...members].sort((a, b) => a.createdAt.localeCompare(b.createdAt)), canManage: caller?.status === 'active' && caller.role === 'admin' }
+    if (!caller || caller.status !== 'active') throw new Error('You are not an active member of this workspace.')
+    return { members: [...members].sort((a, b) => a.createdAt.localeCompare(b.createdAt)), canManage: caller.role === 'admin' }
   },
   async invite(workspaceId, email, role) {
     await simulateMockLoading()

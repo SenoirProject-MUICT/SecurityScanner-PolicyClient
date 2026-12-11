@@ -32,6 +32,8 @@ const samplePolicies: Policy[] = [
 export const mockPolicyRepository: PolicyRepository = {
   async list(workspaceId) {
     await simulateMockLoading()
+    const access = getMockWorkspaceAccess(workspaceId)
+    if (!access.user || !access.role) throw new Error('You are not an active member of this workspace.')
     // Data saved before review became optional may still be waiting for review.
     if (!isReviewEnabled(workspaceId)) returnMockPoliciesToDraft(workspaceId, { id: '', name: 'Policy Desk' }, 'Policy review is now optional and is off for this workspace.')
     return readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId)
