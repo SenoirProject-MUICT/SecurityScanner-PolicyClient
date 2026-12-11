@@ -35,8 +35,12 @@
 /*
  * The inset panel. The window still scrolls: a fixed outline, with the frame colour spread outside
  * it, covers the margins so the page appears to scroll inside a rounded panel.
+ *
+ * "Phone layout" is either a narrow screen or a short screen with a coarse pointer (a phone on its
+ * side). The desktop block therefore also requires room to stand up, or a fine pointer. Keep this
+ * query in step with PHONE_LAYOUT_QUERY in libs/hooks/use-mobile.ts, updates.css and update-notice.
  */
-@media (min-width: 768px) {
+@media (min-width: 768px) and (min-height: 481px), (min-width: 768px) and (pointer: fine) {
   .app-main-column { padding: 9px 9px 9px 1px; }
   .app-main-column::after { content: ""; position: fixed; z-index: 25; inset: 8px 8px 8px var(--sidebar-strip); border: 1px solid var(--frame-line); border-radius: 10px; box-shadow: 0 0 0 40px var(--frame); clip-path: inset(-8px -8px -8px 0); pointer-events: none; transition: left 200ms linear; }
   .app-main-column > .topbar { top: 9px; }
@@ -95,8 +99,8 @@
 [data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-content [data-slot="sidebar-menu-button"] > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 [data-slot="sidebar"][data-collapsible="icon"] .app-sidebar-footer { padding-inline: 0; align-items: center; }
 
-/* Phones: no inset panel, search in the header, larger rows in the drawer. */
-@media (max-width: 767px) {
+/* Phones, held either way: no inset panel, search in the header, larger rows in the drawer. */
+@media (max-width: 767px), (max-height: 480px) and (pointer: coarse) {
   .app-main-column > .topbar { min-height: 52px; padding: 0 8px; }
   .app-main-column > .main-content { width: calc(100% - 30px); padding-top: 23px; }
   .topbar-context [data-slot="sidebar-trigger"] { width: 40px; height: 40px; }
