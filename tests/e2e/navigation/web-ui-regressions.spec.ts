@@ -160,6 +160,35 @@ test.describe('workspace access loss', () => {
     await expect(page.getByRole('alert')).toBeVisible()
     await expect(page).toHaveURL(/\/$/)
   })
+
+  test('failed background workspace refetch keeps the user on their current page @regression', async ({ page }) => {
+    const workspaceId = `mock-workspace-${uniqueId()}`
+    await seedMockSession(page, {
+      workspaces: [{ id: workspaceId, name: 'Transient Space' }],
+      path: `/${workspaceId}`,
+    })
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0)
+
+    // Force subsequent listWorkspaces background refetches to throw a transient error while cached workspaces exist.
+    await page.evaluate(() => {
+      const data = JSON.parse(localStorage.getItem('policy-desk.mock-workspaces.v1') ?? '{}') as { members: Array<{ isDefault: boolean }> }
+      data.members.forEach((m) => { m.isDefault = false })
+      localStorage.setItem('policy-desk.mock-workspaces.v1', JSON.stringify(data))
+      const originalSetItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === 'policy-desk.mock-workspaces.v1') throw new Error('Transient workspace list failure')
+        return originalSetItem.call(this, key, value)
+      }
+    })
+
+    await navLink(page, 'Labels').click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Labels' })).toBeVisible()
+    // Give background refetch retries time to fail, then confirm the user stays inside the workspace.
+    await page.waitForTimeout(400)
+    await expect(page.getByRole('heading', { level: 1, name: 'Labels' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /couldn’t load your workspaces/i })).toHaveCount(0)
+  })
 })
 
 test.describe('policies library and search', () => {
