@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { BRAND } from '@/constants/brand'
 
 type InviteDialogProps = {
   open: boolean
@@ -18,7 +19,7 @@ type InviteDialogProps = {
 export function InviteDialog({ open, onOpenChange, workspaceName, busy, invite }: InviteDialogProps) {
   return <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
     <DialogContent>
-      <DialogHeader><DialogTitle>Invite a member</DialogTitle><DialogDescription>Send an invitation to an existing Policy Desk account. They join {workspaceName} as a member once they accept it. For new teammates, share a join code instead.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>Invite a member</DialogTitle><DialogDescription>Send an invitation to an existing {BRAND.name} account. They join {workspaceName} as a member once they accept it. For new teammates, share a join code instead.</DialogDescription></DialogHeader>
       {/* The dialog unmounts its content when closed, so the form starts empty every time. */}
       <InviteForm busy={busy} invite={invite} close={() => onOpenChange(false)} />
     </DialogContent>
