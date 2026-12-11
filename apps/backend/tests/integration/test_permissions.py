@@ -125,17 +125,9 @@ def stranger(person):
 def filled(team, github):
     """A workspace with a policy, a label, history, activity and a GitHub connection."""
     team.admin.review(team.workspace, True)
+    # Creating the policy records its "added" activity entry server-side.
     team.policy = team.admin.policy(team.workspace, name="Secret policy")
     team.label = team.admin.post("/labels", team.workspace, json={"name": "Secret label"}).json()
-    team.admin.post(
-        "/policies/activity",
-        team.workspace,
-        json={
-            "policyId": team.policy["id"],
-            "policyName": "Secret policy",
-            "activityType": "added",
-        },
-    )
     installation = github.install("secret-repo")
     github.open_pull(installation, "secret-repo", 1)
     team.connection = team.admin.connect(team.workspace, installation)

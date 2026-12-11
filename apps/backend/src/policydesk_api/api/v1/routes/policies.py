@@ -2,9 +2,9 @@ from fastapi import APIRouter, Query
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.schemas.policy import (
-    ActivityInput,
     ApprovalDecisionInput,
     PolicyInput,
+    PolicyPublishInput,
     PolicyStatusInput,
     PolicyUpdateInput,
     ReviewDecisionInput,
@@ -43,14 +43,20 @@ def set_policy_status(
     user: CurrentUser,
     workspace_id: str = Query(min_length=1),
 ) -> dict:
-    return service.set_policy_status(user, workspace_id, policy_id, payload.status)
+    return service.set_policy_status(
+        user, workspace_id, policy_id, payload.status, payload.local_date
+    )
 
 
 @router.post("/{policy_id}/publish")
 def publish_policy(
-    policy_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)
+    policy_id: str,
+    user: CurrentUser,
+    workspace_id: str = Query(min_length=1),
+    payload: PolicyPublishInput | None = None,
 ) -> dict:
-    return service.publish_policy(user, workspace_id, policy_id)
+    local_date = payload.local_date if payload else None
+    return service.publish_policy(user, workspace_id, policy_id, local_date)
 
 
 @router.post("/{policy_id}/submit")
@@ -73,7 +79,7 @@ def approve_policy(
     workspace_id: str = Query(min_length=1),
 ) -> dict:
     return service.approve_policy(
-        user, workspace_id, policy_id, payload.note, payload.expected_version
+        user, workspace_id, policy_id, payload.note, payload.expected_version, payload.local_date
     )
 
 
@@ -106,12 +112,3 @@ def delete_policy(
 @router.get("/activity")
 def list_policy_activity(user: CurrentUser, workspace_id: str = Query(min_length=1)) -> list[dict]:
     return service.list_policy_activity(user, workspace_id)
-
-
-@router.post("/activity", status_code=204)
-def record_policy_activity(
-    payload: ActivityInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
-) -> None:
-    service.record_policy_activity(
-        user, workspace_id, payload.policy_id, payload.policy_name, payload.activity_type
-    )

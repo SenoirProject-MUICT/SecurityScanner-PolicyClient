@@ -5,7 +5,11 @@ import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { rememberWorkspaceEmpty } from './empty-workspace'
 import { policyMutationKeys, policyQueryKeys } from './query-keys'
-import { approvePolicy, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, recordPolicyActivity, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyActivityType, type PolicyDraftInput, type PolicyToggleStatus } from './index'
+import { toDateKey } from './status'
+import { approvePolicy, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type PolicyDraftInput, type PolicyToggleStatus } from './index'
+
+/** The acting user's calendar date, so the server's history matches the badge they see. */
+const localToday = () => toDateKey(new Date())
 
 export function usePolicies() {
   const queryClient = useQueryClient()
@@ -29,10 +33,6 @@ export function usePolicies() {
     if (user && workspaceId && isLoaded) rememberWorkspaceEmpty(user.id, workspaceId, isEmpty)
   }, [user, workspaceId, isLoaded, isEmpty])
 
-  const recordActivity = async (policy: Pick<Policy, 'id' | 'name' | 'workspaceId'>, type: PolicyActivityType) => {
-    if (!user) return
-    try { await recordPolicyActivity(policy, type, user.id) } catch { /* Activity history must not block a policy change. */ }
-  }
   const refreshActivity = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: policyQueryKeys.activity(workspaceId) }),
     queryClient.invalidateQueries({ queryKey: policyQueryKeys.allHistory(workspaceId) }),
@@ -51,11 +51,8 @@ export function usePolicies() {
     mutationFn: async (input: PolicyDraftInput) => {
       if (!user) throw new Error('Sign in before creating a policy.')
       if (!workspaceId) throw new Error('Choose a workspace before creating a policy.')
-      const policy = await createPolicy({ ...input, workspaceId, ownerId: user.id, createdBy: user.name })
-      await recordActivity(policy, 'added')
-      if (policy.status === 'draft') await recordActivity(policy, 'draft')
-      else if (isScheduled(policy)) await recordActivity(policy, 'scheduled')
-      return policy
+      // The server records the activity entry (added, and draft or scheduled) with the change.
+      return createPolicy({ ...input, workspaceId, ownerId: user.id, createdBy: user.name, localDate: localToday() })
     },
     onError: refreshSettings,
     onSuccess: async () => {
@@ -69,10 +66,7 @@ export function usePolicies() {
     mutationFn: async ({ id, input, expectedVersion }: { id: string; input: PolicyDraftInput; expectedVersion: number }) => {
       if (!user) throw new Error('Sign in before updating a policy.')
       if (!workspaceId) throw new Error('Choose a workspace before updating a policy.')
-      const policy = await updatePolicy(id, { ...input, expectedVersion, workspaceId, ownerId: user.id, createdBy: user.name })
-      if (policy.status === 'draft') await recordActivity(policy, 'draft')
-      else if (isScheduled(policy)) await recordActivity(policy, 'scheduled')
-      return policy
+      return updatePolicy(id, { ...input, expectedVersion, workspaceId, ownerId: user.id, createdBy: user.name, localDate: localToday() })
     },
     onError: refreshOnConflict,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
@@ -81,9 +75,7 @@ export function usePolicies() {
     mutationKey: policyMutationKeys.remove(workspaceId),
     mutationFn: async (id: string) => {
       if (!workspaceId) throw new Error('Choose a workspace before removing a policy.')
-      const removed = policiesQuery.data?.find((policy) => policy.id === id)
       await deletePolicy(id, workspaceId)
-      if (removed) await recordActivity(removed, 'removed')
     },
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
   })
@@ -91,9 +83,7 @@ export function usePolicies() {
     mutationKey: policyMutationKeys.setStatus(workspaceId),
     mutationFn: async ({ id, status }: { id: string; status: PolicyToggleStatus }) => {
       if (!workspaceId) throw new Error('Choose a workspace before changing policy status.')
-      const policy = await setPolicyStatus(id, status, workspaceId)
-      if (isScheduled(policy)) await recordActivity(policy, 'scheduled')
-      return policy
+      return setPolicyStatus(id, status, workspaceId, localToday())
     },
     onError: refreshOnConflict,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
@@ -112,9 +102,7 @@ export function usePolicies() {
     mutationFn: async ({ id, decision, note, expectedVersion }: { id: string; decision: 'approve' | 'reject'; note: string; expectedVersion: number }) => {
       if (!workspaceId) throw new Error('Choose a workspace before reviewing a policy.')
       if (decision === 'reject') return rejectPolicy(id, workspaceId, note, expectedVersion)
-      const policy = await approvePolicy(id, workspaceId, note, expectedVersion)
-      if (isScheduled(policy)) await recordActivity(policy, 'scheduled')
-      return policy
+      return approvePolicy(id, workspaceId, note, expectedVersion, localToday())
     },
     onError: refreshOnConflict,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
@@ -124,9 +112,7 @@ export function usePolicies() {
     mutationKey: policyMutationKeys.publish(workspaceId),
     mutationFn: async (id: string) => {
       if (!workspaceId) throw new Error('Choose a workspace before publishing a policy.')
-      const policy = await publishPolicy(id, workspaceId)
-      if (isScheduled(policy)) await recordActivity(policy, 'scheduled')
-      return policy
+      return publishPolicy(id, workspaceId, localToday())
     },
     onError: refreshSettings,
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
@@ -166,5 +152,3 @@ export function usePolicyHistory(policyId: string | undefined) {
     error: historyQuery.error instanceof Error ? historyQuery.error.message : '',
   }
 }
-
-function isScheduled(policy: Policy) { return policy.status === 'active' && Boolean(policy.effectiveFrom && policy.effectiveFrom > new Date().toISOString().slice(0, 10)) }

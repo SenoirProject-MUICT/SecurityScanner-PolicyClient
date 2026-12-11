@@ -1,4 +1,4 @@
-import type { Policy, PolicyActivity, PolicyApprovalAction, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyStatus } from './types'
+import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyStatus } from './types'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { simulateMockLoading } from '@/libs/mock-delay'
 import { getMockWorkspaceAccess, getMockWorkspaceId } from '@/libs/workspaces/mock'
@@ -47,6 +47,8 @@ export const mockPolicyRepository: PolicyRepository = {
     const pending = status === 'pending'
     const policy: Policy = { ...input, status, id: crypto.randomUUID(), createdAt: now, updatedAt: now, version: 1, submittedBy: pending ? input.ownerId : null, submittedAt: pending ? now : null }
     writeLocalPolicies([policy, ...readLocalPolicies()])
+    recordActivityRow(policy, 'added')
+    for (const type of activityEntriesFor(policy, input.localDate)) recordActivityRow(policy, type)
     if (pending) recordEvent(policy, 'submitted')
     if (status === 'active') recordEvent(policy, 'published')
     return policy
@@ -72,26 +74,33 @@ export const mockPolicyRepository: PolicyRepository = {
       submittedAt: isNewSubmission ? now : status === 'draft' ? null : existing.submittedAt,
     }
     writeLocalPolicies(current.map((item) => item.id === id ? policy : item))
+    for (const type of activityEntriesFor(policy, input.localDate)) recordActivityRow(policy, type)
     if (reviewEnabled && material && wasApproved) recordEvent(policy, 'reopened', 'Edited after approval; the policy no longer applies until it is approved again.')
     if (isNewSubmission) recordEvent(policy, 'submitted')
     if (!reviewEnabled && status !== 'draft') recordEvent(policy, 'published')
     return policy
   },
-  async delete(id, workspaceId) { writeLocalPolicies(readLocalPolicies().filter((policy) => policy.id !== id || policy.workspaceId !== workspaceId)) },
-  async setStatus(id, status, workspaceId) {
+  async delete(id, workspaceId) {
+    const existing = findPolicy(readLocalPolicies(), id, workspaceId)
+    writeLocalPolicies(readLocalPolicies().filter((policy) => policy.id !== id || policy.workspaceId !== workspaceId))
+    recordActivityRow(existing, 'removed')
+  },
+  async setStatus(id, status, workspaceId, localDate) {
     requireAdmin(workspaceId)
     const existing = findPolicy(readLocalPolicies(), id, workspaceId)
     if (!approvedStatuses.includes(existing.status)) throw new Error('Only approved policies can be turned on or off.')
     if (existing.status === status) return existing
     const updated = transition(existing, { status })
+    for (const type of activityEntriesFor(updated, localDate)) recordActivityRow(updated, type)
     recordEvent(updated, status === 'active' ? 'reactivated' : 'deactivated')
     return updated
   },
-  async publish(id, workspaceId) {
+  async publish(id, workspaceId, localDate) {
     if (isReviewEnabled(workspaceId)) throw new Error('Policy review is on for this workspace. Submit the policy for approval instead.')
     const existing = findPolicy(readLocalPolicies(), id, workspaceId)
     if (existing.status !== 'draft') throw new Error('Only draft policies can be published.')
     const updated = transition(existing, { status: 'active' })
+    for (const type of activityEntriesFor(updated, localDate)) recordActivityRow(updated, type)
     recordEvent(updated, 'published')
     return updated
   },
@@ -104,7 +113,7 @@ export const mockPolicyRepository: PolicyRepository = {
     recordEvent(updated, 'submitted', note)
     return updated
   },
-  async approve(id, workspaceId, note, expectedVersion) {
+  async approve(id, workspaceId, note, expectedVersion, localDate) {
     const access = requireAdmin(workspaceId)
     requireReview(workspaceId)
     const existing = findPolicy(readLocalPolicies(), id, workspaceId)
@@ -114,6 +123,7 @@ export const mockPolicyRepository: PolicyRepository = {
     const selfApproved = existing.submittedBy === access.user.id
     if (selfApproved && access.activeAdminCount > 1) throw new Error('Another admin must approve a policy you submitted.')
     const updated = transition(existing, { status: 'active' })
+    for (const type of activityEntriesFor(updated, localDate)) recordActivityRow(updated, type)
     recordEvent(updated, 'approved', note, selfApproved)
     return updated
   },
@@ -131,11 +141,6 @@ export const mockPolicyRepository: PolicyRepository = {
   },
   async listHistory(id, workspaceId) { await simulateMockLoading(); return readHistory().filter((event) => event.policyId === id && event.workspaceId === workspaceId) },
   async listActivity(workspaceId) { return readActivity().filter((activity) => activity.workspaceId === workspaceId) },
-  async recordActivity(policy, type) {
-    const activity: PolicyActivity = { id: crypto.randomUUID(), workspaceId: policy.workspaceId, policyId: policy.id, policyName: policy.name, type, occurredAt: new Date().toISOString() }
-    try { window.localStorage.setItem(activityStorageKey, JSON.stringify([activity, ...readActivity()])) }
-    catch { throw new Error('Your browser could not save policy activity.') }
-  },
 }
 
 export function countMockUnapprovedPolicies(workspaceId: string) {
@@ -150,6 +155,17 @@ export function returnMockPoliciesToDraft(workspaceId: string, actor: { id: stri
   return affected.length
 }
 function isReviewEnabled(workspaceId: string) { return getMockWorkspaceAccess(workspaceId).policyReviewEnabled }
+function activityEntriesFor(policy: Pick<Policy, 'status' | 'effectiveFrom'>, localDate: string): PolicyActivityType[] {
+  // The mock decides "scheduled" exactly like the API does, by the acting user's local date.
+  if (policy.status === 'draft') return ['draft']
+  if (policy.status === 'active' && policy.effectiveFrom && policy.effectiveFrom > localDate) return ['scheduled']
+  return []
+}
+function recordActivityRow(policy: Pick<Policy, 'id' | 'name' | 'workspaceId'>, type: PolicyActivityType) {
+  const activity: PolicyActivity = { id: crypto.randomUUID(), workspaceId: policy.workspaceId, policyId: policy.id, policyName: policy.name, type, occurredAt: new Date().toISOString() }
+  try { window.localStorage.setItem(activityStorageKey, JSON.stringify([activity, ...readActivity()])) }
+  catch { throw new Error('Your browser could not save policy activity.') }
+}
 function requireReview(workspaceId: string) {
   if (!isReviewEnabled(workspaceId)) throw new Error('Policy review is turned off for this workspace.')
 }

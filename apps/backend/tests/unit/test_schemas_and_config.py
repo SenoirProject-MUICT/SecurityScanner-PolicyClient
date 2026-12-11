@@ -3,7 +3,6 @@ from pydantic import ValidationError
 
 from policydesk_api.core.config import Settings, get_settings
 from policydesk_api.schemas.policy import (
-    ActivityInput,
     ApprovalDecisionInput,
     PolicyInput,
     PolicyStatusInput,
@@ -43,12 +42,6 @@ def test_the_api_speaks_camel_case():
     assert WorkspaceSettingsInput.model_validate(
         {"policyReviewEnabled": True}
     ).policy_review_enabled
-    assert (
-        ActivityInput.model_validate(
-            {"policyId": "p", "policyName": "n", "activityType": "added"}
-        ).policy_id
-        == "p"
-    )
     assert (
         PolicyUpdateInput.model_validate({"name": "MFA", "expectedVersion": 3}).expected_version
         == 3
@@ -131,7 +124,6 @@ def test_the_status_switch_only_takes_on_or_off(status):
         (LinkInstallationInput, {"token": "", "installation_id": 1}),
         (LinkInstallationInput, {"token": "x" * 4001, "installation_id": 1}),
         (LinkedRepositoriesInput, {"repository_ids": ["x"] * 1001}),
-        (ActivityInput, {"policy_id": "p", "policy_name": "n", "activity_type": "edited"}),
         (WorkspaceSettingsInput, {}),
     ],
 )

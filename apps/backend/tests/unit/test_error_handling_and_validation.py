@@ -11,10 +11,9 @@ from pydantic import ValidationError
 
 from policydesk_api.api.v1.routes.labels import LabelInput
 from policydesk_api.main import app
-from policydesk_api.schemas.policy import ActivityInput, ApprovalDecisionInput, PolicyInput
+from policydesk_api.schemas.policy import ApprovalDecisionInput, PolicyInput
 from policydesk_api.schemas.workspace import WorkspaceAction
 from policydesk_api.services import labels as labels_service
-from policydesk_api.services import policies as policies_service
 from policydesk_api.services import review_requests as review_requests_service
 from policydesk_api.services import workspace_members as members_service
 from tests.unit.conftest import make_user
@@ -101,14 +100,6 @@ def test_other_schemas_reject_nul_bytes():
         LabelInput(name="Bad\x00Label")
     with pytest.raises(ValidationError):
         ApprovalDecisionInput(note="Bad\x00Note")
-    with pytest.raises(ValidationError):
-        ActivityInput.model_validate(
-            {
-                "policyId": "00000000-0000-0000-0000-000000000001",
-                "policyName": "Bad\x00Policy",
-                "activityType": "added",
-            }
-        )
 
 
 def test_update_and_delete_missing_label_returns_404(monkeypatch):
@@ -147,36 +138,12 @@ def test_non_member_create_label_returns_403(monkeypatch):
     assert exc.value.status_code == 403
 
 
-def test_activity_rejects_non_member_and_non_uuid_policy_id(monkeypatch):
-    monkeypatch.setattr(
-        policies_service,
-        "require_member",
-        lambda *_args: (_ for _ in ()).throw(
-            HTTPException(status_code=403, detail="Not a member.")
-        ),
-    )
-    with pytest.raises(HTTPException) as member_exc:
-        policies_service.record_policy_activity(
-            make_user(),
-            "00000000-0000-0000-0000-000000000001",
-            "00000000-0000-0000-0000-000000000002",
-            "Policy",
-            "added",
-        )
-    assert member_exc.value.status_code == 403
+def test_the_client_can_no_longer_write_activity_rows():
+    """The server writes policy activity as part of each change; no route accepts client entries."""
+    activity = app.openapi()["paths"]["/api/v1/policies/activity"]
 
-    monkeypatch.setattr(
-        policies_service, "require_member", lambda *_args: {"role": "member", "status": "active"}
-    )
-    with pytest.raises(HTTPException) as uuid_exc:
-        policies_service.record_policy_activity(
-            make_user(),
-            "00000000-0000-0000-0000-000000000001",
-            "abc",
-            "Policy",
-            "added",
-        )
-    assert uuid_exc.value.status_code == 422
+    assert "get" in activity, "reading activity history must keep working"
+    assert "post" not in activity, "clients must not be able to append history entries"
 
 
 def test_review_request_non_uuid_returns_404():

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -11,11 +11,33 @@ MAX_POLICY_LABELS = 50
 MAX_POLICY_LABEL_LENGTH = 32
 MIN_EFFECTIVE_YEAR = 1900
 MAX_EFFECTIVE_YEAR = 2100
+MAX_LOCAL_DATE_OFFSET_DAYS = 1
 
 
 def _to_camel(value: str) -> str:
     first, *rest = value.split("_")
     return first + "".join(part.capitalize() for part in rest)
+
+
+def _utc_today() -> date:
+    return datetime.now(UTC).date()
+
+
+def _validate_local_date(value: str | None) -> str | None:
+    """The acting user's calendar date, so "scheduled" matches the badge the client shows.
+
+    Real time zones span UTC-12 to UTC+14, so only one day either side of the server's
+    UTC date is plausible; anything further is a broken or lying clock and is refused.
+    """
+    if value is None:
+        return None
+    parsed = parse_iso_date(value)
+    if parsed is None:
+        return None
+    offset = (date.fromisoformat(parsed) - _utc_today()).days
+    if abs(offset) > MAX_LOCAL_DATE_OFFSET_DAYS:
+        raise ValueError("localDate must be the date where you are, within one day of today.")
+    return parsed
 
 
 def _validate_effective_date(value: str | None) -> str | None:
@@ -40,6 +62,9 @@ class PolicyInput(BaseModel):
     status: Literal["draft", "pending", "active"] = "draft"
     effective_from: str | None = None
     effective_until: str | None = None
+    # The acting user's calendar date, used to record "scheduled" activity consistently
+    # with the status badge the client renders. Optional: the server falls back to UTC.
+    local_date: str | None = None
 
     @field_validator("name")
     @classmethod
@@ -86,6 +111,11 @@ class PolicyInput(BaseModel):
     def _valid_date(cls, value: str | None) -> str | None:
         return _validate_effective_date(value)
 
+    @field_validator("local_date")
+    @classmethod
+    def _valid_local_date(cls, value: str | None) -> str | None:
+        return _validate_local_date(value)
+
     @model_validator(mode="after")
     def _valid_date_range(self) -> "PolicyInput":
         if (
@@ -102,7 +132,28 @@ class PolicyUpdateInput(PolicyInput):
 
 
 class PolicyStatusInput(BaseModel):
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
     status: Literal["active", "inactive"]
+    local_date: str | None = None
+
+    @field_validator("local_date")
+    @classmethod
+    def _valid_local_date(cls, value: str | None) -> str | None:
+        return _validate_local_date(value)
+
+
+class PolicyPublishInput(BaseModel):
+    """The body of a publish action: the acting user's calendar date."""
+
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+    local_date: str | None = None
+
+    @field_validator("local_date")
+    @classmethod
+    def _valid_local_date(cls, value: str | None) -> str | None:
+        return _validate_local_date(value)
 
 
 class ApprovalDecisionInput(BaseModel):
@@ -123,6 +174,8 @@ class ReviewDecisionInput(BaseModel):
 
     note: str = Field(default="", max_length=1000)
     expected_version: int = Field(ge=1)
+    # Only approval can record "scheduled" activity, but the input is shared with rejection.
+    local_date: str | None = None
 
     @field_validator("note")
     @classmethod
@@ -130,16 +183,7 @@ class ReviewDecisionInput(BaseModel):
         reject_nul_bytes(value)
         return value
 
-
-class ActivityInput(BaseModel):
-    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
-
-    policy_id: str
-    policy_name: str = Field(min_length=1, max_length=MAX_POLICY_NAME_LENGTH)
-    activity_type: Literal["added", "removed", "draft", "scheduled"]
-
-    @field_validator("policy_name")
+    @field_validator("local_date")
     @classmethod
-    def _no_nul_policy_name(cls, value: str) -> str:
-        reject_nul_bytes(value)
-        return value
+    def _valid_local_date(cls, value: str | None) -> str | None:
+        return _validate_local_date(value)

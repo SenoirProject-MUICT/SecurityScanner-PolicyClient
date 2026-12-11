@@ -1,5 +1,5 @@
 import { apiRequest, ApiRoute, HttpMethod, queryString } from '@/libs/api/client'
-import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyToggleStatus } from './types'
+import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyToggleStatus } from './types'
 
 export const apiPolicyRepository: PolicyRepository = {
   list(workspaceId) {
@@ -14,17 +14,17 @@ export const apiPolicyRepository: PolicyRepository = {
   async delete(id, workspaceId) {
     await apiRequest<void>(`${ApiRoute.policies.item(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Delete })
   },
-  setStatus(id, status: PolicyToggleStatus, workspaceId) {
-    return apiRequest<Policy>(`${ApiRoute.policies.status(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Patch, data: { status } })
+  setStatus(id, status: PolicyToggleStatus, workspaceId, localDate) {
+    return apiRequest<Policy>(`${ApiRoute.policies.status(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Patch, data: { status, localDate } })
   },
-  publish(id, workspaceId) {
-    return apiRequest<Policy>(`${ApiRoute.policies.publish(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post })
+  publish(id, workspaceId, localDate) {
+    return apiRequest<Policy>(`${ApiRoute.policies.publish(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { localDate } })
   },
   submit(id, workspaceId, note, expectedVersion) {
     return apiRequest<Policy>(`${ApiRoute.policies.submit(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: expectedVersion === undefined ? { note } : { note, expectedVersion } })
   },
-  approve(id, workspaceId, note, expectedVersion) {
-    return apiRequest<Policy>(`${ApiRoute.policies.approve(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { note, expectedVersion } })
+  approve(id, workspaceId, note, expectedVersion, localDate) {
+    return apiRequest<Policy>(`${ApiRoute.policies.approve(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { note, expectedVersion, localDate } })
   },
   reject(id, workspaceId, note, expectedVersion) {
     return apiRequest<Policy>(`${ApiRoute.policies.reject(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { note, expectedVersion } })
@@ -34,12 +34,6 @@ export const apiPolicyRepository: PolicyRepository = {
   },
   listActivity(workspaceId) {
     return apiRequest<PolicyActivity[]>(`${ApiRoute.policies.activity}?${queryString({ workspace_id: workspaceId })}`)
-  },
-  async recordActivity(policy, type: PolicyActivityType, ownerId) {
-    void ownerId // The API derives the actor from the verified session.
-    await apiRequest<void>(`${ApiRoute.policies.activity}?${queryString({ workspace_id: policy.workspaceId })}`, {
-      method: HttpMethod.Post, data: { policyId: policy.id, policyName: policy.name, activityType: type },
-    })
   },
 }
 
@@ -51,5 +45,6 @@ function toPolicyPayload(input: PolicyInput) {
     status: input.status,
     effectiveFrom: input.effectiveFrom,
     effectiveUntil: input.effectiveUntil,
+    localDate: input.localDate,
   }
 }
