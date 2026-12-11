@@ -15,6 +15,7 @@ import { PolicySchedule } from '@/components/policy-schedule'
 import { SectionHeading } from '@/components/app-shell'
 import { usePolicies } from '@/libs/policies/hooks'
 import { wasWorkspaceEmpty } from '@/libs/policies/empty-workspace'
+import { readApprovalBanner, rememberApprovalBanner } from '@/libs/policies/overview-cards'
 import { useAuth } from '@/stores/auth-store'
 import { useLabels } from '@/libs/labels/hooks'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
@@ -66,10 +67,20 @@ export function OverviewPage() {
   const activeCount = policies.filter((policy) => getPolicyLifecycle(policy) === 'active').length
   const scheduledCount = policies.filter((policy) => getPolicyLifecycle(policy) === 'scheduled').length
   const inactiveCount = policies.filter((policy) => getPolicyLifecycle(policy) === 'inactive').length
-  const { reviewEnabled } = useWorkspaceSettings()
+  const { reviewEnabled, reviewStatus } = useWorkspaceSettings()
   const draftCount = policies.filter((policy) => getPolicyLifecycle(policy) === 'draft').length
   const pendingCount = policies.filter((policy) => getPolicyLifecycle(policy) === 'pending').length
   const rejectedCount = policies.filter((policy) => getPolicyLifecycle(policy) === 'rejected').length
+  // The banner arrives after the policies and settings requests. Hold its place on a repeat visit
+  // when it was here last time, with the same count so its wrapped height matches.
+  const rememberedPending = readApprovalBanner(user?.id, selectedWorkspaceId)
+  const bannerShown = !isLoading && Boolean(reviewEnabled) && pendingCount > 0
+  const bannerReserved = !bannerShown && rememberedPending > 0 && (isLoading || reviewStatus === 'loading')
+  const bannerPending = bannerShown ? pendingCount : rememberedPending
+  useEffect(() => {
+    if (!user || isLoading || reviewStatus === 'loading') return
+    rememberApprovalBanner(user.id, selectedWorkspaceId, bannerShown ? pendingCount : 0)
+  }, [user, isLoading, reviewStatus, bannerShown, pendingCount, selectedWorkspaceId])
   const trend = useMemo(() => buildActivityTrend(policies, activity, Number(activityRange)), [policies, activity, activityRange])
   const activityTotals = trend.reduce((totals, day) => ({ added: totals.added + day.added, removed: totals.removed + day.removed, draft: totals.draft + day.draft, scheduled: totals.scheduled + day.scheduled }), { added: 0, removed: 0, draft: 0, scheduled: 0 })
   const statusData = [{ name: 'active', count: activeCount }, { name: 'scheduled', count: scheduledCount }, ...(reviewEnabled ? [{ name: 'pending', count: pendingCount }, { name: 'rejected', count: rejectedCount }] : []), { name: 'inactive', count: inactiveCount }, { name: 'draft', count: draftCount }]
@@ -120,8 +131,8 @@ export function OverviewPage() {
     {(isLoading || labelsLoading) && <p className="sr-only" role="status">Loading your policy workspace</p>}
     <SectionHeading eyebrow="POLICY INTELLIGENCE" title={`Good ${timeOfDay(now)}, ${firstName(user?.name)}.`} description={isLoading ? 'Getting your policy workspace ready.' : `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'} in your library · ${activeCount} currently active.`} action={<Button className="primary-action" onClick={() => setEditorOpen(true)}><Plus data-icon="inline-start" /> Create policy</Button>} />
     {error && <div className="page-alert" role="alert"><span>{error}</span><Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button></div>}
-    {!isLoading && !error && <SetupNextStep isAdmin={isAdmin} onNavigate={navigate} />}
-    {!isLoading && reviewEnabled && pendingCount > 0 && <div className="approval-banner" role="status"><ClipboardCheck aria-hidden="true" /><span><strong>{pendingCount} {pendingCount === 1 ? 'policy is' : 'policies are'} waiting for approval.</strong> {isAdmin ? 'Review them before they apply to AI checks.' : 'A workspace admin will review them.'}</span><Button variant="outline" size="sm" onClick={() => navigate('/policies?status=pending')}>{isAdmin ? 'Review' : 'View'} <ArrowRight data-icon="inline-end" /></Button></div>}
+    {!error && <SetupNextStep isAdmin={isAdmin} onNavigate={navigate} />}
+    {(bannerShown || bannerReserved) && <div className="approval-banner" role={bannerShown ? 'status' : undefined} aria-hidden={bannerReserved || undefined}><ClipboardCheck aria-hidden="true" /><span><strong>{bannerPending} {bannerPending === 1 ? 'policy is' : 'policies are'} waiting for approval.</strong> {isAdmin ? 'Review them before they apply to AI checks.' : 'A workspace admin will review them.'}</span><Button variant="outline" size="sm" disabled={bannerReserved || undefined} onClick={() => navigate('/policies?status=pending')}>{isAdmin ? 'Review' : 'View'} <ArrowRight data-icon="inline-end" /></Button></div>}
     <section className="dashboard-stats" aria-label="Policy activity">
       <Metric icon={<FileText />} label="Total policies" value={policies.length} note="Across your library" isLoading={isLoading} />
       <Metric icon={<CalendarPlus />} label="Added today" value={addedToday} note="New policies today" isLoading={isLoading} />

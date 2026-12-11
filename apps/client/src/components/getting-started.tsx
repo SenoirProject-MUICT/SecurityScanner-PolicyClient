@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { POLICY_STARTERS, type PolicyStarter } from '@/constants/policy-starters'
 import { useGithubStatus, useRepositoryConnections } from '@/libs/repositories/hooks'
 import { useWorkspaceJoinCodes, useWorkspaceMembers } from '@/libs/workspaces/hooks'
+import { rememberSetupCardShown, wasSetupCardShown } from '@/libs/policies/overview-cards'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
@@ -98,21 +99,40 @@ function LoadingStep({ className = '', hasDetail = false }: { className?: string
 export function SetupNextStep({ isAdmin, onNavigate }: Pick<Props, 'isAdmin' | 'onNavigate'>) {
   const team = useTeamStep(isAdmin)
   const progressKey = useSetupKey()
+  const { user } = useAuth()
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const [dismissed, setDismissed] = useState(false)
-  if (!isAdmin || dismissed || team.isLoading || team.error || team.done || localStorage.getItem(progressKey) !== 'open') return null
+  const progressOpen = localStorage.getItem(progressKey) === 'open'
+  const enabled = isAdmin && !dismissed && progressOpen
+  const loading = team.isLoading
+  const shown = enabled && !loading && !team.error && !team.done
+  // Before the team request answers, hold the card's own shape only if it was here last visit.
+  // Reserving it every time would leave a gap for people whose setup is finished and for whom the
+  // setup flag is still 'open'.
+  const remembered = enabled && wasSetupCardShown(user?.id, workspaceId)
+
+  useEffect(() => {
+    if (dismissed || !progressOpen) { rememberSetupCardShown(user?.id, workspaceId, false); return }
+    // Someone else's workspace (or a role we do not know yet) says nothing about the card.
+    if (!isAdmin) return
+    if (!loading) rememberSetupCardShown(user?.id, workspaceId, shown)
+  }, [dismissed, progressOpen, isAdmin, loading, shown, user?.id, workspaceId])
+
+  if (!enabled || (loading && !remembered) || team.error || team.done) return null
 
   function hide() {
+    rememberSetupCardShown(user?.id, workspaceId, false)
     localStorage.setItem(progressKey, 'hidden')
     // This button is about to disappear; leave keyboard users on the page's main action.
     document.querySelector<HTMLElement>('.section-heading button')?.focus()
     setDismissed(true)
   }
 
-  return <aside className="setup-next" aria-label="Finish setting up">
-    <SetupCount done={2} />
+  return <aside className="setup-next" aria-label="Finish setting up" aria-busy={loading || undefined}>
+    <SetupCount done={2} isLoading={loading} />
     <p><strong>Next: invite your team</strong><span>{team.detail}</span></p>
-    <Button variant="outline" onClick={() => onNavigate('/team')}>Invite people</Button>
-    <Button variant="ghost" onClick={hide}>Hide</Button>
+    <Button variant="outline" disabled={loading} onClick={() => onNavigate('/team')}>Invite people</Button>
+    <Button variant="ghost" disabled={loading} onClick={hide}>Hide</Button>
   </aside>
 }
 
