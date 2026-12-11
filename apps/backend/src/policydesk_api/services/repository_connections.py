@@ -18,7 +18,7 @@ from policydesk_api.integrations.github import (
 from policydesk_api.repositories import repository_integrations as repository
 from policydesk_api.services import repository_sync
 from policydesk_api.services.state_tokens import InvalidState, sign_state, verify_state
-from policydesk_api.services.workspace_access import is_active_admin, require_admin
+from policydesk_api.services.workspace_access import is_active_admin, require_admin, require_member
 
 logger = logging.getLogger("policydesk.api.repository_connections")
 
@@ -180,6 +180,7 @@ def link_pending_installation(
 
 
 def list_connections(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
+    require_member(user.supabase, workspace_id, user.id)
     # Connections first: an import marks its repositories busy before it stamps the connection, so reading in
     # the other order can pair a finished connection with idle repositories, and the page stops polling.
     connections = repository.list_connection_rows(user.supabase, workspace_id)

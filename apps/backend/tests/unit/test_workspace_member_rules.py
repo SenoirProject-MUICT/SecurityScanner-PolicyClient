@@ -199,3 +199,117 @@ def test_default_index_conflict_retries_with_is_default_false():
 
     assert result == {"id": "m1", "status": "active", "user_id": "u1"}
     assert [row["is_default"] for row in attempts] == [True, False]
+
+
+def test_create_workspace_default_race_returns_409_and_cleans_up_workspace():
+    deleted_workspaces: list[str] = []
+
+    class RaceQuery:
+        def __init__(self, table: str) -> None:
+            self.table = table
+            self.mode = "select"
+            self.eqs: dict[str, object] = {}
+
+        def select(self, *_args):
+            return self
+
+        def insert(self, _values):
+            self.mode = "insert"
+            return self
+
+        def delete(self):
+            self.mode = "delete"
+            return self
+
+        def eq(self, column: str, value):
+            self.eqs[column] = value
+            return self
+
+        def single(self):
+            return self
+
+        def execute(self):
+            if self.table == "workspaces" and self.mode == "insert":
+                return type("Response", (), {"data": {"id": "ws-orphan", "name": "First"}})()
+            if self.table == "workspaces" and self.mode == "delete":
+                deleted_workspaces.append(str(self.eqs.get("id")))
+                return type("Response", (), {"data": []})()
+            if self.table == "workspace_memberships" and self.mode == "insert":
+                raise APIError(
+                    {"code": "23505", "message": "workspace_memberships_one_default_per_user_idx"}
+                )
+            return type("Response", (), {"data": []})()
+
+    class RaceAdmin:
+        def table(self, name: str):
+            return RaceQuery(name)
+
+    user = type("User", (), {"id": "user-1", "email": "alice@example.com", "name": "Alice"})()
+    with pytest.raises(HTTPException) as err:
+        members._create_workspace(RaceAdmin(), user, "First")
+
+    assert err.value.status_code == 409
+    assert deleted_workspaces == ["ws-orphan"]
+
+
+def test_join_workspace_duplicate_race_returns_409():
+    from datetime import UTC, datetime, timedelta
+
+    state = {"inserted": False}
+    future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+
+    class RaceQuery:
+        def __init__(self, table: str) -> None:
+            self.table = table
+            self.mode = "select"
+            self.eqs: dict[str, object] = {}
+
+        def select(self, *_args):
+            return self
+
+        def insert(self, _values):
+            self.mode = "insert"
+            return self
+
+        def eq(self, column: str, value):
+            self.eqs[column] = value
+            return self
+
+        def maybe_single(self):
+            return self
+
+        def execute(self):
+            if self.table == "workspace_join_codes":
+                return type(
+                    "Response",
+                    (),
+                    {
+                        "data": {
+                            "id": "jc-1",
+                            "workspace_id": "ws-1",
+                            "expires_at": future,
+                            "revoked_at": None,
+                        }
+                    },
+                )()
+            if self.table == "workspace_memberships" and self.mode == "insert":
+                state["inserted"] = True
+                raise APIError({"code": "23505", "message": "workspace_memberships_user_unique"})
+            if (
+                self.table == "workspace_memberships"
+                and state["inserted"]
+                and self.eqs.get("workspace_id") == "ws-1"
+                and self.eqs.get("user_id") == "user-1"
+            ):
+                return type("Response", (), {"data": {"id": "m-1", "status": "active"}})()
+            return type("Response", (), {"data": None if "workspace_id" in self.eqs else []})()
+
+    class RaceAdmin:
+        def table(self, name: str):
+            return RaceQuery(name)
+
+    user = type("User", (), {"id": "user-1", "email": "alice@example.com", "name": "Alice"})()
+    with pytest.raises(HTTPException) as err:
+        members._join_workspace(RaceAdmin(), user, "PD-1111-2222-3333-4444-5555-6666")
+
+    assert err.value.status_code == 409

@@ -13,7 +13,7 @@ from policydesk_api.schemas.workspace import WorkspaceAction, WorkspaceSettingsI
 
 
 def test_a_policy_defaults_to_a_draft():
-    policy = PolicyInput(name="n")
+    policy = PolicyInput(name="MFA")
 
     assert (policy.status, policy.description, policy.labels, policy.effective_from) == (
         "draft",
@@ -25,7 +25,7 @@ def test_a_policy_defaults_to_a_draft():
 
 def test_the_api_speaks_camel_case():
     policy = PolicyInput.model_validate(
-        {"name": "n", "effectiveFrom": "2026-01-01", "effectiveUntil": "2026-02-01"}
+        {"name": "MFA", "effectiveFrom": "2026-01-01", "effectiveUntil": "2026-02-01"}
     )
     action = WorkspaceAction.model_validate(
         {"action": "a", "workspaceId": "w", "expiresInDays": 7, "unknown": 1}
@@ -53,16 +53,54 @@ def test_the_api_speaks_camel_case():
     "values",
     [
         {"name": ""},
+        {"name": "   "},
+        {"name": "ab"},
+        {"name": "  ab  "},
+        {"name": "MFA\x00rule"},
         {"name": "x" * 161},
-        {"name": "n", "description": "x" * 10001},
+        {"name": "MFA", "description": "x" * 10001},
+        {"name": "MFA", "description": "bad\x00desc"},
         # Clients cannot ask for the workflow-owned states.
-        {"name": "n", "status": "inactive"},
-        {"name": "n", "status": "rejected"},
+        {"name": "MFA", "status": "inactive"},
+        {"name": "MFA", "status": "rejected"},
+        # Label count, length, empty, duplicate, and NUL limits.
+        {"name": "MFA", "labels": [""]},
+        {"name": "MFA", "labels": ["   "]},
+        {"name": "MFA", "labels": ["x" * 33]},
+        {"name": "MFA", "labels": ["alpha", "alpha"]},
+        {"name": "MFA", "labels": ["alpha", "ALPHA"]},
+        {"name": "MFA", "labels": ["bad\x00tag"]},
+        {"name": "MFA", "labels": [f"label-{i}" for i in range(51)]},
+        # Strict ISO YYYY-MM-DD dates within 1900-2100 and ordered range.
+        {"name": "MFA", "effectiveFrom": ""},
+        {"name": "MFA", "effectiveFrom": "tomorrow"},
+        {"name": "MFA", "effectiveFrom": "infinity"},
+        {"name": "MFA", "effectiveFrom": "today"},
+        {"name": "MFA", "effectiveFrom": "01/02/2026"},
+        {"name": "MFA", "effectiveFrom": "2026-02-30"},
+        {"name": "MFA", "effectiveFrom": "0000-01-01"},
+        {"name": "MFA", "effectiveFrom": "1899-12-31"},
+        {"name": "MFA", "effectiveFrom": "2101-01-01"},
+        {"name": "MFA", "effectiveFrom": "5874897-12-31"},
+        {"name": "MFA", "effectiveUntil": "infinity"},
+        {"name": "MFA", "effectiveFrom": "2026-05-02", "effectiveUntil": "2026-05-01"},
     ],
 )
 def test_policy_input_limits(values):
     with pytest.raises(ValidationError):
         PolicyInput(**values)
+
+
+def test_policy_input_trims_name_and_labels():
+    policy = PolicyInput(
+        name="  Require MFA  ",
+        labels=[" Security ", "Privacy"],
+        effectiveFrom="2026-01-01",
+        effectiveUntil="2026-01-01",
+    )
+
+    assert policy.name == "Require MFA"
+    assert policy.labels == ["Security", "Privacy"]
 
 
 @pytest.mark.parametrize("status", ["draft", "pending", "rejected"])

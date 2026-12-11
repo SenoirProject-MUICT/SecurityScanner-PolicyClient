@@ -129,6 +129,8 @@ def record_delivery(
     action = payload.get("action")
     delivery = repository.create_delivery_row(admin, delivery_id, event, action)
     if delivery is None:
+        delivery = repository.claim_failed_delivery_row(admin, delivery_id, event, action)
+    if delivery is None:
         return "duplicate", None
     actions, _ = HANDLERS.get(event, (frozenset(), None))
     if action not in actions:

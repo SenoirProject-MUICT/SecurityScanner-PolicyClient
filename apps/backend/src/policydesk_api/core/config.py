@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     update_check: bool = True
     update_repository: str = "SenoirProject-MUICT/SecurityScanner-PolicyClient"
     update_api_url: str = "https://api.github.com"
+    update_admin_emails: list[str] = []
     # Set by `pnpm start` for each run, not by hand.
     update_dir: str = ""
     update_blocked: str = ""
