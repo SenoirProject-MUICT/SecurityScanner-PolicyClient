@@ -2,6 +2,9 @@ import type { Locator } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { openApp } from '../../visual/support/app'
 
+// openApp seeds its workspace through the mock client; stack mode has no such workspace to measure.
+test.skip(({ mode }) => mode !== 'mock', 'The seeded workspace is provided by the mock client.')
+
 const themes = ['light', 'dark'] as const
 type Theme = (typeof themes)[number]
 
