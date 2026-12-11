@@ -66,13 +66,27 @@ def list_active_connection_rows(admin: Any) -> list[dict]:
     )
 
 
-def upsert_connection_row(admin: Any, values: dict) -> dict:
+def insert_connection_row(admin: Any, values: dict) -> dict:
+    """Claim the installation. The unique (provider, installation_id) constraint makes
+    this atomic: exactly one workspace's insert can win; the loser gets 23505."""
     values = dict(values, provider=PROVIDER, updated_at=_now())
-    return (
+    return admin.table("repository_connections").insert(values).select("*").single().execute().data
+
+
+def update_connection_row(
+    admin: Any, connection_id: str, workspace_id: str, values: dict
+) -> dict | None:
+    """Refresh this workspace's own connection row (reconnecting); None when the row
+    is no longer this workspace's."""
+    values = dict(values, provider=PROVIDER, updated_at=_now())
+    return _maybe_data(
         admin.table("repository_connections")
-        .upsert(values, on_conflict="provider,installation_id")
+        .update(values)
+        .eq("id", connection_id)
+        .eq("workspace_id", workspace_id)
+        .select("*")
+        .maybe_single()
         .execute()
-        .data[0]
     )
 
 

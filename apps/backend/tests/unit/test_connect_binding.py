@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 import time_machine
 from fastapi import HTTPException
+from postgrest.exceptions import APIError
 
 from policydesk_api.integrations.github import Installation
 from policydesk_api.services import repository_connections as connections
@@ -53,14 +54,29 @@ class FakeConnections:
 
     def get_connection_by_installation(self, admin, installation_id):
         workspace = self.claims.get(installation_id)
-        return {"workspace_id": workspace} if workspace else None
+        return (
+            {"id": f"connection-{installation_id}", "workspace_id": workspace}
+            if workspace
+            else None
+        )
 
     def list_connection_rows(self, client, workspace_id):
         return []
 
-    def upsert_connection_row(self, admin, values):
+    def insert_connection_row(self, admin, values):
+        # The database's unique (provider, installation_id) constraint: only the
+        # first claim of an installation can insert.
+        if values["installation_id"] in self.claims:
+            raise APIError(
+                {"code": "23505", "message": "duplicate repository_connections_installation_unique"}
+            )
+        self.claims[values["installation_id"]] = values["workspace_id"]
         self.saved.append(values)
-        return {"id": "connection-1", **values}
+        return {"id": f"connection-{values['installation_id']}", **values}
+
+    def update_connection_row(self, admin, connection_id, workspace_id, values):
+        self.saved.append(values)
+        return {"id": connection_id, **values}
 
 
 @pytest.fixture
