@@ -12,6 +12,7 @@ DUPLICATE_LABEL = "A label with this name already exists."
 
 
 def list_labels(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
+    require_member(user.supabase, workspace_id, user.id)
     return [_map_label(row) for row in repository.list_label_rows(user.supabase, workspace_id)]
 
 

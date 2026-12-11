@@ -1,0 +1,17 @@
+from collections.abc import Callable
+from typing import Any
+
+# PostgREST caps a single response at 1000 rows by default.
+PAGE_SIZE = 1000
+
+
+def fetch_all_rows(build_query: Callable[[], Any], page_size: int = PAGE_SIZE) -> list[dict]:
+    """Read every matching row across PostgREST pages."""
+    rows: list[dict] = []
+    offset = 0
+    while True:
+        batch = build_query().range(offset, offset + page_size - 1).execute().data or []
+        rows.extend(batch)
+        if len(batch) < page_size:
+            return rows
+        offset += page_size

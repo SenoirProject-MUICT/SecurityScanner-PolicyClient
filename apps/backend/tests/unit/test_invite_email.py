@@ -29,11 +29,10 @@ def refusal(email: str | None) -> str:
         "  Ada.Lovelace+review@Sub.Example.CO.TH  ",
         "jane_doe-1%x@my-host.example.com",
         "a@b.c",
-        "user@a..b",
         "ผู้ใช้@ตัวอย่าง.ไทย",
         LONGEST,
     ],
-    ids=["plain", "spaces-and-case", "punctuation", "shortest", "double-dot", "thai", "longest"],
+    ids=["plain", "spaces-and-case", "punctuation", "shortest", "thai", "longest"],
 )
 def test_a_valid_address_is_accepted(email):
     assert refusal(email) == BAD_ROLE
@@ -53,6 +52,9 @@ def test_a_valid_address_is_accepted(email):
         "ada@example.",
         "ada@@example.com",
         "ada@exa@mple.com",
+        "user@a..b",
+        "a@b..com",
+        "a<b>@c.d",
         "ada lovelace@example.com",
         "ada@exam ple.com",
         "ada@example.com\nbcc@example.com",

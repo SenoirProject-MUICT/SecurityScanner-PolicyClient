@@ -41,7 +41,7 @@ function toFormValues(policy: Policy): Values {
   }
 }
 
-export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave, onReloadLatest }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'>; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput, expectedVersion?: number) => Promise<Policy>; onReloadLatest?: () => Promise<Policy | undefined> }) {
+export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave, onReloadLatest }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'>; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number) => Promise<Policy>; onReloadLatest?: () => Promise<Policy | undefined> }) {
   const { labels } = useLabels()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const navigate = useWorkspaceNavigate()
@@ -49,6 +49,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   const [labelSearch, setLabelSearch] = useState('')
   const labelTriggerRef = useRef<HTMLButtonElement>(null)
   const wasOpenRef = useRef(false)
+  const submitControllerRef = useRef<AbortController | null>(null)
   const [activeLabelOption, setActiveLabelOption] = useState('')
   const [savingAs, setSavingAs] = useState<PolicySubmitStatus | null>(null)
   const [baseVersion, setBaseVersion] = useState<number | null>(null)
@@ -64,6 +65,8 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   useEffect(() => {
     if (!open) {
       wasOpenRef.current = false
+      submitControllerRef.current?.abort()
+      submitControllerRef.current = null
       return
     }
     // Keep the user's typed text and base version intact if the policy refetches while the dialog is open.
@@ -74,7 +77,12 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     form.reset(policy ? toFormValues(policy) : { ...emptyValues, ...starter })
   }, [open, policy, starter, form])
 
+  useEffect(() => () => { submitControllerRef.current?.abort() }, [])
+
   async function submit(values: Values, status: PolicySubmitStatus) {
+    submitControllerRef.current?.abort()
+    const controller = new AbortController()
+    submitControllerRef.current = controller
     setSavingAs(status)
     setConflictMessage('')
     try {
@@ -82,12 +90,26 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
         name: values.name.trim(), description: values.description.trim(), labels: values.labels,
         status, effectiveFrom: values.duration === 'range' ? values.effectiveFrom : null,
         effectiveUntil: values.duration === 'range' ? values.effectiveUntil : null,
-      }, baseVersion ?? undefined)
+      }, controller.signal, baseVersion ?? undefined)
     } catch (error) {
-      if (error instanceof ApiError && error.status === HttpStatus.Conflict) {
+      if (!controller.signal.aborted && error instanceof ApiError && error.status === HttpStatus.Conflict) {
         setConflictMessage(error.message)
       }
-    } finally { setSavingAs(null) }
+    } finally {
+      if (submitControllerRef.current === controller) {
+        submitControllerRef.current = null
+        setSavingAs(null)
+      }
+    }
+  }
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      submitControllerRef.current?.abort()
+      submitControllerRef.current = null
+      setSavingAs(null)
+    }
+    onOpenChange(nextOpen)
   }
 
   async function loadLatest() {
@@ -123,8 +145,8 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     : 'changes can’t be saved right now.'}`
   const primaryContent = reviewEnabled ? <>Submit for approval<Send size={14} /></> : isPublished ? <>Save changes<Save size={14} /></> : <>Publish policy<Check size={14} /></>
   const primaryBusyLabel = reviewEnabled ? 'Submitting…' : isPublished ? 'Saving…' : 'Publishing…'
-  return <><Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="policy-dialog"><DialogHeader className="policy-dialog-header"><span className="dialog-icon"><FileText size={18} /></span><div><DialogTitle>{policy ? 'Update policy' : 'Create a policy'}</DialogTitle><DialogDescription>Define the policy and when it applies.{intro}</DialogDescription></div></DialogHeader>
-    <form onSubmit={form.handleSubmit((values) => submit(values, saveStatus))} noValidate><FieldGroup className="policy-fields">
+  return <><Dialog open={open} onOpenChange={handleOpenChange}><DialogContent className="policy-dialog"><DialogHeader className="policy-dialog-header"><span className="dialog-icon"><FileText size={18} /></span><div><DialogTitle>{policy ? 'Update policy' : 'Create a policy'}</DialogTitle><DialogDescription>Define the policy and when it applies.{intro}</DialogDescription></div></DialogHeader>
+    <form onSubmit={(event) => void form.handleSubmit((values) => submit(values, saveStatus))(event)} noValidate><FieldGroup className="policy-fields">
       {notice && <p className="policy-approval-notice"><Info aria-hidden="true" />{notice}</p>}
       <Controller control={form.control} name="name" render={({ field, fieldState }) => <Field data-invalid={fieldState.invalid}><FieldLabel htmlFor={field.name}>Policy name</FieldLabel><Input {...field} id={field.name} aria-invalid={fieldState.invalid} placeholder="e.g. Secure code review" autoComplete="off" />{fieldState.invalid && <FieldError errors={[fieldState.error]} />}</Field>} />
       <Controller control={form.control} name="description" render={({ field, fieldState }) => <Field data-invalid={fieldState.invalid}><FieldLabel htmlFor={field.name}>Summary <span className="optional-label">Optional</span></FieldLabel><Textarea {...field} id={field.name} aria-invalid={fieldState.invalid} placeholder="What should someone know about this policy?" rows={3} /><FieldDescription>Keep it short and easy to scan.</FieldDescription>{fieldState.invalid && <FieldError errors={[fieldState.error]} />}</Field>} />
@@ -137,7 +159,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     </FieldGroup>
     {conflictMessage && <div className="policy-approval-notice items-center mt-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{conflictMessage} Your typed changes are still here.</span>{policy && onReloadLatest && <Button type="button" variant="outline" size="sm" disabled={isReloading} onClick={() => void loadLatest()}>{isReloading ? 'Loading…' : 'Load latest'}</Button>}</div>}
     {reviewStatus === 'unavailable' && <SettingsUnavailableNotice id="policy-settings-unavailable" className="mt-4" message={unavailableMessage} onRetry={() => void refetchSettings()} />}
-    <DialogFooter className="policy-dialog-footer"><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>{canSaveDraft && <Button type="button" variant="outline" disabled={savingAs !== null} onClick={form.handleSubmit((values) => submit(values, 'draft'))}>{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : 'Save as draft'}</Button>}<Button type="submit" disabled={savingAs !== null || reviewStatus !== 'ready'} aria-describedby={reviewStatus === 'unavailable' ? 'policy-settings-unavailable' : undefined} className="dialog-submit">{savingAs !== null && savingAs !== 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {primaryBusyLabel}</> : reviewStatus === 'loading' ? <><LoaderCircle className="spin-icon" size={15} /> Checking settings…</> : primaryContent}</Button></DialogFooter></form>
+    <DialogFooter className="policy-dialog-footer"><Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>Cancel</Button>{canSaveDraft && <Button type="button" variant="outline" disabled={savingAs !== null} onClick={(event) => void form.handleSubmit((values) => submit(values, 'draft'))(event)}>{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : 'Save as draft'}</Button>}<Button type="submit" disabled={savingAs !== null || reviewStatus !== 'ready'} aria-describedby={reviewStatus === 'unavailable' ? 'policy-settings-unavailable' : undefined} className="dialog-submit">{savingAs !== null && savingAs !== 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {primaryBusyLabel}</> : reviewStatus === 'loading' ? <><LoaderCircle className="spin-icon" size={15} /> Checking settings…</> : primaryContent}</Button></DialogFooter></form>
   </DialogContent></Dialog>
   <Dialog open={labelDialogOpen} onOpenChange={(nextOpen) => { setLabelDialogOpen(nextOpen); if (!nextOpen) { setLabelSearch(''); setActiveLabelOption('') } }}><DialogContent className="label-picker-dialog" finalFocus={labelTriggerRef}><DialogHeader><DialogTitle>Choose labels</DialogTitle><DialogDescription>Select one or more existing labels for this policy.</DialogDescription></DialogHeader><Command className="label-command" label="Choose policy labels" shouldFilter value={activeLabelOption} onValueChange={setActiveLabelOption}><label className="label-picker-search"><Search aria-hidden="true" /><Command.Input value={labelSearch} onValueChange={setLabelSearch} placeholder="Search labels…" aria-label="Search labels" /></label><Command.List className="label-picker-options"><Command.Empty className="label-picker-no-results">{labels.length ? 'No labels match your search.' : 'No labels yet. Use the settings button to create one.'}</Command.Empty><Command.Group>{labels.map((label) => { const selected = currentLabels.includes(label); return <Command.Item value={label} key={label} aria-pressed={selected} onSelect={() => toggleLabel(label)} className="label-picker-option"><span className={`label-picker-check ${selected ? 'is-selected' : ''}`}>{selected && <Check aria-hidden="true" />}</span><span>{label}</span></Command.Item> })}</Command.Group></Command.List><div className="label-picker-keyboard"><span><kbd><ArrowUp /></kbd><kbd><ArrowDown /></kbd> navigate</span><span><kbd><CornerDownLeft /></kbd> toggle</span><kbd>ESC</kbd></div></Command><DialogFooter className="label-picker-footer"><span>{currentLabels.length} selected</span><Button type="button" onClick={() => setLabelDialogOpen(false)}>Done</Button></DialogFooter></DialogContent></Dialog></>
 }

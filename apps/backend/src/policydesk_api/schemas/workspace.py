@@ -1,4 +1,6 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from policydesk_api.core.validation import reject_nul_bytes
 
 
 def _to_camel(value: str) -> str:
@@ -19,6 +21,11 @@ class WorkspaceAction(BaseModel):
     member_id: str | None = None
     code_id: str | None = None
     expires_in_days: int | None = None
+
+    @field_validator("action", "name", "code", "email", "role", "status")
+    @classmethod
+    def _no_nul_fields(cls, value: str | None) -> str | None:
+        return reject_nul_bytes(value)
 
 
 class WorkspaceSettingsInput(BaseModel):

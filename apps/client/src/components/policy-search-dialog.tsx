@@ -25,6 +25,7 @@ export function PolicySearchDialog({ open, onOpenChange, returnFocusRef }: { ope
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (open) setDialogOpen(true)
+    else setQuery('')
   }, [open])
 
   function handleOpenChange(nextOpen: boolean) {

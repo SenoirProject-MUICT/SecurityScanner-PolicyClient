@@ -125,6 +125,7 @@ export function usePolicies() {
     activity: activityQuery.data ?? [],
     isLoading: Boolean(workspaceId) && policiesQuery.isPending,
     error: policiesQuery.error instanceof Error ? policiesQuery.error.message : '',
+    refetch: () => Promise.all([policiesQuery.refetch(), activityQuery.refetch()]),
     create: createMutation.mutateAsync,
     update: (id: string, input: PolicyDraftInput, expectedVersion: number) => updateMutation.mutateAsync({ id, input, expectedVersion }),
     remove: removeMutation.mutateAsync,
@@ -135,7 +136,7 @@ export function usePolicies() {
     approve: (id: string, note: string, expectedVersion: number) => reviewMutation.mutateAsync({ id, decision: 'approve', note, expectedVersion }),
     reject: (id: string, note: string, expectedVersion: number) => reviewMutation.mutateAsync({ id, decision: 'reject', note, expectedVersion }),
     publish: publishMutation.mutateAsync,
-    refetch: policiesQuery.refetch,
+    refetchPolicies: policiesQuery.refetch,
     isWorkflowUpdating: submitMutation.isPending || reviewMutation.isPending || publishMutation.isPending,
   }
 }

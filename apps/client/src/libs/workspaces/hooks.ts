@@ -28,7 +28,7 @@ export function useWorkspaces() {
     // background; the user can explicitly check again from the recovery page.
     retry: (failureCount, error) => !(error instanceof WorkspaceAccessDeniedError) && failureCount < WORKSPACE_QUERY_RETRY_LIMIT,
     refetchOnMount: false,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
     refetchOnReconnect: false,
   })
   useEffect(() => {

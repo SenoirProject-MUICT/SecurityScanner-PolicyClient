@@ -22,12 +22,14 @@ from fastapi import HTTPException, Request
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
+from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.core.version import APP_VERSION
-from policydesk_api.services.workspace_access import require_admin, require_member
+from policydesk_api.services.workspace_access import is_active_admin, require_admin, require_member
 
 logger = logging.getLogger("policydesk.api.updates")
 
 ADMIN_ONLY = "Only workspace admins can update Policy Desk."
+SERVER_ADMIN_ONLY = "Only instance admins can manage Policy Desk updates."
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 CACHE_SECONDS = 3600
 RETRY_SECONDS = 600
@@ -54,7 +56,7 @@ _starting = threading.Lock()
 
 
 def get_info(user: AuthenticatedUser, workspace_id: str, request: Request) -> dict:
-    require_admin(user.supabase, workspace_id, user.id, ADMIN_ONLY)
+    _require_update_admin(user, workspace_id)
     info: dict[str, Any] = {
         "currentVersion": APP_VERSION,
         "enabled": _enabled(),
@@ -95,7 +97,7 @@ def get_history(user: AuthenticatedUser, workspace_id: str) -> dict:
 
 
 def start(user: AuthenticatedUser, workspace_id: str, version: str, request: Request) -> dict:
-    require_admin(user.supabase, workspace_id, user.id, ADMIN_ONLY)
+    _require_update_admin(user, workspace_id)
     if not _enabled():
         raise HTTPException(status_code=403, detail="Updates from the app are turned off here.")
     reason, _ = _blocked(request, version)
@@ -145,6 +147,32 @@ def progress(token: str, request: Request) -> dict:
         key: status.get(key)
         for key in ("state", "from", "to", "steps", "message", "log", "rolledBack")
     }
+
+
+def _require_update_admin(user: AuthenticatedUser, workspace_id: str) -> None:
+    """Require active admin access in this workspace and server-level update authority."""
+    require_admin(user.supabase, workspace_id, user.id, ADMIN_ONLY)
+    allowed_emails = {
+        email.strip().lower() for email in get_settings().update_admin_emails if email.strip()
+    }
+    if allowed_emails:
+        if (user.email or "").strip().lower() not in allowed_emails:
+            raise HTTPException(status_code=403, detail=SERVER_ADMIN_ONLY)
+        return
+    admin: Any = get_admin_client()
+    primary_rows: list[dict[str, Any]] = (
+        admin.table("workspaces")
+        .select("id")
+        .order("created_at")
+        .order("id")
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    primary_id = str(primary_rows[0]["id"]) if primary_rows else ""
+    if not primary_id or not is_active_admin(admin, primary_id, user.id):
+        raise HTTPException(status_code=403, detail=SERVER_ADMIN_ONLY)
 
 
 def _enabled() -> bool:

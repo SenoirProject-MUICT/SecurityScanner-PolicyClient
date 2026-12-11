@@ -196,7 +196,7 @@ def test_deleting_a_policy_and_its_activity_log(team):
         team.member.put(
             f"/policies/{uuid.uuid4()}",
             team.workspace,
-            json={"name": "x", "expectedVersion": 1},
+            json={"name": "Missing policy", "expectedVersion": 1},
         ).status_code
         == 404
     )

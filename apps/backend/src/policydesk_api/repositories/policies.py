@@ -1,16 +1,18 @@
 from datetime import UTC, datetime
 from typing import Any
 
+from policydesk_api.repositories.pagination import fetch_all_rows
+
 
 def list_policy_rows(client: Any, workspace_id: str) -> list[dict]:
-    return (
-        client.table("policies")
-        .select("*")
-        .eq("workspace_id", workspace_id)
-        .order("updated_at", desc=True)
-        .execute()
-        .data
-        or []
+    return fetch_all_rows(
+        lambda: (
+            client.table("policies")
+            .select("*")
+            .eq("workspace_id", workspace_id)
+            .order("updated_at", desc=True)
+            .order("id")
+        )
     )
 
 
@@ -52,33 +54,39 @@ def transition_policy_row(
     )
 
 
-def delete_policy_row(client: Any, policy_id: str, workspace_id: str) -> None:
-    client.table("policies").delete().eq("id", policy_id).eq("workspace_id", workspace_id).execute()
+def delete_policy_row(client: Any, policy_id: str, workspace_id: str) -> bool:
+    return bool(
+        client.table("policies")
+        .delete()
+        .eq("id", policy_id)
+        .eq("workspace_id", workspace_id)
+        .execute()
+        .data
+    )
 
 
 def count_active_admins(admin: Any, workspace_id: str) -> int:
-    rows = (
+    return (
         admin.table("workspace_memberships")
-        .select("id")
+        .select("id", count="exact", head=True)
         .eq("workspace_id", workspace_id)
         .eq("role", "admin")
         .eq("status", "active")
         .execute()
-        .data
-        or []
+        .count
+        or 0
     )
-    return len(rows)
 
 
 def list_activity_rows(client: Any, workspace_id: str) -> list[dict]:
-    return (
-        client.table("policy_activity")
-        .select("*")
-        .eq("workspace_id", workspace_id)
-        .order("occurred_at", desc=True)
-        .execute()
-        .data
-        or []
+    return fetch_all_rows(
+        lambda: (
+            client.table("policy_activity")
+            .select("*")
+            .eq("workspace_id", workspace_id)
+            .order("occurred_at", desc=True)
+            .order("id")
+        )
     )
 
 
@@ -145,15 +153,15 @@ def create_activity_row(
 
 
 def list_approval_event_rows(client: Any, workspace_id: str, policy_id: str) -> list[dict]:
-    return (
-        client.table("policy_approval_events")
-        .select("*")
-        .eq("workspace_id", workspace_id)
-        .eq("policy_id", policy_id)
-        .order("occurred_at", desc=True)
-        .execute()
-        .data
-        or []
+    return fetch_all_rows(
+        lambda: (
+            client.table("policy_approval_events")
+            .select("*")
+            .eq("workspace_id", workspace_id)
+            .eq("policy_id", policy_id)
+            .order("occurred_at", desc=True)
+            .order("id")
+        )
     )
 
 

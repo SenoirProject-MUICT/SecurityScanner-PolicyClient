@@ -3,12 +3,14 @@ import hashlib
 import logging
 import re
 import secrets
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
+from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
@@ -16,6 +18,8 @@ from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.schemas.workspace import WorkspaceAction
 
 logger = logging.getLogger("policydesk.api.workspace")
+LAST_ADMIN_REQUIRED = "A workspace must have at least one active admin."
+ONE_DEFAULT_INDEX = "workspace_memberships_one_default_per_user_idx"
 
 
 def execute_workspace_member_action(
@@ -190,9 +194,15 @@ def execute_workspace_member_action(
             raise HTTPException(status_code=422, detail="Choose either admin or member.")
         if target["role"] == "admin" and target["status"] == "active" and payload.role != "admin":
             _ensure_another_active_admin(admin, workspace_id)
-        admin.table("workspace_memberships").update(
-            {"role": payload.role, "updated_at": datetime.now(UTC).isoformat()}
-        ).eq("id", member_id).execute()
+        _execute_membership_write(
+            lambda: (
+                admin.table("workspace_memberships")
+                .update({"role": payload.role, "updated_at": datetime.now(UTC).isoformat()})
+                .eq("id", member_id)
+                .eq("workspace_id", workspace_id)
+                .execute()
+            )
+        )
         return {"success": True}
     if payload.action == "set-status":
         if payload.status not in ("active", "disabled"):
@@ -203,22 +213,24 @@ def execute_workspace_member_action(
             and payload.status != "active"
         ):
             _ensure_another_active_admin(admin, workspace_id)
-        updates = {"status": payload.status, "updated_at": datetime.now(UTC).isoformat()}
-        if payload.status == "active" and target.get("email"):
-            auth_user = _find_auth_user(target["email"].strip().lower())
-            if auth_user:
-                updates["user_id"] = auth_user["id"]
-                updates["email"] = auth_user.get("email", target["email"]).strip().lower()
-                updates["display_name"] = _display_name(auth_user)
-        result = _maybe_data(
-            admin.table("workspace_memberships")
-            .update(updates)
-            .eq("id", member_id)
-            .eq("workspace_id", workspace_id)
-            .select("id,status,user_id")
-            .maybe_single()
-            .execute()
-        )
+        updates: dict[str, Any] = {
+            "status": payload.status,
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+        if payload.status == "disabled":
+            updates["is_default"] = False
+        elif payload.status == "active":
+            if target.get("email"):
+                auth_user = _find_auth_user(target["email"].strip().lower())
+                if auth_user:
+                    updates["user_id"] = auth_user["id"]
+                    updates["email"] = auth_user.get("email", target["email"]).strip().lower()
+                    updates["display_name"] = _display_name(auth_user)
+            target_user_id = updates.get("user_id") or target.get("user_id")
+            updates["is_default"] = not _user_has_other_active_default(
+                admin, target_user_id, member_id
+            )
+        result = _update_membership_status(admin, workspace_id, member_id, updates)
         if not result:
             raise HTTPException(
                 status_code=404, detail="That member is no longer in this workspace."
@@ -238,7 +250,15 @@ def execute_workspace_member_action(
     if payload.action == "remove":
         if target["role"] == "admin" and target["status"] == "active":
             _ensure_another_active_admin(admin, workspace_id)
-        admin.table("workspace_memberships").delete().eq("id", member_id).execute()
+        _execute_membership_write(
+            lambda: (
+                admin.table("workspace_memberships")
+                .delete()
+                .eq("id", member_id)
+                .eq("workspace_id", workspace_id)
+                .execute()
+            )
+        )
         return {"success": True}
     raise HTTPException(status_code=400, detail="Unknown workspace member action.")
 
@@ -277,6 +297,14 @@ def _create_workspace(admin: Any, user: AuthenticatedUser, name: str | None) -> 
                 "is_default": is_default,
             }
         ).execute()
+    except APIError as error:
+        admin.table("workspaces").delete().eq("id", workspace["id"]).execute()
+        if error.code == "23505":
+            raise HTTPException(
+                status_code=409,
+                detail="Another workspace was just created for your account. Refresh and try again.",
+            ) from error
+        raise
     except Exception:
         admin.table("workspaces").delete().eq("id", workspace["id"]).execute()
         raise
@@ -346,6 +374,54 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         if email
         else None
     )
+    try:
+        _write_join_membership(admin, join_code["workspace_id"], user, email, invited, is_default)
+    except APIError as error:
+        if error.code != "23505":
+            raise
+        current = _maybe_data(
+            admin.table("workspace_memberships")
+            .select("id,status")
+            .eq("workspace_id", join_code["workspace_id"])
+            .eq("user_id", user.id)
+            .maybe_single()
+            .execute()
+        )
+        if current and current["status"] == "disabled":
+            raise HTTPException(
+                status_code=403,
+                detail="Your access to this workspace is disabled. Contact an admin.",
+            ) from error
+        if current and current["status"] == "active":
+            raise HTTPException(
+                status_code=409, detail="You already belong to this workspace."
+            ) from error
+        if is_default:
+            try:
+                _write_join_membership(
+                    admin, join_code["workspace_id"], user, email, invited, False
+                )
+            except APIError as retry_error:
+                if retry_error.code == "23505":
+                    raise HTTPException(
+                        status_code=409, detail="You already belong to this workspace."
+                    ) from retry_error
+                raise
+        else:
+            raise HTTPException(
+                status_code=409, detail="You already belong to this workspace."
+            ) from error
+    return {"success": True, "workspaceId": join_code["workspace_id"]}
+
+
+def _write_join_membership(
+    admin: Any,
+    workspace_id: str,
+    user: AuthenticatedUser,
+    email: str,
+    invited: dict | None,
+    is_default: bool,
+) -> None:
     values = {
         "user_id": user.id,
         "email": email,
@@ -356,12 +432,20 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         "updated_at": datetime.now(UTC).isoformat(),
     }
     if invited:
-        admin.table("workspace_memberships").update(values).eq("id", invited["id"]).execute()
+        updated = (
+            admin.table("workspace_memberships")
+            .update(values)
+            .eq("id", invited["id"])
+            .eq("status", "invited")
+            .execute()
+            .data
+        )
+        if not updated:
+            raise HTTPException(status_code=409, detail="You already belong to this workspace.")
     else:
         admin.table("workspace_memberships").insert(
-            {**values, "workspace_id": join_code["workspace_id"]}
+            {**values, "workspace_id": workspace_id}
         ).execute()
-    return {"success": True, "workspaceId": join_code["workspace_id"]}
 
 
 def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
@@ -533,24 +617,31 @@ def _invite(
             status_code=404,
             detail="No registered account was found for that email. Email invites only add existing accounts—share a join code for new teammates.",
         )
-    row = (
-        admin.table("workspace_memberships")
-        .insert(
-            {
-                "workspace_id": workspace_id,
-                "user_id": auth_user["id"],
-                "email": email,
-                "display_name": _display_name(auth_user),
-                "role": role,
-                "status": "active",
-                "is_default": False,
-            }
+    try:
+        row = (
+            admin.table("workspace_memberships")
+            .insert(
+                {
+                    "workspace_id": workspace_id,
+                    "user_id": auth_user["id"],
+                    "email": email,
+                    "display_name": _display_name(auth_user),
+                    "role": role,
+                    "status": "active",
+                    "is_default": False,
+                }
+            )
+            .select("*")
+            .single()
+            .execute()
+            .data
         )
-        .select("*")
-        .single()
-        .execute()
-        .data
-    )
+    except APIError as exc:
+        if exc.code == "23505":
+            raise HTTPException(
+                status_code=409, detail="This email already belongs to the workspace."
+            ) from exc
+        raise
     return row
 
 
@@ -575,14 +666,26 @@ def _find_auth_user(email: str) -> dict | None:
     return None
 
 
+_FORBIDDEN_EMAIL_CHARS = set('<>()[]\\,;:"\x00')
+
+
 def _is_email(value: str) -> bool:
-    """name@domain.tld without whitespace. Plain string checks, so the time stays linear in the input."""
+    """name@domain.tld without whitespace or illegal characters. Plain string checks stay linear."""
     # 254 characters is the longest address a mailbox can have (RFC 5321).
-    if len(value) > 254 or any(character.isspace() for character in value):
+    if len(value) > 254 or any(
+        character.isspace() or character in _FORBIDDEN_EMAIL_CHARS or ord(character) < 32
+        for character in value
+    ):
         return False
-    local, _, domain = value.partition("@")
-    # The dot needs at least one character on each side of it.
-    return bool(local) and "@" not in domain and "." in domain[1:-1]
+    local, sep, domain = value.partition("@")
+    if not sep or not local or "@" in domain:
+        return False
+    if local.startswith(".") or local.endswith(".") or ".." in local:
+        return False
+    labels = domain.split(".")
+    if len(labels) < 2:
+        return False
+    return all(label and not label.startswith("-") and not label.endswith("-") for label in labels)
 
 
 def _display_name(user: dict | None) -> str:
@@ -604,9 +707,61 @@ def _ensure_another_active_admin(admin: Any, workspace_id: str) -> None:
         .execute()
     )
     if (rows.count or 0) <= 1:
-        raise HTTPException(
-            status_code=409, detail="A workspace must have at least one active admin."
+        raise HTTPException(status_code=409, detail=LAST_ADMIN_REQUIRED)
+
+
+def _execute_membership_write(operation: Callable[[], Any]) -> Any:
+    try:
+        return operation()
+    except APIError as error:
+        if LAST_ADMIN_REQUIRED in (error.message or ""):
+            raise HTTPException(status_code=409, detail=LAST_ADMIN_REQUIRED) from error
+        raise
+
+
+def _user_has_other_active_default(admin: Any, user_id: str | None, exclude_id: str) -> bool:
+    if not user_id:
+        return True
+    rows = (
+        admin.table("workspace_memberships")
+        .select("id")
+        .eq("user_id", user_id)
+        .eq("status", "active")
+        .eq("is_default", True)
+        .neq("id", exclude_id)
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    return bool(rows)
+
+
+def _is_default_index_conflict(error: APIError) -> bool:
+    detail = f"{error.message or ''} {error.details or ''}"
+    return error.code == "23505" and ONE_DEFAULT_INDEX in detail
+
+
+def _update_membership_status(
+    admin: Any, workspace_id: str, member_id: str, updates: dict[str, Any]
+) -> Any:
+    def run(values: dict[str, Any]) -> Any:
+        return _maybe_data(
+            admin.table("workspace_memberships")
+            .update(values)
+            .eq("id", member_id)
+            .eq("workspace_id", workspace_id)
+            .select("id,status,user_id")
+            .maybe_single()
+            .execute()
         )
+
+    try:
+        return _execute_membership_write(lambda: run(updates))
+    except APIError as error:
+        if updates.get("is_default") and _is_default_index_conflict(error):
+            return _execute_membership_write(lambda: run({**updates, "is_default": False}))
+        raise
 
 
 def _uuid(value: str | None, message: str) -> str:

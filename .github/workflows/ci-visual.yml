@@ -1,0 +1,36 @@
+# Visual: screenshots compared with the approved images. Called by ci.yml, so its check is grouped under
+# this workflow's job there. See docs/visual-testing.md.
+name: Visual
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    name: Screenshots
+    runs-on: ubuntu-24.04
+    # The approved images were made in this image. Keep the version equal to @playwright/test in
+    # package.json; scripts/visual-tests.mjs reads it from there for local runs.
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+      options: --ipc=host
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node
+      - name: Compare screenshots
+        env:
+          PLAYWRIGHT_BLOB_OUTPUT_FILE: blob-report/visual.zip
+        run: pnpm nx run visual:visual
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-visual
+          path: blob-report
+          retention-days: 7
+          if-no-files-found: ignore

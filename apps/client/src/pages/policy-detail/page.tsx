@@ -31,7 +31,7 @@ export function PolicyDetailPage() {
   const { user } = useAuth()
   const { workspaces, selectedWorkspaceId } = useWorkspaces()
   const { members } = useWorkspaceMembers()
-  const { policies, isLoading, error, update, remove, setStatus, isStatusUpdating, statusUpdatingPolicyId, publish, submit, approve, reject, refetch, isWorkflowUpdating } = usePolicies()
+  const { policies, isLoading, error, update, remove, setStatus, isStatusUpdating, statusUpdatingPolicyId, publish, submit, approve, reject, refetchPolicies, isWorkflowUpdating } = usePolicies()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const history = usePolicyHistory(policyId)
   const [editorOpen, setEditorOpen] = useState(false)
@@ -48,21 +48,25 @@ export function PolicyDetailPage() {
   const isAdmin = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role === 'admin'
   const access = { isAdmin, currentUserId: user?.id ?? '', activeAdminCount: members.filter((member) => member.role === 'admin' && member.status === 'active').length }
 
-  async function save(input: PolicyDraftInput, expectedVersion?: number): Promise<Policy> {
+  async function save(input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number): Promise<Policy> {
     if (!policy) throw new Error('Policy not found')
     try {
       const saved = await update(policy.id, input, expectedVersion ?? policy.version)
+      if (signal?.aborted) return saved
       setEditorOpen(false)
       const submitted = saved.status === 'pending' && (policy.status !== 'pending' || saved.version !== policy.version)
       const published = saved.status === 'active' && policy.status === 'draft'
       toast.success(submitted ? 'Policy submitted for approval' : published ? 'Policy published' : 'Policy updated', { description: saved.name })
       return saved
-    } catch (cause) { toast.error('Could not update policy', { description: getMessage(cause) }); throw cause }
+    } catch (cause) {
+      if (!signal?.aborted) toast.error('Could not update policy', { description: getMessage(cause) })
+      throw cause
+    }
   }
 
   async function reloadLatestPolicy(): Promise<Policy | undefined> {
     if (!policyId) return undefined
-    const result = await refetch()
+    const result = await refetchPolicies()
     return result.data?.find((candidate) => candidate.id === policyId)
   }
 

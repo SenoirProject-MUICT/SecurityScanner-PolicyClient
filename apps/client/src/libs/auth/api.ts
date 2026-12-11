@@ -1,5 +1,5 @@
 import { apiRequest, ApiRoute, HttpMethod } from '@/libs/api/client'
-import { clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession } from './session'
+import { apiSessionStorageKey, clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession } from './session'
 import type { AuthService, AuthUser } from './types'
 
 type AuthResult = { user: AuthUser; session: { accessToken: string; refreshToken: string; expiresAt: number } | null }
@@ -41,7 +41,17 @@ export const apiAuthService: AuthService = {
   },
   subscribe(listener) {
     const handler = (event: Event) => listener((event as CustomEvent<AuthUser | null>).detail)
+    const storageHandler = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== apiSessionStorageKey) return
+      if (!readApiSession()) listener(null)
+    }
     window.addEventListener('policy-desk:api-auth', handler)
-    return { unsubscribe: () => window.removeEventListener('policy-desk:api-auth', handler) }
+    window.addEventListener('storage', storageHandler)
+    return {
+      unsubscribe: () => {
+        window.removeEventListener('policy-desk:api-auth', handler)
+        window.removeEventListener('storage', storageHandler)
+      },
+    }
   },
 }

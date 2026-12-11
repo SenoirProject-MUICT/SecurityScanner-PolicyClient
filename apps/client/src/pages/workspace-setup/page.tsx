@@ -17,10 +17,11 @@ type SetupMode = 'create' | 'join'
 
 type WorkspaceSetupProps = Pick<ReturnType<typeof useWorkspaces>, 'createWorkspace' | 'joinWorkspace' | 'isMutating'> & {
   loadError?: string
+  accessNotice?: string | null
   onRetry: ReturnType<typeof useWorkspaces>['refetch']
 }
 
-export function WorkspaceSetupPage({ loadError = '', createWorkspace, joinWorkspace, onRetry, isMutating }: WorkspaceSetupProps) {
+export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspace, joinWorkspace, onRetry, isMutating }: WorkspaceSetupProps) {
   const { user } = useAuth()
   const navigate = useNavigate()
   const { signOut, isPending: isSigningOut } = useAuthMutations()
@@ -54,6 +55,7 @@ export function WorkspaceSetupPage({ loadError = '', createWorkspace, joinWorksp
     <section className="workspace-setup-content">
       <h1>{loadError ? 'We couldn’t load your workspaces' : 'Set up your workspace'}</h1>
       <p className="workspace-setup-lede">{loadError ? 'Your account is fine. Try again in a moment.' : 'A workspace is where your team keeps its policies. Start one, or join your team’s with a code.'}</p>
+      {!loadError && accessNotice && <Alert variant="destructive" className="workspace-setup-alert"><AlertCircle aria-hidden="true" /><AlertDescription>{accessNotice}</AlertDescription></Alert>}
 
       {loadError ? <Card className="workspace-setup-error"><CardContent><Alert variant="destructive"><AlertDescription>{loadError}</AlertDescription></Alert><Button variant="outline" disabled={isMutating} onClick={() => void onRetry()}>Try again</Button></CardContent></Card> : mode ? <Card className="workspace-setup-form-card"><CardContent>
         <button className="workspace-setup-back" type="button" onClick={() => { setPreviousMode(mode); setMode(null); setSubmitError('') }}><ArrowLeft aria-hidden="true" /> Back to options</button>

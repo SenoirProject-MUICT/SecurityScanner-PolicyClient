@@ -188,6 +188,16 @@ def delete_request_rows_for_repositories(
         ).execute()
 
 
+def delete_request_rows_outside_workspace(
+    admin: Any, repository_ids: list[str], workspace_id: str
+) -> None:
+    """Remove stale pull-request rows left behind when a repository moves to another workspace."""
+    if repository_ids:
+        admin.table("merge_requests").delete().in_("repository_id", repository_ids).neq(
+            "workspace_id", workspace_id
+        ).execute()
+
+
 def list_open_request_repository_ids(client: Any, workspace_id: str) -> list[str]:
     rows = (
         client.table("merge_requests")
@@ -251,16 +261,14 @@ def upsert_request_row(admin: Any, values: dict) -> dict:
 def replace_request_file_rows(
     admin: Any, merge_request_id: str, workspace_id: str, rows: list[dict]
 ) -> None:
-    admin.table("merge_request_files").delete().eq("merge_request_id", merge_request_id).eq(
-        "workspace_id", workspace_id
+    admin.rpc(
+        "replace_merge_request_files",
+        {
+            "p_merge_request_id": merge_request_id,
+            "p_workspace_id": workspace_id,
+            "p_files": rows,
+        },
     ).execute()
-    if rows:
-        admin.table("merge_request_files").insert(
-            [
-                dict(row, merge_request_id=merge_request_id, workspace_id=workspace_id)
-                for row in rows
-            ]
-        ).execute()
 
 
 def list_review_request_rows(
@@ -313,6 +321,30 @@ def create_delivery_row(
             on_conflict="provider,delivery_id",
             ignore_duplicates=True,
         )
+        .execute()
+        .data
+    )
+    return rows[0] if rows else None
+
+
+def claim_failed_delivery_row(
+    admin: Any, delivery_id: str, event: str, action: str | None
+) -> dict | None:
+    """Reclaim a previously failed delivery for retry; returns None if already pending or finished."""
+    rows = (
+        admin.table("provider_webhook_deliveries")
+        .update(
+            {
+                "event": event,
+                "action": action,
+                "outcome": "pending",
+                "error": None,
+                "processed_at": None,
+            }
+        )
+        .eq("provider", PROVIDER)
+        .eq("delivery_id", delivery_id)
+        .eq("outcome", "failed")
         .execute()
         .data
     )

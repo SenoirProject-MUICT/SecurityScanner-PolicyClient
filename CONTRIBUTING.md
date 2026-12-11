@@ -47,10 +47,11 @@ CI uses [Nx affected](https://nx.dev/docs/features/ci-features/affected) to run 
 | You changed | CI runs |
 | --- | --- |
 | Only documentation (`*.md`, `docs/`) | nothing |
-| `apps/client` | client lint/typecheck/build, mock and stack tests |
+| `apps/client` | client lint/typecheck/build, mock, stack and visual tests |
 | `apps/backend` (not migrations) | backend checks, stack tests |
 | `apps/backend/supabase` | migrations check, backend checks, stack tests |
 | `tests/e2e`, `playwright.config.ts` | mock and stack tests |
+| `tests/visual`, `playwright.visual.config.ts`, `scripts/visual-tests.mjs` | visual tests |
 | Shared files (`package.json`, lockfile, `nx.json`, workflows, `scripts/ci`) | everything |
 
 Run the same selection against `origin/main` on your machine:
@@ -70,8 +71,11 @@ pnpm nx show projects --affected                 # what would run, including e2e
 | Python tests (`apps/backend/tests`, markers `unit` and `integration`) | `pnpm nx run backend:test` |
 | Migrations apply to an empty database | `pnpm nx run database:migrations-check` |
 | End-to-end tests | see below |
+| Visual tests (`pnpm test:visual`, needs Docker) | see [Visual tests](#visual-tests) |
 
 Format with `ruff format <files>`. Install the same Python tools as CI with `apps/backend/.venv/bin/python -m pip install --group apps/backend/pyproject.toml:dev` (pip 25.1+).
+
+The visual job runs when the client or the visual tests changed, inside the pinned Playwright image. Its failures appear in the same report as the end-to-end tests.
 
 CI also runs CodeQL (skipped for a pull request that only changes documentation), a dependency review (fails on a new high-severity advisory) and the title check.
 
@@ -115,6 +119,17 @@ If the report link does not open, download the `playwright-report` artifact from
 A test listed as **flaky** failed and then passed on a retry. Fix it rather than re-running until it passes.
 
 Reports are public, as the repository is. Tests must never use real credentials or data.
+
+## Visual tests
+
+If your change alters how the web client looks, update the approved screenshots in the same pull request. You need Docker.
+
+```sh
+pnpm test:visual          # compare with the approved images
+pnpm test:visual:update   # write new ones after an intended change, then commit tests/visual
+```
+
+Check every changed image before committing it. [`docs/visual-testing.md`](docs/visual-testing.md) explains how to read a failure, add a component or page, and fix common problems.
 
 ## Database changes
 
