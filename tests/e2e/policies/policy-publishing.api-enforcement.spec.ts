@@ -43,6 +43,7 @@ test.describe('the database cannot be written around the API', () => {
       const insert = await rest('POST', 'policies', person.token, { workspace_id: workspaceId, owner_id: person.id, name: 'bypass', status: 'active' })
       expect(insert.status).toBe(403)
       expect((await rest('PATCH', `policies?id=eq.${draft}`, person.token, { status: 'active' })).status).toBe(403)
+      expect((await rest('DELETE', `policies?id=eq.${draft}`, person.token)).status).toBe(403)
     }
     expect(row(draft)).toBe('draft|1')
     expect(sql(`select count(*) from public.policies where workspace_id = '${workspaceId}'`)).toBe('1')
@@ -71,11 +72,12 @@ test.describe('the database cannot be written around the API', () => {
 
 test.describe('other policy writes still work', () => {
   test('renaming a label updates the policies that use it @regression', async ({ team }) => {
-    const { people: { member }, workspaceId } = team as StackTeam
+    const { people: { admin, member }, workspaceId } = team as StackTeam
     const query = `?workspace_id=${workspaceId}`
     const label = await api('POST', `/labels${query}`, member.token, { name: 'Before' })
     const policy = await api('POST', `/policies${query}`, member.token, { name: 'Labelled', labels: ['Before'], status: 'draft' })
-    expect((await api('PATCH', `/labels/${label.body.id}${query}`, member.token, { name: 'After' })).status).toBe(200)
+    expect((await api('PATCH', `/labels/${label.body.id}${query}`, member.token, { name: 'After' })).status).toBe(403)
+    expect((await api('PATCH', `/labels/${label.body.id}${query}`, admin.token, { name: 'After' })).status).toBe(200)
     expect(sql(`select labels from public.policies where id = '${policy.body.id}'`)).toBe('{After}')
   })
 })
