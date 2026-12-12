@@ -1,0 +1,124 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e5]:
+      - generic [ref=e8]:
+        - generic [ref=e9]:
+          - button "Workspace menu, currently E2E workspace" [ref=e10]:
+            - generic [ref=e11]: EW
+            - generic [ref=e12]: E2E workspace
+            - img [ref=e13]
+          - button "Search policies" [ref=e15]:
+            - img [ref=e16]
+          - button "Create a policy" [active] [ref=e19]:
+            - img [ref=e20]
+        - navigation "Main" [ref=e24]:
+          - list [ref=e27]:
+            - listitem [ref=e28]:
+              - link "Overview" [ref=e29] [cursor=pointer]:
+                - /url: /mock-workspace-57d4f59a
+                - img [ref=e30]
+                - generic [ref=e35]: Overview
+          - generic [ref=e36]:
+            - button "Library" [expanded] [ref=e37] [cursor=pointer]:
+              - text: Library
+              - img [ref=e38]
+            - list "Library" [ref=e42]:
+              - listitem [ref=e43]:
+                - link "Policies" [ref=e44] [cursor=pointer]:
+                  - /url: /mock-workspace-57d4f59a/policies
+                  - img [ref=e45]
+                  - generic [ref=e48]: Policies
+              - listitem [ref=e49]:
+                - link "Labels" [ref=e50] [cursor=pointer]:
+                  - /url: /mock-workspace-57d4f59a/labels
+                  - img [ref=e51]
+                  - generic [ref=e55]: Labels
+              - listitem [ref=e56]:
+                - link "Draft with AI" [ref=e57] [cursor=pointer]:
+                  - /url: /mock-workspace-57d4f59a/assistant
+                  - img [ref=e58]
+                  - generic [ref=e61]: Draft with AI
+          - generic [ref=e62]:
+            - button "GitHub" [expanded] [ref=e63] [cursor=pointer]:
+              - text: GitHub
+              - img [ref=e64]
+            - list "GitHub" [ref=e68]:
+              - listitem [ref=e69]:
+                - link "Code review" [ref=e70] [cursor=pointer]:
+                  - /url: /mock-workspace-57d4f59a/repositories
+                  - img [ref=e71]
+                  - generic [ref=e75]: Code review
+          - generic [ref=e76]:
+            - button "Workspace" [expanded] [ref=e77] [cursor=pointer]:
+              - text: Workspace
+              - img [ref=e78]
+            - list "Workspace" [ref=e82]:
+              - listitem [ref=e83]:
+                - link "Team" [ref=e84] [cursor=pointer]:
+                  - /url: /mock-workspace-57d4f59a/team
+                  - img [ref=e85]
+                  - generic [ref=e89]: Team
+              - listitem [ref=e90]:
+                - link "Settings" [ref=e91] [cursor=pointer]:
+                  - /url: /mock-workspace-57d4f59a/workspace-management
+                  - img [ref=e92]
+                  - generic [ref=e95]: Settings
+        - button "Version dev (31605c2). What’s new" [ref=e97]:
+          - generic [ref=e99]: Zentra dev (31605c2)
+      - generic [ref=e100]:
+        - banner [ref=e101]:
+          - generic [ref=e102]:
+            - button "Toggle sidebar" [ref=e103]:
+              - img
+              - generic [ref=e104]: Toggle Sidebar
+            - navigation "breadcrumb" [ref=e105]:
+              - list [ref=e106]:
+                - listitem [ref=e107]:
+                  - link "E2E workspace" [ref=e108] [cursor=pointer]:
+                    - /url: /mock-workspace-57d4f59a
+                - listitem [ref=e109]:
+                  - img [ref=e110]
+                - listitem [ref=e112]:
+                  - link "Policies" [disabled] [ref=e113]
+        - main [ref=e114]:
+          - generic [ref=e116]:
+            - generic [ref=e117]:
+              - generic [ref=e118]:
+                - heading "All policies" [level=1] [ref=e119]
+                - generic [ref=e120]:
+                  - text: "0"
+                  - generic [ref=e121]: policies
+              - button "New policy" [ref=e122]:
+                - img
+                - text: New policy
+            - generic [ref=e123]:
+              - group "Filter by status" [ref=e124]:
+                - button "All" [pressed] [ref=e125]
+                - button "Active" [ref=e126]
+                - button "Scheduled" [ref=e127]
+                - button "Inactive" [ref=e128]
+                - button "Draft" [ref=e129]
+              - generic [ref=e130]:
+                - img [ref=e131]
+                - generic [ref=e134]: Filter this list
+                - textbox "Filter this list" [ref=e135]
+              - 'button "Filter by label: All labels" [ref=e136] [cursor=pointer]':
+                - img [ref=e137]
+              - group "Policy view" [ref=e140]:
+                - button "Grid view" [pressed] [ref=e141] [cursor=pointer]:
+                  - img
+                - button "List view" [ref=e142] [cursor=pointer]:
+                  - img
+            - generic [ref=e143]:
+              - img [ref=e145]
+              - heading "Your library is ready" [level=2] [ref=e148]
+              - paragraph [ref=e149]: Create your first policy to start building your library.
+              - button "Create first policy" [ref=e150]:
+                - img
+                - text: Create first policy
+    - region "Notifications alt+T"
+  - generic [ref=e151]: Create a policy
+```

@@ -1,0 +1,159 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - button "Workspace menu, currently E2E workspace" [ref=e10]:
+          - generic [ref=e11]: EW
+          - generic [ref=e12]: E2E workspace
+          - img [ref=e13]
+        - button "Search policies" [ref=e15]:
+          - img [ref=e16]
+        - button "Create a policy" [ref=e19]:
+          - img [ref=e20]
+      - navigation "Main" [ref=e24]:
+        - list [ref=e27]:
+          - listitem [ref=e28]:
+            - link "Overview" [ref=e29] [cursor=pointer]:
+              - /url: /mock-workspace-806e4c99
+              - img [ref=e30]
+              - generic [ref=e35]: Overview
+        - generic [ref=e36]:
+          - button "Library" [expanded] [ref=e37] [cursor=pointer]:
+            - text: Library
+            - img [ref=e38]
+          - list "Library" [ref=e42]:
+            - listitem [ref=e43]:
+              - link "Policies" [ref=e44] [cursor=pointer]:
+                - /url: /mock-workspace-806e4c99/policies
+                - img [ref=e45]
+                - generic [ref=e48]: Policies
+            - listitem [ref=e49]:
+              - link "Labels" [ref=e50] [cursor=pointer]:
+                - /url: /mock-workspace-806e4c99/labels
+                - img [ref=e51]
+                - generic [ref=e55]: Labels
+            - listitem [ref=e56]:
+              - link "Draft with AI" [ref=e57] [cursor=pointer]:
+                - /url: /mock-workspace-806e4c99/assistant
+                - img [ref=e58]
+                - generic [ref=e61]: Draft with AI
+        - generic [ref=e62]:
+          - button "GitHub" [expanded] [ref=e63] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e64]
+          - list "GitHub" [ref=e68]:
+            - listitem [ref=e69]:
+              - link "Code review" [ref=e70] [cursor=pointer]:
+                - /url: /mock-workspace-806e4c99/repositories
+                - img [ref=e71]
+                - generic [ref=e75]: Code review
+        - generic [ref=e76]:
+          - button "Workspace" [expanded] [ref=e77] [cursor=pointer]:
+            - text: Workspace
+            - img [ref=e78]
+          - list "Workspace" [ref=e82]:
+            - listitem [ref=e83]:
+              - link "Team" [ref=e84] [cursor=pointer]:
+                - /url: /mock-workspace-806e4c99/team
+                - img [ref=e85]
+                - generic [ref=e89]: Team
+            - listitem [ref=e90]:
+              - link "Settings" [ref=e91] [cursor=pointer]:
+                - /url: /mock-workspace-806e4c99/workspace-management
+                - img [ref=e92]
+                - generic [ref=e95]: Settings
+      - button "Version dev (053869c). What’s new" [ref=e97]:
+        - generic [ref=e99]: Zentra dev (053869c)
+    - generic [ref=e100]:
+      - banner [ref=e101]:
+        - generic [ref=e102]:
+          - button "Toggle sidebar" [ref=e103]:
+            - img
+            - generic [ref=e104]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e105]:
+            - list [ref=e106]:
+              - listitem [ref=e107]:
+                - link "E2E workspace" [ref=e108] [cursor=pointer]:
+                  - /url: /mock-workspace-806e4c99
+              - listitem [ref=e109]:
+                - img [ref=e110]
+              - listitem [ref=e112]:
+                - link "Code review" [disabled] [ref=e113]
+      - main [ref=e114]:
+        - generic [ref=e116]:
+          - generic [ref=e117]:
+            - generic [ref=e118]:
+              - heading "Code review" [level=1] [ref=e119]
+              - generic [ref=e120]:
+                - text: "3"
+                - generic [ref=e121]: repositories
+              - paragraph [ref=e122]: 5 open pull requests in 3 repositories
+            - button "Add repositories" [active] [ref=e123]:
+              - img
+              - generic [ref=e124]: Add repositories
+          - generic [ref=e125]:
+            - generic [ref=e126]:
+              - img
+              - searchbox "Filter repositories" [ref=e127]
+            - button "Synced a few seconds ago" [ref=e128]:
+              - img
+              - text: Synced a few seconds ago
+              - img
+          - region "Repositories" [ref=e129]:
+            - generic [ref=e130]:
+              - generic [ref=e131]:
+                - heading "With open pull requests" [level=2] [ref=e132]
+                - generic [ref=e133]: "3"
+              - list [ref=e134]:
+                - listitem [ref=e135]:
+                  - link "2 open pull requests payments-api Private 1 with failing checks updated 2 hours ago" [ref=e136] [cursor=pointer]:
+                    - /url: /mock-workspace-806e4c99/repositories/8fa4bd68-b1bf-4f9a-ae08-2aa6087b188a-repo-2
+                    - generic [ref=e137]:
+                      - img [ref=e138]
+                      - generic [ref=e142]: "2"
+                      - generic [ref=e143]: open pull requests
+                    - generic [ref=e145]:
+                      - generic [ref=e146]: payments-api
+                      - img [ref=e147]
+                      - generic [ref=e150]: Private
+                    - generic [ref=e151]:
+                      - generic [ref=e152]: 1 with failing checks
+                      - generic [ref=e153]: updated 2 hours ago
+                    - img [ref=e154]
+                - listitem [ref=e156]:
+                  - link "2 open pull requests policydesk-web Private 2 with failing checks 1 draft updated 5 hours ago" [ref=e157] [cursor=pointer]:
+                    - /url: /mock-workspace-806e4c99/repositories/8fa4bd68-b1bf-4f9a-ae08-2aa6087b188a-repo-1
+                    - generic [ref=e158]:
+                      - img [ref=e159]
+                      - generic [ref=e163]: "2"
+                      - generic [ref=e164]: open pull requests
+                    - generic [ref=e166]:
+                      - generic [ref=e167]: policydesk-web
+                      - img [ref=e168]
+                      - generic [ref=e171]: Private
+                    - generic [ref=e172]:
+                      - generic [ref=e173]: 2 with failing checks
+                      - generic [ref=e174]: 1 draft
+                      - generic [ref=e175]: updated 5 hours ago
+                    - img [ref=e176]
+                - listitem [ref=e178]:
+                  - link "1 open pull request infra-config updated a day ago" [ref=e179] [cursor=pointer]:
+                    - /url: /mock-workspace-806e4c99/repositories/8fa4bd68-b1bf-4f9a-ae08-2aa6087b188a-repo-3
+                    - generic [ref=e180]:
+                      - img [ref=e181]
+                      - generic [ref=e185]: "1"
+                      - generic [ref=e186]: open pull request
+                    - generic [ref=e189]: infra-config
+                    - generic [ref=e191]: updated a day ago
+                    - img [ref=e192]
+  - region "Notifications alt+T":
+    - list:
+      - listitem [ref=e194]:
+        - img [ref=e196]
+        - generic [ref=e199]:
+          - generic [ref=e200]: GitHub connected
+          - generic [ref=e201]: 3 repositories are linked.
+```

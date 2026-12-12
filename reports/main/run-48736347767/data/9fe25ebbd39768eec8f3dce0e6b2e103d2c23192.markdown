@@ -1,0 +1,59 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e6]:
+      - banner [ref=e7]:
+        - generic [ref=e8]:
+          - button "Toggle sidebar" [active] [ref=e9]:
+            - img
+            - generic [ref=e10]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e11]:
+            - list [ref=e12]:
+              - listitem [ref=e13]:
+                - link "E2E workspace" [ref=e14] [cursor=pointer]:
+                  - /url: /mock-workspace-d9dbe66e
+              - listitem [ref=e15]:
+                - img [ref=e16]
+              - listitem [ref=e18]:
+                - link "Overview" [disabled] [ref=e19]
+        - button "Search policies" [ref=e20]:
+          - img [ref=e21]
+      - main [ref=e24]:
+        - region "Getting started" [ref=e26]:
+          - heading "Set up E2E workspace" [level=1] [ref=e29]
+          - generic [ref=e35]: 1 of 3 done
+          - list [ref=e36]:
+            - listitem [ref=e37]:
+              - generic [ref=e38]:
+                - img [ref=e40]
+                - strong [ref=e42]:
+                  - text: Workspace created
+                  - generic [ref=e43]: ", done"
+            - listitem [ref=e44]:
+              - generic [ref=e45]:
+                - heading "Add your first policy" [level=2] [ref=e47]
+                - paragraph [ref=e48]: A rule your team agrees to follow.
+                - button "Create policy" [ref=e49]:
+                  - img
+                  - text: Create policy
+                - group [ref=e50]:
+                  - generic "Start from an example" [ref=e51] [cursor=pointer]:
+                    - generic [ref=e52]: Start from an example
+                    - img [ref=e53]
+            - listitem [ref=e55]:
+              - button "Invite your team" [ref=e56] [cursor=pointer]:
+                - generic [ref=e58]:
+                  - strong [ref=e59]: Invite your team
+                  - generic [ref=e60]: Only you so far
+                - img [ref=e61]
+            - listitem [ref=e63]:
+              - button "Connect GitHub" [ref=e64] [cursor=pointer]:
+                - generic [ref=e66]:
+                  - strong [ref=e67]: Connect GitHub
+                  - generic [ref=e68]: Optional · for code review
+                - img [ref=e69]
+    - region "Notifications alt+T"
+  - generic [ref=e71]: Sat
+```

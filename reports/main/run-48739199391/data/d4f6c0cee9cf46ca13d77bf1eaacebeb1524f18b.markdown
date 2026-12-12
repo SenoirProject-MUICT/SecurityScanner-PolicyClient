@@ -1,0 +1,168 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - button "Workspace menu, currently E2E workspace" [ref=e10]:
+          - generic [ref=e11]: EW
+          - generic [ref=e12]: E2E workspace
+          - img [ref=e13]
+        - button "Search policies" [ref=e15]:
+          - img [ref=e16]
+        - button "Create a policy" [ref=e19]:
+          - img [ref=e20]
+      - navigation "Main" [ref=e24]:
+        - list [ref=e27]:
+          - listitem [ref=e28]:
+            - link "Overview" [ref=e29] [cursor=pointer]:
+              - /url: /mock-workspace-83debc9e
+              - img [ref=e30]
+              - generic [ref=e35]: Overview
+        - generic [ref=e36]:
+          - button "Library" [expanded] [ref=e37] [cursor=pointer]:
+            - text: Library
+            - img [ref=e38]
+          - list "Library" [ref=e42]:
+            - listitem [ref=e43]:
+              - link "Policies" [ref=e44] [cursor=pointer]:
+                - /url: /mock-workspace-83debc9e/policies
+                - img [ref=e45]
+                - generic [ref=e48]: Policies
+            - listitem [ref=e49]:
+              - link "Labels" [ref=e50] [cursor=pointer]:
+                - /url: /mock-workspace-83debc9e/labels
+                - img [ref=e51]
+                - generic [ref=e55]: Labels
+            - listitem [ref=e56]:
+              - link "Draft with AI" [ref=e57] [cursor=pointer]:
+                - /url: /mock-workspace-83debc9e/assistant
+                - img [ref=e58]
+                - generic [ref=e61]: Draft with AI
+        - generic [ref=e62]:
+          - button "GitHub" [expanded] [ref=e63] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e64]
+          - list "GitHub" [ref=e68]:
+            - listitem [ref=e69]:
+              - link "Code review" [ref=e70] [cursor=pointer]:
+                - /url: /mock-workspace-83debc9e/repositories
+                - img [ref=e71]
+                - generic [ref=e75]: Code review
+        - generic [ref=e76]:
+          - button "Workspace" [expanded] [ref=e77] [cursor=pointer]:
+            - text: Workspace
+            - img [ref=e78]
+          - list "Workspace" [ref=e82]:
+            - listitem [ref=e83]:
+              - link "Team" [ref=e84] [cursor=pointer]:
+                - /url: /mock-workspace-83debc9e/team
+                - img [ref=e85]
+                - generic [ref=e89]: Team
+            - listitem [ref=e90]:
+              - link "Settings" [ref=e91] [cursor=pointer]:
+                - /url: /mock-workspace-83debc9e/workspace-management
+                - img [ref=e92]
+                - generic [ref=e95]: Settings
+      - button "Version dev (31605c2). What’s new" [ref=e97]:
+        - generic [ref=e99]: Zentra dev (31605c2)
+    - generic [ref=e100]:
+      - banner [ref=e101]:
+        - generic [ref=e102]:
+          - button "Toggle sidebar" [ref=e103]:
+            - img
+            - generic [ref=e104]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e105]:
+            - list [ref=e106]:
+              - listitem [ref=e107]:
+                - link "E2E workspace" [ref=e108] [cursor=pointer]:
+                  - /url: /mock-workspace-83debc9e
+              - listitem [ref=e109]:
+                - img [ref=e110]
+              - listitem [ref=e112]:
+                - link "Policy details" [disabled] [ref=e113]
+      - main [ref=e114]:
+        - generic [ref=e115]:
+          - button "Back to policies" [ref=e116] [cursor=pointer]:
+            - img [ref=e117]
+            - text: Back to policies
+          - generic [ref=e119]:
+            - generic [ref=e120]:
+              - paragraph [ref=e121]: POLICY DETAILS
+              - heading "Access control" [level=1] [ref=e122]
+            - generic [ref=e124]:
+              - button "Edit" [ref=e125]:
+                - img
+                - text: Edit
+              - button "Remove" [ref=e126]:
+                - img
+                - text: Remove
+          - generic [ref=e127]:
+            - generic [ref=e128]:
+              - generic [ref=e130]:
+                - generic [ref=e132]:
+                  - paragraph [ref=e133]: POLICY STATUS
+                  - generic [ref=e134]: Pending approval
+                  - paragraph [ref=e136]: Waiting for admin approval. It is not included in skill checks yet.
+                - generic [ref=e137]:
+                  - paragraph [ref=e138]: OVERVIEW
+                  - paragraph [ref=e139]: No summary has been written for this policy. Add one to help teammates understand when it applies.
+              - generic [ref=e141]:
+                - generic [ref=e142]:
+                  - generic [ref=e143]:
+                    - paragraph [ref=e144]: APPROVAL
+                    - heading "Waiting for approval" [level=2] [ref=e145]
+                    - paragraph [ref=e146]: Submitted by Alex Admin on Dec 11, 2026. It doesn’t apply to AI checks until an admin approves it.
+                  - generic [ref=e147]:
+                    - button "Reject" [ref=e148]:
+                      - img
+                      - text: Reject
+                    - button "Approve" [active] [ref=e149]:
+                      - img
+                      - text: Approve
+                - region "ACTIVITY HISTORY" [ref=e150]:
+                  - paragraph [ref=e151]:
+                    - img [ref=e152]
+                    - text: ACTIVITY HISTORY
+                  - list [ref=e156]:
+                    - listitem [ref=e157]:
+                      - img [ref=e159]
+                      - generic [ref=e162]:
+                        - paragraph [ref=e163]:
+                          - strong [ref=e164]: Alex Admin
+                          - text: submitted for approval
+                        - generic [ref=e165]:
+                          - time [ref=e166]: Dec 11, 2026, 7:49 AM
+                          - text: · Version 1
+            - complementary [ref=e167]:
+              - generic [ref=e169]:
+                - generic [ref=e170]:
+                  - paragraph [ref=e171]: POLICY DETAILS
+                  - generic [ref=e172]:
+                    - generic [ref=e173]: Policy ID
+                    - code [ref=e174]: policy-0b0b2
+                  - generic [ref=e175]:
+                    - generic [ref=e176]: Applies
+                    - strong [ref=e177]: Permanent
+                  - generic [ref=e178]:
+                    - generic [ref=e179]: Effective
+                    - strong [ref=e180]: No end date
+                  - generic [ref=e181]:
+                    - generic [ref=e182]: Owner
+                    - strong [ref=e183]: Sam Member
+                  - generic [ref=e184]:
+                    - generic [ref=e185]: Created
+                    - strong [ref=e186]: December 11, 2026
+                  - generic [ref=e187]:
+                    - generic [ref=e188]: Updated
+                    - strong [ref=e189]: December 11, 2026
+                - generic [ref=e190]:
+                  - paragraph [ref=e191]: LABELS
+                  - paragraph [ref=e192]: No labels assigned.
+                - generic [ref=e193]:
+                  - paragraph [ref=e194]: RELATED POLICIES
+                  - heading "Shared labels" [level=2] [ref=e195]
+                  - paragraph [ref=e196]: Policies with shared labels will appear here.
+  - region "Notifications alt+T"
+```

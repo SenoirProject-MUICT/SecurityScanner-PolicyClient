@@ -1,0 +1,145 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - button "Workspace menu, currently E2E workspace" [ref=e10]:
+          - generic [ref=e11]: EW
+          - generic [ref=e12]: E2E workspace
+          - img [ref=e13]
+        - button "Search policies" [ref=e15]:
+          - img [ref=e16]
+        - button "Create a policy" [ref=e19]:
+          - img [ref=e20]
+      - navigation "Main" [ref=e24]:
+        - list [ref=e27]:
+          - listitem [ref=e28]:
+            - link "Overview" [ref=e29] [cursor=pointer]:
+              - /url: /mock-workspace-d6fcb7f8
+              - img [ref=e30]
+              - generic [ref=e35]: Overview
+        - generic [ref=e36]:
+          - button "Library" [expanded] [ref=e37] [cursor=pointer]:
+            - text: Library
+            - img [ref=e38]
+          - list "Library" [ref=e42]:
+            - listitem [ref=e43]:
+              - link "Policies" [ref=e44] [cursor=pointer]:
+                - /url: /mock-workspace-d6fcb7f8/policies
+                - img [ref=e45]
+                - generic [ref=e48]: Policies
+            - listitem [ref=e49]:
+              - link "Labels" [ref=e50] [cursor=pointer]:
+                - /url: /mock-workspace-d6fcb7f8/labels
+                - img [ref=e51]
+                - generic [ref=e55]: Labels
+            - listitem [ref=e56]:
+              - link "Draft with AI" [ref=e57] [cursor=pointer]:
+                - /url: /mock-workspace-d6fcb7f8/assistant
+                - img [ref=e58]
+                - generic [ref=e61]: Draft with AI
+        - generic [ref=e62]:
+          - button "GitHub" [expanded] [ref=e63] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e64]
+          - list "GitHub" [ref=e68]:
+            - listitem [ref=e69]:
+              - link "Code review" [ref=e70] [cursor=pointer]:
+                - /url: /mock-workspace-d6fcb7f8/repositories
+                - img [ref=e71]
+                - generic [ref=e75]: Code review
+        - generic [ref=e76]:
+          - button "Workspace" [expanded] [ref=e77] [cursor=pointer]:
+            - text: Workspace
+            - img [ref=e78]
+          - list "Workspace" [ref=e82]:
+            - listitem [ref=e83]:
+              - link "Team" [ref=e84] [cursor=pointer]:
+                - /url: /mock-workspace-d6fcb7f8/team
+                - img [ref=e85]
+                - generic [ref=e89]: Team
+            - listitem [ref=e90]:
+              - link "Settings" [ref=e91] [cursor=pointer]:
+                - /url: /mock-workspace-d6fcb7f8/workspace-management
+                - img [ref=e92]
+                - generic [ref=e95]: Settings
+      - button "Version dev (9fe2cf8). What’s new" [ref=e97]:
+        - generic [ref=e99]: Zentra dev (9fe2cf8)
+    - generic [ref=e100]:
+      - banner [ref=e101]:
+        - generic [ref=e102]:
+          - button "Toggle sidebar" [ref=e103]:
+            - img
+            - generic [ref=e104]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e105]:
+            - list [ref=e106]:
+              - listitem [ref=e107]:
+                - link "E2E workspace" [ref=e108] [cursor=pointer]:
+                  - /url: /mock-workspace-d6fcb7f8
+              - listitem [ref=e109]:
+                - img [ref=e110]
+              - listitem [ref=e112]:
+                - link "Labels" [disabled] [ref=e113]
+      - main [ref=e114]:
+        - generic [ref=e116]:
+          - generic [ref=e117]:
+            - heading "Labels" [level=1] [ref=e118]
+            - generic [ref=e119]: "2"
+            - generic [ref=e120]:
+              - button "Browse policies" [ref=e121]
+              - button "New label" [ref=e122]:
+                - img
+                - text: New label
+          - generic [ref=e123]:
+            - img
+            - searchbox "Filter labels" [ref=e124]
+          - table "Labels" [ref=e125]:
+            - row "Label Policies Created by Actions" [ref=e126]:
+              - columnheader "Label" [ref=e127]
+              - columnheader "Policies" [ref=e128]
+              - columnheader "Created by" [ref=e129]
+              - columnheader "Actions":
+                - generic [ref=e130]: Actions
+            - row "Label name Privacy 2–32 characters · Enter to create, Esc to cancel Cancel Create label" [ref=e131]:
+              - cell "Label name Privacy 2–32 characters · Enter to create, Esc to cancel Cancel Create label" [ref=e132]:
+                - generic [ref=e133]:
+                  - generic [ref=e135]: Label name
+                  - textbox "Label name" [ref=e136]:
+                    - /placeholder: e.g. Security
+                    - text: Privacy
+                  - paragraph [ref=e137]: 2–32 characters · Enter to create, Esc to cancel
+                  - generic [ref=e138]:
+                    - button "Cancel" [ref=e139]
+                    - button "Create label" [ref=e140]
+            - row "Compliance No policies Alex Admin" [ref=e141]:
+              - cell "Compliance" [ref=e142]:
+                - generic "Compliance" [ref=e143]:
+                  - generic [ref=e146]: Compliance
+              - cell "No policies" [ref=e147]:
+                - generic [ref=e148]: No policies
+              - cell "Alex Admin" [ref=e149]:
+                - generic [ref=e150]: AA
+                - generic "Alex Admin" [ref=e151]
+              - cell
+            - row "Security 1 policy labelled Security Alex Admin Actions for Security" [ref=e152]:
+              - cell "Security" [ref=e153]:
+                - generic "Security" [ref=e154]:
+                  - generic [ref=e157]: Security
+              - cell "1 policy labelled Security" [ref=e158]:
+                - button "1 policy labelled Security" [ref=e159] [cursor=pointer]:
+                  - text: 1 policy
+                  - img [ref=e160]
+              - cell "Alex Admin" [ref=e163]:
+                - generic [ref=e164]: AA
+                - generic "Alex Admin" [ref=e165]
+              - cell "Actions for Security" [ref=e166]:
+                - button "Actions for Security" [expanded] [ref=e168] [cursor=pointer]:
+                  - img [ref=e169]
+                - menu "Actions for Security" [ref=e176]:
+                  - menuitem "View 1 policy" [active] [ref=e177] [cursor=pointer]:
+                    - img [ref=e178]
+                    - text: View 1 policy
+  - region "Notifications alt+T"
+```
