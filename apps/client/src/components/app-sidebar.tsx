@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { useTheme } from 'next-themes'
-import { Building2, ChevronDown, LogOut, MailPlus, Moon, Search, SquarePen, Sun, UserRound, type LucideIcon } from 'lucide-react'
+import { Building2, ChevronDown, LogOut, MailPlus, Search, SquarePen, UserRound, X, type LucideIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -68,6 +68,9 @@ export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWor
   }
 
   return <Sidebar collapsible="icon" className="app-sidebar">
+    {isMobile && <div className="app-sidebar-drawer-bar">
+      <button type="button" className="sidebar-action app-sidebar-close" aria-label="Close menu" onClick={() => setOpenMobile(false)}><X aria-hidden="true" strokeWidth={1.75} /></button>
+    </div>}
     <SidebarHeader className="app-sidebar-header">
       <WorkspaceMenu workspaceId={workspaceId} workspaceName={workspaceName} workspaces={workspaces} onSelectWorkspace={onSelectWorkspace} />
       <HeaderAction label="Search policies" icon={Search} onClick={openSearch} onIntent={onSearchIntent} />
@@ -131,9 +134,7 @@ function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelectWorkspa
   const inviteCount = invites.length
   const navigate = useNavigate()
   const { setOpenMobile } = useSidebar()
-  const { resolvedTheme, setTheme } = useTheme()
-  const isDark = resolvedTheme !== 'light'
-  const ThemeIcon = isDark ? Sun : Moon
+  const { theme, setTheme } = useTheme()
 
   async function handleSignOut() { await signOut(); navigate('/login', { replace: true }) }
 
@@ -167,7 +168,14 @@ function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelectWorkspa
       <DropdownMenuLinkItem closeOnClick render={<NavLink to="/" />} onClick={() => setOpenMobile(false)}><Building2 aria-hidden="true" />Manage workspaces</DropdownMenuLinkItem>
       <DropdownMenuSeparator />
       <DropdownMenuLinkItem closeOnClick render={<NavLink to={withWorkspaceId('/settings', workspaceId)} />} onClick={() => setOpenMobile(false)}><UserRound aria-hidden="true" />Account settings</DropdownMenuLinkItem>
-      <DropdownMenuItem closeOnClick={false} onClick={() => setTheme(isDark ? 'light' : 'dark')}><ThemeIcon aria-hidden="true" />{isDark ? 'Light appearance' : 'Dark appearance'}</DropdownMenuItem>
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Appearance</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={theme ?? 'system'} onValueChange={(value) => setTheme(value)}>
+          <DropdownMenuRadioItem value="light" closeOnClick={false}>Light</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="dark" closeOnClick={false}>Dark</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="system" closeOnClick={false}>System</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => void handleSignOut()}><LogOut aria-hidden="true" />Sign out</DropdownMenuItem>
     </DropdownMenuContent>

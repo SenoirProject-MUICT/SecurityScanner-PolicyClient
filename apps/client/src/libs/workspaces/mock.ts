@@ -124,7 +124,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     removeWorkspaceRows('policy-desk.approval-history.v1', workspaceId)
   },
   async listMembers(workspaceId) {
-    await simulateMockLoading()
+    await simulateMockLoading('members')
     const data = readData()
     const members = data.members.filter((member) => member.workspaceId === workspaceId)
     if (!members.length) throw new Error('Workspace not found or you do not have access.')

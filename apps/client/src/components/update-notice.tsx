@@ -6,6 +6,7 @@ import { useUpdateInfo } from '@/libs/updates/hooks'
 import { APP_VERSION, isNewerVersion } from '@/libs/updates/version'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { useUpdateUiStore } from '@/stores/update-ui-store'
+import { PHONE_LAYOUT_QUERY } from '@/libs/hooks/use-mobile'
 
 const announcedKey = 'policy-desk.update-announced'
 const seenKey = 'policy-desk.seen-version'
@@ -30,7 +31,7 @@ export function UpdateNotice() {
     // At the bottom, where it does not cover the menu button or a page's main actions.
     toast.info('Update available', {
       id: 'app-update', description: `v${current} → ${available}`, duration: Infinity, closeButton: true,
-      position: window.matchMedia('(max-width: 767px)').matches ? 'bottom-center' : 'bottom-right',
+      position: window.matchMedia(PHONE_LAYOUT_QUERY).matches ? 'bottom-center' : 'bottom-right',
       action: { label: 'View update', onClick: () => show('update') },
     })
   }, [available, current, show])

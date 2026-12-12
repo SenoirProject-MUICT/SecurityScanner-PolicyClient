@@ -47,6 +47,30 @@ export async function expectPage(page: Page, name: string, ...ready: string[]) {
   for (const text of ready) await expect(page.getByText(text, { exact: false }).first()).toBeVisible()
   await settle(page)
   await page.mouse.move(0, 0)
+  // The desktop panel frame is fixed to the viewport, so a full-page shot at the normal viewport
+  // would draw its bottom edge through the page. Grow the viewport to the page's height (same
+  // width), which is what a reader sees when the page is scrolled, then restore it.
+  const original = page.viewportSize()
+  const framed = await page.evaluate(() => {
+    const column = document.querySelector('.app-main-column')
+    return Boolean(column) && getComputedStyle(column, '::after').content !== 'none'
+  })
+  if (framed && original) {
+    try {
+      let height = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight))
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await page.setViewportSize({ width: original.width, height })
+        await settle(page)
+        const next = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight))
+        if (Math.abs(next - height) <= 1) break
+        height = next
+      }
+      await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true })
+    } finally {
+      await page.setViewportSize(original)
+    }
+    return
+  }
   await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true })
 }
 
