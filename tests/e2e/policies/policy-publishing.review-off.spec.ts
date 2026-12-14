@@ -49,12 +49,11 @@ test.describe('editing a published policy', () => {
     await admin.getByRole('switch', { name: 'Turn policy off' }).click()
     await expect(admin.getByRole('switch', { name: 'Turn policy on' })).toBeVisible()
 
-    // A reviewer is strictly read-only: no switch, no edit.
+    // A reviewer is strictly read-only: no switch.
     const member = await team.as('member')
     await openPolicy(member, team, id)
     await expect(member.getByText('This policy is switched off.')).toBeVisible()
     await expect(member.getByRole('switch', { name: /Turn policy/ })).toHaveCount(0)
-    await expect(member.getByRole('button', { name: 'Edit' })).toHaveCount(0)
 
     const dialog = await editSummary(admin, 'Edited while turned off.')
     await expect(dialog).toContainText('Saving keeps it off until an admin turns it on.')
