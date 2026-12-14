@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate, useNavigation, useOutlet } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { AppSidebar } from '@/components/app-sidebar'
+import { AppSidebar } from '@/components/shell/sidebar'
 import { navigationGroups } from '@/constants/navigation'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
@@ -107,6 +107,7 @@ function getRouteTitle(pathname: string) {
   if (routePath.startsWith('/repositories/')) return routePath.split('/').length > 3 ? 'Pull request' : 'Repository'
   if (routePath === '/workspace-management') return 'Workspace settings'
   if (routePath === '/settings') return 'Account settings'
+  if (routePath === '/app-settings') return 'App settings'
   return navigationGroups.flatMap((group) => group.items).find((item) => item.to === routePath)?.label ?? 'Overview'
 }
 

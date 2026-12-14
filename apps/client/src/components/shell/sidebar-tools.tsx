@@ -1,0 +1,38 @@
+import { Search, SquarePen } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useSidebar } from '@/components/ui/sidebar'
+
+type SidebarToolsProps = {
+  onSearch: (fromDrawer: boolean) => void
+  onSearchIntent: () => void
+  onCreatePolicy: () => void
+}
+
+/** Search and New policy sit together under the workspace, as quiet outline controls. */
+export function SidebarTools({ onSearch, onSearchIntent, onCreatePolicy }: SidebarToolsProps) {
+  const { state, isMobile } = useSidebar()
+  const rail = state === 'collapsed' && !isMobile
+  const shortcut = isMacPlatform() ? '⌘K' : 'Ctrl K'
+
+  return <div className="shell-tools">
+    <Tooltip disabled={!rail}>
+      <TooltipTrigger render={<button type="button" className="shell-search" aria-label="Search policies" onClick={() => onSearch(isMobile)} onPointerEnter={onSearchIntent} onFocus={onSearchIntent} />}>
+        <Search aria-hidden="true" strokeWidth={1.75} />
+        <span className="shell-search-label">Search</span>
+        {!isMobile && <kbd className="shell-kbd">{shortcut}</kbd>}
+      </TooltipTrigger>
+      <TooltipContent side="right" hidden={!rail}>Search</TooltipContent>
+    </Tooltip>
+    <Tooltip disabled={isMobile}>
+      <TooltipTrigger render={<button type="button" className="shell-tool-button" aria-label="New policy" onClick={onCreatePolicy} />}>
+        <SquarePen aria-hidden="true" strokeWidth={1.75} />
+      </TooltipTrigger>
+      <TooltipContent side={rail ? 'right' : 'bottom'} hidden={isMobile}>New policy</TooltipContent>
+    </Tooltip>
+  </div>
+}
+
+/** The shortcut hint follows the keyboard the person is likely using, not the build machine. */
+function isMacPlatform() {
+  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform)
+}

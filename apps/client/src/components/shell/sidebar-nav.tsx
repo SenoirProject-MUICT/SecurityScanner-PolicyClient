@@ -1,0 +1,60 @@
+import { useState } from 'react'
+import { NavLink } from 'react-router'
+import { ChevronDown } from 'lucide-react'
+import {
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from '@/components/ui/sidebar'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { navigationGroups, type NavigationGroup } from '@/constants/navigation'
+import { withWorkspaceId } from '@/libs/workspaces/navigation'
+
+const closedSectionsKey = 'zentra-sidebar-closed'
+
+/** Destinations, grouped, with the same collapsible sections and remembered state as before. */
+export function SidebarNav({ workspaceId }: { workspaceId: string }) {
+  const { state, isMobile } = useSidebar()
+  const iconOnly = state === 'collapsed' && !isMobile
+  const [closed, setClosed] = useState(readClosedSections)
+
+  function toggleSection(id: string, open: boolean) {
+    const next = open ? closed.filter((item) => item !== id) : [...closed, id]
+    setClosed(next)
+    window.localStorage.setItem(closedSectionsKey, JSON.stringify(next))
+  }
+
+  return <>
+    {navigationGroups.map((group) => <Section key={group.id} group={group} workspaceId={workspaceId} iconOnly={iconOnly} open={iconOnly || !closed.includes(group.id)} onOpenChange={(open) => toggleSection(group.id, open)} />)}
+  </>
+}
+
+function Section({ group, workspaceId, iconOnly, open, onOpenChange }: { group: NavigationGroup; workspaceId: string; iconOnly: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { setOpenMobile } = useSidebar()
+  const items = <SidebarGroupContent>
+    <SidebarMenu aria-label={group.label}>
+      {group.items.map(({ to, label, end, icon: Icon }) => <SidebarMenuItem key={to}>
+        <SidebarMenuButton tooltip={label} render={<NavLink to={withWorkspaceId(to, workspaceId)} end={end} onClick={() => setOpenMobile(false)} />}>
+          <Icon aria-hidden="true" strokeWidth={1.75} /><span>{label}</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>)}
+    </SidebarMenu>
+  </SidebarGroupContent>
+
+  if (!group.label) return <SidebarGroup className="app-sidebar-group">{items}</SidebarGroup>
+  return <Collapsible open={open} onOpenChange={onOpenChange} render={<SidebarGroup className="app-sidebar-group" />}>
+    {!iconOnly && <SidebarGroupLabel render={<CollapsibleTrigger />}>{group.label}<ChevronDown aria-hidden="true" /></SidebarGroupLabel>}
+    <CollapsibleContent>{items}</CollapsibleContent>
+  </Collapsible>
+}
+
+function readClosedSections(): string[] {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(closedSectionsKey) ?? '[]')
+    return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []
+  } catch { return [] }
+}
