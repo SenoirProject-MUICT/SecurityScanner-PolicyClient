@@ -1,5 +1,5 @@
 import { devices, type BrowserContext, type Page } from '@playwright/test'
-import { heading, openNewPolicy } from '../support/app'
+import { chooseDateRange, heading, openNewPolicy } from '../support/app'
 import { expect, test, type Mode, type StackTeam, type Team } from '../support/fixtures'
 import { createMockTeam } from '../support/mock-team'
 import { api } from '../support/stack'
@@ -45,9 +45,7 @@ async function teamInZone(mode: Mode, browser: import('@playwright/test').Browse
 
 async function publishWithDateRange(page: Page, team: Team, name: string, from: string, until: string) {
   const dialog = await openNewPolicy(page, team, name)
-  await dialog.getByRole('button', { name: 'Date range' }).click()
-  await dialog.getByLabel('Starts on').fill(from)
-  await dialog.getByLabel('Ends on').fill(until)
+  await chooseDateRange(page, dialog, from, until)
   await dialog.getByRole('button', { name: 'Publish policy' }).click()
   await expect(heading(page, name)).toBeVisible()
   return page.locator('.policy-status-strip .policy-status')

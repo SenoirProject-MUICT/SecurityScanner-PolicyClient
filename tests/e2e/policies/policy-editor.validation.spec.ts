@@ -1,3 +1,4 @@
+import { chooseDateRange, localDateKey } from '../support/app'
 import { expect, test } from '../support/fixtures'
 
 test.describe('policy editor dialog', () => {
@@ -53,7 +54,7 @@ test.describe('policy editor dialog', () => {
     await expect(dialog).toHaveCount(0)
   })
 
-  test('rejects effective dates outside 1900-2100 @regression', async ({ team }) => {
+  test('asks for both dates when the policy uses a date range, then publishes it @regression', async ({ team }) => {
     await team.setReview(false)
     const page = await team.as('admin')
     await page.goto(`/${team.workspaceId}/policies`)
@@ -61,18 +62,18 @@ test.describe('policy editor dialog', () => {
 
     const dialog = page.getByRole('dialog', { name: 'Create a policy' })
     await dialog.getByLabel('Policy name').fill('Seasonal access policy')
-    await dialog.getByRole('button', { name: 'Date range' }).click()
-
-    await dialog.getByLabel('Starts on').fill('0001-01-01')
-    await dialog.getByLabel('Ends on').fill('275760-01-01')
+    await dialog.getByRole('radio', { name: /Between two dates/ }).check()
     await dialog.getByRole('button', { name: 'Publish policy' }).click()
 
-    await expect(dialog.getByText(/between 1900 and 2100/i).first()).toBeVisible()
+    await expect(dialog.getByText('Choose when this policy starts.')).toBeVisible()
+    await expect(dialog.getByText('Choose when this policy ends.')).toBeVisible()
     await expect(dialog).toBeVisible()
 
-    // Valid dates inside 1900-2100 succeed.
-    await dialog.getByLabel('Starts on').fill('2026-01-01')
-    await dialog.getByLabel('Ends on').fill('2026-12-31')
+    // A real range chosen in the calendar submits.
+    const now = new Date()
+    const from = localDateKey(new Date(now.getFullYear(), now.getMonth(), 2))
+    const until = localDateKey(new Date(now.getFullYear(), now.getMonth(), 9))
+    await chooseDateRange(page, dialog, from, until)
     await dialog.getByRole('button', { name: 'Publish policy' }).click()
     await expect(dialog).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Seasonal access policy' })).toBeVisible()
