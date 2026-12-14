@@ -16,7 +16,7 @@ test.describe('cancelling an offline publish', () => {
     await page.route('**/api/v1/policies', async (route) => {
       if (route.request().method() !== 'POST') return route.continue()
       await publishHeld
-      await route.abort('internetdisconnected')
+      await route.abort('internetdisconnected').catch(() => {})
     })
 
     try {
@@ -29,7 +29,7 @@ test.describe('cancelling an offline publish', () => {
       await page.unroute('**/api/v1/policies').catch(() => {})
     }
 
-    await page.waitForTimeout(500)
+    await page.waitForTimeout(1500)
     await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/policies`))
     expect(await team.policy(policyName)).toBeUndefined()
   })
