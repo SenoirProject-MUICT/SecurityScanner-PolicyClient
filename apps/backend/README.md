@@ -58,6 +58,7 @@ Workspace join codes are hashed for validation and encrypted for workspace-admin
 ## API routes
 
 - `/api/v1/auth/*` — proxies sign-in, sign-up, refresh, sign-out, current user, and profile updates to Supabase Auth.
+- `POST /api/v1/auth/me/password` (`{"currentPassword", "newPassword"}`) — the signed-in person changes their own password; success is `204 No Content`. The current password is verified against Supabase Auth first: a wrong one is `400 {"detail": "Current password is incorrect."}`, and `newPassword` must be 8–72 UTF-8 bytes (`422`) and differ from the current one (`400 {"detail": "New password must be different."}`). The update uses the service role server-side and always targets the signed-in account; the request carries no user id.
 - `/api/v1/policies` and `/api/v1/policies/activity` — policy records and activity history.
 - `/api/v1/policies/{id}/submit`, `/approve`, and `/reject` — the admin approval workflow, available only when the workspace has policy review on (`409` otherwise). `POST /api/v1/policies/{id}/publish` publishes a draft when review is off. `/history` is the per-policy history. `PATCH /api/v1/policies/{id}/status` turns published policies on or off and is limited to admins.
 - `GET` and `PUT /api/v1/workspace-settings` — the workspace's policy review setting (off by default). Any member can read it; only admins can change it.
