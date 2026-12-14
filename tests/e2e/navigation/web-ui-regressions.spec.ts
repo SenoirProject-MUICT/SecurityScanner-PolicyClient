@@ -324,7 +324,7 @@ test.describe('workspace switching, initials, and menu layout', () => {
       path: `/${workspaceId}`,
     })
 
-    const tileText = await page.locator('.sidebar-workspace .sidebar-workspace-tile').innerText()
+    const tileText = await page.locator('.shell-workspace-trigger .ui-avatar').innerText()
     expect(tileText).not.toContain('\uFFFD')
     expect(tileText).toContain('🚀')
 

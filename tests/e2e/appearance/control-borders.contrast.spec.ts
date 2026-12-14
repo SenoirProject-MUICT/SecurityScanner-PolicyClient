@@ -118,7 +118,7 @@ for (const theme of themes) {
     test(`the policy editor’s Date range choice reaches 3:1 @a11y`, async ({ page }) => {
       await openApp(page, '', { theme })
       await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
-      await page.getByRole('button', { name: 'Create a policy' }).first().click()
+      await page.getByRole('button', { name: 'New policy' }).first().click()
       const dateRange = page.getByRole('button', { name: 'Date range' })
       await expect(dateRange).toBeVisible()
       await expectThreeToOne(dateRange, 'Date range button')

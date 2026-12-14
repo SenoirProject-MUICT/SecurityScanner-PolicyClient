@@ -8,9 +8,9 @@ test.describe('Workspace menu by keyboard', () => {
   test('closes on Escape and returns focus to its button @a11y', async ({ page }) => {
     await openMockWorkspace(page)
     await workspaceMenuButton(page).press('Enter')
-    await expect(page.getByRole('menuitemradio', { name: 'E2E workspace' })).toBeFocused()
+    await expect(menuItem(page, 'Settings')).toBeFocused()
     await page.keyboard.press('ArrowDown')
-    await expect(menuItem(page, 'Manage workspaces')).toBeFocused()
+    await expect(menuItem(page, 'Invite people')).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(workspaceMenuButton(page)).toBeFocused()
@@ -28,7 +28,7 @@ test.describe('Workspace menu by keyboard', () => {
 test.describe('Keyboard navigation', () => {
   test('shows a focus ring on a destination and opens it with Enter @a11y @smoke', async ({ page }) => {
     await openMockWorkspace(page)
-    await navLink(page, 'Team').focus()
+    await navLink(page, 'Members').focus()
     // The section header sits between the two destinations, and is a button of its own.
     await page.keyboard.press('Shift+Tab')
     await expect(sidebarNav(page).getByRole('button', { name: 'Workspace' })).toBeFocused()

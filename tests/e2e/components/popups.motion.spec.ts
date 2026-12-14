@@ -37,7 +37,7 @@ const popups: Popup[] = [
     selector: '[data-slot="dialog-content"]',
     async setup(page) {
       await openMockWorkspace(page, { path: '/policies' })
-      return { open: () => page.getByRole('button', { name: 'Create a policy' }).first().click(), close: escape(page) }
+      return { open: () => page.getByRole('button', { name: 'New policy' }).first().click(), close: escape(page) }
     },
     ...animated,
   },
@@ -82,7 +82,7 @@ const popups: Popup[] = [
       await sidebarToggle(page).click()
       // Hovering while the sidebar is still sliding can leave the pointer beside the link.
       await settled(page.locator('[data-slot="sidebar-container"]'))
-      return { open: () => navLink(page, 'Team').hover(), close: () => page.mouse.move(600, 400) }
+      return { open: () => navLink(page, 'Members').hover(), close: () => page.mouse.move(600, 400) }
     },
     ...animated,
   },

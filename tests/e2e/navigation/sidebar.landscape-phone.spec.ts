@@ -25,7 +25,7 @@ test.describe('Phone held sideways', () => {
     const overview = navLink(page, 'Overview')
     await expect(overview).toBeVisible()
     expect(Math.round((await overview.boundingBox())!.height)).toBe(44)
-    expect(Math.round((await page.getByRole('button', { name: /^Workspace menu/ }).boundingBox())!.height)).toBe(44)
+    expect(Math.round((await page.getByRole('button', { name: /^Workspace menu/ }).boundingBox())!.height)).toBe(56)
 
     // Settings sits below the fold in a 390px-tall drawer; it is reachable by scrolling the menu.
     const menu = page.locator('[data-mobile="true"] .app-sidebar-content')
@@ -47,7 +47,7 @@ test.describe('Not a phone', () => {
     await expect(page.locator('[data-slot="sidebar"][data-state]')).toHaveCount(1)
     const row = navLink(page, 'Overview')
     await expect(row).toBeVisible()
-    expect(Math.round((await row.boundingBox())!.height)).toBe(28)
+    expect(Math.round((await row.boundingBox())!.height)).toBe(32)
   })
 
   test('keeps the desktop sidebar on a 768x1024 tablet @regression', async ({ page }) => {

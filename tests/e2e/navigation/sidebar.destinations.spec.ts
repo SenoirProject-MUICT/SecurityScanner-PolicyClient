@@ -1,6 +1,6 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { destinations, menuItem, navLink, sidebarNav, workspaceMenuButton } from '../support/sidebar'
+import { destinations, menuItem, navLink, profileMenuButton, sidebarNav, workspaceMenuButton } from '../support/sidebar'
 
 test.skip(({ mode }) => mode !== 'mock', 'The sidebar does not depend on the API; these run against the mock client.')
 
@@ -15,7 +15,7 @@ test.describe('Sidebar destinations', () => {
     const group = (name: string) => sidebarNav(page).getByRole('list', { name }).getByRole('link')
     await expect(group('Library')).toHaveText(['Policies', 'Labels', 'Draft with AI'])
     await expect(group('GitHub')).toHaveText(['Code review'])
-    await expect(group('Workspace')).toHaveText(['Team', 'Settings'])
+    await expect(group('Workspace')).toHaveText(['Members', 'Settings'])
   })
 
   test('opens each destination and marks only that one as current @smoke @a11y', async ({ page }) => {
@@ -53,22 +53,23 @@ test.describe('Section headers', () => {
 })
 
 test.describe('Workspace menu', () => {
-  test('offers the account, workspaces, appearance and sign out @regression', async ({ page }) => {
-    const { user } = await openMockWorkspace(page)
+  test('offers workspace actions and the switch list, not personal actions @regression', async ({ page }) => {
+    const { workspaceId } = await openMockWorkspace(page)
     await workspaceMenuButton(page).click()
-    await expect(page.getByRole('menu')).toContainText(user.email)
     await expect(page.getByRole('menuitemradio', { name: 'E2E workspace' })).toHaveAttribute('aria-checked', 'true')
-    await expect(menuItem(page, 'Manage workspaces')).toBeVisible()
-    await expect(page.getByRole('menu').getByText('Appearance', { exact: true })).toBeVisible()
-    for (const name of ['Light', 'Dark', 'System']) await expect(page.getByRole('menuitemradio', { name })).toBeVisible()
-    await expect(menuItem(page, 'Sign out')).toBeVisible()
-    await menuItem(page, 'Account settings').click()
-    await expect(page).toHaveURL(/\/settings$/)
+    await expect(menuItem(page, 'Settings')).toBeVisible()
+    await expect(menuItem(page, 'Invite people')).toBeVisible()
+    await expect(menuItem(page, 'All workspaces')).toBeVisible()
+    // The person's own actions live in the profile menu now.
+    await expect(menuItem(page, 'Account settings')).toHaveCount(0)
+    await expect(menuItem(page, 'Sign out')).toHaveCount(0)
+    await menuItem(page, 'Settings').click()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/workspace-management`))
   })
 
-  test('signs the user out @regression', async ({ page }) => {
+  test('signs the user out from the profile menu @regression', async ({ page }) => {
     await openMockWorkspace(page)
-    await workspaceMenuButton(page).click()
+    await profileMenuButton(page).click()
     await menuItem(page, 'Sign out').click()
     await expect(page).toHaveURL(/\/login$/)
   })

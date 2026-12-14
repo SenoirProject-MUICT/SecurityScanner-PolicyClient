@@ -34,7 +34,7 @@ test.describe('session expiry and sign-out', () => {
       )
     })
 
-    await page.getByRole('link', { name: 'Team' }).click()
+    await page.getByRole('link', { name: 'Members' }).click()
     await expect(page).toHaveURL(/\/login/)
   })
 })

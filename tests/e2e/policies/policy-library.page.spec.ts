@@ -47,7 +47,7 @@ test.describe('policy library', () => {
     await page.reload()
     await expect(card(page, 'First one')).toBeVisible()
     await expect(own).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Create a policy' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'New policy' })).toBeVisible()
   })
 
   test('status tabs filter the grid and the list @regression', async ({ team }) => {
