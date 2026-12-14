@@ -54,9 +54,17 @@ function toApiError(error: unknown): unknown {
 
 export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {}, authenticate = true): Promise<T> {
   const session : ApiSession | null = authenticate ? readApiSession() : null
+  const multipartUpload = config.data instanceof FormData
   const requestConfig: AxiosRequestConfig = {
     ...config,
-    headers: { ...config.headers, ...getAccessToken(session?.accessToken) },
+    headers: {
+      ...config.headers,
+      // The instance sends JSON by default, and with that content type axios serialises a
+      // FormData body as JSON. A multipart upload keeps its own content type instead, so
+      // the transport attaches the boundary and the file reaches the server intact.
+      ...(multipartUpload ? { 'Content-Type': 'multipart/form-data' } : {}),
+      ...getAccessToken(session?.accessToken),
+    },
   }
 
   try {
