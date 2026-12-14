@@ -15,13 +15,13 @@ mkdir -p "$workdir/supabase"
 cp -R "$ROOT/apps/backend/supabase/migrations" "$workdir/supabase/"
 sed -e "s/\"policies-client\"/\"$project\"/" -e "s/543\([0-9][0-9]\)/$ports\1/" "$ROOT/apps/backend/supabase/config.toml" > "$workdir/supabase/config.toml"
 grep -q "\"$project\"" "$workdir/supabase/config.toml"
-# Nothing uses these two. "-x" alone would still pull their images to set up their schemas.
-printf '\n[realtime]\nenabled = false\n\n[storage]\nenabled = false\n' >> "$workdir/supabase/config.toml"
+# Realtime is unused. Storage is not: the app stores avatars and workspace banners in it.
+printf '\n[realtime]\nenabled = false\n' >> "$workdir/supabase/config.toml"
 
 if [[ "${1:-}" == "--check" ]]; then trap '"$supabase" --workdir "$workdir" stop --no-backup' EXIT; fi
 
-# Only Postgres, Auth and the REST gateway are used. "start" fails if a migration does not apply.
-"$supabase" --workdir "$workdir" start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+# Postgres, Auth, Storage and the REST gateway are used. "start" fails if a migration does not apply.
+"$supabase" --workdir "$workdir" start -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
 expected=$(find "$workdir/supabase/migrations" -name '*.sql' | wc -l | tr -d ' ')
 applied=$(docker exec "supabase_db_$project" psql -U postgres -tAc 'select count(*) from supabase_migrations.schema_migrations')
