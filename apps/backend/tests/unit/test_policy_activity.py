@@ -91,7 +91,7 @@ class FakePolicyRepository:
             }
         )
 
-    def count_active_admins(self, admin, workspace_id):
+    def count_active_writers(self, admin, workspace_id):
         return self.admins
 
     @property
@@ -108,8 +108,8 @@ def repo(monkeypatch):
     fake = FakePolicyRepository()
     monkeypatch.setattr(policies, "repository", fake)
     monkeypatch.setattr(policies, "get_admin_client", object)
-    monkeypatch.setattr(policies, "require_member", lambda *args: None)
-    monkeypatch.setattr(policies, "require_admin", lambda *args: None)
+    monkeypatch.setattr(policies, "require_reviewer_or_above", lambda *args: None)
+    monkeypatch.setattr(policies, "require_security_admin_or_owner", lambda *args: None)
     return fake
 
 

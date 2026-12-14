@@ -22,13 +22,17 @@ from fastapi import HTTPException, Request
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
+from policydesk_api.core.permissions import (
+    is_active_owner,
+    require_reviewer_or_above,
+    require_security_admin_or_owner,
+)
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.core.version import APP_VERSION
-from policydesk_api.services.workspace_access import is_active_admin, require_admin, require_member
 
 logger = logging.getLogger("policydesk.api.updates")
 
-ADMIN_ONLY = "Only workspace admins can update Policy Desk."
+WRITE_UPDATES = "Only a security admin or the owner can update Policy Desk."
 SERVER_ADMIN_ONLY = "Only instance admins can manage Policy Desk updates."
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 CACHE_SECONDS = 3600
@@ -84,7 +88,7 @@ def get_info(user: AuthenticatedUser, workspace_id: str, request: Request) -> di
 
 def get_history(user: AuthenticatedUser, workspace_id: str) -> dict:
     """Release notes up to the installed version, for every member."""
-    require_member(user.supabase, workspace_id, user.id)
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
     releases, error = _releases() if _enabled() else ([], None)
     installed = [item for item in releases if not _is_newer(item["tag"], APP_VERSION)]
     return {
@@ -150,8 +154,12 @@ def progress(token: str, request: Request) -> dict:
 
 
 def _require_update_admin(user: AuthenticatedUser, workspace_id: str) -> None:
-    """Require active admin access in this workspace and server-level update authority."""
-    require_admin(user.supabase, workspace_id, user.id, ADMIN_ONLY)
+    """Require write access in this workspace and server-level update authority.
+
+    The fallback update authority is the owner of the workspace created first on
+    this installation — by default the person who set it up.
+    """
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_UPDATES)
     allowed_emails = {
         email.strip().lower() for email in get_settings().update_admin_emails if email.strip()
     }
@@ -171,7 +179,7 @@ def _require_update_admin(user: AuthenticatedUser, workspace_id: str) -> None:
         or []
     )
     primary_id = str(primary_rows[0]["id"]) if primary_rows else ""
-    if not primary_id or not is_active_admin(admin, primary_id, user.id):
+    if not primary_id or not is_active_owner(admin, primary_id, user.id):
         raise HTTPException(status_code=403, detail=SERVER_ADMIN_ONLY)
 
 

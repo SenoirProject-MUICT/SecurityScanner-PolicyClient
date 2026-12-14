@@ -100,9 +100,9 @@ def test_sending_someone_your_install_link_does_not_give_you_their_repositories(
     assert db.select("repository_connections", installation_id=installation["id"]) == []
 
 
-def test_even_a_fellow_admin_cannot_finish_someone_elses_connect(team, installation):
+def test_even_a_fellow_security_admin_cannot_finish_someone_elses_connect(team, installation):
     membership = team.admin.membership_in(team.workspace, team.member)
-    team.admin.members("set-role", team.workspace, memberId=membership["id"], role="admin")
+    team.admin.members("set-role", team.workspace, memberId=membership["id"], role="security_admin")
     query = github_returns(
         team.admin.api, team.admin.start_connect(team.workspace), installation["id"]
     )
@@ -200,17 +200,19 @@ def test_concurrent_claims_of_one_installation_succeed_once(person, github, db):
     ]
 
 
-def test_an_admin_demoted_while_on_github_is_refused(connected, installation):
+def test_an_owner_who_transfers_ownership_while_on_github_is_refused(connected, installation):
     membership = connected.admin.membership_in(connected.workspace, connected.member)
     connected.admin.members(
-        "set-role", connected.workspace, memberId=membership["id"], role="admin"
+        "set-role", connected.workspace, memberId=membership["id"], role="security_admin"
     )
-    state = connected.member.start_connect(connected.workspace)
-    connected.admin.members(
-        "set-role", connected.workspace, memberId=membership["id"], role="member"
+    state = connected.admin.start_connect(connected.workspace)
+    # Ownership moves on while the owner is away on GitHub.
+    transferred = connected.admin.members(
+        "transfer-ownership", connected.workspace, memberId=membership["id"]
     )
+    assert transferred.status_code == 200, transferred.text
 
-    assert github_returns(connected.member.api, state, installation["id"]) == {
+    assert github_returns(connected.admin.api, state, installation["id"]) == {
         "github": "error",
         "reason": "not_admin",
     }

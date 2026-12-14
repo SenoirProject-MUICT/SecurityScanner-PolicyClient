@@ -3,9 +3,22 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 
 def refused(response) -> bool:
     return response.status_code in (401, 403, 42501)
+
+
+@pytest.fixture(autouse=True)
+def writer(team):
+    """The member persona authors policies here, so they must be a security admin:
+    reviewers are strictly read-only."""
+    membership = team.admin.membership_in(team.workspace, team.member)
+    response = team.admin.members(
+        "set-role", team.workspace, memberId=membership["id"], role="security_admin"
+    )
+    assert response.status_code == 200, response.text
 
 
 def rows_for(person, workspace, policy_id=None) -> list[dict]:

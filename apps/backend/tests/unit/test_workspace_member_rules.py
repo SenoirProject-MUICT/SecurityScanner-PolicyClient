@@ -1,4 +1,4 @@
-"""Join codes, identifiers and the last-admin rule."""
+"""Join codes, identifiers and the owner-protection rule."""
 
 import pytest
 from cryptography.fernet import InvalidToken
@@ -51,24 +51,32 @@ def test_identifiers_must_be_uuids(value):
     assert refused.value.status_code == 400
 
 
-class Count:
-    def __init__(self, count):
-        self.count = count
-
-    def __getattr__(self, name):
-        return lambda *args, **kwargs: self if name != "execute" else self
-
-
-@pytest.mark.parametrize("admins", [0, 1, None])
-def test_the_last_admin_cannot_be_removed(admins):
+@pytest.mark.parametrize(
+    "target",
+    [
+        {"id": "m1", "role": "owner", "status": "active"},
+        {"id": "m2", "role": "owner", "status": "disabled"},
+    ],
+)
+def test_the_owner_role_cannot_be_changed_directly(target):
     with pytest.raises(HTTPException) as refused:
-        members._ensure_another_active_admin(Count(admins), "w")
+        members._refuse_owner_role_change(target)
 
-    assert refused.value.status_code == 409
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        members.OWNER_REQUIRED,
+    )
 
 
-def test_one_of_two_admins_can_be_removed():
-    members._ensure_another_active_admin(Count(2), "w")
+@pytest.mark.parametrize(
+    "target",
+    [
+        {"id": "m3", "role": "security_admin", "status": "active"},
+        {"id": "m4", "role": "reviewer", "status": "active"},
+    ],
+)
+def test_other_roles_can_be_changed_directly(target):
+    members._refuse_owner_role_change(target)
 
 
 class RecordingQuery:
@@ -140,15 +148,15 @@ def test_resolve_user_workspaces_skips_email_lookups_when_email_is_empty():
     assert email_calls == []
 
 
-def test_last_admin_database_error_becomes_conflict():
+def test_owner_protection_database_error_becomes_conflict():
     def fail():
-        raise APIError({"code": "23514", "message": members.LAST_ADMIN_REQUIRED})
+        raise APIError({"code": "23514", "message": members.OWNER_REQUIRED})
 
     with pytest.raises(HTTPException) as refused:
         members._execute_membership_write(fail)
 
     assert refused.value.status_code == 409
-    assert refused.value.detail == members.LAST_ADMIN_REQUIRED
+    assert refused.value.detail == members.OWNER_REQUIRED
 
 
 def test_other_database_errors_are_not_swallowed():
