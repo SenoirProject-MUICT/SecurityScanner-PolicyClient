@@ -1255,20 +1255,23 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 
 /* Workspace loading */
 .workspace-transition { width: 100%; min-height: 100svh; transform-origin: center center; }
-.workspace-loading { position: relative; display: flex; min-height: 100svh; align-items: center; justify-content: center; isolation: isolate; color: var(--text-secondary); background: radial-gradient(ellipse at center, #fbfcfa 0%, #f4f6f3 72%, #f0f3ef 100%); font-size: 15px; font-weight: 500; }
-.workspace-loading::before { position: absolute; z-index: -1; inset: 0; content: ""; background-image: linear-gradient(rgb(72 109 80 / 4%) 1px, transparent 1px), linear-gradient(90deg, rgb(72 109 80 / 4%) 1px, transparent 1px); background-size: 38px 38px; mask-image: radial-gradient(ellipse at center, #000 0%, rgb(0 0 0 / 55%) 42%, transparent 78%); }
-.dark .workspace-loading { color: var(--text-secondary); background: radial-gradient(ellipse at center, #202b24 0%, #171f19 70%, var(--surface-canvas) 100%); }
-.dark .workspace-loading::before { background-image: linear-gradient(rgb(172 205 177 / 5%) 1px, transparent 1px), linear-gradient(90deg, rgb(172 205 177 / 5%) 1px, transparent 1px); }
-.workspace-loading-content { display: flex; flex-direction: column; align-items: center; gap: 26px; }
-.workspace-loading .brand-logo-lockup { width: 200px; height: 38px; }
-.workspace-loading-progress { display: grid; width: 164px; justify-items: center; gap: 11px; color: var(--text-muted); font-size: 12px; letter-spacing: .01em; }
-.workspace-loading-track { width: 100%; height: 3px; overflow: hidden; background: rgb(49 74 57 / 12%); border-radius: 99px; }
-.workspace-loading-track > span { display: block; width: 38%; height: 100%; background: #43815b; border-radius: inherit; animation: workspace-loading-progress 1.15s linear infinite; }
-@keyframes workspace-loading-progress { from { transform: translateX(-110%); } to { transform: translateX(280%); } }
-.dark .workspace-loading-progress { color: var(--text-muted); }
-.dark .workspace-loading-track { background: rgb(255 255 255 / 12%); }
-.dark .workspace-loading-track > span { background: #d0d0d0; }
-@media (prefers-reduced-motion: reduce) { .workspace-loading-track > span { width: 65%; animation: none !important; transform: none; } }
+.workspace-loading { display: grid; min-height: 100svh; place-items: center; background: var(--surface-canvas); }
+.workspace-loading.is-hidden { visibility: hidden; }
+.workspace-loading-stack { position: relative; display: grid; justify-items: center; }
+.zentra-drawn { width: 72px; height: 62px; color: var(--text-primary); opacity: 0; transform: translateY(4px); animation: zentra-in 220ms var(--ease-out) 150ms forwards, zentra-breathe 2400ms ease-in-out 1600ms infinite; }
+.zentra-drawn-ghost { fill: currentColor; fill-opacity: .10; }
+.dark .zentra-drawn-ghost { fill-opacity: .14; }
+.zentra-drawn-ink { fill: none; stroke: currentColor; stroke-width: 26; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: zentra-write 760ms cubic-bezier(.65, 0, .35, 1) 330ms forwards; }
+.workspace-loading-slow { position: absolute; top: calc(100% + 24px); color: var(--text-muted); font-size: 13px; line-height: 20px; white-space: nowrap; opacity: 0; animation: zentra-fade-in 240ms var(--ease-out) forwards; }
+@keyframes zentra-in { to { opacity: 1; transform: none; } }
+@keyframes zentra-write { to { stroke-dashoffset: 0; } }
+@keyframes zentra-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@keyframes zentra-fade-in { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .zentra-drawn { transform: none; animation: zentra-fade-in 120ms linear 150ms forwards; }
+  .zentra-drawn-ink { animation: none; stroke-dashoffset: 0; }
+  .workspace-loading-slow { animation: zentra-fade-in 120ms linear forwards; }
+}
 .settings-card { overflow: hidden; background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: 13px; box-shadow: 0 1px 3px rgb(29 52 35 / 2%); }
 .settings-card-heading { gap: 6px; padding: 20px 21px 15px; border-bottom: 1px solid var(--border-subtle); }
 .settings-card-heading [data-slot="card-title"] { color: var(--text-primary); font-size: 16px; font-weight: 500; letter-spacing: -.25px; }

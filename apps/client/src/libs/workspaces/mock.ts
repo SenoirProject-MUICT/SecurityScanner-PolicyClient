@@ -10,7 +10,7 @@ type MockData = { workspaces: MockWorkspace[]; members: MockMember[]; joinCodes:
 
 export const mockWorkspaceMemberService: WorkspaceMemberService = {
   async listWorkspaces(user) {
-    await simulateMockLoading()
+    await simulateMockLoading('workspaces')
     const data = readData()
     const active = data.members.filter((member) => member.userId === user.id && member.status === 'active')
     // A pending invitation is not a membership yet; it must not hide the setup screen.

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, useLocation, useMatches, useNavigate, useRouteError } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
@@ -74,6 +74,50 @@ function ProtectedLayout() {
   const routeWorkspaceExists = workspaces.some((workspace) => workspace.id === routeWorkspaceId)
   const workspaceLoadError = workspaces.length ? '' : workspaceError
   const previousPathRef = useRef(location.pathname)
+  const workspaceState = routeWorkspaceId && routeWorkspaceExists
+    ? enteredWorkspaceId === routeWorkspaceId && selectedWorkspaceId === routeWorkspaceId ? 'workspace-ready' : 'workspace-restoring'
+    : !workspaces.length ? 'workspace-setup' : 'workspace-picker'
+  // The loader owns the first moment: keep it until the Z finishes, but never hold the app more
+  // than 800ms past the moment its data is ready (design-loading-screen.md, "Exit").
+  const loading = isLoading || isWorkspaceLoading || workspaceState === 'workspace-restoring'
+  const [showLoader, setShowLoader] = useState(loading)
+  const [loaderRevealed, setLoaderRevealed] = useState(false)
+  const [loaderSettled, setLoaderSettled] = useState(false)
+  const loaderStartedAtRef = useRef<number | null>(null)
+  const handleLoaderSettled = useCallback(() => setLoaderSettled(true), [])
+  const loaderVisible = loading || showLoader
+  // Data ready before the 150ms reveal: keep the mark hidden through the exit cross-fade so a
+  // fast load never flashes a half-faded Z.
+  const loaderHidden = !loading && !loaderRevealed
+
+  useEffect(() => {
+    if (!loading) return
+    loaderStartedAtRef.current = performance.now()
+    const show = window.setTimeout(() => setShowLoader(true), 0)
+    const reveal = window.setTimeout(() => setLoaderRevealed(true), 150)
+    return () => {
+      window.clearTimeout(show)
+      window.clearTimeout(reveal)
+    }
+  }, [loading])
+
+  useEffect(() => {
+    if (loading || !showLoader) return
+    const finish = () => {
+      setShowLoader(false)
+      setLoaderRevealed(false)
+      setLoaderSettled(false)
+    }
+    // Under 150ms nothing has appeared yet; under reduced motion the mark is already complete.
+    if (!loaderRevealed || loaderSettled) {
+      const exit = window.setTimeout(finish, 0)
+      return () => window.clearTimeout(exit)
+    }
+    const elapsed = loaderStartedAtRef.current === null ? Number.POSITIVE_INFINITY : performance.now() - loaderStartedAtRef.current
+    const hold = Math.min(800, Math.max(0, 1090 - elapsed))
+    const timer = window.setTimeout(finish, hold)
+    return () => window.clearTimeout(timer)
+  }, [loading, showLoader, loaderRevealed, loaderSettled])
 
   useEffect(() => {
     if (previousPathRef.current === location.pathname) return
@@ -112,15 +156,12 @@ function ProtectedLayout() {
   const joinAndOpen = (code: string) => joinWorkspace(code, openWorkspace)
 
   if (!user && !isLoading) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />
-  const workspaceState = routeWorkspaceId && routeWorkspaceExists
-    ? enteredWorkspaceId === routeWorkspaceId && selectedWorkspaceId === routeWorkspaceId ? 'workspace-ready' : 'workspace-restoring'
-    : !workspaces.length ? 'workspace-setup' : 'workspace-picker'
   return <AnimatePresence mode="wait" initial={false}>
     {/* The panel frame (sidebar.css) is position: fixed, and any transform on an ancestor makes
         that overlay scroll with the page. Drop the resting transform once the scale-in has
         finished, so the frame keeps covering the strip above the sticky top bar. */}
-    <motion.div key={isLoading || isWorkspaceLoading ? 'workspace-loading' : accessDenied ? 'workspace-access-denied' : workspaceLoadError ? 'workspace-error' : workspaceState} className="workspace-transition" transformTemplate={({ scale }, generated) => (scale === 1 ? 'none' : generated)} initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.985 }} transition={{ duration: reduceMotion ? 0.12 : 0.24, ease: [0.23, 1, 0.32, 1] }}>
-      {isLoading || isWorkspaceLoading ? <WorkspaceLoading /> : accessDenied ? <WorkspaceAccessDeniedPage onRetry={refetch} /> : workspaceLoadError || !workspaces.length ? <WorkspaceSetupPage loadError={workspaceLoadError} accessNotice={accessNotice} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} onRetry={refetch} isMutating={isMutating} /> : workspaceState === 'workspace-restoring' ? <WorkspaceLoading /> : workspaceState === 'workspace-picker' ? <WorkspacesPage workspaces={workspaces} accessNotice={accessNotice} enterWorkspace={(workspaceId) => { enterWorkspace(workspaceId); navigate(withWorkspaceId('/', workspaceId), { replace: true }) }} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} isMutating={isMutating} /> : <Outlet />}
+    <motion.div key={loaderVisible ? 'workspace-loading' : accessDenied ? 'workspace-access-denied' : workspaceLoadError ? 'workspace-error' : workspaceState} className="workspace-transition" transformTemplate={({ scale }, generated) => (scale === 1 ? 'none' : generated)} initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.985 }} transition={{ duration: reduceMotion ? 0.12 : 0.24, ease: [0.23, 1, 0.32, 1] }}>
+      {loaderVisible ? <WorkspaceLoading onSettled={handleLoaderSettled} hidden={loaderHidden} /> : accessDenied ? <WorkspaceAccessDeniedPage onRetry={refetch} /> : workspaceLoadError || !workspaces.length ? <WorkspaceSetupPage loadError={workspaceLoadError} accessNotice={accessNotice} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} onRetry={refetch} isMutating={isMutating} /> : workspaceState === 'workspace-picker' ? <WorkspacesPage workspaces={workspaces} accessNotice={accessNotice} enterWorkspace={(workspaceId) => { enterWorkspace(workspaceId); navigate(withWorkspaceId('/', workspaceId), { replace: true }) }} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} isMutating={isMutating} /> : <Outlet />}
     </motion.div>
   </AnimatePresence>
 }
