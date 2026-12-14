@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { mockPasswordStorageKey, seedMockPassword, setMockDelay, toast } from '../support/settings'
+import { openMockAccountWithStoredPassword, setMockDelay, toast } from '../support/settings'
 
 test.skip(({ mode }) => mode !== 'mock', 'Password changes run against the mock auth.')
 
@@ -42,8 +42,7 @@ test.describe('Account password', () => {
   })
 
   test('shows the server error when the current password is wrong and keeps the form open @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
-    await seedMockPassword(page, 'mock-e2e-admin', 'old-password-1')
+    await openMockAccountWithStoredPassword(page, 'old-password-1')
     await openForm(page)
 
     await current(page).fill('wrong-password-1')
@@ -59,8 +58,7 @@ test.describe('Account password', () => {
   })
 
   test('updates the password, collapses the form, shows a toast and returns focus @smoke', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
-    await seedMockPassword(page, 'mock-e2e-admin', 'old-password-1')
+    await openMockAccountWithStoredPassword(page, 'old-password-1')
     await openForm(page)
 
     await current(page).fill('old-password-1')
@@ -71,13 +69,18 @@ test.describe('Account password', () => {
     await expect(toast(page, 'Password updated')).toBeVisible()
     await expect(current(page)).toBeHidden()
     await expect(trigger(page)).toBeFocused()
-    const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}'), mockPasswordStorageKey) as Record<string, string>
-    expect(stored['mock-e2e-admin']).toBe('new-password-1')
+
+    // The new password is now the one the mock checks.
+    await openForm(page)
+    await current(page).fill('old-password-1')
+    await next(page).fill('another-password-1')
+    await confirm(page).fill('another-password-1')
+    await update(page).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'Current password is wrong.' })).toBeVisible()
   })
 
   test('toggles password visibility and disables the fields while updating @regression', async ({ page }) => {
     await openMockWorkspace(page, { path: '/settings' })
-    await seedMockPassword(page, 'mock-e2e-admin', 'old-password-1')
     await openForm(page)
 
     await expect(current(page)).toHaveAttribute('type', 'password')

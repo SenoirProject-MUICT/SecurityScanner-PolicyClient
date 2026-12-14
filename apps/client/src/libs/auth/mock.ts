@@ -3,8 +3,8 @@ import { simulateMockLoading } from '@/libs/mock-delay'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from './password'
 
 const storageKey = 'policy-desk.mock-auth.v1'
-/** Passwords set through the mock are remembered here so the current-password check can work. */
-const passwordStorageKey = 'policy-desk.mock-auth-password.v1'
+/** One-way verifiers for the mock's password check. Kept in memory for this tab, never in storage. */
+const passwordVerifiers = new Map<string, string>()
 const demoUser: AuthUser = { id: 'mock-demo-user', name: 'Alex Morgan', email: 'alex@zentra.demo', avatarUrl: null }
 
 const avatarLimits = { maxBytes: 2 * 1024 * 1024 }
@@ -67,9 +67,9 @@ export const mockAuthService: AuthService = {
     const current = readSession()
     if (!current) throw new Error('Sign in before changing your password.')
     await simulateMockLoading('change-password')
-    const stored = readPasswords()[current.id]
-    if (stored && currentPassword !== stored) throw new Error('Current password is incorrect.')
-    if (newPassword === currentPassword || newPassword === stored) throw new Error('New password must be different.')
+    const stored = passwordVerifiers.get(current.id)
+    if (stored && simpleHash(currentPassword) !== stored) throw new Error('Current password is incorrect.')
+    if (newPassword === currentPassword || (stored && simpleHash(newPassword) === stored)) throw new Error('New password must be different.')
     if (newPassword.length < MIN_PASSWORD_LENGTH) throw new Error('Use at least 8 characters.')
     if (!isPasswordWithinByteLimit(newPassword)) throw new Error(PASSWORD_BYTE_LIMIT_MESSAGE)
     rememberPassword(current.id, newPassword)
@@ -115,11 +115,8 @@ function readSession(): AuthUser | null {
   try { const stored = window.localStorage.getItem(storageKey); return stored ? JSON.parse(stored) as AuthUser : null } catch { return null }
 }
 function writeSession(user: AuthUser | null) { if (user) window.localStorage.setItem(storageKey, JSON.stringify(user)); else window.localStorage.removeItem(storageKey) }
-function readPasswords(): Record<string, string> {
-  try { const stored = window.localStorage.getItem(passwordStorageKey); return stored ? JSON.parse(stored) as Record<string, string> : {} } catch { return {} }
-}
 function rememberPassword(userId: string, password: string) {
-  window.localStorage.setItem(passwordStorageKey, JSON.stringify({ ...readPasswords(), [userId]: password }))
+  passwordVerifiers.set(userId, simpleHash(password))
 }
 function notify(user: AuthUser | null) { window.dispatchEvent(new CustomEvent('policy-desk:auth', { detail: user })) }
 function simpleHash(value: string) { let hash = 2166136261; for (const character of value) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619); return (hash >>> 0).toString(36) }

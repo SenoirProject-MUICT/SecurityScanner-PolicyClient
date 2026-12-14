@@ -1,4 +1,5 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
 
 /** A 1×1 PNG, the smallest valid image the avatar upload accepts. */
 export const PNG_BYTES = Buffer.from(
@@ -6,16 +7,33 @@ export const PNG_BYTES = Buffer.from(
   'base64',
 )
 
-/** The mock auth keeps changed passwords under their own key, keyed by user id. */
-export const mockPasswordStorageKey = 'policy-desk.mock-auth-password.v1'
-
 export const toast = (page: Page, text: string | RegExp) =>
   page.locator('[data-sonner-toast]').filter({ hasText: text })
 
-export async function seedMockPassword(page: Page, userId: string, password: string) {
-  await page.evaluate(({ key, id, value }) => {
-    localStorage.setItem(key, JSON.stringify({ [id]: value }))
-  }, { key: mockPasswordStorageKey, id: userId, value: password })
+/**
+ * Signs in through the login form so the mock remembers a password verifier for this tab,
+ * then lands back on Account settings (the mock accepts any current password without one).
+ */
+export async function openMockAccountWithStoredPassword(page: Page, password: string) {
+  const workspaceId = `mock-workspace-${randomUUID().slice(0, 8)}`
+  const user = { id: 'mock-demo-user', name: 'Alex Morgan', email: 'alex@zentra.demo' }
+  const now = new Date().toISOString()
+  await page.addInitScript(({ workspaceId, user, now }) => {
+    localStorage.setItem('policy-desk.mock-workspaces.v1', JSON.stringify({
+      workspaces: [{ id: workspaceId, name: 'E2E workspace', createdAt: now }],
+      members: [{ id: 'membership-admin', workspaceId, userId: user.id, email: user.email, name: user.name, role: 'admin', status: 'active', isDefault: true, createdAt: now }],
+      joinCodes: [],
+    }))
+    localStorage.setItem('policy-desk.policies.v2', '[]')
+  }, { workspaceId, user, now })
+  // A protected route sends a signed-out visitor to the login form with this page as the return target.
+  await page.goto(`/${workspaceId}/settings`)
+  await page.getByLabel('Email address').fill(user.email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/${workspaceId}/settings$`), { timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible({ timeout: 60_000 })
+  return workspaceId
 }
 
 /** Holds a named mock request back, so a busy state can be inspected before it settles. */
