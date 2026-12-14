@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router'
 import { useTheme } from 'next-themes'
+import { toast } from 'sonner'
 import { AppWindow, ChevronsUpDown, History, LogOut, UserRound } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { SheetGrab } from '@/components/shell/sheet-grab'
@@ -36,7 +37,7 @@ const appearance = [
 export function SidebarProfile({ workspaceId, onCloseDrawer }: { workspaceId: string; onCloseDrawer: () => void }) {
   const { user } = useAuth()
   const { signOut } = useAuthMutations()
-  const { state, isMobile } = useSidebar()
+  const { state, isMobile, openMobile } = useSidebar()
   const { theme, setTheme } = useTheme()
   const { info, isAdmin } = useUpdateInfo()
   const show = useUpdateUiStore((store) => store.show)
@@ -46,6 +47,10 @@ export function SidebarProfile({ workspaceId, onCloseDrawer }: { workspaceId: st
   const available = isAdmin && info?.updateAvailable ? info.latest : null
   const name = user?.name ?? 'Your account'
   const email = user?.email ?? ''
+
+  // Toasts draw above the drawer at the bottom, over this trigger. The update notice is infinite;
+  // any long-lived toast would block the same corner. Clear them each time the drawer opens.
+  useEffect(() => { if (isMobile && openMobile) toast.dismiss() }, [isMobile, openMobile])
 
   async function handleSignOut() {
     setOpen(false)
