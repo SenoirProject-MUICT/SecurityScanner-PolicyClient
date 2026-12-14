@@ -9,7 +9,10 @@ import { readdirSync } from 'node:fs'
 import path from 'node:path'
 
 const testDir = 'tests/e2e'
-const area = process.argv[2]
+const argv = process.argv.slice(2)
+// `pnpm test:related -- onboarding` forwards the separator itself.
+if (argv[0] === '--') argv.shift()
+const area = argv[0]
 const areas = readdirSync(testDir, { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && entry.name !== 'support')
   .map((entry) => entry.name)
@@ -25,7 +28,7 @@ if (!area || !areas.includes(area)) {
 console.log(`Running Playwright specs in ${testDir}/${area} (projects: mock, mock-mobile)…`)
 const result = spawnSync(
   'pnpm',
-  ['exec', 'playwright', 'test', '--project=mock', '--project=mock-mobile', path.join(testDir, area), ...process.argv.slice(3)],
+  ['exec', 'playwright', 'test', '--project=mock', '--project=mock-mobile', path.join(testDir, area), ...argv.slice(1)],
   { stdio: 'inherit' },
 )
 process.exit(result.status ?? 1)
