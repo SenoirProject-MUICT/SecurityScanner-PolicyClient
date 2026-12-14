@@ -19,7 +19,7 @@ import { getPolicyLifecycle, type Policy, type PolicyActivity, type PolicyActivi
 import { useRepositoryConnections, useReviewRequests } from '@/libs/repositories/hooks'
 import { type ChecksState } from '@/libs/repositories'
 import { buildActivityModel, type ActivityModel } from './activity-model'
-import { addDaysToKey, buildAttentionItems, buildComingUp, buildStatusRows, failedSyncRepositoryCount, localDateKey, sortOpenPullRequests, type AttentionKey, type LifecycleStatus, type PolicySummary } from './overview-model'
+import { buildAttentionItems, buildComingUp, buildStatusRows, failedSyncRepositoryCount, localDateKey, sortOpenPullRequests, type AttentionKey, type LifecycleStatus, type PolicySummary } from './overview-model'
 import { PolicyChangesChart } from './policy-changes-chart'
 import './page.css'
 
@@ -94,8 +94,8 @@ export function OverviewPage() {
   const draftOwnCount = draftPolicies.filter((policy) => policy.ownerId === user?.id).length
   const statusRows = buildStatusRows(summaries, reviewOn)
   const comingUp = buildComingUp(summaries, todayKey, 30)
-  const soonKey = addDaysToKey(todayKey, 7)
-  const upcomingSoonCount = summaries.filter((policy) => [policy.effectiveFrom, policy.effectiveUntil].some((date) => date !== null && date >= todayKey && date <= soonKey)).length
+  const comingUpSoon = buildComingUp(summaries, todayKey, 7)
+  const upcomingSoonCount = new Set(comingUpSoon.map((event) => event.policyId)).size
   const sortedRequests = sortOpenPullRequests(openRequests)
   const failingPullRequests = openRequests.filter((request) => request.checksState === 'failure').length
   const hasGithub = connections.length > 0

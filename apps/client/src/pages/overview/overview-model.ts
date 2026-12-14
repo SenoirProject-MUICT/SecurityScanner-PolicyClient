@@ -77,6 +77,8 @@ export function buildComingUp(policies: readonly PolicySummary[], todayKey: stri
   const lastKey = addDaysToKey(todayKey, days)
   const events: ComingUpEvent[] = []
   for (const policy of policies) {
+    // An inactive or rejected policy will not take effect without being switched back on or re-approved.
+    if (policy.lifecycle === 'inactive' || policy.lifecycle === 'rejected') continue
     for (const [kind, dateKey] of [['Starts', policy.effectiveFrom], ['Ends', policy.effectiveUntil]] as const) {
       if (!dateKey || dateKey < todayKey || dateKey > lastKey) continue
       const detail = kind === 'Starts' && policy.lifecycle === 'draft' ? 'Starts · still a draft'

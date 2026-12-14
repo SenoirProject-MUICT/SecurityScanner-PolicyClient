@@ -138,6 +138,21 @@ test.describe('Overview page', () => {
     await expect(coming.getByRole('link', { name: 'Open the calendar' })).toHaveAttribute('href', `/${WORKSPACE_ID}/policies?view=calendar`)
   })
 
+  test('Open the calendar lands on the Policies calendar view @smoke @regression', async ({ page }) => {
+    await openOverview(page)
+    const link = page.locator('.ov-coming').getByRole('link', { name: 'Open the calendar' })
+    await expect(link).toHaveAttribute('href', `/${WORKSPACE_ID}/policies?view=calendar`)
+
+    await link.click()
+    await expect(page).toHaveURL(new RegExp(`/${WORKSPACE_ID}/policies\\?view=calendar$`))
+    await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
+    const calendarOption = page.getByRole('radiogroup', { name: 'Policy view' }).getByRole('radio', { name: 'Calendar', exact: true })
+    // The Calendar view is added by PR #71; this assertion starts running once that PR is in main.
+    if (await calendarOption.count() === 0) test.skip(true, 'The Calendar view from PR #71 is not in main yet.')
+    await expect(calendarOption).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByRole('region', { name: /^Policy calendar for / })).toBeVisible()
+  })
+
   test('code review lists open pull requests with failing checks first and links into them @smoke', async ({ page }) => {
     await openOverview(page)
     const review = page.locator('.ov-review')
