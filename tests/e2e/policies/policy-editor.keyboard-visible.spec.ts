@@ -27,7 +27,7 @@ test('on a short phone, focusing Summary leaves it visible above the sticky foot
   await expect(summary).toBeInViewport({ ratio: 1 })
 
   // The footer stays reachable: it can be scrolled to and its Cancel button tapped.
-  await dialog.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  await dialog.locator('.policy-dialog-body').evaluate((element) => { element.scrollTop = element.scrollHeight })
   const cancel = dialog.getByRole('button', { name: 'Cancel' })
   await expect(cancel).toBeInViewport({ ratio: 1 })
   await cancel.click()

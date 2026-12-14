@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import type { Team } from './fixtures'
 
 /** Page objects for the parts of the app these tests drive, using roles and accessible names. */
@@ -37,3 +37,45 @@ export async function editSummary(page: Page, summary: string) {
 }
 
 export const horizontalOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+
+/** A YYYY-MM-DD key for the browser's local calendar day, matching the client. */
+export const localDateKey = (date = new Date()) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+const monthIndex = (iso: string) => {
+  const [year, month] = iso.slice(0, 7).split('-').map(Number)
+  return year * 12 + month - 1
+}
+
+const captionMonthIndex = (label: string) => {
+  const date = new Date(label)
+  return Number.isNaN(date.getTime()) ? -1 : date.getFullYear() * 12 + date.getMonth()
+}
+
+/**
+ * Pick a day in the open shadcn date-picker calendar. The month is navigated until the
+ * target is visible, then the day is chosen by its data-day key, so the test never depends
+ * on the user's locale or the current month.
+ */
+export async function pickCalendarDate(page: Page, iso: string) {
+  const calendar = page.locator('.policy-calendar').first()
+  await expect(calendar).toBeVisible()
+  const target = monthIndex(iso)
+  for (let attempt = 0; attempt < 48; attempt++) {
+    const captions = (await calendar.locator('.caption_label').allInnerTexts()).map(captionMonthIndex).filter((index) => index >= 0)
+    if (!captions.length) continue
+    if (captions.includes(target)) break
+    if (target < Math.min(...captions)) await calendar.getByRole('button', { name: /previous/i }).first().click()
+    else await calendar.getByRole('button', { name: /next/i }).last().click()
+  }
+  await page.locator(`[data-day="${iso}"] button`).first().click()
+}
+
+/** Choose "Between two dates" and a start/end range, opening the picker when needed. */
+export async function chooseDateRange(page: Page, dialog: Locator, from: string, until: string) {
+  await dialog.getByRole('radio', { name: /Between two dates/ }).check()
+  const trigger = dialog.getByRole('button', { name: /Choose start and end dates|choose end date/ })
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
+  await pickCalendarDate(page, from)
+  await pickCalendarDate(page, until)
+}
