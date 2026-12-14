@@ -6,6 +6,7 @@ export type AuthService = {
   updateProfile(name: string): Promise<AuthUser>
   uploadAvatar(file: File): Promise<AuthUser>
   deleteAvatar(): Promise<AuthUser>
+  changePassword(currentPassword: string, newPassword: string): Promise<void>
   signOut(): Promise<void>
   subscribe(listener: (user: AuthUser | null) => void): { unsubscribe: () => void }
 }

@@ -22,7 +22,7 @@ export async function openSettings(page: Page, team: Team) {
 }
 
 export async function openNewPolicy(page: Page, team: Team, name: string) {
-  // ?new=1 is what the sidebar's "Create a policy" button opens, and it works at any width.
+  // ?new=1 is what the sidebar's "New policy" button opens, and it works at any width.
   await page.goto(`/${team.workspaceId}/policies?new=1`)
   const dialog = page.getByRole('dialog', { name: 'Create a policy' })
   await dialog.getByLabel('Policy name').fill(name)
