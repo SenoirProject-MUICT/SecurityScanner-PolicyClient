@@ -1,16 +1,27 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
+import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { toast } from 'sonner'
 import { PoliciesSection } from '@/components/policies-section'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { usePolicies } from '@/libs/policies/hooks'
 import type { Policy, PolicyDraftInput } from '@/libs/policies'
+import { canDeletePolicy, canEditPolicy } from './permissions'
 
 export function PoliciesPage() {
-  const { policies, isLoading, error, refetch, create } = usePolicies()
+  const { policies, isLoading, error, refetch, create, update, remove, refetchPolicies } = usePolicies()
   const navigate = useWorkspaceNavigate()
+  const { workspaces, selectedWorkspaceId } = useWorkspaces()
+  const role = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role
+  const canEdit = canEditPolicy(role)
+  const canDelete = canDeletePolicy(role)
   const [openedHere, setEditorOpen] = useState(false)
+  const [editing, setEditing] = useState<Policy | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Policy | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
   // The sidebar's "Create a policy" button arrives as ?new=1.
   const requested = searchParams.get('new') === '1'
@@ -46,7 +57,71 @@ export function PoliciesPage() {
     }
   }
 
-  return <><PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={() => setEditorOpen(true)} /><PolicyEditorDialog open={editorOpen} policy={null} onOpenChange={changeEditorOpen} onSave={save} /></>
+  async function saveUpdate(input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number): Promise<Policy> {
+    if (!editing) throw new Error('Policy not found')
+    try {
+      const saved = await update(editing.id, input, expectedVersion ?? editing.version)
+      if (signal?.aborted) {
+        toast.success('Policy updated before you cancelled', { description: saved.name })
+        return saved
+      }
+      setEditing(null)
+      toast.success('Policy updated', { description: saved.name })
+      return saved
+    } catch (cause) {
+      if (!signal?.aborted) toast.error('Could not update policy', { description: getMessage(cause) })
+      throw cause
+    }
+  }
+
+  async function reloadLatestEditingPolicy(): Promise<Policy | undefined> {
+    if (!editing) return undefined
+    const id = editing.id
+    const result = await refetchPolicies()
+    return result.data?.find((candidate) => candidate.id === id)
+  }
+
+  function requestDelete(policy: Policy) {
+    if (!canDelete) return
+    setDeleteError('')
+    setDeleteTarget(policy)
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget || deleting) return
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      await remove(deleteTarget.id)
+      toast.success('Policy deleted', { description: deleteTarget.name })
+      setDeleteTarget(null)
+    } catch (cause) {
+      setDeleteError(getMessage(cause))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  return <>
+    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={() => setEditorOpen(true)} canEdit={canEdit} canDelete={canDelete} onEdit={setEditing} onDelete={requestDelete} />
+    {/* One editor at a time: each one registers a router blocker for unsaved changes. */}
+    {editing
+      ? <PolicyEditorDialog open policy={editing} onOpenChange={(open) => { if (!open) setEditing(null) }} onSave={saveUpdate} onReloadLatest={reloadLatestEditingPolicy} />
+      : <PolicyEditorDialog open={editorOpen} policy={null} onOpenChange={changeEditorOpen} onSave={save} />}
+    <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null) }}>
+      <AlertDialogContent className="delete-dialog">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete “{deleteTarget?.name}”?</AlertDialogTitle>
+          <AlertDialogDescription>This removes the policy from your library and from future checks. Its history stays in the activity log. This can’t be undone.</AlertDialogDescription>
+        </AlertDialogHeader>
+        {deleteError && <p className="delete-dialog-error" role="alert">{deleteError}</p>}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+          <AlertDialogAction className="confirm-delete" disabled={deleting} onClick={() => void confirmDelete()}>{deleting ? 'Deleting…' : 'Delete policy'}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </>
 }
 
 function getMessage(error: unknown) { return error instanceof Error ? error.message : 'Please try again.' }

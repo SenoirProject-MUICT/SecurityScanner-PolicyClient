@@ -105,6 +105,7 @@
   --ai-action-hover-surface: #e7ecfb;
   --ai-action-border: #dce3f5;
   --shadow-popover: 0 12px 30px rgb(30 51 32 / 12%);
+  --shadow-sheet: 0 -8px 30px rgb(30 51 32 / 12%);
   --ink: var(--text-primary);
   --muted-ink: var(--text-muted);
   --line: var(--border-default);
@@ -226,6 +227,7 @@
   --ai-action-hover-surface: #303b50;
   --ai-action-border: #37425a;
   --shadow-popover: 0 16px 42px rgb(0 0 0 / 32%);
+  --shadow-sheet: 0 -8px 30px rgb(0 0 0 / 40%);
   --ink: var(--text-primary);
   --muted-ink: var(--text-muted);
   --line: var(--border-default);
