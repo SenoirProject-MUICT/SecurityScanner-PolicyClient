@@ -87,7 +87,8 @@ def github(settings_env, monkeypatch):
     monkeypatch.setattr(connections, "repository", store)
     monkeypatch.setattr(connections, "get_admin_client", object)
     monkeypatch.setattr(connections, "has_any_active_owner", lambda *args: True)
-    monkeypatch.setattr(connections, "require_any_workspace_owner", lambda *args: None)
+    monkeypatch.setattr(connections, "is_active_member", lambda *args: True)
+    monkeypatch.setattr(connections, "require_github_connection_manager", lambda *args: None)
     app.store = store
     return app
 

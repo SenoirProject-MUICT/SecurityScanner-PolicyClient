@@ -11,7 +11,8 @@ from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import (
     has_any_active_owner,
-    require_any_workspace_owner,
+    is_active_member,
+    require_github_connection_manager,
     require_reviewer_or_above,
 )
 from policydesk_api.core.supabase import get_admin_client
@@ -28,8 +29,11 @@ from policydesk_api.services.state_tokens import InvalidState, sign_state, verif
 logger = logging.getLogger("policydesk.api.repository_connections")
 
 # The GitHub App connection is an Owner capability: an active owner of at least
-# one workspace (not necessarily this one) may connect and manage it.
-OWNER_ONLY = "Only the owner of a workspace can connect GitHub or manage its repositories."
+# one workspace who is also a member of this workspace may connect and manage
+# it. Neither half alone is enough.
+OWNER_ONLY = (
+    "Only an owner of a workspace who belongs to it can connect GitHub or manage its repositories."
+)
 NOT_CONFIGURED = "GitHub connections are not set up on this server yet. Ask the person who runs Policy Desk to configure the GitHub App."
 CallbackReason = Literal[
     "invalid_state",
@@ -80,7 +84,7 @@ def github_install_url(
     is installed anywhere, ask the user to authorize instead: that always comes back, and the callback
     offers their installations or sends them on to install. `new_account` goes to the install page.
     """
-    require_any_workspace_owner(user.supabase, user.id, OWNER_ONLY)
+    require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     app = _configured_app()
     state = sign_install_state(workspace_id, user.id, get_settings().github_app_client_secret)
     if new_account:
@@ -108,9 +112,15 @@ def complete_github_installation(
         install_state = verify_install_state(state or "", get_settings().github_app_client_secret)
         workspace_id = install_state.workspace_id
         # The state was signed for a workspace owner, but roles may have changed
-        # while they were on GitHub. The rule is the one that issued the state:
-        # the user must still be an active owner of at least one workspace.
-        if not has_any_active_owner(get_admin_client(), install_state.user_id):
+        # while they were on GitHub. The rule is the one that issued the state,
+        # checked through the admin client because no user token travels with
+        # the redirect: still an active owner of at least one workspace, and
+        # still an active member of the workspace the connection lands in.
+        if not has_any_active_owner(
+            get_admin_client(), install_state.user_id
+        ) or not is_active_member(
+            get_admin_client(), install_state.workspace_id, install_state.user_id
+        ):
             raise CallbackRejected("not_admin")
         if error:
             raise CallbackRejected("cancelled" if error == "access_denied" else "github_error")
@@ -204,7 +214,7 @@ def list_connections(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
 
 
 def sync_connection(user: AuthenticatedUser, workspace_id: str, connection_id: str) -> dict:
-    require_any_workspace_owner(user.supabase, user.id, OWNER_ONLY)
+    require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     connection = _get_connection(user, workspace_id, connection_id)
     if connection["status"] == "suspended":
         raise HTTPException(
@@ -232,7 +242,7 @@ def set_linked_repositories(
     user: AuthenticatedUser, workspace_id: str, connection_id: str, repository_ids: list[str]
 ) -> tuple[dict, list[str]]:
     """Follow exactly the given repositories. Returns the connection and the repositories that still need their first import."""
-    require_any_workspace_owner(user.supabase, user.id, OWNER_ONLY)
+    require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     connection = _get_connection(user, workspace_id, connection_id)
     if connection["status"] == "suspended":
         raise HTTPException(
@@ -266,7 +276,7 @@ def set_linked_repositories(
 
 
 def disconnect(user: AuthenticatedUser, workspace_id: str, connection_id: str) -> None:
-    require_any_workspace_owner(user.supabase, user.id, OWNER_ONLY)
+    require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     # Only local rows are removed; uninstalling the app stays a GitHub-side decision.
     if not repository.delete_connection_row(get_admin_client(), connection_id, workspace_id):
         raise HTTPException(
@@ -414,7 +424,7 @@ def _save_connection(workspace_id: str, user_id: str, installation: Installation
 
 
 def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> list[int]:
-    require_any_workspace_owner(user.supabase, user.id, OWNER_ONLY)
+    require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     try:
         data = _verify(token, get_settings().github_app_client_secret, "github-install-choice")
     except CallbackRejected as rejection:

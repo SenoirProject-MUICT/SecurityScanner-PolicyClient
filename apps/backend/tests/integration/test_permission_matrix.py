@@ -13,6 +13,8 @@ the "security admin of this workspace" row is refused there.
 
 import pytest
 
+from policydesk_api.services.repository_connections import sign_install_state
+
 NOT_A_MEMBER = "You are not an active member of this workspace."
 WRITE_POLICIES = "Only a security admin or the owner can change policies."
 WRITE_LABELS = "Only a security admin or the owner can manage labels."
@@ -26,7 +28,19 @@ OWNER_SETTINGS = "Only the workspace owner can change policy review."
 OWNER_GITHUB = "Only the owner of a workspace can connect GitHub or manage its repositories."
 OWNER_REQUIRED = "The workspace owner cannot be removed or demoted. Transfer ownership first."
 
-OWNER, SECURITY_ADMIN, REVIEWER, STRANGER = "owner", "security_admin", "reviewer", "stranger"
+(
+    OWNER,
+    SECURITY_ADMIN,
+    REVIEWER,
+    STRANGER,
+    OUTSIDER_OWNER,
+) = (
+    "owner",
+    "security_admin",
+    "reviewer",
+    "stranger",
+    "outsider_owner",
+)
 
 
 def _rows():
@@ -579,6 +593,9 @@ def world(person, github):
         "security_admin": sec_admin,
         "reviewer": reviewer,
         "stranger": person("Stranger"),
+        # The exact attack persona: not a member here, but an active owner
+        # of another workspace, so every "owns some workspace" check passes.
+        "outsider_owner": _outsider_owner(person),
         "edit": edit_me["id"],
         "status": status_me["id"],
         "draft": draft["id"],
@@ -596,7 +613,13 @@ def world(person, github):
     }
 
 
-ACTORS = (OWNER, SECURITY_ADMIN, REVIEWER, STRANGER)
+# A non-member who owns another workspace is refused exactly like any other
+# non-member on every workspace-scoped route: membership of the target
+# workspace is always checked first.
+for _row in ROWS:
+    _row[2].setdefault(OUTSIDER_OWNER, _row[2][STRANGER])
+
+ACTORS = (OWNER, SECURITY_ADMIN, REVIEWER, STRANGER, OUTSIDER_OWNER)
 
 
 @pytest.mark.parametrize("actor_name", ACTORS)
@@ -615,16 +638,67 @@ def test_every_route_allows_exactly_the_roles_in_the_table(world, actor_name):
             assert detail in response.json().get("detail", ""), f"{name}: {response.text}"
 
 
-def test_an_owner_of_another_workspace_may_use_the_github_connection_rule(world):
-    """The App connection is gated on being an owner somewhere, not here:
-    a stranger who owns another workspace may connect this one."""
-    stranger = world["stranger"]
-    elsewhere = stranger.new_workspace("Elsewhere")
+def test_an_owner_of_another_workspace_cannot_use_this_workspaces_github_connection(world):
+    """Owning some other workspace is not enough. Several of these paths use
+    the service role, where RLS would not stop a stranger, so every one must
+    refuse a non-member before touching the connection - including the
+    callback, which proves the signed-in owner still belongs to the target
+    workspace."""
+    outsider = world["outsider_owner"]
+    workspace = world["workspace"]
+    connection = world["connection"]
 
-    response = stranger.get("/integrations/github/install-url", world["workspace"])
+    assert outsider.get("/integrations/github/install-url", workspace).status_code == 403
+    assert (
+        outsider.get(
+            "/integrations/github/pending-installations",
+            workspace,
+            params={"token": "expired"},
+        ).status_code
+        == 403
+    )
+    assert (
+        outsider.post(
+            "/integrations/github/pending-installations",
+            workspace,
+            json={"token": "expired", "installationId": 1},
+        ).status_code
+        == 403
+    )
+    assert outsider.post(f"/repository-connections/{connection}/sync", workspace).status_code == 403
+    assert (
+        outsider.put(
+            f"/repository-connections/{connection}/linked-repositories",
+            workspace,
+            json={"repositoryIds": []},
+        ).status_code
+        == 403
+    )
+    assert outsider.delete(f"/repository-connections/{connection}", workspace).status_code == 403
 
-    assert response.status_code == 200, response.text
-    assert elsewhere
+    # The callback is a browser navigation with no session: the signed state
+    # is the only claim. Even a well-formed state naming a user who does not
+    # belong to the workspace is refused, so a forged or leaked state cannot
+    # land an installation in a workspace the user has left or never joined.
+    state = sign_install_state(workspace, outsider.id, "integration-client-secret")
+    result = world["owner"].api.get(
+        "/api/v1/integrations/github/callback",
+        params={"state": state, "code": "outsiders-code", "installation_id": "77"},
+        follow_redirects=False,
+    )
+    assert result.status_code == 302, result.text
+    assert "reason=not_admin" in result.headers["location"]
+
+    # And nothing of the workspace's own connection changed.
+    assert world["owner"].connections(workspace)
+
+
+def _outsider_owner(person):
+    """A signed-in user who owns a workspace of their own and is not a member
+    of the workspace under test."""
+    outsider = person("OutsiderOwner")
+    outsider.new_workspace("Elsewhere")
+    return outsider
 
 
 def test_transfer_ownership_happy_path_and_refusals(world):

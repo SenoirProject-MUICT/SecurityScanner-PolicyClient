@@ -8,9 +8,12 @@ place:
   (policies, labels, repositories, pull requests, review decisions).
 - ``require_owner``: workspace settings, members, join codes, invites, roles,
   and the danger zone (delete workspace, transfer ownership).
-- ``require_any_workspace_owner``: the GitHub App connection rule — an active
-  Owner of at least one workspace (not necessarily this one), per the product
-  decision that replaced the earlier "admin of any workspace" rule.
+- ``require_github_connection_manager``: the GitHub App connection — an
+  active owner of at least one workspace who is *also* an active member of
+  the workspace being acted on. Both halves are required: owning some other
+  workspace must never let a non-member touch this one's connection, and
+  several of those paths write with the service role, where RLS would not
+  stop them.
 """
 
 from typing import Any
@@ -84,3 +87,23 @@ def require_any_workspace_owner(client: Any, user_id: str, detail: str) -> None:
     """The GitHub App connection rule: an Owner of at least one workspace."""
     if not has_any_active_owner(client, user_id):
         raise HTTPException(status_code=403, detail=detail)
+
+
+def is_active_member(client: Any, workspace_id: str, user_id: str) -> bool:
+    membership = get_membership_row(client, workspace_id, user_id)
+    return bool(membership and membership["status"] == "active")
+
+
+def require_github_connection_manager(
+    client: Any, workspace_id: str, user_id: str, detail: str
+) -> None:
+    """Who may connect or manage a workspace's GitHub App connection.
+
+    Both halves are needed: the caller must be an active owner of at least one
+    workspace, and an active member of the workspace being acted on. Checking
+    membership first means a stranger who owns some other workspace is
+    refused before any connection row is read or written (several of these
+    paths use the service role, where RLS would not stop them).
+    """
+    require_reviewer_or_above(client, workspace_id, user_id)
+    require_any_workspace_owner(client, user_id, detail)
