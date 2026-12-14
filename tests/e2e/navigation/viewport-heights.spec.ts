@@ -19,6 +19,8 @@ test.describe('full-height screens', () => {
   test('fill a 390 by 844 phone viewport without sideways scroll @mobile @regression', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await openMockWorkspace(page)
+    // The workspace entrance scales the shell; measure the resting box.
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.workspace-transition')!).transform)).toBe('none')
 
     const shell = await page.locator('.app-shell').evaluate((element) => ({
       height: element.getBoundingClientRect().height,

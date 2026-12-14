@@ -47,7 +47,7 @@ export async function createFirstWorkspace(page: Page, name = 'Acme Security') {
 }
 
 export async function signOutFromApp(page: Page) {
-  await page.getByRole('button', { name: /^Workspace menu/ }).click()
+  await page.getByRole('button', { name: /^Account menu/ }).click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(heading(page, 'Welcome back')).toBeVisible()
 }

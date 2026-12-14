@@ -43,7 +43,7 @@ test.describe('Phone drawer close button', () => {
       page.getByRole('button', { name: 'Close menu' }),
       workspaceMenuButton(page),
       page.getByRole('button', { name: 'Search policies' }),
-      page.getByRole('button', { name: 'Create a policy' }),
+      page.getByRole('button', { name: 'New policy' }),
     ]
     const boxes: Box[] = []
     for (const control of controls) {

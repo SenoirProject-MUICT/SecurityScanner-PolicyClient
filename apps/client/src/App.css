@@ -91,9 +91,9 @@
   --danger-confirm-surface: var(--danger-strong);
   --calendar-today-surface: #5b9770;
   --calendar-today-text: #fff;
-  --nav-active-surface: var(--brand);
-  --nav-active-text: var(--brand-foreground);
-  --nav-active-shadow: 0 2px 6px rgb(35 85 55 / 18%);
+  --nav-active-surface: var(--surface-selected);
+  --nav-active-text: var(--text-primary);
+  --nav-active-shadow: none;
   --nav-active-badge-surface: rgb(255 255 255 / 16%);
   --nav-active-badge-border: rgb(255 255 255 / 24%);
   --assistant-promo-button-hover: #ddefbb;
@@ -118,6 +118,52 @@
   --amber-soft: #faf3e9;
   --violet-soft: #f2f0f8;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* spacing (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* radius: replaces ad-hoc 4/7/9/10px values in new work */
+  --radius-item: 6px;
+  --radius-control: 8px;
+  --radius-surface: 12px;
+  --radius-full: 999px;
+
+  /* type scale (Inter); sizes and line heights in pairs */
+  --type-xs: 12px;   --leading-xs: 16px;
+  --type-sm: 13px;   --leading-sm: 20px;
+  --type-base: 14px; --leading-base: 20px;
+  --type-md: 16px;   --leading-md: 24px;
+  --type-lg: 20px;   --leading-lg: 28px;
+  --type-xl: 24px;   --leading-xl: 32px;
+
+  /* motion */
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-slow: 240ms;
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  /* sidebar */
+  --sidebar-item-height: 32px;
+  --sidebar-item-height-touch: 44px;
+  --sidebar-item-gap: 4px;
+  --sidebar-surface: var(--surface-canvas);
+  --nav-active-icon: var(--brand);
+
+  /* overlays */
+  --overlay-scrim: rgb(20 28 22 / 32%);
+  --shadow-sheet: 0 -8px 30px rgb(30 51 32 / 12%);
+
+  /* avatars */
+  --avatar-ring: var(--border-subtle);
+  --avatar-fallback-surface: var(--surface-selected);
+  --avatar-fallback-text: var(--action-selected-text);
 }
 
 .dark {
@@ -215,7 +261,7 @@
   --calendar-today-text: #fff;
   --nav-active-surface: var(--surface-selected);
   --nav-active-text: var(--text-primary);
-  --nav-active-shadow: inset 0 0 0 1px var(--border-strong);
+  --nav-active-shadow: none;
   --nav-active-badge-surface: rgb(255 255 255 / 16%);
   --nav-active-badge-border: rgb(255 255 255 / 24%);
   --assistant-promo-button-hover: #e5e5e5;
@@ -239,6 +285,9 @@
   --blue-soft: #282828;
   --amber-soft: #2b2b2b;
   --violet-soft: #2b2b2b;
+
+  --overlay-scrim: rgb(0 0 0 / 56%);
+  --shadow-sheet: 0 -8px 30px rgb(0 0 0 / 40%);
 }
 
 * { box-sizing: border-box; }
@@ -1612,6 +1661,16 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .brand-mark { position: relative; display: block; width: 32px; height: 32px; flex: 0 0 auto; overflow: hidden; }
 .brand-mark > img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
 .wordmark .brand-logo-lockup { width: 142px; }
+/* Standard avatar: initials until a stored image loads, then the image covers the box. */
+.ui-avatar { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; overflow: hidden; color: var(--avatar-fallback-text); background: var(--avatar-fallback-surface); box-shadow: inset 0 0 0 1px var(--avatar-ring); font-size: var(--type-xs); font-weight: 600; line-height: 1; }
+.ui-avatar > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ui-avatar-person { border-radius: var(--radius-full); }
+.ui-avatar-workspace { border-radius: var(--radius-control); }
+.ui-avatar-24 { width: 24px; height: 24px; border-radius: var(--radius-item); font-size: 10px; }
+.ui-avatar-person.ui-avatar-24 { border-radius: var(--radius-full); }
+.ui-avatar-40 { width: 40px; height: 40px; }
+.ui-avatar-64 { width: 64px; height: 64px; font-size: var(--type-base); }
+.ui-avatar-80 { width: 80px; height: 80px; font-size: var(--type-md); }
 .brand-logo-lockup.login-mobile-wordmark { width: 130px; height: 25px; margin-bottom: 45px; }
 
 /* Dark navigation contrast */

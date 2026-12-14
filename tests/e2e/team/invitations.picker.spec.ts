@@ -10,10 +10,10 @@ test('a user with a workspace notices a pending invitation in the workspace menu
   const menuButton = page.getByRole('button', { name: /^Workspace menu/ })
   await expect(menuButton).toBeVisible()
   await expect(menuButton).toHaveAttribute('aria-label', /, 1 pending invitation/)
-  await expect(menuButton.locator('.sidebar-invite-dot')).toHaveText('1')
+  await expect(menuButton.locator('.shell-invite-pill')).toHaveText('1')
   await menuButton.click()
 
-  const entry = page.getByRole('menuitem', { name: /^Pending invitations/ })
+  const entry = page.getByRole('menuitem', { name: /^Invitations/ })
   await expect(entry).toBeVisible()
   await expect(entry).toContainText('1')
   await entry.click()

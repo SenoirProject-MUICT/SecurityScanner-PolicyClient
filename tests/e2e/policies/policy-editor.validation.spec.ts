@@ -11,14 +11,14 @@ test.describe('policy editor dialog', () => {
     await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
 
     // Closing an untouched editor does not ask for confirmation.
-    await page.getByRole('button', { name: 'New policy' }).click()
+    await page.getByRole('main').getByRole('button', { name: 'Create first policy' }).click()
     const dialog = page.getByRole('dialog', { name: 'Create a policy' })
     await expect(dialog).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
 
     // Reopen and type unsaved text.
-    await page.getByRole('button', { name: 'New policy' }).click()
+    await page.getByRole('main').getByRole('button', { name: 'Create first policy' }).click()
     await expect(dialog).toBeVisible()
     await dialog.getByLabel('Policy name').fill('Data retention policy')
     await dialog.getByLabel(/Summary/).fill('Keep audit records for 90 days.')
@@ -57,7 +57,7 @@ test.describe('policy editor dialog', () => {
     await team.setReview(false)
     const page = await team.as('admin')
     await page.goto(`/${team.workspaceId}/policies`)
-    await page.getByRole('button', { name: 'New policy' }).click()
+    await page.getByRole('main').getByRole('button', { name: 'Create first policy' }).click()
 
     const dialog = page.getByRole('dialog', { name: 'Create a policy' })
     await dialog.getByLabel('Policy name').fill('Seasonal access policy')
@@ -81,7 +81,7 @@ test.describe('policy editor dialog', () => {
   test('renders the footer band flush with the dialog and with bottom padding around buttons @regression', async ({ team }) => {
     const page = await team.as('admin')
     await page.goto(`/${team.workspaceId}/policies`)
-    await page.getByRole('button', { name: 'New policy' }).click()
+    await page.getByRole('main').getByRole('button', { name: 'Create first policy' }).click()
 
     const dialog = page.locator('.policy-dialog')
     const footer = dialog.locator('.policy-dialog-footer')
