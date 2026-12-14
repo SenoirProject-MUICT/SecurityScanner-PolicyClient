@@ -8,7 +8,7 @@
  *   pnpm screenshot -- --all --gallery
  *   pnpm screenshot -- --routes /policies --compare origin/main
  */
-import { chromium, type Browser, type BrowserContext } from '@playwright/test'
+import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
@@ -119,7 +119,8 @@ function routesFromRouter() {
   const declared = [...router.matchAll(/path: '([^']+)'/g)].map((match) => match[1])
   const routes = ['/login', '/']
   for (const route of declared) {
-    if (route === '*') continue
+    // Absolute paths (/login) are already listed, and '*' is the catch-all redirect.
+    if (route === '*' || route.startsWith('/')) continue
     if (route === ':workspaceId') routes.push('/:workspaceId')
     else routes.push(`/:workspaceId/${route}`)
   }
@@ -229,7 +230,7 @@ async function startServer(clientDir = CLIENT_DIR): Promise<Server> {
   }
 }
 
-async function openContext(browser: Browser, viewport: ViewportName, theme: Theme, seed: MockSeed): Promise<BrowserContext> {
+async function openContext(browser: Browser, viewport: ViewportName, theme: Theme, seed: MockSeed, authenticated: boolean): Promise<BrowserContext> {
   const context = await browser.newContext({
     viewport: VIEWPORTS[viewport],
     colorScheme: theme,
@@ -237,6 +238,8 @@ async function openContext(browser: Browser, viewport: ViewportName, theme: Them
     deviceScaleFactor: 1,
   })
   const storage = { ...seed.storage, [MOCK_KEYS.theme]: theme }
+  // /login only shows the sign-in form when there is no signed-in user to redirect.
+  if (!authenticated) delete storage[MOCK_KEYS.auth]
   await context.addInitScript((values) => {
     for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value)
   }, storage)
@@ -265,18 +268,28 @@ async function capture(options: {
   const shots: Shot[] = []
   for (const viewport of viewports) {
     for (const theme of themes) {
-      const context = await openContext(browser, viewport, theme, seed)
-      const page = await context.newPage()
-      for (const route of routes) {
-        const url = `${baseUrl}${resolveRoute(route, seed)}`
-        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
-        await settle(page)
-        const file = path.join(outDir, `${slugFor(route)}-${viewport}-${theme}.png`)
-        await page.screenshot({ path: file, fullPage: true })
-        console.log(file)
-        shots.push({ route, url, viewport, theme, file })
+      // Signed-in pages share one context; /login needs a signed-out context of its own.
+      const sessions = new Map<boolean, { context: BrowserContext; page: Page }>()
+      try {
+        for (const route of routes) {
+          const authenticated = route !== '/login'
+          let session = sessions.get(authenticated)
+          if (!session) {
+            const context = await openContext(browser, viewport, theme, seed, authenticated)
+            session = { context, page: await context.newPage() }
+            sessions.set(authenticated, session)
+          }
+          const url = `${baseUrl}${resolveRoute(route, seed)}`
+          await session.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+          await settle(session.page)
+          const file = path.join(outDir, `${slugFor(route)}-${viewport}-${theme}.png`)
+          await session.page.screenshot({ path: file, fullPage: true })
+          console.log(file)
+          shots.push({ route, url, viewport, theme, file })
+        }
+      } finally {
+        await Promise.all([...sessions.values()].map((session) => session.context.close()))
       }
-      await context.close()
     }
   }
   return shots
