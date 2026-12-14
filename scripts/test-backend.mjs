@@ -63,7 +63,8 @@ function startSupabase() {
     '',
   ].join('\n'))
   console.log(`Starting a throwaway Supabase on ports ${port}–${port + 4}…`)
-  const started = supabase(workdir, ['start', '-x', 'realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor'])
+  // Storage runs because the image upload tests exercise it; imgproxy is only for image transformations.
+  const started = supabase(workdir, ['start', '-x', 'realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor'])
   if (started.status !== 0) {
     stopSupabase(workdir)
     fail(`Supabase did not start. Set PD_TEST_PORT_BASE if the ports are taken.\n${redact(`${started.stdout}${started.stderr}`).split('\n').slice(-30).join('\n')}`)

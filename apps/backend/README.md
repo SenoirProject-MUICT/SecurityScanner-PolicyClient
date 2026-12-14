@@ -33,7 +33,7 @@ Run these from the repository root. The first run installs the test dependencies
 
 Extra arguments go to pytest, for example `pnpm test:backend:unit -k policy`.
 
-The integration tests run the real FastAPI app against Supabase, with GitHub faked in-process. The command starts a temporary project (its own `project_id`, ports 56320–56324), applies every migration to an empty database, and removes it afterwards; your `policies-client` data is never touched. Set `PD_TEST_PORT_BASE` if those ports are taken, and `PD_TEST_WORKERS` to change the number of parallel workers (4). To reuse a stack you already run, set `VERIFY_SUPABASE_WORKDIR` to its directory; the tests refuse `policies-client`.
+The integration tests run the real FastAPI app against Supabase, with GitHub faked in-process. The command starts a temporary project (its own `project_id`, ports 56320–56324), applies every migration to an empty database, and removes it afterwards; your `policies-client` data is never touched. The temporary project runs the storage service too, so the image upload tests exercise real object storage. Set `PD_TEST_PORT_BASE` if those ports are taken, and `PD_TEST_WORKERS` to change the number of parallel workers (4). To reuse a stack you already run, set `VERIFY_SUPABASE_WORKDIR` to its directory; the tests refuse `policies-client`.
 
 Without `VERIFY_SUPABASE_WORKDIR`, a bare `pytest` in `apps/backend` runs the unit tests and skips the integration tests. Neither suite reads `apps/backend/.env`. The `unit` and `integration` markers follow the folders.
 
@@ -76,6 +76,10 @@ The API decides a saved policy's status from the review setting and is the only 
 - `GET /api/v1/review-requests/{id}/status` — read live from GitHub: checks, mergeability, review decision, and what the caller may do. `POST /{id}/merge` (`{"method", "headSha", "title", "message"}`), `/close`, and `/reopen` act with the caller's GitHub account. Active workspace members only.
 
 The workspace route currently accepts the existing action payload so the UI migration stays small. New API resources should use explicit HTTP operations and resource paths.
+- `POST /api/v1/me/avatar` (multipart, field `file`) and `DELETE /api/v1/me/avatar` — the signed-in person's own profile picture. The response is `{"avatarUrl": …}` (or `null` after a delete), and `GET /api/v1/auth/me` carries the same `avatarUrl`.
+- `POST /api/v1/workspaces/{workspace_id}/banner` (multipart, field `file`) and `DELETE /api/v1/workspaces/{workspace_id}/banner` — the workspace's banner image, admins only; members and anyone outside the workspace get `403`, like the other workspace endpoints. The response is `{"bannerUrl": …}`, and the workspace list (`list-workspaces`), `update-workspace`, and `GET /api/v1/workspace-settings` responses include `bannerUrl`.
+
+Both uploads are validated on the server from the file's bytes (never the filename or the content type): PNG, JPEG, or WebP only, at most 2 MB for avatars and 4 MB for banners; anything else is `422` with a readable message. Images are stored in the public `avatars` and `workspace-banners` Supabase Storage buckets under unguessable uuid names, written only with the service role, and the previous object is deleted on replace. `20261214000000_profile_and_workspace_images.sql` creates the buckets, `public.profiles`, and `workspaces.banner_url`; apply it with this API version. Rollback: delete the two buckets' objects and rows in `storage`, drop `workspaces.banner_url`, and drop `public.profiles`.
 
 ## GitHub repository integration
 

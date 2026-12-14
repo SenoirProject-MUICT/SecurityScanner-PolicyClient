@@ -1,0 +1,103 @@
+"""Workspace banner uploads through the real API: admin-only permissions and the storage round trip."""
+
+import base64
+
+import httpx
+
+API = "/api/v1"
+
+PNG_1PX = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
+GIF = b"GIF89a" + b"0" * 32
+
+
+def banner_route(workspace_id: str) -> str:
+    return f"/workspaces/{workspace_id}/banner"
+
+
+def upload(person, workspace_id: str, content: bytes = PNG_1PX, filename: str = "banner.png"):
+    return person.post(banner_route(workspace_id), files={"file": (filename, content, "image/png")})
+
+
+def public_loads(url: str) -> bool:
+    return httpx.get(url, timeout=20).status_code == 200
+
+
+def test_an_admin_uploads_replaces_and_deletes_the_banner(team, db):
+    workspace_id = team.workspace
+
+    uploaded = upload(team.admin, workspace_id)
+    assert uploaded.status_code == 200, uploaded.text
+    first_url = uploaded.json()["bannerUrl"]
+    assert f"/object/public/workspace-banners/{workspace_id}/" in first_url
+    assert public_loads(first_url)
+
+    listed = team.admin.members("list-workspaces").json()["workspaces"]
+    entry = next(row for row in listed if row["workspaceId"] == workspace_id)
+    assert entry["bannerUrl"] == first_url
+    settings = team.admin.get("/workspace-settings", workspace_id).json()
+    assert settings["bannerUrl"] == first_url
+
+    replaced = upload(team.admin, workspace_id, JPEG, "banner.jpg")
+    second_url = replaced.json()["bannerUrl"]
+    assert second_url != first_url
+    assert public_loads(second_url)
+    assert not public_loads(first_url)
+
+    deleted = team.admin.delete(banner_route(workspace_id))
+    assert deleted.status_code == 200
+    assert deleted.json() == {"bannerUrl": None}
+    listed = team.admin.members("list-workspaces").json()["workspaces"]
+    assert next(row for row in listed if row["workspaceId"] == workspace_id)["bannerUrl"] is None
+    assert not public_loads(second_url)
+    rows = db.select("workspaces", id=workspace_id)
+    assert rows[0]["banner_url"] is None
+
+
+JPEG = b"\xff\xd8\xff\xe0" + b"0" * 32
+
+
+def test_only_active_admins_change_the_banner(team, db):
+    # A plain member is refused, even though they see the workspace, and nothing is stored.
+    assert upload(team.member, team.workspace).status_code == 403
+    assert team.member.delete(banner_route(team.workspace)).status_code == 403
+    assert db.select("workspaces", id=team.workspace)[0]["banner_url"] is None
+
+
+def test_an_outsider_and_an_unknown_workspace_are_refused(team, person):
+    outsider = person("Banneroutsider")
+    other_workspace = outsider.new_workspace("Other team")
+
+    assert upload(outsider, team.workspace).status_code == 403
+    assert outsider.delete(banner_route(team.workspace)).status_code == 403
+
+    # A workspace id that does not exist answers like any other non-membership.
+    missing = "00000000-0000-4000-8000-000000000000"
+    assert upload(team.admin, missing).status_code == 403
+
+    # Sanity: the outsider is an admin of their own workspace and can use it there.
+    assert upload(outsider, other_workspace).status_code == 200
+
+
+def test_banner_validation_is_enforced_on_the_server(team):
+    too_large = PNG_1PX + b"0" * (4 * 1024 * 1024 - len(PNG_1PX) + 1)
+    for content, expected in [
+        (b"just text", "Workspace banner must be a PNG, JPEG, or WebP image."),
+        (GIF, "Workspace banner must be a PNG, JPEG, or WebP image."),
+        (b"", "The selected file is empty."),
+        (too_large, "Workspace banner must be 4 MB or smaller."),
+    ]:
+        refused = upload(team.admin, team.workspace, content)
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["detail"] == expected
+
+
+def test_banner_endpoints_need_a_signed_in_user(api, team):
+    assert (
+        api.post(
+            f"{API}{banner_route(team.workspace)}", files={"file": ("b.png", PNG_1PX, "image/png")}
+        ).status_code
+        == 401
+    )
+    assert api.delete(f"{API}{banner_route(team.workspace)}").status_code == 401
