@@ -198,6 +198,28 @@ test.describe('Overview page', () => {
     await expect(page.locator('.ov-attention')).not.toContainText('Waiting for your approval')
   })
 
+  test('an inactive policy ending in 5 days is excluded from Coming up and Needs attention @regression', async ({ page }) => {
+    const seed = buildMockSeed('rich')
+    const policies = JSON.parse(seed.storage[MOCK_KEYS.policies]) as Array<Record<string, unknown>>
+    const ending = new Date()
+    ending.setDate(ending.getDate() + 5)
+    const endingKey = `${ending.getFullYear()}-${String(ending.getMonth() + 1).padStart(2, '0')}-${String(ending.getDate()).padStart(2, '0')}`
+    policies.push({
+      id: 'shared-policy-switched-off', workspaceId: WORKSPACE_ID, name: 'Switched off policy', description: '', labels: [],
+      status: 'inactive', effectiveFrom: null, effectiveUntil: endingKey, ownerId: 'mock-e2e-admin', createdBy: 'Alex Morgan',
+      createdAt: new Date(Date.now() - 20 * 86_400_000).toISOString(), updatedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+      version: 1, submittedBy: null, submittedAt: null,
+    })
+    await openOverview(page, { storage: { [MOCK_KEYS.policies]: JSON.stringify(policies) } })
+
+    const coming = page.locator('.ov-coming')
+    await expect(coming.locator('.ov-coming-row')).toHaveCount(3)
+    await expect(coming).not.toContainText('Switched off policy')
+
+    const soon = page.locator('.ov-attention-row').filter({ hasText: 'Starting or ending in the next 7 days' })
+    await expect(soon.locator('.ov-count')).toHaveText('2')
+  })
+
   test('recently updated shows the latest five policies without label chips, linking to their detail @regression', async ({ page }) => {
     await openOverview(page)
     const recent = page.locator('.ov-recent')
