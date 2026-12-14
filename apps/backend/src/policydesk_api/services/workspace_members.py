@@ -82,13 +82,19 @@ def execute_workspace_member_action(
             admin.table("workspaces")
             .update({"name": name, "updated_at": datetime.now(UTC).isoformat()})
             .eq("id", workspace_id)
-            .select("id,name")
+            .select("id,name,banner_url")
             .maybe_single()
             .execute()
         )
         if not result:
             raise HTTPException(status_code=404, detail="This workspace could not be found.")
-        return {"workspace": {"workspaceId": result["id"], "name": result["name"]}}
+        return {
+            "workspace": {
+                "workspaceId": result["id"],
+                "name": result["name"],
+                "bannerUrl": result.get("banner_url"),
+            }
+        }
 
     if payload.action == "delete-workspace":
         result = _maybe_data(
@@ -582,17 +588,18 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
         first["is_default"] = True
     names = (
         admin.table("workspaces")
-        .select("id,name")
+        .select("id,name,banner_url")
         .in_("id", [row["workspace_id"] for row in rows])
         .execute()
         .data
         or []
     )
-    by_id = {row["id"]: row["name"] for row in names}
+    by_id = {row["id"]: row for row in names}
     return [
         {
             "workspaceId": row["workspace_id"],
-            "name": by_id.get(row["workspace_id"], "Workspace"),
+            "name": (by_id.get(row["workspace_id"]) or {}).get("name", "Workspace"),
+            "bannerUrl": (by_id.get(row["workspace_id"]) or {}).get("banner_url"),
             "role": row["role"],
             "isDefault": row["is_default"],
         }

@@ -2,7 +2,9 @@ import type { AuthService, AuthUser } from './types'
 import { simulateMockLoading } from '@/libs/mock-delay'
 
 const storageKey = 'policy-desk.mock-auth.v1'
-const demoUser: AuthUser = { id: 'mock-demo-user', name: 'Alex Morgan', email: 'alex@zentra.demo' }
+const demoUser: AuthUser = { id: 'mock-demo-user', name: 'Alex Morgan', email: 'alex@zentra.demo', avatarUrl: null }
+
+const avatarLimits = { maxBytes: 2 * 1024 * 1024 }
 
 export const mockAuthService: AuthService = {
   async getCurrentUser() { await simulateMockLoading(); return readSession() },
@@ -13,6 +15,7 @@ export const mockAuthService: AuthService = {
       id: `mock-${simpleHash(normalizedEmail)}`,
       email: normalizedEmail,
       name: normalizedEmail.split('@')[0].split(/[._-]/).map(capitalize).join(' '),
+      avatarUrl: null,
     }
     writeSession(user)
     notify(user)
@@ -20,7 +23,7 @@ export const mockAuthService: AuthService = {
   },
   async signUp(email, password, name) {
     if (!email.trim() || password.length < 6) throw new Error('Enter a valid email and a password with at least 6 characters.')
-    const user = { id: `mock-${simpleHash(email.trim().toLocaleLowerCase())}`, email: email.trim().toLocaleLowerCase(), name: name.trim() || 'New member' }
+    const user: AuthUser = { id: `mock-${simpleHash(email.trim().toLocaleLowerCase())}`, email: email.trim().toLocaleLowerCase(), name: name.trim() || 'New member', avatarUrl: null }
     writeSession(user)
     notify(user)
     return user
@@ -33,8 +36,28 @@ export const mockAuthService: AuthService = {
     notify(updated)
     return updated
   },
+  async uploadAvatar(file) {
+    const current = readSession()
+    if (!current) throw new Error('Sign in before updating your profile.')
+    // The server reads the bytes too, never the filename or the browser's content type.
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    checkImage(bytes)
+    const dataUrl = await readFileAsDataUrl(file)
+    const updated = { ...current, avatarUrl: dataUrl }
+    writeSession(updated)
+    notify(updated)
+    return updated
+  },
+  async deleteAvatar() {
+    const current = readSession()
+    if (!current) throw new Error('Sign in before updating your profile.')
+    const updated = { ...current, avatarUrl: null }
+    writeSession(updated)
+    notify(updated)
+    return updated
+  },
   async signOut() { writeSession(null); notify(null) },
-  subscribe(listener) {
+  subscribe(listener: (user: AuthUser | null) => void) {
     const handler = (event: Event) => listener((event as CustomEvent<AuthUser | null>).detail)
     const storageHandler = (event: StorageEvent) => {
       if (event.key !== null && event.key !== storageKey) return
@@ -51,10 +74,29 @@ export const mockAuthService: AuthService = {
   },
 }
 
+/** The same rules the server enforces, so the mock project behaves like the real one. */
+function checkImage(bytes: Uint8Array) {
+  const isPng = bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+  const isWebp = bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
+  if (bytes.length === 0) throw new Error('The selected file is empty.')
+  if (!isPng && !isJpeg && !isWebp) throw new Error('Profile picture must be a PNG, JPEG, or WebP image.')
+  if (bytes.length > avatarLimits.maxBytes) throw new Error('Profile picture must be 2 MB or smaller.')
+}
+
+function readFileAsDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.addEventListener('load', () => resolve(String(reader.result)))
+    reader.addEventListener('error', () => reject(new Error('The image could not be read. Try another file.')))
+    reader.readAsDataURL(file)
+  })
+}
+
 function readSession(): AuthUser | null {
   try { const stored = window.localStorage.getItem(storageKey); return stored ? JSON.parse(stored) as AuthUser : null } catch { return null }
 }
 function writeSession(user: AuthUser | null) { if (user) window.localStorage.setItem(storageKey, JSON.stringify(user)); else window.localStorage.removeItem(storageKey) }
 function notify(user: AuthUser | null) { window.dispatchEvent(new CustomEvent('policy-desk:auth', { detail: user })) }
 function simpleHash(value: string) { let hash = 2166136261; for (const character of value) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619); return (hash >>> 0).toString(36) }
-function capitalize(value: string) { return value ? value[0].toLocaleUpperCase() + value.slice(1) : value }
+function capitalize(value: string) { return value ? value.charAt(0).toLocaleUpperCase() + value.slice(1) : value }

@@ -77,8 +77,9 @@ async function startDatabase() {
   await checkDatabasePorts(database)
   step('Starting local Supabase')
   console.log('  The first start downloads about 1.5 GB of Docker images and can take several minutes.')
-  // Only what Policy Desk uses: Postgres, Auth, the REST gateway and the test mailbox.
-  const unused = 'realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor'
+  // What Policy Desk uses: Postgres, Auth, Storage (avatars and workspace banners),
+  // the REST gateway and the test mailbox.
+  const unused = 'realtime,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor'
   const started = await runSupabase(['start', '--exclude', unused, ...loopbackNetwork(database.projectId)], { progress: 'still starting' })
   if (!started.ok) fail(`Local Supabase did not start:\n${started.output}\n\nSee "Troubleshooting" in README.md.`)
 

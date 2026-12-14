@@ -1,4 +1,4 @@
-import { apiRequest, ApiError, ApiRoute, HttpMethod } from '@/libs/api/client'
+import { apiRequest, ApiError, ApiRoute, fileUploadForm, HttpMethod } from '@/libs/api/client'
 import { WorkspaceAccessDeniedError } from './errors'
 import type { CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceOption, WorkspaceRole } from './types'
 
@@ -7,8 +7,8 @@ type FunctionMember = { id: string; workspace_id: string; user_id: string | null
 export const apiWorkspaceMemberService: WorkspaceMemberService = {
   async listWorkspaces() {
     try {
-      const data = await invoke<{ workspaces: Array<{ workspaceId: string; name: string; role: WorkspaceRole; isDefault: boolean }> }>({ action: 'list-workspaces' })
-      return data.workspaces.map((workspace): WorkspaceOption => ({ id: workspace.workspaceId, name: workspace.name, role: workspace.role, isDefault: workspace.isDefault }))
+      const data = await invoke<{ workspaces: Array<{ workspaceId: string; name: string; bannerUrl: string | null; role: WorkspaceRole; isDefault: boolean }> }>({ action: 'list-workspaces' })
+      return data.workspaces.map((workspace): WorkspaceOption => ({ id: workspace.workspaceId, name: workspace.name, bannerUrl: workspace.bannerUrl, role: workspace.role, isDefault: workspace.isDefault }))
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) throw new WorkspaceAccessDeniedError(error.message)
       throw error
@@ -27,6 +27,11 @@ export const apiWorkspaceMemberService: WorkspaceMemberService = {
   async joinWorkspace(code) { return (await invoke<{ workspaceId?: string }>({ action: 'join-workspace', code })).workspaceId },
   async updateWorkspace(workspaceId, name) { await invoke({ action: 'update-workspace', workspaceId, name }) },
   async deleteWorkspace(workspaceId) { await invoke({ action: 'delete-workspace', workspaceId }) },
+  async uploadBanner(workspaceId, file) {
+    const data = await apiRequest<{ bannerUrl: string }>(ApiRoute.workspaces.banner(workspaceId), { method: HttpMethod.Post, data: fileUploadForm(file) })
+    return data.bannerUrl
+  },
+  async deleteBanner(workspaceId) { await apiRequest<void>(ApiRoute.workspaces.banner(workspaceId), { method: HttpMethod.Delete }) },
   async listMembers(workspaceId) {
     const data = await invoke<{ members: FunctionMember[]; canManage: boolean }>({ action: 'list-members', workspaceId })
     return { members: data.members.map(mapMember), canManage: data.canManage }

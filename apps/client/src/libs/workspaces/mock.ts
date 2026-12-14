@@ -3,7 +3,7 @@ import type { CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, Work
 import { WorkspaceAccessDeniedError } from './errors'
 
 const storageKey = 'policy-desk.mock-workspaces.v1'
-type MockWorkspace = { id: string; name: string; createdAt: string; policyReviewEnabled?: boolean }
+type MockWorkspace = { id: string; name: string; createdAt: string; policyReviewEnabled?: boolean; bannerUrl?: string }
 type MockJoinCode = WorkspaceJoinCode & { codeHash: string; code?: string }
 type MockMember = WorkspaceMember & { invitedBy?: string }
 type MockData = { workspaces: MockWorkspace[]; members: MockMember[]; joinCodes: MockJoinCode[] }
@@ -21,7 +21,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
       active[0].isDefault = true
       writeData(data)
     }
-    return active.map((member) => ({ id: member.workspaceId, name: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', role: member.role, isDefault: member.isDefault }))
+    return active.map((member) => ({ id: member.workspaceId, name: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', bannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, role: member.role, isDefault: member.isDefault }))
   },
   async listInvites() {
     await simulateMockLoading()
@@ -122,6 +122,29 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     removeWorkspaceRows('policy-desk.activity.v1', workspaceId)
     removeWorkspaceRows('policy-desk.labels.v1', workspaceId)
     removeWorkspaceRows('policy-desk.approval-history.v1', workspaceId)
+  },
+  async uploadBanner(workspaceId, file) {
+    await simulateMockLoading()
+    const data = readData()
+    requireAdmin(data, workspaceId)
+    const workspace = data.workspaces.find((item) => item.id === workspaceId)
+    if (!workspace) throw new Error('This workspace could not be found.')
+    // The server reads the bytes too, never the filename or the browser's content type.
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    checkBannerImage(bytes)
+    const dataUrl = await readFileAsDataUrl(file)
+    workspace.bannerUrl = dataUrl
+    writeData(data)
+    return dataUrl
+  },
+  async deleteBanner(workspaceId) {
+    await simulateMockLoading()
+    const data = readData()
+    requireAdmin(data, workspaceId)
+    const workspace = data.workspaces.find((item) => item.id === workspaceId)
+    if (!workspace) throw new Error('This workspace could not be found.')
+    delete workspace.bannerUrl
+    writeData(data)
   },
   async listMembers(workspaceId) {
     await simulateMockLoading('members')
@@ -247,6 +270,25 @@ function removeWorkspaceRows(key: string, workspaceId: string) {
 }
 function hash(value: string) { let result = 2166136261; for (const character of value) result = Math.imul(result ^ character.charCodeAt(0), 16777619); return (result >>> 0).toString(36) }
 
+/** The same rules the server enforces, so the mock project behaves like the real one. */
+function checkBannerImage(bytes: Uint8Array) {
+  const isPng = bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+  const isWebp = bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
+  if (bytes.length === 0) throw new Error('The selected file is empty.')
+  if (!isPng && !isJpeg && !isWebp) throw new Error('Workspace banner must be a PNG, JPEG, or WebP image.')
+  if (bytes.length > 4 * 1024 * 1024) throw new Error('Workspace banner must be 4 MB or smaller.')
+}
+
+function readFileAsDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.addEventListener('load', () => resolve(String(reader.result)))
+    reader.addEventListener('error', () => reject(new Error('The image could not be read. Try another file.')))
+    reader.readAsDataURL(file)
+  })
+}
+
 export function getMockWorkspaceId(userId: string) { return `mock-workspace-${hash(userId)}` }
 
 /** The signed-in mock user's role in a workspace, for mirroring API permission checks. */
@@ -258,6 +300,10 @@ export function getMockWorkspaceAccess(workspaceId: string) {
   // Review is off unless an admin turned it on.
   const policyReviewEnabled = data.workspaces.find((workspace) => workspace.id === workspaceId)?.policyReviewEnabled === true
   return { user, role: caller?.role ?? null, activeAdminCount: members.filter((member) => member.role === 'admin' && member.status === 'active').length, policyReviewEnabled }
+}
+
+export function getMockWorkspaceBannerUrl(workspaceId: string) {
+  return readData().workspaces.find((workspace) => workspace.id === workspaceId)?.bannerUrl ?? null
 }
 
 export function setMockPolicyReview(workspaceId: string, enabled: boolean) {

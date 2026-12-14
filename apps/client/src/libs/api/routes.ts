@@ -42,6 +42,12 @@ export const ApiRoute = {
   },
   workspaceMembers: '/workspace-members',
   workspaceSettings: '/workspace-settings',
+  me: {
+    avatar: '/me/avatar',
+  },
+  workspaces: {
+    banner: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/banner`,
+  },
   updates: {
     collection: '/updates',
     history: '/updates/history',

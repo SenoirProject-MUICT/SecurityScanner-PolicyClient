@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -7,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.core.config import get_settings
+
+logger = logging.getLogger("policydesk.api.auth")
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -52,7 +55,7 @@ async def sign_in(payload: SignInInput) -> dict:
         "/token?grant_type=password",
         json={"email": payload.email, "password": payload.password},
     )
-    return _session(data)
+    return await _session_with_avatar(data)
 
 
 @router.post("/sign-up")
@@ -74,8 +77,8 @@ async def sign_up(payload: SignUpInput) -> dict:
             detail="An account with this email may already exist. Try signing in instead.",
         )
     if data.get("access_token"):
-        return _session(data)
-    return {"user": _map_user(user), "session": None}
+        return await _session_with_avatar(data)
+    return {"user": {**_map_user(user), "avatarUrl": None}, "session": None}
 
 
 @router.post("/refresh")
@@ -83,12 +86,19 @@ async def refresh(payload: RefreshInput) -> dict:
     data = await _auth_request(
         "POST", "/token?grant_type=refresh_token", json={"refresh_token": payload.refresh_token}
     )
-    return _session(data)
+    return await _session_with_avatar(data)
 
 
 @router.get("/me")
 def get_me(user: CurrentUser) -> dict:
-    return {"user": {"id": user.id, "email": user.email, "name": user.name}}
+    return {
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "name": user.name,
+            "avatarUrl": _own_avatar_url(user.supabase, user.id),
+        }
+    }
 
 
 @router.patch("/me")
@@ -97,7 +107,9 @@ async def update_me(payload: ProfileInput, authorization: str = Header()) -> dic
     data = await _auth_request(
         "PUT", "/user", json={"data": {"full_name": payload.name.strip()}}, access_token=token
     )
-    return {"user": _map_user(data)}
+    user = _map_user(data)
+    user["avatarUrl"] = await _avatar_url_with_token(token, user["id"])
+    return {"user": user}
 
 
 @router.post("/sign-out", status_code=204)
@@ -157,6 +169,20 @@ def _session(data: dict[str, Any]) -> dict:
     }
 
 
+async def _session_with_avatar(data: dict[str, Any]) -> dict:
+    """A session response that also carries the account's stored avatar, when there is one.
+
+    The avatar lookup is best-effort: a database that has not applied the profiles migration yet
+    still signs people in, just without an avatar.
+    """
+    result = _session(data)
+    token = result["session"]["accessToken"]
+    user_id = str((data.get("user") or {}).get("id") or "")
+    if user_id:
+        result["user"]["avatarUrl"] = await _avatar_url_with_token(token, user_id)
+    return result
+
+
 def _map_user(user: dict) -> dict:
     metadata = user.get("user_metadata") or {}
     email = user.get("email") or ""
@@ -174,3 +200,47 @@ def _bearer(authorization: str) -> str:
     if not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Sign in to continue.")
     return authorization[7:].strip()
+
+
+def _own_avatar_url(client: Any, user_id: str) -> str | None:
+    """The signed-in account's avatar, read through their own token so row security applies."""
+    try:
+        response = (
+            client.table("profiles").select("avatar_url").eq("id", user_id).maybe_single().execute()
+        )
+        return response.data.get("avatar_url") if response is not None else None
+    except Exception as error:
+        logger.warning(
+            "Avatar lookup skipped user_id=%s error_type=%s",
+            user_id,
+            type(error).__name__,
+        )
+        return None
+
+
+async def _avatar_url_with_token(access_token: str, user_id: str) -> str | None:
+    """Best-effort avatar lookup for session responses, using the fresh access token."""
+    settings = get_settings()
+    if not settings.supabase_url or not settings.supabase_anon_key:
+        return None
+    try:
+        async with httpx.AsyncClient(base_url=settings.supabase_url, timeout=10) as client:
+            response = await client.get(
+                "/rest/v1/profiles",
+                params={"select": "avatar_url", "id": f"eq.{user_id}"},
+                headers={
+                    "apikey": settings.supabase_anon_key,
+                    "Authorization": f"Bearer {access_token}",
+                },
+            )
+        if response.status_code != 200:
+            return None
+        rows = response.json()
+        return rows[0].get("avatar_url") if rows else None
+    except Exception as error:
+        logger.warning(
+            "Avatar lookup skipped user_id=%s error_type=%s",
+            user_id,
+            type(error).__name__,
+        )
+        return None

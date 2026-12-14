@@ -39,8 +39,9 @@ echo "$SUPABASE_WORKDIR" >"$RUN/supabase-workdir"
 cd "$ROOT/apps/backend"
 if ! supabase --workdir "$SUPABASE_WORKDIR" status >/dev/null 2>&1; then
   echo "Starting local Supabase (applies supabase/migrations on first start)…"
-  # The app only uses Postgres, Auth, and the REST gateway; skipping the rest saves several GB of images.
-  supabase --workdir "$SUPABASE_WORKDIR" start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+  # The app uses Postgres, Auth, Storage (avatars and workspace banners) and the REST gateway;
+  # skipping the rest saves several GB of images.
+  supabase --workdir "$SUPABASE_WORKDIR" start -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
   touch "$RUN/started-supabase"
 fi
 if [[ "${1:-}" == "--reset" ]]; then
