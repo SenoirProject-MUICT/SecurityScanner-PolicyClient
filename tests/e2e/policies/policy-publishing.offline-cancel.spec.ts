@@ -13,7 +13,8 @@ test.describe('cancelling an offline publish', () => {
     // flight, rather than racing a request that fails immediately.
     let releasePublish: (() => void) | undefined
     const publishHeld = new Promise<void>((resolve) => { releasePublish = resolve })
-    await page.route('**/api/v1/policies', async (route) => {
+    const publishRoute = /\/api\/v1\/policies(?:\?|$)/
+    await page.route(publishRoute, async (route) => {
       if (route.request().method() !== 'POST') return route.continue()
       await publishHeld
       await route.abort('internetdisconnected').catch(() => {})
@@ -26,7 +27,7 @@ test.describe('cancelling an offline publish', () => {
       await expect(dialog).toBeHidden()
     } finally {
       releasePublish?.()
-      await page.unroute('**/api/v1/policies').catch(() => {})
+      await page.unroute(publishRoute).catch(() => {})
     }
 
     await page.waitForTimeout(1500)
