@@ -5,6 +5,8 @@ export type WorkspaceSettings = {
   /** Policies that turning review off would return to draft. */
   pendingCount: number
   rejectedCount: number
+  /** The workspace's banner image, or null when it has none. */
+  bannerUrl: string | null
 }
 
 export type PolicyReviewUpdate = { policyReviewEnabled: boolean; returnedToDraftCount: number }
