@@ -25,7 +25,9 @@ WRITE_DECISIONS = (
 )
 MANAGE_MEMBERS = "Only the workspace owner can manage members."
 OWNER_SETTINGS = "Only the workspace owner can change policy review."
-OWNER_GITHUB = "Only the owner of a workspace can connect GitHub or manage its repositories."
+OWNER_GITHUB = (
+    "Only an owner of a workspace who belongs to it can connect GitHub or manage its repositories."
+)
 OWNER_REQUIRED = "The workspace owner cannot be removed or demoted. Transfer ownership first."
 
 (
@@ -286,7 +288,7 @@ def _rows():
                 OWNER: 200,
                 SECURITY_ADMIN: (403, OWNER_GITHUB),
                 REVIEWER: (403, OWNER_GITHUB),
-                STRANGER: (403, OWNER_GITHUB),
+                STRANGER: (403, NOT_A_MEMBER),
             },
         ),
         (
@@ -296,7 +298,7 @@ def _rows():
                 OWNER: (410, "expired"),
                 SECURITY_ADMIN: (403, OWNER_GITHUB),
                 REVIEWER: (403, OWNER_GITHUB),
-                STRANGER: (403, OWNER_GITHUB),
+                STRANGER: (403, NOT_A_MEMBER),
             },
         ),
         (
@@ -310,7 +312,7 @@ def _rows():
                 OWNER: (410, "expired"),
                 SECURITY_ADMIN: (403, OWNER_GITHUB),
                 REVIEWER: (403, OWNER_GITHUB),
-                STRANGER: (403, OWNER_GITHUB),
+                STRANGER: (403, NOT_A_MEMBER),
             },
         ),
         (
@@ -320,7 +322,7 @@ def _rows():
                 OWNER: 200,
                 SECURITY_ADMIN: (403, OWNER_GITHUB),
                 REVIEWER: (403, OWNER_GITHUB),
-                STRANGER: (403, OWNER_GITHUB),
+                STRANGER: (403, NOT_A_MEMBER),
             },
         ),
         (
@@ -334,7 +336,7 @@ def _rows():
                 OWNER: 200,
                 SECURITY_ADMIN: (403, OWNER_GITHUB),
                 REVIEWER: (403, OWNER_GITHUB),
-                STRANGER: (403, OWNER_GITHUB),
+                STRANGER: (403, NOT_A_MEMBER),
             },
         ),
         (
@@ -344,7 +346,7 @@ def _rows():
                 OWNER: 204,
                 SECURITY_ADMIN: (403, OWNER_GITHUB),
                 REVIEWER: (403, OWNER_GITHUB),
-                STRANGER: (403, OWNER_GITHUB),
+                STRANGER: (403, NOT_A_MEMBER),
             },
         ),
         # --- updates: the workspace gate, then the server-level gate ---
