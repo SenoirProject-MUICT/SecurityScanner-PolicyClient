@@ -1,4 +1,4 @@
-import { apiRequest, ApiRoute, HttpMethod } from '@/libs/api/client'
+import { apiRequest, ApiRoute, fileUploadForm, HttpMethod } from '@/libs/api/client'
 import { apiSessionStorageKey, clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession } from './session'
 import type { AuthService, AuthUser } from './types'
 
@@ -32,6 +32,16 @@ export const apiAuthService: AuthService = {
   },
   async updateProfile(name) {
     const { user } = await apiRequest<{ user: AuthUser }>(ApiRoute.auth.me, { method: HttpMethod.Patch, data: { name } })
+    notifyApiAuthChange(user)
+    return user
+  },
+  async uploadAvatar(file) {
+    const { user } = await apiRequest<{ user: AuthUser }>(ApiRoute.me.avatar, { method: HttpMethod.Post, data: fileUploadForm(file) })
+    notifyApiAuthChange(user)
+    return user
+  },
+  async deleteAvatar() {
+    const { user } = await apiRequest<{ user: AuthUser }>(ApiRoute.me.avatar, { method: HttpMethod.Delete })
     notifyApiAuthChange(user)
     return user
   },

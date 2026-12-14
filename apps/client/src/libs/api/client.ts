@@ -100,6 +100,13 @@ function errorDetail(detail: ErrorBody['detail']) {
 
 export function queryString(values: Record<string, string>) { return new URLSearchParams(values).toString() }
 
+/** A multipart body carrying one file under the field name the upload endpoints expect. */
+export function fileUploadForm(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return form
+}
+
 function refreshSession(refreshToken: string) {
   if (!refreshInFlight) refreshInFlight = requestRefresh(refreshToken).finally(() => { refreshInFlight = null })
   return refreshInFlight
