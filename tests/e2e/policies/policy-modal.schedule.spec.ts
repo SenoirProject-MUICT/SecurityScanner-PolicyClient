@@ -2,7 +2,7 @@ import { localDateKey, openNewPolicy, pickCalendarDate } from '../support/app'
 import { expect, test } from '../support/fixtures'
 import { mockKeys } from '../support/mock-team'
 
-type StoredPolicy = { name: string; effectiveFrom: string | null; effectiveUntil: string | null }
+type StoredPolicy = { id: string; name: string; effectiveFrom: string | null; effectiveUntil: string | null }
 
 const nextMonthDay = (day: number) => {
   const now = new Date()
@@ -67,6 +67,15 @@ test.describe('policy editor when it applies', () => {
     const policy = stored.find((item) => item.name === 'One day policy')
     expect(policy?.effectiveFrom).toBe(day)
     expect(policy?.effectiveUntil).toBe(day)
+
+    // Reopening the policy keeps the one-day range, not an empty or multi-day one.
+    await page.goto(`/${team.workspaceId}/policies/${policy!.id}`)
+    await page.getByRole('button', { name: 'Edit' }).click()
+    const reopened = page.getByRole('dialog', { name: 'Update policy' })
+    await expect(reopened.getByRole('radio', { name: /Between two dates/ })).toBeChecked()
+    const formatted = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(`${day}T00:00:00`))
+    await expect(reopened.locator('.date-range-trigger')).toContainText(`${formatted} – ${formatted}`)
+    await expect(reopened.getByText(/\(1 day\)/)).toBeVisible()
   })
 
   test('a range that begins today uses the user’s local date, not a scheduled future day @regression', async ({ team }) => {

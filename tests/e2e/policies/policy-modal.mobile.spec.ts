@@ -1,3 +1,4 @@
+import { localDateKey, pickCalendarDate } from '../support/app'
 import { expect, test } from '../support/fixtures'
 
 test.describe('policy editor on phone', () => {
@@ -47,5 +48,27 @@ test.describe('policy editor on phone', () => {
     expect((await done.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     await done.click()
     await expect(sheet).toBeHidden()
+  })
+
+  test('a single-day range can be picked on the phone date sheet @mobile', async ({ page, team }) => {
+    await team.as('admin')
+    await page.goto(`/${team.workspaceId}/policies?new=1`)
+    const dialog = page.getByRole('dialog', { name: 'Create a policy' })
+    await dialog.getByRole('radio', { name: /Between two dates/ }).check()
+    await dialog.getByRole('button', { name: 'Choose start and end dates' }).click()
+
+    const sheet = page.locator('[data-slot="sheet-content"]')
+    await expect(sheet).toBeVisible()
+    const now = new Date()
+    const day = localDateKey(new Date(now.getFullYear(), now.getMonth() + 1, 15))
+    await pickCalendarDate(page, day)
+    // The second tap on the same day completes a one-day range.
+    await page.locator(`[data-day="${day}"] button`).first().click()
+    await page.getByRole('button', { name: 'Done' }).click()
+    await expect(sheet).toBeHidden()
+
+    const formatted = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(`${day}T00:00:00`))
+    await expect(dialog.locator('.date-range-trigger')).toContainText(`${formatted} – ${formatted}`)
+    await expect(dialog.getByText(/\(1 day\)/)).toBeVisible()
   })
 })
