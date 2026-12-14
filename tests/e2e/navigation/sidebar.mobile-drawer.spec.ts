@@ -1,6 +1,6 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { destinations, menuItem, navLink, sidebarToggle, workspaceMenuButton } from '../support/sidebar'
+import { destinations, navLink, sidebarToggle, workspaceMenuButton } from '../support/sidebar'
 
 // Tagged @mobile, so these run in the 360px projects.
 test.skip(({ mode }) => mode !== 'mock', 'The sidebar does not depend on the API; these run against the mock client.')
@@ -20,15 +20,17 @@ test.describe('Phone drawer', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Code review' })).toBeVisible()
   })
 
-  test('holds the workspace menu, and Escape closes the menu before the drawer @mobile @a11y', async ({ page }) => {
+  test('opens the workspace menu as a sheet, and Escape closes the sheet before the drawer @mobile @a11y', async ({ page }) => {
     await openMockWorkspace(page)
     await sidebarToggle(page).click()
     await workspaceMenuButton(page).press('Enter')
-    await expect(menuItem(page, 'Sign out')).toBeVisible()
+    const sheet = page.getByRole('dialog', { name: 'Workspace menu' })
+    await expect(sheet).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('menu')).toHaveCount(0)
-    await expect(workspaceMenuButton(page)).toBeFocused()
+    // The sheet closes first; the drawer behind it is still there.
+    await expect(sheet).toHaveCount(0)
     await expect(page.getByRole('dialog')).toHaveCount(1)
+    await expect(workspaceMenuButton(page)).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })

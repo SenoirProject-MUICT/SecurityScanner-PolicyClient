@@ -35,7 +35,7 @@ test.describe('Sidebar legibility', () => {
         current: navLink(page, 'Overview'),
         groupHeading: sidebarNav(page).getByText('GitHub', { exact: true }),
         workspace: page.getByRole('button', { name: /^Workspace menu/ }),
-        version: page.getByRole('button', { name: /^Version / }),
+        profile: page.getByRole('button', { name: /^Account menu/ }),
       }
       for (const [name, locator] of Object.entries(samples)) {
         await expect(locator).toBeVisible()
@@ -46,7 +46,7 @@ test.describe('Sidebar legibility', () => {
 
   test('sets destinations in regular weight, with only the current one medium @regression', async ({ page }) => {
     await openMockWorkspace(page)
-    await expect(navLink(page, 'Code review')).toHaveCSS('font-size', '13px')
+    await expect(navLink(page, 'Code review')).toHaveCSS('font-size', '14px')
     await expect(navLink(page, 'Code review')).toHaveCSS('font-weight', '400')
     await expect(navLink(page, 'Overview')).toHaveCSS('font-weight', '500')
   })

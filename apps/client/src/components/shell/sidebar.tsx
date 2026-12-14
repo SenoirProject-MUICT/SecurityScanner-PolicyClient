@@ -1,0 +1,67 @@
+import { useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, useSidebar } from '@/components/ui/sidebar'
+import { SidebarBrand } from '@/components/shell/sidebar-brand'
+import { SidebarNav } from '@/components/shell/sidebar-nav'
+import { SidebarProfile } from '@/components/shell/sidebar-profile'
+import { SidebarTools } from '@/components/shell/sidebar-tools'
+import { WorkspaceMenu } from '@/components/shell/workspace-menu-dialog'
+import { withWorkspaceId } from '@/libs/workspaces/navigation'
+import type { WorkspaceOption } from '@/libs/workspaces/types'
+
+type AppSidebarProps = {
+  workspaceId: string
+  workspaceName: string
+  workspaces: WorkspaceOption[]
+  onSelectWorkspace: (workspaceId: string) => void
+  onSearch: (fromDrawer: boolean) => void
+  onSearchIntent: () => void
+}
+
+/**
+ * The app shell's sidebar: which product, which workspace, where you can go, and who you are,
+ * in that order. Each block is its own file so page work does not collide with it.
+ */
+export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWorkspace, onSearch, onSearchIntent }: AppSidebarProps) {
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const { isMobile, setOpenMobile } = useSidebar()
+  // On phones the sidebar is a drawer over the page, so it has to close once you've gone somewhere.
+  useEffect(() => { setOpenMobile(false) }, [pathname, setOpenMobile])
+
+  function openSearch() {
+    setOpenMobile(false)
+    onSearch(isMobile)
+  }
+
+  // The Policies page owns the editor; ?new=1 asks it to open.
+  function createPolicy() {
+    const policiesPath = withWorkspaceId('/policies', workspaceId)
+    const params = new URLSearchParams(pathname === policiesPath ? search : '')
+    params.set('new', '1')
+    setOpenMobile(false)
+    navigate(`${policiesPath}?${params}`)
+  }
+
+  return <Sidebar collapsible="icon" className="app-sidebar">
+    <SidebarHeader className="app-sidebar-header">
+      <SidebarBrand workspaceId={workspaceId} />
+      <WorkspaceMenu
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+        workspaces={workspaces}
+        onSelectWorkspace={onSelectWorkspace}
+        onCloseDrawer={() => setOpenMobile(false)}
+      />
+      <SidebarTools onSearch={openSearch} onSearchIntent={onSearchIntent} onCreatePolicy={createPolicy} />
+    </SidebarHeader>
+    <SidebarContent className="app-sidebar-content">
+      <nav aria-label="Main">
+        <SidebarNav workspaceId={workspaceId} />
+      </nav>
+    </SidebarContent>
+    <SidebarFooter className="app-sidebar-footer">
+      <SidebarProfile workspaceId={workspaceId} onCloseDrawer={() => setOpenMobile(false)} />
+    </SidebarFooter>
+  </Sidebar>
+}

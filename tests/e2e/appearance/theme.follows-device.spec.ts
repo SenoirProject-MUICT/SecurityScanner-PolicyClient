@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { sidebarToggle, workspaceMenuButton } from '../support/sidebar'
+import { profileMenuButton, sidebarToggle } from '../support/sidebar'
 
 test.skip(({ mode }) => mode !== 'mock', 'The theme is client-only; no API is involved.')
 
@@ -18,8 +18,9 @@ async function blockAppScripts(page: Page) {
   })
 }
 
+/** Appearance is an interim group in the profile menu until Workspace settings carries it. */
 async function openAppearanceMenu(page: Page) {
-  await workspaceMenuButton(page).click()
+  await profileMenuButton(page).click()
   await expect(page.getByRole('menu')).toBeVisible()
 }
 
@@ -147,14 +148,16 @@ test.describe('dark device', () => {
 test.describe('phone', () => {
   test.use({ colorScheme: 'light', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  test('the Appearance rows are 44px tall in the drawer @mobile @a11y', async ({ page }) => {
+  test('the Appearance rows are 48px tall in the profile sheet @mobile @a11y', async ({ page }) => {
     await openMockWorkspace(page)
     await sidebarToggle(page).click()
-    await workspaceMenuButton(page).click()
+    await profileMenuButton(page).click()
+    const sheet = page.getByRole('dialog', { name: 'Account menu' })
+    await expect(sheet).toBeVisible()
     for (const name of ['Light', 'Dark', 'System']) {
-      const item = page.getByRole('menuitemradio', { name })
+      const item = sheet.getByRole('radio', { name })
       await expect(item).toBeVisible()
-      expect(Math.round((await item.boundingBox())!.height)).toBe(44)
+      expect(Math.round((await item.boundingBox())!.height)).toBe(48)
     }
   })
 })
