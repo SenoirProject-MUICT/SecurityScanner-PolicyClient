@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 const script = path.resolve(__dirname, '../../../scripts/screenshot.ts')
 
-test('@smoke screenshot gallery lists every captured page and shows its images', async ({ page }) => {
+test('@smoke screenshot gallery lists every captured page and shows its images', async ({ page, baseURL }) => {
   test.skip(test.info().project.name !== 'mock', 'The screenshot tooling runs on the mock project only.')
   const out = mkdtempSync(path.join(os.tmpdir(), 'zentra-tooling-gallery-'))
   try {
@@ -18,6 +18,7 @@ test('@smoke screenshot gallery lists every captured page and shows its images',
       script,
       '--routes', '/policies',
       '--gallery',
+      '--base-url', baseURL!,
       '--out', out,
     ], { encoding: 'utf8', timeout: 180_000 })
 
