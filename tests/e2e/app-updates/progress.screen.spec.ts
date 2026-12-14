@@ -26,7 +26,7 @@ for (const outcome of [
         } })
       })
       await team.as('admin')
-      await page.goto(`/${team.workspaceId}/settings`)
+      await page.goto(`/${team.workspaceId}/app-settings`)
       await page.getByRole('button', { name: 'View update' }).first().click()
       const dialog = page.getByRole('dialog', { name: 'Update to v99.0.0' })
       await dialog.getByRole('button', { name: 'Continue' }).click()
@@ -39,7 +39,7 @@ for (const outcome of [
       if (outcome.message) await expect(page.getByRole('status')).toHaveText(outcome.message)
       await page.getByRole('button', { name: outcome.button }).click()
       await expect(page.getByRole('heading', { name: outcome.title })).toBeHidden()
-      await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/settings$`))
+      await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/app-settings$`))
     })
   })
 }

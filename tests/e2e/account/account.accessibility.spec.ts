@@ -1,0 +1,77 @@
+import { expect, test } from '../support/fixtures'
+import { openMockWorkspace } from '../support/mock-workspace'
+
+test.skip(({ mode }) => mode !== 'mock', 'Account settings are drawn by the mock client.')
+
+test.describe('Account settings accessibility', () => {
+  test('has one H1, labelled sections and an upload button described by the photo help @a11y', async ({ page }) => {
+    await openMockWorkspace(page, { path: '/settings' })
+
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+    await expect(page.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible()
+    for (const name of ['Profile', 'Sign-in', 'Session']) await expect(page.getByRole('region', { name })).toBeVisible()
+    await expect(page.locator('section[aria-labelledby]')).toHaveCount(3)
+
+    const upload = page.getByRole('button', { name: 'Upload photo', exact: true })
+    await expect(upload).toHaveAccessibleDescription('PNG, JPEG or WebP, up to 2 MB.')
+    await expect(page.locator('input[type="file"]')).toHaveAttribute('accept', 'image/png,image/jpeg,image/webp')
+  })
+
+  test('follows the tab order and returns focus from the password form @a11y', async ({ page }) => {
+    await openMockWorkspace(page, { path: '/settings' })
+    const upload = page.getByRole('button', { name: 'Upload photo', exact: true })
+    await upload.focus()
+
+    await page.keyboard.press('Tab')
+    await expect(page.getByLabel('Name', { exact: true })).toBeFocused()
+
+    await page.keyboard.press('Tab')
+    const trigger = page.getByRole('button', { name: 'Change password' })
+    await expect(trigger).toBeFocused()
+
+    await page.keyboard.press('Enter')
+    const current = page.getByLabel('Current password', { exact: true })
+    await expect(current).toBeFocused()
+
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+    await expect(current).toBeHidden()
+
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeFocused()
+  })
+
+  test('announces name and password errors and ties them to their fields @a11y', async ({ page }) => {
+    await openMockWorkspace(page, { path: '/settings' })
+    const name = page.getByLabel('Name', { exact: true })
+    await name.fill('')
+    await expect(name).toHaveAttribute('aria-invalid', 'true')
+    await expect(name).toHaveAccessibleDescription('Enter your name.')
+    await expect(page.locator('#account-name-error')).toHaveRole('alert')
+
+    await page.getByRole('button', { name: 'Change password' }).click()
+    const current = page.getByLabel('Current password', { exact: true })
+    await expect(current).toBeFocused()
+    await current.fill('old-password-1')
+    await page.getByLabel('New password', { exact: true }).fill('short')
+    await page.getByLabel('Confirm new password', { exact: true }).fill('other')
+    await page.getByRole('button', { name: 'Update password', exact: true }).click()
+
+    const nextField = page.getByLabel('New password', { exact: true })
+    const confirmField = page.getByLabel('Confirm new password', { exact: true })
+    await expect(nextField).toHaveAccessibleDescription(/Use at least 8 characters\./)
+    await expect(confirmField).toHaveAccessibleDescription("Passwords don't match.")
+    await expect(nextField).toHaveAttribute('aria-invalid', 'true')
+    await expect(confirmField).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByRole('alert').filter({ hasText: "Passwords don't match." })).toBeVisible()
+  })
+
+  test('announces the photo upload error @a11y', async ({ page }) => {
+    await openMockWorkspace(page, { path: '/settings' })
+    const chooser = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: 'Upload photo', exact: true }).click()
+    await (await chooser).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a photo') })
+
+    await expect(page.getByRole('region', { name: 'Profile' }).getByRole('alert')).toHaveText('Zentra accepts PNG, JPEG or WebP images.')
+  })
+})

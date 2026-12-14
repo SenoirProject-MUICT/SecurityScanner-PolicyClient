@@ -1,14 +1,24 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { authMutationKeys } from './query-keys'
-import { authService } from './index'
+import { authMutationKeys, authQueryKeys } from './query-keys'
+import { authService, type AuthUser } from './index'
 import { useAuthStore } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
 export function useAuthMutations() {
   const queryClient = useQueryClient()
+  const applyUser = (user: AuthUser) => {
+    useAuthStore.setState({ user })
+    void queryClient.invalidateQueries({ queryKey: authQueryKeys.current() })
+  }
   const signIn = useMutation({ mutationKey: authMutationKeys.signIn(), mutationFn: ({ email, password }: { email: string; password: string }) => authService.signIn(email, password) })
   const signUp = useMutation({ mutationKey: authMutationKeys.signUp(), mutationFn: ({ email, password, name }: { email: string; password: string; name: string }) => authService.signUp(email, password, name) })
-  const updateProfile = useMutation({ mutationKey: authMutationKeys.updateProfile(), mutationFn: authService.updateProfile })
+  const updateProfile = useMutation({ mutationKey: authMutationKeys.updateProfile(), mutationFn: authService.updateProfile, onSuccess: applyUser })
+  const uploadAvatar = useMutation({ mutationKey: authMutationKeys.uploadAvatar(), mutationFn: (file: File) => authService.uploadAvatar(file), onSuccess: applyUser })
+  const deleteAvatar = useMutation({ mutationKey: authMutationKeys.deleteAvatar(), mutationFn: () => authService.deleteAvatar(), onSuccess: applyUser })
+  const changePassword = useMutation({
+    mutationKey: authMutationKeys.changePassword(),
+    mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) => authService.changePassword(currentPassword, newPassword),
+  })
   const signOut = useMutation({
     mutationKey: authMutationKeys.signOut(),
     mutationFn: authService.signOut,
@@ -18,7 +28,10 @@ export function useAuthMutations() {
     signIn: (email: string, password: string) => signIn.mutateAsync({ email, password }),
     signUp: (email: string, password: string, name: string) => signUp.mutateAsync({ email, password, name }),
     updateProfile: updateProfile.mutateAsync,
+    uploadAvatar: (file: File) => uploadAvatar.mutateAsync(file),
+    deleteAvatar: () => deleteAvatar.mutateAsync(),
+    changePassword: (currentPassword: string, newPassword: string) => changePassword.mutateAsync({ currentPassword, newPassword }),
     signOut: signOut.mutateAsync,
-    isPending: signIn.isPending || signUp.isPending || updateProfile.isPending || signOut.isPending,
+    isPending: signIn.isPending || signUp.isPending || updateProfile.isPending || uploadAvatar.isPending || deleteAvatar.isPending || changePassword.isPending || signOut.isPending,
   }
 }
