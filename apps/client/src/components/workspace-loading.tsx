@@ -5,7 +5,14 @@ import { BRAND } from '@/constants/brand'
 /** Shown for 4s before "Still loading…" appears, so a normal load never shows it. */
 const SLOW_TEXT_DELAY_MS = 4000
 
-export function WorkspaceLoading() {
+type WorkspaceLoadingProps = {
+  /** Called when the Z is fully drawn, so the router can let the stroke finish before handing over. */
+  onSettled?: () => void
+  /** Data became ready before the mark appeared: never paint it while exiting. */
+  hidden?: boolean
+}
+
+export function WorkspaceLoading({ onSettled, hidden = false }: WorkspaceLoadingProps) {
   const [isSlow, setIsSlow] = useState(false)
 
   useEffect(() => {
@@ -13,9 +20,9 @@ export function WorkspaceLoading() {
     return () => window.clearTimeout(timer)
   }, [])
 
-  return <main className="workspace-loading" role="status" aria-live="polite" aria-label={`Loading ${BRAND.name}`}>
+  return <main className={`workspace-loading${hidden ? ' is-hidden' : ''}`} role="status" aria-live="polite" aria-label={`Loading ${BRAND.name}`}>
     <div className="workspace-loading-stack">
-      <ZentraMarkDrawn />
+      <ZentraMarkDrawn onSettled={onSettled} />
       {isSlow && <span className="workspace-loading-slow">Still loading…</span>}
     </div>
   </main>

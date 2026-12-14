@@ -1165,6 +1165,7 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 /* Workspace loading */
 .workspace-transition { width: 100%; min-height: 100svh; transform-origin: center center; }
 .workspace-loading { display: grid; min-height: 100svh; place-items: center; background: var(--surface-canvas); }
+.workspace-loading.is-hidden { visibility: hidden; }
 .workspace-loading-stack { position: relative; display: grid; justify-items: center; }
 .zentra-drawn { width: 72px; height: 62px; color: var(--text-primary); opacity: 0; transform: translateY(4px); animation: zentra-in 220ms var(--ease-out) 150ms forwards, zentra-breathe 2400ms ease-in-out 1600ms infinite; }
 .zentra-drawn-ghost { fill: currentColor; fill-opacity: .10; }
