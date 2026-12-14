@@ -63,6 +63,8 @@ test.describe('policy actions on a phone', () => {
     await moreButton(page, 'Swipe policy').click()
     const sheet = page.getByRole('dialog', { name: 'Swipe policy' })
     await expect(sheet).toBeVisible()
+    // Wait for the entry slide to finish, so the grab handle is where the drag starts.
+    await expect(sheet).toHaveCSS('transform', 'none')
 
     const handle = sheet.locator('[data-slot="policy-sheet-handle"]')
     const box = await handle.boundingBox()
@@ -71,7 +73,7 @@ test.describe('policy actions on a phone', () => {
     const y = box.y + box.height / 2
     await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.mouse.move(x, y + 160, { steps: 8 })
+    await page.mouse.move(x, y + 200, { steps: 10 })
     await page.mouse.up()
 
     await expect(sheet).toBeHidden()
