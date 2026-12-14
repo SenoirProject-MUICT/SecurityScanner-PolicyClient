@@ -9,11 +9,13 @@ pnpm screenshot -- --routes /policies,/team
 pnpm screenshot -- --all --out /tmp/zentra-shots
 ```
 
-Routes are workspace-relative, so `/policies` becomes `/<workspace>/policies`. The script builds the
-mock client when no mock server is running, seeds the workspace, and waits for the network and for
-loading skeletons to clear. It captures desktop (1440×900) and phone (390×844) in light and dark.
-`--scenario rich|empty|long-text` picks the seed (default `rich`). The default output is a new folder
-in the system temp dir; `--out` must be outside the repository. Every written path is printed.
+Routes are workspace-relative, so `/policies` becomes `/<workspace>/policies`. The script always
+builds the mock client from this working tree, so another checkout's server can never be captured;
+pass `--base-url http://localhost:5391` to reuse an already running server. It seeds the workspace
+and waits for the network and for loading skeletons to clear. It captures desktop (1440×900) and
+phone (390×844) in light and dark. `--scenario rich|empty|long-text` picks the seed (default
+`rich`). The default output is a new folder in the system temp dir; `--out` must be outside the
+repository. Every written path is printed.
 
 ## One page to review them all
 

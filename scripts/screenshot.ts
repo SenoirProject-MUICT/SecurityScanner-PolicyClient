@@ -18,7 +18,6 @@ import { buildMockSeed, MOCK_KEYS, type MockScenario, type MockSeed } from '../t
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const CLIENT_DIR = path.join(ROOT, 'apps/client')
-const DEFAULT_MOCK_URL = `http://localhost:${process.env.E2E_MOCK_PORT ?? 5391}`
 const SCENARIOS: MockScenario[] = ['rich', 'empty', 'long-text']
 
 type ViewportName = 'desktop' | 'phone'
@@ -38,6 +37,7 @@ type Args = {
   scenario: MockScenario
   gallery: boolean
   compare?: string
+  baseUrl?: string
 }
 
 type Shot = { route: string; url: string; viewport: ViewportName; theme: Theme; file: string }
@@ -56,6 +56,7 @@ Options:
   --themes <a,b>        light,dark (default: light,dark)
   --scenario <name>     rich,empty,long-text (default: rich)
   --out <dir>           Output directory (default: a new folder in the system temp dir)
+  --base-url <url>      Capture from an already running server instead of building this tree
   --gallery             Also write gallery.html showing every captured page
   --compare <git-ref>   Capture the same pages at <git-ref> and write side-by-side images`
 }
@@ -99,6 +100,7 @@ function parseArgs(argv: string[]): Args {
     else if (flag === '--out') args.out = path.resolve(value())
     else if (flag === '--scenario') args.scenario = value() as MockScenario
     else if (flag === '--compare') args.compare = value()
+    else if (flag === '--base-url') args.baseUrl = value().replace(/\/$/, '')
     else fail(`Unknown option ${flag}.`)
   }
 
@@ -107,6 +109,7 @@ function parseArgs(argv: string[]): Args {
   if (!SCENARIOS.includes(args.scenario)) fail(`Unknown scenario "${args.scenario}". Valid scenarios: ${SCENARIOS.join(', ')}.`)
   if (args.gallery && !args.routes.length) args.all = true
   if (!args.all && !args.routes.length) fail('Provide --routes or --all.')
+  if (args.baseUrl && args.compare) fail('--base-url cannot be combined with --compare; both sides are built from their own tree.')
   if (args.out === ROOT || args.out.startsWith(`${ROOT}${path.sep}`)) fail('--out must be outside the repository. Use a directory in the system temp dir.')
 
   mkdirSync(args.out, { recursive: true })
@@ -181,12 +184,15 @@ async function waitForServer(url: string, timeoutMs = 90_000) {
   throw new Error(`Timed out waiting for ${url}`)
 }
 
-/** Serve the mock client, reusing an already running Playwright mock server when there is one. */
-async function startServer(clientDir = CLIENT_DIR): Promise<Server> {
-  // A running server serves the working tree, never another git ref.
-  if (clientDir === CLIENT_DIR && await serverAnswers(DEFAULT_MOCK_URL)) {
-    console.log(`Using the running mock server at ${DEFAULT_MOCK_URL}`)
-    return { url: DEFAULT_MOCK_URL, stop: async () => {} }
+/**
+ * Serve the mock client. Always builds the given tree, so a server from another checkout or an
+ * older build can never be captured by mistake. Pass --base-url to use a running server instead.
+ */
+async function startServer(clientDir = CLIENT_DIR, baseUrl?: string): Promise<Server> {
+  if (baseUrl) {
+    if (!(await serverAnswers(baseUrl))) throw new Error(`No server answers at ${baseUrl}. Start one or omit --base-url.`)
+    console.log(`Using the provided mock server at ${baseUrl}`)
+    return { url: baseUrl, stop: async () => {} }
   }
 
   const outDir = mkdtempSync(path.join(os.tmpdir(), 'zentra-shot-build-'))
@@ -473,13 +479,13 @@ async function main() {
       console.log(`\nCapturing ${args.compare} for comparison…`)
       await captureAtRef(args.compare, args, seed, routes, browser, beforeDir)
       console.log(`\nCapturing the working tree…`)
-      server = await startServer()
+      server = await startServer(CLIENT_DIR)
       const shots = await capture({ baseUrl: server.url, routes, viewports: args.viewports, themes: args.themes, scenario: args.scenario, outDir: args.out, seed, browser })
       await stitch(browser, shots, beforeDir, args.out)
       if (args.gallery) await writeGallery(args.out, shots, args.scenario)
       rmSync(beforeDir, { recursive: true, force: true })
     } else {
-      server = await startServer()
+      server = await startServer(CLIENT_DIR, args.baseUrl)
       const shots = await capture({ baseUrl: server.url, routes, viewports: args.viewports, themes: args.themes, scenario: args.scenario, outDir: args.out, seed, browser })
       if (args.gallery) await writeGallery(args.out, shots, args.scenario)
     }
