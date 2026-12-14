@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 const script = path.resolve(__dirname, '../../../scripts/screenshot.ts')
 
 test('@smoke screenshot gallery lists every captured page and shows its images', async ({ page }) => {
+  test.skip(test.info().project.name !== 'mock', 'The screenshot tooling runs on the mock project only.')
   const out = mkdtempSync(path.join(os.tmpdir(), 'zentra-tooling-gallery-'))
   try {
     execFileSync(process.execPath, [

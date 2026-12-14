@@ -7,6 +7,7 @@ import path from 'node:path'
 const script = path.resolve(__dirname, '../../../scripts/screenshot.ts')
 
 test('@smoke screenshot captures policies at both viewports and themes', async () => {
+  test.skip(test.info().project.name !== 'mock', 'The screenshot tooling runs on the mock project only.')
   const out = mkdtempSync(path.join(os.tmpdir(), 'zentra-tooling-shots-'))
   try {
     execFileSync(process.execPath, [
