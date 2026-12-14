@@ -103,7 +103,7 @@ def test_other_schemas_reject_nul_bytes():
 
 
 def test_update_and_delete_missing_label_returns_404(monkeypatch):
-    monkeypatch.setattr(labels_service, "require_admin", lambda *_args: None)
+    monkeypatch.setattr(labels_service, "require_security_admin_or_owner", lambda *_args: None)
     monkeypatch.setattr(labels_service, "get_admin_client", lambda: object())
     monkeypatch.setattr(labels_service.repository, "rename_label_row", lambda *_args: None)
     monkeypatch.setattr(labels_service.repository, "get_label_row", lambda *_args: None)
@@ -128,7 +128,7 @@ def test_update_and_delete_missing_label_returns_404(monkeypatch):
 def test_non_member_create_label_returns_403(monkeypatch):
     monkeypatch.setattr(
         labels_service,
-        "require_member",
+        "require_security_admin_or_owner",
         lambda *_args: (_ for _ in ()).throw(
             HTTPException(status_code=403, detail="Not a member.")
         ),

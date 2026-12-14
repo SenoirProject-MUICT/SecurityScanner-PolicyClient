@@ -65,12 +65,13 @@ def delete_policy_row(client: Any, policy_id: str, workspace_id: str) -> bool:
     )
 
 
-def count_active_admins(admin: Any, workspace_id: str) -> int:
+def count_active_writers(admin: Any, workspace_id: str) -> int:
+    """Active members who may approve policies: the owner and security admins."""
     return (
         admin.table("workspace_memberships")
         .select("id", count="exact", head=True)
         .eq("workspace_id", workspace_id)
-        .eq("role", "admin")
+        .in_("role", ("owner", "security_admin"))
         .eq("status", "active")
         .execute()
         .count

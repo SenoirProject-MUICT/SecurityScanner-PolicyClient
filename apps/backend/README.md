@@ -3,14 +3,24 @@
 The backend workspace contains two services with distinct responsibilities:
 
 - `src/policydesk_api` is the FastAPI application. It handles authentication, policies, labels, workspace membership, and GitHub repository integration over versioned HTTP routes.
-- `supabase` owns Postgres, schema migrations, Auth, and RLS policies. FastAPI is the only application service that talks to Supabase. It verifies user access tokens, uses the user's JWT for policy and label operations protected by RLS, and uses the service role for workspace membership workflows. Workspace scoped admin actions also verify active membership and the admin role first.
+- `supabase` owns Postgres, schema migrations, Auth, and RLS policies. FastAPI is the only application service that talks to Supabase. It verifies user access tokens, uses the user's JWT for policy and label operations protected by RLS, and uses the service role for workspace membership workflows. Workspace scoped write actions also verify active membership and the required role first.
+
+## Roles
+
+Every workspace has exactly one **owner** (its creator; transferable through the `transfer-ownership` workspace-member action), any number of **security admins**, and any number of **reviewers**:
+
+- **Owner** — everything, and the only role that may manage the workspace: members, join codes, invitations, role changes, the policy-review setting, the GitHub App connection, renaming and deleting the workspace, and transferring ownership. One active owner per workspace is enforced by a partial unique index, and the database trigger `enforce_workspace_owner` refuses to remove or demote an owner until ownership is transferred.
+- **Security admin** — may create, edit, and delete workspace content: policies (including submit, approve, reject, publish, and status changes), labels, and acting on pull requests. Cannot manage the workspace itself.
+- **Reviewer** — strictly read-only: no create, edit, delete, status change, or review decision anywhere. Invitations and join codes always create reviewers; the owner promotes people later.
+
+The permission checks live in one place, `src/policydesk_api/core/permissions.py`: `require_reviewer_or_above` (read), `require_security_admin_or_owner` (write), `require_owner` (workspace management), and `require_any_workspace_owner` (the GitHub App connection, which an active owner of *any* workspace may use — a deliberate exception to per-workspace scoping). `tests/integration/test_permission_matrix.py` asserts every route against every role.
 
 ## FastAPI layout
 
 ```text
 src/policydesk_api/
   api/v1/          HTTP routers grouped by API version
-  core/            Settings and cross-cutting application infrastructure
+  core/            Settings, permissions, and cross-cutting application infrastructure
   schemas/         Request and response contracts
   services/        Business workflows and orchestration
   repositories/    Data access boundaries
@@ -53,28 +63,28 @@ The API is available at `http://127.0.0.1:8000`; interactive docs are at `/docs`
 
 The client only needs `VITE_API_BASE_URL`; it does not need Supabase credentials. Set `POLICYDESK_CORS_ORIGINS` to a JSON array for multiple allowed origins, for example `["http://localhost:5173","https://app.example.com"]`. Never place the service role key in the client environment.
 
-Workspace join codes are hashed for validation and encrypted for workspace-admin reveal. Set `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY` to a stable random secret in each backend environment; if omitted, the service role key is used to derive the encryption key. Keep this secret stable so previously created codes can still be revealed. Apply the `20261020000000_workspace_join_code_recovery.sql` migration before using code reveal in an existing database. Codes created before the migration cannot be recovered because only their hashes were stored.
+Workspace join codes are hashed for validation and encrypted for owner-only reveal. Set `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY` to a stable random secret in each backend environment; if omitted, the service role key is used to derive the encryption key. Keep this secret stable so previously created codes can still be revealed. Apply the `20261020000000_workspace_join_code_recovery.sql` migration before using code reveal in an existing database. Codes created before the migration cannot be recovered because only their hashes were stored.
 
 ## API routes
 
 - `/api/v1/auth/*` — proxies sign-in, sign-up, refresh, sign-out, current user, and profile updates to Supabase Auth.
 - `POST /api/v1/auth/me/password` (`{"currentPassword", "newPassword"}`) — the signed-in person changes their own password; success is `204 No Content`. The current password is verified against Supabase Auth first: a wrong one is `400 {"detail": "Current password is incorrect."}`, and `newPassword` must be 8–72 UTF-8 bytes (`422`) and differ from the current one (`400 {"detail": "New password must be different."}`). The update uses the service role server-side and always targets the signed-in account; the request carries no user id.
 - `/api/v1/policies` and `/api/v1/policies/activity` — policy records and activity history.
-- `/api/v1/policies/{id}/submit`, `/approve`, and `/reject` — the admin approval workflow, available only when the workspace has policy review on (`409` otherwise). `POST /api/v1/policies/{id}/publish` publishes a draft when review is off. `/history` is the per-policy history. `PATCH /api/v1/policies/{id}/status` turns published policies on or off and is limited to admins.
-- `GET` and `PUT /api/v1/workspace-settings` — the workspace's policy review setting (off by default). Any member can read it; only admins can change it.
+- `/api/v1/policies/{id}/submit`, `/approve`, and `/reject` — the review workflow, available only when the workspace has policy review on (`409` otherwise) and limited to security admins and the owner (a submitter who is not the only writer needs someone else to approve). `POST /api/v1/policies/{id}/publish` publishes a draft when review is off. `/history` is the per-policy history. `PATCH /api/v1/policies/{id}/status` turns published policies on or off and is limited to security admins and the owner. Reviewers can read everything but change nothing.
+- `GET` and `PUT /api/v1/workspace-settings` — the workspace's policy review setting (off by default). Any active member can read it; only the owner can change it.
 
 The API decides a saved policy's status from the review setting and is the only writer: `20261025000000_optional_policy_review.sql` revokes direct `insert`/`update` on `policies` from user tokens. Deploy that migration and this API version together.
 - `/api/v1/labels` — workspace label CRUD and policy label propagation.
 - `/api/v1/workspace-members` — membership, invitations, and expiring join-code actions.
 - `GET /api/v1/integrations/github/status` — whether this server has a GitHub App configured.
-- `GET /api/v1/integrations/github/install-url` — where **Connect GitHub** goes (install or authorize page) with a signed, 10-minute `state`; `new_account=true` forces the install page. Admins only.
-- `GET` and `POST /api/v1/integrations/github/pending-installations` — list and connect the accounts an admin may choose after authorizing. Admins only.
-- `GET /api/v1/integrations/github/callback` — GitHub App Callback URL. Redirects to `{POLICYDESK_APP_BASE_URL}/{workspaceId}/repositories` with `?github=confirm&installation=…&token=…` after an install (the web app then finishes with `POST pending-installations`), `?github=choose&token=…` when the admin still has to pick an account, `?github=connected` when the workspace already had that installation (it is refreshed), or `?github=error&reason=<code>`. It never links a new account itself.
+- `GET /api/v1/integrations/github/install-url` — where **Connect GitHub** goes (install or authorize page) with a signed, 10-minute `state`; `new_account=true` forces the install page. Owners only: an active owner of at least one workspace (not necessarily this one) may use the GitHub App connection.
+- `GET` and `POST /api/v1/integrations/github/pending-installations` — list and connect the accounts an owner may choose after authorizing. Owners only, as above.
+- `GET /api/v1/integrations/github/callback` — GitHub App Callback URL. Redirects to `{POLICYDESK_APP_BASE_URL}/{workspaceId}/repositories` with `?github=confirm&installation=…&token=…` after an install (the web app then finishes with `POST pending-installations`), `?github=choose&token=…` when the owner still has to pick an account, `?github=connected` when the workspace already had that installation (it is refreshed), or `?github=error&reason=<code>`. It never links a new account itself.
 - `POST /api/v1/integrations/github/webhook` — signed GitHub webhooks. Deliveries are deduplicated by `X-GitHub-Delivery` and processed after the response.
 - `GET /api/v1/integrations/github/user/authorize-url`, `POST` and `DELETE /api/v1/integrations/github/user` — link or unlink the signed-in person's own GitHub account.
-- `/api/v1/repository-connections` — list connections with every repository the installation can see and whether each is linked (members), `POST /{id}/sync` to sync now, `PUT /{id}/linked-repositories` with `{"repositoryIds": [...]}` to choose which repositories the workspace follows, and `DELETE /{id}` to disconnect (admins). Unlinking a repository deletes its imported pull requests. Disconnecting removes Policy Desk's copy only; uninstall the app on GitHub to revoke its access.
+- `/api/v1/repository-connections` — list connections with every repository the installation can see and whether each is linked (any active member), `POST /{id}/sync` to sync now, `PUT /{id}/linked-repositories` with `{"repositoryIds": [...]}` to choose which repositories the workspace follows, and `DELETE /{id}` to disconnect (owners, as above). Unlinking a repository deletes its imported pull requests. Disconnecting removes Policy Desk's copy only; uninstall the app on GitHub to revoke its access.
 - `/api/v1/review-requests` and `/api/v1/review-requests/{id}` — imported pull requests and their changed files. `state` defaults to `open`; pass `all` for every state.
-- `GET /api/v1/review-requests/{id}/status` — read live from GitHub: checks, mergeability, review decision, and what the caller may do. `POST /{id}/merge` (`{"method", "headSha", "title", "message"}`), `/close`, and `/reopen` act with the caller's GitHub account. Active workspace members only.
+- `GET /api/v1/review-requests/{id}/status` — read live from GitHub: checks, mergeability, review decision, and what the caller may do (any active member). `POST /{id}/merge` (`{"method", "headSha", "title", "message"}`), `/close`, and `/reopen` act with the caller's GitHub account; security admins and the owner only.
 
 The workspace route currently accepts the existing action payload so the UI migration stays small. New API resources should use explicit HTTP operations and resource paths.
 - `POST /api/v1/me/avatar` (multipart, field `file`) and `DELETE /api/v1/me/avatar` — the signed-in person's own profile picture. The response is `{"avatarUrl": …}` (or `null` after a delete), and `GET /api/v1/auth/me` carries the same `avatarUrl`.
@@ -96,7 +106,7 @@ Policy Desk has no shared GitHub App. Each installation creates its own, so your
 | An organization | `pnpm github:setup --org <name>` (you need permission to create GitHub Apps in that organization) |
 | Several people's accounts, with no organization | `pnpm github:setup --public` |
 
-Everyone else on the same installation creates nothing: a workspace admin clicks **Connect GitHub**.
+Everyone else on the same installation creates nothing: a workspace owner clicks **Connect GitHub**.
 
 A browser page opens. Continue to GitHub, click **Create GitHub App**, and the credentials are written to `apps/backend/.env` (ignored by git, readable only by you, never printed). Restart the API afterwards.
 
@@ -113,23 +123,23 @@ Open the web app at exactly the `--app-url` address. `localhost` and `127.0.0.1`
 
 ### Connecting a workspace
 
-A workspace admin (the workspace's owner; there is no separate owner role) opens **Code review** (under **GitHub** in the sidebar) and clicks **Connect GitHub**. Members see the connected repositories but cannot connect or disconnect them.
+A workspace owner opens **Code review** (under **GitHub** in the sidebar) and clicks **Connect GitHub**. Security admins and reviewers see the connected repositories but cannot connect or disconnect them.
 
-**Only the person who clicked Connect GitHub can finish.** GitHub's redirect is a plain browser navigation, so the API cannot tell whose browser it is in. If it linked the account right there, an admin could send their install link to someone else and receive that person's installation in their own workspace. The callback therefore only returns a 10-minute token naming the user who started, and the link is made when the signed-in web app sends it back as that same user, who must still be an admin. Someone who followed another person's link gets "This GitHub approval belongs to another session" and nothing is connected.
+**Only the person who clicked Connect GitHub can finish.** GitHub's redirect is a plain browser navigation, so the API cannot tell whose browser it is in. If it linked the account right there, an owner could send their install link to someone else and receive that person's installation in their own workspace. The callback therefore only returns a 10-minute token naming the user who started, and the link is made when the signed-in web app sends it back as that same user, who must still be an owner of some workspace. Someone who followed another person's link gets "This GitHub approval belongs to another session" and nothing is connected.
 
 **Access rule:** the person connecting must be able to see, with their own GitHub account, every repository selected for the app on that account. This stops someone with access to one organization repository from showing all of them to a workspace. If an account is refused, ask someone with access to all the selected repositories to connect, or narrow the selection on GitHub (the app's **Configure** page).
 
-- First time, GitHub shows its install page. After **Install**, the admin is back on Code review while the import runs.
-- If the app is already installed somewhere, GitHub asks the admin to authorize instead (its install page would not return), then the admin picks the account.
+- First time, GitHub shows its install page. After **Install**, the owner is back on Code review while the import runs.
+- If the app is already installed somewhere, GitHub asks the owner to authorize instead (its install page would not return), then the owner picks the account.
 - An account can be connected to only one workspace at a time.
 
-Repositories picked while installing are linked; ones the app gains access to later wait until an admin adds them from **Add repositories**. Open pull requests, changed files, and patches are imported for linked repositories only. Disconnecting removes Policy Desk's copy; uninstall the app on GitHub to revoke its access.
+Repositories picked while installing are linked; ones the app gains access to later wait until an owner adds them from **Add repositories**. Open pull requests, changed files, and patches are imported for linked repositories only. Disconnecting removes Policy Desk's copy; uninstall the app on GitHub to revoke its access.
 
 ### Checks and pull request actions
 
 A pull request page lists every check run and commit status on the latest commit, with its workflow or app, state, duration, and a link to the job, and marks the required ones. While anything is running the page refreshes every few seconds. The one-word CI result in the review queue is as of the last sync, check webhook, or visit to the pull request. It also shows conflicts, the review decision, and the branches.
 
-Members can merge (with the methods the repository allows, and an editable commit title and message), close, and reopen. **Policy Desk never does this as the App.** The first time, a person clicks **Authorize GitHub**; every change is then made with their own GitHub authorization, so GitHub applies their permissions and branch protection and records them as the author. A merge names the commit they were looking at, so newer commits are never merged unseen. Unavailable actions say why; GitHub's own refusals are shown as they are.
+Security admins and the owner can merge (with the methods the repository allows, and an editable commit title and message), close, and reopen; reviewers are read-only. **Policy Desk never does this as the App.** The first time, a person clicks **Authorize GitHub**; every change is then made with their own GitHub authorization, so GitHub applies their permissions and branch protection and records them as the author. A merge names the commit they were looking at, so newer commits are never merged unseen. Unavailable actions say why; GitHub's own refusals are shown as they are.
 
 Each person's GitHub token is stored encrypted (with `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY`, or the service role key if unset) in a table only the API can read. Changing that key makes everyone authorize again. **Stop using this account** deletes the token from Policy Desk; people revoke the App's access under **GitHub > Settings > Applications**.
 
@@ -198,7 +208,7 @@ Add `--org <name>` to have an organization own the app, and leave out `--public`
 - Client secret: generate a new one, update the host, restart, then delete the old one. It also signs the connect request, so anyone midway through connecting has to start again.
 - Webhook secret: change it on GitHub and the host together. Deliveries rejected in between are picked up by reconciliation.
 
-**Switching apps:** a connection belongs to the app that created it. If an existing database moves to a different app, an admin must **Disconnect** each connection, click **Connect GitHub** again, and choose the repositories again. Imported pull requests are removed on disconnect and imported afresh.
+**Switching apps:** a connection belongs to the app that created it. If an existing database moves to a different app, an owner must **Disconnect** each connection, click **Connect GitHub** again, and choose the repositories again. Imported pull requests are removed on disconnect and imported afresh.
 
 ### Manual setup
 

@@ -11,7 +11,7 @@ export async function openMockWorkspace(page: Page, { path = '', theme }: { path
   const now = new Date().toISOString()
   const workspaces = {
     workspaces: [{ id: workspaceId, name: 'E2E workspace', createdAt: now }],
-    members: [{ id: 'membership-admin', workspaceId, userId: user.id, email: user.email, name: user.name, role: 'admin', status: 'active', isDefault: true, createdAt: now }],
+    members: [{ id: 'membership-admin', workspaceId, userId: user.id, email: user.email, name: user.name, role: 'owner', status: 'active', isDefault: true, createdAt: now }],
     joinCodes: [],
   }
   await page.addInitScript((seed) => {

@@ -23,22 +23,32 @@ def test_review_is_off_for_a_new_workspace(team):
     assert team.admin.get("/workspace-settings", team.workspace).json()["canManage"] is True
 
 
-def test_without_review_a_member_publishes_directly(team):
-    draft = team.member.policy(team.workspace, status="draft")
+def promote(team):
+    """The member becomes a security admin: reviewers cannot write policies."""
+    membership = team.admin.membership_in(team.workspace, team.member)
+    response = team.admin.members(
+        "set-role", team.workspace, memberId=membership["id"], role="security_admin"
+    )
+    assert response.status_code == 200, response.text
 
-    published = team.member.post(f"/policies/{draft['id']}/publish", team.workspace)
+
+def test_without_review_a_writer_publishes_directly(team):
+    draft = team.admin.policy(team.workspace, status="draft")
+
+    published = team.admin.post(f"/policies/{draft['id']}/publish", team.workspace)
 
     assert published.json()["status"] == "active"
-    assert team.member.policy(team.workspace)["status"] == "active"
-    assert history(team.member, team.workspace, draft) == ["published"]
+    assert team.admin.policy(team.workspace)["status"] == "active"
+    assert history(team.admin, team.workspace, draft) == ["published"]
     assert (
-        team.member.post(f"/policies/{draft['id']}/submit", team.workspace, json={}).status_code
+        team.admin.post(f"/policies/{draft['id']}/submit", team.workspace, json={}).status_code
         == 409
     )
 
 
 def test_submit_reject_resubmit_approve(team):
     team.admin.review(team.workspace, True)
+    promote(team)
     policy = team.member.policy(team.workspace)
     path = f"/policies/{policy['id']}"
     assert (policy["status"], policy["submittedBy"]) == ("pending", team.member.id)
@@ -79,6 +89,7 @@ def test_submit_reject_resubmit_approve(team):
 
 def test_editing_an_approved_policy_sends_it_back_for_review(team):
     team.admin.review(team.workspace, True)
+    promote(team)
     policy = team.member.policy(team.workspace)
     team.admin.post(
         f"/policies/{policy['id']}/approve", team.workspace, json={"expectedVersion": 1}
@@ -94,7 +105,7 @@ def test_editing_an_approved_policy_sends_it_back_for_review(team):
     assert history(team.member, team.workspace, policy)[-2:] == ["reopened", "submitted"]
 
 
-def test_a_sole_admin_may_approve_their_own_submission(team):
+def test_a_sole_writer_may_approve_their_own_submission(team):
     team.admin.review(team.workspace, True)
     policy = team.admin.policy(team.workspace)
 
@@ -112,9 +123,9 @@ def test_a_sole_admin_may_approve_their_own_submission(team):
     )
 
 
-def test_with_two_admins_the_other_one_must_approve(team):
+def test_with_two_writers_the_other_one_must_approve(team):
     membership = team.admin.membership_in(team.workspace, team.member)
-    team.admin.members("set-role", team.workspace, memberId=membership["id"], role="admin")
+    team.admin.members("set-role", team.workspace, memberId=membership["id"], role="security_admin")
     team.admin.review(team.workspace, True)
     policy = team.admin.policy(team.workspace)
     path = f"/policies/{policy['id']}/approve"
@@ -124,6 +135,7 @@ def test_with_two_admins_the_other_one_must_approve(team):
 
 
 def test_admins_turn_approved_policies_off_and_on(team):
+    promote(team)
     policy = team.member.policy(team.workspace)
     path = f"/policies/{policy['id']}/status"
 
@@ -145,6 +157,7 @@ def test_admins_turn_approved_policies_off_and_on(team):
 
 
 def test_turning_review_off_returns_unapproved_policies_to_draft(team):
+    promote(team)
     team.admin.review(team.workspace, True)
     waiting = team.member.policy(team.workspace, name="Waiting")
     rejected = team.member.policy(team.workspace, name="Rejected")
@@ -182,7 +195,7 @@ def test_the_setting_belongs_to_one_workspace(team):
 
 
 def test_deleting_a_policy_and_its_activity_log(team):
-    policy = team.member.policy(team.workspace)
+    policy = team.admin.policy(team.workspace)
 
     assert team.member.delete(f"/policies/{policy['id']}", team.workspace).status_code == 403
     assert team.admin.delete(f"/policies/{policy['id']}", team.workspace).status_code == 204
@@ -205,16 +218,25 @@ def test_deleting_a_policy_and_its_activity_log(team):
         row["type"] for row in team.admin.get("/policies/activity", team.workspace).json()
     ) == ["added", "removed"]
     assert (
-        team.member.put(
+        team.admin.put(
             f"/policies/{uuid.uuid4()}",
             team.workspace,
             json={"name": "Missing policy", "expectedVersion": 1},
         ).status_code
         == 404
     )
+    assert (
+        team.member.put(
+            f"/policies/{uuid.uuid4()}",
+            team.workspace,
+            json={"name": "Missing policy", "expectedVersion": 1},
+        ).status_code
+        == 403
+    )
 
 
 def test_stale_review_decisions_return_conflict(team):
+    promote(team)
     team.admin.review(team.workspace, True)
     policy = team.member.policy(team.workspace, name="MFA", description="Require MFA.")
     path = f"/policies/{policy['id']}"
@@ -257,6 +279,7 @@ def test_stale_review_decisions_return_conflict(team):
 
 
 def test_stale_update_returns_conflict_and_preserves_newer_edit(team):
+    promote(team)
     policy = team.admin.policy(team.workspace, name="Passwords", description="Original.")
     path = f"/policies/{policy['id']}"
 

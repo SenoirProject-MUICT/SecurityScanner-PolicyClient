@@ -17,7 +17,7 @@ export async function createMockTeam(page: Page): Promise<Team> {
     admin: { id: 'mock-e2e-admin', name: 'Alex Admin', email: 'alex@example.com' },
     member: { id: 'mock-e2e-member', name: 'Sam Member', email: 'sam@example.com' },
   }
-  const members = (['admin', 'member'] as const).map((role) => ({ id: `membership-${role}`, workspaceId, userId: users[role].id, email: users[role].email, name: users[role].name, role, status: 'active', isDefault: true, createdAt: now }))
+  const members = ([['admin', 'owner'], ['member', 'reviewer']] as const).map(([key, role]) => ({ id: `membership-${role}`, workspaceId, userId: users[key].id, email: users[key].email, name: users[key].name, role, status: 'active', isDefault: true, createdAt: now }))
 
   await page.goto('/login')
   await page.evaluate(({ mockKeys, workspaces }) => {
@@ -58,7 +58,7 @@ export async function createMockTeam(page: Page): Promise<Team> {
     },
     async promoteMember() {
       const data = await read<{ members: { userId: string; role: string }[] }>(mockKeys.workspaces)
-      data.members.find((item) => item.userId === users.member.id)!.role = 'admin'
+      data.members.find((item) => item.userId === users.member.id)!.role = 'security_admin'
       await write(mockKeys.workspaces, data)
     },
     async policy(name) {

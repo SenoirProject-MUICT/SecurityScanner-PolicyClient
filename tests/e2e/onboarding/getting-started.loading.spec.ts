@@ -133,7 +133,7 @@ test.describe('loading a workspace with policies', () => {
     await watchOverview(admin)
     await admin.goto(`/${team.workspaceId}`)
     await expect(gettingStarted(admin)).toBeVisible()
-    await team.createPolicy('member', 'Secrets handling')
+    await team.createPolicy('admin', 'Secrets handling')
 
     // This browser still expects an empty workspace: only the placeholder may show for that.
     const page = await team.as('admin')

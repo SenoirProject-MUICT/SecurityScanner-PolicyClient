@@ -1,4 +1,4 @@
-"""Unit tests for admin-only policy deletion and label rename/delete rules."""
+"""Unit tests for writer-only policy deletion and label management rules."""
 
 from types import SimpleNamespace
 
@@ -21,13 +21,13 @@ def make_user(user_id: str = "user-1") -> AuthenticatedUser:
     )
 
 
-def forbid_admin(_client, _workspace_id, _user_id, detail: str) -> None:
+def forbid_writer(_client, _workspace_id, _user_id, detail: str) -> None:
     raise HTTPException(status_code=403, detail=detail)
 
 
-def test_delete_policy_requires_admin(monkeypatch):
+def test_delete_policy_requires_a_writer(monkeypatch):
     deleted = []
-    monkeypatch.setattr(policies, "require_admin", forbid_admin)
+    monkeypatch.setattr(policies, "require_security_admin_or_owner", forbid_writer)
     monkeypatch.setattr(
         policies.repository, "delete_policy_row", lambda *args: deleted.append(args)
     )
@@ -39,11 +39,11 @@ def test_delete_policy_requires_admin(monkeypatch):
     assert deleted == []
 
 
-def test_delete_policy_uses_admin_client_after_admin_check(monkeypatch):
+def test_delete_policy_uses_admin_client_after_the_write_check(monkeypatch):
     admin_client = object()
     calls = []
     recorded = []
-    monkeypatch.setattr(policies, "require_admin", lambda *args: None)
+    monkeypatch.setattr(policies, "require_security_admin_or_owner", lambda *args: None)
     monkeypatch.setattr(policies, "get_admin_client", lambda: admin_client)
     monkeypatch.setattr(
         policies.repository,
@@ -88,9 +88,9 @@ def test_delete_policy_uses_admin_client_after_admin_check(monkeypatch):
     assert recorded == [(admin_client, "removed", "Passwords")]
 
 
-def test_update_label_requires_admin(monkeypatch):
+def test_update_label_requires_a_writer(monkeypatch):
     updated = []
-    monkeypatch.setattr(labels, "require_admin", forbid_admin)
+    monkeypatch.setattr(labels, "require_security_admin_or_owner", forbid_writer)
     monkeypatch.setattr(labels.repository, "rename_label_row", lambda *args: updated.append(args))
 
     with pytest.raises(HTTPException) as refused:
@@ -100,9 +100,9 @@ def test_update_label_requires_admin(monkeypatch):
     assert updated == []
 
 
-def test_delete_label_requires_admin(monkeypatch):
+def test_delete_label_requires_a_writer(monkeypatch):
     deleted = []
-    monkeypatch.setattr(labels, "require_admin", forbid_admin)
+    monkeypatch.setattr(labels, "require_security_admin_or_owner", forbid_writer)
     monkeypatch.setattr(labels.repository, "delete_label_row", lambda *args: deleted.append(args))
 
     with pytest.raises(HTTPException) as refused:
@@ -112,7 +112,7 @@ def test_delete_label_requires_admin(monkeypatch):
     assert deleted == []
 
 
-def test_create_and_list_labels_remain_available_to_members(monkeypatch):
+def test_create_label_requires_a_writer_but_list_stays_readable(monkeypatch):
     row = {
         "id": "label-1",
         "workspace_id": WORKSPACE,
@@ -121,11 +121,14 @@ def test_create_and_list_labels_remain_available_to_members(monkeypatch):
         "created_by": "User",
         "created_at": "2026-01-01T00:00:00Z",
     }
-    monkeypatch.setattr(labels, "require_admin", forbid_admin)
-    monkeypatch.setattr(labels, "require_member", lambda *args: None)
+    monkeypatch.setattr(labels, "require_security_admin_or_owner", forbid_writer)
+    monkeypatch.setattr(labels, "require_reviewer_or_above", lambda *args: None)
     monkeypatch.setattr(labels, "get_admin_client", object)
     monkeypatch.setattr(labels.repository, "list_label_rows", lambda *args: [row])
     monkeypatch.setattr(labels.repository, "create_label_row", lambda *args: row)
 
+    # Every active member reads labels; only writers may create them.
     assert [item["name"] for item in labels.list_labels(make_user(), WORKSPACE)] == ["Security"]
-    assert labels.create_label(make_user(), WORKSPACE, "Security")["name"] == "Security"
+    with pytest.raises(HTTPException) as refused:
+        labels.create_label(make_user(), WORKSPACE, "Security")
+    assert refused.value.status_code == 403

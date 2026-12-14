@@ -172,5 +172,5 @@ export function useWorkspaceJoinCodes() {
 
 export function useIsWorkspaceAdmin() {
   const { workspaces, selectedWorkspaceId, isLoading } = useWorkspaces()
-  return { isAdmin: workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role === 'admin', isLoading }
+  return { isAdmin: workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role === 'owner', isLoading }
 }

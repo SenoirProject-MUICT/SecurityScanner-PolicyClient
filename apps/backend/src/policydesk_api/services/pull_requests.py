@@ -12,6 +12,10 @@ from dataclasses import dataclass
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.permissions import (
+    require_reviewer_or_above,
+    require_security_admin_or_owner,
+)
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import (
     GitHubError,
@@ -25,11 +29,11 @@ from policydesk_api.repositories import repository_integrations as repository
 from policydesk_api.schemas.repository import MergeInput
 from policydesk_api.services import github_accounts, repository_sync
 from policydesk_api.services.github_accounts import LinkedAccount
-from policydesk_api.services.workspace_access import require_member
 
 logger = logging.getLogger("policydesk.api.pull_requests")
 
 WRITE_PERMISSIONS = {"ADMIN", "MAINTAIN", "WRITE"}
+ACT_ON_PULL_REQUESTS = "Only a security admin or the owner can change pull requests."
 REQUIRED_PERMISSIONS = {
     "checks": "read",
     "statuses": "read",
@@ -100,6 +104,7 @@ def _set_state(
 
 
 def _act(user: AuthenticatedUser, workspace_id: str, request_id: str, action: str, write) -> dict:
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, ACT_ON_PULL_REQUESTS)
     target = _target(user, workspace_id, request_id)
     account = github_accounts.linked_account(user.id)
     if not account:
@@ -150,7 +155,7 @@ def _refusal(action: str, login: str, refused: GitHubRefused) -> HTTPException:
 
 
 def _target(user: AuthenticatedUser, workspace_id: str, request_id: str) -> Target:
-    require_member(user.supabase, workspace_id, user.id)
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
     row = repository.get_review_request_row(user.supabase, request_id, workspace_id)
     repository_row = row and repository.get_repository_row(
         user.supabase, row["repository_id"], workspace_id

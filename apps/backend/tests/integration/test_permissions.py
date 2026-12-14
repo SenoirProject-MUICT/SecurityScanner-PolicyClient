@@ -1,4 +1,4 @@
-"""Admins versus members, and the walls between workspaces, through the API."""
+"""The role gates (owner, security admin, reviewer) and the walls between workspaces."""
 
 import pytest
 
@@ -37,7 +37,7 @@ ADMIN_ACTIONS = [
 )
 def test_a_member_cannot_do_admin_actions(team, method, path, body):
     team.admin.review(team.workspace, True)
-    policy = team.member.policy(team.workspace)
+    policy = team.admin.policy(team.workspace)
     url, _, query = path.format(policy=policy["id"]).partition("?")
     params = dict([query.split("=")]) if query else {}
 
@@ -60,8 +60,8 @@ def test_a_member_cannot_delete_an_approved_policy(team, db):
     assert len(db.select("policies", workspace_id=team.workspace)) == 2
 
 
-def test_a_member_cannot_rename_or_delete_a_label(team, db):
-    label = team.member.post("/labels", team.workspace, json={"name": "Security"}).json()
+def test_a_reviewer_cannot_create_rename_or_delete_a_label(team, db):
+    label = team.admin.post("/labels", team.workspace, json={"name": "Security"}).json()
 
     assert (
         team.member.patch(
@@ -70,14 +70,15 @@ def test_a_member_cannot_rename_or_delete_a_label(team, db):
         == 403
     )
     assert team.member.delete(f"/labels/{label['id']}", team.workspace).status_code == 403
+    assert team.member.post("/labels", team.workspace, json={"name": "Sneaky"}).status_code == 403
     assert db.select("policy_labels", id=label["id"])[0]["name"] == "Security"
 
 
 MEMBER_ADMIN_ACTIONS = [
     ("update-workspace", {"name": "Mine now"}),
     ("delete-workspace", {}),
-    ("invite", {"email": "x@example.com", "role": "admin"}),
-    ("set-role", {"memberId": "{member}", "role": "admin"}),
+    ("invite", {"email": "x@example.com", "role": "security_admin"}),
+    ("set-role", {"memberId": "{member}", "role": "security_admin"}),
     ("set-status", {"memberId": "{admin}", "status": "disabled"}),
     ("remove", {"memberId": "{admin}"}),
     ("create-join-code", {"expiresInDays": 1}),
@@ -158,8 +159,9 @@ def test_another_workspaces_lists_are_forbidden(filled, stranger, path):
 def test_another_workspaces_records_cannot_be_fetched(filled, stranger):
     path = f"/review-requests/{filled.request['id']}"
 
-    assert stranger.get(path, filled.workspace).status_code == 404
-    # Naming your own workspace does not help either.
+    # The explicit membership check refuses strangers before the row lookup.
+    assert stranger.get(path, filled.workspace).status_code == 403
+    # Naming your own workspace does not help either: the record is not there.
     assert stranger.get(path, stranger.own).status_code == 404
     assert stranger.get("/workspace-settings", filled.workspace).status_code == 403
     assert stranger.members("list-members", filled.workspace).status_code == 403

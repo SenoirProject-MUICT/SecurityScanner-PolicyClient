@@ -11,16 +11,21 @@ def names(person, workspace) -> list[str]:
     return [label["name"] for label in person.get("/labels", workspace).json()]
 
 
-def test_members_share_one_label_library(team):
-    created = create(team.member, team.workspace, "  Security  ")
+def test_writers_share_one_label_library(team):
+    created = create(team.admin, team.workspace, "  Security  ")
 
     assert created.status_code == 201
-    assert (created.json()["name"], created.json()["createdBy"]) == ("Security", "Member")
-    assert names(team.admin, team.workspace) == ["Security"]
+    assert (created.json()["name"], created.json()["createdBy"]) == ("Security", "Admin")
+    assert names(team.member, team.workspace) == ["Security"]
 
 
 def test_a_blank_name_is_refused(team):
-    assert create(team.member, team.workspace, "   ").status_code == 422
+    assert create(team.admin, team.workspace, "   ").status_code == 422
+
+
+def test_a_reviewer_cannot_create_labels(team):
+    assert create(team.member, team.workspace, "Sneaky").status_code == 403
+    assert names(team.admin, team.workspace) == []
 
 
 def test_renaming_a_label_renames_it_on_policies(team):
@@ -97,7 +102,7 @@ def test_renaming_a_label_can_change_its_letter_case(team):
 def test_a_duplicate_name_is_a_conflict(team):
     create(team.admin, team.workspace)
 
-    assert create(team.member, team.workspace, "security").status_code == 409
+    assert create(team.admin, team.workspace, "security").status_code == 409
 
 
 def test_a_failed_rename_leaves_policies_alone(team):

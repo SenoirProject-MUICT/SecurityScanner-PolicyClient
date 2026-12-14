@@ -1,4 +1,4 @@
-"""Workspace banner uploads through the real API: admin-only permissions and the storage round trip."""
+"""Workspace banner uploads through the real API: owner-only permissions and the storage round trip."""
 
 import base64
 
@@ -58,8 +58,8 @@ def test_an_admin_uploads_replaces_and_deletes_the_banner(team, db):
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 32
 
 
-def test_only_active_admins_change_the_banner(team, db):
-    # A plain member is refused, even though they see the workspace, and nothing is stored.
+def test_only_the_owner_changes_the_banner(team, db):
+    # A reviewer is refused, even though they see the workspace, and nothing is stored.
     assert upload(team.member, team.workspace).status_code == 403
     assert team.member.delete(banner_route(team.workspace)).status_code == 403
     assert db.select("workspaces", id=team.workspace)[0]["banner_url"] is None

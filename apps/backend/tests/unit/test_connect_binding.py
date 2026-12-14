@@ -86,8 +86,9 @@ def github(settings_env, monkeypatch):
     monkeypatch.setattr(connections, "get_github_app", lambda: app)
     monkeypatch.setattr(connections, "repository", store)
     monkeypatch.setattr(connections, "get_admin_client", object)
-    monkeypatch.setattr(connections, "is_active_admin", lambda *args: True)
-    monkeypatch.setattr(connections, "require_admin", lambda *args: None)
+    monkeypatch.setattr(connections, "has_any_active_owner", lambda *args: True)
+    monkeypatch.setattr(connections, "is_active_member", lambda *args: True)
+    monkeypatch.setattr(connections, "require_github_connection_manager", lambda *args: None)
     app.store = store
     return app
 
@@ -225,8 +226,8 @@ def test_ways_back_from_github_that_connect_nothing(github, extra, reason):
     assert callback(**extra)[1] == {"github": "error", "reason": reason}
 
 
-def test_an_admin_demoted_while_on_github_is_refused(github, monkeypatch):
-    monkeypatch.setattr(connections, "is_active_admin", lambda *args: False)
+def test_an_owner_who_loses_every_workspace_while_on_github_is_refused(github, monkeypatch):
+    monkeypatch.setattr(connections, "has_any_active_owner", lambda *args: False)
 
     assert callback()[1] == {"github": "error", "reason": "not_admin"}
 

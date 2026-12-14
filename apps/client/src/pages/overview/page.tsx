@@ -46,7 +46,7 @@ export function OverviewPage() {
   const { user } = useAuth()
   const { labels, isLoading: labelsLoading, error: labelsError, refetch: refetchLabels } = useLabels()
   const { workspaces, selectedWorkspaceId } = useWorkspaces()
-  const isAdmin = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role === 'admin'
+  const isAdmin = ['owner', 'security_admin'].includes(workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role ?? '')
   const navigate = useWorkspaceNavigate()
   const [editorOpen, setEditorOpen] = useState(false)
   const [starter, setStarter] = useState<PolicyStarter>()

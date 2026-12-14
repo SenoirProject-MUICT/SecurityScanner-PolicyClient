@@ -8,7 +8,7 @@ test.skip(({ mode }) => mode !== 'mock', 'Runs against the mock client.')
 async function seedMockSession(page: Page, options: {
   user?: { id: string; name: string; email: string }
   workspaces: Array<{ id: string; name: string; createdAt?: string; policyReviewEnabled?: boolean }>
-  members?: Array<{ id: string; workspaceId: string; userId: string; email: string; name: string; role: 'admin' | 'member'; status: 'active' | 'disabled' | 'invited'; isDefault: boolean; createdAt: string }>
+  members?: Array<{ id: string; workspaceId: string; userId: string; email: string; name: string; role: 'owner' | 'security_admin' | 'reviewer'; status: 'active' | 'disabled' | 'invited'; isDefault: boolean; createdAt: string }>
   policies?: Array<Record<string, unknown>>
   labels?: Array<Record<string, unknown>>
   path?: string
@@ -22,7 +22,7 @@ async function seedMockSession(page: Page, options: {
     userId: user.id,
     email: user.email,
     name: user.name,
-    role: 'admin' as const,
+    role: 'owner' as const,
     status: 'active' as const,
     isDefault: index === 0,
     createdAt: now,

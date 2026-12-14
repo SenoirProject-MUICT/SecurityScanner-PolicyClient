@@ -251,7 +251,7 @@ def test_an_invite_writes_a_pending_membership_the_invited_account_must_accept(m
 
     assert (row["status"], row["role"], row["user_id"], row["invited_by"]) == (
         "invited",
-        "member",
+        "reviewer",
         "u-friend",
         "u-admin",
     )
