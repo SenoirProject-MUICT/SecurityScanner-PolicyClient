@@ -141,7 +141,8 @@
 
 /* The phone's action sheet for a card, and the desktop context menu's destructive row. */
 .policy-actions-sheet { max-height: calc(100dvh - 24px); gap: 0; padding: 0; background: var(--surface-raised); border: 0; border-radius: 12px 12px 0 0; box-shadow: var(--shadow-sheet); }
-.policy-actions-handle { width: 36px; height: 4px; flex: none; margin: 8px auto 4px; background: var(--border-strong); border-radius: 999px; cursor: grab; touch-action: none; user-select: none; }
+.policy-actions-handle { display: grid; width: 100%; height: 20px; flex: none; place-items: center; margin: 4px auto 0; background: transparent; border-radius: 0; cursor: grab; touch-action: none; user-select: none; }
+.policy-actions-handle::after { content: ""; width: 36px; height: 4px; background: var(--border-strong); border-radius: 999px; }
 .policy-actions-handle:active { cursor: grabbing; }
 .policy-actions-head { gap: 6px; padding: 8px 20px 12px; border-bottom: 1px solid var(--border-subtle); }
 .policy-actions-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-primary); font-size: 16px; font-weight: 600; line-height: 1.4; }

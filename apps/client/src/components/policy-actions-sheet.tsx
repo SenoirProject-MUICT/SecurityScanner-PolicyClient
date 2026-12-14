@@ -12,9 +12,10 @@ const CLOSE_AFTER = 80
  * The phone's card menu: a bottom sheet with the policy's name and status, then its actions.
  * Drag the grab handle down to dismiss; Escape and Cancel work as everywhere else.
  */
-export function PolicyActionsSheet({ policy, canManage, onOpenChange, onEdit, onDelete }: {
+export function PolicyActionsSheet({ policy, canEdit, canDelete, onOpenChange, onEdit, onDelete }: {
   policy: Policy | null
-  canManage: boolean
+  canEdit: boolean
+  canDelete: boolean
   onOpenChange: (open: boolean) => void
   onEdit: (policy: Policy) => void
   onDelete: (policy: Policy) => void
@@ -62,8 +63,8 @@ export function PolicyActionsSheet({ policy, canManage, onOpenChange, onEdit, on
           </div>
         </SheetHeader>
         <div className="policy-actions-rows">
-          <button type="button" className="policy-sheet-row" onClick={() => { onOpenChange(false); onEdit(policy) }}><Pencil aria-hidden="true" />Edit policy</button>
-          {canManage && <button type="button" className="policy-sheet-row is-danger" onClick={() => { onOpenChange(false); onDelete(policy) }}><Trash2 aria-hidden="true" />Delete policy</button>}
+          {canEdit && <button type="button" className="policy-sheet-row" onClick={() => { onOpenChange(false); onEdit(policy) }}><Pencil aria-hidden="true" />Edit policy</button>}
+          {canDelete && <button type="button" className="policy-sheet-row is-danger" onClick={() => { onOpenChange(false); onDelete(policy) }}><Trash2 aria-hidden="true" />Delete policy</button>}
         </div>
         <SheetFooter className="policy-actions-footer">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>

@@ -1,18 +1,22 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
-import { useIsWorkspaceAdmin } from '@/libs/workspaces/hooks'
+import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { toast } from 'sonner'
 import { PoliciesSection } from '@/components/policies-section'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { usePolicies } from '@/libs/policies/hooks'
 import type { Policy, PolicyDraftInput } from '@/libs/policies'
+import { canDeletePolicy, canEditPolicy } from './permissions'
 
 export function PoliciesPage() {
-  const { policies, isLoading, error, refetch, create, update, remove } = usePolicies()
+  const { policies, isLoading, error, refetch, create, update, remove, refetchPolicies } = usePolicies()
   const navigate = useWorkspaceNavigate()
-  const { isAdmin } = useIsWorkspaceAdmin()
+  const { workspaces, selectedWorkspaceId } = useWorkspaces()
+  const role = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role
+  const canEdit = canEditPolicy(role)
+  const canDelete = canDeletePolicy(role)
   const [openedHere, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<Policy | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Policy | null>(null)
@@ -70,8 +74,15 @@ export function PoliciesPage() {
     }
   }
 
+  async function reloadLatestEditingPolicy(): Promise<Policy | undefined> {
+    if (!editing) return undefined
+    const id = editing.id
+    const result = await refetchPolicies()
+    return result.data?.find((candidate) => candidate.id === id)
+  }
+
   function requestDelete(policy: Policy) {
-    if (!isAdmin) return
+    if (!canDelete) return
     setDeleteError('')
     setDeleteTarget(policy)
   }
@@ -92,10 +103,10 @@ export function PoliciesPage() {
   }
 
   return <>
-    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={() => setEditorOpen(true)} canManage={isAdmin} onEdit={setEditing} onDelete={requestDelete} />
+    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={() => setEditorOpen(true)} canEdit={canEdit} canDelete={canDelete} onEdit={setEditing} onDelete={requestDelete} />
     {/* One editor at a time: each one registers a router blocker for unsaved changes. */}
     {editing
-      ? <PolicyEditorDialog open policy={editing} onOpenChange={(open) => { if (!open) setEditing(null) }} onSave={saveUpdate} />
+      ? <PolicyEditorDialog open policy={editing} onOpenChange={(open) => { if (!open) setEditing(null) }} onSave={saveUpdate} onReloadLatest={reloadLatestEditingPolicy} />
       : <PolicyEditorDialog open={editorOpen} policy={null} onOpenChange={changeEditorOpen} onSave={save} />}
     <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null) }}>
       <AlertDialogContent className="delete-dialog">

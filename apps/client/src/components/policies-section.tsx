@@ -45,14 +45,15 @@ const statusOptions = [
   { value: 'draft', label: 'Draft' },
 ] as const
 
-export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpenPolicy, onCreate, canManage, onEdit, onDelete }: {
+export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpenPolicy, onCreate, canEdit, canDelete, onEdit, onDelete }: {
   policies: Policy[]
   isLoading: boolean
   loadError: string
   onRetry?: () => void
   onOpenPolicy: (policy: Policy) => void
   onCreate: () => void
-  canManage: boolean
+  canEdit: boolean
+  canDelete: boolean
   onEdit: (policy: Policy) => void
   onDelete: (policy: Policy) => void
 }) {
@@ -159,26 +160,28 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
     </div>
     {isLoading ? <LoadingStatus className={view === 'grid' ? 'library-grid' : 'library-list'} label="Loading policies">{[0, 1, 2, 3, 4, 5].map((index) => <Skeleton className={view === 'grid' ? 'library-card-skeleton' : 'library-row-skeleton'} key={index} />)}</LoadingStatus>
       : loadError && !policies.length ? <div className="empty-library" role="alert"><span className="empty-library-icon"><AlertCircle size={21} /></span><h2>Could not load policies</h2><p>{loadError}</p>{onRetry && <Button variant="outline" onClick={onRetry}>Try again</Button>}</div>
-      : visible.length ? view === 'grid' ? <div className="library-grid">{visible.map((policy) => <PolicyCard policy={policy} onOpen={onOpenPolicy} canManage={canManage} isMobile={isMobile} onMore={setActionsPolicy} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}</div>
+      : visible.length ? view === 'grid' ? <div className="library-grid">{visible.map((policy) => <PolicyCard policy={policy} onOpen={onOpenPolicy} canEdit={canEdit} canDelete={canDelete} isMobile={isMobile} onMore={setActionsPolicy} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}</div>
         : <div className="library-list">
           <div className="library-row library-row-head" aria-hidden="true"><span>Status</span><span>Policy</span><span className="library-labels">Labels</span><span>Created by</span><span className="library-date">Updated</span></div>
-          {visible.map((policy) => <PolicyRow policy={policy} onOpen={onOpenPolicy} canManage={canManage} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}
+          {visible.map((policy) => <PolicyRow policy={policy} onOpen={onOpenPolicy} canEdit={canEdit} canDelete={canDelete} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}
         </div>
       : <div className="empty-library"><span className="empty-library-icon"><FileText size={21} /></span><h2>{isFiltered ? 'No policies found' : 'Your library is ready'}</h2><p>{isFiltered ? 'Try another search or filter, or clear the filters.' : 'Create your first policy to start building your library.'}</p>{isFiltered ? <Button variant="outline" onClick={clearFilters}>Clear filters</Button> : <Button className="primary-action" onClick={onCreate}><Plus size={15} /> Create first policy</Button>}</div>}
     {!isLoading && !loadError && filtered.length > PAGE_SIZE && <div className="pagination"><span>Showing {safePageIndex * PAGE_SIZE + 1}–{Math.min((safePageIndex + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}</span><div><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex === 0} onClick={() => updatePage(safePageIndex - 1)}>Previous</Button><span className="pagination-page">{safePageIndex + 1} / {pageCount}</span><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex >= pageCount - 1} onClick={() => updatePage(safePageIndex + 1)}>Next <ArrowRight size={13} /></Button></div></div>}
-    <PolicyActionsSheet policy={actionsPolicy} canManage={canManage} onOpenChange={(open) => { if (!open) setActionsPolicy(null) }} onEdit={onEdit} onDelete={onDelete} />
+    <PolicyActionsSheet policy={actionsPolicy} canEdit={canEdit} canDelete={canDelete} onOpenChange={(open) => { if (!open) setActionsPolicy(null) }} onEdit={onEdit} onDelete={onDelete} />
   </div>
 }
 
-function PolicyCard({ policy, onOpen, canManage, isMobile, onMore, onEdit, onDelete }: {
+function PolicyCard({ policy, onOpen, canEdit, canDelete, isMobile, onMore, onEdit, onDelete }: {
   policy: Policy
   onOpen: (policy: Policy) => void
-  canManage: boolean
+  canEdit: boolean
+  canDelete: boolean
   isMobile: boolean
   onMore: (policy: Policy) => void
   onEdit: (policy: Policy) => void
   onDelete: (policy: Policy) => void
 }) {
+  const canManage = canEdit || canDelete
   const open = () => onOpen(policy)
   const body = <>
     <div className="library-card-head"><strong className="library-card-title" title={policy.name}>{policy.name}</strong>{!isMobile && <PolicyStatusBadge policy={policy} icon />}</div>
@@ -201,17 +204,19 @@ function PolicyCard({ policy, onOpen, canManage, isMobile, onMore, onEdit, onDel
   if (!canManage) return <div {...props}>{body}</div>
   return <ContextMenu>
     <ContextMenuTrigger render={<div {...props}>{body}</div>} />
-    <PolicyMenu policy={policy} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
+    <PolicyMenu policy={policy} canEdit={canEdit} canDelete={canDelete} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
   </ContextMenu>
 }
 
-function PolicyRow({ policy, onOpen, canManage, onEdit, onDelete }: {
+function PolicyRow({ policy, onOpen, canEdit, canDelete, onEdit, onDelete }: {
   policy: Policy
   onOpen: (policy: Policy) => void
-  canManage: boolean
+  canEdit: boolean
+  canDelete: boolean
   onEdit: (policy: Policy) => void
   onDelete: (policy: Policy) => void
 }) {
+  const canManage = canEdit || canDelete
   const row = <button type="button" className="library-row" onClick={() => onOpen(policy)} onKeyDown={(event) => { if (canManage) openMenuFromKeyboard(event) }}>
     <PolicyStatusBadge policy={policy} icon />
     <span className="library-row-main"><strong title={policy.name}>{policy.name}</strong><small>{policy.description || NO_SUMMARY}</small></span>
@@ -222,7 +227,7 @@ function PolicyRow({ policy, onOpen, canManage, onEdit, onDelete }: {
   if (!canManage) return row
   return <ContextMenu>
     <ContextMenuTrigger render={row} />
-    <PolicyMenu policy={policy} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
+    <PolicyMenu policy={policy} canEdit={canEdit} canDelete={canDelete} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
   </ContextMenu>
 }
 
@@ -238,20 +243,22 @@ function openMenuFromKeyboard<T extends HTMLElement>(event: KeyboardEvent<T>) {
   }))
 }
 
-function PolicyMenu({ policy, onOpen, onEdit, onDelete }: {
+function PolicyMenu({ policy, canEdit, canDelete, onOpen, onEdit, onDelete }: {
   policy: Policy
+  canEdit: boolean
+  canDelete: boolean
   onOpen: (policy: Policy) => void
   onEdit: (policy: Policy) => void
   onDelete: (policy: Policy) => void
 }) {
   return <ContextMenuContent onKeyDown={(event) => {
-    if (event.key === 'e' || event.key === 'E') { event.preventDefault(); onEdit(policy) }
-    if (event.key === 'Backspace') { event.preventDefault(); onDelete(policy) }
+    if (canEdit && (event.key === 'e' || event.key === 'E')) { event.preventDefault(); onEdit(policy) }
+    if (canDelete && event.key === 'Backspace') { event.preventDefault(); onDelete(policy) }
   }}>
     <ContextMenuItem onClick={() => onOpen(policy)}><ArrowUpRight aria-hidden="true" />Open</ContextMenuItem>
-    <ContextMenuItem onClick={() => onEdit(policy)}><Pencil aria-hidden="true" />Edit<ContextMenuShortcut>E</ContextMenuShortcut></ContextMenuItem>
-    <ContextMenuSeparator />
-    <ContextMenuItem className="context-menu-danger" onClick={() => onDelete(policy)}><Trash2 aria-hidden="true" />Delete<ContextMenuShortcut>⌫</ContextMenuShortcut></ContextMenuItem>
+    {canEdit && <ContextMenuItem onClick={() => onEdit(policy)}><Pencil aria-hidden="true" />Edit<ContextMenuShortcut>E</ContextMenuShortcut></ContextMenuItem>}
+    {canDelete && <ContextMenuSeparator />}
+    {canDelete && <ContextMenuItem className="context-menu-danger" onClick={() => onDelete(policy)}><Trash2 aria-hidden="true" />Delete<ContextMenuShortcut>⌫</ContextMenuShortcut></ContextMenuItem>}
   </ContextMenuContent>
 }
 
