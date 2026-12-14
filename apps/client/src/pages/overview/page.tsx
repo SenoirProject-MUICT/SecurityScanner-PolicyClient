@@ -357,7 +357,7 @@ export function OverviewPage() {
                   <span className="ov-policy-main"><strong>{event.name}</strong><span className="ov-policy-meta">{event.detail}</span></span>
                 </li>)}
               </ul>}
-          {!isLoading && <Link className="ov-link ov-section-link" to={withWorkspaceId('/policies', workspaceId)}>View all policies</Link>}
+          {!isLoading && <Link className="ov-link ov-section-link" to={withWorkspaceId('/policies?view=calendar', workspaceId)}>Open the calendar</Link>}
         </section>
 
         <section className="ov-section ov-review" aria-labelledby="ov-review-title">

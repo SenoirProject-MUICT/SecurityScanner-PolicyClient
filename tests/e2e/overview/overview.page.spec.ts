@@ -135,7 +135,7 @@ test.describe('Overview page', () => {
     await expect(rows.nth(1)).toContainText('Ends')
     await expect(rows.nth(2)).toContainText('Incident response basics')
     await expect(rows.nth(2)).toContainText('Ends')
-    await expect(coming.getByRole('link', { name: 'View all policies' })).toHaveAttribute('href', `/${WORKSPACE_ID}/policies`)
+    await expect(coming.getByRole('link', { name: 'Open the calendar' })).toHaveAttribute('href', `/${WORKSPACE_ID}/policies?view=calendar`)
   })
 
   test('code review lists open pull requests with failing checks first and links into them @smoke', async ({ page }) => {
