@@ -21,7 +21,7 @@ const releases = [
 async function openChangelog(page: Page, team: Team, options: FakeUpdates = {}) {
   const fake = await fakeUpdates(page, { releases, ...options })
   await team.as('admin')
-  await page.goto(`/${team.workspaceId}/settings`)
+  await page.goto(`/${team.workspaceId}/app-settings`)
   await page.getByRole('button', { name: 'View update' }).first().click()
   const dialog = page.getByRole('dialog', { name: 'Update to v99.0.0' })
   await expect(dialog).toBeVisible()

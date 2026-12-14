@@ -13,10 +13,7 @@ import { useAuthMutations } from '@/libs/auth/hooks'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { BrandLogo } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
-
-const MAX_PASSWORD_UTF8_BYTES = 72
-const PASSWORD_BYTE_LIMIT_MESSAGE = 'Password must be 72 bytes or fewer in UTF-8 (non-Latin characters and emoji use multiple bytes).'
-const utf8Encoder = new TextEncoder()
+import { isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
 
 const email = z.email('Enter a valid email address.')
 // The length rule belongs to new passwords only; sign-in just needs whatever the account already has.
@@ -26,7 +23,7 @@ const signUpSchema = z.object({
   email,
   password: z.string()
     .min(8, 'Use at least 8 characters.')
-    .refine((value) => utf8Encoder.encode(value).length <= MAX_PASSWORD_UTF8_BYTES, PASSWORD_BYTE_LIMIT_MESSAGE),
+    .refine(isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT_MESSAGE),
 })
 type Values = z.infer<typeof signInSchema>
 
