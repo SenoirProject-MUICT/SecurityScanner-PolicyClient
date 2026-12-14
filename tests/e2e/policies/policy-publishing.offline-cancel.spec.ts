@@ -14,8 +14,10 @@ test.describe('cancelling an offline publish', () => {
     let releasePublish: (() => void) | undefined
     const publishHeld = new Promise<void>((resolve) => { releasePublish = resolve })
     const publishRoute = /\/api\/v1\/policies(?:\?|$)/
+    let routeHit = false
     await page.route(publishRoute, async (route) => {
       if (route.request().method() !== 'POST') return route.continue()
+      routeHit = true
       await publishHeld
       await route.abort('internetdisconnected').catch(() => {})
     })
@@ -23,11 +25,12 @@ test.describe('cancelling an offline publish', () => {
     try {
       await dialog.getByRole('button', { name: 'Publish policy' }).click()
       await expect(dialog.getByRole('button', { name: /Publishing/ })).toBeVisible()
+      // Wait until the POST is actually held before cancelling.
+      await expect.poll(() => routeHit).toBe(true)
       await dialog.getByRole('button', { name: 'Cancel' }).click()
       await expect(dialog).toBeHidden()
     } finally {
       releasePublish?.()
-      await page.unroute(publishRoute).catch(() => {})
     }
 
     await page.waitForTimeout(1500)
