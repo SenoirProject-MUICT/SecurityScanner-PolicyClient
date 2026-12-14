@@ -177,7 +177,7 @@ async function watchOverview(page: Page) {
     const record = window as { shown?: Shown }
     record.shown = {}
     new MutationObserver(() => {
-      if (document.querySelector('.dashboard-stats')) record.shown!.dashboard = true
+      if (document.querySelector('.overview-page')) record.shown!.dashboard = true
       if (document.querySelector('[aria-label="Getting started"]')) record.shown!.onboarding = true
       if (Array.from(document.querySelectorAll('[role="status"]')).some((item) => item.textContent === 'Loading workspace setup…')) record.shown!.setupLoading = true
     }).observe(document, { subtree: true, childList: true })

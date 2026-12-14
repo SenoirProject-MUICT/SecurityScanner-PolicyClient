@@ -109,7 +109,8 @@ test.describe('load error states', () => {
 
     await page.evaluate(() => { (window as unknown as { __failPoliciesSave?: boolean }).__failPoliciesSave = false })
     await retryOverview.click()
-    await expect(page.getByText('1 policy in your library')).toBeVisible()
+    await expect(page.getByText(/^1 policy in Error Space\./)).toBeVisible()
+    await expect(page.getByText(/to AI checks right now\.$/)).toBeVisible()
   })
 })
 

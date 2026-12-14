@@ -96,15 +96,10 @@ for (const theme of themes) {
       await expectThreeToOne(page.locator('#login-email'), 'email input')
     })
 
-    test(`a select and outline button reach 3:1, and the card border is unchanged @a11y`, async ({ page }) => {
+    test(`the overview period control border reaches 3:1 @a11y`, async ({ page }) => {
       await openApp(page, '', { theme })
-      await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
-
-      await expectThreeToOne(page.locator('.chart-range-select'), 'activity select')
-      await expectThreeToOne(page.locator('.recent-card .dashboard-card-heading > button'), 'outline button')
-      // The change is for controls only: a card border must keep its old colour.
-      const cardBorder = await page.locator('.recent-card').evaluate((element) => getComputedStyle(element).borderTopColor)
-      expect(cardBorder, 'card border').toBe(theme === 'light' ? 'rgb(232, 236, 230)' : 'oklch(0.32 0 0)')
+      await expect(page.getByRole('heading', { name: /^Good/ })).toBeVisible()
+      await expectThreeToOne(page.locator('.ov-period'), 'period control')
     })
 
     test(`an unchecked switch reaches 3:1 @a11y`, async ({ page }) => {

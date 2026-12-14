@@ -1,56 +1,60 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import dayjs, { type Dayjs } from 'dayjs'
-import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
-import { Area, AreaChart, CartesianGrid, Cell, Line, Pie, PieChart, XAxis, YAxis } from 'recharts'
-import { Activity, ArrowRight, CalendarPlus, ClipboardCheck, FileText, Plus, ShieldCheck, UsersRound } from 'lucide-react'
+import { CalendarClock, Check, ChevronRight, CircleCheck, CircleDashed, CircleMinus, CircleX, ClipboardCheck, Clock, FileText, GitPullRequest, Mail, Pencil, Plus, RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { GettingStarted, GettingStartedLoading, SetupNextStep } from '@/components/getting-started'
-import type { PolicyStarter } from '@/constants/policy-starters'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
+import type { PolicyStarter } from '@/constants/policy-starters'
+import { useWorkspaceNavigate, withWorkspaceId } from '@/libs/workspaces/navigation'
+import { useWorkspaceMembers, useWorkspaces } from '@/libs/workspaces/hooks'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
-import { PolicySchedule } from '@/components/policy-schedule'
-import { SectionHeading } from '@/components/app-shell'
 import { usePolicies } from '@/libs/policies/hooks'
 import { wasWorkspaceEmpty } from '@/libs/policies/empty-workspace'
-import { readApprovalBanner, rememberApprovalBanner } from '@/libs/policies/overview-cards'
+import { readOverviewSectionCounts, rememberOverviewSectionCounts } from '@/libs/policies/overview-cards'
 import { useAuth } from '@/stores/auth-store'
-import { useLabels } from '@/libs/labels/hooks'
-import { useWorkspaces } from '@/libs/workspaces/hooks'
-import { getPolicyLifecycle, type PolicyActivityType, type PolicyDraftInput } from '@/libs/policies'
-import { toast } from 'sonner'
-import { PolicyLabelBadge } from '@/components/policy-label-badge'
-import { Skeleton } from '@/components/ui/skeleton'
-import { LoadingStatus } from '@/components/ui/loading-status'
+import { getPolicyLifecycle, type Policy, type PolicyActivity, type PolicyActivityType, type PolicyDraftInput } from '@/libs/policies'
+import { useRepositoryConnections, useReviewRequests } from '@/libs/repositories/hooks'
+import { type ChecksState } from '@/libs/repositories'
+import { buildActivityModel, type ActivityModel } from './activity-model'
+import { addDaysToKey, buildAttentionItems, buildComingUp, buildStatusRows, failedSyncRepositoryCount, localDateKey, sortOpenPullRequests, type AttentionKey, type LifecycleStatus, type PolicySummary } from './overview-model'
+import { PolicyChangesChart } from './policy-changes-chart'
+import './page.css'
 
-const activityConfig = {
-  added: { label: 'Added', theme: { light: '#568666', dark: '#91c99d' } },
-  removed: { label: 'Removed', theme: { light: '#bd6c62', dark: '#e69a8e' } },
-  draft: { label: 'Draft', theme: { light: '#c4a46f', dark: '#e0c17e' } },
-  scheduled: { label: 'Scheduled', theme: { light: '#7896b6', dark: '#a8c8e8' } },
-  total: { label: 'Total policies', theme: { light: '#3e6590', dark: '#9fc3ed' } },
-} satisfies ChartConfig
-const statusConfig = {
-  active: { label: 'Active', theme: { light: '#568666', dark: '#91c99d' } },
-  scheduled: { label: 'Scheduled', theme: { light: '#7896b6', dark: '#a8c8e8' } },
-  pending: { label: 'Pending approval', theme: { light: '#8a7bb0', dark: '#bfb1e3' } },
-  rejected: { label: 'Rejected', theme: { light: '#bd6c62', dark: '#e69a8e' } },
-  inactive: { label: 'Inactive', theme: { light: '#c5cfca', dark: '#84958a' } },
-  draft: { label: 'Draft', theme: { light: '#c4a46f', dark: '#e0c17e' } },
-} satisfies ChartConfig
+const PERIODS = [7, 30, 90] as const
+type PeriodDays = (typeof PERIODS)[number]
+
+const statusIcons: Record<LifecycleStatus, typeof Check> = {
+  active: CircleCheck,
+  pending: Clock,
+  draft: CircleDashed,
+  rejected: CircleX,
+  inactive: CircleMinus,
+  scheduled: CalendarClock,
+}
 
 export function OverviewPage() {
   const { policies, activity, isLoading, error, refetch, create } = usePolicies()
   const { user } = useAuth()
-  const { labels, isLoading: labelsLoading, error: labelsError, refetch: refetchLabels } = useLabels()
   const { workspaces, selectedWorkspaceId } = useWorkspaces()
-  const isAdmin = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role === 'admin'
+  const workspace = workspaces.find((item) => item.id === selectedWorkspaceId)
+  const workspaceId = selectedWorkspaceId ?? ''
+  const isAdmin = workspace?.role === 'admin'
   const navigate = useWorkspaceNavigate()
   const [editorOpen, setEditorOpen] = useState(false)
   const [starter, setStarter] = useState<PolicyStarter>()
-  const [activityRange, setActivityRange] = useState('7')
+  const [showAllAttention, setShowAllAttention] = useState(false)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const periodParam = Number(searchParams.get('period'))
+  const periodDays: PeriodDays = periodParam === 30 || periodParam === 90 ? periodParam : 7
+  const { reviewEnabled, reviewStatus } = useWorkspaceSettings()
+  const reviewOn = Boolean(reviewEnabled)
+  const { members, isLoading: membersLoading, error: membersError, refetch: refetchMembers } = useWorkspaceMembers()
+  const { connections, isLoading: connectionsLoading, error: connectionsError, refetch: refetchConnections } = useRepositoryConnections()
+  const { requests: openRequests, isLoading: requestsLoading, error: requestsError, refetch: refetchRequests } = useReviewRequests({ repositoryId: null, state: 'open' })
+
   const [now, setNow] = useState(() => dayjs())
   useEffect(() => {
     const refreshClock = () => setNow(dayjs())
@@ -63,27 +67,87 @@ export function OverviewPage() {
       document.removeEventListener('visibilitychange', refreshClock)
     }
   }, [])
-  const addedToday = policies.filter((policy) => dayjs(policy.createdAt).isSame(now, 'day')).length
-  const activeCount = policies.filter((policy) => getPolicyLifecycle(policy) === 'active').length
-  const scheduledCount = policies.filter((policy) => getPolicyLifecycle(policy) === 'scheduled').length
-  const inactiveCount = policies.filter((policy) => getPolicyLifecycle(policy) === 'inactive').length
-  const { reviewEnabled, reviewStatus } = useWorkspaceSettings()
-  const draftCount = policies.filter((policy) => getPolicyLifecycle(policy) === 'draft').length
-  const pendingCount = policies.filter((policy) => getPolicyLifecycle(policy) === 'pending').length
-  const rejectedCount = policies.filter((policy) => getPolicyLifecycle(policy) === 'rejected').length
-  // The banner arrives after the policies and settings requests. Hold its place on a repeat visit
-  // when it was here last time, with the same count so its wrapped height matches.
-  const rememberedPending = readApprovalBanner(user?.id, selectedWorkspaceId)
-  const bannerShown = !isLoading && Boolean(reviewEnabled) && pendingCount > 0
-  const bannerReserved = !bannerShown && rememberedPending > 0 && (isLoading || reviewStatus === 'loading')
-  const bannerPending = bannerShown ? pendingCount : rememberedPending
+  const nowDate = useMemo(() => now.toDate(), [now])
+  const todayKey = localDateKey(nowDate)
+
+  const summaries = useMemo<PolicySummary[]>(() => policies.map((policy) => ({
+    id: policy.id,
+    name: policy.name,
+    lifecycle: getPolicyLifecycle(policy, nowDate),
+    effectiveFrom: policy.effectiveFrom,
+    effectiveUntil: policy.effectiveUntil,
+    ownerId: policy.ownerId,
+    createdBy: policy.createdBy,
+    updatedAt: policy.updatedAt,
+    submittedAt: policy.submittedAt,
+  })), [policies, nowDate])
+
+  const effectiveActivity = useMemo(() => withLegacyActivity(policies, activity, nowDate), [policies, activity, nowDate])
+  const activityModel = useMemo(() => buildActivityModel(effectiveActivity, { rangeDays: periodDays, now: nowDate }), [effectiveActivity, periodDays, nowDate])
+
+  const activeCount = summaries.filter((policy) => policy.lifecycle === 'active').length
+  const pendingPolicies = summaries.filter((policy) => policy.lifecycle === 'pending')
+  const pendingCount = pendingPolicies.length
+  const draftPolicies = summaries.filter((policy) => policy.lifecycle === 'draft')
+  const draftCount = draftPolicies.length
+  const rejectedOwnCount = summaries.filter((policy) => policy.lifecycle === 'rejected' && policy.ownerId === user?.id).length
+  const draftOwnCount = draftPolicies.filter((policy) => policy.ownerId === user?.id).length
+  const statusRows = buildStatusRows(summaries, reviewOn)
+  const comingUp = buildComingUp(summaries, todayKey, 30)
+  const soonKey = addDaysToKey(todayKey, 7)
+  const upcomingSoonCount = summaries.filter((policy) => [policy.effectiveFrom, policy.effectiveUntil].some((date) => date !== null && date >= todayKey && date <= soonKey)).length
+  const sortedRequests = sortOpenPullRequests(openRequests)
+  const failingPullRequests = openRequests.filter((request) => request.checksState === 'failure').length
+  const hasGithub = connections.length > 0
+  const showPullRequestStat = hasGithub
+  const failedSyncRepositories = failedSyncRepositoryCount(connections)
+  const invitedCount = members.filter((member) => member.status === 'invited').length
+
+  const oldestPendingAt = pendingPolicies.reduce((oldest, policy) => {
+    const at = Date.parse(policy.submittedAt ?? policy.updatedAt)
+    return Number.isNaN(at) ? oldest : oldest === 0 ? at : Math.min(oldest, at)
+  }, 0)
+  const oldestPendingDays = oldestPendingAt ? Math.max(0, Math.floor((now.valueOf() - oldestPendingAt) / 86_400_000)) : 0
+
+  const attentionItems = buildAttentionItems({
+    reviewEnabled: reviewOn,
+    pendingCount: reviewOn ? pendingCount : 0,
+    rejectedOwnCount: reviewOn ? rejectedOwnCount : 0,
+    draftOwnCount,
+    upcomingSoonCount,
+    failingPullRequests: hasGithub ? failingPullRequests : 0,
+    failedSyncRepositories: hasGithub ? failedSyncRepositories : 0,
+    invitedCount,
+    canSeeInvitations: isAdmin,
+  }).map((item) => ({ ...item, ...attentionCopy(item.key, isAdmin, workspaceId) }))
+
+  const attentionLoading = isLoading || membersLoading || reviewStatus === 'loading' || connectionsLoading || requestsLoading
+  const attentionError = Boolean(membersError || connectionsError || requestsError)
+  const reviewLoading = connectionsLoading || requestsLoading
+  const reviewError = Boolean(connectionsError || requestsError)
+
+  const recent = policies.slice(0, 5)
+  const rememberedCounts = readOverviewSectionCounts(user?.id, selectedWorkspaceId)
   useEffect(() => {
-    if (!user || isLoading || reviewStatus === 'loading') return
-    rememberApprovalBanner(user.id, selectedWorkspaceId, bannerShown ? pendingCount : 0)
-  }, [user, isLoading, reviewStatus, bannerShown, pendingCount, selectedWorkspaceId])
-  const trend = useMemo(() => buildActivityTrend(policies, activity, Number(activityRange)), [policies, activity, activityRange])
-  const activityTotals = trend.reduce((totals, day) => ({ added: totals.added + day.added, removed: totals.removed + day.removed, draft: totals.draft + day.draft, scheduled: totals.scheduled + day.scheduled }), { added: 0, removed: 0, draft: 0, scheduled: 0 })
-  const statusData = [{ name: 'active', count: activeCount }, { name: 'scheduled', count: scheduledCount }, ...(reviewEnabled ? [{ name: 'pending', count: pendingCount }, { name: 'rejected', count: rejectedCount }] : []), { name: 'inactive', count: inactiveCount }, { name: 'draft', count: draftCount }]
+    if (!user || !selectedWorkspaceId) return
+    const next = { ...readOverviewSectionCounts(user.id, selectedWorkspaceId) }
+    if (!attentionLoading && !attentionError) next.attention = attentionItems.length
+    if (!isLoading && reviewStatus !== 'loading') next.status = statusRows.length
+    if (!isLoading) {
+      next.coming = comingUp.length
+      next.recent = recent.length
+    }
+    rememberOverviewSectionCounts(user.id, selectedWorkspaceId, next)
+  }, [user, selectedWorkspaceId, attentionLoading, attentionError, attentionItems.length, isLoading, reviewStatus, statusRows.length, comingUp.length, recent.length])
+  const pendingLabel = pendingCount > 0
+    ? oldestPendingDays === 0 ? 'oldest today' : `oldest ${oldestPendingDays} ${oldestPendingDays === 1 ? 'day' : 'days'}`
+    : 'Nothing waiting'
+
+  function changePeriod(days: PeriodDays) {
+    const next = new URLSearchParams(searchParams)
+    next.set('period', String(days))
+    setSearchParams(next, { replace: true })
+  }
 
   async function save(input: PolicyDraftInput, signal?: AbortSignal) {
     try {
@@ -104,13 +168,30 @@ export function OverviewPage() {
     } catch (cause) { toast.error('Could not create policy', { description: getMessage(cause) }); throw cause }
   }
 
-  const workspace = workspaces.find((item) => item.id === selectedWorkspaceId)
+  const greeting = `Good ${timeOfDay(now)}, ${firstName(user?.name)}.`
+  const description = isLoading
+    ? 'Getting your policy workspace ready.'
+    : `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'} in ${workspace?.name ?? 'your workspace'}. ${activeCount} ${activeCount === 1 ? 'applies' : 'apply'} to AI checks right now.`
+
+  const header = (descriptionText: string) => <header className="ov-header">
+    <div className="ov-header-copy">
+      <h1>{greeting}</h1>
+      <p>{descriptionText}</p>
+    </div>
+    <div className="ov-header-actions">
+      <PeriodControl value={periodDays} onChange={changePeriod} />
+      <span className="section-heading ov-create-wrap">
+        <Button className="primary-action ov-create" aria-label="Create policy" onClick={() => setEditorOpen(true)}><Plus aria-hidden="true" data-icon="inline-start" /><span className="ov-create-label">Create policy</span></Button>
+      </span>
+    </div>
+  </header>
+
   if (!isLoading && error && !policies.length) return <>
-    <SectionHeading eyebrow="POLICY INTELLIGENCE" title={`Good ${timeOfDay(now)}, ${firstName(user?.name)}.`} description="We couldn’t load your workspace overview." action={<Button className="primary-action" onClick={() => setEditorOpen(true)}><Plus data-icon="inline-start" /> Create policy</Button>} />
+    {header('We couldn’t load your workspace overview.')}
     <section className="page-empty" role="alert">
       <h1>Could not load overview</h1>
       <p>{error}</p>
-      <Button variant="outline" onClick={() => { void refetch(); void refetchLabels() }}>Try again</Button>
+      <Button variant="outline" onClick={() => void refetch()}>Try again</Button>
     </section>
     <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} />
   </>
@@ -126,55 +207,283 @@ export function OverviewPage() {
     <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} starter={starter} />
   </>
 
-  const recent = [...policies].slice(0, 5)
   return <>
-    {(isLoading || labelsLoading) && <p className="sr-only" role="status">Loading your policy workspace</p>}
-    <SectionHeading eyebrow="POLICY INTELLIGENCE" title={`Good ${timeOfDay(now)}, ${firstName(user?.name)}.`} description={isLoading ? 'Getting your policy workspace ready.' : `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'} in your library · ${activeCount} currently active.`} action={<Button className="primary-action" onClick={() => setEditorOpen(true)}><Plus data-icon="inline-start" /> Create policy</Button>} />
+    <div className="overview-page">
+    {isLoading && <p className="sr-only" role="status">Loading your policy workspace</p>}
+    {header(description)}
     {error && <div className="page-alert" role="alert"><span>{error}</span><Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button></div>}
     {!error && <SetupNextStep isAdmin={isAdmin} onNavigate={navigate} />}
-    {(bannerShown || bannerReserved) && <div className="approval-banner" role={bannerShown ? 'status' : undefined} aria-hidden={bannerReserved || undefined}><ClipboardCheck aria-hidden="true" /><span><strong>{bannerPending} {bannerPending === 1 ? 'policy is' : 'policies are'} waiting for approval.</strong> {isAdmin ? 'Review them before they apply to AI checks.' : 'A workspace admin will review them.'}</span><Button variant="outline" size="sm" disabled={bannerReserved || undefined} onClick={() => navigate('/policies?status=pending')}>{isAdmin ? 'Review' : 'View'} <ArrowRight data-icon="inline-end" /></Button></div>}
-    <section className="dashboard-stats" aria-label="Policy activity">
-      <Metric icon={<FileText />} label="Total policies" value={policies.length} note="Across your library" isLoading={isLoading} />
-      <Metric icon={<CalendarPlus />} label="Added today" value={addedToday} note="New policies today" isLoading={isLoading} />
-      <Metric icon={<ShieldCheck />} label="Currently active" value={activeCount} note="In their effective dates" isLoading={isLoading} />
-      <Metric icon={<UsersRound />} label="Created by you" value={policies.filter((policy) => policy.ownerId === user?.id).length} note={user?.name ?? 'Your account'} isLoading={isLoading} />
-    </section>
-    <section className="dashboard-lower-grid">
-      <Card className="recent-card"><CardHeader className="dashboard-card-heading"><div><CardTitle>Recently updated</CardTitle><CardDescription>The latest changes from your team</CardDescription></div><Button variant="outline" size="sm" onClick={() => navigate('/policies')}>View all <ArrowRight data-icon="inline-end" /></Button></CardHeader><CardContent>{isLoading ? <LoadingStatus className="dashboard-policy-list" label="Loading recent policies" announce={false}>{[0, 1, 2].map((item) => <div className="dashboard-policy-skeleton" key={item}><Skeleton className="loading-row-copy" /><Skeleton className="loading-row-badge" /></div>)}</LoadingStatus> : recent.length ? <div className="dashboard-policy-list">{recent.map((policy) => <button className="dashboard-policy-row" key={policy.id} onClick={() => navigate(`/policies/${policy.id}`)}><span className="dashboard-policy-main"><strong>{policy.name}</strong><span><UsersRound /> {policy.createdBy} <i /> {formatRelative(policy.updatedAt)}</span></span><div className="dashboard-policy-tags">{policy.labels.slice(0, 2).map((label) => <PolicyLabelBadge label={label} key={label} />)}</div><PolicyStatusBadge policy={policy} /><ArrowRight className="dashboard-row-arrow" /></button>)}</div> : <div className="dashboard-empty"><FileText /><strong>No policies yet</strong><span>Create a policy or ask the assistant for a draft.</span><Button variant="outline" onClick={() => setEditorOpen(true)}>Create your first policy</Button></div>}</CardContent></Card>
-      <Card className="label-summary-card"><CardHeader className="dashboard-card-heading"><div><CardTitle>Labels</CardTitle><CardDescription>Organize policies your way</CardDescription></div></CardHeader><CardContent>{labelsLoading ? <div className="label-cloud label-cloud-loading">{[0, 1, 2, 3].map((item) => <Skeleton className="loading-label" key={item} />)}</div> : labelsError && !labels.length ? <div className="labels-empty" role="alert"><p>Could not load labels.</p><Button variant="outline" size="sm" onClick={() => void refetchLabels()}>Try again</Button></div> : labels.length ? <div className="label-cloud">{labels.slice(0, 12).map((label) => <button className="label-cloud-item" key={label} onClick={() => navigate(`/policies?label=${encodeURIComponent(label)}`)}><PolicyLabelBadge label={label} /><span>{policies.filter((policy) => policy.labels.includes(label)).length}</span></button>)}</div> : <p className="labels-empty">Create reusable labels, then assign them to policies.</p>}<Button className="subtle-action" variant="ghost" onClick={() => navigate('/labels')}>Manage labels <ArrowRight data-icon="inline-end" /></Button></CardContent></Card>
-    </section>
-    <PolicySchedule isLoading={isLoading} announceLoading={false} />
-    <section className="dashboard-charts">
-      <Card className="dashboard-chart-card trend-card"><CardHeader className="dashboard-card-heading"><div><CardTitle>Policy activity</CardTitle><CardDescription>Changes across your policy library</CardDescription></div><select aria-label="Policy activity date range" className="chart-range-select" value={activityRange} onChange={(event) => setActivityRange(event.target.value)}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></CardHeader><CardContent><ChartContainer config={activityConfig} className="trend-chart"><AreaChart accessibilityLayer aria-label="Policy activity by day. Use the left and right arrow keys to read each day." data={trend} margin={{ left: 0, right: 8, top: 10, bottom: 0 }}><CartesianGrid vertical={false} strokeDasharray="3 4" /><XAxis dataKey="day" axisLine={false} tickLine={false} tickMargin={10} minTickGap={24} /><YAxis yAxisId="events" hide allowDecimals={false} /><YAxis yAxisId="total" hide orientation="right" allowDecimals={false} /><ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />{(['added', 'removed', 'draft', 'scheduled'] as const).map((type) => <Area key={type} yAxisId="events" dataKey={type} name={activityConfig[type].label} type="monotone" stackId="activity" stroke={`var(--color-${type})`} fill={`var(--color-${type})`} fillOpacity={0.15} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />)}<Line yAxisId="total" dataKey="total" name="Total policies" type="monotone" stroke="var(--color-total)" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} /></AreaChart></ChartContainer><div className="trend-summary activity-summary"><span className="activity-legend">{(['added', 'removed', 'draft', 'scheduled'] as const).map((type) => <span key={type}><i className={`activity-dot activity-dot-${type}`} />{activityConfig[type].label} <strong>{activityTotals[type]}</strong></span>)}<span><i className="activity-dot activity-dot-total" />Total <strong>{policies.length}</strong></span></span><span><Activity /> {activityTotals.added + activityTotals.removed + activityTotals.draft + activityTotals.scheduled} events</span></div></CardContent></Card>
-      <Card className="dashboard-chart-card status-card"><CardHeader className="dashboard-card-heading"><div><CardTitle>Current status</CardTitle><CardDescription>How your library is set up today</CardDescription></div></CardHeader><CardContent><div className="status-chart-wrap"><ChartContainer config={statusConfig} className="status-chart"><PieChart accessibilityLayer={false}><ChartTooltip content={<ChartTooltipContent hideLabel />} /><Pie rootTabIndex={-1} data={statusData} dataKey="count" nameKey="name" innerRadius={52} outerRadius={68} startAngle={90} endAngle={-270} strokeWidth={2}>{statusData.map((entry) => <Cell key={entry.name} fill={`var(--color-${entry.name})`} />)}</Pie></PieChart></ChartContainer><div className="status-chart-center"><strong>{isLoading ? '—' : policies.length}</strong><span>policies</span></div></div><div className="status-legend"><StatusLegend label="Active" count={activeCount} color="active" /><StatusLegend label="Scheduled" count={scheduledCount} color="scheduled" />{reviewEnabled && <><StatusLegend label="Pending" count={pendingCount} color="pending" /><StatusLegend label="Rejected" count={rejectedCount} color="rejected" /></>}<StatusLegend label="Inactive" count={inactiveCount} color="inactive" /><StatusLegend label="Draft" count={draftCount} color="draft" /></div><div className="status-note"><span>Active policies currently in effect</span><strong>{activeCount} <small>of {policies.length}</small></strong></div></CardContent></Card>
-    </section>
+    <div className="ov-layout">
+      <div className="ov-main">
+        <section className="ov-stats" aria-label="Workspace numbers" style={{ '--ov-stat-count': showPullRequestStat ? 4 : 3 } as CSSProperties}>
+          <StatCell
+            stat="applying"
+            to={withWorkspaceId('/policies?status=active', workspaceId)}
+            label="Applying now"
+            value={activeCount}
+            note={<>of {policies.length} {policies.length === 1 ? 'policy' : 'policies'}</>}
+            loading={isLoading}
+          />
+          {reviewOn
+            ? <StatCell
+              stat="waiting"
+              to={withWorkspaceId('/policies?status=pending', workspaceId)}
+              label="Waiting for approval"
+              value={pendingCount}
+              note={pendingCount > 0 ? <>oldest <b>{oldestPendingLabel(pendingLabel)}</b></> : 'Nothing waiting'}
+              loading={isLoading || reviewStatus === 'loading'}
+            />
+            : <StatCell
+              stat="drafts"
+              to={withWorkspaceId('/policies?status=draft', workspaceId)}
+              label="Drafts"
+              value={draftCount}
+              note={draftCount > 0 ? 'Saved, not published' : 'No drafts'}
+              loading={isLoading || reviewStatus === 'loading'}
+            />}
+          <StatCell
+            stat="changes"
+            to={withWorkspaceId('/policies', workspaceId)}
+            label={`Changes, last ${periodDays} days`}
+            value={activityModel.total}
+            note={activityDeltaNote(activityModel)}
+            loading={isLoading}
+          />
+          {showPullRequestStat && <StatCell
+            stat="prs"
+            to={withWorkspaceId('/repositories', workspaceId)}
+            label="Open pull requests"
+            value={sortedRequests.length}
+            note={requestsLoading || connectionsLoading ? 'Checking checks' : requestNote(sortedRequests, failingPullRequests)}
+            loading={requestsLoading || connectionsLoading}
+          />}
+        </section>
+
+        <section id="policy-changes" className="ov-section ov-changes" aria-labelledby="ov-changes-title">
+          <SectionHead
+            id="ov-changes-title"
+            title="Policy changes"
+            sub="Policies added, removed, saved as draft or scheduled, per day"
+            aside={isLoading
+              ? <span data-slot="skeleton" className="ov-skel ov-skel-busiest" aria-hidden="true" />
+              : activityModel.busiest ? <p className="ov-busiest">Busiest day: <strong>{activityModel.busiest.fullLabel}, {activityModel.busiest.total} {activityModel.busiest.total === 1 ? 'change' : 'changes'}</strong></p> : null}
+          />
+          {error && <SectionError onRetry={() => void refetch()} />}
+          {isLoading
+            ? <div className="ov-chart-skeleton" aria-hidden="true"><span data-slot="skeleton" className="ov-skel ov-skel-legend" /><span data-slot="skeleton" className="ov-skel ov-skel-chart" /><span data-slot="skeleton" className="ov-skel ov-skel-toggle" /></div>
+            : <PolicyChangesChart model={activityModel} />}
+        </section>
+
+        <section id="policy-status" className="ov-section ov-status" aria-labelledby="ov-status-title">
+          <SectionHead id="ov-status-title" title="Where your policies stand" sub={`All ${policies.length} ${policies.length === 1 ? 'policy' : 'policies'}, today`} />
+          {error && <SectionError onRetry={() => void refetch()} />}
+          {isLoading
+            ? <div className="ov-status-list ov-status-skeleton" aria-hidden="true">{Array.from({ length: rememberedCounts.status ?? (reviewOn ? 6 : 4) }, (_, item) => <span data-slot="skeleton" className="ov-skel ov-status-skel-row" key={item} />)}</div>
+            : <ul className="ov-status-list">
+              {statusRows.map((row) => {
+                const Icon = statusIcons[row.status]
+                return <li key={row.status}>
+                  <Link className="ov-status-row" data-status={row.status} data-count={row.count} to={withWorkspaceId(`/policies?status=${row.status}`, workspaceId)}>
+                    <span className="ov-status-name"><Icon aria-hidden="true" /><span>{row.label}<span className="sr-only">: {row.count} of {policies.length}</span></span></span>
+                    <span className="ov-status-track" aria-hidden="true"><span className="ov-status-fill" style={{ width: `${row.percent}%` }} /></span>
+                    <span className="ov-status-count" aria-hidden="true">{row.count}</span>
+                  </Link>
+                </li>
+              })}
+            </ul>}
+        </section>
+
+        <section className="ov-section ov-recent" aria-labelledby="ov-recent-title">
+          <div className="ov-section-head">
+            <h2 id="ov-recent-title">Recently updated</h2>
+            <Link className="ov-link" to={withWorkspaceId('/policies', workspaceId)}>All policies</Link>
+          </div>
+          {error && <SectionError onRetry={() => void refetch()} />}
+          {isLoading
+            ? <div className="ov-policy-list ov-policy-skeleton" aria-hidden="true">{Array.from({ length: rememberedCounts.recent ?? 3 }, (_, item) => <span data-slot="skeleton" className="ov-skel ov-list-skel-row" key={item} />)}</div>
+            : recent.length === 0
+              ? <p className="ov-empty-note">No policies yet.</p>
+              : <ul className="ov-policy-list">
+              {recent.map((policy) => <li key={policy.id}>
+                <Link className="ov-policy-row" to={withWorkspaceId(`/policies/${policy.id}`, workspaceId)}>
+                  <span className="ov-policy-main"><strong>{policy.name}</strong><span className="ov-policy-meta">{policy.createdBy} · {formatRelative(policy.updatedAt)}</span></span>
+                  <PolicyStatusBadge policy={policy} icon />
+                </Link>
+              </li>)}
+            </ul>}
+        </section>
+      </div>
+
+      <div className="ov-rail">
+        <section className="ov-section ov-attention" aria-labelledby="ov-attention-title">
+          <SectionHead id="ov-attention-title" title="Needs attention" />
+          {attentionLoading
+            ? rememberedCounts.attention === 0
+              ? <div className="ov-empty-skeleton" aria-hidden="true"><span data-slot="skeleton" className="ov-skel ov-skel-empty" /></div>
+              : <div className="ov-attention-list ov-attention-skeleton" aria-hidden="true">{Array.from({ length: rememberedCounts.attention ?? 3 }, (_, item) => <span data-slot="skeleton" className="ov-skel ov-list-skel-row" key={item} />)}</div>
+            : attentionItems.length === 0
+              ? <p className="ov-empty-note">Nothing needs you right now.</p>
+              : <ul className={`ov-attention-list${showAllAttention ? ' is-expanded' : ''}`}>
+                {attentionItems.map((item) => {
+                  const Icon = item.icon
+                  const content = <>
+                    <Icon className="ov-row-icon" aria-hidden="true" />
+                    <span className="ov-row-label">{item.label}</span>
+                    <span className={`ov-count${item.hot ? ' is-hot' : ''}`}>{item.count}</span>
+                    <ChevronRight className="ov-chevron" aria-hidden="true" />
+                  </>
+                  return <li key={item.key}>{item.href
+                    ? <a className="ov-attention-row" href={item.href}>{content}</a>
+                    : <Link className="ov-attention-row" to={item.to}>{content}</Link>}
+                  </li>
+                })}
+              </ul>}
+          {!attentionLoading && attentionItems.length > 3 && <button type="button" className="ov-attention-more" aria-expanded={showAllAttention} onClick={() => setShowAllAttention((open) => !open)}>{showAllAttention ? 'Show less' : `Show ${attentionItems.length - 3} more`}</button>}
+          {!attentionLoading && attentionError && <p className="ov-inline-error" role="alert">Some of this list could not be loaded. <button type="button" onClick={() => { void refetchMembers(); void refetchConnections(); void refetchRequests() }}>Try again</button></p>}
+        </section>
+
+        <section id="coming-up" className="ov-section ov-coming" aria-labelledby="ov-coming-title">
+          <SectionHead id="ov-coming-title" title="Coming up" sub="Start and end dates in the next 30 days" />
+          {error && <SectionError onRetry={() => void refetch()} />}
+          {isLoading
+            ? rememberedCounts.coming === 0
+              ? <div className="ov-empty-skeleton" aria-hidden="true"><span data-slot="skeleton" className="ov-skel ov-skel-empty" /></div>
+              : <div className="ov-coming-list ov-coming-skeleton" aria-hidden="true">{Array.from({ length: rememberedCounts.coming ?? 3 }, (_, item) => <span data-slot="skeleton" className="ov-skel ov-list-skel-row" key={item} />)}</div>
+            : comingUp.length === 0
+              ? <p className="ov-empty-note">No start or end dates in the next 30 days.</p>
+              : <ul className="ov-coming-list">
+                {comingUp.map((event) => <li key={event.key} className="ov-coming-row">
+                  <span className="ov-date">{event.dateLabel}</span>
+                  <span className="ov-policy-main"><strong>{event.name}</strong><span className="ov-policy-meta">{event.detail}</span></span>
+                </li>)}
+              </ul>}
+          {!isLoading && <Link className="ov-link ov-section-link" to={withWorkspaceId('/policies', workspaceId)}>View all policies</Link>}
+        </section>
+
+        <section className="ov-section ov-review" aria-labelledby="ov-review-title">
+          <SectionHead id="ov-review-title" title="Code review" sub="Open pull requests in connected repositories" />
+          {reviewLoading
+            ? <div className="ov-review-list" aria-hidden="true">{[0, 1, 2].map((item) => <span data-slot="skeleton" className="ov-skel ov-skel-row" key={item} />)}</div>
+            : reviewError
+              ? <p className="ov-section-error" role="alert">Could not load pull requests. <button type="button" onClick={() => { void refetchConnections(); void refetchRequests() }}>Try again</button></p>
+              : !hasGithub
+                ? <div className="ov-empty-block">
+                  <p className="ov-empty-note">Connect GitHub to see pull requests here.</p>
+                  <Button variant="outline" size="sm" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Connect GitHub</Button>
+                </div>
+                : sortedRequests.length === 0
+                  ? <p className="ov-empty-note">No open pull requests.</p>
+                  : <ul className="ov-review-list">
+                    {sortedRequests.slice(0, 3).map((request) => <li key={request.id}>
+                      <Link className="ov-policy-row ov-review-row" to={withWorkspaceId(`/repositories/${request.repositoryId}/${request.id}`, workspaceId)}>
+                        <span className="ov-policy-main"><strong>{request.title}</strong><span className="ov-policy-meta">{request.repositoryFullName.split('/')[1] ?? request.repositoryFullName} #{request.number}</span></span>
+                        <ChecksLabel state={request.checksState} />
+                      </Link>
+                    </li>)}
+                  </ul>}
+          {!reviewLoading && !reviewError && hasGithub && sortedRequests.length > 0 && <Link className="ov-link ov-section-link" to={withWorkspaceId('/repositories', workspaceId)}>All pull requests</Link>}
+        </section>
+      </div>
+    </div>
+    </div>
     <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} />
   </>
 }
 
-function Metric({ icon, label, value, note, isLoading }: { icon: React.ReactNode; label: string; value: string | number; note: string; isLoading: boolean }) { return <Card className="dashboard-metric"><CardContent><span className="metric-symbol">{icon}</span><span className="metric-label">{label}</span><strong className="metric-value">{isLoading ? <Skeleton className="loading-metric-value" /> : value}</strong><span className="metric-note">{isLoading ? <Skeleton className="loading-metric-note" /> : note}</span></CardContent></Card> }
-function StatusLegend({ label, count, color }: { label: string; count: number; color: string }) { return <div className="status-legend-row"><span className={`legend-dot legend-${color}`} /><span>{label}</span><strong>{count}</strong></div> }
-function buildActivityTrend(policies: ReturnType<typeof usePolicies>['policies'], activity: ReturnType<typeof usePolicies>['activity'], rangeDays: number) {
-  const now = new Date()
-  const start = new Date(now); start.setDate(now.getDate() - (rangeDays - 1)); start.setHours(0, 0, 0, 0)
+function PeriodControl({ value, onChange }: { value: PeriodDays; onChange: (days: PeriodDays) => void }) {
+  const optionsRef = useRef<Array<HTMLButtonElement | null>>([])
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next: number
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % PERIODS.length
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + PERIODS.length) % PERIODS.length
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = PERIODS.length - 1
+    else return
+    event.preventDefault()
+    optionsRef.current[next]?.focus()
+    onChange(PERIODS[next])
+  }
+  return <div className="ov-period" role="radiogroup" aria-label="Period">
+    {PERIODS.map((days, index) => <button
+      key={days}
+      ref={(element) => { optionsRef.current[index] = element }}
+      type="button"
+      role="radio"
+      aria-checked={value === days}
+      tabIndex={value === days ? 0 : -1}
+      className={`ov-period-option${value === days ? ' is-selected' : ''}`}
+      onClick={() => onChange(days)}
+      onKeyDown={(event) => onKeyDown(event, index)}
+    >{days} days</button>)}
+  </div>
+}
+
+function SectionError({ onRetry }: { onRetry: () => void }) {
+  return <p className="ov-section-error" role="alert">Could not refresh this section. <button type="button" onClick={onRetry}>Try again</button></p>
+}
+
+function SectionHead({ id, title, sub, aside }: { id: string; title: string; sub?: string; aside?: ReactNode }) {
+  return <div className="ov-section-head">
+    <div><h2 id={id}>{title}</h2>{sub && <p className="ov-section-sub">{sub}</p>}</div>
+    {aside}
+  </div>
+}
+
+function StatCell({ stat, to, label, value, note, loading }: { stat: string; to: string; label: string; value: number; note: ReactNode; loading: boolean }) {
+  return <Link className="ov-stat" data-stat={stat} to={to}>
+    <span className="ov-stat-label">{label}</span>
+    {loading ? <span data-slot="skeleton" className="ov-skel ov-skel-stat" aria-hidden="true" /> : <strong className="ov-stat-value">{value}</strong>}
+    {loading ? <span data-slot="skeleton" className="ov-skel ov-skel-note" aria-hidden="true" /> : <span className="ov-stat-note">{note}</span>}
+  </Link>
+}
+
+function ChecksLabel({ state }: { state: ChecksState | null }) {
+  if (!state) return null
+  if (state === 'failure') return <span className="ov-check is-fail"><CircleX aria-hidden="true" />Failing</span>
+  if (state === 'success') return <span className="ov-check is-pass"><CircleCheck aria-hidden="true" />Passing</span>
+  return <span className="ov-check is-pending"><Clock aria-hidden="true" />Running</span>
+}
+
+function attentionCopy(key: AttentionKey, isAdmin: boolean, workspaceId: string): { icon: typeof Check; label: string; to: string; href?: string } {
+  switch (key) {
+    case 'approval': return { icon: ClipboardCheck, label: isAdmin ? 'Waiting for your approval' : 'Waiting for approval', to: withWorkspaceId('/policies?status=pending', workspaceId) }
+    case 'changes': return { icon: Pencil, label: 'Your policies with changes requested', to: withWorkspaceId('/policies?status=rejected', workspaceId) }
+    case 'drafts': return { icon: FileText, label: 'Your drafts not submitted', to: withWorkspaceId('/policies?status=draft', workspaceId) }
+    case 'dates': return { icon: CalendarClock, label: 'Starting or ending in the next 7 days', to: '#coming-up', href: '#coming-up' }
+    case 'pull-requests': return { icon: GitPullRequest, label: 'Pull requests with failing checks', to: withWorkspaceId('/repositories', workspaceId) }
+    case 'sync': return { icon: RefreshCw, label: 'Repositories that failed to sync', to: withWorkspaceId('/repositories', workspaceId) }
+    case 'invitations': return { icon: Mail, label: 'Invitations not accepted', to: withWorkspaceId('/team', workspaceId) }
+  }
+}
+
+function activityDeltaNote(model: ActivityModel) {
+  if (model.delta === 0) return <>No change vs the {model.rangeDays} days before</>
+  const sign = model.delta > 0 ? '+' : '−'
+  return <><b>{sign}{Math.abs(model.delta)}</b> vs the {model.rangeDays} days before</>
+}
+
+function requestNote(requests: { checksState: ChecksState | null }[], failing: number) {
+  if (failing > 0) return <span className="ov-warn">{failing} {failing === 1 ? 'failing check' : 'failing checks'}</span>
+  const pending = requests.filter((request) => request.checksState === 'pending').length
+  if (pending > 0) return <>{pending} running {pending === 1 ? 'check' : 'checks'}</>
+  return <>All checks passing</>
+}
+
+function oldestPendingLabel(text: string) {
+  return text.replace(/^oldest /, '')
+}
+
+function withLegacyActivity(policies: Policy[], activity: PolicyActivity[], at: Date): PolicyActivity[] {
   const effectiveActivity = [...activity]
   const hasEvent = (id: string, type: PolicyActivityType) => activity.some((event) => event.policyId === id && event.type === type)
   for (const policy of policies) {
     if (!hasEvent(policy.id, 'added')) effectiveActivity.push({ id: `legacy-added-${policy.id}`, workspaceId: policy.workspaceId, policyId: policy.id, policyName: policy.name, type: 'added', occurredAt: policy.createdAt })
     if (policy.status === 'draft' && !hasEvent(policy.id, 'draft')) effectiveActivity.push({ id: `legacy-draft-${policy.id}`, workspaceId: policy.workspaceId, policyId: policy.id, policyName: policy.name, type: 'draft', occurredAt: policy.updatedAt })
-    if (getPolicyLifecycle(policy) === 'scheduled' && !hasEvent(policy.id, 'scheduled')) effectiveActivity.push({ id: `legacy-scheduled-${policy.id}`, workspaceId: policy.workspaceId, policyId: policy.id, policyName: policy.name, type: 'scheduled', occurredAt: policy.updatedAt })
+    if (getPolicyLifecycle(policy, at) === 'scheduled' && !hasEvent(policy.id, 'scheduled')) effectiveActivity.push({ id: `legacy-scheduled-${policy.id}`, workspaceId: policy.workspaceId, policyId: policy.id, policyName: policy.name, type: 'scheduled', occurredAt: policy.updatedAt })
   }
-  return Array.from({ length: rangeDays }, (_, index) => {
-    const date = new Date(start); date.setDate(start.getDate() + index)
-    const key = dateKey(date)
-    const daily = effectiveActivity.filter((event) => dateKey(new Date(event.occurredAt)) === key)
-    const label = rangeDays <= 7 ? new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(date) : new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date)
-    const laterEvents = effectiveActivity.filter((event) => dateKey(new Date(event.occurredAt)) > key)
-    const total = Math.max(0, policies.length - laterEvents.filter((event) => event.type === 'added').length + laterEvents.filter((event) => event.type === 'removed').length)
-    return { day: label, added: daily.filter((event) => event.type === 'added').length, removed: daily.filter((event) => event.type === 'removed').length, draft: daily.filter((event) => event.type === 'draft').length, scheduled: daily.filter((event) => event.type === 'scheduled').length, total }
-  })
+  return effectiveActivity
 }
-function dateKey(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
+
 function firstName(name?: string) { return name?.trim().split(/\s+/)[0] || 'there' }
 function timeOfDay(date: Dayjs) { const hour = date.hour(); return hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : 'evening' }
 function formatRelative(value: string) { const days = Math.floor((Date.now() - new Date(value).getTime()) / 86400000); return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days} days ago` }
