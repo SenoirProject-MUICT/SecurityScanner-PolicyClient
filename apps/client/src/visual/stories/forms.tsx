@@ -44,7 +44,7 @@ function Switches() {
   </div>
 }
 
-const roles = [{ value: 'admin', label: 'Admin' }, { value: 'member', label: 'Member' }]
+const roles = [{ value: 'security_admin', label: 'Admin' }, { value: 'reviewer', label: 'Member' }]
 
 function RoleSelect({ label, ...props }: { label: string; defaultValue?: string; disabled?: boolean; invalid?: boolean; size?: 'sm' | 'default' }) {
   return <Select items={roles} defaultValue={props.defaultValue} disabled={props.disabled}>
@@ -56,9 +56,9 @@ function RoleSelect({ label, ...props }: { label: string; defaultValue?: string;
 function Selects() {
   return <div className="gallery-stack">
     <RoleSelect label="Role" />
-    <RoleSelect label="Role, chosen" defaultValue="member" />
-    <RoleSelect label="Role, small" defaultValue="admin" size="sm" />
-    <RoleSelect label="Role, disabled" defaultValue="admin" disabled />
+    <RoleSelect label="Role, chosen" defaultValue="reviewer" />
+    <RoleSelect label="Role, small" defaultValue="security_admin" size="sm" />
+    <RoleSelect label="Role, disabled" defaultValue="security_admin" disabled />
     <RoleSelect label="Role, invalid" invalid />
   </div>
 }

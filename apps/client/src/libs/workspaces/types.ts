@@ -1,4 +1,4 @@
-export type WorkspaceRole = 'admin' | 'member'
+export type WorkspaceRole = 'owner' | 'security_admin' | 'reviewer'
 export type WorkspaceMemberStatus = 'active' | 'invited' | 'disabled'
 
 export type WorkspaceOption = {

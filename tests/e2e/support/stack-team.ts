@@ -65,7 +65,7 @@ export async function createStackTeam(adminPage: Page, newPage: () => Promise<Pa
     async promoteMember() {
       const { members } = await action(admin.token, { action: 'list-members', workspaceId })
       const row = members.find((item: { user_id: string }) => item.user_id === member.id)
-      await action(admin.token, { action: 'set-role', workspaceId, memberId: row.id, role: 'admin' })
+      await action(admin.token, { action: 'set-role', workspaceId, memberId: row.id, role: 'security_admin' })
     },
     async policy(name) {
       const policies = ok(await api('GET', `/policies${query}`, admin.token), 'list policies')

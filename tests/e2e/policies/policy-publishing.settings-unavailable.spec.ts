@@ -24,7 +24,7 @@ test.skip(({ mode }) => mode !== 'stack', 'needs the real API client')
 for (const [title, handler] of [['the request fails', serverError], ['the response has no review value', noValue]] as const) {
   test.describe(`when ${title}`, () => {
     test('the editor explains why it cannot publish and still saves a draft @regression', async ({ team }) => {
-      const page = await team.as('member')
+      const page = await team.as('admin')
       await breakSettings(page, handler)
       const dialog = await openNewPolicy(page, team, 'Offline draft')
 
@@ -39,8 +39,8 @@ for (const [title, handler] of [['the request fails', serverError], ['the respon
     })
 
     test('the policy page shows the problem instead of an approval workflow @regression', async ({ team }) => {
-      const id = await team.createPolicy('member', 'Unknown', 'draft')
-      const page = await team.as('member')
+      const id = await team.createPolicy('admin', 'Unknown', 'draft')
+      const page = await team.as('admin')
       const restore = await breakSettings(page, handler)
       await openPolicy(page, team, id)
 
@@ -72,8 +72,8 @@ for (const [title, handler] of [['the request fails', serverError], ['the respon
 }
 
 test('a published policy cannot be changed while the setting is unknown @regression', async ({ team }) => {
-  const id = await team.createPolicy('member', 'Live')
-  const page = await team.as('member')
+  const id = await team.createPolicy('admin', 'Live')
+  const page = await team.as('admin')
   await breakSettings(page, serverError)
   await openPolicy(page, team, id)
   await page.getByRole('button', { name: 'Edit' }).click()
@@ -85,7 +85,7 @@ test('a published policy cannot be changed while the setting is unknown @regress
 })
 
 test('a slow load is not reported as an error, then resolves @regression', async ({ team }) => {
-  const page = await team.as('member')
+  const page = await team.as('admin')
   let release!: () => void
   const released = new Promise<void>((resolve) => { release = resolve })
   await breakSettings(page, async (route) => { await released; await route.continue() })
@@ -100,7 +100,7 @@ test('a slow load is not reported as an error, then resolves @regression', async
 })
 
 test('Retry loads the setting and enables publishing @regression', async ({ team }) => {
-  const page = await team.as('member')
+  const page = await team.as('admin')
   const restore = await breakSettings(page, serverError)
   const dialog = await openNewPolicy(page, team, 'Recovered')
   await expect(unavailable(dialog)).toBeVisible()

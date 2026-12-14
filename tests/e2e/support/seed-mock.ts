@@ -50,7 +50,7 @@ type Member = {
   userId: string | null
   email: string
   name: string
-  role: 'admin' | 'member'
+  role: 'owner' | 'security_admin' | 'reviewer'
   status: 'active' | 'invited' | 'disabled'
   isDefault: boolean
   createdAt: string
@@ -390,13 +390,13 @@ function richStorage(workspaceId: string, options: { longText?: boolean } = {}) 
     ? 'Northwind Security, Privacy, and Platform Governance — European Union and Asia-Pacific'
     : 'Northwind Security'
   const team: Member[] = [
-    member(workspaceId, 'membership-admin', MOCK_USER.id, MOCK_USER.name, MOCK_USER.email, 'admin', 'active', true),
-    member(workspaceId, 'membership-sam', 'mock-user-sam', 'Sam Rivera', 'sam.rivera@northwind-security.example', 'member', 'active'),
-    member(workspaceId, 'membership-priya', 'mock-user-priya', 'Priya Shah', 'priya.shah@northwind-security.example', 'admin', 'active'),
-    member(workspaceId, 'membership-jordan', 'mock-user-jordan', 'Jordan Lee', 'jordan.lee@northwind-security.example', 'member', 'active'),
-    member(workspaceId, 'membership-okafor', 'mock-user-okafor', 'Samuel Okonkwo-Okafor', 'samuel.okonkwo-okafor@northwind-security.example', 'member', 'active'),
-    member(workspaceId, 'membership-invite', null, 'Riley Chen', 'riley.chen@northwind-security.example', 'member', 'invited'),
-    member(workspaceId, 'membership-disabled', 'mock-user-casey', 'Casey Morgan', 'casey.morgan@northwind-security.example', 'member', 'disabled'),
+    member(workspaceId, 'membership-admin', MOCK_USER.id, MOCK_USER.name, MOCK_USER.email, 'owner', 'active', true),
+    member(workspaceId, 'membership-sam', 'mock-user-sam', 'Sam Rivera', 'sam.rivera@northwind-security.example', 'reviewer', 'active'),
+    member(workspaceId, 'membership-priya', 'mock-user-priya', 'Priya Shah', 'priya.shah@northwind-security.example', 'security_admin', 'active'),
+    member(workspaceId, 'membership-jordan', 'mock-user-jordan', 'Jordan Lee', 'jordan.lee@northwind-security.example', 'reviewer', 'active'),
+    member(workspaceId, 'membership-okafor', 'mock-user-okafor', 'Samuel Okonkwo-Okafor', 'samuel.okonkwo-okafor@northwind-security.example', 'reviewer', 'active'),
+    member(workspaceId, 'membership-invite', null, 'Riley Chen', 'riley.chen@northwind-security.example', 'reviewer', 'invited'),
+    member(workspaceId, 'membership-disabled', 'mock-user-casey', 'Casey Morgan', 'casey.morgan@northwind-security.example', 'reviewer', 'disabled'),
   ]
   if (options.longText) {
     team[1].name = 'Samantha Alexandra Rivera-Worthington, Head of Platform Reliability and Incident Command'
@@ -514,7 +514,7 @@ export function buildMockSeed(scenario: MockScenario = 'rich'): MockSeed {
   const createdAt = daysAgo(45)
 
   if (scenario === 'empty') {
-    const team = [member(workspaceId, 'membership-admin', MOCK_USER.id, MOCK_USER.name, MOCK_USER.email, 'admin', 'active', true)]
+    const team = [member(workspaceId, 'membership-admin', MOCK_USER.id, MOCK_USER.name, MOCK_USER.email, 'owner', 'active', true)]
     return {
       scenario,
       workspaceId,

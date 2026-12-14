@@ -24,7 +24,7 @@ export function LabelsPage() {
   const { policies, isLoading: policiesLoading, error: policiesError } = usePolicies()
   const { workspaces, selectedWorkspaceId } = useWorkspaces()
   const navigate = useWorkspaceNavigate()
-  const isAdmin = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role === 'admin'
+  const isAdmin = ['owner', 'security_admin'].includes(workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role ?? '')
   const [editor, setEditor] = useState<Editor>(null)
   const [filter, setFilter] = useState('')
   const [removal, setRemoval] = useState<{ name: string; open: boolean } | null>(null)

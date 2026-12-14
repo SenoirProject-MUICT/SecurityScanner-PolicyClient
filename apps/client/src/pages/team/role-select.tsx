@@ -4,8 +4,8 @@ import type { WorkspaceRole } from '@/libs/workspaces'
 import { roleNames } from './roles'
 
 const roles: { value: WorkspaceRole; description: string }[] = [
-  { value: 'admin', description: 'Manages members, join codes and workspace settings' },
-  { value: 'member', description: 'Uses the workspace; can’t manage people' },
+  { value: 'security_admin', description: 'Manages policies, labels and repositories' },
+  { value: 'reviewer', description: 'Views policies and code review; can’t change anything' },
 ]
 
 type RoleSelectProps = {

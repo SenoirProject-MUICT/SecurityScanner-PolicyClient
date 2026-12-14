@@ -174,7 +174,7 @@ function withOpenCounts(record: MockWorkspaceRecord): RepositoryConnection {
 function requireAdmin(workspaceId: string) {
   const access = getMockWorkspaceAccess(workspaceId)
   if (!access.user || !access.role) throw new Error('You are not an active member of this workspace.')
-  if (access.role !== 'admin') throw new Error('Only workspace admins can manage the GitHub connection.')
+  if (access.role !== 'owner') throw new Error('Only the owner of a workspace can connect GitHub or manage its repositories.')
 }
 
 function readStore(): MockStore {

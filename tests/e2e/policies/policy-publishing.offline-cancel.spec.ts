@@ -5,7 +5,7 @@ test.describe('cancelling an offline publish', () => {
   test('a cancelled offline publish does not create a policy on reconnect @regression', async ({ mode, team }) => {
     test.skip(mode !== 'stack', 'needs real network requests to fail while offline')
 
-    const page = await team.as('member')
+    const page = await team.as('admin')
     const policyName = 'Cancelled offline policy'
     const dialog = await openNewPolicy(page, team, policyName)
 

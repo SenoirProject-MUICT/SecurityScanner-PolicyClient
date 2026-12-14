@@ -31,8 +31,8 @@ export function WorkspaceCard({ workspace, variant = 0, onSelect, className = ''
       </div>
     </div>
     <CardHeader className="workspace-manager-card-header">
-      <div className="workspace-manager-card-title"><CardTitle>{workspace.name}</CardTitle><CardDescription>{workspace.role === 'admin' ? 'You’re an admin' : 'You’re a member'}</CardDescription></div>
-      <div className="workspace-manager-badges"><Badge variant="outline" className={workspace.role === 'admin' ? 'workspace-role-admin' : 'workspace-role-member'}>{workspace.role === 'admin' ? 'Admin' : 'Member'}</Badge>{workspace.isDefault && <Badge variant="outline" className="workspace-default-badge">Default</Badge>}{onSelect && <ArrowRight className="workspace-manager-card-arrow" aria-hidden="true" />}</div>
+      <div className="workspace-manager-card-title"><CardTitle>{workspace.name}</CardTitle><CardDescription>{workspace.role === 'reviewer' ? 'You’re a member' : 'You’re an admin'}</CardDescription></div>
+      <div className="workspace-manager-badges"><Badge variant="outline" className={workspace.role === 'reviewer' ? 'workspace-role-member' : 'workspace-role-admin'}>{workspace.role === 'owner' ? 'Owner' : workspace.role === 'security_admin' ? 'Admin' : 'Member'}</Badge>{workspace.isDefault && <Badge variant="outline" className="workspace-default-badge">Default</Badge>}{onSelect && <ArrowRight className="workspace-manager-card-arrow" aria-hidden="true" />}</div>
     </CardHeader>
     <CardContent><p>Your team’s policies, labels, and shared resources.</p></CardContent>
   </Card>

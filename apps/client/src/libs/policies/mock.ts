@@ -182,7 +182,7 @@ function transition(existing: Policy, changes: Partial<Policy>) {
 function requireAdmin(workspaceId: string) {
   const access = getMockWorkspaceAccess(workspaceId)
   if (!access.user || !access.role) throw new Error('You are not an active member of this workspace.')
-  if (access.role !== 'admin') throw new Error('Only workspace admins can approve, reject, or turn policies on and off.')
+  if (access.role !== 'owner' && access.role !== 'security_admin') throw new Error('Only a security admin or the owner can approve, reject, or turn policies on and off.')
   return { ...access, user: access.user }
 }
 function currentUser() { return getMockWorkspaceAccess('').user ?? demoUser }

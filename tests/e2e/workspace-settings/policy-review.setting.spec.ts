@@ -76,8 +76,8 @@ test.describe('changing it by keyboard', () => {
 test.describe('turn-off confirmation', () => {
   test('says how many policies will return to draft @regression', async ({ team }) => {
     await team.setReview(true)
-    await team.createPolicy('member', 'Waiting')
-    await team.reject(await team.createPolicy('member', 'Turned down'), 'Needs an owner.')
+    await team.createPolicy('admin', 'Waiting')
+    await team.reject(await team.createPolicy('admin', 'Turned down'), 'Needs an owner.')
     const page = await team.as('admin')
     await openSettings(page, team)
     await reviewSwitch(page).click()

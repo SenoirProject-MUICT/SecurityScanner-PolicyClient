@@ -19,7 +19,7 @@ test('the filter narrows the list by name or email, and can be cleared @smoke', 
 test('a member sees the people and their roles, with nothing to manage @regression', async ({ team, mode }) => {
   const page = await openTeam(team, 'member')
   await expect(memberRows(page)).toHaveCount(2)
-  await expect(memberRow(page, emailOf(team, mode, 'admin')).getByText('Admin', { exact: true })).toBeVisible()
+  await expect(memberRow(page, emailOf(team, mode, 'admin')).getByText('Owner', { exact: true })).toBeVisible()
   await expect(memberRow(page, emailOf(team, mode, 'member')).getByText('You', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Invite member' })).toHaveCount(0)
   await expect(joinCodesButton(page)).toHaveCount(0)
