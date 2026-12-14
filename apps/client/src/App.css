@@ -1006,9 +1006,9 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .policy-calendar { position: relative; color: var(--text-primary); font-size: var(--type-sm); }
 .policy-calendar .months { display: flex; gap: 24px; }
 .policy-calendar .month { position: relative; }
-.policy-calendar .month_caption { display: flex; height: 36px; align-items: center; justify-content: center; margin-bottom: 4px; }
+.policy-calendar .month_caption { display: flex; height: 36px; align-items: center; justify-content: center; margin-bottom: 4px; pointer-events: none; }
 .policy-calendar .caption_label { color: var(--text-primary); font-size: var(--type-sm); font-weight: 600; }
-.policy-calendar .nav { position: absolute; top: 0; right: 0; left: 0; display: flex; height: 36px; align-items: center; justify-content: space-between; pointer-events: none; }
+.policy-calendar .nav { position: absolute; z-index: 1; top: 0; right: 0; left: 0; display: flex; height: 36px; align-items: center; justify-content: space-between; pointer-events: none; }
 .policy-calendar .button_previous, .policy-calendar .button_next { display: grid; width: 28px; height: 28px; place-items: center; color: var(--text-muted); background: transparent; border: 0; border-radius: var(--radius-item); cursor: pointer; pointer-events: auto; }
 .policy-calendar .button_previous:hover, .policy-calendar .button_next:hover { color: var(--text-primary); background: var(--surface-hover); }
 .policy-calendar .button_previous:focus-visible, .policy-calendar .button_next:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -2261,7 +2261,10 @@ select:disabled,
    */
   body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]) [data-sonner-toaster] {
     top: calc(12px + env(safe-area-inset-top)) !important;
+    right: 64px !important;
     bottom: auto !important;
+    left: 0 !important;
+    width: auto !important;
   }
   body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]) [data-sonner-toaster] [data-sonner-toast] {
     top: 0;
