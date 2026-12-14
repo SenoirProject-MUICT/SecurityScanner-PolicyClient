@@ -22,6 +22,23 @@ test.describe('Phone drawer', () => {
     await expect(sidebarToggle(page)).toBeFocused()
   })
 
+  test('keeps the 8px drawer gutter around Search and New policy @mobile @regression', async ({ page }) => {
+    await openMockWorkspace(page)
+    await sidebarToggle(page).click()
+    const gaps = await page.evaluate(() => {
+      const drawer = document.querySelector('[data-slot="sidebar"][data-mobile="true"]')!
+      const root = drawer.getBoundingClientRect()
+      const at = (selector: string) => drawer.querySelector(selector)!.getBoundingClientRect()
+      return {
+        padding: getComputedStyle(drawer).paddingLeft,
+        searchLeft: Math.round(at('.shell-search').left - root.left),
+        newPolicyRight: Math.round(root.right - at('.shell-tool-button').right),
+        brandLeft: Math.round(at('.shell-brand').left - root.left),
+      }
+    })
+    expect(gaps).toEqual({ padding: '8px', searchLeft: 8, newPolicyRight: 8, brandLeft: 8 })
+  })
+
   test('keeps 44px rows, 4px apart, in the drawer @mobile @regression', async ({ page }) => {
     await openMockWorkspace(page)
     await sidebarToggle(page).click()

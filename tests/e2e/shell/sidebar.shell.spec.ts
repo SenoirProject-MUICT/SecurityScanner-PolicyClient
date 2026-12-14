@@ -23,6 +23,57 @@ test.describe('Sidebar structure', () => {
     expect(navBox.y).toBeLessThan(profileBox.y)
   })
 
+  test('keeps the design gutter around every sidebar block @regression', async ({ page }) => {
+    await openMockWorkspace(page)
+    const inner = await page.locator('[data-slot="sidebar"] [data-slot="sidebar-inner"]').boundingBox()
+    expect(Math.round(inner!.width)).toBe(240)
+
+    const gap = (selector: string, edge: 'left' | 'right' = 'left') => page.locator(selector).first().evaluate((element, edge) => {
+      const box = element.getBoundingClientRect()
+      const root = document.querySelector('[data-slot="sidebar"] [data-slot="sidebar-inner"]')!.getBoundingClientRect()
+      return Math.round(edge === 'left' ? box.left - root.left : root.right - box.right)
+    }, edge)
+
+    // The brand and group labels add their own 8px inside the sidebar's 8px gutter.
+    expect(await gap('.shell-brand')).toBe(8)
+    expect(await gap('.shell-brand-link')).toBe(16)
+    expect(await gap('.shell-workspace-trigger')).toBe(8)
+    expect(await gap('.shell-search')).toBe(8)
+    expect(await gap('.shell-tool-button', 'right')).toBe(8)
+    expect(await gap('[data-slot="sidebar-menu-button"]')).toBe(8)
+    expect(await gap('[data-slot="sidebar-group-label"]')).toBe(8)
+    expect(await gap('.shell-profile-trigger')).toBe(8)
+  })
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`styles Search as a 1px accessible control at the design sizes, ${theme} @regression`, async ({ page }) => {
+      await openMockWorkspace(page, { theme })
+      const style = await page.locator('.shell-search').evaluate((element) => {
+        const box = getComputedStyle(element)
+        const kbd = getComputedStyle(element.querySelector('kbd')!)
+        return {
+          borderWidth: box.borderTopWidth,
+          borderColor: box.borderTopColor,
+          radius: box.borderRadius,
+          height: Math.round(element.getBoundingClientRect().height),
+          kbdSize: kbd.fontSize,
+          kbdWeight: kbd.fontWeight,
+          kbdHeight: Math.round(element.querySelector('kbd')!.getBoundingClientRect().height),
+        }
+      })
+      expect(style).toEqual({
+        borderWidth: '1px',
+        // The design's --border-default is below 3:1 on the canvas; this is the lightest passing tone.
+        borderColor: theme === 'light' ? 'rgb(133, 145, 134)' : 'rgb(112, 112, 112)',
+        radius: '8px',
+        height: 32,
+        kbdSize: '11px',
+        kbdWeight: '500',
+        kbdHeight: 18,
+      })
+    })
+  }
+
   test('keeps 4px between destination rows @regression', async ({ page }) => {
     await openMockWorkspace(page)
     await expect(navLink(page, 'Overview')).toBeVisible()
