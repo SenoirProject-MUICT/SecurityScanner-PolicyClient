@@ -16,7 +16,13 @@ def test_a_join_code_makes_a_member(person, db):
 
     listed = joiner.members("list-workspaces").json()["workspaces"]
     assert listed == [
-        {"workspaceId": workspace, "name": "Team", "role": "member", "isDefault": True}
+        {
+            "workspaceId": workspace,
+            "name": "Team",
+            "bannerUrl": None,
+            "role": "member",
+            "isDefault": True,
+        }
     ]
     assert joiner.join(code["code"]).status_code == 409
     # Only a hash and an encrypted copy are stored.
@@ -249,7 +255,13 @@ def test_the_invited_person_lists_and_accepts_their_invitation(team, person):
     assert accepted.json() == {"success": True, "workspaceId": team.workspace}
     assert friend.members("list-invites").json()["invites"] == []
     assert friend.members("list-workspaces").json()["workspaces"] == [
-        {"workspaceId": team.workspace, "name": "Team", "role": "member", "isDefault": True}
+        {
+            "workspaceId": team.workspace,
+            "name": "Team",
+            "bannerUrl": None,
+            "role": "member",
+            "isDefault": True,
+        }
     ]
     assert friend.get("/policies", team.workspace).status_code == 200
 

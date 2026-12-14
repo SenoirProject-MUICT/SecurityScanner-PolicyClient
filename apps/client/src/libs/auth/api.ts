@@ -1,4 +1,4 @@
-import { apiRequest, ApiRoute, HttpMethod } from '@/libs/api/client'
+import { apiRequest, ApiRoute, fileUploadForm, HttpMethod } from '@/libs/api/client'
 import { apiSessionStorageKey, clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession } from './session'
 import type { AuthService, AuthUser } from './types'
 
@@ -35,6 +35,14 @@ export const apiAuthService: AuthService = {
     notifyApiAuthChange(user)
     return user
   },
+  async uploadAvatar(file) {
+    await apiRequest<{ avatarUrl: string }>(ApiRoute.me.avatar, { method: HttpMethod.Post, data: fileUploadForm(file) })
+    return refreshCurrentUser()
+  },
+  async deleteAvatar() {
+    await apiRequest<{ avatarUrl: string | null }>(ApiRoute.me.avatar, { method: HttpMethod.Delete })
+    return refreshCurrentUser()
+  },
   async signOut() {
     try { await apiRequest<void>(ApiRoute.auth.signOut, { method: HttpMethod.Post }) }
     finally { clearApiSession(); notifyApiAuthChange(null) }
@@ -54,4 +62,11 @@ export const apiAuthService: AuthService = {
       },
     }
   },
+}
+
+/** The avatar endpoints answer with the stored URL only; the account itself is re-read from /auth/me. */
+async function refreshCurrentUser(): Promise<AuthUser> {
+  const { user } = await apiRequest<{ user: AuthUser }>(ApiRoute.auth.me)
+  notifyApiAuthChange(user)
+  return user
 }

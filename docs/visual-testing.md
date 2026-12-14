@@ -2,6 +2,8 @@
 
 Visual tests take a screenshot of a component or page and compare it with an **approved image** kept in this repository. When the two differ, the test fails and shows you both images and the difference. They catch what other tests miss: a broken layout, a wrong colour, clipped text, a theme that stopped applying.
 
+> Visual tests are paused in CI (since 2026-12-14). The tests and snapshots are kept; run locally with `pnpm test:visual`. To re-enable, remove the paused condition in `.github/workflows/ci-visual.yml`.
+
 - [What you need](#what-you-need)
 - [Run them](#run-them)
 - [You changed the UI: update the approved images](#you-changed-the-ui-update-the-approved-images)

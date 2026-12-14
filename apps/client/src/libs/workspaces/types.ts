@@ -4,6 +4,8 @@ export type WorkspaceMemberStatus = 'active' | 'invited' | 'disabled'
 export type WorkspaceOption = {
   id: string
   name: string
+  /** The workspace's banner image, or null when it has none. */
+  bannerUrl: string | null
   role: WorkspaceRole
   isDefault: boolean
 }
@@ -50,6 +52,8 @@ export type WorkspaceMemberService = {
   joinWorkspace(code: string): Promise<string | undefined>
   updateWorkspace(workspaceId: string, name: string): Promise<void>
   deleteWorkspace(workspaceId: string): Promise<void>
+  uploadBanner(workspaceId: string, file: File): Promise<string>
+  deleteBanner(workspaceId: string): Promise<void>
   listMembers(workspaceId: string): Promise<{ members: WorkspaceMember[]; canManage: boolean }>
   invite(workspaceId: string, email: string): Promise<void>
   listJoinCodes(workspaceId: string): Promise<WorkspaceJoinCode[]>
