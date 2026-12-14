@@ -23,7 +23,7 @@ export function Avatar({ name, src, size = 32, shape = 'person', className = '' 
   const showImage = Boolean(src) && !failed
   return <span className={`ui-avatar ui-avatar-${shape} ui-avatar-${size}${className ? ` ${className}` : ''}`} aria-hidden="true">
     {showImage
-      ? <img src={src} alt="" onError={() => setFailed(true)} />
+      ? <img src={src ?? ''} alt="" onError={() => setFailed(true)} />
       : <span>{getInitials(name)}</span>}
   </span>
 }

@@ -139,7 +139,7 @@ export function SidebarProfile({ workspaceId, onCloseDrawer }: { workspaceId: st
   </>
 }
 
-function ProfileHeader({ name, email, src }: { name: string; email: string; src?: string }) {
+function ProfileHeader({ name, email, src }: { name: string; email: string; src?: string | null }) {
   return <div className="shell-menu-header">
     <Avatar name={name} src={src} size={40} />
     <span className="shell-menu-header-copy">
