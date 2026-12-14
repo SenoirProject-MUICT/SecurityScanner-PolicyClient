@@ -45,6 +45,8 @@ const schema = z.object({
 type Values = z.infer<typeof schema>
 const emptyValues: Values = { name: '', description: '', labels: [], duration: 'permanent', effectiveFrom: '', effectiveUntil: '' }
 
+const dayCountLabel = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`
+
 function toFormValues(policy: Policy): Values {
   return {
     name: policy.name, description: policy.description, labels: policy.labels,
@@ -296,12 +298,14 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   const primaryBusyLabel = reviewEnabled ? 'Submitting…' : isPublished ? 'Saving…' : 'Publishing…'
 
   const todayKey = toDateKey(new Date())
+  const rangeDays = effectiveFrom && effectiveUntil ? daysInRange(effectiveFrom, effectiveUntil) : 0
+  const daysLeft = effectiveUntil ? Math.max(0, daysInRange(todayKey, effectiveUntil)) : 0
   const timingSummary = duration === 'permanent'
     ? 'Applies from when you publish it, with no end date.'
     : effectiveFrom && effectiveUntil
       ? effectiveFrom > todayKey
-        ? `Scheduled: applies from ${formatDateKey(effectiveFrom)} to ${formatDateKey(effectiveUntil)} (${daysInRange(effectiveFrom, effectiveUntil)} days).`
-        : `Applies until ${formatDateKey(effectiveUntil)} (${Math.max(0, daysInRange(todayKey, effectiveUntil))} days left).`
+        ? `Scheduled: applies from ${formatDateKey(effectiveFrom)} to ${formatDateKey(effectiveUntil)} (${dayCountLabel(rangeDays)}).`
+        : `Applies until ${formatDateKey(effectiveUntil)} (${dayCountLabel(daysLeft)} left).`
       : ''
   const summaryLimitReached = description.length >= POLICY_SUMMARY_MAX_LENGTH
   const summaryWarning = description.length >= POLICY_SUMMARY_WARNING_LENGTH

@@ -44,6 +44,31 @@ test.describe('policy editor when it applies', () => {
     expect(policy?.effectiveUntil).toBe(until)
   })
 
+  test('a policy can apply for a single day @regression', async ({ team }) => {
+    await team.as('admin')
+    const page = await team.as('admin')
+    const dialog = await openNewPolicy(page, team, 'One day policy')
+
+    await dialog.getByRole('radio', { name: /Between two dates/ }).check()
+    await dialog.getByRole('button', { name: 'Choose start and end dates' }).click()
+
+    const day = nextMonthDay(15)
+    await pickCalendarDate(page, day)
+    // Clicking the same day again closes a one-day range rather than clearing it.
+    await page.locator(`[data-day="${day}"] button`).first().click()
+
+    await expect(dialog.getByText(/^Scheduled: applies from/)).toBeVisible()
+    await expect(dialog.getByText(/\(1 day\)/)).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Publish policy' }).click()
+    await expect(dialog).toHaveCount(0)
+
+    const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]') as StoredPolicy[], mockKeys.policies)
+    const policy = stored.find((item) => item.name === 'One day policy')
+    expect(policy?.effectiveFrom).toBe(day)
+    expect(policy?.effectiveUntil).toBe(day)
+  })
+
   test('a range that begins today uses the user’s local date, not a scheduled future day @regression', async ({ team }) => {
     await team.as('admin')
     const page = await team.as('admin')

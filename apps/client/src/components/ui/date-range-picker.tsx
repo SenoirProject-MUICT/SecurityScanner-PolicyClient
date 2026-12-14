@@ -42,7 +42,8 @@ export function DateRangePicker({ id, from, until, onChange, invalid, describedB
 
   const calendar = <Calendar
     mode="range"
-    min={1}
+    required
+    resetOnSelect
     selected={selected}
     onSelect={handleSelect}
     numberOfMonths={isMobile ? 1 : 2}
