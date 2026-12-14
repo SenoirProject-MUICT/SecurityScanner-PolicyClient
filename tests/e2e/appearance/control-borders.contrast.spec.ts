@@ -115,13 +115,13 @@ for (const theme of themes) {
       await expectThreeToOne(toggle, 'unchecked switch')
     })
 
-    test(`the policy editor’s Date range choice reaches 3:1 @a11y`, async ({ page }) => {
+    test(`the policy editor’s timing choice reaches 3:1 @a11y`, async ({ page }) => {
       await openApp(page, '', { theme })
       await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
       await page.getByRole('button', { name: 'Create a policy' }).first().click()
-      const dateRange = page.getByRole('button', { name: 'Date range' })
-      await expect(dateRange).toBeVisible()
-      await expectThreeToOne(dateRange, 'Date range button')
+      const timing = page.locator('.policy-timing-options')
+      await expect(timing).toBeVisible()
+      await expectThreeToOne(timing, 'When it applies group')
     })
 
     test(`a disabled input keeps its faint border @a11y`, async ({ page }) => {
