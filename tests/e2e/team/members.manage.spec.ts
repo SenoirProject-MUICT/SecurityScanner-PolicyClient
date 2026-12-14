@@ -36,6 +36,8 @@ test('the owner stays locked with another writer, who can be demoted back @regre
   await openMemberMenu(page, me)
   await expect(page.getByRole('menuitem', { name: 'Deactivate' })).toBeDisabled()
   await expect(page.getByRole('menuitem', { name: 'Remove from workspace…' })).toBeDisabled()
+  // Close the menu so it does not cover the next row's role select.
+  await page.keyboard.press('Escape')
 
   await roleSelect(page, them).click()
   await page.getByRole('option', option('Member')).click()
