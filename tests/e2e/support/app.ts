@@ -79,3 +79,19 @@ export async function chooseDateRange(page: Page, dialog: Locator, from: string,
   await pickCalendarDate(page, from)
   await pickCalendarDate(page, until)
 }
+
+/** Create a policy through the editor with a range inside the current month, so the default calendar month shows it. */
+export async function createScheduledPolicy(page: Page, team: Team, name: string, fromDay = 10, untilDay = 12) {
+  const now = new Date()
+  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const from = localDateKey(new Date(now.getFullYear(), now.getMonth(), Math.min(fromDay, lastDay)))
+  const until = localDateKey(new Date(now.getFullYear(), now.getMonth(), Math.min(untilDay, lastDay)))
+  const dialog = await openNewPolicy(page, team, name)
+  await chooseDateRange(page, dialog, from, until)
+  // The phone date picker is a bottom sheet that waits for Done; desktop closes after the end date.
+  const done = page.getByRole('dialog', { name: 'Choose dates' }).getByRole('button', { name: 'Done' })
+  if (await done.count()) await done.click()
+  await dialog.getByRole('button', { name: /^(Publish policy|Submit for approval)$/ }).click()
+  await expect(dialog).toHaveCount(0)
+  return { from, until }
+}
