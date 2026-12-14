@@ -92,6 +92,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   const formRef = useRef<HTMLFormElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const wasOpenRef = useRef(false)
+  const failedSubmitRef = useRef(false)
   const submitControllerRef = useRef<AbortController | null>(null)
   const [activeLabelOption, setActiveLabelOption] = useState('')
   const [savingAs, setSavingAs] = useState<PolicySubmitStatus | null>(null)
@@ -135,6 +136,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     // Keep the user's typed text and base version intact if the policy refetches while the dialog is open.
     if (wasOpenRef.current) return
     wasOpenRef.current = true
+    failedSubmitRef.current = false
     setBaseVersion(policy?.version ?? null)
     setConflictMessage('')
     form.reset(policy ? toFormValues(policy) : { ...emptyValues, ...starter })
@@ -160,6 +162,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   function handleSummaryChange(event: React.ChangeEvent<HTMLTextAreaElement>, onChange: (value: string) => void) {
     const next = event.target.value.slice(0, POLICY_SUMMARY_MAX_LENGTH)
     const previous = description.length
+    failedSubmitRef.current = false
     onChange(next)
     setPasteShortened(false)
     if (next.length >= POLICY_SUMMARY_MAX_LENGTH) setSummaryAnnouncement('Character limit reached')
@@ -172,6 +175,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   function handleSummaryPaste(event: ClipboardEvent<HTMLTextAreaElement>, onChange: (value: string) => void) {
     const text = event.clipboardData.getData('text')
     const target = event.currentTarget
+    failedSubmitRef.current = false
     const start = target.selectionStart ?? target.value.length
     const end = target.selectionEnd ?? start
     const room = Math.max(0, POLICY_SUMMARY_MAX_LENGTH - (target.value.length - (end - start)))
@@ -202,8 +206,9 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
         effectiveUntil: values.duration === 'range' ? values.effectiveUntil : null,
       }, controller.signal, baseVersion ?? undefined)
     } catch (error) {
-      if (!controller.signal.aborted && error instanceof ApiError && error.status === HttpStatus.Conflict) {
-        setConflictMessage(error.message)
+      if (!controller.signal.aborted) {
+        if (error instanceof ApiError && error.status === HttpStatus.Conflict) setConflictMessage(error.message)
+        else failedSubmitRef.current = true
       }
     } finally {
       if (submitControllerRef.current === controller) {
@@ -234,6 +239,11 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
         setSavingAs(null)
         setDiscarding(true)
       })
+      onOpenChange(false)
+      return
+    }
+    if (failedSubmitRef.current) {
+      failedSubmitRef.current = false
       onOpenChange(false)
       return
     }
@@ -272,12 +282,14 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
       if (latest) {
         setBaseVersion(latest.version)
         setConflictMessage('')
+        failedSubmitRef.current = false
         form.reset(toFormValues(latest))
       }
     } finally { setIsReloading(false) }
   }
 
   function toggleLabel(label: string) {
+    failedSubmitRef.current = false
     const selected = currentLabels.includes(label)
     form.setValue('labels', selected ? currentLabels.filter((item) => item !== label) : [...currentLabels, label], { shouldDirty: true, shouldValidate: true })
   }
@@ -330,7 +342,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
               <FieldLabel htmlFor={field.name}>Policy name</FieldLabel>
               {nameValue.length >= POLICY_NAME_COUNTER_FROM && <span className={`summary-count ${nameValue.length >= POLICY_NAME_MAX_LENGTH ? 'is-limit' : 'is-warning'}`} aria-hidden="true">{nameValue.length} / {POLICY_NAME_MAX_LENGTH}</span>}
             </div>
-            <Input {...field} id={field.name} aria-invalid={fieldState.invalid} placeholder="e.g. Secure code review" autoComplete="off" maxLength={POLICY_NAME_MAX_LENGTH} />
+            <Input {...field} id={field.name} aria-invalid={fieldState.invalid} placeholder="e.g. Secure code review" autoComplete="off" maxLength={POLICY_NAME_MAX_LENGTH} onChange={(event) => { failedSubmitRef.current = false; field.onChange(event) }} />
             {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
           </Field>} />
 
@@ -385,14 +397,14 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
             </div>
             <div className="policy-timing-options" role="radiogroup" aria-labelledby="policy-timing-label">
               <div className={`policy-timing-option ${duration === 'permanent' ? 'is-selected' : ''}`}>
-                <input id="policy-duration-permanent" type="radio" name="policy-duration" value="permanent" checked={duration === 'permanent'} onChange={() => form.setValue('duration', 'permanent', { shouldDirty: true, shouldValidate: true })} />
+                <input id="policy-duration-permanent" type="radio" name="policy-duration" value="permanent" checked={duration === 'permanent'} onChange={() => { failedSubmitRef.current = false; form.setValue('duration', 'permanent', { shouldDirty: true, shouldValidate: true }) }} />
                 <label htmlFor="policy-duration-permanent" className="policy-timing-content">
                   <span className="policy-timing-title">From publishing, no end date</span>
                   <span className="policy-timing-description">Applies as soon as it’s published, until someone turns it off.</span>
                 </label>
               </div>
               <div className={`policy-timing-option ${duration === 'range' ? 'is-selected' : ''}`}>
-                <input id="policy-duration-range" type="radio" name="policy-duration" value="range" checked={duration === 'range'} onChange={() => form.setValue('duration', 'range', { shouldDirty: true, shouldValidate: false })} />
+                <input id="policy-duration-range" type="radio" name="policy-duration" value="range" checked={duration === 'range'} onChange={() => { failedSubmitRef.current = false; form.setValue('duration', 'range', { shouldDirty: true, shouldValidate: false }) }} />
                 <div className="policy-timing-content">
                   <label htmlFor="policy-duration-range">
                     <span className="policy-timing-title">Between two dates</span>
@@ -407,6 +419,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
                         invalid={Boolean(dateError)}
                         describedBy={dateDescribedBy}
                         onChange={(from, until) => {
+                          failedSubmitRef.current = false
                           const complete = Boolean(from && until)
                           form.setValue('effectiveFrom', from, { shouldDirty: true, shouldValidate: complete })
                           form.setValue('effectiveUntil', until, { shouldDirty: true, shouldValidate: complete })
