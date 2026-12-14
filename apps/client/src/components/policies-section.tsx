@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type KeyboardEvent } from 'react'
 import { useSearchParams } from 'react-router'
-import { AlertCircle, ArrowRight, Check, FileText, LayoutGrid, List, Plus, Search, ShieldCheck, Tag } from 'lucide-react'
+import { AlertCircle, ArrowRight, ArrowUpRight, Check, Ellipsis, FileText, LayoutGrid, List, Pencil, Plus, Search, ShieldCheck, Tag, Trash2 } from 'lucide-react'
 import { Command } from 'cmdk'
 import { Popover } from '@base-ui/react/popover'
 import { popupMotion } from '@/libs/popup-motion'
@@ -14,6 +14,8 @@ import { useLabels } from '@/libs/labels/hooks'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { PolicyLabelDot } from '@/components/policy-label-badge'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { PolicyActionsSheet } from '@/components/policy-actions-sheet'
 import { getInitials } from '@/libs/utils'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
@@ -43,13 +45,16 @@ const statusOptions = [
   { value: 'draft', label: 'Draft' },
 ] as const
 
-export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpenPolicy, onCreate }: {
+export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpenPolicy, onCreate, canManage, onEdit, onDelete }: {
   policies: Policy[]
   isLoading: boolean
   loadError: string
   onRetry?: () => void
   onOpenPolicy: (policy: Policy) => void
   onCreate: () => void
+  canManage: boolean
+  onEdit: (policy: Policy) => void
+  onDelete: (policy: Policy) => void
 }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -67,6 +72,7 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
   const [view, setViewState] = useState<PolicyView>(() => parseViewParam(searchParams.get('view')) ?? saved?.view ?? 'grid')
   const [labelPopoverOpen, setLabelPopoverOpen] = useState(false)
   const [labelQuery, setLabelQuery] = useState('')
+  const [actionsPolicy, setActionsPolicy] = useState<Policy | null>(null)
   const filtered = useMemo(() => {
     const search = query.trim().toLocaleLowerCase()
     return policies.filter((policy) => {
@@ -153,33 +159,100 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
     </div>
     {isLoading ? <LoadingStatus className={view === 'grid' ? 'library-grid' : 'library-list'} label="Loading policies">{[0, 1, 2, 3, 4, 5].map((index) => <Skeleton className={view === 'grid' ? 'library-card-skeleton' : 'library-row-skeleton'} key={index} />)}</LoadingStatus>
       : loadError && !policies.length ? <div className="empty-library" role="alert"><span className="empty-library-icon"><AlertCircle size={21} /></span><h2>Could not load policies</h2><p>{loadError}</p>{onRetry && <Button variant="outline" onClick={onRetry}>Try again</Button>}</div>
-      : visible.length ? view === 'grid' ? <div className="library-grid">{visible.map((policy) => <PolicyCard policy={policy} onOpen={onOpenPolicy} key={policy.id} />)}</div>
+      : visible.length ? view === 'grid' ? <div className="library-grid">{visible.map((policy) => <PolicyCard policy={policy} onOpen={onOpenPolicy} canManage={canManage} isMobile={isMobile} onMore={setActionsPolicy} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}</div>
         : <div className="library-list">
           <div className="library-row library-row-head" aria-hidden="true"><span>Status</span><span>Policy</span><span className="library-labels">Labels</span><span>Created by</span><span className="library-date">Updated</span></div>
-          {visible.map((policy) => <PolicyRow policy={policy} onOpen={onOpenPolicy} key={policy.id} />)}
+          {visible.map((policy) => <PolicyRow policy={policy} onOpen={onOpenPolicy} canManage={canManage} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}
         </div>
       : <div className="empty-library"><span className="empty-library-icon"><FileText size={21} /></span><h2>{isFiltered ? 'No policies found' : 'Your library is ready'}</h2><p>{isFiltered ? 'Try another search or filter, or clear the filters.' : 'Create your first policy to start building your library.'}</p>{isFiltered ? <Button variant="outline" onClick={clearFilters}>Clear filters</Button> : <Button className="primary-action" onClick={onCreate}><Plus size={15} /> Create first policy</Button>}</div>}
     {!isLoading && !loadError && filtered.length > PAGE_SIZE && <div className="pagination"><span>Showing {safePageIndex * PAGE_SIZE + 1}–{Math.min((safePageIndex + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}</span><div><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex === 0} onClick={() => updatePage(safePageIndex - 1)}>Previous</Button><span className="pagination-page">{safePageIndex + 1} / {pageCount}</span><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex >= pageCount - 1} onClick={() => updatePage(safePageIndex + 1)}>Next <ArrowRight size={13} /></Button></div></div>}
+    <PolicyActionsSheet policy={actionsPolicy} canManage={canManage} onOpenChange={(open) => { if (!open) setActionsPolicy(null) }} onEdit={onEdit} onDelete={onDelete} />
   </div>
 }
 
-function PolicyCard({ policy, onOpen }: { policy: Policy; onOpen: (policy: Policy) => void }) {
-  return <div className="library-card" role="link" tabIndex={0} onClick={() => onOpen(policy)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(policy) } }}>
-    <div className="library-card-head"><strong className="library-card-title" title={policy.name}>{policy.name}</strong><PolicyStatusBadge policy={policy} icon /></div>
+function PolicyCard({ policy, onOpen, canManage, isMobile, onMore, onEdit, onDelete }: {
+  policy: Policy
+  onOpen: (policy: Policy) => void
+  canManage: boolean
+  isMobile: boolean
+  onMore: (policy: Policy) => void
+  onEdit: (policy: Policy) => void
+  onDelete: (policy: Policy) => void
+}) {
+  const open = () => onOpen(policy)
+  const body = <>
+    <div className="library-card-head"><strong className="library-card-title" title={policy.name}>{policy.name}</strong>{!isMobile && <PolicyStatusBadge policy={policy} icon />}</div>
     <span className="library-card-description">{policy.description || NO_SUMMARY}</span>
-    <PolicyLabels labels={policy.labels} limit={3} />
+    {isMobile ? <div className="library-card-meta"><PolicyStatusBadge policy={policy} icon /><PolicyLabels labels={policy.labels} limit={3} /></div> : <PolicyLabels labels={policy.labels} limit={3} />}
     <div className="library-card-footer"><Creator name={policy.createdBy} /><span className="library-date">Updated {formatDate(policy.updatedAt)}</span></div>
-  </div>
+  </>
+  const props = {
+    className: isMobile ? 'library-card is-compact' : 'library-card',
+    role: 'link' as const,
+    tabIndex: 0,
+    onClick: open,
+    onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open() }
+      if (canManage) openMenuFromKeyboard(event)
+    },
+  }
+  const dots = canManage && <button type="button" className="library-card-more" aria-label={`More actions for ${policy.name}`} aria-haspopup="dialog" onClick={(event) => { event.stopPropagation(); onMore(policy) }} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation() }}><Ellipsis aria-hidden="true" /></button>
+  if (isMobile) return <div className="library-card-wrap"><div {...props}>{body}</div>{dots}</div>
+  if (!canManage) return <div {...props}>{body}</div>
+  return <ContextMenu>
+    <ContextMenuTrigger render={<div {...props}>{body}</div>} />
+    <PolicyMenu policy={policy} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
+  </ContextMenu>
 }
 
-function PolicyRow({ policy, onOpen }: { policy: Policy; onOpen: (policy: Policy) => void }) {
-  return <button type="button" className="library-row" onClick={() => onOpen(policy)}>
+function PolicyRow({ policy, onOpen, canManage, onEdit, onDelete }: {
+  policy: Policy
+  onOpen: (policy: Policy) => void
+  canManage: boolean
+  onEdit: (policy: Policy) => void
+  onDelete: (policy: Policy) => void
+}) {
+  const row = <button type="button" className="library-row" onClick={() => onOpen(policy)} onKeyDown={(event) => { if (canManage) openMenuFromKeyboard(event) }}>
     <PolicyStatusBadge policy={policy} icon />
     <span className="library-row-main"><strong title={policy.name}>{policy.name}</strong><small>{policy.description || NO_SUMMARY}</small></span>
     <PolicyLabels labels={policy.labels} limit={2} />
     <span className="library-row-creator"><span className="sr-only">Created by</span><Creator name={policy.createdBy} /></span>
     <span className="library-date"><span className="sr-only">Updated</span> {formatDate(policy.updatedAt)}</span>
   </button>
+  if (!canManage) return row
+  return <ContextMenu>
+    <ContextMenuTrigger render={row} />
+    <PolicyMenu policy={policy} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
+  </ContextMenu>
+}
+
+function openMenuFromKeyboard<T extends HTMLElement>(event: KeyboardEvent<T>) {
+  if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+  event.preventDefault()
+  const rect = event.currentTarget.getBoundingClientRect()
+  event.currentTarget.dispatchEvent(new MouseEvent('contextmenu', {
+    bubbles: true,
+    cancelable: true,
+    clientX: rect.left + 24,
+    clientY: rect.top + 24,
+  }))
+}
+
+function PolicyMenu({ policy, onOpen, onEdit, onDelete }: {
+  policy: Policy
+  onOpen: (policy: Policy) => void
+  onEdit: (policy: Policy) => void
+  onDelete: (policy: Policy) => void
+}) {
+  return <ContextMenuContent onKeyDown={(event) => {
+    if (event.key === 'e' || event.key === 'E') { event.preventDefault(); onEdit(policy) }
+    if (event.key === 'Backspace') { event.preventDefault(); onDelete(policy) }
+  }}>
+    <ContextMenuItem onClick={() => onOpen(policy)}><ArrowUpRight aria-hidden="true" />Open</ContextMenuItem>
+    <ContextMenuItem onClick={() => onEdit(policy)}><Pencil aria-hidden="true" />Edit<ContextMenuShortcut>E</ContextMenuShortcut></ContextMenuItem>
+    <ContextMenuSeparator />
+    <ContextMenuItem className="context-menu-danger" onClick={() => onDelete(policy)}><Trash2 aria-hidden="true" />Delete<ContextMenuShortcut>⌫</ContextMenuShortcut></ContextMenuItem>
+  </ContextMenuContent>
 }
 
 function Creator({ name }: { name: string }) {
