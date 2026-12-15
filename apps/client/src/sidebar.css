@@ -39,7 +39,7 @@
 /* The panel is a real box: a fixed viewport-height frame whose own scroll area moves, so the document never scrolls. */
 .app-panel { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; color: var(--ink); background: var(--surface-panel); }
 .app-panel-scroll-root { flex: 1; }
-.app-panel-scroll { display: flex; flex-direction: column; overflow-x: hidden; }
+.app-panel-scroll { display: flex; flex-direction: column; }
 .dark .app-panel,
 .dark .app-panel .main-content,
 .dark .app-panel .route-page-content { color: var(--foreground); background-color: var(--surface-panel); }

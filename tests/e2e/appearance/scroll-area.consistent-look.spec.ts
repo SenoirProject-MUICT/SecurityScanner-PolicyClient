@@ -124,6 +124,18 @@ test('the panel, the sidebar and a textarea share the ScrollArea look @regressio
   expect(slots.textarea.color).not.toBe('auto')
 })
 
+test('the panel clips content wider than itself instead of scrolling sideways @regression', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 })
+  await openMockWorkspace(page, { path: '/policies' })
+  const panel = page.locator('.app-panel-scroll')
+  expect(await panel.evaluate((el) => getComputedStyle(el).overflowX)).toBe('hidden')
+  await panel.evaluate((el) => { const wide = document.createElement('div'); wide.style.cssText = 'width:2000px;height:10px'; el.appendChild(wide) })
+  await page.mouse.move(200, 400)
+  await page.mouse.wheel(500, 0)
+  await page.waitForTimeout(150)
+  expect(await panel.evaluate((el) => el.scrollLeft), 'the panel must not scroll sideways').toBe(0)
+})
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 640 } })
   test('the modal body still scrolls natively with header fixed @mobile', async ({ page }) => {
