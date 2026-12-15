@@ -15,7 +15,8 @@ test.describe('Sidebar destinations', () => {
     const group = (name: string) => sidebarNav(page).getByRole('list', { name }).getByRole('link')
     await expect(group('Library')).toHaveText(['Policies', 'Labels', 'Draft with AI'])
     await expect(group('GitHub')).toHaveText(['Code review'])
-    await expect(group('Workspace')).toHaveText(['Members', 'Settings'])
+    // Members and Settings live in Workspace settings now, reached from the workspace menu.
+    await expect(sidebarNav(page).getByRole('list', { name: 'Workspace' })).toHaveCount(0)
   })
 
   test('opens each destination and marks only that one as current @smoke @a11y', async ({ page }) => {
@@ -57,13 +58,13 @@ test.describe('Workspace menu', () => {
     const { workspaceId } = await openMockWorkspace(page)
     await workspaceMenuButton(page).click()
     await expect(page.getByRole('menuitemradio', { name: 'E2E workspace' })).toHaveAttribute('aria-checked', 'true')
-    await expect(menuItem(page, 'Workspace settings')).toBeVisible()
+    await expect(menuItem(page, 'Settings')).toBeVisible()
     await expect(menuItem(page, 'Invite people')).toBeVisible()
     await expect(menuItem(page, 'All workspaces')).toBeVisible()
     // The person's own actions live in the profile menu now.
     await expect(menuItem(page, 'Account settings')).toHaveCount(0)
     await expect(menuItem(page, 'Sign out')).toHaveCount(0)
-    await menuItem(page, 'Workspace settings').click()
+    await menuItem(page, 'Settings').click()
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}/workspace-management`))
   })
 

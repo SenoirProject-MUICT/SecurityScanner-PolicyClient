@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, NavLink, useLocation } from 'react-router'
+import { NavLink } from 'react-router'
 import { ChevronDown } from 'lucide-react'
 import {
   SidebarGroup,
@@ -13,7 +13,7 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { navigationGroups, type NavigationGroup } from '@/constants/navigation'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
-import { canDraftWithAI, canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
+import { canDraftWithAI } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 
 const closedSectionsKey = 'zentra-sidebar-closed'
@@ -24,10 +24,8 @@ export function SidebarNav({ workspaceId }: { workspaceId: string }) {
   const { role } = useWorkspaceRole()
   const iconOnly = state === 'collapsed' && !isMobile
   const [closed, setClosed] = useState(readClosedSections)
-  // Hide, never disable: Members and Settings belong to the owner, and Draft with AI writes a
-  // policy, so a reviewer's sidebar has neither of them.
+  // Hide, never disable: Draft with AI writes a policy, so a reviewer's sidebar does not list it.
   const groups = navigationGroups
-    .filter((group) => canViewWorkspaceSettings(role) || group.id !== 'workspace')
     .map((group) => group.id === 'library' && !canDraftWithAI(role) ? { ...group, items: group.items.filter((item) => item.to !== '/assistant') } : group)
 
   function toggleSection(id: string, open: boolean) {
@@ -43,16 +41,10 @@ export function SidebarNav({ workspaceId }: { workspaceId: string }) {
 
 function Section({ group, workspaceId, iconOnly, open, onOpenChange }: { group: NavigationGroup; workspaceId: string; iconOnly: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { setOpenMobile } = useSidebar()
-  const location = useLocation()
-  // Members and Settings share one route, told apart by ?section=, so NavLink's own matching cannot split them.
-  const onSettings = /\/workspace-management\/?$/.test(location.pathname)
-  const onMembers = onSettings && new URLSearchParams(location.search).get('section') === 'members'
   const items = <SidebarGroupContent>
     <SidebarMenu aria-label={group.label}>
       {group.items.map(({ to, label, end, icon: Icon }) => <SidebarMenuItem key={to}>
-        <SidebarMenuButton tooltip={label} render={to.startsWith('/workspace-management')
-          ? <Link to={withWorkspaceId(to, workspaceId)} aria-current={(to.includes('section=members') ? onMembers : onSettings && !onMembers) ? 'page' : undefined} onClick={() => setOpenMobile(false)} />
-          : <NavLink to={withWorkspaceId(to, workspaceId)} end={end} onClick={() => setOpenMobile(false)} />}>
+        <SidebarMenuButton tooltip={label} render={<NavLink to={withWorkspaceId(to, workspaceId)} end={end} onClick={() => setOpenMobile(false)} />}>
           <Icon aria-hidden="true" strokeWidth={1.75} /><span>{label}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>)}

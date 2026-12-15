@@ -34,7 +34,8 @@ test.describe('session expiry and sign-out', () => {
       )
     })
 
-    await page.getByRole('link', { name: 'Members' }).click()
+    await page.getByRole('button', { name: /^Workspace menu/ }).click()
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
     await expect(page).toHaveURL(/\/login/)
   })
 })

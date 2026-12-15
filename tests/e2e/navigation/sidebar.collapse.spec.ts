@@ -25,7 +25,8 @@ test.describe('Collapsing to icons', () => {
   test('names an icon in a tooltip when it gets keyboard focus @a11y', async ({ page }) => {
     await openMockWorkspace(page)
     await sidebarToggle(page).click()
-    await navLink(page, 'Members').focus()
+    await navLink(page, 'Code review').focus()
+    await page.keyboard.press('Tab')
     await page.keyboard.press('Shift+Tab')
     await expect(navLink(page, 'Code review')).toBeFocused()
     await expect(tooltip(page, 'Code review')).toBeVisible()

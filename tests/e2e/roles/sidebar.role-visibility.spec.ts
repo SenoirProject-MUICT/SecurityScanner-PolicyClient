@@ -17,9 +17,9 @@ test.describe('the sidebar by role', () => {
       await expect(navLink(page, 'Labels')).toBeVisible()
       await expect(navLink(page, 'Code review')).toBeVisible()
 
-      const seesWorkspaceAdmin = persona === 'owner'
-      await expect(navLink(page, 'Members')).toHaveCount(seesWorkspaceAdmin ? 1 : 0)
-      await expect(navLink(page, 'Settings')).toHaveCount(seesWorkspaceAdmin ? 1 : 0)
+      // Members and Settings are no longer sidebar entries for anyone; the owner reaches them from the workspace menu.
+      await expect(navLink(page, 'Members')).toHaveCount(0)
+      await expect(navLink(page, 'Settings')).toHaveCount(0)
 
       const seesDrafting = persona !== 'reviewer'
       await expect(navLink(page, 'Draft with AI')).toHaveCount(seesDrafting ? 1 : 0)
@@ -36,7 +36,7 @@ test.describe('the workspace menu by role', () => {
       await workspaceMenuButton(page).click()
 
       const ownerEntries = persona === 'owner' ? 1 : 0
-      await expect(menuItem(page, 'Workspace settings')).toHaveCount(ownerEntries)
+      await expect(menuItem(page, 'Settings')).toHaveCount(ownerEntries)
       await expect(menuItem(page, 'Invite people')).toHaveCount(ownerEntries)
       await expect(menuItem(page, 'All workspaces')).toBeVisible()
 
