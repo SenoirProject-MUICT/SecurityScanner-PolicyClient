@@ -1,0 +1,38 @@
+{
+  "plan": {
+    "result": "success",
+    "outputs": {}
+  },
+  "client": {
+    "result": "success",
+    "outputs": {}
+  },
+  "backend": {
+    "result": "success",
+    "outputs": {}
+  },
+  "database": {
+    "result": "success",
+    "outputs": {}
+  },
+  "e2e": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "visual": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "report": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "publish": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "workflows": {
+    "result": "success",
+    "outputs": {}
+  }
+}

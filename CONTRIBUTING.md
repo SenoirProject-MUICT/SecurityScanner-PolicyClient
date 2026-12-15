@@ -142,7 +142,7 @@ Check every changed image before committing it. [`docs/visual-testing.md`](docs/
 
 ## CI, for maintainers
 
-- `.github/workflows/ci.yml` (**Policy Platform**) runs on every pull request and push to `main`. Each group of jobs lives in its own `ci-*.yml`, so checks read `Policy Platform / Client / Lint and build`, `Policy Platform / E2E / stack (1/3)` and so on.
+- `.github/workflows/ci.yml` (**Policy Platform**) runs on pull requests, pushes to `main`, every 6 hours and by hand. A `plan` job decides which jobs run from `.github/ci-rules.yml`; see `.github/workflows/README.md` for the table, the `ci:full` and `ci:skip-e2e` labels and the Discord setup. Each group of jobs lives in its own `ci-*.yml`, so checks read `Policy Platform / Client / Lint and build`, `Policy Platform / E2E / stack (1/3)` and so on.
 - The branch ruleset should require only **CI result**, which fails if any job it covers fails or is cancelled. Add a new group to its `needs`.
 - `fork-follow-up.yml` finds CI runs by the name `Policy Platform`; rename both together.
 - What each file affects is set by `nx.json`, `.nxignore` and the `project.json` files. Skipped jobs count as passing. Nx Cloud is off.
