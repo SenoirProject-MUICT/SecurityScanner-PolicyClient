@@ -42,7 +42,7 @@ async function prepareDashboard(page: Page, { members = 0, pending = false, name
     }
     data.workspaces[0].policyReviewEnabled = pending
     for (let index = 0; index < members; index += 1) {
-      data.members.push({ id: `membership-other-${index}`, workspaceId, userId: `other-${index}`, email: `other${index}@example.com`, name: `Other ${index}`, role: 'member', status: 'active', isDefault: false, createdAt: now })
+      data.members.push({ id: `membership-other-${index}`, workspaceId, userId: `other-${index}`, email: `other${index}@example.com`, name: `Other ${index}`, role: 'reviewer', status: 'active', isDefault: false, createdAt: now })
     }
     localStorage.setItem(workspaceKey, JSON.stringify(data))
     localStorage.setItem('policy-desk.policies.v2', JSON.stringify([{
@@ -111,7 +111,7 @@ test.describe('Overview layout stability', () => {
       const firstLoad = await loadAndMeasure(page)
       const repeat = await loadAndMeasure(page)
       console.log(`approval banner ${viewport.width}x${viewport.height}: first ${firstLoad.toFixed(3)}, repeat ${repeat.toFixed(3)}`)
-      await expect(page.getByRole('status').filter({ hasText: 'waiting for approval' })).toBeVisible()
+      await expect(page.locator('.ov-attention-row').filter({ hasText: 'Waiting for your approval' })).toBeVisible()
       expect(repeat, `repeat load at ${viewport.width}x${viewport.height}`).toBeLessThan(0.05)
     }
   })

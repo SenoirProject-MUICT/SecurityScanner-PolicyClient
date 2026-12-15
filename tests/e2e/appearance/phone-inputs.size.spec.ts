@@ -31,7 +31,7 @@ test('phone auth inputs use 16px text in sign-in and sign-up @mobile @regression
   }
 })
 
-test('phone app inputs use 16px text in the editor, filters, label picker, assistant and overview @mobile @regression', async ({ page, team }) => {
+test('phone app inputs use 16px text in the editor, filters, label picker and assistant, and the overview period stays thumb-sized @mobile @regression', async ({ page, team }) => {
   await team.createPolicy('admin', 'Seeded policy', 'publish')
   await team.as('admin')
 
@@ -63,6 +63,10 @@ test('phone app inputs use 16px text in the editor, filters, label picker, assis
 
     await page.goto(`/${team.workspaceId}`)
     await expect(page.getByRole('heading', { name: /Good/ })).toBeVisible()
-    await expectPhoneInput(page.getByLabel('Policy activity date range'), 'overview date range')
+    const period = page.getByRole('radiogroup', { name: 'Period' })
+    const option = period.getByRole('radio', { name: '7 days' })
+    await expect(option).toBeVisible()
+    // The shell's workspace transition scales briefly; measure at rest.
+    await expect.poll(async () => (await option.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   }
 })
