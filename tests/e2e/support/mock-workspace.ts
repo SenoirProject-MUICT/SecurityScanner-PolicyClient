@@ -5,7 +5,7 @@ import { expect, uniqueId } from './fixtures'
  * Signs in a fresh admin of a fresh workspace in the mock client, which keeps everything in
  * localStorage. Seeds once per tab, so signing out or reloading behaves as it would for a user.
  */
-export async function openMockWorkspace(page: Page, { path = '', theme }: { path?: string; theme?: 'light' | 'dark' } = {}) {
+export async function openMockWorkspace(page: Page, { path = '', theme, githubPrompt = false, githubApp, shell = true }: { path?: string; theme?: 'light' | 'dark'; githubPrompt?: boolean; githubApp?: 'unavailable'; /** False when a dialog opens over the page at once and hides the sidebar button from the accessibility tree. */ shell?: boolean } = {}) {
   const workspaceId = `mock-workspace-${uniqueId()}`
   const user = { id: 'mock-e2e-admin', name: 'Alex Admin', email: 'alex@example.com' }
   const now = new Date().toISOString()
@@ -14,6 +14,12 @@ export async function openMockWorkspace(page: Page, { path = '', theme }: { path
     members: [{ id: 'membership-admin', workspaceId, userId: user.id, email: user.email, name: user.name, role: 'owner', status: 'active', isDefault: true, createdAt: now }],
     joinCodes: [],
   }
+  await page.addInitScript((flags) => {
+    // The first-entry GitHub offer is quiet under automation unless a test asks for it.
+    if (flags.githubPrompt) sessionStorage.setItem('e2e-github-prompt', 'on')
+    // Makes the mock's GitHub App requests fail like a server that cannot read its stored App (503).
+    if (flags.githubApp) sessionStorage.setItem('mock-github-app', flags.githubApp)
+  }, { githubPrompt, githubApp })
   await page.addInitScript((seed) => {
     if (sessionStorage.getItem('e2e-seeded')) return
     localStorage.setItem('policy-desk.mock-auth.v1', JSON.stringify(seed.user))
@@ -23,6 +29,6 @@ export async function openMockWorkspace(page: Page, { path = '', theme }: { path
   }, { user, workspaces, theme })
   // A cold dev server compiles the app on the first visit, which can take a while on a busy machine.
   await page.goto(`/${workspaceId}${path}`)
-  await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible({ timeout: 60_000 })
+  if (shell) await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible({ timeout: 60_000 })
   return { workspaceId, user }
 }

@@ -1,5 +1,5 @@
 import { apiRequest, ApiRoute, HttpMethod, queryString } from '@/libs/api/client'
-import type { PendingInstallation, PullRequestAction, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail } from './types'
+import type { GithubAppStatus, PendingInstallation, PullRequestAction, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail } from './types'
 
 export const apiRepositoryIntegration: RepositoryIntegrationRepository = {
   listConnections(workspaceId) {
@@ -7,6 +7,16 @@ export const apiRepositoryIntegration: RepositoryIntegrationRepository = {
   },
   getStatus() {
     return apiRequest<{ configured: boolean }>(ApiRoute.integrations.githubStatus)
+  },
+  getAppStatus(workspaceId) {
+    return apiRequest<GithubAppStatus>(`${ApiRoute.integrations.githubAppStatus}?${queryString({ workspace_id: workspaceId })}`)
+  },
+  async startAppManifest(workspaceId, input) {
+    const data: Record<string, unknown> = { workspaceId, target: input.target }
+    if (input.target === 'organization') data.organization = input.organization
+    if (input.confirmReplace) data.confirmReplace = true
+    const { postUrl, manifest } = await apiRequest<{ postUrl: string; manifest: unknown }>(ApiRoute.integrations.githubAppManifest, { method: HttpMethod.Post, data })
+    return { kind: 'form', postUrl, manifest: JSON.stringify(manifest) }
   },
   async connect(workspaceId, options) {
     const params: Record<string, string> = { workspace_id: workspaceId }
