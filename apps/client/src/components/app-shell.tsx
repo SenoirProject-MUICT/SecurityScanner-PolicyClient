@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate, useNavigation, useOutlet } from 'rea
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { AppSidebar } from '@/components/shell/sidebar'
 import { navigationGroups } from '@/constants/navigation'
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
+import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { usePolicySearch } from '@/components/policy-search'
@@ -11,6 +11,7 @@ import { Search } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
+import { useReviewRequest } from '@/libs/repositories/hooks'
 import { UpdateNotice } from '@/components/update-notice'
 import { toast } from 'sonner'
 
@@ -30,6 +31,7 @@ function AppLayout() {
   const hasUnsavedChanges = useWorkspaceStore((state) => state.hasUnsavedChanges)
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)
   const routeTitle = getRouteTitle(location.pathname)
+  const pullRequestRoute = getPullRequestRoute(location.pathname)
   const search = usePolicySearch()
   const topbarSearchRef = useRef<HTMLButtonElement>(null)
   function switchWorkspace(workspaceId: string) {
@@ -64,7 +66,9 @@ function AppLayout() {
               <BreadcrumbList>
                 <BreadcrumbItem><BreadcrumbLink render={<NavLink to={withWorkspaceId('/', selectedWorkspaceId)} />}>{selectedWorkspace?.name ?? 'Workspace'}</BreadcrumbLink></BreadcrumbItem>
                 <BreadcrumbSeparator />
-                <BreadcrumbItem><BreadcrumbPage>{routeTitle}</BreadcrumbPage></BreadcrumbItem>
+                {pullRequestRoute
+                  ? <PullRequestCrumbs workspaceId={selectedWorkspaceId} repositoryId={pullRequestRoute.repositoryId} requestId={pullRequestRoute.requestId} />
+                  : <BreadcrumbItem><BreadcrumbPage>{routeTitle}</BreadcrumbPage></BreadcrumbItem>}
               </BreadcrumbList>
             </Breadcrumb>
           </div>
@@ -103,6 +107,25 @@ function NavigationProgress({ state }: { state: 'idle' | 'loading' | 'submitting
 
 export function SectionHeading({ eyebrow, title, description, action, clampTitle }: { eyebrow?: string; title: string; description?: string; action?: ReactNode; clampTitle?: boolean }) {
   return <div className="section-heading"><div>{eyebrow && <p className="section-eyebrow">{eyebrow}</p>}<h1 className={clampTitle ? 'line-clamp-2' : undefined} title={clampTitle ? title : undefined}>{title}</h1>{description && <p className="section-description">{description}</p>}</div>{action && <div className="section-action">{action}</div>}</div>
+}
+
+function getPullRequestRoute(pathname: string) {
+  const segments = pathname.split('/').filter(Boolean).slice(1)
+  return segments[0] === 'repositories' && segments.length === 3 ? { repositoryId: segments[1], requestId: segments[2] } : null
+}
+
+/** Workspace › repository name › pull request, once the pull request is known. */
+function PullRequestCrumbs({ workspaceId, repositoryId, requestId }: { workspaceId: string; repositoryId: string; requestId: string }) {
+  const { request, isLoading } = useReviewRequest(requestId)
+  if (isLoading) return <><BreadcrumbItem><span aria-hidden="true" className="inline-block h-4 w-24 animate-pulse rounded bg-[var(--surface-hover,var(--muted))]" /></BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><span role="status" className="sr-only">Loading pull request</span><span aria-hidden="true" className="inline-block h-4 w-40 animate-pulse rounded bg-[var(--surface-hover,var(--muted))]" /></BreadcrumbItem></>
+  if (!request) return <><BreadcrumbItem><BreadcrumbLink render={<NavLink to={withWorkspaceId(`/repositories/${repositoryId}`, workspaceId)} />}>Repository</BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>Pull request</BreadcrumbPage></BreadcrumbItem></>
+  const name = request.repositoryFullName.split('/').pop() || request.repositoryFullName
+  return <>
+    <BreadcrumbItem className="max-sm:hidden"><BreadcrumbLink className="block max-w-[240px] truncate" title={request.repositoryFullName} render={<NavLink to={withWorkspaceId(`/repositories/${repositoryId}`, workspaceId)} />}>{name}</BreadcrumbLink></BreadcrumbItem>
+    <BreadcrumbItem className="sm:hidden"><BreadcrumbEllipsis /></BreadcrumbItem>
+    <BreadcrumbSeparator />
+    <BreadcrumbItem className="min-w-0"><BreadcrumbPage className="block max-w-[150px] truncate sm:max-w-[420px]" title={request.title}>{request.title}</BreadcrumbPage></BreadcrumbItem>
+  </>
 }
 
 function getRouteTitle(pathname: string) {

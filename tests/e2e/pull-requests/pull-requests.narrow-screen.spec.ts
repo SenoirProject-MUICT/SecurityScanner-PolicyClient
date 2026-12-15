@@ -14,6 +14,8 @@ test.describe('Pull requests at 360px', () => {
 
     await openPull(admin, github.path(7))
     await authorizeGithub(admin)
+    // On a phone each workflow is a group; this one passed, so it starts folded.
+    await admin.getByRole('button', { name: /Continuous integration/ }).click()
     await expect(checkRow(admin, long)).toBeVisible()
     expect(await horizontalOverflow(admin)).toBeLessThanOrEqual(0)
 

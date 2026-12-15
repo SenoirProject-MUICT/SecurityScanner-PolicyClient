@@ -12,10 +12,14 @@ test.describe('Checks on a pull request', () => {
     await expect(checkRow(admin, 'Unit tests')).toContainText(/In progress · \d/)
     await expect(checkRow(admin, 'Unit tests')).toContainText('Required')
     await expect(checkRow(admin, 'Deploy preview')).toContainText('Queued')
-    await expect(checkRow(admin, 'ci/security-scan')).toContainText('Commit status · No findings')
-    await expect(checkRow(admin, 'Unit tests').getByRole('link', { name: 'Open Unit tests on GitHub' })).toHaveAttribute('href', /\/actions\/runs\/\d+\/job\/\d+$/)
+    await checkRow(admin, 'ci/security-scan').getByRole('button').click()
+    await expect(admin.locator('[data-slot="popover-content"]')).toContainText('Commit status · No findings')
+    await admin.keyboard.press('Escape')
+    await checkRow(admin, 'Unit tests').getByRole('button').click()
+    await expect(admin.locator('[data-slot="popover-content"]').getByRole('link', { name: 'Open Unit tests on GitHub' })).toHaveAttribute('href', /\/actions\/runs\/\d+\/job\/\d+$/)
+    await admin.keyboard.press('Escape')
     await expect(admin.getByRole('status').filter({ hasText: 'Checks running' })).toContainText('updates automatically')
-    await expect(admin.getByRole('region', { name: 'Merge status' })).toContainText('feature/12')
+    await expect(admin.getByTitle('feature/12').first()).toBeVisible()
   })
 
   test('shows the result in the review queue @regression', async ({ admin, github }) => {
