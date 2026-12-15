@@ -16,7 +16,7 @@ test('the Overview announces loading exactly once @a11y @regression', async ({ p
     const record: LoadingRecord = { max: 0, labels: [] }
     ;(window as { loadingRecord?: LoadingRecord }).loadingRecord = record
     const scan = () => {
-      if (!document.querySelector('.dashboard-stats')) return
+      if (!document.querySelector('.overview-page')) return
       const statuses = Array.from(document.querySelectorAll('[role="status"]')).filter((element) => (element.textContent ?? '').trim().startsWith('Loading'))
       if (statuses.length > record.max) {
         record.max = statuses.length

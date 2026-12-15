@@ -53,6 +53,7 @@ export function useRepositoryConnections({ watchAccess = false }: { watchAccess?
     connections: query.data ?? [],
     isLoading: Boolean(workspaceId) && query.isPending,
     error: errorMessage(query.error),
+    refetch: query.refetch,
   }
 }
 
