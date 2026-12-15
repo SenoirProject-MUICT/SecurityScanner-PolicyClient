@@ -67,8 +67,7 @@
 .policy-dialog { max-height: min(860px, calc(100dvh - 48px)); overflow: hidden; }
 .catalog-label-popover { display: flex; max-height: var(--available-height); flex-direction: column; }
 .catalog-label-command { display: flex; min-height: 0; flex-direction: column; }
-.catalog-label-command > :not(.catalog-label-options) { flex: 0 0 auto; }
-.catalog-label-options { min-height: 0; }
+.catalog-label-command > :not(.catalog-label-options-area) { flex: 0 0 auto; }
 
 /* The arrow-button rule in this group was also squashing the month and year pickers. */
 .schedule-range-controls .schedule-select-trigger { display: inline-flex; width: auto; height: 32px; }

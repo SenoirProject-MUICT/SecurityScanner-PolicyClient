@@ -46,7 +46,7 @@ test.describe('full-height screens', () => {
     const dialogOverflow = await dialog.evaluate((element) => getComputedStyle(element).overflowY)
     expect(dialogOverflow).toBe('hidden')
     const scrolling = await dialog.locator('.policy-dialog-body').evaluate((element) => ({ overflowY: getComputedStyle(element).overflowY, clientHeight: element.clientHeight, scrollHeight: element.scrollHeight }))
-    expect(scrolling.overflowY).toBe('auto')
+    expect(scrolling.overflowY).toMatch(/^(auto|scroll)$/) // the ScrollArea viewport scrolls with overflow: scroll
     expect(scrolling.scrollHeight).toBeGreaterThan(scrolling.clientHeight)
   })
 })

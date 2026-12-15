@@ -38,7 +38,8 @@
 .dark .app-panel > .topbar { background: var(--surface-panel); }
 /* The panel is a real box: a fixed viewport-height frame whose own scroll area moves, so the document never scrolls. */
 .app-panel { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; color: var(--ink); background: var(--surface-panel); }
-.app-panel-scroll { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.app-panel-scroll-root { flex: 1; }
+.app-panel-scroll { display: flex; flex-direction: column; overflow-x: hidden; }
 .dark .app-panel,
 .dark .app-panel .main-content,
 .dark .app-panel .route-page-content { color: var(--foreground); background-color: var(--surface-panel); }
@@ -75,7 +76,7 @@
 /* ---- Sidebar column ------------------------------------------------------- */
 .app-sidebar [data-slot="sidebar-inner"] { padding: var(--space-2); }
 .app-sidebar-header { flex-direction: column; gap: 0; padding: 0; }
-.app-sidebar-content { padding: var(--space-1) 0 0; overflow-y: auto; scrollbar-width: thin; }
+.app-sidebar-content { padding: var(--space-1) 0 0; }
 .app-sidebar-footer { flex: 0 0 auto; padding: var(--space-2) 0 0; border-top: 1px solid var(--border-subtle); }
 
 /* Brand: the product mark alone on its row. */
