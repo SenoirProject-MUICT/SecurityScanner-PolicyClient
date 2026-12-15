@@ -252,10 +252,10 @@ test.describe('policies library and search', () => {
     await page.getByRole('button', { name: 'Next' }).click()
     await expect(page.locator('.pagination-page')).toHaveText('2 / 2')
 
-    // Open a policy on page 2, then use "Back to policies".
+    // Open a policy on page 2, then use the "Policies" breadcrumb.
     await page.getByRole('button', { name: /Policy item 09/ }).click()
     await expect(page).toHaveURL(/\/policies\/pol-9$/)
-    await page.getByRole('button', { name: 'Back to policies' }).click()
+    await page.getByRole('navigation', { name: 'breadcrumb' }).getByRole('link', { name: 'Policies', exact: true }).click()
     await expect(page.locator('.pagination-page')).toHaveText('2 / 2')
     await expect(page.getByRole('button', { name: 'List view' })).toHaveAttribute('aria-pressed', 'true')
 

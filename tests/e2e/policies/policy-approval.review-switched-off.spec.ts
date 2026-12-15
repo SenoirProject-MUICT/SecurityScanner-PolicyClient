@@ -23,8 +23,8 @@ test.describe('turning review off with work waiting', () => {
 
     const member = await team.as('member')
     await openPolicy(member, team, rejected)
-    await expect(heading(member, 'Not published')).toBeVisible()
-    await expect(member.getByText('returned the policy to draft')).toBeVisible()
+    await expect(heading(member, 'Draft: not published')).toBeVisible()
+    await expect(member.getByText('moved the policy back to draft')).toBeVisible()
     await expect(member.getByText('Needs an owner.')).toBeVisible()
     await expect(member.getByRole('button', { name: /Resubmit|Approve|Reject/ })).toHaveCount(0)
   })

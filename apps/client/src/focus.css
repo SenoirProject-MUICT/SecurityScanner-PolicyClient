@@ -21,7 +21,7 @@
 .policy-search-dialog:focus-visible,
 .catalog-label-popover:focus-visible,
 .catalog-label-command:focus-visible,
-#approval-summary:focus:not(:focus-visible) { outline: none !important; }
+#policy-status:focus:not(:focus-visible) { outline: none !important; }
 
 /* Fields drawn by their wrapper: ring the wrapper, not the bare input inside it. */
 .library-search input:focus-visible,

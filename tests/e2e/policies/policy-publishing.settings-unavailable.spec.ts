@@ -15,6 +15,8 @@ async function breakSettings(page: Page, handler: (route: Route) => Promise<void
   return () => page.unroute(SETTINGS, broken)
 }
 
+/** The policy page's status bar, which pauses its actions when the review setting is unknown. */
+const policyUnavailable = (within: Page | Locator) => within.getByRole('alert').filter({ hasText: 'We couldn’t load this workspace’s review setting' })
 const unavailable = (within: Page | Locator) => within.getByRole('alert').filter({ hasText: 'Policy review settings couldn’t be loaded' })
 const status = (team: Team, name: string) => async () => (await team.policy(name))?.status
 
@@ -44,16 +46,15 @@ for (const [title, handler] of [['the request fails', serverError], ['the respon
       const restore = await breakSettings(page, handler)
       await openPolicy(page, team, id)
 
-      await expect(unavailable(page)).toBeVisible()
-      await expect(page.getByText('APPROVAL', { exact: true })).toHaveCount(0)
-      await expect(page.getByText('PUBLISHING', { exact: true })).toHaveCount(0)
+      await expect(policyUnavailable(page)).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Draft: not published' })).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^(Publish|Submit for approval|Approve|Reject)$/ })).toHaveCount(0)
 
       await restore()
-      await page.getByRole('button', { name: 'Retry' }).click()
-      await expect(page.getByText('PUBLISHING', { exact: true })).toBeVisible()
+      await page.getByRole('button', { name: 'Try again' }).click()
+      await expect(page.getByRole('heading', { name: 'Draft: not published' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeEnabled()
-      await expect(unavailable(page)).toHaveCount(0)
+      await expect(policyUnavailable(page)).toHaveCount(0)
     })
 
     test('the review setting is not shown as off @regression', async ({ team }) => {
@@ -109,6 +110,6 @@ test('Retry loads the setting and enables publishing @regression', async ({ team
   await dialog.getByRole('button', { name: 'Retry' }).click()
   await expect(unavailable(dialog)).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Publish policy' }).click()
-  await expect(heading(page, 'Published')).toBeVisible()
+  await expect(heading(page, 'Applies to AI checks')).toBeVisible()
   await expect.poll(status(team, 'Recovered')).toBe('active')
 })

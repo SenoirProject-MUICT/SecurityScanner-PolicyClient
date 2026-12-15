@@ -32,9 +32,17 @@ const samplePolicies: Policy[] = [
   },
 ]
 
+/** Lets a test count requests; kept in this tab's sessionStorage only. */
+function countMockCall(name: string) {
+  try { const key = `mock-calls:${name}`; window.sessionStorage.setItem(key, String(Number(window.sessionStorage.getItem(key)) + 1)) } catch { /* counting is optional */ }
+}
+
 export const mockPolicyRepository: PolicyRepository = {
   async list(workspaceId) {
-    await simulateMockLoading()
+    countMockCall('policies')
+    await simulateMockLoading('policies')
+    // Lets a test see the load-error state; read from this tab's sessionStorage only.
+    if (window.sessionStorage.getItem('mock-fail:policies')) throw new Error('The server didn’t respond. Check your connection and try again.')
     const access = getMockWorkspaceAccess(workspaceId)
     if (!access.user || !access.role) throw new Error('You are not an active member of this workspace.')
     // Data saved before review became optional may still be waiting for review.
@@ -139,7 +147,7 @@ export const mockPolicyRepository: PolicyRepository = {
     recordEvent(updated, 'rejected', reason)
     return updated
   },
-  async listHistory(id, workspaceId) { await simulateMockLoading(); return readHistory().filter((event) => event.policyId === id && event.workspaceId === workspaceId) },
+  async listHistory(id, workspaceId) { countMockCall('policy-history'); await simulateMockLoading('policy-history'); return readHistory().filter((event) => event.policyId === id && event.workspaceId === workspaceId) },
   async listActivity(workspaceId) { return readActivity().filter((activity) => activity.workspaceId === workspaceId) },
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate, useNavigation, useOutlet } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { AppSidebar } from '@/components/shell/sidebar'
@@ -14,9 +14,11 @@ import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { UpdateNotice } from '@/components/update-notice'
 import { GithubFirstEntryPrompt } from '@/components/github/first-entry-prompt'
 import { toast } from 'sonner'
+import { BreadcrumbTrailProvider } from '@/components/breadcrumb-trail'
+import { useBreadcrumbTrail } from '@/libs/hooks/page-breadcrumb'
 
 export function AppShell() {
-  return <AppLayout />
+  return <BreadcrumbTrailProvider><AppLayout /></BreadcrumbTrailProvider>
 }
 
 function AppLayout() {
@@ -31,6 +33,7 @@ function AppLayout() {
   const hasUnsavedChanges = useWorkspaceStore((state) => state.hasUnsavedChanges)
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)
   const routeTitle = getRouteTitle(location.pathname)
+  const trail = useBreadcrumbTrail()
   const search = usePolicySearch()
   const topbarSearchRef = useRef<HTMLButtonElement>(null)
   function switchWorkspace(workspaceId: string) {
@@ -65,7 +68,10 @@ function AppLayout() {
               <BreadcrumbList>
                 <BreadcrumbItem><BreadcrumbLink render={<NavLink to={withWorkspaceId('/', selectedWorkspaceId)} />}>{selectedWorkspace?.name ?? 'Workspace'}</BreadcrumbLink></BreadcrumbItem>
                 <BreadcrumbSeparator />
-                <BreadcrumbItem><BreadcrumbPage>{routeTitle}</BreadcrumbPage></BreadcrumbItem>
+                {trail ? trail.map((step) => <Fragment key={step.label + (step.to ?? '')}>
+                  <BreadcrumbItem className={step.to ? undefined : 'breadcrumb-current'}>{step.pending ? <span className="breadcrumb-pending" role="status" aria-label="Loading"><span aria-hidden="true" /></span> : step.to ? <BreadcrumbLink render={<NavLink to={withWorkspaceId(step.to, selectedWorkspaceId)} />}>{step.label}</BreadcrumbLink> : <BreadcrumbPage title={step.label}>{step.label}</BreadcrumbPage>}</BreadcrumbItem>
+                  {step !== trail[trail.length - 1] && <BreadcrumbSeparator />}
+                </Fragment>) : <BreadcrumbItem><BreadcrumbPage>{routeTitle}</BreadcrumbPage></BreadcrumbItem>}
               </BreadcrumbList>
             </Breadcrumb>
           </div>

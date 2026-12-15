@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { toast } from 'sonner'
@@ -9,8 +9,10 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
-import { PolicyApprovalCard } from '@/components/policy-approval-card'
-import { PolicyDetail } from '@/components/policy-detail'
+import { PolicyDetail, PolicyDetailSkeleton } from '@/components/policy-detail'
+import { PolicyHistory } from '@/components/policy-history'
+import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
+import { getPolicyStatusView } from '@/libs/policies/status-view'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { usePolicies, usePolicyHistory } from '@/libs/policies/hooks'
 import { useWorkspaceMembers, useWorkspaceRole } from '@/libs/workspaces/hooks'
@@ -35,6 +37,8 @@ export function PolicyDetailPage() {
   const { policies, isLoading, error, update, remove, setStatus, isStatusUpdating, statusUpdatingPolicyId, publish, submit, approve, reject, refetchPolicies, isWorkflowUpdating } = usePolicies()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const history = usePolicyHistory(policyId)
+  const offline = useOffline()
+  const [announcement, setAnnouncement] = useState('')
   const [editorOpen, setEditorOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [decision, setDecision] = useState<Decision | null>(null)
@@ -49,7 +53,14 @@ export function PolicyDetailPage() {
   const canEdit = canWritePolicies(role)
   const canDelete = canDeletePolicies(role)
   const canReview = canChangePolicyStatus(role)
-  const access = { canReview, currentUserId: user?.id ?? '', activeWriterCount: members.filter((member) => canWritePolicies(member.role) && member.status === 'active').length }
+  const access = { canReview, canEdit, currentUserId: user?.id ?? '', activeWriterCount: members.filter((member) => canWritePolicies(member.role) && member.status === 'active').length }
+  usePageBreadcrumb(policy ? [{ label: 'Policies', to: '/policies' }, { label: policy.name }] : isLoading ? [{ label: 'Policies', to: '/policies' }, { label: '', pending: true }] : [{ label: 'Policies', to: '/policies' }])
+  // Refetch only when the connection comes back, not on first mount, so a fresh cache is kept.
+  const wasOffline = useRef(offline)
+  useEffect(() => {
+    if (wasOffline.current && !offline) { void refetchPolicies(); void history.refetch() }
+    wasOffline.current = offline
+  }, [offline]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save(input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number): Promise<Policy> {
     if (!policy) throw new Error('Policy not found')
@@ -85,8 +96,8 @@ export function PolicyDetailPage() {
 
   async function toggle(status: PolicyToggleStatus) {
     if (!policy) return
-    try { const updated = await setStatus(policy.id, status); toast.success(status === 'active' ? 'Policy turned on' : 'Policy turned off', { description: updated.name }) }
-    catch (cause) { toast.error('Could not update policy status', { description: getMessage(cause) }) }
+    try { const updated = await setStatus(policy.id, status); toast.success(status === 'active' ? 'Policy turned on' : 'Policy turned off', { description: updated.name }); setAnnouncement(status === 'active' ? 'Policy turned on' : 'Policy turned off') }
+    catch (cause) { toast.error('Couldn’t update the policy status', { description: getMessage(cause) }) }
   }
 
   async function publishCurrent() {
@@ -95,7 +106,7 @@ export function PolicyDetailPage() {
       const updated = await publish(policy.id)
       toast.success('Policy published', { description: updated.name })
       // The Publish button is gone now, so keep keyboard focus on the card.
-      document.getElementById('approval-summary')?.focus()
+      document.getElementById('policy-status')?.focus(); setAnnouncement('Policy published')
     } catch (cause) { toast.error('Could not publish policy', { description: getMessage(cause) }) }
   }
 
@@ -122,7 +133,10 @@ export function PolicyDetailPage() {
           : await reject(policy.id, note, expectedVersion)
       toast.success(decision === 'submit' ? 'Policy submitted for approval' : decision === 'approve' ? 'Policy approved' : 'Policy rejected', { description: updated.name })
       decidedRef.current = true
+      setAnnouncement(decision === 'submit' ? 'Policy submitted for approval' : decision === 'approve' ? 'Policy approved' : 'Policy rejected')
       setDecision(null)
+      // The dialog's own focus return can land on whatever control appears next; the status bar is the stable place.
+      window.setTimeout(() => document.getElementById('policy-status')?.focus(), 300)
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === HttpStatus.Conflict) {
         setDecisionConflict(cause.message)
@@ -138,14 +152,21 @@ export function PolicyDetailPage() {
     finally { setConfirmDelete(false) }
   }
 
-  if (isLoading) return <div className="page-loading" role="status">Loading policy details…</div>
-  if (error) return <section className="page-empty"><h1>Could not load this policy</h1><p>{error}</p><Button variant="outline" onClick={() => navigate('/policies')}>Back to policies</Button></section>
-  if (!policy) return <section className="page-empty"><h1>Policy not found</h1><p>It may have been removed or you may not have access to it.</p><Button variant="outline" onClick={() => navigate('/policies')}>Back to policies</Button></section>
+  if (isLoading) return <PolicyDetailSkeleton />
+  if (error) return <section className="page-empty"><h1>Couldn’t load this policy</h1><p>{error || 'The server didn’t respond. Check your connection and try again.'}</p><div className="page-empty-actions"><Button onClick={() => void refetchPolicies()}>Try again</Button><Button variant="outline" onClick={() => navigate('/policies')}>Back to policies</Button></div></section>
+  if (!policy) return <section className="page-empty"><h1>Policy not found</h1><p>It may have been removed, or it belongs to a workspace you’re not in.</p><Button variant="outline" onClick={() => navigate('/policies')}>Back to policies</Button></section>
 
+  const view = getPolicyStatusView(policy, history.events, access, reviewEnabled, reviewStatus === 'ready' ? 'ready' : reviewStatus === 'loading' ? 'loading' : 'error')
+  const hiddenNoteId = view.note ? history.events.find((event) => event.note === view.note?.text && event.policyVersion === policy.version && (view.note?.kind === 'reject' ? event.action === 'rejected' : event.action === 'submitted'))?.id : undefined
+  async function copyValue(kind: 'link' | 'id') {
+    if (!policy) return
+    try { await navigator.clipboard.writeText(kind === 'link' ? window.location.href : policy.id); toast.success(kind === 'link' ? 'Link copied' : 'Policy ID copied') }
+    catch { toast.error('Couldn’t copy. Select the text and copy it yourself.') }
+  }
   const copy = shownDecision ? decisionCopy[shownDecision] : null
-  const approval = <PolicyApprovalCard policy={policy} reviewStatus={reviewStatus} reviewEnabled={reviewEnabled} onRetrySettings={() => void refetchSettings()} events={history.events} isLoading={history.isLoading} error={history.error} access={access} isBusy={isWorkflowUpdating} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onEdit={() => setEditorOpen(true)} />
-  return <><PolicyDetail policy={policy} policies={policies} approval={approval} canEdit={canEdit} canToggle={canReview} canDelete={canDelete} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} onBack={() => navigate('/policies')} onOpenPolicy={(item) => navigate(`/policies/${item.id}`)} onEdit={() => setEditorOpen(true)} onDelete={() => { if (canDelete) setConfirmDelete(true) }} onToggle={(status) => void toggle(status)} /><PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} onReloadLatest={reloadLatestPolicy} />
-    <Dialog open={decision !== null && reviewEnabled === true} onOpenChange={(open) => { if (!open) { setDecision(null); setDecisionConflict('') } }}><DialogContent className="approval-dialog" finalFocus={() => decidedRef.current ? document.getElementById('approval-summary') : true}>{copy && <form onSubmit={(event) => { event.preventDefault(); void confirmDecision() }} noValidate>
+  const historyList = <PolicyHistory events={history.events} isLoading={history.isLoading} error={history.error} currentUserId={user?.id ?? ''} hiddenNoteId={hiddenNoteId} onRetry={() => void history.refetch()} />
+  return <><PolicyDetail policy={policy} policies={policies} view={view} history={historyList} canEdit={canEdit} canDelete={canDelete} offline={offline} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} isBusy={isWorkflowUpdating} announcement={announcement} onEdit={() => setEditorOpen(true)} onDelete={() => { if (canDelete) setConfirmDelete(true) }} onToggle={(checked) => void toggle(checked ? 'active' : 'inactive')} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onRetrySettings={() => void refetchSettings()} onCopy={(kind) => void copyValue(kind)} /><PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} onReloadLatest={reloadLatestPolicy} />
+    <Dialog open={decision !== null && reviewEnabled === true} onOpenChange={(open) => { if (!open) { setDecision(null); setDecisionConflict('') } }}><DialogContent className="approval-dialog" finalFocus={() => decidedRef.current ? document.getElementById('policy-status') : true}>{copy && <form onSubmit={(event) => { event.preventDefault(); void confirmDecision() }} noValidate>
       <DialogHeader><DialogTitle>{copy.title}</DialogTitle><DialogDescription>“{policy.name}” · {copy.description}</DialogDescription></DialogHeader>
       {decisionConflict && <div className="policy-approval-notice items-center mb-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{decisionConflict} Close this dialog to review the latest version. Your note is still here if you want to copy it.</span></div>}
       <Field data-invalid={Boolean(noteError)} className="approval-note-field"><FieldLabel htmlFor="approval-note">{copy.label} {shownDecision !== 'reject' && <span className="optional-label">Optional</span>}</FieldLabel><Textarea id="approval-note" value={note} onChange={(event) => { setNote(event.target.value); if (noteError) setNoteError('') }} aria-invalid={Boolean(noteError)} placeholder={copy.placeholder} rows={4} maxLength={1000} />{noteError ? <FieldError>{noteError}</FieldError> : <FieldDescription>Saved in the policy’s activity history.</FieldDescription>}</Field>
@@ -153,6 +174,16 @@ export function PolicyDetailPage() {
     </form>}</DialogContent></Dialog>
     <AlertDialog open={canDelete && confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent className="delete-dialog"><AlertDialogHeader><AlertDialogTitle>Remove this policy?</AlertDialogTitle><AlertDialogDescription>“{policy.name}” will be removed from your library. This can’t be undone.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Keep policy</AlertDialogCancel><AlertDialogAction className="confirm-delete" onClick={() => void deleteCurrent()}>Remove policy</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </>
+}
+
+function useOffline() {
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine)
+  useEffect(() => {
+    const down = () => setOffline(true), up = () => setOffline(false)
+    window.addEventListener('offline', down); window.addEventListener('online', up)
+    return () => { window.removeEventListener('offline', down); window.removeEventListener('online', up) }
+  }, [])
+  return offline
 }
 
 function getMessage(error: unknown) { return error instanceof Error ? error.message : 'Please try again.' }
