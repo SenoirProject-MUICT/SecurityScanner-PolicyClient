@@ -7,7 +7,7 @@ const phones = [
 ]
 
 test('on a phone, New policy stays in the library header once the workspace has policies @mobile @regression', async ({ page, team }) => {
-  await team.createPolicy('member', 'Existing policy', 'draft')
+  await team.createPolicy('admin', 'Existing policy', 'draft')
   await team.as('admin')
 
   for (const viewport of phones) {

@@ -7,9 +7,12 @@ from fastapi import HTTPException
 from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.permissions import (
+    require_reviewer_or_above,
+    require_security_admin_or_owner,
+)
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import policies as repository
-from policydesk_api.services.workspace_access import require_admin, require_member
 
 logger = logging.getLogger("policydesk.api.policies")
 
@@ -20,15 +23,16 @@ REVIEW_OFF = "Policy review is turned off for this workspace."
 CONFLICT_DETAIL = (
     "This policy changed while you were working on it. Refresh to see the latest version."
 )
+WRITE_POLICIES = "Only a security admin or the owner can change policies."
 
 
 def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
-    require_member(user.supabase, workspace_id, user.id)
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
     return [_map_policy(row) for row in repository.list_policy_rows(user.supabase, workspace_id)]
 
 
 def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> dict:
-    require_member(user.supabase, workspace_id, user.id)
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_POLICIES)
     values = payload.model_dump(by_alias=False)
     local_date = values.pop("local_date", None)
     values["status"] = _resolve_status(user, workspace_id, values["status"])
@@ -49,7 +53,7 @@ def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> d
 
 
 def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, payload: Any) -> dict:
-    require_member(user.supabase, workspace_id, user.id)
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_POLICIES)
     existing = _get_policy(user, workspace_id, policy_id)
     if existing["version"] != payload.expected_version:
         raise HTTPException(status_code=409, detail=CONFLICT_DETAIL)
@@ -108,7 +112,7 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
 def publish_policy(
     user: AuthenticatedUser, workspace_id: str, policy_id: str, local_date: str | None = None
 ) -> dict:
-    require_member(user.supabase, workspace_id, user.id)
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_POLICIES)
     if repository.get_review_enabled(user.supabase, workspace_id):
         raise HTTPException(
             status_code=409,
@@ -131,7 +135,7 @@ def submit_policy(
     note: str,
     expected_version: int | None = None,
 ) -> dict:
-    require_member(user.supabase, workspace_id, user.id)
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_POLICIES)
     _require_review(user, workspace_id)
     existing = _get_policy(user, workspace_id, policy_id)
     if existing["status"] not in ("draft", "rejected"):
@@ -159,7 +163,7 @@ def approve_policy(
     expected_version: int,
     local_date: str | None = None,
 ) -> dict:
-    _require_admin(user, workspace_id)
+    _require_writer(user, workspace_id)
     _require_review(user, workspace_id)
     existing = _get_policy(user, workspace_id, policy_id)
     if existing["status"] != "pending":
@@ -168,11 +172,13 @@ def approve_policy(
         )
     if existing["version"] != expected_version:
         raise HTTPException(status_code=409, detail=CONFLICT_DETAIL)
-    # Separation of duties: a different admin approves, unless the submitter is the only admin.
+    # Separation of duties: someone else who can approve must do it, unless the
+    # submitter is the only security admin or owner in the workspace.
     self_approved = existing.get("submitted_by") == user.id
-    if self_approved and repository.count_active_admins(get_admin_client(), workspace_id) > 1:
+    if self_approved and repository.count_active_writers(get_admin_client(), workspace_id) > 1:
         raise HTTPException(
-            status_code=403, detail="Another admin must approve a policy you submitted."
+            status_code=403,
+            detail="Another security admin or the owner must approve a policy you submitted.",
         )
     policy = _transition(
         user, existing, ["pending"], {"status": "active"}, expected_version=expected_version
@@ -186,7 +192,7 @@ def approve_policy(
 def reject_policy(
     user: AuthenticatedUser, workspace_id: str, policy_id: str, note: str, expected_version: int
 ) -> dict:
-    _require_admin(user, workspace_id)
+    _require_writer(user, workspace_id)
     _require_review(user, workspace_id)
     reason = note.strip()
     if not reason:
@@ -214,7 +220,7 @@ def set_policy_status(
     status: str,
     local_date: str | None = None,
 ) -> dict:
-    _require_admin(user, workspace_id)
+    _require_writer(user, workspace_id)
     existing = _get_policy(user, workspace_id, policy_id)
     if existing["status"] not in APPROVED_STATUSES:
         raise HTTPException(
@@ -230,9 +236,7 @@ def set_policy_status(
 
 
 def delete_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> None:
-    require_admin(
-        user.supabase, workspace_id, user.id, "Only workspace admins can delete policies."
-    )
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_POLICIES)
     existing = _get_policy(user, workspace_id, policy_id)
     deleted = repository.delete_policy_row(get_admin_client(), policy_id, workspace_id)
     if not deleted:
@@ -245,7 +249,7 @@ def delete_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) ->
 
 
 def list_policy_history(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> list[dict]:
-    require_member(user.supabase, workspace_id, user.id)
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
     return [
         {
             "id": row["id"],
@@ -265,7 +269,7 @@ def list_policy_history(user: AuthenticatedUser, workspace_id: str, policy_id: s
 
 
 def list_policy_activity(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
-    require_member(user.supabase, workspace_id, user.id)
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
     return [
         {
             "id": row["id"],
@@ -334,12 +338,12 @@ def _require_review(user: AuthenticatedUser, workspace_id: str) -> None:
         raise HTTPException(status_code=409, detail=REVIEW_OFF)
 
 
-def _require_admin(user: AuthenticatedUser, workspace_id: str) -> None:
-    require_admin(
+def _require_writer(user: AuthenticatedUser, workspace_id: str) -> None:
+    require_security_admin_or_owner(
         user.supabase,
         workspace_id,
         user.id,
-        "Only workspace admins can approve, reject, or turn policies on and off.",
+        "Only a security admin or the owner can approve, reject, or turn policies on and off.",
     )
 
 

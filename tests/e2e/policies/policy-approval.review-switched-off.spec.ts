@@ -3,10 +3,10 @@ import { expect, test } from '../support/fixtures'
 
 test.describe('turning review off with work waiting', () => {
   test('returns it to draft, keeps its history, and leaves published policies alone @smoke @regression', async ({ team }) => {
-    const published = await team.createPolicy('member', 'Published already')
+    const published = await team.createPolicy('admin', 'Published already')
     await team.setReview(true)
-    const waiting = await team.createPolicy('member', 'Waiting')
-    const rejected = await team.createPolicy('member', 'Turned down')
+    const waiting = await team.createPolicy('admin', 'Waiting')
+    const rejected = await team.createPolicy('admin', 'Turned down')
     await team.reject(rejected, 'Needs an owner.')
 
     const admin = await team.as('admin')

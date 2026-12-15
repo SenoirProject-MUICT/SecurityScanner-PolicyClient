@@ -14,16 +14,23 @@ from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
+from policydesk_api.core.permissions import ASSIGNABLE_ROLES, OWNER, REVIEWER, SECURITY_ADMIN
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.schemas.workspace import WorkspaceAction
 
 logger = logging.getLogger("policydesk.api.workspace")
-LAST_ADMIN_REQUIRED = "A workspace must have at least one active admin."
+# The one owner per workspace cannot be removed or demoted; ownership moves
+# only through the transfer-ownership action. The database trigger raises the
+# same message, so API and REST writes agree.
+OWNER_REQUIRED = "The workspace owner cannot be removed or demoted. Transfer ownership first."
+MANAGE_MEMBERS = "Only the workspace owner can manage members."
 ONE_DEFAULT_INDEX = "workspace_memberships_one_default_per_user_idx"
 INVITE_PENDING_MANAGE = (
     "This member still has a pending invitation. They get access when they accept it; "
     "cancel the invitation instead."
 )
+NOT_TRANSFERABLE = "Ownership can only be transferred to an active security admin."
+ALREADY_OWNER = "You already own this workspace."
 
 
 def execute_workspace_member_action(
@@ -56,7 +63,7 @@ def execute_workspace_member_action(
         raise HTTPException(
             status_code=403, detail="You are not an active member of this workspace."
         )
-    is_admin = memberships["role"] == "admin"
+    is_owner = memberships["role"] == OWNER
 
     if payload.action == "list-members":
         rows = (
@@ -68,9 +75,9 @@ def execute_workspace_member_action(
             .data
             or []
         )
-        return {"members": rows, "canManage": is_admin}
-    if not is_admin:
-        raise HTTPException(status_code=403, detail="Only workspace admins can manage members.")
+        return {"members": rows, "canManage": is_owner}
+    if not is_owner:
+        raise HTTPException(status_code=403, detail=MANAGE_MEMBERS)
 
     if payload.action == "update-workspace":
         name = (payload.name or "").strip()
@@ -205,13 +212,14 @@ def execute_workspace_member_action(
     )
     if not target:
         raise HTTPException(status_code=404, detail="That member is no longer in this workspace.")
+    if payload.action == "transfer-ownership":
+        return _transfer_ownership(admin, workspace_id, user, member_id, target)
     if payload.action == "set-role":
         if target["status"] == "invited":
             raise HTTPException(status_code=409, detail=INVITE_PENDING_MANAGE)
-        if payload.role not in ("admin", "member"):
-            raise HTTPException(status_code=422, detail="Choose either admin or member.")
-        if target["role"] == "admin" and target["status"] == "active" and payload.role != "admin":
-            _ensure_another_active_admin(admin, workspace_id)
+        if payload.role not in ASSIGNABLE_ROLES:
+            raise HTTPException(status_code=422, detail="Choose either security admin or reviewer.")
+        _refuse_owner_role_change(target)
         _execute_membership_write(
             lambda: (
                 admin.table("workspace_memberships")
@@ -227,12 +235,8 @@ def execute_workspace_member_action(
             raise HTTPException(status_code=409, detail=INVITE_PENDING_MANAGE)
         if payload.status not in ("active", "disabled"):
             raise HTTPException(status_code=422, detail="Choose active or disabled.")
-        if (
-            target["role"] == "admin"
-            and target["status"] == "active"
-            and payload.status != "active"
-        ):
-            _ensure_another_active_admin(admin, workspace_id)
+        if target["role"] == OWNER and target["status"] == "active" and payload.status != "active":
+            raise HTTPException(status_code=409, detail=OWNER_REQUIRED)
         updates: dict[str, Any] = {
             "status": payload.status,
             "updated_at": datetime.now(UTC).isoformat(),
@@ -268,8 +272,8 @@ def execute_workspace_member_action(
         )
         return {"success": True}
     if payload.action == "remove":
-        if target["role"] == "admin" and target["status"] == "active":
-            _ensure_another_active_admin(admin, workspace_id)
+        if target["role"] == OWNER and target["status"] == "active":
+            raise HTTPException(status_code=409, detail=OWNER_REQUIRED)
         _execute_membership_write(
             lambda: (
                 admin.table("workspace_memberships")
@@ -281,6 +285,63 @@ def execute_workspace_member_action(
         )
         return {"success": True}
     raise HTTPException(status_code=400, detail="Unknown workspace member action.")
+
+
+def _refuse_owner_role_change(target: dict) -> None:
+    """A second owner can only ever appear through ownership transfer."""
+    if target["role"] == OWNER:
+        raise HTTPException(status_code=409, detail=OWNER_REQUIRED)
+
+
+def _transfer_ownership(
+    admin: Any, workspace_id: str, user: AuthenticatedUser, member_id: str, target: dict
+) -> dict:
+    """Hand the workspace to one of its active security admins, atomically.
+
+    The database function re-verifies the actor and the target and flips both
+    membership rows in a single transaction, so the workspace always has
+    exactly one active owner: the new owner is promoted and the old one becomes
+    a security admin, or neither change happens.
+    """
+    if target["role"] != SECURITY_ADMIN or target["status"] != "active":
+        raise HTTPException(status_code=409, detail=NOT_TRANSFERABLE)
+    own = _maybe_data(
+        admin.table("workspace_memberships")
+        .select("id")
+        .eq("workspace_id", workspace_id)
+        .eq("user_id", user.id)
+        .maybe_single()
+        .execute()
+    )
+    if own and member_id == own.get("id"):
+        raise HTTPException(status_code=409, detail=ALREADY_OWNER)
+    try:
+        admin.rpc(
+            "transfer_workspace_ownership",
+            {
+                "p_workspace_id": workspace_id,
+                "p_actor_id": user.id,
+                "p_target_member_id": member_id,
+            },
+        ).execute()
+    except APIError as error:
+        message = error.message or ""
+        if NOT_TRANSFERABLE in message:
+            raise HTTPException(status_code=409, detail=NOT_TRANSFERABLE) from error
+        if ALREADY_OWNER in message:
+            raise HTTPException(status_code=409, detail=ALREADY_OWNER) from error
+        if "Only the workspace owner can transfer ownership." in message:
+            raise HTTPException(
+                status_code=403, detail="Only the workspace owner can transfer ownership."
+            ) from error
+        raise
+    logger.info(
+        "Workspace ownership transferred workspace_id=%s actor_id=%s target_member_id=%s",
+        workspace_id,
+        user.id,
+        member_id,
+    )
+    return {"success": True}
 
 
 def _create_workspace(admin: Any, user: AuthenticatedUser, name: str | None) -> dict:
@@ -312,7 +373,7 @@ def _create_workspace(admin: Any, user: AuthenticatedUser, name: str | None) -> 
                 "user_id": user.id,
                 "email": user.email.strip().lower(),
                 "display_name": user.name,
-                "role": "admin",
+                "role": OWNER,
                 "status": "active",
                 "is_default": is_default,
             }
@@ -332,7 +393,7 @@ def _create_workspace(admin: Any, user: AuthenticatedUser, name: str | None) -> 
         "workspace": {
             "workspaceId": workspace["id"],
             "name": workspace["name"],
-            "role": "admin",
+            "role": OWNER,
             "isDefault": is_default,
         }
     }
@@ -368,7 +429,7 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         raise HTTPException(status_code=409, detail="You already belong to this workspace.")
     if existing and existing["status"] == "disabled":
         raise HTTPException(
-            status_code=403, detail="Your access to this workspace is disabled. Contact an admin."
+            status_code=403, detail="Your access to this workspace is disabled. Contact the owner."
         )
     active = (
         admin.table("workspace_memberships")
@@ -410,7 +471,7 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         if current and current["status"] == "disabled":
             raise HTTPException(
                 status_code=403,
-                detail="Your access to this workspace is disabled. Contact an admin.",
+                detail="Your access to this workspace is disabled. Contact the owner.",
             ) from error
         if current and current["status"] == "active":
             raise HTTPException(
@@ -446,7 +507,7 @@ def _write_join_membership(
         "user_id": user.id,
         "email": email,
         "display_name": user.name,
-        "role": "member",
+        "role": REVIEWER,
         "status": "active",
         "is_default": is_default,
         "updated_at": datetime.now(UTC).isoformat(),
@@ -613,10 +674,10 @@ def _invite(
     user: AuthenticatedUser,
     email_value: str | None,
 ) -> dict:
-    """Invite a registered account. It joins as a regular member, but only once the
+    """Invite a registered account. It joins as a reviewer, but only once the
     invited account accepts the invitation itself: until then the membership row
     stays pending and grants no access. A role sent with the invite is never honoured;
-    an admin promotes the person after they join."""
+    the owner promotes the person after they join."""
     email = (email_value or "").strip().lower()
     if not _is_email(email):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
@@ -652,7 +713,7 @@ def _invite(
                     "user_id": auth_user["id"],
                     "email": email,
                     "display_name": _display_name(auth_user),
-                    "role": "member",
+                    "role": REVIEWER,
                     "status": "invited",
                     "is_default": False,
                     "invited_by": user.id,
@@ -862,25 +923,12 @@ def _display_name(user: dict | None) -> str:
     )
 
 
-def _ensure_another_active_admin(admin: Any, workspace_id: str) -> None:
-    rows = (
-        admin.table("workspace_memberships")
-        .select("id", count="exact", head=True)
-        .eq("workspace_id", workspace_id)
-        .eq("role", "admin")
-        .eq("status", "active")
-        .execute()
-    )
-    if (rows.count or 0) <= 1:
-        raise HTTPException(status_code=409, detail=LAST_ADMIN_REQUIRED)
-
-
 def _execute_membership_write(operation: Callable[[], Any]) -> Any:
     try:
         return operation()
     except APIError as error:
-        if LAST_ADMIN_REQUIRED in (error.message or ""):
-            raise HTTPException(status_code=409, detail=LAST_ADMIN_REQUIRED) from error
+        if OWNER_REQUIRED in (error.message or ""):
+            raise HTTPException(status_code=409, detail=OWNER_REQUIRED) from error
         raise
 
 

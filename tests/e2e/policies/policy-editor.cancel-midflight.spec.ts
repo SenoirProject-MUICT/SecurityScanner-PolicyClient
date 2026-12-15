@@ -21,7 +21,7 @@ test.describe('cancelling while a save is in flight', () => {
 
   test('says a new policy was published before the cancel, and links to it @regression', async ({ team }) => {
     const name = `Midflight cancel ${uniqueId()}`
-    const page = await team.as('member')
+    const page = await team.as('admin')
     const dialog = await openNewPolicy(page, team, name)
     await holdFirst(page, /\/api\/v1\/policies\?/, 'POST')
 
@@ -42,8 +42,8 @@ test.describe('cancelling while a save is in flight', () => {
 
   test('says an edited policy was saved before the cancel @regression', async ({ team }) => {
     await team.setReview(false)
-    const id = await team.createPolicy('member', 'Edited midflight', 'publish')
-    const page = await team.as('member')
+    const id = await team.createPolicy('admin', 'Edited midflight', 'publish')
+    const page = await team.as('admin')
     await openPolicy(page, team, id)
     const dialog = await editSummary(page, 'Changed while the save was held open.')
     await holdFirst(page, /\/api\/v1\/policies\/[^/?]+\?/, 'PUT')

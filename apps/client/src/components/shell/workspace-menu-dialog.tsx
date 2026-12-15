@@ -44,10 +44,10 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
   const [inviteOpen, setInviteOpen] = useState(false)
   const [query, setQuery] = useState('')
   const current = workspaces.find((workspace) => workspace.id === workspaceId)
-  const role = current?.role === 'member' ? 'Member' : 'Admin'
+  const role = current?.role === 'owner' ? 'Owner' : current?.role === 'security_admin' ? 'Admin' : 'Member'
   const meta = `${role}${members.length ? ` · ${members.length} ${members.length === 1 ? 'member' : 'members'}` : ''}`
   const inviteCount = invites.length
-  const canInvite = membersLoading ? current?.role === 'admin' : canManage
+  const canInvite = membersLoading ? current?.role === 'owner' : canManage
   const rail = state === 'collapsed' && !isMobile
 
   function changeOpen(next: boolean) {

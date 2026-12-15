@@ -45,8 +45,8 @@ export function PolicyDetailPage() {
   const [noteError, setNoteError] = useState('')
   const decidedRef = useRef(false)
   const policy = policies.find((candidate) => candidate.id === policyId)
-  const isAdmin = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role === 'admin'
-  const access = { isAdmin, currentUserId: user?.id ?? '', activeAdminCount: members.filter((member) => member.role === 'admin' && member.status === 'active').length }
+  const isAdmin = ['owner', 'security_admin'].includes(workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role ?? '')
+  const access = { isAdmin, currentUserId: user?.id ?? '', activeAdminCount: members.filter((member) => ['owner', 'security_admin'].includes(member.role) && member.status === 'active').length }
 
   async function save(input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number): Promise<Policy> {
     if (!policy) throw new Error('Policy not found')

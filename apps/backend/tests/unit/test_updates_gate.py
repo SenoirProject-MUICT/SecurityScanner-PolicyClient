@@ -62,30 +62,35 @@ class FakeAdmin:
         return FakeTable(self._tables.get(name, []))
 
 
-def test_throwaway_workspace_admin_cannot_access_updates_info_or_start(monkeypatch, settings_env):
+def test_throwaway_workspace_writer_cannot_access_updates_info_or_start(monkeypatch, settings_env):
     settings_env(update_dir="", update_check="false")
     primary = {"id": "ws-primary", "created_at": "2026-01-01T00:00:00Z"}
     throwaway = {"id": "ws-throwaway", "created_at": "2026-01-02T00:00:00Z"}
     memberships = [
-        {"workspace_id": "ws-primary", "user_id": "admin-1", "role": "admin", "status": "active"},
-        {"workspace_id": "ws-primary", "user_id": "member-1", "role": "member", "status": "active"},
+        {"workspace_id": "ws-primary", "user_id": "admin-1", "role": "owner", "status": "active"},
+        {
+            "workspace_id": "ws-primary",
+            "user_id": "member-1",
+            "role": "reviewer",
+            "status": "active",
+        },
         {
             "workspace_id": "ws-throwaway",
             "user_id": "member-1",
-            "role": "admin",
+            "role": "security_admin",
             "status": "active",
         },
     ]
     fake_admin = FakeAdmin([throwaway, primary], memberships)
-    monkeypatch.setattr(updates, "require_admin", lambda *args: None)
+    monkeypatch.setattr(updates, "require_security_admin_or_owner", lambda *args: None)
     monkeypatch.setattr(updates, "get_admin_client", lambda: fake_admin, raising=False)
     monkeypatch.setattr(
         updates,
-        "is_active_admin",
+        "is_active_owner",
         lambda _client, ws_id, user_id: any(
             m["workspace_id"] == ws_id
             and m["user_id"] == user_id
-            and m["role"] == "admin"
+            and m["role"] == "owner"
             and m["status"] == "active"
             for m in memberships
         ),
@@ -101,7 +106,7 @@ def test_throwaway_workspace_admin_cannot_access_updates_info_or_start(monkeypat
         updates.start(member, "ws-throwaway", "v1.0.0", _local_request())
     assert start_err.value.status_code == 403
 
-    # The founding workspace admin still passes.
+    # The founding workspace's owner still passes.
     admin = make_user("admin-1")
     result = updates.get_info(admin, "ws-primary", _local_request())
     assert result["enabled"] is False
@@ -113,7 +118,7 @@ def test_configured_update_admin_emails_override_primary_workspace(monkeypatch, 
         update_check="false",
         update_admin_emails='["ops-1@example.com"]',
     )
-    monkeypatch.setattr(updates, "require_admin", lambda *args: None)
+    monkeypatch.setattr(updates, "require_security_admin_or_owner", lambda *args: None)
 
     ops = make_user("ops-1")
     other = make_user("other-1")

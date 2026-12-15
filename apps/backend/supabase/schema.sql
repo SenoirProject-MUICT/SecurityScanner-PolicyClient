@@ -16,7 +16,7 @@ create table if not exists public.workspace_memberships (
   user_id uuid references auth.users(id) on delete cascade,
   email text,
   display_name text not null default '',
-  role text not null default 'member' check (role in ('admin', 'member')),
+  role text not null default 'reviewer' check (role in ('owner', 'security_admin', 'reviewer')),
   status text not null default 'active' check (status in ('active', 'invited', 'disabled')),
   is_default boolean not null default false,
   created_at timestamptz not null default now(),
@@ -70,16 +70,16 @@ update public.workspace_memberships
 set is_default = false
 where status <> 'active' and is_default;
 
-create or replace function public.enforce_workspace_last_admin()
+create or replace function public.enforce_workspace_owner()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
-  if old.role = 'admin' and old.status = 'active' and (
+  if old.role = 'owner' and old.status = 'active' and (
     tg_op = 'DELETE'
-    or new.role <> 'admin'
+    or new.role <> 'owner'
     or new.status <> 'active'
     or new.workspace_id <> old.workspace_id
   ) then
@@ -90,32 +90,34 @@ begin
       return old;
     end if;
 
+    -- transfer_workspace_ownership() names the workspace here while it flips
+    -- the old owner and promotes the new one in the same transaction.
+    if coalesce(current_setting('policydesk.ownership_transfer', true), '') = old.workspace_id::text then
+      return case when tg_op = 'DELETE' then old else new end;
+    end if;
+
     perform 1 from public.workspaces where id = old.workspace_id for update;
     if not found then
       return old;
     end if;
 
-    if not exists (
-      select 1
-      from public.workspace_memberships
-      where workspace_id = old.workspace_id
-        and role = 'admin'
-        and status = 'active'
-        and id <> old.id
-    ) then
-      raise exception 'A workspace must have at least one active admin.'
-        using errcode = 'check_violation';
-    end if;
+    raise exception 'The workspace owner cannot be removed or demoted. Transfer ownership first.'
+      using errcode = 'check_violation';
   end if;
 
   return case when tg_op = 'DELETE' then old else new end;
 end;
 $$;
 
-drop trigger if exists enforce_workspace_last_admin on public.workspace_memberships;
-create trigger enforce_workspace_last_admin
+drop trigger if exists enforce_workspace_owner on public.workspace_memberships;
+create trigger enforce_workspace_owner
   before update of role, status, workspace_id or delete on public.workspace_memberships
-  for each row execute function public.enforce_workspace_last_admin();
+  for each row execute function public.enforce_workspace_owner();
+
+-- Exactly one active owner per workspace; ownership moves only through
+-- public.transfer_workspace_ownership().
+create unique index if not exists workspace_memberships_one_owner_per_workspace_idx
+  on public.workspace_memberships (workspace_id) where role = 'owner' and status = 'active';
 
 -- Invitation codes are generated and validated by the FastAPI workspace service.
 -- Codes are hashed for lookup and encrypted for admin-only recovery through the API.
@@ -275,7 +277,7 @@ with content_owners as (
 insert into public.workspace_memberships (workspace_id, user_id, email, display_name, role, status, is_default)
 select workspace.workspace_id, workspace.user_id, users.email,
   coalesce(nullif(users.raw_user_meta_data ->> 'full_name', ''), nullif(users.raw_user_meta_data ->> 'name', ''), split_part(users.email, '@', 1)),
-  'admin', 'active', not exists (
+  'security_admin', 'active', not exists (
     select 1 from public.workspace_memberships active_default
     where active_default.user_id = workspace.user_id and active_default.status = 'active' and active_default.is_default
   )
@@ -630,9 +632,9 @@ begin
   if not exists (
     select 1 from public.workspace_memberships membership
     where membership.workspace_id = p_workspace_id and membership.user_id = p_actor_id
-      and membership.role = 'admin' and membership.status = 'active'
+      and membership.role = 'owner' and membership.status = 'active'
   ) then
-    raise exception 'Only workspace admins can change policy review.' using errcode = 'insufficient_privilege';
+    raise exception 'Only the workspace owner can change policy review.' using errcode = 'insufficient_privilege';
   end if;
 
   select workspace.policy_review_enabled into was_enabled
@@ -659,6 +661,66 @@ end;
 $$;
 revoke all on function public.set_workspace_policy_review(uuid, boolean, uuid, text) from public, anon, authenticated;
 grant execute on function public.set_workspace_policy_review(uuid, boolean, uuid, text) to service_role;
+
+-- Ownership transfer: one transaction, two rows. The actor must be the active
+-- owner; the target must be an active security admin of the same workspace.
+-- The old owner becomes a security admin, and a failure rolls back both rows,
+-- so the workspace always keeps exactly one active owner.
+create or replace function public.transfer_workspace_ownership(
+  p_workspace_id uuid,
+  p_actor_id uuid,
+  p_target_member_id uuid
+)
+returns public.workspace_memberships
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_actor public.workspace_memberships%rowtype;
+  v_target public.workspace_memberships%rowtype;
+  v_result public.workspace_memberships%rowtype;
+begin
+  select * into v_actor
+  from public.workspace_memberships
+  where workspace_id = p_workspace_id and user_id = p_actor_id
+  for update;
+
+  if not found or v_actor.role <> 'owner' or v_actor.status <> 'active' then
+    raise exception 'Only the workspace owner can transfer ownership.'
+      using errcode = 'insufficient_privilege';
+  end if;
+
+  select * into v_target
+  from public.workspace_memberships
+  where id = p_target_member_id and workspace_id = p_workspace_id
+  for update;
+
+  if not found or v_target.role <> 'security_admin' or v_target.status <> 'active' then
+    raise exception 'Ownership can only be transferred to an active security admin.'
+      using errcode = 'insufficient_privilege';
+  end if;
+  if v_target.id = v_actor.id then
+    raise exception 'You already own this workspace.' using errcode = 'insufficient_privilege';
+  end if;
+
+  perform 1 from public.workspaces where id = p_workspace_id for update;
+
+  perform set_config('policydesk.ownership_transfer', p_workspace_id::text, true);
+
+  update public.workspace_memberships
+  set role = 'security_admin', updated_at = now()
+  where id = v_actor.id;
+
+  update public.workspace_memberships
+  set role = 'owner', updated_at = now()
+  where id = v_target.id;
+
+  select * into v_result from public.workspace_memberships where id = v_target.id;
+  return v_result;
+end;
+$$;
+revoke all on function public.transfer_workspace_ownership(uuid, uuid, uuid) from public, anon, authenticated;
+grant execute on function public.transfer_workspace_ownership(uuid, uuid, uuid) to service_role;
 
 -- Pull request actions. Merging, closing and reopening are done with the acting person's own GitHub
 -- authorization, kept here per Policy Desk user. Tokens are encrypted by the API before they are stored,

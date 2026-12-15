@@ -30,6 +30,10 @@ class CappedQuery:
         self._rows = [row for row in self._rows if row.get(column) == value]
         return self
 
+    def in_(self, column: str, values):
+        self._rows = [row for row in self._rows if row.get(column) in values]
+        return self
+
     def order(self, *_args, **_kwargs):
         return self
 
@@ -90,14 +94,19 @@ def test_list_activity_and_approval_event_rows_paginate_past_1000_rows():
     assert len(policies.list_approval_event_rows(client, "w1", "p1")) == 1006
 
 
-def test_count_active_admins_uses_exact_count_past_1000_rows():
+def test_count_active_writers_uses_exact_count_past_1000_rows():
     client = CappedClient(
         {
             "workspace_memberships": [
-                {"id": f"m-{i}", "workspace_id": "w1", "role": "admin", "status": "active"}
+                {
+                    "id": f"m-{i}",
+                    "workspace_id": "w1",
+                    "role": "owner" if i == 0 else "security_admin",
+                    "status": "active",
+                }
                 for i in range(1006)
             ]
         }
     )
 
-    assert policies.count_active_admins(client, "w1") == 1006
+    assert policies.count_active_writers(client, "w1") == 1006

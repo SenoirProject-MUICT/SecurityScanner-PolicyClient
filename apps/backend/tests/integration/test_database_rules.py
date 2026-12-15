@@ -21,7 +21,7 @@ def changed_nothing(response) -> bool:
 @pytest.fixture
 def setup(team, github):
     team.admin.review(team.workspace, True)
-    team.pending = team.member.policy(team.workspace, name="Waiting")
+    team.pending = team.admin.policy(team.workspace, name="Waiting")
     installation = github.install("web-app")
     github.open_pull(installation, "web-app", 1)
     team.connection = team.admin.connect(team.workspace, installation)
@@ -88,7 +88,7 @@ def test_a_member_cannot_promote_themselves_or_remove_the_admin(setup, db):
 
     assert changed_nothing(
         setup.member.rest.update(
-            "workspace_memberships", {"role": "admin"}, user_id=setup.member.id
+            "workspace_memberships", {"role": "security_admin"}, user_id=setup.member.id
         )
     )
     assert changed_nothing(
@@ -103,7 +103,7 @@ def test_nobody_can_add_themselves_to_a_workspace(setup, person, db):
 
     response = outsider.rest.insert(
         "workspace_memberships",
-        {"workspace_id": setup.workspace, "user_id": outsider.id, "role": "admin"},
+        {"workspace_id": setup.workspace, "user_id": outsider.id, "role": "security_admin"},
     )
 
     assert refused(response), response.text
@@ -193,12 +193,12 @@ def test_membership_write_grants_are_revoked_from_client_roles(team, db):
         {
             "workspace_id": team.workspace,
             "user_id": team.member.id,
-            "role": "admin",
+            "role": "security_admin",
             "status": "active",
         },
     )
     update = team.member.rest.update(
-        "workspace_memberships", {"role": "admin"}, user_id=team.member.id
+        "workspace_memberships", {"role": "security_admin"}, user_id=team.member.id
     )
     delete = team.member.rest.delete("workspace_memberships", user_id=team.member.id)
 
@@ -246,7 +246,7 @@ def test_a_disabled_member_loses_database_access_at_once(setup):
 
 
 def test_even_the_service_role_cannot_leave_a_pending_policy_while_review_is_off(team, db):
-    policy = team.member.policy(team.workspace)
+    policy = team.admin.policy(team.workspace)
 
     response = db.update("policies", {"status": "pending"}, id=policy["id"])
 

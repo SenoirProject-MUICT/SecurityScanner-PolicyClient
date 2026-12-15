@@ -111,7 +111,7 @@ async function createWorkspace(page: Page, mode: Mode, account: Account, name: s
   }, {
     key: mockKeys.workspaces,
     workspace: { id: workspaceId, name, createdAt: now },
-    member: { id: `mock-membership-${uniqueId()}`, workspaceId, userId: account.userId, email: account.person.email, name: account.person.name, role: 'admin', status: 'active', isDefault: true, createdAt: now },
+    member: { id: `mock-membership-${uniqueId()}`, workspaceId, userId: account.userId, email: account.person.email, name: account.person.name, role: 'owner', status: 'active', isDefault: true, createdAt: now },
   })
   return workspaceId
 }

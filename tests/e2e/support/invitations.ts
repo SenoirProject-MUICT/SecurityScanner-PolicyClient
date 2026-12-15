@@ -75,8 +75,8 @@ export async function openInvites(page: Page, mode: Mode, options: InviteOptions
           { id: invite.workspaceId, name: workspaceName, createdAt: invitedAt },
         ],
         members: [
-          ...(options.ownWorkspace ? [{ id: `mock-membership-${uniqueId()}`, workspaceId: ownWorkspaceId, userId, email: person.email, name: person.name, role: 'admin', status: 'active', isDefault: true, createdAt: new Date().toISOString() }] : []),
-          { id: invite.inviteId, workspaceId: invite.workspaceId, userId, email: person.email, name: person.name, role: 'member', status: 'invited', isDefault: false, createdAt: invitedAt, invitedBy },
+          ...(options.ownWorkspace ? [{ id: `mock-membership-${uniqueId()}`, workspaceId: ownWorkspaceId, userId, email: person.email, name: person.name, role: 'owner', status: 'active', isDefault: true, createdAt: new Date().toISOString() }] : []),
+          { id: invite.inviteId, workspaceId: invite.workspaceId, userId, email: person.email, name: person.name, role: 'reviewer', status: 'invited', isDefault: false, createdAt: invitedAt, invitedBy },
         ],
       },
     })

@@ -1,15 +1,15 @@
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.permissions import require_reviewer_or_above
 from policydesk_api.core.validation import is_valid_uuid
 from policydesk_api.repositories import repository_integrations as repository
-from policydesk_api.services.workspace_access import require_member
 
 
 def list_review_requests(
     user: AuthenticatedUser, workspace_id: str, repository_id: str | None, state: str
 ) -> list[dict]:
-    require_member(user.supabase, workspace_id, user.id)
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
     rows = repository.list_review_request_rows(
         user.supabase, workspace_id, repository_id, None if state == "all" else state
     )
@@ -22,6 +22,7 @@ def get_review_request(user: AuthenticatedUser, workspace_id: str, request_id: s
             status_code=404,
             detail="This review request could not be found. Refresh the page and try again.",
         )
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
     row = repository.get_review_request_row(user.supabase, request_id, workspace_id)
     if not row:
         raise HTTPException(

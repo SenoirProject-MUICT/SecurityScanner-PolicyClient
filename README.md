@@ -49,9 +49,9 @@ Policy Desk is ready:  http://localhost:5173
 3. Click **Create a workspace**, name it, and click **Create workspace**.
 4. On **Choose a workspace**, click your new workspace.
 
-You are the workspace admin. To add a teammate who uses this same installation, open **Team**, click **Create join code**, and share the code; they create an account and choose **Join with a code**. Email invitations are not delivered by a local installation: they stop in the local test mailbox whose address `pnpm start` prints.
+You are the workspace owner. To add a teammate who uses this same installation, open **Team**, click **Create join code**, and share the code; they create an account and choose **Join with a code**. Email invitations are not delivered by a local installation: they stop in the local test mailbox whose address `pnpm start` prints.
 
-Saving a policy publishes it right away. If your team wants an admin to approve policies first, open **Settings** in the sidebar, choose **Policy review**, and turn it on; see [Policy review](#policy-review).
+Saving a policy publishes it right away. If your team wants a security admin or the owner to approve policies first, open **Settings** in the sidebar, choose **Policy review**, and turn it on; see [Policy review](#policy-review).
 
 ### 4. Connect GitHub (optional)
 
@@ -103,7 +103,7 @@ Policy Desk updates from [GitHub releases](https://github.com/SenoirProject-MUIC
 - **In the app:** the installation’s update admin gets a notice once per release, and the sidebar version says **Update available**. Either opens the notes of every release since yours, then **Continue** and **Update**. Keep the tab and the `pnpm start` terminal open; the app restarts by itself and shows the new version.
 - **In a terminal:** stop Policy Desk with Ctrl+C, then run `pnpm update-app` and `pnpm start`. `pnpm update-app --check` only reports.
 
-By default the update admin is the active admin of the workspace created first on this installation, so on a fresh install it is the first person to sign up and create a workspace. On a shared install, set `POLICYDESK_UPDATE_ADMIN_EMAILS` so a chosen operator, not whoever happened to create the first workspace, can update. Being an admin of some other workspace is not enough.
+By default the update admin is the active owner of the workspace created first on this installation, so on a fresh install it is the first person to sign up and create a workspace. On a shared install, set `POLICYDESK_UPDATE_ADMIN_EMAILS` so a chosen operator, not whoever happened to create the first workspace, can update. Being the owner of some other workspace is not enough.
 
 The updater downloads that release's tag, runs `pnpm install:all` and a build, and, if the release adds migrations, backs up the local database before applying them. If any step fails, or the new version does not start, it puts the previous version and database back and says what happened. Your `.env` files are not touched. The log is in `.update/update.log`, and the last three database backups are in `.update/backups/` (they contain your data).
 
@@ -120,7 +120,7 @@ After an update the repository is on the release tag rather than a branch. To fo
 | --- | --- |
 | `POLICYDESK_UPDATE_CHECK=false` | The app never asks GitHub about releases. |
 | `POLICYDESK_UPDATE_REPOSITORY=owner/name` | Update from your fork's releases. Its code will run on your computer. |
-| `POLICYDESK_UPDATE_ADMIN_EMAILS=["you@example.com"]` | Who can update from the app, as a JSON list of addresses. When set, only these accounts can, instead of the admin of the workspace created first. |
+| `POLICYDESK_UPDATE_ADMIN_EMAILS=["you@example.com"]` | Who can update from the app, as a JSON list of addresses. When set, only these accounts can, instead of the owner of the workspace created first. |
 
 The check is an unauthenticated request to the public GitHub API, cached for an hour; when GitHub cannot be reached, the notes fetched last are shown, or a link to the releases page. A private repository is not supported.
 
@@ -160,13 +160,13 @@ Policy Desk uses these ports:
 
 ## Policy review
 
-**Policy review** is a per-workspace setting under **Settings** (in the sidebar) → **Policy review**. It is off by default, including for workspaces that existed before the setting was added. Only workspace admins can change it; members see its current state.
+**Policy review** is a per-workspace setting under **Settings** (in the sidebar) → **Policy review**. It is off by default, including for workspaces that existed before the setting was added. Only the workspace owner can change it; everyone else sees its current state.
 
 | | Review off (default) | Review on |
 | --- | --- | --- |
 | Saving a policy (not as draft) | Publishes it | Submits it for approval |
 | Editing a published policy | It stays published (or stays turned off) | It goes back to waiting for approval |
-| Submit, approve, reject | Not available | Admins approve or reject; another admin approves your own submission unless you are the only admin |
+| Submit, approve, reject | Not available | Security admins and the owner approve or reject; another writer approves your own submission unless you are the only one |
 | Turning a published policy on or off | Admins only | Admins only |
 
 Turning review off never publishes unreviewed content: policies that are waiting for approval or were rejected return to draft, the change is recorded in their activity history, and the confirmation says how many are affected. Turning review on leaves published and turned-off policies as they are.
