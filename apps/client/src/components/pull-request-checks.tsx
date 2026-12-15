@@ -95,6 +95,9 @@ function ChecksPipeline({ stages, now }: { stages: Stage[]; now: number }) {
   const refs = useRef(new Map<string, HTMLButtonElement>())
   const visible = (stage: Stage) => (expanded[stage.name] ? stage.checks : [...stage.checks].sort((a, b) => Number(b.status === 'failure') - Number(a.status === 'failure')).slice(0, COLLAPSED_NODES))
   const shown = stages.map(visible)
+  // The remembered position can point past what is rendered now (collapsed stage, fewer checks after a refresh); keep one node tabbable.
+  const stageAt = Math.max(0, Math.min(active[0], stages.length - 1))
+  const rowAt = Math.max(0, Math.min(active[1], (shown[stageAt]?.length ?? 1) - 1))
 
   function move(stage: number, node: number) {
     const target = shown[stage]?.[Math.min(node, (shown[stage]?.length ?? 1) - 1)]
@@ -104,7 +107,7 @@ function ChecksPipeline({ stages, now }: { stages: Stage[]; now: number }) {
     refs.current.get(`${stage}:${row}`)?.focus()
   }
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const [stage, node] = active
+    const [stage, node] = [stageAt, rowAt]
     const next: Record<string, [number, number]> = {
       ArrowRight: [Math.min(stage + 1, stages.length - 1), node], ArrowLeft: [Math.max(stage - 1, 0), node],
       ArrowDown: [stage, node + 1], ArrowUp: [stage, Math.max(node - 1, 0)],
@@ -128,7 +131,7 @@ function ChecksPipeline({ stages, now }: { stages: Stage[]; now: number }) {
           </div>
           <ul className="flex flex-col gap-2">
             {shown[stageIndex].map((check, nodeIndex) => <li key={`${check.name}-${check.checkRunId ?? nodeIndex}`}>
-              <CheckNode check={check} now={now} tabIndex={active[0] === stageIndex && active[1] === nodeIndex ? 0 : -1}
+              <CheckNode check={check} now={now} tabIndex={stageAt === stageIndex && rowAt === nodeIndex ? 0 : -1}
                 buttonRef={(element) => { if (element) refs.current.set(`${stageIndex}:${nodeIndex}`, element); else refs.current.delete(`${stageIndex}:${nodeIndex}`) }}
                 onFocus={() => setActive([stageIndex, nodeIndex])} />
             </li>)}
