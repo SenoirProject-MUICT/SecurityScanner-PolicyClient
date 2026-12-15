@@ -14,8 +14,8 @@ export async function createMockTeam(page: Page): Promise<Team> {
   const workspaceId = `mock-workspace-${uniqueId()}`
   const now = new Date().toISOString()
   const users = {
-    admin: { id: 'mock-e2e-admin', name: 'Alex Owner', email: 'alex@example.com' },
-    member: { id: 'mock-e2e-member', name: 'Sam Reviewer', email: 'sam@example.com' },
+    admin: { id: 'mock-e2e-admin', name: 'Alex Admin', email: 'alex@example.com' },
+    member: { id: 'mock-e2e-member', name: 'Sam Member', email: 'sam@example.com' },
     security_admin: { id: 'mock-e2e-secadmin', name: 'Riley Secadmin', email: 'riley@example.com' },
   }
   const members = ([['admin', 'owner'], ['security_admin', 'security_admin'], ['member', 'reviewer']] as const).map(([key, role]) => ({ id: `membership-${role}`, workspaceId, userId: users[key].id, email: users[key].email, name: users[key].name, role, status: 'active', isDefault: true, createdAt: now }))
