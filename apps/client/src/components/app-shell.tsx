@@ -56,6 +56,7 @@ function AppLayout() {
           onSearchIntent={search.preload}
         />
         <div className="app-main-column">
+        <div className="app-panel">
         <header className="topbar">
           <div className="topbar-context">
             <SidebarTrigger aria-label="Toggle sidebar" aria-keyshortcuts="Meta+B Control+B" title="Toggle sidebar (⌘B or Ctrl+B)" />
@@ -70,7 +71,10 @@ function AppLayout() {
           <button ref={topbarSearchRef} type="button" className="topbar-search" aria-label="Search policies" onClick={() => search.show()} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
         </header>
         <UpdateNotice />
+        <div className="app-panel-scroll">
         <SidebarInset className="main-content"><AnimatePresence mode="wait"><motion.div key={location.pathname} className="route-page-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-4px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>{outlet}</motion.div></AnimatePresence></SidebarInset>
+        </div>
+        </div>
         </div>
         {search.dialog}
       </SidebarProvider>
