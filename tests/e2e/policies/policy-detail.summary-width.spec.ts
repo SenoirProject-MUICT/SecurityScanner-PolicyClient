@@ -13,7 +13,7 @@ async function setDescription(page: Page, id: string, description: string) {
 
 /** Counts the characters that share each rendered line of a text node. */
 async function charactersPerLine(page: Page) {
-  return page.locator('.detail-summary').evaluate((element) => {
+  return page.locator('.policy-text-body').evaluate((element) => {
     const node = element.firstChild
     if (!node || node.nodeType !== Node.TEXT_NODE) throw new Error('The summary has no text node')
     const text = node.textContent ?? ''
@@ -45,7 +45,7 @@ test.describe('policy summary line length', () => {
     const page = await team.as('admin')
     await setDescription(page, id, summary)
     await page.goto(`/${team.workspaceId}/policies/${id}`)
-    await expect(page.locator('.detail-summary')).toContainText('We protect customer data')
+    await expect(page.locator('.policy-text-body')).toContainText('We protect customer data')
 
     const lines = await charactersPerLine(page)
     const longest = Math.max(...lines)

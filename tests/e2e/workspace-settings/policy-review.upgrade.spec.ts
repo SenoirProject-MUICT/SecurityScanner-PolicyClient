@@ -46,7 +46,7 @@ test.describe('data saved by an earlier mock client', () => {
       localStorage.setItem(key, JSON.stringify(policies.map((policy: object) => ({ ...policy, status: 'pending' }))))
     }, mockKeys.policies)
     await openPolicy(page, team, id)
-    await expect(heading(page, 'Not published')).toBeVisible()
+    await expect(heading(page, 'Draft: not published')).toBeVisible()
     await expect.poll(async () => (await team.policy('Left waiting'))?.status).toBe('draft')
   })
 })

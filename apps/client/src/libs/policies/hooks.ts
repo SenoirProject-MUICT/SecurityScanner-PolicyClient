@@ -150,5 +150,6 @@ export function usePolicyHistory(policyId: string | undefined) {
     events: historyQuery.data ?? [],
     isLoading: Boolean(workspaceId && policyId) && historyQuery.isPending,
     error: historyQuery.error instanceof Error ? historyQuery.error.message : '',
+    refetch: historyQuery.refetch,
   }
 }
