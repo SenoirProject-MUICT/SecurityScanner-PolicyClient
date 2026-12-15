@@ -154,7 +154,7 @@ export function PolicyStatusBar({ policy, view, offline, isStatusUpdating, isBus
   </section>
   return <section className="policy-bar" id="policy-status" tabIndex={-1} aria-labelledby="policy-status-title" data-state={view.state}>
     <span className="sr-only" aria-live="polite" role="status">{announcement}</span>
-    <div className="policy-status-copy">
+    <div className="policy-status-copy" role={control.kind === 'retry' ? 'alert' : undefined}>
       <h2 id="policy-status-title" key={title}>{title}</h2>
       <p id="policy-status-description" key={view.description}>{view.description}</p>
       {view.note && <p className="policy-status-note"><b>{view.note.author}:</b> {view.note.text}</p>}

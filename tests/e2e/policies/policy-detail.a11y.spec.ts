@@ -15,7 +15,7 @@ test.describe('policy detail accessibility', () => {
       await page.addInitScript((value) => localStorage.setItem('zentra-theme', value), theme)
       await openPolicy(page, team, id)
       await expect(page.getByRole('heading', { level: 1, name: 'Accessible' })).toHaveCount(1)
-      const sections = (await page.getByRole('heading', { level: 2 }).allTextContents()).filter((text) => ['Policy', 'Details', 'Labels', 'Shares a label with', 'History'].includes(text))
+      const sections = (await page.getByRole('heading', { level: 2 }).allTextContents()).map((text) => text.replace(/\d+ events?$/, '')).filter((text) => ['Policy', 'Details', 'Labels', 'Shares a label with', 'History'].includes(text))
       expect(sections).toEqual(['Policy', 'Details', 'Labels', 'Shares a label with', 'History'])
       await expect(page.getByRole('complementary', { name: 'Policy details' })).toBeVisible()
       await expect(page.getByRole('switch', { name: 'Applies to AI checks' })).toHaveAccessibleDescription(/approved version|Version 1|published version/)

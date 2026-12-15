@@ -14,7 +14,7 @@ test.describe('policy detail layout', () => {
     await expect(page.locator('.section-eyebrow')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(1)
     const order = await page.getByRole('heading', { level: 2 }).allTextContents()
-    expect(order.filter((text) => ['Policy', 'Details', 'Labels', 'Shares a label with', 'History'].includes(text))).toEqual(['Policy', 'Details', 'Labels', 'Shares a label with', 'History'])
+    expect(order.map((text) => text.replace(/\d+ events?$/, '')).filter((text) => ['Policy', 'Details', 'Labels', 'Shares a label with', 'History'].includes(text))).toEqual(['Policy', 'Details', 'Labels', 'Shares a label with', 'History'])
   })
 
   test('on a phone the long name wraps, the page does not scroll sideways and targets are 44px @mobile @regression', async ({ team, page }) => {
