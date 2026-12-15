@@ -7,8 +7,8 @@ test.describe('policy editor dialog', () => {
   test('confirms before discarding unsaved edits on Escape, outside click, and browser Back @regression', async ({ team }) => {
     const page = await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
-    await expect(page.getByRole('link', { name: 'Policies' })).toBeVisible()
-    await page.getByRole('link', { name: 'Policies' }).click()
+    await expect(page.getByRole('link', { name: 'Policies', exact: true })).toBeVisible()
+    await page.getByRole('link', { name: 'Policies', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
 
     // Closing an untouched editor does not ask for confirmation.
