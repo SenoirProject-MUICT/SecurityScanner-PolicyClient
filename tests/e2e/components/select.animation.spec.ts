@@ -1,17 +1,17 @@
 import type { Page } from '@playwright/test'
 import { expect, test, type Team } from '../support/fixtures'
+import { emailOf, openTeam, roleSelect } from '../support/team-page'
 
 test.skip(({ mode }) => mode !== 'mock', 'The shared Select does not depend on the API; these run against the mock client.')
 
-// The review queue's state filter stands in for every use of the shared Select.
-const trigger = (page: Page) => page.getByRole('combobox', { name: 'Filter by state' })
+// A member's role select on the Members page stands in for every use of the shared Select.
+const trigger = (page: Page) => roleSelect(page, emailOf(teamRef, 'mock', 'member'))
 const popup = (page: Page) => page.locator('[data-slot="select-content"]')
+let teamRef: Team
 
-async function openReviewQueue(team: Team) {
-  const page = await team.as('admin')
-  await page.goto(`/${team.workspaceId}/repositories`)
-  await page.getByRole('button', { name: 'Connect GitHub' }).click()
-  await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
+async function openMembers(team: Team) {
+  teamRef = team
+  const page = await openTeam(team)
   await expect(trigger(page)).toBeVisible()
   return page
 }
@@ -40,7 +40,7 @@ async function settledBox(page: Page) {
 
 test.describe('Select animation', () => {
   test('animates briefly when it opens and closes @regression', async ({ team }) => {
-    const page = await openReviewQueue(team)
+    const page = await openMembers(team)
     const animations = await recordAnimations(page)
 
     await trigger(page).click()
@@ -56,7 +56,7 @@ test.describe('Select animation', () => {
 
   // Base UI measures the popup as it opens, so an animation must not throw that placement off.
   test('comes to rest where it would without an animation @regression', async ({ team }) => {
-    const page = await openReviewQueue(team)
+    const page = await openMembers(team)
     const animated = await settledBox(page)
     await page.keyboard.press('Escape')
     await expect(popup(page)).toBeHidden()
@@ -66,7 +66,7 @@ test.describe('Select animation', () => {
   })
 
   test('does not visibly move for someone who asked for reduced motion @a11y', async ({ team }) => {
-    const page = await openReviewQueue(team)
+    const page = await openMembers(team)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const animations = await recordAnimations(page)
 

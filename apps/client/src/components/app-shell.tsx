@@ -124,7 +124,7 @@ function getRouteTitle(pathname: string) {
 }
 
 /** Query values that describe one workspace's list state (filters, paging, the create dialog). */
-const workspaceViewParams = ['label', 'q', 'status', 'page', 'new']
+const workspaceViewParams = ['label', 'q', 'status', 'page', 'new', 'state']
 
 function withoutWorkspaceFilters(search: string) {
   const params = new URLSearchParams(search)

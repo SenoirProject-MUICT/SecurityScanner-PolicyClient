@@ -1,56 +1,59 @@
 import { Link, useParams } from 'react-router'
-import { AlertCircle, ArrowLeft, Lock } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, Lock, LoaderCircle } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingStatus } from '@/components/ui/loading-status'
 import { GithubIcon } from '@/components/github-icon'
+import { PageHeading } from '@/components/page-heading'
 import { ReviewQueue } from '@/components/review-queue'
+import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { formatRelative } from '@/libs/repositories/format'
 import { useRepositoryConnections } from '@/libs/repositories/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import type { RepositorySyncStatus } from '@/libs/repositories'
-
-const syncExceptions = {
-  idle: { label: 'Not synced', variant: 'outline' },
-  syncing: { label: 'Syncing', variant: 'secondary' },
-  failed: { label: 'Sync failed', variant: 'destructive' },
-} as const
-
-/** A repository in step with GitHub says nothing; only the exceptions are labelled. */
-function SyncException({ status }: { status: Exclude<RepositorySyncStatus, 'succeeded'> }) {
-  return <Badge variant={syncExceptions[status].variant}>{syncExceptions[status].label}</Badge>
-}
 
 export function RepositoryPage() {
   const { repositoryId } = useParams()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const { connections, isLoading, error } = useRepositoryConnections()
+  const { connections, isLoading, error, refetch } = useRepositoryConnections()
   const repository = connections.flatMap((connection) => connection.repositories).find((item) => item.id === repositoryId && item.isLinked)
-  const backLink = <Button variant="ghost" size="sm" className="mb-3" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}><ArrowLeft data-icon="inline-start" />Code review</Button>
 
-  if (isLoading) return <>{backLink}<Skeleton className="h-64 w-full" aria-label="Loading repository" /></>
-  if (!repository) return <>{backLink}<Alert variant="destructive"><AlertCircle /><AlertDescription>{error || 'This repository is no longer linked to the workspace. An admin may have unlinked it, or removed it from the GitHub installation.'}</AlertDescription></Alert></>
+  usePageBreadcrumb(isLoading ? [{ label: 'Repository', pending: true }] : repository ? [{ label: repository.name }] : [{ label: 'Repository' }])
 
-  return <>
-    {backLink}
-    <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
-      <div className="flex min-w-0 flex-col gap-2">
-        <span className="text-sm text-muted-foreground">{repository.owner}</span>
-        <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
-          {repository.name}
-          {repository.isPrivate && <Badge variant="outline"><Lock />Private</Badge>}
-          {repository.syncStatus !== 'succeeded' && <SyncException status={repository.syncStatus} />}
-        </h1>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <span>Default branch <code className="font-mono">{repository.defaultBranch}</code></span>
-          <span>{repository.lastSyncedAt ? `Synced ${formatRelative(repository.lastSyncedAt)}` : 'Never synced'}</span>
-        </div>
-        {repository.syncError && <p className="flex items-start gap-1 text-sm text-destructive"><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{repository.syncError}</p>}
-      </div>
-      <Button variant="outline" size="lg" className="h-11 gap-2 px-5 text-base" nativeButton={false} render={<a role="link" href={repository.url} target="_blank" rel="noreferrer" aria-label={`Open ${repository.fullName} on GitHub`} />}><GithubIcon className="size-5" />GitHub</Button>
-    </header>
-    <ReviewQueue repositoryId={repository.id} isImporting={repository.syncStatus === 'syncing'} lastSyncedAt={repository.lastSyncedAt} />
-  </>
+  if (isLoading) return <div className="w-full">
+    <PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-56" />} description={<Skeleton aria-hidden="true" className="h-4 w-90 max-w-full" />} actions={<Skeleton aria-hidden="true" className="h-9 w-35 max-sm:size-11" />} />
+    <LoadingStatus label="Loading repository">
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:justify-between"><Skeleton className="h-9 w-70 max-sm:h-11 max-sm:w-full" /><Skeleton className="h-9 w-80 max-sm:h-11 max-sm:w-full" /></div>
+      {[0, 1, 2].map((item) => <Skeleton key={item} className="mb-2 h-16 w-full" />)}
+    </LoadingStatus>
+  </div>
+
+  if (!repository) return <div className="w-full">
+    <PageHeading title={error ? 'Couldn’t load repository' : 'Repository not available'} />
+    {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>}
+    {!error && <p className="mb-4 max-w-[60ch] text-muted-foreground">This repository is no longer linked to the workspace. An admin may have unlinked it, or removed it from the GitHub installation.</p>}
+    <Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Back to Code review</Button>
+  </div>
+
+  const synced = repository.lastSyncedAt ? `Synced ${formatRelative(repository.lastSyncedAt)}` : 'Never synced'
+  return <div className="w-full">
+    <PageHeading
+      title={repository.name}
+      description={<span className="flex flex-wrap items-center gap-x-1.5">
+        <span>{repository.owner}</span>
+        {repository.isPrivate && <><span aria-hidden="true">·</span><span className="inline-flex items-center gap-1"><Lock aria-hidden="true" className="size-3.5" />Private</span></>}
+        <span aria-hidden="true">·</span><span>Default branch <code className="font-mono text-xs text-foreground">{repository.defaultBranch}</code></span>
+        <span aria-hidden="true">·</span><span>{synced}</span>
+      </span>}
+      actions={<Button variant="outline" className="rounded-[var(--radius-control)] max-sm:size-11 max-sm:px-0" nativeButton={false} render={<a role="link" href={repository.url} target="_blank" rel="noreferrer" aria-label={`Open ${repository.fullName} on GitHub`} />}>
+        <GithubIcon className="size-4" /><span className="max-sm:hidden">Open on GitHub</span><ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground max-sm:hidden" />
+      </Button>}
+    />
+    {repository.syncStatus !== 'succeeded' && <p className={repository.syncStatus === 'failed' ? 'mb-4 -mt-5 flex items-start gap-1.5 text-[var(--danger-text)] sm:-mt-6' : 'mb-4 -mt-5 flex items-center gap-1.5 text-muted-foreground sm:-mt-6'}>
+      {repository.syncStatus === 'failed' ? <><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="[overflow-wrap:anywhere]">Sync failed. {repository.syncError}</span></>
+        : repository.syncStatus === 'syncing' ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />Syncing with GitHub…</> : 'Not synced yet.'}
+    </p>}
+    <ReviewQueue key={repository.id} repositoryId={repository.id} defaultBranch={repository.defaultBranch} openCount={repository.openRequestCount} isImporting={repository.syncStatus === 'syncing'} lastSyncedAt={repository.lastSyncedAt} />
+  </div>
 }

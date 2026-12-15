@@ -9,7 +9,7 @@ test.describe('Connecting GitHub', () => {
     for (const name of ['web-app', 'api-service']) {
       const row = admin.getByRole('link').filter({ hasText: name })
       await expect(row).toHaveAttribute('title', `${github.login}/${name}`)
-      await expect(row).toContainText(/open pull request/)
+      await expect(row).toHaveAccessibleName(/open pull request/)
     }
     await expect(admin.getByRole('main').getByRole('button', { name: /^Synced/ })).toBeVisible()
     await admin.goto(github.repositoryPath('web-app'))

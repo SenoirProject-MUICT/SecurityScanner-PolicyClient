@@ -1,7 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { AlertCircle, ChevronRight, GitPullRequest, LoaderCircle, Lock, Search } from 'lucide-react'
+import { AlertCircle, ChevronRight, CircleX, GitPullRequest, LoaderCircle, Lock, Search } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useSlashFocus } from '@/components/use-slash-focus'
 import { Input } from '@/components/ui/input'
+import { LoadingStatus } from '@/components/ui/loading-status'
+import { Skeleton } from '@/components/ui/skeleton'
 import { formatAsOf, formatRelative } from '@/libs/repositories/format'
 import { useReviewRequests } from '@/libs/repositories/hooks'
 import { isOutOfDate } from '@/libs/repositories/sync-health'
@@ -16,17 +20,20 @@ type RepositoryListProps = {
   countsFrom: string | null
   isSyncing: boolean
   now: number
-  /** Sits beside the filter. */
-  syncMenu: React.ReactNode
   /** Sits between the filter and the list. */
   notice: React.ReactNode
 }
 
 type Details = { drafts: number; failing: number; updatedAt: string }
 
-export function RepositoryList({ repositories, countsFrom, isSyncing, now, syncMenu, notice }: RepositoryListProps) {
+const columns = 'grid grid-cols-[minmax(0,1fr)_auto_16px] gap-x-3 md:grid-cols-[minmax(0,2fr)_112px_minmax(0,1.4fr)_16px] md:gap-x-6 lg:grid-cols-[minmax(0,2fr)_144px_minmax(0,1.6fr)_152px_16px]'
+
+export function RepositoryList({ repositories, countsFrom, isSyncing, now, notice }: RepositoryListProps) {
   const [search, setSearch] = useState('')
+  const filterRef = useRef<HTMLInputElement>(null)
   const details = useOpenRequestDetails(repositories)
+
+  useSlashFocus(filterRef)
 
   const term = search.trim().toLowerCase()
   const visible = repositories
@@ -35,33 +42,50 @@ export function RepositoryList({ repositories, countsFrom, isSyncing, now, syncM
   const open = visible.filter((repository) => repository.openRequestCount > 0)
   const quiet = visible.filter((repository) => repository.openRequestCount === 0 && repository.lastSyncedAt !== null)
   const unknown = visible.filter((repository) => repository.openRequestCount === 0 && repository.lastSyncedAt === null)
-  const group = (title: string, items: ConnectedRepository[], compact: boolean) => items.length > 0 && <div className="mb-6">
-    <div className="flex items-baseline gap-2 border-b px-2 pb-1.5 max-sm:px-0.5">
-      <h2 className="text-[13px] font-medium">{title}</h2>
-      <span className="text-[13px] text-muted-foreground tabular-nums">{items.length}</span>
+  const group = (title: string, items: ConnectedRepository[], compact: boolean) => items.length > 0 && <div>
+    <div className="flex items-baseline gap-2 px-3 pt-6 pb-2 max-sm:px-1">
+      <h2 className="text-[length:var(--type-sm)] font-medium">{title}</h2>
+      <span className="text-[length:var(--type-sm)] text-muted-foreground tabular-nums">{items.length}</span>
       {countsFrom && <span className="ml-auto text-xs text-[var(--warning-text)]">as of {formatAsOf(countsFrom)}</span>}
     </div>
-    <ul>{items.map((repository) => <li key={repository.id} className="min-w-0 border-b">
+    <ul>{items.map((repository) => <li key={repository.id} className="min-w-0">
       <RepositoryRow repository={repository} details={details.get(repository.id)} isConnectionOld={countsFrom !== null} isSyncing={isSyncing} now={now} compact={compact} />
     </li>)}</ul>
   </div>
 
   return <>
-    <div className="mb-4 flex justify-between gap-3 max-sm:flex-col max-sm:gap-2">
-      <div className="relative w-full sm:max-w-70">
-        <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input type="search" aria-label="Filter repositories" placeholder="Filter repositories" className="rounded-full pl-9 max-sm:h-11" value={search} onChange={(event) => setSearch(event.target.value)} />
-      </div>
-      {syncMenu}
+    <div className="mb-4 relative w-full sm:max-w-80">
+      <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input ref={filterRef} type="search" aria-label="Filter repositories" placeholder="Filter repositories" className="rounded-[var(--radius-control)] pl-9 max-sm:h-11 max-sm:text-base" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setSearch('') }} />
     </div>
     {notice}
     <section aria-label="Repositories">
-      {visible.length === 0 && <p className="py-6 text-center text-muted-foreground [overflow-wrap:anywhere]">No repositories match “{search.trim()}”.</p>}
+      <div aria-hidden="true" className={cn(columns, 'h-8 items-center border-b border-[var(--border-subtle)] px-3 text-xs text-muted-foreground max-sm:hidden')}>
+        <span>Repository</span><span>Open pull requests</span><span>Needs attention</span><span className="max-lg:hidden">Last activity</span><span />
+      </div>
+      {visible.length === 0 && <div className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
+        <p className="[overflow-wrap:anywhere]">No repositories match “{search.trim()}”.</p>
+        <Button variant="ghost" className="max-sm:h-11" onClick={() => { setSearch(''); filterRef.current?.focus() }}>Clear filter</Button>
+      </div>}
       {group(countsFrom ? 'Had open pull requests' : 'With open pull requests', open, false)}
       {group(countsFrom ? 'Had none open' : 'No open pull requests', quiet, true)}
       {group('Not synced yet', unknown, true)}
     </section>
   </>
+}
+
+/** The same boxes as the loaded list, so nothing moves when the data arrives. */
+export function RepositoryListSkeleton() {
+  return <LoadingStatus label="Loading repositories">
+    <Skeleton className="mb-4 h-9 w-full sm:w-80 max-sm:h-11" />
+    <div className={cn(columns, 'h-8 items-center border-b border-[var(--border-subtle)] px-3 text-xs text-muted-foreground max-sm:hidden')}>
+      <span>Repository</span><span>Open pull requests</span><span>Needs attention</span><span className="max-lg:hidden">Last activity</span><span />
+    </div>
+    {[0, 1, 2].map((item) => <div key={item} className={cn(columns, 'min-h-14 items-center px-3 max-sm:px-1')}>
+      <span className="flex flex-col gap-1.5"><Skeleton className="h-3.5 w-40" /><Skeleton className="h-3 w-20 sm:hidden" /></span>
+      <Skeleton className="h-3.5 w-6" /><Skeleton className="h-5 w-30 max-md:hidden" /><Skeleton className="h-3 w-20 max-lg:hidden" /><span />
+    </div>)}
+  </LoadingStatus>
 }
 
 type RowProps = { repository: ConnectedRepository; details: Details | undefined; isConnectionOld: boolean; isSyncing: boolean; now: number; compact: boolean }
@@ -76,46 +100,61 @@ function RepositoryRow({ repository, details, isConnectionOld, isSyncing, now, c
   const count = repository.openRequestCount
   const isUnknown = count === 0 && repository.lastSyncedAt === null
   const showDetails = !isOld && count > 0 && details
+  const activity = showDetails ? details.updatedAt : repository.lastSyncedAt
+
+  // The row's name is built, so the visual cells are hidden from screen readers.
+  const spoken = [
+    repository.name,
+    repository.isPrivate && 'private',
+    isUnknown ? 'pull requests not counted yet' : `${count} open pull ${count === 1 ? 'request' : 'requests'}${isOld && repository.lastSyncedAt ? `, as of ${formatAsOf(repository.lastSyncedAt)}` : ''}`,
+    showDetails && details.failing > 0 && `${details.failing} with failing checks`,
+    showDetails && details.drafts > 0 && plural(details.drafts, 'draft'),
+    failed ? 'sync failed' : syncing ? 'syncing' : activity && `updated ${formatRelative(activity)}`,
+  ].filter(Boolean).join(', ')
+
+  const second = failed
+    ? <span className="flex items-start gap-1.5 text-xs text-[var(--danger-text)]"><AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" /><span className="line-clamp-2 [overflow-wrap:anywhere]">Sync failed{repository.lastSyncedAt ? `, count from ${formatAsOf(repository.lastSyncedAt)}` : ''}. {repository.syncError}</span></span>
+    : syncing
+      ? <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LoaderCircle aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />Syncing</span>
+      : outOfDate && !isConnectionOld
+        ? <span className="block text-xs text-[var(--warning-text)]">Last synced {formatRelative(repository.lastSyncedAt!)}</span>
+        : showDetails && <span className="block truncate text-xs text-muted-foreground md:hidden">
+            {details.failing > 0 && <><span className="text-[var(--danger-text)]">{details.failing} failing</span> · </>}
+            {details.drafts > 0 && <>{plural(details.drafts, 'draft')} · </>}
+            updated {formatRelative(details.updatedAt)}
+          </span>
 
   return <Link
     to={withWorkspaceId(`/repositories/${repository.id}`, workspaceId)}
     title={repository.fullName}
-    className={cn('flex items-center gap-3.5 rounded-md px-2 transition-colors hover:bg-muted/55 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none max-sm:gap-2.5 max-sm:px-0.5', compact ? 'min-h-10 py-1.5 max-sm:min-h-11' : 'min-h-13 py-2 max-sm:min-h-14')}
+    aria-label={spoken}
+    className={cn(columns, 'items-center rounded-[var(--radius-item)] px-3 transition-colors duration-[var(--motion-fast)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] max-sm:px-1', compact ? 'min-h-11 sm:min-h-11 max-sm:min-h-12' : 'min-h-14 max-sm:min-h-15')}
   >
-    <span className={cn(
-      'inline-flex h-7 w-15 shrink-0 items-center justify-center gap-1 rounded-lg border border-transparent tabular-nums max-sm:w-13.5',
-      count === 0 ? 'h-6 text-muted-foreground' : isOld ? 'border-dashed border-muted-foreground/55 text-[15px] text-muted-foreground' : 'bg-secondary text-[15px] font-medium',
-    )}>
-      {count > 0 && <GitPullRequest aria-hidden="true" className="size-3.5 text-muted-foreground" />}
-      <span aria-hidden={isUnknown || undefined}>{isUnknown ? '—' : count}</span>
-      <span className="sr-only">{isUnknown ? 'Pull requests not counted yet' : ` open pull ${count === 1 ? 'request' : 'requests'}${isOld && repository.lastSyncedAt ? `, as of ${formatAsOf(repository.lastSyncedAt)}` : ''}`}</span>
-    </span>
-    <span className="min-w-0 flex-1">
+    <span aria-hidden="true" className="flex min-w-0 flex-col gap-0.5 py-1.5">
       <span className="flex items-center gap-1.5">
         <span className={cn('truncate', !compact && 'font-medium')}>{repository.name}</span>
-        {repository.isPrivate && <><Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" /><span className="sr-only">Private</span></>}
+        {repository.isPrivate && <Lock className="size-3.5 shrink-0 text-muted-foreground" />}
       </span>
-      {failed
-        ? <span className="flex items-start gap-1.5 text-[12.5px] leading-[18px] text-destructive">
-            <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-            <span className="line-clamp-2 [overflow-wrap:anywhere]">Sync failed{repository.lastSyncedAt ? `, count from ${formatAsOf(repository.lastSyncedAt)}` : ''}. {repository.syncError}</span>
-          </span>
-        : syncing
-          ? <span className="flex items-center gap-1.5 text-[12.5px] leading-[18px] text-muted-foreground"><LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />Syncing</span>
-          : outOfDate && !isConnectionOld
-            ? <span className="block text-[12.5px] leading-[18px] text-[var(--warning-text)]">Last synced {formatRelative(repository.lastSyncedAt!)}</span>
-            : showDetails && <span className="block text-[12.5px] leading-[18px] text-muted-foreground sm:hidden">
-                {details.failing > 0 && <><span className="text-destructive">{details.failing} failing</span> · </>}
-                {details.drafts > 0 && <>{plural(details.drafts, 'draft')} · </>}
-                updated {formatRelative(details.updatedAt)}
-              </span>}
+      {second && <span className={cn(!failed && !syncing && !(outOfDate && !isConnectionOld) ? '' : 'lg:hidden')}>{second}</span>}
     </span>
-    {showDetails && !failed && <span className="flex shrink-0 items-center gap-3 text-[12.5px] whitespace-nowrap text-muted-foreground max-sm:hidden">
-      {details.failing > 0 && <span className="text-destructive">{details.failing} with failing checks</span>}
-      {details.drafts > 0 && <span>{plural(details.drafts, 'draft')}</span>}
-      <span>updated {formatRelative(details.updatedAt)}</span>
-    </span>}
-    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+    <span aria-hidden="true" className={cn('flex items-center gap-1.5 tabular-nums', count === 0 ? 'text-muted-foreground' : isOld ? 'text-muted-foreground underline decoration-dashed decoration-[var(--border-strong)] underline-offset-4' : '')}>
+      {count > 0 && <GitPullRequest className="size-4 text-muted-foreground" />}
+      {isUnknown ? '—' : count}
+    </span>
+    <span aria-hidden="true" className="flex flex-wrap items-center gap-2 max-md:hidden">
+      {showDetails && !failed ? <>
+        {details.failing > 0 && <span className="inline-flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--danger-border)] bg-[var(--danger-surface)] px-2 py-0.5 text-xs text-[var(--danger-text)]"><CircleX className="size-3" />{details.failing} with failing checks</span>}
+        {details.drafts > 0 && <span className="rounded-[var(--radius-item)] border border-[var(--border-default)] px-2 py-0.5 text-xs text-muted-foreground">{plural(details.drafts, 'draft')}</span>}
+        {details.failing === 0 && details.drafts === 0 && <span className="text-muted-foreground">—</span>}
+      </> : <span className="text-muted-foreground">—</span>}
+    </span>
+    <span aria-hidden="true" className="text-[length:var(--type-sm)] text-muted-foreground max-lg:hidden">
+      {failed ? <span className="text-[var(--danger-text)]">Sync failed</span>
+        : syncing ? <span className="inline-flex items-center gap-1.5"><LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />Syncing</span>
+        : outOfDate && !isConnectionOld ? <span className="rounded-[var(--radius-item)] bg-[var(--warning-surface)] px-2 py-0.5 text-xs text-[var(--warning-text)]">Last synced {formatRelative(repository.lastSyncedAt!)}</span>
+        : activity ? formatRelative(activity) : '—'}
+    </span>
+    <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
   </Link>
 }
 

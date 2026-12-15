@@ -46,13 +46,11 @@ test.describe('Code review list', () => {
   test('shows each open pull request count with the busiest repositories first @smoke', async ({ team }) => {
     const page = await connect(team)
 
-    await expect(page.getByText('5 open pull requests in 3 repositories')).toBeVisible()
+    await expect(page.getByText('5 open pull requests across 3 repositories')).toBeVisible()
     await expect(repositories(page).getByRole('heading', { name: 'With open pull requests' })).toBeVisible()
     await expect(repositories(page).getByRole('link')).toContainText(['payments-api', 'policydesk-web', 'infra-config'])
-    await expect(row(page, 'policydesk-web')).toContainText('2 open pull requests')
-    await expect(row(page, 'policydesk-web')).toContainText('2 with failing checks')
-    await expect(row(page, 'policydesk-web')).toContainText('1 draft')
-    await expect(row(page, 'infra-config')).toContainText('1 open pull request')
+    await expect(row(page, 'policydesk-web')).toHaveAccessibleName(/2 open pull requests, 2 with failing checks, 1 draft/)
+    await expect(row(page, 'infra-config')).toHaveAccessibleName(/1 open pull request,/)
     await expect(page.getByText('Synced', { exact: true })).toHaveCount(0)
     await expect(notice(page)).toHaveCount(0)
   })
@@ -85,14 +83,14 @@ test.describe('Code review list', () => {
     await expect(notice(page)).toContainText('Sync failed. These counts are from')
     await expect(notice(page)).toContainText(keyError)
     await expect(page.getByText(/5 open pull requests as of /)).toBeVisible()
-    await expect(row(page, 'payments-api')).toContainText('2 open pull requests, as of')
-    await expect(row(page, 'policydesk-web')).not.toContainText('failing')
+    await expect(row(page, 'payments-api')).toHaveAccessibleName(/2 open pull requests, as of/)
+    await expect(row(page, 'policydesk-web')).not.toHaveAccessibleName(/failing/)
 
     await notice(page).getByRole('button', { name: 'Try again' }).click()
 
     await expect(notice(page)).toHaveCount(0)
     await expect(syncMenu(page)).toBeFocused()
-    await expect(row(page, 'payments-api')).not.toContainText('as of')
+    await expect(row(page, 'payments-api')).not.toHaveAccessibleName(/as of/)
   })
 
   test('speaks up only on the repository that failed to sync @regression', async ({ team }) => {
@@ -101,8 +99,8 @@ test.describe('Code review list', () => {
     await page.getByRole('menuitem', { name: 'Sync now' }).click()
 
     await expect(row(page, 'infra-config')).toContainText('GitHub denied access (403)')
-    await expect(row(page, 'infra-config')).toContainText('as of')
-    await expect(row(page, 'payments-api')).not.toContainText('as of')
+    await expect(row(page, 'infra-config')).toHaveAccessibleName(/as of/)
+    await expect(row(page, 'payments-api')).not.toHaveAccessibleName(/as of/)
     await expect(syncMenu(page)).toHaveText(/1 repository failed to sync/)
     await expect(notice(page)).toHaveCount(0)
   })
@@ -158,7 +156,7 @@ test.describe('Code review list', () => {
     await seed(page, team, { syncError: keyError, age: 2 * OUT_OF_DATE_AFTER_MS })
 
     await expect(notice(page).getByRole('button', { name: 'Try again' })).toBeVisible()
-    await expect(row(page, 'policydesk-web')).toContainText('2 open pull requests')
+    await expect(row(page, 'policydesk-web')).toHaveAccessibleName(/2 open pull requests/)
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
   })
 })

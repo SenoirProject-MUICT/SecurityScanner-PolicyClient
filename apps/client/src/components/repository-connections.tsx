@@ -8,7 +8,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { GithubSyncMenu, GithubSyncNotice } from '@/components/github-sync'
 import { LinkRepositoriesDialog } from '@/components/link-repositories-dialog'
 import { RepositoryConnectCard } from '@/components/repository-connect-card'
-import { RepositoryList } from '@/components/repository-list'
+import { PageHeading } from '@/components/page-heading'
+import { RepositoryList, RepositoryListSkeleton } from '@/components/repository-list'
 import { formatAsOf } from '@/libs/repositories/format'
 import { isFirstImport, useGithubStatus, useRepositoryConnectionActions, useRepositoryConnections } from '@/libs/repositories/hooks'
 import { connectionProblem, countsAsOf } from '@/libs/repositories/sync-health'
@@ -25,7 +26,7 @@ type RepositoryConnectionsProps = {
 
 export function RepositoryConnections({ isChoosingAccount = false, focusConnect = false, children }: RepositoryConnectionsProps) {
   const { canConnectGitHub, isLoading: isAccessLoading } = useWorkspacePermissions()
-  const { connections, isLoading, error } = useRepositoryConnections()
+  const { connections, isLoading, error, refetch } = useRepositoryConnections()
   const { configured, isLoading: isStatusLoading } = useGithubStatus()
   const { sync, syncingConnectionId, disconnect, isDisconnecting } = useRepositoryConnectionActions()
   const { startConnect, isConnecting } = useConnectGithub()
@@ -62,32 +63,34 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
   const syncMenu = connection && <GithubSyncMenu connection={connection} problem={problem} canManage={canConnectGitHub} isSyncing={isSyncing} triggerRef={syncMenuRef} onSync={() => void runSync(connection)} onDisconnect={() => setDisconnectTarget(connection)} />
   const notice = connection && problem && <GithubSyncNotice connection={connection} problem={problem} asOf={repositories.length ? countsFrom : null} canManage={canConnectGitHub} isSyncing={isSyncing} onSync={() => void runSync(connection)} />
 
-  return <div className="mx-auto w-full max-w-[55rem]">
-    <header className="mb-4 flex items-start justify-between gap-3">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
-        <h1 className="text-2xl font-semibold tracking-tight">Code review</h1>
-        {repositories.length > 0 && <>
-          <span className="text-[15px] text-muted-foreground tabular-nums">{repositories.length}<span className="sr-only"> {repositories.length === 1 ? 'repository' : 'repositories'}</span></span>
-          <p className="text-muted-foreground max-sm:basis-full">
-            {total === 0 ? 'No open pull requests' : `${total} open pull ${total === 1 ? 'request' : 'requests'}`}
-            {countsFrom ? ` as of ${formatAsOf(countsFrom)}` : total > 0 ? ` in ${withOpen} ${withOpen === 1 ? 'repository' : 'repositories'}` : ''}
-          </p>
-        </>}
-      </div>
-      {connection && canConnectGitHub && repositories.length > 0 && <Button className="shrink-0 rounded-full px-3.5 max-sm:h-11" disabled={isSyncing || connection.status !== 'active'} onClick={() => setLinkTargetId(connection.id)}>
-        <Plus aria-hidden="true" data-icon="inline-start" /><span>Add<span className="max-sm:sr-only"> repositories</span></span>
-      </Button>}
-    </header>
+  const isPending = isLoading || isAccessLoading || (!connection && isStatusLoading)
+  const description = isPending
+    ? <Skeleton aria-hidden="true" className="h-5 w-60" />
+    : !connection ? 'Connect GitHub to review pull requests here.'
+      : isFirstImport(connection) ? 'Importing repositories from GitHub…'
+        : repositories.length === 0 ? null
+          : total === 0 ? 'No open pull requests.'
+            : countsFrom ? `${plural(total, 'open pull request')} as of ${formatAsOf(countsFrom)}.`
+              : `${plural(total, 'open pull request')} across ${plural(withOpen, 'repository', 'repositories')}.`
+  const canAdd = connection && canConnectGitHub && repositories.length > 0
+  const actions = connection && !isPending && <>
+    {syncMenu}
+    {canAdd && <Button className="shrink-0 rounded-[var(--radius-control)] px-3.5 max-sm:h-11" disabled={isSyncing || connection.status !== 'active'} onClick={() => setLinkTargetId(connection.id)}>
+      <Plus aria-hidden="true" data-icon="inline-start" /><span>Add<span className="max-sm:sr-only"> repositories</span></span>
+    </Button>}
+  </>
+
+  return <div className="w-full">
+    <PageHeading title="Code review" description={description} actions={actions || (isPending ? <span className="block h-9 sm:h-9" aria-hidden="true" /> : null)} />
     {children}
-    {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}
-    {isLoading || isAccessLoading || (!connection && isStatusLoading)
-      ? <Skeleton className="h-48 w-full" aria-label="Loading connections" />
+    {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>}
+    {isPending
+      ? <RepositoryListSkeleton />
       : !connection
         ? !isChoosingAccount && <RepositoryConnectCard canManage={canConnectGitHub} isConfigured={configured} isConnecting={isConnecting} takeFocus={focusConnect} onConnect={() => void startConnect()} />
         : repositories.length
-          ? <RepositoryList repositories={repositories} countsFrom={countsFrom} isSyncing={isSyncing} now={now} syncMenu={syncMenu} notice={notice} />
+          ? <RepositoryList repositories={repositories} countsFrom={countsFrom} isSyncing={isSyncing} now={now} notice={notice} />
           : <>
-              <div className="mb-4 flex justify-end">{syncMenu}</div>
               {notice}
               <NoRepositories connection={connection} canManage={canConnectGitHub} isSyncing={isSyncing} onAddRepositories={() => setLinkTargetId(connection.id)} />
             </>}
@@ -113,19 +116,19 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
 type NoRepositoriesProps = { connection: RepositoryConnection; canManage: boolean; isSyncing: boolean; onAddRepositories: () => void }
 
 function NoRepositories({ connection, canManage, isSyncing, onAddRepositories }: NoRepositoriesProps) {
-  if (isFirstImport(connection) || (isSyncing && !connection.repositories.length)) return <div role="status" className="flex items-center gap-3 rounded-xl border border-dashed p-6 text-muted-foreground">
+  if (isFirstImport(connection) || (isSyncing && !connection.repositories.length)) return <div role="status" className="flex items-center gap-3 rounded-[var(--radius-surface)] border border-dashed border-[var(--border-default)] p-6 text-muted-foreground">
     <LoaderCircle aria-hidden="true" className="size-5 shrink-0 animate-spin" />Importing repositories and open pull requests from GitHub. This page updates by itself.
   </div>
   // The notice above already explains why nothing could be read.
   if (connection.syncError) return null
   const seesNothing = connection.repositories.length === 0
-  return <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-9 text-center">
+  return <div className="flex flex-col items-center gap-3 rounded-[var(--radius-surface)] border border-dashed border-[var(--border-default)] px-6 py-9 text-center">
     <p className="max-w-[56ch] text-muted-foreground">{seesNothing
       ? `The GitHub App cannot see any repositories in ${connection.accountLogin} yet. ${canManage ? 'Give it access on GitHub, then use Sync now.' : 'Ask the workspace owner to give it access.'}`
       : canManage ? 'No repositories are linked to this workspace yet. Add one to start importing its pull requests.' : 'No repositories are linked to this workspace yet. Ask the workspace owner to add some.'}</p>
     {canManage && (seesNothing
-      ? <Button variant="outline" className="rounded-full" nativeButton={false} render={<a role="link" href={connection.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" data-icon="inline-start" />Give access on GitHub</Button>
-      : <Button variant="outline" className="rounded-full" onClick={onAddRepositories}><Plus aria-hidden="true" data-icon="inline-start" />Add repositories</Button>)}
+      ? <Button variant="outline" className="rounded-[var(--radius-control)] max-sm:h-11" nativeButton={false} render={<a role="link" href={connection.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" data-icon="inline-start" />Give access on GitHub</Button>
+      : <Button variant="outline" className="rounded-[var(--radius-control)] max-sm:h-11" onClick={onAddRepositories}><Plus aria-hidden="true" data-icon="inline-start" />Add repositories</Button>)}
   </div>
 }
 
@@ -138,5 +141,7 @@ function useNow() {
   }, [])
   return now
 }
+
+function plural(count: number, singular: string, pluralForm = `${singular}s`) { return `${count} ${count === 1 ? singular : pluralForm}` }
 
 function message(error: unknown) { return error instanceof Error ? error.message : 'Please try again.' }
