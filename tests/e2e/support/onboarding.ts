@@ -56,7 +56,7 @@ export async function signOutFromApp(page: Page) {
 export async function workspaceWithJoinCode(page: Page) {
   await signUp(page, newPerson('Avery Admin'))
   const workspaceId = await createFirstWorkspace(page)
-  await page.goto(`/${workspaceId}/team`)
+  await page.goto(`/${workspaceId}/workspace-management?section=members`)
   await page.getByRole('button', { name: /^Join codes/ }).click()
   await button(page, 'Create join code').click()
   const shown = page.getByRole('dialog').getByText(/PD-[0-9A-F]{4}(-[0-9A-F]{4})+/).first()

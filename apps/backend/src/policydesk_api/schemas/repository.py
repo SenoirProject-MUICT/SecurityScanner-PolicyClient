@@ -8,6 +8,16 @@ def _to_camel(value: str) -> str:
     return first + "".join(part.capitalize() for part in rest)
 
 
+class StartGithubAppInput(BaseModel):
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True, extra="forbid")
+
+    workspace_id: str = Field(min_length=1, max_length=64)
+    target: Literal["personal", "organization"] = "personal"
+    organization: str | None = Field(default=None, max_length=39)
+    public: bool = False
+    confirm_replace: bool = False
+
+
 class LinkInstallationInput(BaseModel):
     model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
 

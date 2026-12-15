@@ -16,5 +16,5 @@ test('the owner opens Workspace settings on its General section @regression', as
   await page.getByRole('button', { name: 'More actions for E2E workspace' }).click()
   await page.getByRole('menuitem', { name: 'Open settings' }).click()
   await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/workspace-management\\?section=general$`))
-  await expect(page.getByRole('button', { name: 'Danger zone' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Danger zone' })).toBeVisible()
 })

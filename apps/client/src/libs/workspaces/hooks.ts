@@ -4,7 +4,7 @@ import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { workspaceMutationKeys, workspaceQueryKeys } from './query-keys'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import { createWorkspace, deleteWorkspace, leaveWorkspace as leaveWorkspaceRequest, inviteWorkspaceMember, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, transferWorkspaceOwnership, updateWorkspace, acceptWorkspaceInvite, declineWorkspaceInvite, listWorkspaceInvites, type WorkspaceMemberStatus, type AssignableRole } from './index'
+import { createWorkspace, deleteWorkspace, leaveWorkspace as leaveWorkspaceRequest, uploadWorkspaceBanner, deleteWorkspaceBanner, inviteWorkspaceMember, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, transferWorkspaceOwnership, updateWorkspace, acceptWorkspaceInvite, declineWorkspaceInvite, listWorkspaceInvites, type WorkspaceMemberStatus, type AssignableRole } from './index'
 import { WorkspaceAccessDeniedError } from './errors'
 import {
   canActOnPullRequests, canChangePolicyStatus, canChangeRoles, canConnectGitHub, canCreatePolicy,
@@ -90,6 +90,9 @@ export function useWorkspaces() {
       await queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') })
     },
   })
+  const refreshList = () => queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') })
+  const uploadBannerMutation = useMutation({ mutationKey: workspaceMutationKeys.banner(), mutationFn: ({ workspaceId, file }: { workspaceId: string; file: File }) => uploadWorkspaceBanner(workspaceId, file), onSuccess: refreshList })
+  const removeBannerMutation = useMutation({ mutationKey: workspaceMutationKeys.banner(), mutationFn: (workspaceId: string) => deleteWorkspaceBanner(workspaceId), onSuccess: refreshList })
 
   return {
     workspaces: workspacesQuery.data ?? [],
@@ -106,6 +109,8 @@ export function useWorkspaces() {
     deleteWorkspace: deleteMutation.mutateAsync,
     leaveWorkspace: leaveMutation.mutateAsync,
     isLeaving: leaveMutation.isPending,
+    uploadBanner: (workspaceId: string, file: File) => uploadBannerMutation.mutateAsync({ workspaceId, file }),
+    removeBanner: removeBannerMutation.mutateAsync,
     isMutating: createMutation.isPending || joinMutation.isPending || updateMutation.isPending || deleteMutation.isPending,
   }
 }

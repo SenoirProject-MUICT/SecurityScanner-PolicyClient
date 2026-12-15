@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { getInitials } from '@/libs/utils'
+import { getInitials, safeImageUrl } from '@/libs/utils'
 
 export type AvatarSize = 24 | 32 | 40 | 64 | 80
 
@@ -20,10 +20,11 @@ type AvatarProps = {
  */
 export function Avatar({ name, src, size = 32, shape = 'person', className = '' }: AvatarProps) {
   const [failed, setFailed] = useState(false)
-  const showImage = Boolean(src) && !failed
+  const safeSrc = safeImageUrl(src)
+  const showImage = Boolean(safeSrc) && !failed
   return <span className={`ui-avatar ui-avatar-${shape} ui-avatar-${size}${className ? ` ${className}` : ''}`} aria-hidden="true">
     {showImage
-      ? <img src={src ?? ''} alt="" onError={() => setFailed(true)} />
+      ? <img src={safeSrc} alt="" onError={() => setFailed(true)} />
       : <span>{getInitials(name)}</span>}
   </span>
 }

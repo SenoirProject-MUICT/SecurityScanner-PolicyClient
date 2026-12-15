@@ -21,6 +21,6 @@ test('on a phone, each row keeps its role select and menu @mobile @a11y', async 
   await openMemberMenu(page, them)
   await expect(page.getByRole('menuitem', { name: 'Deactivate' })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: 'Invite member' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Invite people' })).toBeVisible()
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(1)
 })

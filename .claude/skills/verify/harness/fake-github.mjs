@@ -36,6 +36,7 @@ const codes = new Set()
 const userTokens = new Set()
 const refreshTokens = new Set()
 const manifests = new Map()
+const manifestOwners = new Map() // manifest id -> who the registration page was opened for
 
 function freshState() {
   const seed = Date.now() % 1_000_000_000
@@ -211,6 +212,7 @@ async function api(request, response, url, path) {
     return send(response, 201, {
       id: Number(app.id), slug: app.slug, client_id: app.clientId, client_secret: app.clientSecret, pem: readFileSync(keyFile, 'utf8'),
       webhook_secret: manifest.hook_attributes ? app.webhookSecret : null, html_url: `${origin}/apps/${app.slug}`,
+      name: manifest.name, owner: manifestOwners.get(match[1]) ?? { login: 'octo-verify', type: 'User' },
     })
   }
   if (path === '/app') {
@@ -310,6 +312,8 @@ async function web(request, response, url) {
     if (hook && /\/\/(127\.0\.0\.1|localhost)\b/.test(hook)) return send(response, 422, page('Invalid GitHub App configuration', '<p>Hook url is not supported because it is not reachable over the public Internet.</p>'))
     const id = randomBytes(6).toString('hex')
     manifests.set(id, manifest)
+    const org = /^\/organizations\/([^/]+)\//.exec(path)?.[1]
+    manifestOwners.set(id, org ? { login: org, type: 'Organization' } : { login: 'octo-verify', type: 'User' })
     return send(response, 200, page(`Create GitHub App “${escape(manifest.name)}”`, button('/_web/create-app', { manifest: id, state: url.searchParams.get('state') ?? '' }, 'Create GitHub App')))
   }
   if (path === '/_web/create-app') {

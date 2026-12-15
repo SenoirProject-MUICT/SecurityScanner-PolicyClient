@@ -2,7 +2,7 @@
 
 ## Status
 
-GitHub is implemented in application code and mock mode. GitLab is not started. The whole flow runs against a real client, FastAPI, and local Supabase with a fake GitHub (`.claude/skills/verify/features/repositories.md`). Against real GitHub, only app creation and app authentication have been checked so far. Production use still needs three operator steps: apply the `202610220`, `202610230`, and `202610240` migrations, set up the GitHub App (`pnpm github:setup`, or by hand as in [the backend README](../../apps/backend/README.md)), and schedule the reconciliation job.
+GitHub is implemented in application code and mock mode. GitLab is not started. The whole flow runs against a real client, FastAPI, and local Supabase with a fake GitHub (`.claude/skills/verify/features/repositories.md`). Against real GitHub, only app creation and app authentication have been checked so far. Production use still needs three operator steps: apply the `202610220`, `202610230`, and `202610240` migrations, set up the GitHub App (an owner connects it in the app, or by hand as in [the backend README](../../apps/backend/README.md)), and schedule the reconciliation job.
 
 What was built differs from the design below in these ways:
 

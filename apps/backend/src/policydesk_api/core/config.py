@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
     join_code_encryption_key: str = ""
     app_base_url: str = "http://localhost:5173"
+    # Where GitHub and the browser reach this API; used for the GitHub App's callback and webhook URLs.
+    api_base_url: str = "http://localhost:8000"
     github_app_id: str = ""
     github_app_slug: str = ""
     github_app_client_id: str = ""

@@ -13,7 +13,7 @@ export const navigationGroups: NavigationGroup[] = [
   ] },
   { id: 'github', label: 'GitHub', items: [{ to: '/repositories', label: 'Code review', end: false, icon: GitPullRequest }] },
   { id: 'workspace', label: 'Workspace', items: [
-    { to: '/team', label: 'Members', end: true, icon: UsersRound },
+    { to: '/workspace-management?section=members', label: 'Members', end: true, icon: UsersRound },
     { to: '/workspace-management', label: 'Settings', end: false, icon: Settings },
   ] },
 ]

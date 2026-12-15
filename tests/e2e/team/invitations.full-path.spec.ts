@@ -15,8 +15,8 @@ test('from an admin invitation through acceptance to workspace access @smoke', a
   }
   const account = await apiSignUp(invitee.name, invitee.email, invitee.password)
 
-  await admin.goto(`/${team.workspaceId}/team`)
-  await admin.getByRole('button', { name: 'Invite member' }).click()
+  await admin.goto(`/${team.workspaceId}/workspace-management?section=members`)
+  await admin.getByRole('button', { name: 'Invite people' }).click()
   const dialog = admin.getByRole('dialog', { name: /Invite a member/ })
   await dialog.getByLabel('Email address').fill(invitee.email)
   await dialog.getByRole('button', { name: 'Send invitation' }).click()

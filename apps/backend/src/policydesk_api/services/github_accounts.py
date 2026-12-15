@@ -60,7 +60,7 @@ def authorize_url(user: AuthenticatedUser, workspace_id: str, request_id: str) -
     # The return path comes from the database, never from the caller, so it cannot send anyone elsewhere.
     state = sign_state(
         {"w": workspace_id, "u": user.id, "p": f"repositories/{row['repository_id']}/{row['id']}"},
-        get_settings().github_app_client_secret,
+        get_github_app().settings.github_app_client_secret,
         PURPOSE,
     )
     return {"url": app.authorize_url(state)}
@@ -69,7 +69,9 @@ def authorize_url(user: AuthenticatedUser, workspace_id: str, request_id: str) -
 def callback_redirect(state: str | None, code: str | None, error: str | None) -> str | None:
     """Where GitHub's redirect should go if it answers an account link; None if it is something else."""
     try:
-        data = verify_state(state or "", get_settings().github_app_client_secret, PURPOSE)
+        data = verify_state(
+            state or "", get_github_app().settings.github_app_client_secret, PURPOSE
+        )
     except InvalidState as invalid:
         if not invalid.expired:
             return None
@@ -99,7 +101,7 @@ def callback_redirect(state: str | None, code: str | None, error: str | None) ->
 def complete_link(user: AuthenticatedUser, code: str, state: str) -> dict:
     app = get_github_app()
     try:
-        data = verify_state(state, get_settings().github_app_client_secret, PURPOSE)
+        data = verify_state(state, get_github_app().settings.github_app_client_secret, PURPOSE)
     except InvalidState as invalid:
         raise HTTPException(
             status_code=410,

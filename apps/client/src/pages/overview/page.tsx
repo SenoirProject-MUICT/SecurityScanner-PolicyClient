@@ -456,7 +456,7 @@ function attentionCopy(key: AttentionKey, canReview: boolean, workspaceId: strin
     case 'dates': return { icon: CalendarClock, label: 'Starting or ending in the next 7 days', to: '#coming-up', href: '#coming-up' }
     case 'pull-requests': return { icon: GitPullRequest, label: 'Pull requests with failing checks', to: withWorkspaceId('/repositories', workspaceId) }
     case 'sync': return { icon: RefreshCw, label: 'Repositories that failed to sync', to: withWorkspaceId('/repositories', workspaceId) }
-    case 'invitations': return { icon: Mail, label: 'Invitations not accepted', to: withWorkspaceId('/team', workspaceId) }
+    case 'invitations': return { icon: Mail, label: 'Invitations not accepted', to: withWorkspaceId('/workspace-management?section=members', workspaceId) }
   }
 }
 

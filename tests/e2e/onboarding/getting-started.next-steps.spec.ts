@@ -22,7 +22,7 @@ test.describe('next steps in an empty workspace', () => {
   })
 
   test('later steps and the draft choice open their pages @regression', async ({ page }) => {
-    for (const [name, path] of [['Draft from a description', 'assistant'], ['Invite your team', 'team'], ['Connect GitHub', 'repositories']]) {
+    for (const [name, path] of [['Draft from a description', 'assistant'], ['Invite your team', 'workspace-management\\?section=members'], ['Connect GitHub', 'repositories']]) {
       await page.goto(`/${workspaceId}`)
       if (path === 'assistant') await openExamples(page)
       await gettingStarted(page).getByRole('button', { name }).click()
@@ -66,7 +66,7 @@ test.describe('next steps in an empty workspace', () => {
     await expect(next.getByText('Next: invite your team')).toBeVisible()
     await expect(next.getByText('2 of 3 done')).toBeVisible()
     await next.getByRole('button', { name: 'Invite people' }).click()
-    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/team$`))
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/workspace-management\\?section=members$`))
     await page.getByRole('link', { name: 'Overview' }).first().click()
     await next.getByRole('button', { name: 'Hide' }).press('Enter')
     await expect(next).toHaveCount(0)

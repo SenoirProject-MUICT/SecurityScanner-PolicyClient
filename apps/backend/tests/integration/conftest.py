@@ -70,7 +70,7 @@ def stack() -> Stack:
 
 
 @pytest.fixture(autouse=True)
-def settings(stack, monkeypatch):
+def settings(stack, monkeypatch, request):
     values = {
         "SUPABASE_URL": stack.url,
         "SUPABASE_ANON_KEY": stack.anon_key,
@@ -86,6 +86,12 @@ def settings(stack, monkeypatch):
     }
     for name, value in values.items():
         monkeypatch.setenv(f"POLICYDESK_{name}", value)
+    if not request.node.get_closest_marker("stored_app"):
+        # The stored GitHub App is one row for the whole database. Only tests marked `stored_app` (which
+        # run together, see test-backend.mjs) may see it; the others keep using the settings above.
+        from policydesk_api.services import github_app_credentials
+
+        monkeypatch.setattr(github_app_credentials, "load_stored_app", lambda: None)
     clear_caches()
 
 
