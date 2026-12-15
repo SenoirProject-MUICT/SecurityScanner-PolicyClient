@@ -1,4 +1,5 @@
-# Database: migrations apply to an empty database. Called by ci.yml, so its checks are grouped under this workflow's job there.
+# Database: migrations apply to an empty database, and a new one must be newer than those on main.
+# Called by ci.yml, so its checks are grouped under this workflow's job there.
 name: Database
 
 on:
@@ -28,4 +29,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/setup-node
+      # Fails the pull request before Docker is needed when a migration lands older than the newest one on main.
+      - run: node scripts/check-migration-order.mjs --base origin/main
+      - run: node --test scripts/check-migration-order.test.mjs
       - run: pnpm nx affected -t migrations-check
