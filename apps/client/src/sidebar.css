@@ -162,9 +162,9 @@
 .shell-workspace-menu .shell-workspace-row > .absolute { color: var(--brand); }
 .shell-workspace-menu .shell-workspace-row > .absolute svg { width: 16px; height: 16px; stroke-width: 2.25; }
 /* Invite people: an icon-only button at the right of the header, 32px on desktop and 44px in the phone sheet. */
-.shell-menu-icon-action { display: inline-flex; width: 32px; height: 32px; flex: 0 0 auto; align-items: center; justify-content: center; padding: 0; color: var(--text-primary); background: transparent; border: 1px solid var(--border-strong); border-radius: var(--radius-control); cursor: pointer; }
+.shell-menu-icon-action { display: inline-flex; width: 32px; height: 32px; flex: 0 0 auto; align-items: center; justify-content: center; padding: 0; color: var(--text-primary); background: transparent; border: 0; border-radius: var(--radius-control); cursor: pointer; }
 .shell-menu-icon-action > svg { width: 16px; height: 16px; color: currentcolor; }
-.shell-menu-icon-action:hover, .shell-menu-icon-action[data-highlighted] { background: var(--surface-hover); border-color: var(--text-muted); }
+.shell-menu-icon-action:hover, .shell-menu-icon-action[data-highlighted] { background: var(--surface-hover); }
 .shell-menu-icon-action:active { background: var(--surface-selected); }
 .shell-menu-sheet .shell-menu-icon-action { width: 44px; height: 44px; }
 /* Keyboard focus: an inset ring on every action and row, on top of the hover tint. */
