@@ -5,6 +5,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from policydesk_api.api.dependencies import CurrentUser
+from policydesk_api.core.config import get_settings
 from policydesk_api.integrations.github import get_github_app, verify_webhook_signature
 from policydesk_api.schemas.repository import (
     CompleteGithubLinkInput,
@@ -48,10 +49,12 @@ def start_app_setup(payload: StartGithubAppInput, user: CurrentUser) -> dict:
 def app_setup_callback(
     code: str | None = None, state: str | None = None, error: str | None = None
 ) -> RedirectResponse:
-    return RedirectResponse(
-        github_app_setup.safe_redirect(github_app_setup.complete(code, state, error)),
-        status_code=302,
-    )
+    target = github_app_setup.complete(code, state, error)
+    home = get_settings().app_base_url.rstrip("/")
+    # Only ever back to the web app or on to GitHub, whatever the callback computed.
+    if not target.startswith((f"{home}/", f"{get_github_app().web_url}/")):
+        target = home
+    return RedirectResponse(target, status_code=302)
 
 
 @router.get("/install-url")

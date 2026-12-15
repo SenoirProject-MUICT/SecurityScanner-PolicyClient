@@ -703,19 +703,28 @@ def test_the_routes_need_a_session_except_githubs_own_redirect(settings_env):
     assert "github_app=error" in landed.headers["location"]
 
 
-def test_the_redirect_only_goes_to_the_app_or_github(world):
-    assert setup.safe_redirect("https://app.test/ws/repositories?x=1").startswith(
-        "https://app.test/"
-    )
-    assert setup.safe_redirect("https://github.com/apps/x/installations/new").startswith(
-        "https://github.com/"
-    )
-    assert setup.safe_redirect("https://evil.test/phish") == "https://app.test"
-    assert setup.safe_redirect("//evil.test") == "https://app.test"
-
-
 def test_a_slug_that_could_change_the_install_address_is_refused(world):
     world.github.slug = "../evil"
 
     assert error_reason(world.connect()) == "github_error"
     assert world.store.row is None
+
+
+def test_the_callback_never_redirects_anywhere_else(world, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from policydesk_api.main import app
+
+    client = TestClient(app)
+    for target, expected in (
+        ("https://evil.test/x", "https://app.test"),
+        ("https://app.test.evil.test/x", "https://app.test"),
+        ("https://app.test/ws/repositories?a=1", "https://app.test/ws/repositories?a=1"),
+        (
+            "https://github.com/apps/x/installations/new",
+            "https://github.com/apps/x/installations/new",
+        ),
+    ):
+        monkeypatch.setattr(setup, "complete", lambda *args, target=target: target)
+        landed = client.get("/api/v1/integrations/github/app/callback", follow_redirects=False)
+        assert landed.headers["location"] == expected

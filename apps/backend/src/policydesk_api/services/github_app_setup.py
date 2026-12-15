@@ -187,18 +187,6 @@ def complete(code: str | None, state: str | None, error: str | None) -> str:
         return _app_url(workspace_id, {"github_app": "error", "reason": "github_error"})
 
 
-def safe_redirect(url: str) -> str:
-    """The callback only ever sends the browser to the web app or to GitHub; anything else goes home."""
-    allowed = {
-        urlsplit(get_settings().app_base_url).netloc,
-        urlsplit(get_github_app().web_url).netloc,
-    }
-    parts = urlsplit(url)
-    if parts.scheme in ("http", "https") and parts.netloc in allowed:
-        return url
-    return get_settings().app_base_url
-
-
 def status(user: AuthenticatedUser, workspace_id: str) -> dict:
     """Whether GitHub is connected, for any member. Never carries a secret."""
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
