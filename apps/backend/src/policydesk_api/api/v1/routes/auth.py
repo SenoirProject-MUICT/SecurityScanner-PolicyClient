@@ -67,6 +67,10 @@ class ChangePasswordInput(BaseModel):
         return value
 
 
+# Upstream answers that mean "wrong credentials"; anything else is not the user's failure.
+CREDENTIAL_REJECTIONS = frozenset({400, 401})
+
+
 def _client_address(request: Request) -> str:
     """The socket peer, not a client-supplied header: uvicorn's proxy-header support is off,
     so an X-Forwarded-For value would be exactly what the caller wants it to be."""
@@ -87,20 +91,31 @@ async def sign_in(payload: SignInInput, request: Request) -> dict:
         wait = limiter.retry_after(key, limit)
         if wait is not None:
             raise too_many_attempts(wait)
+    # Reserve both attempts now, before the upstream await, so a concurrent burst cannot all
+    # pass the check above. Only a credential rejection keeps its reservation.
+    email_key, address_key = f"email:{email}", f"addr:{address}"
+    email_stamp = limiter.record(email_key)
+    address_stamp = limiter.record(address_key)
     try:
         data = await _auth_request(
             "POST",
             "/token?grant_type=password",
             json={"email": payload.email, "password": payload.password},
         )
-    except HTTPException:
-        # Every failed attempt counts, whether or not the email exists: the answer for an
-        # unknown email is the same as for a wrong password, so neither the upstream reply
-        # nor the limit reveals anything about accounts.
-        limiter.record(f"email:{email}")
-        limiter.record(f"addr:{address}")
+    except HTTPException as error:
+        # A wrong password and an unknown email get the same upstream answer, so neither the
+        # reply nor the limit reveals anything about accounts. An upstream 5xx or Supabase's
+        # own 429 says nothing about the password, so it must not lock the user out.
+        if error.status_code not in CREDENTIAL_REJECTIONS:
+            limiter.release(email_key, email_stamp)
+            limiter.release(address_key, address_stamp)
         raise
-    limiter.clear(f"email:{email}")
+    except BaseException:
+        limiter.release(email_key, email_stamp)
+        limiter.release(address_key, address_stamp)
+        raise
+    limiter.clear(email_key)
+    limiter.release(address_key, address_stamp)
     return await _session_with_avatar(data)
 
 
@@ -174,6 +189,7 @@ async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -
     wait = limiter.retry_after(key, settings.password_change_failures_per_user)
     if wait is not None:
         raise too_many_attempts(wait)
+    stamp = limiter.record(key)  # reserved before the await; see sign_in
     try:
         await _auth_request(
             "POST",
@@ -181,11 +197,16 @@ async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -
             json={"email": user.email, "password": payload.current_password},
         )
     except HTTPException as error:
+        if error.status_code not in CREDENTIAL_REJECTIONS:
+            limiter.release(key, stamp)
+            raise
         # One generic answer for a wrong current password; nothing else about the account
         # or the failed attempt is revealed.
         if error.status_code == 400:
-            limiter.record(key)
             raise HTTPException(status_code=400, detail="Current password is incorrect.") from error
+        raise
+    except BaseException:
+        limiter.release(key, stamp)
         raise
     limiter.clear(key)
     await _admin_auth_request(

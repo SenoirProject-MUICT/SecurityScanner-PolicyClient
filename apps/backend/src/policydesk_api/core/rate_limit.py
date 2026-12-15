@@ -47,17 +47,33 @@ class RateLimiter:
             return None
         return max(1, math.ceil(attempts[0] + self._window - self._clock()))
 
-    def record(self, key: str) -> None:
-        """Count one failure. Fails open when the key cap is exhausted."""
+    def record(self, key: str) -> float | None:
+        """Count one attempt and return its stamp for `release`; None when the key cap is
+        exhausted, which fails open. Callers reserve the attempt *before* awaiting the
+        upstream call: nothing awaits between `retry_after` and `record`, so concurrent
+        requests cannot all pass the check and then record their failures afterwards."""
         now = self._clock()
         attempts = self._live(key, now)
         if attempts is None:
             if len(self._attempts) >= self._max_tracked:
                 self._sweep(now)
             if len(self._attempts) >= self._max_tracked:
-                return
+                return None
             attempts = self._attempts[key] = deque()
         attempts.append(now)
+        return now
+
+    def release(self, key: str, stamp: float | None) -> None:
+        """Give back a reserved attempt that turned out not to be a credential failure."""
+        attempts = self._attempts.get(key)
+        if stamp is None or attempts is None:
+            return
+        try:
+            attempts.remove(stamp)
+        except ValueError:
+            return
+        if not attempts:
+            del self._attempts[key]
 
     def clear(self, key: str) -> None:
         """Forget every failure recorded for the key, as a successful sign-in does."""

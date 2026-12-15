@@ -1,5 +1,8 @@
 """The sign-in and password-change limiter: window, reset and key separation, no auth service."""
 
+import asyncio
+
+import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -265,3 +268,98 @@ def test_a_successful_password_change_clears_the_account_counter(client, monkeyp
         ).status_code
         == 400
     )
+
+
+# --- concurrent bursts: the attempt is reserved before the upstream await ---
+
+
+def slow_upstream(calls: list, status: int = 400):
+    """An upstream that yields to the event loop, so a burst really overlaps."""
+
+    async def auth_request(method, path, *, json=None, access_token=None):
+        calls.append(json)
+        await asyncio.sleep(0.01)
+        raise HTTPException(status_code=status, detail="Invalid login credentials")
+
+    return auth_request
+
+
+async def burst(path: str, body: dict, count: int) -> list[int]:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
+        responses = await asyncio.gather(*(http.post(path, json=body) for _ in range(count)))
+    return [response.status_code for response in responses]
+
+
+def test_a_concurrent_sign_in_burst_reaches_upstream_at_most_the_limit(client, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(auth_routes, "_auth_request", slow_upstream(calls))
+
+    statuses = asyncio.run(
+        burst(SIGN_IN, {"email": "ada@example.com", "password": "nope"}, PER_EMAIL * 5)
+    )
+
+    assert len(calls) == PER_EMAIL
+    assert statuses.count(400) == PER_EMAIL
+    assert statuses.count(429) == PER_EMAIL * 4
+
+
+def test_a_concurrent_password_change_burst_reaches_upstream_at_most_the_limit(client, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(auth_routes, "_auth_request", slow_upstream(calls))
+
+    statuses = asyncio.run(
+        burst(CHANGE, {"currentPassword": "nope", "newPassword": "new-password-1"}, PER_USER * 5)
+    )
+
+    assert len(calls) == PER_USER
+    assert statuses.count(400) == PER_USER
+    assert statuses.count(429) == PER_USER * 4
+
+
+# --- only credential rejections count ---
+
+
+@pytest.mark.parametrize("status", [500, 502, 503, 429])
+def test_upstream_errors_and_supabase_429_do_not_count_as_failed_sign_ins(
+    client, monkeypatch, status
+):
+    monkeypatch.setattr(auth_routes, "_auth_request", slow_upstream([], status))
+
+    for _ in range(PER_EMAIL + 5):
+        assert attempt(client, "ada@example.com").status_code == status
+
+    # The user was never locked out: a correct password still gets through.
+    monkeypatch.setattr(auth_routes, "_auth_request", fake_supabase())
+    assert attempt(client, "ada@example.com", "right-password").status_code == 200
+
+
+def test_a_401_counts_as_a_failed_sign_in(client, monkeypatch):
+    monkeypatch.setattr(auth_routes, "_auth_request", slow_upstream([], 401))
+
+    for _ in range(PER_EMAIL):
+        assert attempt(client, "ada@example.com").status_code == 401
+
+    assert attempt(client, "ada@example.com").status_code == 429
+
+
+@pytest.mark.parametrize("status", [500, 503, 429])
+def test_upstream_errors_do_not_count_as_failed_password_changes(client, monkeypatch, status):
+    monkeypatch.setattr(auth_routes, "_auth_request", slow_upstream([], status))
+
+    for _ in range(PER_USER + 5):
+        response = client.post(
+            CHANGE, json={"currentPassword": "nope", "newPassword": "new-password-1"}
+        )
+        assert response.status_code == status
+
+
+def test_release_gives_back_one_reserved_attempt():
+    limiter = RateLimiter(WINDOW, 100, FakeClock())
+    limiter.record("key")
+    stamp = limiter.record("key")
+
+    limiter.release("key", stamp)
+
+    assert limiter.retry_after("key", 2) is None
+    assert limiter.retry_after("key", 1) is not None
