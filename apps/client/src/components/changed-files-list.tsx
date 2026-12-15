@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronRight, Columns2, ExternalLink, Rows2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
@@ -69,7 +69,7 @@ function DiffViewToggle({ view, onChange }: { view: DiffView; onChange: (view: D
 function ChangedFileBox({ file, view, requestUrl, open, onToggle }: { file: ChangedFile; view: DiffView; requestUrl: string; open: boolean; onToggle: () => void }) {
   const [limit, setLimit] = useState(PAGE_LINES)
   const [loadHuge, setLoadHuge] = useState(false)
-  const lines = file.patch === null ? 0 : countPatchLines(file.patch)
+  const lines = useMemo(() => (file.patch === null ? 0 : countPatchLines(file.patch)), [file.patch])
   const huge = lines > HUGE_FILE_LINES && !loadHuge
   const bodyId = `file-body-${file.id}`
   return <div className="overflow-hidden border-y bg-card text-card-foreground sm:rounded-[var(--radius-surface,0.75rem)] sm:border" style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.max(lines, 3) * 20 + 48}px` }}>

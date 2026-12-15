@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { openPullFromList } from '../support/mock-pull'
+import { connectMock, openPullFromList, setMockPatch } from '../support/mock-pull'
 
 async function openRateLimit(page: Page, workspaceId: string, theme: 'light' | 'dark' = 'light') {
   await page.addInitScript((value) => localStorage.setItem('zentra-theme', value), theme)
@@ -56,6 +56,22 @@ test.describe('Diff view', () => {
       expect(background).toBe(await tokenColour(page, '--success-surface'))
       const removed = page.getByRole('table', { name: 'Changes, one column' }).first().locator('tr').filter({ has: page.locator('.sr-only:text-is("removed")') }).first()
       expect(await removed.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(await tokenColour(page, '--danger-surface'))
+    })
+  }
+
+  for (const [lines, hidden] of [[400, 0], [401, 1]] as const) {
+    test(`${lines} lines in four hunks ${hidden ? 'offer the one hidden line' : 'offer nothing more'} @regression`, async ({ page, team }) => {
+      await team.as('admin')
+      const hunk = (count: number, from: number) => `@@ -${from},${count} +${from},${count} @@\n${Array.from({ length: count }, (_, index) => ` line ${from + index}`).join('\n')}`
+      const sizes = lines === 400 ? [100, 100, 100, 100] : [100, 100, 100, 101]
+      const patch = `${sizes.map((count, index) => hunk(count, index * 1000 + 1)).join('\n')}\n`
+      await connectMock(page, team.workspaceId)
+      await setMockPatch(page, team.workspaceId, 209, 'src/routes/table.ts', patch)
+      await openPullFromList(page, team.workspaceId, 'payments-api', 'Regenerate the API route table', { connected: true })
+      await expect(page.getByRole('table', { name: /Changes/ }).first()).toBeVisible()
+      const more = page.getByRole('button', { name: /Show \d+ more lines/ })
+      if (hidden) { await expect(more).toHaveText('Show 1 more lines (1 hidden)'); await more.click() }
+      await expect(more).toHaveCount(0)
     })
   }
 

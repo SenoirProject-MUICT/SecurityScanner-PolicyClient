@@ -29,6 +29,27 @@ test.describe('Checks pipeline', () => {
     await expect(nodes.nth(2)).toBeFocused()
   })
 
+  test('keeps one check in the Tab order after a long stage is folded again @a11y @regression', async ({ page, team }) => {
+    await team.as('admin')
+    await openPullFromList(page, team.workspaceId, 'payments-api', 'Regenerate the API route table')
+    await expect(page.getByRole('heading', { name: 'Checks' })).toBeVisible()
+    const rail = page.getByRole('group', { name: 'Checks in start order' })
+    await rail.getByRole('button', { name: '+4 more' }).click()
+    const nodes = rail.getByRole('button', { name: /,\s/ })
+    await expect(nodes).toHaveCount(9)
+    await nodes.nth(6).focus()
+    await expect(rail.locator('button[tabindex="0"]')).toHaveCount(1)
+
+    await rail.getByRole('button', { name: 'Show fewer' }).click()
+    await expect(nodes).toHaveCount(5)
+    // Some node is still a Tab stop, so keyboard users can reach the rail.
+    await expect(rail.locator('button[tabindex="0"]')).toHaveCount(1)
+    await page.getByRole('heading', { name: 'Checks' }).click()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(rail.locator('button:focus')).toHaveCount(1)
+  })
+
   test('a running check is told in words and in the strip on a phone @mobile', async ({ page, team }) => {
     await team.as('admin')
     await openPullFromList(page, team.workspaceId, 'payments-api', 'Add per-customer rate limiting')

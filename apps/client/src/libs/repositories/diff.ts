@@ -70,6 +70,7 @@ export function wordRanges(oldText: string, newText: string): { old: WordRange |
   return { old: oldEnd > start ? [start, oldEnd] : null, new: newEnd > start ? [start, newEnd] : null }
 }
 
+/** Lines the viewer renders: hunk headers and the empty tail are not counted, so this matches what DiffTable's limit counts. */
 export function countPatchLines(patch: string) {
-  return patch.split('\n').length
+  return parsePatch(patch).reduce((total, hunk) => total + hunk.lines.length, 0)
 }

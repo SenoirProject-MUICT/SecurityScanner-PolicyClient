@@ -34,3 +34,13 @@ export async function connectMock(page: Page, workspaceId: string) {
   await page.getByRole('button', { name: 'Connect GitHub' }).click()
   await expect(page.getByRole('link').filter({ hasText: 'payments-api' })).toBeVisible()
 }
+
+/** Replaces the patch of one file of an imported mock pull request, to test patch sizes. */
+export async function setMockPatch(page: Page, workspaceId: string, number: number, path: string, patch: string) {
+  await page.evaluate(({ workspaceId, number, path, patch }) => {
+    const key = 'policy-desk.repositories.v2'
+    const store = JSON.parse(localStorage.getItem(key) ?? '{}')
+    for (const request of store[workspaceId].requests) if (request.number === number) for (const file of request.files) if (file.path === path) file.patch = patch
+    localStorage.setItem(key, JSON.stringify(store))
+  }, { workspaceId, number, path, patch })
+}
