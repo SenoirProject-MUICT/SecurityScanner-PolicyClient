@@ -146,10 +146,13 @@ test.describe('policies calendar view', () => {
     await expect(scheduleBar(admin, 'Draft schedule')).toBeVisible()
   })
 
-  test('the calendar stays available on the Overview page @regression', async ({ team }) => {
+  test('the month calendar now lives on Policies and the Overview links to it @regression', async ({ team }) => {
     await team.createPolicy('admin', 'Overview policy', 'draft')
     const page = await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
+    await expect(monthRegion(page)).toHaveCount(0)
+    await page.getByRole('link', { name: 'Open the calendar' }).click()
+    await expect(page).toHaveURL(/[?&]view=calendar(&|$)/)
     await expect(monthRegion(page)).toBeVisible()
     await expect(page.getByText('Policy schedule', { exact: true })).toBeVisible()
   })
