@@ -68,6 +68,44 @@ test.describe('Transfer ownership', () => {
     await expect(page.getByRole('button', { name: 'New policy' })).toBeVisible()
   })
 
+  test('no "owner only" toast shows after a transfer @regression', async ({ team }) => {
+    const page = await team.as('owner')
+    await openDangerZone(page, team)
+    await page.getByRole('button', { name: 'Transfer ownership' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Transfer ownership' })
+    await dialog.getByRole('combobox', { name: 'New owner' }).click()
+    await page.getByRole('option', { name: /Secadmin|security_admin/i }).click()
+    const nameField = dialog.getByLabel('Type the workspace name to confirm')
+    await nameField.fill((await nameField.getAttribute('placeholder')) ?? '')
+    await dialog.getByRole('button', { name: 'Transfer ownership' }).click()
+
+    await expect(page.getByText('Ownership transferred')).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/?$`))
+    // Give the refreshed workspace list time to land, then make sure the route guard stayed quiet.
+    await expect(page.getByRole('button', { name: 'New policy' })).toBeVisible()
+    await page.waitForTimeout(1000)
+    await expect(page.getByText('Only the workspace owner can open this page')).toHaveCount(0)
+  })
+
+  test('cancelling and reopening the dialog starts with an empty form @regression', async ({ team }) => {
+    const page = await team.as('owner')
+    await openDangerZone(page, team)
+    await page.getByRole('button', { name: 'Transfer ownership' }).click()
+    let dialog = page.getByRole('dialog', { name: 'Transfer ownership' })
+    await dialog.getByRole('combobox', { name: 'New owner' }).click()
+    await page.getByRole('option', { name: /Secadmin|security_admin/i }).click()
+    const nameField = dialog.getByLabel('Type the workspace name to confirm')
+    await nameField.fill((await nameField.getAttribute('placeholder')) ?? '')
+    await expect(dialog.getByRole('button', { name: 'Transfer ownership' })).toBeEnabled()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+
+    await page.getByRole('button', { name: 'Transfer ownership' }).click()
+    dialog = page.getByRole('dialog', { name: 'Transfer ownership' })
+    await expect(dialog.getByLabel('Type the workspace name to confirm')).toHaveValue('')
+    await expect(dialog.getByRole('button', { name: 'Transfer ownership' })).toBeDisabled()
+  })
+
   test('the dialog stays labelled and typed confirmation stays required @a11y', async ({ team }) => {
     const page = await team.as('owner')
     await openDangerZone(page, team)

@@ -156,11 +156,11 @@ export function useWorkspaceMembers() {
   const transferMutation = useMutation({
     mutationKey: workspaceMutationKeys.transferOwnership(workspaceId),
     mutationFn: ({ memberId }: { memberId: string }) => transferWorkspaceOwnership(workspaceId, memberId),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.members(workspaceId) }),
-        queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') }),
-      ])
+    // Not awaited: the caller navigates away as soon as this resolves, before the list reports the new role,
+    // so the owner-only route guard never sees the caller as a Security admin on the page they are leaving.
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.members(workspaceId) })
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') })
     },
   })
   return {

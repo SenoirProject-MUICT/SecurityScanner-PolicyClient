@@ -20,6 +20,15 @@ type TransferOwnershipDialogProps = {
 
 /** The only way a workspace ever changes hands: an owner hands it to an active Security admin. */
 export function TransferOwnershipDialog({ open, onOpenChange, workspaceName, members, busy, transfer }: TransferOwnershipDialogProps) {
+  return <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
+    <DialogContent className="workspace-transfer-dialog">
+      {/* The dialog unmounts its content when closed, so the form's state starts fresh every time it opens. */}
+      <TransferOwnershipForm onOpenChange={onOpenChange} workspaceName={workspaceName} members={members} busy={busy} transfer={transfer} />
+    </DialogContent>
+  </Dialog>
+}
+
+function TransferOwnershipForm({ onOpenChange, workspaceName, members, busy, transfer }: Omit<TransferOwnershipDialogProps, 'open'>) {
   // Only an active Security admin can receive the workspace, the same rule the server re-verifies.
   const candidates = members.filter((member) => member.role === 'security_admin' && member.status === 'active')
   const [targetId, setTargetId] = useState('')
@@ -39,13 +48,11 @@ export function TransferOwnershipDialog({ open, onOpenChange, workspaceName, mem
     }
   }
 
-  return <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
-    <DialogContent className="workspace-transfer-dialog">
+  return <>
       <DialogHeader>
         <DialogTitle>Transfer ownership</DialogTitle>
         <DialogDescription>Hand {workspaceName} to one of its active Security admins. They become the Owner; you become a Security admin. Only they can hand it back.</DialogDescription>
       </DialogHeader>
-      {/* The dialog unmounts its content when closed, so the choice and the typed name start fresh every time. */}
       <div className="flex flex-col gap-4">
         <Field>
           <FieldLabel>New owner</FieldLabel>
@@ -67,6 +74,5 @@ export function TransferOwnershipDialog({ open, onOpenChange, workspaceName, mem
         <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
         <Button type="button" className="workspace-danger-confirm" disabled={busy || !target || confirmation !== workspaceName} onClick={() => void confirm()}>{busy ? 'Transferring…' : 'Transfer ownership'}</Button>
       </DialogFooter>
-    </DialogContent>
-  </Dialog>
+  </>
 }
