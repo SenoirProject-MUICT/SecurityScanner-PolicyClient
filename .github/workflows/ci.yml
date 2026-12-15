@@ -138,6 +138,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.database == 'true'
     uses: ./.github/workflows/ci-database.yml
+    # Optional; lets the Supabase image pulls log in to Docker Hub. Empty for forks and Dependabot.
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   e2e:
     name: E2E
@@ -147,6 +151,10 @@ jobs:
     with:
       mock: ${{ needs.plan.outputs.e2e_mock == 'true' }}
       stack: ${{ needs.plan.outputs.e2e_stack == 'true' }}
+    # Optional; lets the Supabase image pulls log in to Docker Hub. Empty for forks and Dependabot.
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   # Paused: ci-rules.yml says "no" everywhere. Change it there to turn it back on.
   visual:
