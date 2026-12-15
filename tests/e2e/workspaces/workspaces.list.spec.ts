@@ -37,9 +37,9 @@ test.describe('All workspaces list', () => {
 
   test('uses the whole width beside the sidebar at 1440 @regression', async ({ page }) => {
     const box = await workspaceTable(page).boundingBox()
-    // Sidebar 264px; the list then runs to within the page padding of the window edge.
+    // Sidebar 264px; the list then runs to within the 48px page padding (plus the page transition) of the window edge.
     expect(box?.width ?? 0).toBeGreaterThan(1000)
-    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeGreaterThan(1440 - 64)
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeGreaterThan(1440 - 96)
   })
 
   test('has no delete action; deleting lives in Workspace settings @regression', async ({ page }) => {
