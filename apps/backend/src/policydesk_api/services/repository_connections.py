@@ -86,7 +86,9 @@ def github_install_url(
     """
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     app = _configured_app()
-    state = sign_install_state(workspace_id, user.id, get_settings().github_app_client_secret)
+    state = sign_install_state(
+        workspace_id, user.id, get_github_app().settings.github_app_client_secret
+    )
     if new_account:
         return {"url": app.install_url(state)}
     try:
@@ -109,7 +111,9 @@ def complete_github_installation(
     """
     workspace_id = None
     try:
-        install_state = verify_install_state(state or "", get_settings().github_app_client_secret)
+        install_state = verify_install_state(
+            state or "", get_github_app().settings.github_app_client_secret
+        )
         workspace_id = install_state.workspace_id
         # The state was signed for a workspace owner, but roles may have changed
         # while they were on GitHub. The rule is the one that issued the state,
@@ -359,7 +363,7 @@ def _resume_authorization(install_state: InstallState, code: str) -> tuple[str |
         raise CallbackRejected("already_connected")
     return app.install_url(
         sign_install_state(
-            workspace_id, install_state.user_id, get_settings().github_app_client_secret
+            workspace_id, install_state.user_id, get_github_app().settings.github_app_client_secret
         )
     ), None
 
@@ -372,7 +376,7 @@ def _approval_token(install_state: InstallState, installation_ids: list[int]) ->
     installation in their own workspace.
     """
     data = {"w": install_state.workspace_id, "u": install_state.user_id, "i": installation_ids}
-    return _sign(data, get_settings().github_app_client_secret, "github-install-choice")
+    return _sign(data, get_github_app().settings.github_app_client_secret, "github-install-choice")
 
 
 def _save_connection(workspace_id: str, user_id: str, installation: Installation) -> dict:
@@ -426,7 +430,9 @@ def _save_connection(workspace_id: str, user_id: str, installation: Installation
 def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> list[int]:
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     try:
-        data = _verify(token, get_settings().github_app_client_secret, "github-install-choice")
+        data = _verify(
+            token, get_github_app().settings.github_app_client_secret, "github-install-choice"
+        )
     except CallbackRejected as rejection:
         raise HTTPException(
             status_code=410, detail="This GitHub approval has expired. Click Connect GitHub again."

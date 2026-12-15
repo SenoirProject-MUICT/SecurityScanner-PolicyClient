@@ -13,7 +13,7 @@ Admins connect a GitHub App installation to the workspace. Policy Desk mirrors t
 - `repo-browse` opens a repository and then a review request's changed files.
 - `pr-checks` is the check list and merge status on a review request.
 - `pr-actions` is **Authorize GitHub**, then **Merge…**, **Close pull request**, and **Reopen pull request**. Never drive these against real GitHub without a throwaway repository the user set up for it.
-- `repo-setup` is `pnpm github:setup`, the operator's one-time GitHub App creation.
+- `repo-setup` is the owner's in-app GitHub App creation (App-manifest flow); API only for now, see `journeys/github-app-connect.mjs`.
 
 ## How to get to it (user POV)
 
@@ -28,12 +28,12 @@ Journeys, all against the local stack:
 | --- | --- | --- |
 | `journeys/repositories.mjs` | default (`VERIFY_GITHUB=fake`) | connect, import, browse, signed webhooks, sync, link, reconcile job, member view, reconnect, every failed return, suspend and uninstall |
 | `journeys/pull-request-actions.mjs` | default | checks, live updates, authorization, merge, close, reopen, every blocked reason, missing permissions, check webhooks, token refresh |
-| `journeys/github-setup.mjs` | default | `pnpm github:setup` and that the settings it writes authenticate |
+| `journeys/github-app-connect.mjs` | `VERIFY_GITHUB=manifest` | the in-app App-manifest flow: start, create on the fake, callback, stored App authenticates, replay and stranger refused |
 | `journeys/repositories-unconfigured.mjs` | `VERIFY_GITHUB=off` | a server with no GitHub App |
 
 `harness/fake-github.mjs` stands in for GitHub. Change its state from a journey with `POST $VERIFY_GITHUB_URL/_control/{reset,settings,install,uninstall,installation,add-repository,open-pull,pull,merge-pull,webhook,revoke-user-tokens}`.
 
-Real GitHub: `VERIFY_GITHUB=live .claude/skills/verify/scripts/up.sh` uses the GitHub App in `apps/backend/.env` with the local database. The App's Callback URL must point at the verify API, so create it with `pnpm github:setup --api-url http://127.0.0.1:8100 --app-url http://127.0.0.1:5273`, and open the app at `127.0.0.1`, not `localhost`. A person approves on GitHub; don't automate that.
+Real GitHub: `VERIFY_GITHUB=live .claude/skills/verify/scripts/up.sh` uses the GitHub App in `apps/backend/.env` with the local database. The App's Callback URL must point at the verify API, so set `POLICYDESK_API_BASE_URL=http://127.0.0.1:8100` and `POLICYDESK_APP_BASE_URL=http://127.0.0.1:5273`, connect GitHub from the app (or create the App by hand with those addresses), and open the app at `127.0.0.1`, not `localhost`. A person approves on GitHub; don't automate that.
 
 ## Gotchas
 

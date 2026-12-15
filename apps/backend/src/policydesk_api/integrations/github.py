@@ -1,11 +1,11 @@
 import hashlib
 import hmac
 import logging
+import re
 import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from functools import lru_cache
 from typing import Any, Literal
 from urllib.parse import urlencode
 
@@ -15,6 +15,8 @@ import jwt
 from policydesk_api.core.config import Settings, get_settings
 
 logger = logging.getLogger("policydesk.api.github")
+# httpx logs every request URL at INFO, and the manifest conversion URL carries a one-time code.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 FileStatus = Literal["added", "modified", "removed", "renamed"]
 RequestState = Literal["open", "closed", "merged"]
@@ -218,6 +220,26 @@ class GitHubApp:
                 s.github_app_private_key,
             )
         )
+
+    def convert_manifest(self, code: str) -> dict:
+        """Exchange the one-time code GitHub sent after an App-manifest registration for the App's credentials."""
+        if not MANIFEST_CODE.fullmatch(code):
+            raise GitHubError("GitHub sent a code that is not valid.")
+        try:
+            response = self.http.post(
+                f"{self.api_url}/app-manifests/{code}/conversions",
+                headers={"Accept": "application/vnd.github+json", "User-Agent": "policydesk"},
+            )
+        except httpx.HTTPError as error:
+            raise GitHubError("GitHub could not be reached. Try again in a moment.") from error
+        if response.status_code != 201:
+            # Never include the body: on success it holds the App's secrets.
+            raise GitHubError(f"GitHub did not create the app (HTTP {response.status_code}).")
+        try:
+            data = response.json()
+        except ValueError as error:
+            raise GitHubError("GitHub answered with something unreadable.") from error
+        return data if isinstance(data, dict) else {}
 
     def install_url(self, state: str) -> str:
         return f"{self.web_url}/apps/{self.settings.github_app_slug}/installations/new?{urlencode({'state': state})}"
@@ -548,6 +570,37 @@ def _error_message(response: httpx.Response) -> str:
     return " ".join(filter(None, [data.get("message") or "GitHub refused the request.", *details]))
 
 
-@lru_cache
+MANIFEST_CODE = re.compile(r"[A-Za-z0-9_-]{1,128}")
+# How long a process keeps the GitHub App it built before checking the database for a newer one, so a
+# connection made on one worker reaches the others without a restart.
+APP_REFRESH_SECONDS = 30.0
+_app_lock = threading.Lock()
+_app_cache: tuple[float, GitHubApp] | None = None
+
+
 def get_github_app() -> GitHubApp:
-    return GitHubApp(get_settings())
+    """The GitHub App: credentials stored by the in-app setup win over the environment ones."""
+    global _app_cache
+    with _app_lock:
+        now = time.monotonic()
+        if _app_cache and now - _app_cache[0] < APP_REFRESH_SECONDS:
+            return _app_cache[1]
+        from policydesk_api.services import github_app_credentials
+
+        settings = github_app_credentials.apply_stored_app(
+            get_settings(), github_app_credentials.load_stored_app()
+        )
+        previous = _app_cache[1] if _app_cache else None
+        # Keep the instance (and its installation-token cache) while nothing changed.
+        app = previous if previous and previous.settings == settings else GitHubApp(settings)
+        _app_cache = (now, app)
+        return app
+
+
+def _clear_github_app() -> None:
+    global _app_cache
+    with _app_lock:
+        _app_cache = None
+
+
+get_github_app.cache_clear = _clear_github_app  # type: ignore[attr-defined]
