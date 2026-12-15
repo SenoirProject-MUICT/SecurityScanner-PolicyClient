@@ -1,0 +1,65 @@
+import { expect, test } from '../support/fixtures'
+import { connectDialog } from '../support/github'
+import { openMockWorkspace } from '../support/mock-workspace'
+
+test.skip(({ mode }) => mode !== 'mock', 'The mock client holds the GitHub App state.')
+
+test.describe('Connect GitHub on first entry', () => {
+  test('appears for an owner when GitHub is not connected, and Not now keeps it away @smoke', async ({ page }) => {
+    await openMockWorkspace(page, { githubPrompt: true, shell: false })
+    const dialog = connectDialog(page)
+
+    await expect(dialog.getByRole('heading', { name: 'Connect GitHub' })).toBeVisible()
+    await expect(dialog).toContainText('This is optional, and you can do it later in App settings.')
+    await expect(dialog.getByRole('radio', { name: /My personal account/ })).toBeChecked()
+    await expect(dialog.getByRole('radio', { name: /My personal account/ })).toBeFocused()
+
+    await dialog.getByRole('button', { name: 'Not now' }).click()
+    await expect(dialog).toHaveCount(0)
+
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.waitForTimeout(900)
+    await expect(connectDialog(page)).toHaveCount(0)
+  })
+
+  test('counts Escape as dismissing it @regression', async ({ page }) => {
+    await openMockWorkspace(page, { githubPrompt: true, shell: false })
+    await expect(connectDialog(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(connectDialog(page)).toHaveCount(0)
+    await page.reload()
+    await page.waitForTimeout(900)
+    await expect(connectDialog(page)).toHaveCount(0)
+  })
+
+  test('is not shown when GitHub is already connected @regression', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('policy-desk.github-app.v1', JSON.stringify({ appName: 'Zentra', appSlug: 'zentra', appUrl: 'https://github.com/apps/zentra', target: { type: 'personal', login: 'someone' }, connectedAt: new Date().toISOString(), workspaceId: 'other' }))
+    })
+    await openMockWorkspace(page, { githubPrompt: true, shell: false })
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.waitForTimeout(900)
+    await expect(connectDialog(page)).toHaveCount(0)
+  })
+
+  for (const persona of ['reviewer', 'security_admin'] as const) {
+    test(`is never shown to a ${persona} @regression`, async ({ page, team }) => {
+      await page.addInitScript(() => sessionStorage.setItem('e2e-github-prompt', 'on'))
+      await team.as(persona)
+      await page.goto(`/${team.workspaceId}`)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await page.waitForTimeout(900)
+      await expect(connectDialog(page)).toHaveCount(0)
+    })
+  }
+
+  test('after dismissing, the same action lives in App settings @regression', async ({ page }) => {
+    const { workspaceId } = await openMockWorkspace(page, { githubPrompt: true, shell: false })
+    await connectDialog(page).getByRole('button', { name: 'Not now' }).click()
+    await page.goto(`/${workspaceId}/app-settings`)
+    await expect(page.getByRole('region', { name: 'GitHub' }).getByRole('button', { name: 'Connect GitHub', exact: true })).toBeVisible()
+    await page.waitForTimeout(900)
+    await expect(connectDialog(page)).toHaveCount(1 - 1 + 0)
+  })
+})

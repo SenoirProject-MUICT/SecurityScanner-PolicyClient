@@ -54,3 +54,39 @@ export function withoutGithubCallback(params: URLSearchParams) {
   for (const key of ['github', 'reason', 'token', 'installation']) next.delete(key)
   return next
 }
+
+/** Why GitHub's App creation (the manifest flow) sent the user back without an App. `github_app=error&reason=` */
+export type GithubAppErrorReason =
+  | 'invalid_state'
+  | 'expired_state'
+  | 'not_admin'
+  | 'cancelled'
+  | 'already_connected'
+  | 'owner_mismatch'
+  | 'github_error'
+
+export const githubAppErrors: Record<GithubAppErrorReason, { title: string; message: string }> = {
+  expired_state: { title: 'The link from GitHub expired.', message: 'GitHub’s setup link is valid for 10 minutes. Start again and finish it in one go.' },
+  invalid_state: { title: 'We couldn’t verify this request.', message: 'For your security nothing was saved. Start again from Zentra.' },
+  not_admin: { title: 'Only workspace owners can connect GitHub.', message: 'Ask an owner to do it from App settings.' },
+  cancelled: { title: 'You cancelled on GitHub.', message: 'Nothing was connected. You can start again whenever you like.' },
+  already_connected: { title: 'GitHub is already connected.', message: 'Someone connected it while you were away. Refresh to see it.' },
+  owner_mismatch: { title: 'GitHub created the app under a different account.', message: 'The app must belong to the account or organization you chose. Start again and keep your choice on GitHub.' },
+  github_error: { title: 'GitHub returned an error.', message: 'Nothing was saved. Try again in a moment; if it keeps happening, check the server logs.' },
+}
+
+const appErrorReasons = Object.keys(githubAppErrors) as GithubAppErrorReason[]
+
+/** Reads `?github_app=error&reason=` from the callback's redirect; null when it is not there. */
+export function parseGithubAppReturn(params: URLSearchParams): { reason: GithubAppErrorReason; title: string; message: string } | null {
+  if (params.get('github_app') !== 'error') return null
+  const value = params.get('reason')
+  const reason = appErrorReasons.find((item) => item === value) ?? 'github_error'
+  return { reason, ...githubAppErrors[reason] }
+}
+
+export function withoutGithubAppReturn(params: URLSearchParams) {
+  const next = withoutGithubCallback(params)
+  next.delete('github_app')
+  return next
+}
