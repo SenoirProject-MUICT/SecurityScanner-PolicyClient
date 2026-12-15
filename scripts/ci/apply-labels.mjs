@@ -12,6 +12,13 @@ const MANAGED = {
   Documentation: ['0075ca', 'Changes only documentation'],
 }
 
+// Set by people to steer CI (see .github/workflows/README.md). They are created here so they can be picked
+// from the label list, but never added or removed: only a person decides.
+const CONTROL = {
+  'ci:full': ['5319e7', 'CI: run every job, even those whose files did not change'],
+  'ci:skip-e2e': ['fbca04', 'CI: skip E2E and the test report for this pull request'],
+}
+
 const { GITHUB_REPOSITORY: repository, PR, LABELS } = process.env
 if (!/^\d+$/.test(PR ?? '')) throw new Error('PR must be a pull request number.')
 // GitHub treats label names as the same regardless of case.
@@ -22,8 +29,8 @@ const api = (args, input) => execFileSync('gh', ['api', ...args, ...(input ? ['-
 const lines = (text) => text.split('\n').filter(Boolean)
 
 const existing = new Set(lines(api([`repos/${repository}/labels`, '--paginate', '--jq', '.[].name'])).map(key))
-for (const name of wanted.filter((item) => !existing.has(key(item)))) {
-  const [color, description] = MANAGED[name]
+for (const name of [...wanted, ...Object.keys(CONTROL)].filter((item) => !existing.has(key(item)))) {
+  const [color, description] = MANAGED[name] ?? CONTROL[name]
   try { api([`repos/${repository}/labels`, '--method', 'POST'], { name, color, description }) } catch (error) {
     // Another run created it first.
     if (!String(error.stdout).includes('already_exists')) throw error
