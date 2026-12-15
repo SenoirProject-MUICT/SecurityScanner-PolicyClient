@@ -21,7 +21,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
       active[0].isDefault = true
       writeData(data)
     }
-    return active.map((member) => ({ id: member.workspaceId, name: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', bannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, role: member.role, isDefault: member.isDefault }))
+    return active.map((member) => ({ id: member.workspaceId, name: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', bannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, role: member.role, isDefault: member.isDefault, canLeave: member.role !== 'owner', ...workspaceStats(data, member.workspaceId) }))
   },
   async listInvites() {
     await simulateMockLoading()
@@ -107,6 +107,18 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     if (!workspace) throw new Error('This workspace could not be found.')
     if (!cleaned || cleaned.length > 100) throw new Error('Enter a workspace name up to 100 characters.')
     workspace.name = cleaned
+    writeData(data)
+  },
+  async leaveWorkspace(workspaceId) {
+    await simulateMockLoading()
+    const data = readData()
+    const own = data.members.find((member) => member.workspaceId === workspaceId && member.userId === readCurrentUserId())
+    if (!own || own.status !== 'active') throw new Error('You are not an active member of this workspace.')
+    // The same rule the server enforces: the one owner leaves only after transferring ownership.
+    if (own.role === 'owner') throw new Error('The workspace owner cannot leave. Transfer ownership to a security admin first.')
+    data.members = data.members.filter((member) => member.id !== own.id)
+    const next = data.members.find((member) => member.userId === own.userId && member.status === 'active')
+    if (own.isDefault && next) next.isDefault = true
     writeData(data)
   },
   async deleteWorkspace(workspaceId) {
@@ -246,6 +258,20 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
   },
 }
 
+/** Counts and last activity for the picker, read from the mock stores the way the server reads its tables. */
+function workspaceStats(data: MockData, workspaceId: string) {
+  const members = data.members.filter((member) => member.workspaceId === workspaceId && member.status === 'active')
+  const policies = readRows('policy-desk.policies.v2', workspaceId)
+  const stamps = [...members.map((member) => member.createdAt), ...policies.map((row) => row.updatedAt), ...readRows('policy-desk.activity.v1', workspaceId).map((row) => row.occurredAt)].filter((stamp): stamp is string => typeof stamp === 'string' && !Number.isNaN(Date.parse(stamp)))
+  const latest = stamps.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null
+  return { memberCount: members.length, policyCount: policies.length, lastActivityAt: latest }
+}
+function readRows(key: string, workspaceId: string): Array<{ updatedAt?: unknown; occurredAt?: unknown }> {
+  try {
+    const rows: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]')
+    return Array.isArray(rows) ? rows.filter((row) => row && typeof row === 'object' && (row as { workspaceId?: unknown }).workspaceId === workspaceId) : []
+  } catch { return [] }
+}
 function requireAdmin(data: MockData, workspaceId: string) {
   const members = data.members.filter((member) => member.workspaceId === workspaceId)
   const caller = members.find((member) => member.userId === readCurrentUserId())

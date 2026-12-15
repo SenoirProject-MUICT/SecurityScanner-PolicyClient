@@ -4,6 +4,7 @@ import logging
 import re
 import secrets
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -31,6 +32,9 @@ INVITE_PENDING_MANAGE = (
 )
 NOT_TRANSFERABLE = "Ownership can only be transferred to an active security admin."
 ALREADY_OWNER = "You already own this workspace."
+OWNER_CANNOT_LEAVE = (
+    "The workspace owner cannot leave. Transfer ownership to a security admin first."
+)
 
 
 def execute_workspace_member_action(
@@ -53,7 +57,7 @@ def execute_workspace_member_action(
     workspace_id = _uuid(payload.workspace_id, "Choose a valid workspace.")
     memberships = _maybe_data(
         admin.table("workspace_memberships")
-        .select("id,role,status")
+        .select("id,role,status,is_default")
         .eq("workspace_id", workspace_id)
         .eq("user_id", user.id)
         .maybe_single()
@@ -64,6 +68,9 @@ def execute_workspace_member_action(
             status_code=403, detail="You are not an active member of this workspace."
         )
     is_owner = memberships["role"] == OWNER
+
+    if payload.action == "leave-workspace":
+        return _leave_workspace(admin, workspace_id, user, memberships)
 
     if payload.action == "list-members":
         rows = (
@@ -285,6 +292,51 @@ def execute_workspace_member_action(
         )
         return {"success": True}
     raise HTTPException(status_code=400, detail="Unknown workspace member action.")
+
+
+def _leave_workspace(admin: Any, workspace_id: str, user: AuthenticatedUser, own: dict) -> dict:
+    """Remove only the caller's own membership.
+
+    The one owner cannot leave: ownership moves only through transfer-ownership, so a
+    workspace is never left without an owner. Security admins and reviewers can always
+    leave. Nothing else changes, and the caller's other workspaces are untouched.
+    """
+    if own["role"] == OWNER:
+        raise HTTPException(status_code=409, detail=OWNER_CANNOT_LEAVE)
+    was_default = bool(own.get("is_default"))
+    _execute_membership_write(
+        lambda: (
+            admin.table("workspace_memberships")
+            .delete()
+            .eq("id", own["id"])
+            .eq("workspace_id", workspace_id)
+            .eq("user_id", user.id)
+            .execute()
+        )
+    )
+    if was_default:
+        _promote_next_default(admin, user.id)
+    logger.info("Workspace left workspace_id=%s user_id=%s", workspace_id, user.id)
+    return {"success": True}
+
+
+def _promote_next_default(admin: Any, user_id: str) -> None:
+    """After the default workspace is left, make the oldest remaining one the default."""
+    rows = (
+        admin.table("workspace_memberships")
+        .select("id")
+        .eq("user_id", user_id)
+        .eq("status", "active")
+        .order("created_at")
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    if rows:
+        admin.table("workspace_memberships").update(
+            {"is_default": True, "updated_at": datetime.now(UTC).isoformat()}
+        ).eq("id", rows[0]["id"]).execute()
 
 
 def _refuse_owner_role_change(target: dict) -> None:
@@ -656,6 +708,7 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
         or []
     )
     by_id = {row["id"]: row for row in names}
+    stats = _workspace_stats(admin, [row["workspace_id"] for row in rows])
     return [
         {
             "workspaceId": row["workspace_id"],
@@ -663,9 +716,91 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
             "bannerUrl": (by_id.get(row["workspace_id"]) or {}).get("banner_url"),
             "role": row["role"],
             "isDefault": row["is_default"],
+            "canLeave": row["role"] != OWNER,
+            **stats[row["workspace_id"]],
         }
         for row in rows
     ]
+
+
+def _workspace_stats(admin: Any, workspace_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Member count, policy count and last activity for each listed workspace.
+
+    Members come from one query for all workspaces. Policies and activity are read per
+    workspace as a head count plus a newest-row lookup, so cost follows the number of
+    workspaces the caller is in (a handful), never the number of policies. Every query is
+    independent, so they run side by side: this list is fetched on each page load, and
+    waiting on them one after another would slow every start of the app.
+    Last activity is the newest of a policy change, a policy activity entry and a member
+    joining.
+    """
+
+    def members_query() -> list[dict]:
+        return (
+            admin.table("workspace_memberships")
+            .select("workspace_id,created_at")
+            .in_("workspace_id", workspace_ids)
+            .eq("status", "active")
+            .execute()
+            .data
+            or []
+        )
+
+    def policies_query(wid: str) -> Any:
+        return (
+            admin.table("policies")
+            .select("updated_at", count="exact")
+            .eq("workspace_id", wid)
+            .order("updated_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+
+    def activity_query(wid: str) -> list[dict]:
+        return (
+            admin.table("policy_activity")
+            .select("occurred_at")
+            .eq("workspace_id", wid)
+            .order("occurred_at", desc=True)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+
+    with ThreadPoolExecutor(max_workers=min(8, 1 + 2 * len(workspace_ids))) as pool:
+        members_job = pool.submit(members_query)
+        policy_jobs = {wid: pool.submit(policies_query, wid) for wid in workspace_ids}
+        activity_jobs = {wid: pool.submit(activity_query, wid) for wid in workspace_ids}
+        members = members_job.result()
+        policies_by_ws = {wid: job.result() for wid, job in policy_jobs.items()}
+        activity_by_ws = {wid: job.result() for wid, job in activity_jobs.items()}
+
+    member_count: dict[str, int] = {}
+    newest_join: dict[str, str] = {}
+    for row in members:
+        wid = row["workspace_id"]
+        member_count[wid] = member_count.get(wid, 0) + 1
+        newest_join[wid] = max(newest_join.get(wid, ""), row["created_at"])
+    stats: dict[str, dict[str, Any]] = {}
+    for wid in workspace_ids:
+        policies = policies_by_ws[wid]
+        stamps = [newest_join.get(wid)]
+        stamps += [row["updated_at"] for row in policies.data or []]
+        stamps += [row["occurred_at"] for row in activity_by_ws[wid]]
+        stats[wid] = {
+            "memberCount": member_count.get(wid, 0),
+            "policyCount": policies.count or 0,
+            "lastActivityAt": _latest_timestamp([stamp for stamp in stamps if stamp]),
+        }
+    return stats
+
+
+def _latest_timestamp(stamps: list[str]) -> str | None:
+    """The newest ISO timestamp, compared as instants (PostgREST offsets can differ)."""
+    if not stamps:
+        return None
+    return max(stamps, key=lambda stamp: datetime.fromisoformat(stamp.replace("Z", "+00:00")))
 
 
 def _invite(

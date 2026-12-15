@@ -1,6 +1,6 @@
 import { test } from '../support/fixtures'
 import { sql } from '../support/stack'
-import { button, createFirstWorkspace, expect, gettingStarted, heading, pickerWasShown, signUp, startInWorkspace, watchForPicker, workspaceIdFrom } from '../support/onboarding'
+import { button, createFirstWorkspace, expect, gettingStarted, heading, pickerWasShown, signUp, startInWorkspace, watchForPicker, workspaceIdFrom, addWorkspace } from '../support/onboarding'
 
 // The first journey runs through the UI from sign-up; the other starts with a workspace.
 test.describe.configure({ timeout: 120_000 })
@@ -23,8 +23,8 @@ test.describe('creating another workspace from the picker', () => {
   test('opens the new one directly @regression', async ({ page, mode }) => {
     const firstId = await startInWorkspace(page, mode)
     await page.goto('/')
-    await expect(heading(page, 'Choose a workspace')).toBeVisible()
-    await button(page, 'Create workspace').click()
+    await expect(heading(page, 'Workspaces')).toBeVisible()
+    await addWorkspace(page, 'create')
     await page.getByLabel('Workspace name').fill('Second team')
     await button(page, 'Create workspace').click()
     await expect(page.getByLabel('Workspace menu, currently Second team')).toBeVisible()

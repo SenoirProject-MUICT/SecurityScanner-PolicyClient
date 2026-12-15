@@ -8,6 +8,14 @@ export type WorkspaceOption = {
   bannerUrl: string | null
   role: WorkspaceRole
   isDefault: boolean
+  /** Active members, or null when the server did not say. */
+  memberCount: number | null
+  /** Every policy in the workspace, or null when the server did not say. */
+  policyCount: number | null
+  /** ISO time of the newest policy change, activity entry or member joining; null when none or unknown. */
+  lastActivityAt: string | null
+  /** False for the owner, who must transfer ownership before leaving. */
+  canLeave: boolean
 }
 
 export type WorkspaceMember = {
@@ -55,6 +63,8 @@ export type WorkspaceMemberService = {
   joinWorkspace(code: string): Promise<string | undefined>
   updateWorkspace(workspaceId: string, name: string): Promise<void>
   deleteWorkspace(workspaceId: string): Promise<void>
+  /** Remove only the signed-in member's own membership. The owner is refused. */
+  leaveWorkspace(workspaceId: string): Promise<void>
   uploadBanner(workspaceId: string, file: File): Promise<string>
   deleteBanner(workspaceId: string): Promise<void>
   listMembers(workspaceId: string): Promise<{ members: WorkspaceMember[]; canManage: boolean }>
