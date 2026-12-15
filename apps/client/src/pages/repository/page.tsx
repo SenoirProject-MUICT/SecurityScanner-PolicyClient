@@ -30,9 +30,9 @@ export function RepositoryPage() {
   </div>
 
   if (!repository) return <div className="w-full">
-    <PageHeading title="Repository not available" />
+    <PageHeading title={error ? 'Couldn’t load repository' : 'Repository not available'} />
     {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>}
-    <p className="mb-4 max-w-[60ch] text-muted-foreground">This repository is no longer linked to the workspace. An admin may have unlinked it, or removed it from the GitHub installation.</p>
+    {!error && <p className="mb-4 max-w-[60ch] text-muted-foreground">This repository is no longer linked to the workspace. An admin may have unlinked it, or removed it from the GitHub installation.</p>}
     <Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Back to Code review</Button>
   </div>
 
