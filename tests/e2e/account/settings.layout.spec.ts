@@ -24,10 +24,12 @@ for (const view of combinations) {
       if (view.theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/)
       await settleLayout(page)
 
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-      await expect.poll(() => page.evaluate(() =>
-        Math.abs(window.innerHeight + window.scrollY - document.documentElement.scrollHeight),
-      )).toBeLessThanOrEqual(1)
+      // The panel's own scroll area moves; the document stays still.
+      await page.evaluate(() => { const area = document.querySelector<HTMLElement>('.app-panel-scroll')!; area.scrollTop = area.scrollHeight })
+      await expect.poll(() => page.evaluate(() => {
+        const area = document.querySelector<HTMLElement>('.app-panel-scroll')!
+        return Math.abs(area.clientHeight + area.scrollTop - area.scrollHeight)
+      })).toBeLessThanOrEqual(1)
 
       const metrics = await page.evaluate(() => {
         const settingsPage = document.querySelector<HTMLElement>('.settings-page')!
@@ -43,14 +45,14 @@ for (const view of combinations) {
           viewportBottom: window.innerHeight,
           bottomPadding: pageRect.bottom - rowRect.bottom,
           cssPaddingBottom: Number.parseFloat(getComputedStyle(settingsPage).paddingBottom),
-          scrollable: document.documentElement.scrollHeight > window.innerHeight,
+          scrollable: (() => { const area = document.querySelector<HTMLElement>('.app-panel-scroll')!; return area.scrollHeight > area.clientHeight })(),
         }
       })
 
       expect(metrics.rowText).toContain(lastRowText)
       expect(metrics.rowTop).toBeGreaterThanOrEqual(0)
-      // The fixed panel frame is inset 8px from the viewport edge.
-      expect(metrics.rowBottom).toBeLessThanOrEqual(metrics.viewportBottom - 8)
+      // The panel is inset 8px from the viewport edge on desktop and fills it on a phone.
+      expect(metrics.rowBottom).toBeLessThanOrEqual(metrics.viewportBottom - (view.width < 768 ? 0 : 8))
       expect(metrics.cssPaddingBottom).toBe(expectedPadding)
       expect(metrics.bottomPadding).toBeGreaterThanOrEqual(expectedPadding - 1)
       expect(metrics.bottomPadding).toBeLessThanOrEqual(expectedPadding + 1)

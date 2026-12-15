@@ -381,7 +381,7 @@ test.describe('mobile drawer and 320px top bar', () => {
       path: `/${workspaceId}/workspace-management`,
     })
     await expect(sidebarToggle(page)).toBeVisible()
-    const topbarHeight = await page.locator('.app-main-column > .topbar').evaluate((el) => el.getBoundingClientRect().height)
+    const topbarHeight = await page.locator('.app-panel > .topbar').evaluate((el) => el.getBoundingClientRect().height)
     expect(topbarHeight).toBeLessThanOrEqual(60)
   })
 })
