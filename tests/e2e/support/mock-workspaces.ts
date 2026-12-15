@@ -9,9 +9,10 @@ const DAY = 86_400_000
 
 /**
  * Seeds several workspaces for one mock account, each with the member, policy and activity
- * rows the picker counts. Returns their ids by name. The picker is shown at "/".
+ * rows the picker counts. Returns their ids by name. The picker is shown at "/". Tests read the table, so the list layout is the default here; pass view: 'grid' for the cards.
  */
-export async function seedMockWorkspaces(page: Page, workspaces: SeededWorkspace[]) {
+export async function seedMockWorkspaces(page: Page, workspaces: SeededWorkspace[], { view = 'list' }: { view?: 'grid' | 'list' } = {}) {
+  await page.addInitScript((value) => localStorage.setItem('zentra-workspaces-view', value), view)
   const user = { id: 'mock-e2e-admin', name: 'Alex Admin', email: 'alex@example.com' }
   const now = Date.now()
   const ids: Record<string, string> = {}

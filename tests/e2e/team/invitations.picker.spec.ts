@@ -39,7 +39,7 @@ test('an invitation accepted elsewhere reports it and refreshes both lists @regr
 
   await expect(section.getByRole('alert')).toContainText('You already belong to this workspace.')
   await expect(section.getByRole('button', { name: `Accept invitation to ${session.invite.workspaceName}` })).toHaveCount(0)
-  await expect(page.getByRole('table', { name: 'Your workspaces' }).getByRole('row').filter({ hasText: session.invite.workspaceName })).toBeVisible()
+  await expect(page.getByRole('button', { name: session.invite.workspaceName, exact: true })).toBeVisible()
 })
 
 test('invitation actions stay tappable and inside a phone viewport @mobile', async ({ page, mode }) => {

@@ -35,9 +35,11 @@ test.describe('All workspaces list', () => {
     expect(names).toEqual(['Payments team', 'Design Guild', 'Legacy audits'])
   })
 
-  test('uses the whole width of a 1440 window @regression', async ({ page }) => {
+  test('uses the whole width beside the sidebar at 1440 @regression', async ({ page }) => {
     const box = await workspaceTable(page).boundingBox()
-    expect(box?.width ?? 0).toBeGreaterThan(1300)
+    // Sidebar 264px; the list then runs to within the page padding of the window edge.
+    expect(box?.width ?? 0).toBeGreaterThan(1000)
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeGreaterThan(1440 - 64)
   })
 
   test('has no delete action; deleting lives in Workspace settings @regression', async ({ page }) => {
@@ -47,20 +49,21 @@ test.describe('All workspaces list', () => {
   })
 })
 
-test('filters and sorts once there are more than six workspaces @regression', async ({ page }) => {
+test('searches, filters by ownership and sorts @regression', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await seedMockWorkspaces(page, Array.from({ length: 8 }, (_, index) => ({ name: `Team ${String.fromCharCode(72 - index)}`, role: 'reviewer' as const, activityDaysAgo: index + 1 })))
   await page.goto('/')
   await expect(workspaceTable(page)).toBeVisible()
   const names = () => workspaceTable(page).locator('.wsl-name').allTextContents()
   expect((await names())[0]).toBe('Team H')
-  await page.getByLabel('Sort').selectOption('name')
+  await page.getByRole('button', { name: /^Sort:/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Name' }).click()
   expect((await names())[0]).toBe('Team A')
-  await page.getByPlaceholder('Filter workspaces').fill('team c')
+  await page.getByPlaceholder('Search workspaces').fill('team c')
   expect(await names()).toEqual(['Team C'])
-  await page.getByPlaceholder('Filter workspaces').fill('zzz')
+  await page.getByPlaceholder('Search workspaces').fill('zzz')
   await expect(page.getByText('No workspaces match “zzz”.')).toBeVisible()
-  await page.getByRole('button', { name: 'Clear filter' }).click()
+  await page.getByRole('button', { name: 'Clear filters' }).click()
   expect(await names()).toHaveLength(8)
 })
 
@@ -73,4 +76,26 @@ test('a long name is cut to one line and keeps its full text in the title @regre
   const name = workspaceTable(page).locator('.wsl-name')
   await expect(name).toHaveAttribute('title', long)
   expect((await name.boundingBox())?.height ?? 99).toBeLessThan(24)
+})
+
+test('shows workspaces as cards in the grid layout and remembers the layout @regression', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await seedMockWorkspaces(page, [
+    { name: 'Payments team', role: 'owner', members: 12, policies: 48, activityDaysAgo: 0.1 },
+    { name: 'Design Guild', role: 'reviewer', members: 1, policies: 1, activityDaysAgo: 3 },
+  ], { view: 'grid' })
+  await page.goto('/')
+  const grid = page.getByRole('list', { name: 'Your workspaces' })
+  await expect(grid.getByRole('listitem')).toHaveCount(2)
+  await expect(grid.getByRole('listitem').first()).toContainText('Owner')
+  await expect(grid.getByRole('listitem').first()).toContainText('12 members')
+  await expect(grid.getByRole('listitem').first()).toContainText('48 policies')
+  await page.getByRole('button', { name: 'List view' }).click()
+  await expect(workspaceTable(page)).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('zentra-workspaces-view'))).toBe('list')
+  await page.getByRole('button', { name: 'Grid view' }).click()
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Owned by me' }).click()
+  await expect(grid.getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible()
+  await expect(page.locator('.workspace-manager-topbar')).toHaveCount(0)
 })
