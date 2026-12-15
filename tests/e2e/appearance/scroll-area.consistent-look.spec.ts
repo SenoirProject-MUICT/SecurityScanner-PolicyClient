@@ -124,16 +124,35 @@ test('the panel, the sidebar and a textarea share the ScrollArea look @regressio
   expect(slots.textarea.color).not.toBe('auto')
 })
 
-test('the panel clips content wider than itself instead of scrolling sideways @regression', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 700 })
+for (const width of [1440, 390]) {
+  test(`at ${width}: the panel clips wider content and cannot scroll sideways @regression`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 })
+    await openMockWorkspace(page, { path: '/policies' })
+    const panel = page.locator('.app-panel-scroll')
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth), 'real content fits the panel').toBeLessThanOrEqual(0)
+    expect(await panel.evaluate((el) => getComputedStyle(el).overflowX)).toBe('hidden')
+    await panel.evaluate((el) => { const wide = document.createElement('div'); wide.style.cssText = 'width:2000px;height:10px'; el.appendChild(wide) })
+    await page.mouse.move(width / 2 + 40, 400)
+    await page.mouse.wheel(500, 0)
+    await page.waitForTimeout(150)
+    expect(await panel.evaluate((el) => el.scrollLeft), 'the panel must not scroll sideways').toBe(0)
+  })
+}
+
+test('the sidebar, open and collapsed to icons, cannot scroll sideways @regression', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 })
   await openMockWorkspace(page, { path: '/policies' })
-  const panel = page.locator('.app-panel-scroll')
-  expect(await panel.evaluate((el) => getComputedStyle(el).overflowX)).toBe('hidden')
-  await panel.evaluate((el) => { const wide = document.createElement('div'); wide.style.cssText = 'width:2000px;height:10px'; el.appendChild(wide) })
-  await page.mouse.move(200, 400)
-  await page.mouse.wheel(500, 0)
-  await page.waitForTimeout(150)
-  expect(await panel.evaluate((el) => el.scrollLeft), 'the panel must not scroll sideways').toBe(0)
+  const sidebar = page.locator('.app-sidebar-content')
+  for (const state of ['open', 'collapsed']) {
+    if (state === 'collapsed') { await page.getByRole('button', { name: 'Toggle sidebar' }).click(); await settleLayout(page) }
+    expect(await sidebar.evaluate((el) => getComputedStyle(el).overflowX), state).toBe('hidden')
+    await sidebar.evaluate((el) => { const wide = document.createElement('div'); wide.style.cssText = 'width:600px;height:10px'; el.appendChild(wide) })
+    await sidebar.hover()
+    await page.mouse.wheel(300, 0)
+    await page.waitForTimeout(150)
+    expect(await sidebar.evaluate((el) => el.scrollLeft), `${state} sidebar must not scroll sideways`).toBe(0)
+    await sidebar.evaluate((el) => el.lastElementChild!.remove())
+  }
 })
 
 test.describe('phone', () => {

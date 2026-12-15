@@ -376,6 +376,7 @@ function SidebarContent({ className, ...props }: Omit<React.ComponentProps<"div"
       data-sidebar="content"
       className="flex-1 group-data-[collapsible=icon]:[&_[data-slot=scroll-area-scrollbar]]:hidden"
       viewportClassName={cn("flex flex-col gap-0", className)}
+      viewportProps={{ style: { overflowX: "hidden" } }}
       {...props}
     />
   )
