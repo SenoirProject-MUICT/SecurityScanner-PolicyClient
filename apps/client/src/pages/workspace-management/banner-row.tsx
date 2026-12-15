@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { Avatar } from '@/components/ui/avatar'
-import { getInitials } from '@/libs/utils'
+import { getInitials, safeImageUrl } from '@/libs/utils'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import type { WorkspaceOption } from '@/libs/workspaces'
 
@@ -27,7 +27,7 @@ export function BannerRow({ workspace, canEdit }: { workspace: WorkspaceOption; 
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
   const [localPreview, setLocalPreview] = useState('')
-  const src = uploading && localPreview ? localPreview : workspace.bannerUrl
+  const src = safeImageUrl(uploading && localPreview ? localPreview : workspace.bannerUrl)
 
   async function startUpload(file: File) {
     setError('')
