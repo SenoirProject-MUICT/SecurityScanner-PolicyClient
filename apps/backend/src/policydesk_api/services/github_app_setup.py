@@ -59,6 +59,7 @@ SERVER_MANAGED = (
     "The GitHub App on this server is set in its environment settings, so it cannot be replaced here. "
     "Remove the POLICYDESK_GITHUB_APP_* settings first."
 )
+UNAVAILABLE = "The connected GitHub App could not be read right now. Try again in a moment."
 ONLY_CONNECTOR = "Only an owner of the workspace that connected the GitHub App can replace it."
 
 Reason = Literal[
@@ -89,7 +90,10 @@ def start(
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     login = _target_login(target, organization)
     admin = get_admin_client()
-    replacing = _guard_replace(admin, user.id, confirm_replace)
+    try:
+        replacing = _guard_replace(admin, user.id, confirm_replace)
+    except credentials.StoredAppUnavailable as error:
+        raise HTTPException(status_code=503, detail=UNAVAILABLE) from error
 
     nonce = secrets.token_urlsafe(16)
     now = datetime.now(UTC)
@@ -182,6 +186,11 @@ def complete(code: str | None, state: str | None, error: str | None) -> str:
             "GitHub App setup rejected workspace_id=%s reason=%s", workspace_id, rejection.reason
         )
         return _app_url(workspace_id, {"github_app": "error", "reason": rejection.reason})
+    except credentials.StoredAppUnavailable:
+        logger.warning(
+            "GitHub App setup stopped: the stored App cannot be read workspace_id=%s", workspace_id
+        )
+        return _app_url(workspace_id, {"github_app": "error", "reason": "github_error"})
     except Exception:
         logger.exception("GitHub App setup failed workspace_id=%s", workspace_id)
         return _app_url(workspace_id, {"github_app": "error", "reason": "github_error"})
@@ -191,7 +200,10 @@ def status(user: AuthenticatedUser, workspace_id: str) -> dict:
     """Whether GitHub is connected, for any member. Never carries a secret."""
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
     admin = get_admin_client()
-    stored = credentials.load_stored_app()
+    try:
+        stored = credentials.load_stored_app()
+    except credentials.StoredAppUnavailable as error:
+        raise HTTPException(status_code=503, detail=UNAVAILABLE) from error
     app = get_github_app()
     if stored:
         source: str | None = "in_app"

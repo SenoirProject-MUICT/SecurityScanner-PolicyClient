@@ -23,6 +23,13 @@ class NoEncryptionKey(Exception):
     pass
 
 
+class StoredAppUnavailable(Exception):
+    """A stored App may exist but cannot be read now (database error, or it cannot be decrypted).
+
+    Distinct from "no App stored", which is None: callers must not treat it as "nothing to replace".
+    """
+
+
 @dataclass(frozen=True)
 class StoredApp:
     app_id: str
@@ -57,15 +64,15 @@ def encrypt(value: str) -> str:
 
 
 def load_stored_app() -> StoredApp | None:
-    """The stored App, or None when there is none or it cannot be read (the reason is logged, never a secret)."""
+    """The stored App, None when there is none, or StoredAppUnavailable when it cannot be read (reason logged, never a secret)."""
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
         return None
     try:
         row = repository.get_credentials_row(get_admin_client())
-    except Exception:
-        logger.warning("The stored GitHub App could not be read from the database.", exc_info=False)
-        return None
+    except Exception as error:
+        logger.warning("The stored GitHub App could not be read from the database.")
+        raise StoredAppUnavailable() from error
     if not row:
         return None
     try:
@@ -87,9 +94,9 @@ def load_stored_app() -> StoredApp | None:
         )
     except (InvalidToken, NoEncryptionKey, KeyError):
         logger.error(
-            "The stored GitHub App credentials cannot be decrypted. The server's encryption key probably changed; connect GitHub again."
+            "The stored GitHub App credentials cannot be decrypted. The server's encryption key probably changed; delete the github_app_credentials row and connect GitHub again."
         )
-        return None
+        raise StoredAppUnavailable() from None
 
 
 def apply_stored_app(settings: Settings, stored: StoredApp | None) -> Settings:

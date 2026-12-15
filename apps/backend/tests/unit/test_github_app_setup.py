@@ -632,7 +632,9 @@ def test_stored_credentials_win_over_the_environment_and_feed_the_webhook_secret
     )
 
 
-def test_credentials_that_cannot_be_decrypted_count_as_not_connected(world, settings_env, caplog):
+def test_credentials_that_cannot_be_decrypted_are_unavailable_not_absent(
+    world, settings_env, caplog
+):
     world.connect()
     settings_env(
         join_code_encryption_key="a-different-key",
@@ -640,8 +642,62 @@ def test_credentials_that_cannot_be_decrypted_count_as_not_connected(world, sett
         supabase_service_role_key="service",
     )
 
-    assert credentials.load_stored_app() is None
+    with pytest.raises(credentials.StoredAppUnavailable):
+        credentials.load_stored_app()
+    with pytest.raises(HTTPException) as refused:
+        world.start(confirm_replace=True)
+    assert refused.value.status_code == 503
     no_secret_in(caplog=caplog)
+
+
+def test_a_database_failure_is_not_taken_for_no_app(world, monkeypatch):
+    world.connect()
+    before = dict(world.store.row)
+
+    def broken(admin):
+        raise RuntimeError("timeout")
+
+    monkeypatch.setattr(world.store, "get_credentials_row", broken)
+
+    with pytest.raises(HTTPException) as refused:
+        world.start()
+    assert refused.value.status_code == 503
+    with pytest.raises(HTTPException):
+        setup.status(world.user("owner"), W_MAIN)
+    assert world.store.row == before
+
+
+def test_a_failed_read_does_not_overwrite_at_the_callback(world, monkeypatch):
+    stale = world.start()
+    world.connect()
+    before = dict(world.store.row)
+    monkeypatch.setattr(
+        world.store, "get_credentials_row", lambda admin: (_ for _ in ()).throw(RuntimeError())
+    )
+
+    assert error_reason(setup.complete("code", stale["state"], None)) == "github_error"
+    assert world.store.row == before
+
+
+def test_a_failed_refresh_keeps_the_app_it_had(monkeypatch, settings_env):
+    settings_env()
+    good = credentials.StoredApp(
+        "9", "kept", "n", None, "cid", "csecret", "pem", "hook", "personal", None, None, None, None
+    )
+    answers = [good]
+
+    def load():
+        if not answers:
+            raise credentials.StoredAppUnavailable()
+        return answers.pop()
+
+    monkeypatch.setattr(credentials, "load_stored_app", load)
+    github_module.get_github_app.cache_clear()
+    first = github_module.get_github_app()
+    github_module._app_cache = (0.0, first)  # expired
+
+    assert github_module.get_github_app() is first
+    assert first.settings.github_app_slug == "kept"
 
 
 def test_the_github_client_refreshes_stored_credentials_without_a_restart(

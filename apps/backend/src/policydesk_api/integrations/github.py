@@ -574,6 +574,7 @@ MANIFEST_CODE = re.compile(r"[A-Za-z0-9_-]{1,128}")
 # How long a process keeps the GitHub App it built before checking the database for a newer one, so a
 # connection made on one worker reaches the others without a restart.
 APP_REFRESH_SECONDS = 30.0
+APP_RETRY_SECONDS = 5.0  # after a failed read, look again this soon
 _app_lock = threading.Lock()
 _app_cache: tuple[float, GitHubApp] | None = None
 
@@ -587,10 +588,17 @@ def get_github_app() -> GitHubApp:
             return _app_cache[1]
         from policydesk_api.services import github_app_credentials
 
-        settings = github_app_credentials.apply_stored_app(
-            get_settings(), github_app_credentials.load_stored_app()
-        )
         previous = _app_cache[1] if _app_cache else None
+        try:
+            stored = github_app_credentials.load_stored_app()
+        except github_app_credentials.StoredAppUnavailable:
+            # Keep what we had rather than briefly acting as if no App were stored. With nothing earlier,
+            # fall back to the environment settings, uncached so the next call tries the database again.
+            if previous:
+                _app_cache = (now - APP_REFRESH_SECONDS + APP_RETRY_SECONDS, previous)
+                return previous
+            return GitHubApp(get_settings())
+        settings = github_app_credentials.apply_stored_app(get_settings(), stored)
         # Keep the instance (and its installation-token cache) while nothing changed.
         app = previous if previous and previous.settings == settings else GitHubApp(settings)
         _app_cache = (now, app)
