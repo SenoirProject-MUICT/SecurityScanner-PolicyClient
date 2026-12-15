@@ -75,7 +75,9 @@ class RateLimiter:
         return attempts or None
 
     def _sweep(self, now: float) -> None:
-        for key in [key for key, attempts in self._attempts.items() if self._live(key, now) is None]:
+        for key in [
+            key for key, attempts in self._attempts.items() if self._live(key, now) is None
+        ]:
             del self._attempts[key]
 
 

@@ -157,9 +157,7 @@ def test_ten_wrong_passwords_then_a_429_with_retry_after(client, monkeypatch):
     assert 1 <= int(limited.headers["Retry-After"]) <= WINDOW
 
 
-def test_a_correct_sign_in_before_the_limit_still_works_and_clears_the_counter(
-    client, monkeypatch
-):
+def test_a_correct_sign_in_before_the_limit_still_works_and_clears_the_counter(client, monkeypatch):
     monkeypatch.setattr(auth_routes, "_auth_request", fake_supabase())
 
     for _ in range(PER_EMAIL - 1):
@@ -230,9 +228,7 @@ def test_ten_wrong_current_passwords_then_a_429(client, monkeypatch):
         assert response.status_code == 400
         assert response.json() == {"detail": "Current password is incorrect."}
 
-    limited = client.post(
-        CHANGE, json={"currentPassword": "nope", "newPassword": "new-password-1"}
-    )
+    limited = client.post(CHANGE, json={"currentPassword": "nope", "newPassword": "new-password-1"})
     assert limited.status_code == 429
     assert limited.json() == {"detail": LIMIT_MESSAGE}
     assert 1 <= int(limited.headers["Retry-After"]) <= WINDOW
