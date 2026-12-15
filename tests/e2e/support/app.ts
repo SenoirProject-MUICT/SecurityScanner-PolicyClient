@@ -3,7 +3,7 @@ import type { Team } from './fixtures'
 
 /** Page objects for the parts of the app these tests drive, using roles and accessible names. */
 export const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
-export const reviewSwitch = (page: Page) => page.getByRole('switch', { name: 'Policy review' })
+export const reviewSwitch = (page: Page) => page.getByRole('switch', { name: 'Require approval' })
 export const turnOffDialog = (page: Page) => page.getByRole('alertdialog', { name: 'Turn off policy review?' })
 export const openPolicy = (page: Page, team: Team, policyId: string) => page.goto(`/${team.workspaceId}/policies/${policyId}`)
 
@@ -17,8 +17,7 @@ export const policyCard = (page: Page, name: string) => page.getByRole('link').f
 
 /** The workspace settings page (sidebar "Settings"), on its "Policy review" section. */
 export async function openSettings(page: Page, team: Team) {
-  await page.goto(`/${team.workspaceId}/workspace-management`)
-  await page.getByRole('button', { name: 'Policy review' }).click()
+  await page.goto(`/${team.workspaceId}/workspace-management?section=policy-review`)
 }
 
 export async function openNewPolicy(page: Page, team: Team, name: string) {

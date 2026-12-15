@@ -55,15 +55,7 @@ Saving a policy publishes it right away. If your team wants a security admin or 
 
 ### 4. Connect GitHub (optional)
 
-Each installation uses its own GitHub App. With Policy Desk installed, run this once in a second terminal:
-
-```sh
-pnpm github:setup                  # your personal account
-pnpm github:setup --org <name>     # an organization
-pnpm github:setup --public         # several accounts without an organization
-```
-
-Then stop `pnpm start` with Ctrl+C, run it again, and click **Connect GitHub** on the **Code review** page. A local API cannot receive GitHub webhooks, so use **Sync now** to pick up changes. The App reads pull requests and checks, and can merge, close, or reopen them; Policy Desk only does that when a person asks, under their own GitHub account. Details, permissions, and production steps are in [`apps/backend/README.md`](apps/backend/README.md#github-repository-integration).
+Each installation uses its own GitHub App, and an owner creates it from inside Policy Desk: open **Code review**, click **Connect GitHub**, choose your personal account or an organization, and confirm **Create GitHub App** on GitHub. Policy Desk stores the App's credentials encrypted in its database, so there is nothing to copy and no restart. Only an owner who belongs to the workspace can do this, and replacing an existing App needs an explicit confirmation. A local API cannot receive GitHub webhooks, so use **Sync now** to pick up changes. The App reads pull requests and checks, and can merge, close, or reopen them; Policy Desk only does that when a person asks, under their own GitHub account. If you prefer to create the App by hand, see [Manual setup](apps/backend/README.md#manual-setup). Details, permissions, and production steps are in [`apps/backend/README.md`](apps/backend/README.md#github-repository-integration).
 
 ## Open it on your phone or another computer
 
@@ -152,7 +144,7 @@ Policy Desk uses these ports:
 
 - Another Supabase project is the usual owner of the 543xx ports. Stop it with `pnpm supabase stop --project-id <its name>` (its data is kept), or change the ports here.
 - After changing `[api] port`, delete the `POLICYDESK_SUPABASE_URL` line from `apps/backend/.env` so that `pnpm start` writes the new one.
-- If you moved the web client or API and use GitHub, run `pnpm github:setup --force --api-url http://localhost:<api port> --app-url http://localhost:<web port>` to create an app with the new addresses.
+- If you moved the web client or API and use GitHub, set `POLICYDESK_API_BASE_URL` and `POLICYDESK_APP_BASE_URL` in `apps/backend/.env` to the new addresses, then replace the GitHub App from **Code review** (it asks you to confirm), because GitHub keeps the addresses the App was created with.
 
 **"does not match the running local Supabase"** — A key or address in `apps/backend/.env` is from somewhere else. Delete the line named in the warning and run `pnpm start` again.
 

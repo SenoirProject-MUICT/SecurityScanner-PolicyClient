@@ -29,8 +29,9 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { path: 'repositories/:repositoryId', lazy: async () => ({ Component: (await import('@/pages/repository/page')).RepositoryPage }) },
       { path: 'repositories/:repositoryId/:requestId', lazy: async () => ({ Component: (await import('@/pages/review-detail/page')).ReviewDetailPage }) },
       // Members and Workspace settings belong to the owner; the assistant writes policies, so it stays with the writers.
+      // Team moved into Workspace settings; old links and bookmarks land on its Members section.
+      { path: 'team', element: <Navigate to="../workspace-management?section=members" replace /> },
       { element: <OwnerRouteLayout />, children: [
-        { path: 'team', lazy: async () => ({ Component: (await import('@/pages/team/page')).TeamPage }) },
         { path: 'workspace-management', lazy: async () => ({ Component: (await import('@/pages/workspace-management/page')).WorkspaceManagementPage }) },
       ] },
       { element: <WriterRouteLayout />, children: [

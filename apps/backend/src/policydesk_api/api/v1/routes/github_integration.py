@@ -6,10 +6,15 @@ from fastapi.responses import RedirectResponse
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.core.config import get_settings
-from policydesk_api.integrations.github import verify_webhook_signature
-from policydesk_api.schemas.repository import CompleteGithubLinkInput, LinkInstallationInput
+from policydesk_api.integrations.github import get_github_app, verify_webhook_signature
+from policydesk_api.schemas.repository import (
+    CompleteGithubLinkInput,
+    LinkInstallationInput,
+    StartGithubAppInput,
+)
 from policydesk_api.services import (
     github_accounts,
+    github_app_setup,
     github_webhooks,
     repository_connections,
     repository_sync,
@@ -21,6 +26,38 @@ router = APIRouter(prefix="/integrations/github", tags=["github integration"])
 @router.get("/status")
 def get_status(user: CurrentUser) -> dict:
     return repository_connections.github_status()
+
+
+@router.get("/app/status")
+def get_app_status(user: CurrentUser, workspace_id: str = Query(min_length=1)) -> dict:
+    return github_app_setup.status(user, workspace_id)
+
+
+@router.post("/app/manifest")
+def start_app_setup(payload: StartGithubAppInput, user: CurrentUser) -> dict:
+    return github_app_setup.start(
+        user,
+        payload.workspace_id,
+        payload.target,
+        payload.organization,
+        payload.public,
+        payload.confirm_replace,
+    )
+
+
+@router.get("/app/callback", response_class=RedirectResponse, status_code=302)
+def app_setup_callback(
+    code: str | None = None, state: str | None = None, error: str | None = None
+) -> RedirectResponse:
+    target = github_app_setup.complete(code, state, error)
+    home = get_settings().app_base_url.rstrip("/")
+    github = get_github_app().web_url
+    # Only ever back to the web app or on to GitHub, whatever the callback computed.
+    if target.startswith(f"{home}/"):
+        return RedirectResponse(target, status_code=302)
+    if target.startswith(f"{github}/"):
+        return RedirectResponse(target, status_code=302)
+    return RedirectResponse(home, status_code=302)
 
 
 @router.get("/install-url")
@@ -100,7 +137,7 @@ async def receive_webhook(
 ) -> dict:
     body = await request.body()
     if not verify_webhook_signature(
-        get_settings().github_webhook_secret, body, x_hub_signature_256
+        get_github_app().settings.github_webhook_secret, body, x_hub_signature_256
     ):
         raise HTTPException(status_code=401, detail="Invalid webhook signature.")
     if not x_github_event or not x_github_delivery:

@@ -17,7 +17,7 @@ test.describe('Sidebar actions', () => {
   })
 
   test('starts a new policy from any page @smoke', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/team' })
+    await openMockWorkspace(page, { path: '/workspace-management?section=members' })
     await page.getByRole('button', { name: 'New policy' }).click()
     const dialog = page.getByRole('dialog', { name: 'Create a policy' })
     await expect(dialog).toBeVisible()

@@ -58,7 +58,7 @@ export function GettingStarted({ workspaceName, isOwner, canCreate, onCreatePoli
           <p>A security admin or the workspace owner will add the first one. You can read and follow along here.</p>
         </div>}
       </li>
-      <li><StepLink {...team} onClick={isOwner ? () => onNavigate('/team') : undefined} /></li>
+      <li><StepLink {...team} onClick={isOwner ? () => onNavigate('/workspace-management?section=members') : undefined} /></li>
       <li><StepLink {...github} onClick={() => onNavigate('/repositories')} /></li>
     </ol>
   </section>
@@ -139,7 +139,7 @@ export function SetupNextStep({ isOwner, onNavigate }: Pick<Props, 'isOwner' | '
   return <aside className="setup-next" aria-label="Finish setting up" aria-busy={loading || undefined}>
     <SetupCount done={2} isLoading={loading} />
     <p><strong>Next: invite your team</strong><span>{team.detail}</span></p>
-    <Button variant="outline" disabled={loading} onClick={() => onNavigate('/team')}>Invite people</Button>
+    <Button variant="outline" disabled={loading} onClick={() => onNavigate('/workspace-management?section=members')}>Invite people</Button>
     <Button variant="ghost" disabled={loading} onClick={hide}>Hide</Button>
   </aside>
 }
