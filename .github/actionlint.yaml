@@ -1,0 +1,5 @@
+# Pre-existing: the database-schema job is switched off on purpose (see the comment on its if).
+paths:
+  .github/workflows/database-schema.yml:
+    ignore:
+      - constant expression "false" in condition

@@ -1,4 +1,6 @@
 # The checks show as "Policy Platform / <group> / <job>". fork-follow-up.yml refers to this name.
+# WHEN a job runs is decided in one place, .github/ci-rules.yml, by the "plan" job. Every job below
+# only asks "did plan say yes?". See .github/workflows/README.md.
 name: Policy Platform
 
 on:
@@ -6,17 +8,29 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Every 6 hours (UTC): 00:00, 06:00, 12:00, 18:00 = 07:00, 13:00, 19:00, 01:00 in Bangkok.
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: Which jobs to run (on the branch you pick)
+        type: choice
+        default: all
+        options: [all, client, backend, database, e2e, e2e-mock, e2e-stack]
 
 permissions:
   contents: read
 
+# A new push to a pull request cancels that pull request's older run. Runs on main (push, schedule,
+# manual) each get their own group and are never cancelled.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  affected:
-    name: Find affected projects
+  plan:
+    name: Plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -24,36 +38,38 @@ jobs:
       # nx-set-shas looks up the last successful run on main.
       actions: read
     outputs:
-      base: ${{ steps.shas.outputs.base }}
-      head: ${{ steps.shas.outputs.head }}
-      client: ${{ steps.projects.outputs.client }}
-      backend: ${{ steps.projects.outputs.backend }}
-      database: ${{ steps.projects.outputs.database }}
-      e2e-mock: ${{ steps.projects.outputs.e2e-mock }}
-      e2e-stack: ${{ steps.projects.outputs.e2e-stack }}
-      visual: ${{ steps.projects.outputs.visual }}
+      client: ${{ steps.plan.outputs.client }}
+      backend: ${{ steps.plan.outputs.backend }}
+      database: ${{ steps.plan.outputs.database }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      e2e_mock: ${{ steps.plan.outputs.e2e_mock }}
+      e2e_stack: ${{ steps.plan.outputs.e2e_stack }}
+      visual: ${{ steps.plan.outputs.visual }}
+      report: ${{ steps.plan.outputs.report }}
+      publish: ${{ steps.plan.outputs.publish }}
+      workflows: ${{ steps.plan.outputs.workflows }}
+      label: ${{ steps.plan.outputs.label }}
+      issue: ${{ steps.plan.outputs.issue }}
+      notify: ${{ steps.plan.outputs.notify }}
+      notify_mode: ${{ steps.plan.outputs.notify_mode }}
       labels: ${{ steps.labels.outputs.labels }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: ./.github/actions/setup-node
-      - id: shas
+      # Only pull requests need Nx: it says which projects their changes affect.
+      - if: github.event_name == 'pull_request'
+        uses: ./.github/actions/setup-node
+      - if: github.event_name == 'pull_request'
         uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
       # Which files belong to which project is in nx.json, .nxignore and each project.json.
       - id: projects
+        if: github.event_name == 'pull_request'
         run: |
           affected=$(pnpm -s nx show projects --affected --json)
-          echo "Affected: $affected"
-          flag() { echo "$1=$(jq --arg p "$2" 'index($p) != null' <<<"$affected")" >> "$GITHUB_OUTPUT"; }
-          flag client client
-          flag backend backend
-          flag database database
-          flag e2e-mock e2e
-          flag e2e-stack e2e-stack
-          flag visual visual
-          echo "Affected projects: \`$affected\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "affected=$(jq -c . <<<"$affected")" >> "$GITHUB_OUTPUT"
+      # The labels shown on the pull request (Client changes, ...). Not used to decide anything.
       - id: labels
         if: github.event_name == 'pull_request'
         run: |
@@ -67,13 +83,22 @@ jobs:
           name: pr-labels
           path: pr-labels.json
           retention-days: 7
+      - id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          AFFECTED: ${{ steps.projects.outputs.affected }}
+          # Labels people set on the pull request: ci:full and ci:skip-e2e.
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          DISPATCH_JOBS: ${{ inputs.jobs }}
+        run: node scripts/ci/plan.mjs
 
   label:
     name: Label pull request
-    needs: affected
-    if: >-
-      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]'
+    needs: plan
+    if: needs.plan.outputs.label == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -87,55 +112,53 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-          LABELS: ${{ needs.affected.outputs.labels }}
+          LABELS: ${{ needs.plan.outputs.labels }}
         run: node scripts/ci/apply-labels.mjs
+
+  workflows:
+    name: Workflow checks
+    needs: plan
+    if: needs.plan.outputs.workflows == 'true'
+    uses: ./.github/workflows/ci-workflows.yml
 
   client:
     name: Client
-    needs: affected
-    if: needs.affected.outputs.client == 'true'
+    needs: plan
+    if: needs.plan.outputs.client == 'true'
     uses: ./.github/workflows/ci-client.yml
-    with:
-      base: ${{ needs.affected.outputs.base }}
-      head: ${{ needs.affected.outputs.head }}
 
   backend:
     name: Backend
-    needs: affected
-    if: needs.affected.outputs.backend == 'true'
+    needs: plan
+    if: needs.plan.outputs.backend == 'true'
     uses: ./.github/workflows/ci-backend.yml
-    with:
-      base: ${{ needs.affected.outputs.base }}
-      head: ${{ needs.affected.outputs.head }}
 
   database:
     name: Database
-    needs: affected
-    if: needs.affected.outputs.database == 'true'
+    needs: plan
+    if: needs.plan.outputs.database == 'true'
     uses: ./.github/workflows/ci-database.yml
-    with:
-      base: ${{ needs.affected.outputs.base }}
-      head: ${{ needs.affected.outputs.head }}
 
   e2e:
     name: E2E
-    needs: affected
-    if: needs.affected.outputs.e2e-mock == 'true' || needs.affected.outputs.e2e-stack == 'true'
+    needs: plan
+    if: needs.plan.outputs.e2e == 'true'
     uses: ./.github/workflows/ci-e2e.yml
     with:
-      mock: ${{ needs.affected.outputs.e2e-mock == 'true' }}
-      stack: ${{ needs.affected.outputs.e2e-stack == 'true' }}
+      mock: ${{ needs.plan.outputs.e2e_mock == 'true' }}
+      stack: ${{ needs.plan.outputs.e2e_stack == 'true' }}
 
+  # Paused: ci-rules.yml says "no" everywhere. Change it there to turn it back on.
   visual:
     name: Visual
-    needs: affected
-    if: needs.affected.outputs.visual == 'true'
+    needs: plan
+    if: needs.plan.outputs.visual == 'true'
     uses: ./.github/workflows/ci-visual.yml
 
   report:
     name: Test report
-    needs: [e2e, visual]
-    if: ${{ !cancelled() && (needs.e2e.result != 'skipped' || needs.visual.result != 'skipped') }}
+    needs: [plan, e2e, visual]
+    if: ${{ !cancelled() && needs.plan.outputs.report == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -150,13 +173,12 @@ jobs:
           merge-multiple: true
       - uses: ./.github/actions/merge-report
 
-  # Pull requests from forks and Dependabot get a read-only token; fork-follow-up.yml publishes those.
+  # Pull requests from forks and Dependabot get a read-only token; fork-follow-up.yml publishes those
+  # (plan says "no" for them). Also needs the report to have been made.
   publish:
     name: Publish report
-    needs: report
-    if: >-
-      ${{ !cancelled() && needs.report.result == 'success' && (github.event_name == 'push' ||
-      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) }}
+    needs: [plan, report]
+    if: ${{ !cancelled() && needs.plan.outputs.publish == 'true' && needs.report.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -174,9 +196,10 @@ jobs:
           github-token: ${{ github.token }}
 
   # The one check to require in the branch ruleset. A skipped job is fine; a failed or cancelled one is not.
+  # Report, publish, issue and notify are left out on purpose: they must not block a merge.
   result:
     name: CI result
-    needs: [affected, client, backend, database, e2e, visual]
+    needs: [plan, workflows, client, backend, database, e2e, visual]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -187,3 +210,72 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
           jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS" > /dev/null
+
+  # One issue "Pipeline failing: Policy Platform": opened or commented on when main or a scheduled run
+  # fails, closed by the next green scheduled run. The only job allowed to write issues.
+  issue:
+    name: Pipeline issue
+    needs: [plan, workflows, client, backend, database, e2e, visual, report, publish]
+    # Also when plan itself failed, because then nothing else would tell anyone.
+    if: ${{ always() && (needs.plan.outputs.issue == 'true' || (needs.plan.result != 'success' && github.event_name != 'pull_request')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: playwright-report
+          path: playwright-report
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+          TRIGGER: ${{ github.event_name }}
+          WORKFLOW: ${{ github.workflow }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SHA: ${{ github.sha }}
+          REPORT_JSON: playwright-report/results.json
+        run: node scripts/ci/failure-issue.mjs
+
+  # A Discord message (setup: .github/workflows/README.md). Without the DISCORD_WEBHOOK_URL secret it
+  # does nothing, and it can never fail the pipeline.
+  notify:
+    name: Discord message
+    needs: [plan, workflows, client, backend, database, e2e, visual, report, publish]
+    if: ${{ always() && (needs.plan.outputs.notify == 'true' || (needs.plan.result != 'success' && github.event_name != 'pull_request')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: playwright-report
+          path: playwright-report
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          NEEDS: ${{ toJSON(needs) }}
+          NOTIFY_MODE: ${{ needs.plan.outputs.notify_mode }}
+          TRIGGER: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPORT_JSON: playwright-report/results.json
+        run: COMMIT_SUBJECT=$(git log -1 --format=%s) node scripts/ci/notify-discord.mjs

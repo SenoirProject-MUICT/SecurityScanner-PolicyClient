@@ -4,13 +4,6 @@ name: Database
 
 on:
   workflow_call:
-    inputs:
-      base:
-        type: string
-        required: true
-      head:
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -20,9 +13,6 @@ jobs:
     name: Migrations
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      NX_BASE: ${{ inputs.base }}
-      NX_HEAD: ${{ inputs.head }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,4 +22,8 @@ jobs:
       # Fails the pull request before Docker is needed when a migration lands older than the newest one on main.
       - run: node scripts/check-migration-order.mjs --base origin/main
       - run: node --test scripts/check-migration-order.test.mjs
-      - run: pnpm nx affected -t migrations-check
+      - uses: ./.github/actions/docker-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - run: pnpm nx run database:migrations-check
