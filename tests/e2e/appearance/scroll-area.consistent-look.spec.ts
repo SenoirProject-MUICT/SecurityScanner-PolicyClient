@@ -115,9 +115,11 @@ test('the panel, the sidebar and a textarea share the ScrollArea look @regressio
   await expect(page.getByRole('dialog', { name: 'Create a policy' })).toBeVisible()
   const slots = await page.evaluate(() => ({
     panel: document.querySelector('.app-panel-scroll')?.getAttribute('data-slot'),
+    tabindex: document.querySelector('.app-panel-scroll')?.getAttribute('tabindex'),
     sidebar: document.querySelector('.app-sidebar-content')?.getAttribute('data-slot'),
     textarea: (() => { const s = getComputedStyle(document.querySelector('textarea')!); return { width: s.scrollbarWidth, color: s.scrollbarColor } })(),
   }))
+  expect(slots.tabindex, 'the scroller adds no Tab stop in front of the page').toBeNull()
   expect(slots.panel).toBe('scroll-area-viewport')
   expect(slots.sidebar).toBe('scroll-area-viewport')
   expect(slots.textarea.width).toBe('thin')

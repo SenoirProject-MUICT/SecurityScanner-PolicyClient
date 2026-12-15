@@ -33,6 +33,10 @@ function ScrollArea({
           "min-h-0 w-full flex-1 rounded-[inherit] overscroll-contain outline-none",
           viewportClassName
         )}
+        // Base UI makes a scrollable viewport a Tab stop. Every region here holds its own focusable
+        // content, and a focusable scroller would take the click focus and change where Tab continues
+        // from, so it is left without a tabindex (browsers still scroll it with the keys).
+        tabIndex={undefined}
         {...viewportProps}
       >
         {children}
