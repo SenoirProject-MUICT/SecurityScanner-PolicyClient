@@ -147,8 +147,6 @@ test.describe('Overview page', () => {
     await expect(page).toHaveURL(new RegExp(`/${WORKSPACE_ID}/policies\\?view=calendar$`))
     await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
     const calendarOption = page.getByRole('radiogroup', { name: 'Policy view' }).getByRole('radio', { name: 'Calendar', exact: true })
-    // The Calendar view is added by PR #71; this assertion starts running once that PR is in main.
-    if (await calendarOption.count() === 0) test.skip(true, 'The Calendar view from PR #71 is not in main yet.')
     await expect(calendarOption).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByRole('region', { name: /^Policy calendar for / })).toBeVisible()
   })
