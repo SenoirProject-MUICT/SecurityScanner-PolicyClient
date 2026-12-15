@@ -107,11 +107,39 @@ export type PendingInstallation = {
   accountType: 'User' | 'Organization'
 }
 
+/** What `GET /integrations/github/app/status` says about the one GitHub App of this installation. No secrets. */
+export type GithubAppStatus = {
+  configured: boolean
+  /** `in_app` was created from Zentra; `server_settings` comes from the server's environment and cannot be replaced here. */
+  source: 'in_app' | 'server_settings' | null
+  appSlug: string | null
+  appName: string | null
+  appUrl: string | null
+  target: { type: 'personal' | 'organization'; login: string } | null
+  connectedAt: string | null
+  installation: { connected: boolean; count: number }
+  /** An owner of this workspace may start the connection. */
+  canManage: boolean
+  /** Only an owner of the workspace that connected the App may replace it. */
+  canReplace: boolean
+}
+
+export type GithubAppTarget = 'personal' | 'organization'
+
+export type StartGithubAppInput = { target: GithubAppTarget; organization?: string; confirmReplace?: boolean }
+
+/** Api mode posts GitHub's App manifest from the browser; mock mode creates the App in place. */
+export type StartGithubAppResult =
+  | { kind: 'form'; postUrl: string; manifest: string }
+  | { kind: 'connected'; status: GithubAppStatus }
+
 export type ConnectOptions = { /** Go to GitHub's install page to add another account. */ newAccount?: boolean }
 
 export type RepositoryIntegrationRepository = {
   /** Whether this server has a GitHub App set up. */
   getStatus(): Promise<{ configured: boolean }>
+  getAppStatus(workspaceId: string): Promise<GithubAppStatus>
+  startAppManifest(workspaceId: string, input: StartGithubAppInput): Promise<StartGithubAppResult>
   connect(workspaceId: string, options?: ConnectOptions): Promise<ConnectResult>
   listPendingInstallations(workspaceId: string, token: string): Promise<PendingInstallation[]>
   linkInstallation(workspaceId: string, token: string, installationId: number): Promise<RepositoryConnection>

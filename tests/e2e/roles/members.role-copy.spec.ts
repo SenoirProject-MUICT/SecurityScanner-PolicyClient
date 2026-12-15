@@ -5,7 +5,7 @@ import { joinCodesPanel, joinCodesButton, openTeam } from '../support/team-page'
 test.describe('invites and join codes create Reviewers', () => {
   test('the invite dialog says the person joins as a Reviewer, and offers no role choice @regression', async ({ team }) => {
     const page = await openTeam(team)
-    await page.getByRole('button', { name: 'Invite member' }).click()
+    await page.getByRole('button', { name: 'Invite people' }).click()
     const dialog = page.getByRole('dialog', { name: 'Invite a member' })
 
     await expect(dialog).toContainText('as a Reviewer once they accept it')

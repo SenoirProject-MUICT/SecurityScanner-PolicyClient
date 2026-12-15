@@ -2,6 +2,7 @@ import type { ReviewRequestFilters } from './types'
 
 export const repositoryQueryKeys = {
   githubStatus: () => ['github-status'] as const,
+  githubAppStatus: (workspaceId: string) => ['github-app-status', workspaceId] as const,
   pendingInstallations: (workspaceId: string, token: string) => ['github-pending-installations', workspaceId, token] as const,
   connections: (workspaceId: string) => ['repository-connections', workspaceId] as const,
   allReviewRequests: (workspaceId: string) => ['review-requests', workspaceId] as const,

@@ -13,8 +13,8 @@ test.describe('owner-only routes', () => {
         await expect(notice).toBeVisible()
         // One notice, not one per guarded route.
         await expect(notice).toHaveCount(1)
-        await expect(page.getByRole('heading', { name: 'Team members' })).toHaveCount(0)
-        await expect(page.getByRole('heading', { name: 'Workspace settings' })).toHaveCount(0)
+        await expect(page.getByRole('heading', { name: 'Members' })).toHaveCount(0)
+        await expect(page.getByRole('heading', { name: 'General' })).toHaveCount(0)
       })
     }
   }
@@ -22,9 +22,9 @@ test.describe('owner-only routes', () => {
   test('the owner opens both pages @smoke', async ({ team }) => {
     const page = await team.as('owner')
     await page.goto(`/${team.workspaceId}/team`)
-    await expect(page.getByRole('heading', { name: 'Team members' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible()
     await page.goto(`/${team.workspaceId}/workspace-management`)
-    await expect(page.getByRole('heading', { name: 'Workspace settings' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'General' })).toBeVisible()
   })
 })
 

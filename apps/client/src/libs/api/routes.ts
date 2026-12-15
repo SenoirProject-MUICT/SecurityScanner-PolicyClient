@@ -24,6 +24,8 @@ export const ApiRoute = {
   },
   integrations: {
     githubStatus: '/integrations/github/status',
+    githubAppStatus: '/integrations/github/app/status',
+    githubAppManifest: '/integrations/github/app/manifest',
     githubInstallUrl: '/integrations/github/install-url',
     githubPendingInstallations: '/integrations/github/pending-installations',
     githubUser: '/integrations/github/user',

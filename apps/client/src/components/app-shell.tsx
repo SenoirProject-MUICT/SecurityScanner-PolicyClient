@@ -12,6 +12,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { UpdateNotice } from '@/components/update-notice'
+import { GithubFirstEntryPrompt } from '@/components/github/first-entry-prompt'
 import { toast } from 'sonner'
 
 // Loaded with the pull request route, so the repository code stays out of the first screen.
@@ -83,6 +84,7 @@ function AppLayout() {
         </div>
         </div>
         {search.dialog}
+        <GithubFirstEntryPrompt />
       </SidebarProvider>
     </TooltipProvider>
   </div>

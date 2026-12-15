@@ -4,12 +4,12 @@ import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { workspaceMutationKeys, workspaceQueryKeys } from './query-keys'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import { createWorkspace, deleteWorkspace, inviteWorkspaceMember, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, transferWorkspaceOwnership, updateWorkspace, acceptWorkspaceInvite, declineWorkspaceInvite, listWorkspaceInvites, type WorkspaceMemberStatus, type AssignableRole } from './index'
+import { createWorkspace, deleteWorkspace, uploadWorkspaceBanner, deleteWorkspaceBanner, inviteWorkspaceMember, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, transferWorkspaceOwnership, updateWorkspace, acceptWorkspaceInvite, declineWorkspaceInvite, listWorkspaceInvites, type WorkspaceMemberStatus, type AssignableRole } from './index'
 import { WorkspaceAccessDeniedError } from './errors'
 import {
   canActOnPullRequests, canChangePolicyStatus, canChangeRoles, canConnectGitHub, canCreatePolicy,
   canDeletePolicies, canDeleteWorkspace, canDraftWithAI, canManageAppUpdates, canManageMembers,
-  canTransferOwnership, canViewWorkspaceSettings, canWriteLabels, canWritePolicies,
+  canTransferOwnership, canViewWorkspaceSettings, canWriteLabels, canWritePolicies, isWorkspaceOwner,
 } from './permissions'
 
 const WORKSPACE_QUERY_RETRY_LIMIT = 2
@@ -79,6 +79,10 @@ export function useWorkspaces() {
     },
   })
 
+  const refreshList = () => queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') })
+  const uploadBannerMutation = useMutation({ mutationKey: workspaceMutationKeys.banner(), mutationFn: ({ workspaceId, file }: { workspaceId: string; file: File }) => uploadWorkspaceBanner(workspaceId, file), onSuccess: refreshList })
+  const removeBannerMutation = useMutation({ mutationKey: workspaceMutationKeys.banner(), mutationFn: (workspaceId: string) => deleteWorkspaceBanner(workspaceId), onSuccess: refreshList })
+
   return {
     workspaces: workspacesQuery.data ?? [],
     selectedWorkspaceId,
@@ -92,6 +96,8 @@ export function useWorkspaces() {
     joinWorkspace: (code: string, open?: OpenWorkspace) => joinMutation.mutateAsync({ code, open }),
     updateWorkspace: (workspaceId: string, name: string) => updateMutation.mutateAsync({ workspaceId, name }),
     deleteWorkspace: deleteMutation.mutateAsync,
+    uploadBanner: (workspaceId: string, file: File) => uploadBannerMutation.mutateAsync({ workspaceId, file }),
+    removeBanner: removeBannerMutation.mutateAsync,
     isMutating: createMutation.isPending || joinMutation.isPending || updateMutation.isPending || deleteMutation.isPending,
   }
 }
@@ -194,6 +200,16 @@ export function useWorkspaceRole() {
   const { workspaces, selectedWorkspaceId, isLoading } = useWorkspaces()
   const role = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role
   return { role, isLoading }
+}
+
+/**
+ * Whether this person may start connecting the GitHub App: an owner of at least one workspace, and a
+ * member of the selected one. The server checks the same two things.
+ */
+export function useCanConnectGithubApp() {
+  const { workspaces, selectedWorkspaceId, isLoading } = useWorkspaces()
+  const isMember = workspaces.some((workspace) => workspace.id === selectedWorkspaceId)
+  return { canConnect: isMember && workspaces.some((workspace) => isWorkspaceOwner(workspace.role)), isLoading }
 }
 
 /** What the current role may do, computed by the permission module. */

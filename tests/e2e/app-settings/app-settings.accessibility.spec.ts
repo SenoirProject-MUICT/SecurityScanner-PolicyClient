@@ -1,4 +1,5 @@
 import { expect, test } from '../support/fixtures'
+import { connectDialog, connectGithubApp } from '../support/github'
 import { openMockWorkspace } from '../support/mock-workspace'
 
 test.skip(({ mode }) => mode !== 'mock', 'App settings are drawn by the mock client.')
@@ -18,22 +19,23 @@ test.describe('App settings accessibility', () => {
 
   test('announces the external GitHub settings link @a11y', async ({ page }) => {
     await openMockWorkspace(page, { path: '/app-settings' })
-    await page.getByRole('region', { name: 'GitHub' }).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
+    await connectGithubApp(page)
+    await connectDialog(page).getByRole('button', { name: 'Done' }).click()
 
     const link = page.getByRole('link', { name: 'Manage on GitHub, opens in a new tab', exact: true })
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
-  test('shows a role alert on a failed return and dismisses it from the keyboard @a11y', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings?github=error&reason=cancelled' })
-    const alert = page.getByRole('alert')
-    await expect(alert).toContainText('Could not connect GitHub')
-    await expect(alert).toContainText('You cancelled on GitHub, so nothing was connected.')
+  test('puts the failed return in a role alert inside a labelled dialog @a11y', async ({ page }) => {
+    await openMockWorkspace(page, { path: '/app-settings?github_app=error&reason=cancelled', shell: false })
+    const dialog = connectDialog(page)
+    await expect(dialog).toHaveAccessibleName('GitHub didn’t finish')
+    await expect(dialog).toHaveAccessibleDescription('Nothing was saved, so you can try again.')
+    await expect(dialog.getByRole('alert')).toContainText('You cancelled on GitHub.')
 
-    const dismiss = alert.getByRole('button', { name: 'Dismiss', exact: true })
-    await dismiss.focus()
-    await page.keyboard.press('Enter')
-    await expect(alert).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'GitHub', level: 2 })).toBeFocused()
   })
 })
