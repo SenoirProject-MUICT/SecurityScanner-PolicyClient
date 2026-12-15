@@ -65,9 +65,25 @@ The client only needs `VITE_API_BASE_URL`; it does not need Supabase credentials
 
 Workspace join codes are hashed for validation and encrypted for owner-only reveal. Set `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY` to a stable random secret in each backend environment; if omitted, the service role key is used to derive the encryption key. Keep this secret stable so previously created codes can still be revealed. Apply the `20261020000000_workspace_join_code_recovery.sql` migration before using code reveal in an existing database. Codes created before the migration cannot be recovered because only their hashes were stored.
 
+## Sign-in rate limiting
+
+Repeated failed sign-ins are limited so passwords cannot be brute-forced. The limits apply to `POST /api/v1/auth/sign-in` and to the current-password check of `POST /api/v1/auth/me/password`, and count failures inside a rolling 15-minute window:
+
+| Key | Limit | What it stops |
+| --- | --- | --- |
+| per email address (case-insensitive) | 10 failed sign-ins | guessing one account's password |
+| per client address | 30 failed sign-ins | walking through many accounts from one machine |
+| per signed-in account | 10 wrong current passwords | guessing the current password of a stolen session |
+
+Every failed attempt counts, whether or not the email exists — an unknown email and a wrong password get the same answer, so the limit never reveals which emails have accounts. A **successful** sign-in does not count and clears that email's counter. Over the limit the API answers `429` with `{"detail": "Too many sign-in attempts. Try again in a few minutes."}` and a `Retry-After` header (seconds until the oldest failure leaves the window). Nothing is locked: there is nothing to unlock, just wait — the window slides and the counter clears by itself, and a successful sign-in clears it immediately.
+
+The numbers are defaults in [`src/policydesk_api/core/config.py`](src/policydesk_api/core/config.py) (`sign_in_failures_per_email`, `sign_in_failures_per_address`, `password_change_failures_per_user`, `rate_limit_window_seconds`) and can be overridden per environment, for example `POLICYDESK_SIGN_IN_FAILURES_PER_EMAIL=20` in `apps/backend/.env`.
+
+The counters live in the API process's memory: `pnpm start` runs a single uvicorn, so one process sees every request. Behind a load balancer, or with several workers or replicas, each process keeps its own counters and the effective limit is the sum over the processes. Memory is bounded: the limiter keeps at most `rate_limit_max_tracked_keys` (10,000) keys, drops keys whose window has passed, and stops tracking new keys past the cap rather than blocking anyone. The client address is the socket peer; `X-Forwarded-For` is not trusted, so behind a proxy every request appears to come from the proxy until uvicorn's proxy-header support is configured.
+
 ## API routes
 
-- `/api/v1/auth/*` — proxies sign-in, sign-up, refresh, sign-out, current user, and profile updates to Supabase Auth.
+- `/api/v1/auth/*` — proxies sign-in, sign-up, refresh, sign-out, current user, and profile updates to Supabase Auth. Sign-in is rate-limited ([Sign-in rate limiting](#sign-in-rate-limiting)): too many failed attempts answer `429` with a `Retry-After` header.
 - `POST /api/v1/auth/me/password` (`{"currentPassword", "newPassword"}`) — the signed-in person changes their own password; success is `204 No Content`. The current password is verified against Supabase Auth first: a wrong one is `400 {"detail": "Current password is incorrect."}`, and `newPassword` must be 8–72 UTF-8 bytes (`422`) and differ from the current one (`400 {"detail": "New password must be different."}`). The update uses the service role server-side and always targets the signed-in account; the request carries no user id.
 - `/api/v1/policies` and `/api/v1/policies/activity` — policy records and activity history.
 - `/api/v1/policies/{id}/submit`, `/approve`, and `/reject` — the review workflow, available only when the workspace has policy review on (`409` otherwise) and limited to security admins and the owner (a submitter who is not the only writer needs someone else to approve). `POST /api/v1/policies/{id}/publish` publishes a draft when review is off. `/history` is the per-policy history. `PATCH /api/v1/policies/{id}/status` turns published policies on or off and is limited to security admins and the owner. Reviewers can read everything but change nothing.

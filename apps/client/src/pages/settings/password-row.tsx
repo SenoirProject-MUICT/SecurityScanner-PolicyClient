@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SettingsRow } from '@/components/settings/settings-row'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
+import { isSignInRateLimited, signInRetryText } from '@/libs/auth/rate-limit'
 
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, 'Enter your current password.'),
@@ -32,6 +33,14 @@ type ServerError = { title: string; body: string }
 type ServerField = 'currentPassword' | 'newPassword' | null
 
 function describeServerError(cause: unknown): { error: ServerError; field: ServerField } {
+  // The change endpoint proves the current password like a sign-in, so the same 429 protects
+  // it; the wait comes from Retry-After when the server sent one.
+  if (isSignInRateLimited(cause)) {
+    return {
+      error: { title: 'Too many attempts.', body: `${signInRetryText(cause)} Nothing was changed.` },
+      field: 'currentPassword',
+    }
+  }
   const message = cause instanceof Error ? cause.message : ''
   if (/current password is incorrect/i.test(message)) {
     return { error: { title: 'Current password is wrong.', body: 'Check it and try again. Nothing was changed.' }, field: 'currentPassword' }

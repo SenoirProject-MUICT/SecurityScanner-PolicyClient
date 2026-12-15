@@ -1,25 +1,42 @@
 import type { AuthService, AuthUser } from './types'
 import { simulateMockLoading } from '@/libs/mock-delay'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from './password'
+import { ApiError } from '@/libs/api/client'
 
 const storageKey = 'policy-desk.mock-auth.v1'
 /** One-way verifiers for the mock's password check. Kept in memory for this tab, never in storage. */
 const passwordVerifiers = new Map<string, string>()
 const demoUser: AuthUser = { id: 'mock-demo-user', name: 'Alex Morgan', email: 'alex@zentra.demo', avatarUrl: null }
 
+// The same 429 the API's limiter answers with, reproduced with a smaller limit so tests and the
+// demo can reach it quickly. The API's generous numbers live in apps/backend/src/policydesk_api/core/config.py.
+const MOCK_FAILURE_LIMIT = 3
+const MOCK_RATE_LIMIT_SECONDS = 15 * 60
+const failedSignInAttempts = new Map<string, number>()
+const failedPasswordChanges = new Map<string, number>()
+
+function rateLimitError(): Error {
+  return new ApiError('Too many sign-in attempts. Try again in a few minutes.', 429, { retryAfterSeconds: MOCK_RATE_LIMIT_SECONDS })
+}
+
 const avatarLimits = { maxBytes: 2 * 1024 * 1024 }
 
 export const mockAuthService: AuthService = {
   async getCurrentUser() { await simulateMockLoading(); return readSession() },
   async signIn(email, password) {
-    if (!email.trim() || password.length < 6) throw new Error('Enter a valid email and a password with at least 6 characters.')
     const normalizedEmail = email.trim().toLocaleLowerCase()
+    if ((failedSignInAttempts.get(normalizedEmail) ?? 0) >= MOCK_FAILURE_LIMIT) throw rateLimitError()
+    if (!email.trim() || password.length < 6) {
+      failedSignInAttempts.set(normalizedEmail, (failedSignInAttempts.get(normalizedEmail) ?? 0) + 1)
+      throw new Error('Enter a valid email and a password with at least 6 characters.')
+    }
     const user = normalizedEmail === demoUser.email ? demoUser : {
       id: `mock-${simpleHash(normalizedEmail)}`,
       email: normalizedEmail,
       name: normalizedEmail.split('@')[0].split(/[._-]/).map(capitalize).join(' '),
       avatarUrl: null,
     }
+    failedSignInAttempts.delete(normalizedEmail)
     writeSession(user)
     rememberPassword(user.id, password)
     notify(user)
@@ -67,11 +84,16 @@ export const mockAuthService: AuthService = {
     const current = readSession()
     if (!current) throw new Error('Sign in before changing your password.')
     await simulateMockLoading('change-password')
+    if ((failedPasswordChanges.get(current.id) ?? 0) >= MOCK_FAILURE_LIMIT) throw rateLimitError()
     const stored = passwordVerifiers.get(current.id)
-    if (stored && simpleHash(currentPassword) !== stored) throw new Error('Current password is incorrect.')
+    if (stored && simpleHash(currentPassword) !== stored) {
+      failedPasswordChanges.set(current.id, (failedPasswordChanges.get(current.id) ?? 0) + 1)
+      throw new Error('Current password is incorrect.')
+    }
     if (newPassword === currentPassword || (stored && simpleHash(newPassword) === stored)) throw new Error('New password must be different.')
     if (newPassword.length < MIN_PASSWORD_LENGTH) throw new Error('Use at least 8 characters.')
     if (!isPasswordWithinByteLimit(newPassword)) throw new Error(PASSWORD_BYTE_LIMIT_MESSAGE)
+    failedPasswordChanges.delete(current.id)
     rememberPassword(current.id, newPassword)
   },
   async signOut() { writeSession(null); notify(null) },

@@ -9,11 +9,15 @@ export { ApiRoute, HttpMethod, HttpStatus } from './routes'
 
 export class ApiError extends Error {
   readonly status: number
+  /** How long the server asked us to wait, in seconds, from a 429 response's Retry-After header. */
+  readonly retryAfterSeconds?: number
 
-  constructor(message: string, status: number, options?: ErrorOptions) {
-    super(message, options)
+  constructor(message: string, status: number, options: ErrorOptions & { retryAfterSeconds?: number } = {}) {
+    const { retryAfterSeconds, ...errorOptions } = options
+    super(message, errorOptions)
     this.name = 'ApiError'
     this.status = status
+    if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds
   }
 }
 
@@ -47,7 +51,12 @@ function toApiError(error: unknown): unknown {
       return new ApiError(cancelled ? error.message : `Could not reach ${BRAND.name}. Check your connection and try again.`, 0, { cause: error })
     }
     const data = error.response.data
-    return new ApiError(errorDetail(data?.detail) || data?.error || error.message || 'API request failed.', error.response.status, { cause: error })
+    // Retry-After is a plain number of seconds; anything else means "no wait given".
+    const retryAfter = Number(error.response.headers?.['retry-after'])
+    return new ApiError(errorDetail(data?.detail) || data?.error || error.message || 'API request failed.', error.response.status, {
+      cause: error,
+      retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : undefined,
+    })
   }
   return error
 }
