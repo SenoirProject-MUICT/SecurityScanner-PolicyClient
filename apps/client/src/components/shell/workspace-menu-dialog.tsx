@@ -117,7 +117,7 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
         <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current?.bannerUrl} />
         {canInvite && <div className="shell-menu-actions">
           <DropdownMenuLinkItem className="shell-menu-action" closeOnClick render={<NavLink to={withWorkspaceId('/workspace-management?section=general', workspaceId)} onClick={closeDrawer} />}>
-            <Settings aria-hidden="true" strokeWidth={1.75} />Workspace settings
+            <Settings aria-hidden="true" strokeWidth={1.75} />Settings
           </DropdownMenuLinkItem>
           <DropdownMenuItem className="shell-menu-action" onClick={startInvite}>
             <UserPlus aria-hidden="true" strokeWidth={1.75} />Invite people
@@ -198,7 +198,7 @@ function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, worksp
     <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current?.bannerUrl} />
     {canInvite && <div className="shell-menu-actions">
       <NavLink className="shell-menu-action" to={withWorkspaceId('/workspace-management?section=general', workspaceId)} onClick={closeDrawer}>
-        <Settings aria-hidden="true" strokeWidth={1.75} />Workspace settings
+        <Settings aria-hidden="true" strokeWidth={1.75} />Settings
       </NavLink>
       <button type="button" className="shell-menu-action" onClick={startInvite}><UserPlus aria-hidden="true" strokeWidth={1.75} />Invite people</button>
     </div>}

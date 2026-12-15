@@ -27,13 +27,13 @@ test.describe('Phone held sideways', () => {
     expect(Math.round((await overview.boundingBox())!.height)).toBe(44)
     expect(Math.round((await page.getByRole('button', { name: /^Workspace menu/ }).boundingBox())!.height)).toBe(56)
 
-    // Settings sits below the fold in a 390px-tall drawer; it is reachable by scrolling the menu.
+    // The last destination sits below the fold in a 390px-tall drawer; it is reachable by scrolling the menu.
     const menu = page.locator('[data-mobile="true"] .app-sidebar-content')
-    const settings = navLink(page, 'Settings')
+    const codeReview = navLink(page, 'Code review')
     await menu.evaluate((element) => { element.scrollTop = element.scrollHeight })
-    await expect(settings).toBeVisible()
-    await settings.click()
-    await expect(page).toHaveURL(/\/workspace-management$/)
+    await expect(codeReview).toBeVisible()
+    await codeReview.click()
+    await expect(page).toHaveURL(/\/repositories$/)
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 })

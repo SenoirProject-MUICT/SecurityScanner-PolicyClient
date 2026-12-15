@@ -5,12 +5,12 @@ import { expect, uniqueId } from './fixtures'
  * Signs in a fresh admin of a fresh workspace in the mock client, which keeps everything in
  * localStorage. Seeds once per tab, so signing out or reloading behaves as it would for a user.
  */
-export async function openMockWorkspace(page: Page, { path = '', theme, githubPrompt = false, githubApp, shell = true }: { path?: string; theme?: 'light' | 'dark'; githubPrompt?: boolean; githubApp?: 'unavailable'; /** False when a dialog opens over the page at once and hides the sidebar button from the accessibility tree. */ shell?: boolean } = {}) {
+export async function openMockWorkspace(page: Page, { path = '', theme, githubPrompt = false, githubApp, shell = true, workspaceName = 'E2E workspace' }: { path?: string; theme?: 'light' | 'dark'; githubPrompt?: boolean; githubApp?: 'unavailable'; /** False when a dialog opens over the page at once and hides the sidebar button from the accessibility tree. */ shell?: boolean; workspaceName?: string } = {}) {
   const workspaceId = `mock-workspace-${uniqueId()}`
   const user = { id: 'mock-e2e-admin', name: 'Alex Admin', email: 'alex@example.com' }
   const now = new Date().toISOString()
   const workspaces = {
-    workspaces: [{ id: workspaceId, name: 'E2E workspace', createdAt: now }],
+    workspaces: [{ id: workspaceId, name: workspaceName, createdAt: now }],
     members: [{ id: 'membership-admin', workspaceId, userId: user.id, email: user.email, name: user.name, role: 'owner', status: 'active', isDefault: true, createdAt: now }],
     joinCodes: [],
   }

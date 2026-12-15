@@ -35,7 +35,8 @@ test.describe('the phone drawer and sheets by role', () => {
     await page.goto(`/${team.workspaceId}`)
     await openDrawer(page)
 
-    for (const name of ['Members', 'Settings', 'Draft with AI']) await expect(navLink(page, name)).toBeVisible()
+    await expect(navLink(page, 'Draft with AI')).toBeVisible()
+    for (const name of ['Members', 'Settings']) await expect(navLink(page, name)).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'New policy' })).toBeVisible()
   })
 
@@ -47,7 +48,7 @@ test.describe('the phone drawer and sheets by role', () => {
       await workspaceMenuButton(page).click()
       const sheet = page.getByRole('dialog', { name: 'Workspace menu' })
       await expect(sheet).toBeVisible()
-      await expect(sheet.getByRole('link', { name: 'Workspace settings' })).toHaveCount(0)
+      await expect(sheet.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
       await expect(sheet.getByRole('button', { name: 'Invite people' })).toHaveCount(0)
       await expect(sheet.getByText('All workspaces')).toBeVisible()
       await page.keyboard.press('Escape')
@@ -59,7 +60,7 @@ test.describe('the phone drawer and sheets by role', () => {
     await page.getByRole('button', { name: 'Toggle sidebar' }).click()
     await workspaceMenuButton(page).click()
     const sheet = page.getByRole('dialog', { name: 'Workspace menu' })
-    await expect(sheet.getByRole('link', { name: 'Workspace settings' })).toBeVisible()
+    await expect(sheet.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
     await expect(sheet.getByRole('button', { name: 'Invite people' })).toBeVisible()
   })
 })

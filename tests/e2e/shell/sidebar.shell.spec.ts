@@ -133,7 +133,7 @@ test.describe('Workspace menu', () => {
     await openMockWorkspace(page)
     await workspaceMenuButton(page).click()
     const menu = page.getByRole('menu')
-    await expect(menu.getByRole('menuitem', { name: 'Workspace settings' })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible()
     await menu.getByRole('menuitem', { name: 'Invite people' }).click()
     const dialog = page.getByRole('dialog', { name: 'Invite a member' })
     await expect(dialog).toBeVisible()
@@ -146,7 +146,7 @@ test.describe('Workspace menu', () => {
   test('sends Settings to the workspace settings route @regression', async ({ page }) => {
     const { workspaceId } = await openMockWorkspace(page)
     await workspaceMenuButton(page).click()
-    await page.getByRole('menuitem', { name: 'Workspace settings' }).click()
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}/workspace-management\\?section=general$`))
   })
 })

@@ -66,14 +66,13 @@ test.describe('Workspace settings sections follow the URL', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Members' })).toBeFocused()
   })
 
-  test('the sidebar marks Members and Settings separately @regression', async ({ team }) => {
+  test('the sidebar carries no Members or Settings entry on these pages @regression', async ({ team }) => {
     const page = await team.as('owner')
     await page.goto(settingsPath(team.workspaceId, 'members'))
     const sidebar = page.locator('.app-sidebar-content')
-    await expect(sidebar.getByRole('link', { name: 'Members', exact: true })).toHaveAttribute('aria-current', 'page')
-    await expect(sidebar.getByRole('link', { name: 'Settings', exact: true })).not.toHaveAttribute('aria-current', 'page')
-    await sectionLink(page, 'General').click()
-    await expect(sidebar.getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { level: 1, name: 'Members' })).toBeVisible()
+    await expect(sidebar.getByRole('link', { name: 'Members', exact: true })).toHaveCount(0)
+    await expect(sidebar.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
   })
 
   test('a Security admin and a Reviewer cannot reach any section @regression', async ({ team }) => {
