@@ -50,6 +50,7 @@ export const apiWorkspaceMemberService: WorkspaceMemberService = {
   async setRole(workspaceId, memberId, role) { await invoke({ action: 'set-role', workspaceId, memberId, role }) },
   async setStatus(workspaceId, memberId, status) { await invoke({ action: 'set-status', workspaceId, memberId, status }) },
   async remove(workspaceId, memberId) { await invoke({ action: 'remove', workspaceId, memberId }) },
+  async transferOwnership(workspaceId, memberId) { await invoke({ action: 'transfer-ownership', workspaceId, memberId }) },
 }
 
 async function invoke<T = unknown>(body: Record<string, unknown>): Promise<T> {

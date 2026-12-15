@@ -1,5 +1,5 @@
 import { simulateMockLoading } from '@/libs/mock-delay'
-import type { CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService } from './types'
+import type { CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceRole } from './types'
 import { WorkspaceAccessDeniedError } from './errors'
 
 const storageKey = 'policy-desk.mock-workspaces.v1'
@@ -207,8 +207,9 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     const data = readData()
     const members = requireAdmin(data, workspaceId)
     const member = requireMember(members, memberId)
-    if (member.role === 'owner' && role !== 'owner') throw new Error('The workspace owner cannot be removed or demoted. Transfer ownership first.')
-    if (role === 'owner') throw new Error('A second owner can only be created by transferring ownership.')
+    // The type already keeps 'owner' out; the checks stay for anyone writing to storage by hand.
+    if (member.role === 'owner') throw new Error('The workspace owner cannot be removed or demoted. Transfer ownership first.')
+    if ((role as WorkspaceRole) === 'owner') throw new Error('A second owner can only be created by transferring ownership.')
     member.role = role
     writeData(data)
   },
@@ -228,6 +229,19 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     const member = requireMember(members, memberId)
     if (member.role === 'owner') throw new Error('The workspace owner cannot be removed or demoted. Transfer ownership first.')
     data.members = data.members.filter((item) => item.id !== memberId)
+    writeData(data)
+  },
+  async transferOwnership(workspaceId, memberId) {
+    await simulateMockLoading()
+    const data = readData()
+    const members = requireAdmin(data, workspaceId)
+    const member = requireMember(members, memberId)
+    // The same rules the database function re-verifies: an active security admin, and never yourself.
+    if (member.role !== 'security_admin' || member.status !== 'active') throw new Error('Ownership can only be transferred to an active security admin.')
+    const own = members.find((item) => item.userId === readCurrentUserId())
+    if (own && member.id === own.id) throw new Error('You already own this workspace.')
+    member.role = 'owner'
+    if (own) own.role = 'security_admin'
     writeData(data)
   },
 }

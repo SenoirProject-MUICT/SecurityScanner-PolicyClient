@@ -4,8 +4,13 @@ import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { workspaceMutationKeys, workspaceQueryKeys } from './query-keys'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import { createWorkspace, deleteWorkspace, inviteWorkspaceMember, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, updateWorkspace, acceptWorkspaceInvite, declineWorkspaceInvite, listWorkspaceInvites, type WorkspaceMemberStatus, type WorkspaceRole } from './index'
+import { createWorkspace, deleteWorkspace, inviteWorkspaceMember, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, transferWorkspaceOwnership, updateWorkspace, acceptWorkspaceInvite, declineWorkspaceInvite, listWorkspaceInvites, type WorkspaceMemberStatus, type AssignableRole } from './index'
 import { WorkspaceAccessDeniedError } from './errors'
+import {
+  canActOnPullRequests, canChangePolicyStatus, canChangeRoles, canConnectGitHub, canCreatePolicy,
+  canDeletePolicies, canDeleteWorkspace, canDraftWithAI, canManageAppUpdates, canManageMembers,
+  canTransferOwnership, canViewWorkspaceSettings, canWriteLabels, canWritePolicies,
+} from './permissions'
 
 const WORKSPACE_QUERY_RETRY_LIMIT = 2
 
@@ -139,23 +144,36 @@ export function useWorkspaceInvites() {
 
 export function useWorkspaceMembers() {
   const queryClient = useQueryClient()
+  const { user } = useAuth()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const membersQuery = useQuery({ queryKey: workspaceQueryKeys.members(workspaceId), queryFn: () => listWorkspaceMembers(workspaceId), enabled: Boolean(workspaceId) })
   const invalidate = () => queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.members(workspaceId) })
   const inviteMutation = useMutation({ mutationKey: workspaceMutationKeys.invite(workspaceId), mutationFn: ({ email }: { email: string }) => inviteWorkspaceMember(workspaceId, email), onSuccess: invalidate })
-  const roleMutation = useMutation({ mutationKey: workspaceMutationKeys.changeRole(workspaceId), mutationFn: ({ memberId, role }: { memberId: string; role: WorkspaceRole }) => setWorkspaceMemberRole(workspaceId, memberId, role), onSuccess: invalidate })
+  const roleMutation = useMutation({ mutationKey: workspaceMutationKeys.changeRole(workspaceId), mutationFn: ({ memberId, role }: { memberId: string; role: AssignableRole }) => setWorkspaceMemberRole(workspaceId, memberId, role), onSuccess: invalidate })
   const statusMutation = useMutation({ mutationKey: workspaceMutationKeys.changeStatus(workspaceId), mutationFn: ({ memberId, status }: { memberId: string; status: Exclude<WorkspaceMemberStatus, 'invited'> }) => setWorkspaceMemberStatus(workspaceId, memberId, status), onSuccess: invalidate })
   const removeMutation = useMutation({ mutationKey: workspaceMutationKeys.removeMember(workspaceId), mutationFn: removeWorkspaceMember.bind(null, workspaceId), onSuccess: invalidate })
+  // Transferring ownership changes the caller's own role, so the workspace list is as stale as the member list.
+  const transferMutation = useMutation({
+    mutationKey: workspaceMutationKeys.transferOwnership(workspaceId),
+    mutationFn: ({ memberId }: { memberId: string }) => transferWorkspaceOwnership(workspaceId, memberId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.members(workspaceId) }),
+        queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') }),
+      ])
+    },
+  })
   return {
     members: membersQuery.data?.members ?? [],
     canManage: membersQuery.data?.canManage ?? false,
     isLoading: Boolean(workspaceId) && membersQuery.isPending,
     error: membersQuery.error instanceof Error ? membersQuery.error.message : '',
     invite: (email: string) => inviteMutation.mutateAsync({ email }),
-    changeRole: (memberId: string, role: WorkspaceRole) => roleMutation.mutateAsync({ memberId, role }),
+    changeRole: (memberId: string, role: AssignableRole) => roleMutation.mutateAsync({ memberId, role }),
     changeStatus: (memberId: string, status: Exclude<WorkspaceMemberStatus, 'invited'>) => statusMutation.mutateAsync({ memberId, status }),
     remove: removeMutation.mutateAsync,
-    isMutating: inviteMutation.isPending || roleMutation.isPending || statusMutation.isPending || removeMutation.isPending,
+    transferOwnership: (memberId: string) => transferMutation.mutateAsync({ memberId }),
+    isMutating: inviteMutation.isPending || roleMutation.isPending || statusMutation.isPending || removeMutation.isPending || transferMutation.isPending,
   }
 }
 
@@ -170,7 +188,32 @@ export function useWorkspaceJoinCodes() {
   return { codes: codesQuery.data ?? [], isLoading: codesQuery.isPending, error: codesQuery.error instanceof Error ? codesQuery.error.message : '', create: createMutation.mutateAsync, reveal: revealMutation.mutateAsync, isRevealing: revealMutation.isPending, revealingCodeId: revealMutation.variables, revoke: revokeMutation.mutateAsync, isMutating: createMutation.isPending || revokeMutation.isPending }
 }
 
-export function useIsWorkspaceAdmin() {
+/** The signed-in account's role in the selected workspace, or null while it loads or for a non-member. */
+export function useWorkspaceRole() {
   const { workspaces, selectedWorkspaceId, isLoading } = useWorkspaces()
-  return { isAdmin: workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role === 'owner', isLoading }
+  const role = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role
+  return { role, isLoading }
+}
+
+/** What the current role may do, computed by the permission module. */
+export function useWorkspacePermissions() {
+  const { role, isLoading } = useWorkspaceRole()
+  return {
+    role,
+    isLoading,
+    canViewWorkspaceSettings: canViewWorkspaceSettings(role),
+    canManageMembers: canManageMembers(role),
+    canChangeRoles: canChangeRoles(role),
+    canConnectGitHub: canConnectGitHub(role),
+    canDeleteWorkspace: canDeleteWorkspace(role),
+    canTransferOwnership: canTransferOwnership(role),
+    canManageAppUpdates: canManageAppUpdates(role),
+    canCreatePolicy: canCreatePolicy(role),
+    canWritePolicies: canWritePolicies(role),
+    canDeletePolicies: canDeletePolicies(role),
+    canChangePolicyStatus: canChangePolicyStatus(role),
+    canWriteLabels: canWriteLabels(role),
+    canActOnPullRequests: canActOnPullRequests(role),
+    canDraftWithAI: canDraftWithAI(role),
+  }
 }
