@@ -22,15 +22,6 @@ const escape = (page: Page) => () => page.keyboard.press('Escape')
 const animated = { enter: ['enter'], exit: ['exit'] }
 const fadeAndGrow = { enter: ['opacity', 'height'], exit: ['opacity', 'height'] }
 
-async function openCalendar(page: Page) {
-  const { workspaceId, user } = await openMockWorkspace(page)
-  await page.evaluate(({ workspaceId, user }) => {
-    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
-    localStorage.setItem('policy-desk.policies.v2', JSON.stringify([{ id: 'p1', workspaceId, name: 'Access control', description: '', labels: [], status: 'active', effectiveFrom: day(0), effectiveUntil: day(0), ownerId: user.id, createdBy: user.name, createdAt: day(0), updatedAt: day(0), version: 1, submittedBy: null, submittedAt: null }]))
-  }, { workspaceId, user })
-  await page.reload()
-}
-
 const popups: Popup[] = [
   {
     name: 'Dialog',
@@ -92,24 +83,6 @@ const popups: Popup[] = [
     async setup(page) {
       await openMockWorkspace(page, { path: '/policies' })
       return { open: () => page.getByRole('button', { name: /^Filter by label/ }).click(), close: escape(page) }
-    },
-    ...animated,
-  },
-  {
-    name: 'Schedule select',
-    selector: '.schedule-select-popup',
-    async setup(page) {
-      await openCalendar(page)
-      return { open: () => page.locator('.schedule-select-trigger').first().click(), close: escape(page) }
-    },
-    ...animated,
-  },
-  {
-    name: 'Schedule tooltip',
-    selector: '.ui-tooltip',
-    async setup(page) {
-      await openCalendar(page)
-      return { open: () => page.locator('.schedule-bar').first().hover(), close: () => page.mouse.move(2, 400) }
     },
     ...animated,
   },

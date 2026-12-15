@@ -61,6 +61,30 @@ export function runSupabase(args, { progress } = {}) {
   })
 }
 
+// The data-deleting statement kinds the start and update scripts warn about before a migration runs.
+// Best-effort: line and block comments are stripped, and a statement means text between semicolons.
+export function destructiveStatements(text) {
+  const found = []
+  const stripped = String(text).replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ')
+  for (const statement of stripped.split(';')) {
+    const sql = statement.trim()
+    if (!sql) continue
+    if (/^drop\s+table\b/i.test(sql)) found.push('DROP TABLE')
+    if (/^alter\s+table\b/i.test(sql) && /\bdrop\s+column\b/i.test(sql)) found.push('DROP COLUMN')
+    if (/^truncate\b/i.test(sql)) found.push('TRUNCATE')
+    if (/^delete\s+from\b/i.test(sql) && !/\bwhere\b/i.test(sql)) found.push('DELETE without WHERE')
+  }
+  return [...new Set(found)]
+}
+
+// Which of the given migration files would delete data, as { file, statements }. Missing files are skipped.
+export function destructiveMigrations(files) {
+  return files.flatMap((file) => {
+    const statements = existsSync(file) ? destructiveStatements(readFileSync(file, 'utf8')) : []
+    return statements.length ? [{ file, statements }] : []
+  })
+}
+
 export function parseEnv(text) {
   const values = {}
   for (const line of text.split(/\r?\n/)) {

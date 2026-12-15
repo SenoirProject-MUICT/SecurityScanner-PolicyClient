@@ -168,6 +168,7 @@ export function useWorkspaceMembers() {
     canManage: membersQuery.data?.canManage ?? false,
     isLoading: Boolean(workspaceId) && membersQuery.isPending,
     error: membersQuery.error instanceof Error ? membersQuery.error.message : '',
+    refetch: membersQuery.refetch,
     invite: (email: string) => inviteMutation.mutateAsync({ email }),
     changeRole: (memberId: string, role: AssignableRole) => roleMutation.mutateAsync({ memberId, role }),
     changeStatus: (memberId: string, status: Exclude<WorkspaceMemberStatus, 'invited'>) => statusMutation.mutateAsync({ memberId, status }),

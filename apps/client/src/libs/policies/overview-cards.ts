@@ -38,3 +38,26 @@ export function rememberApprovalBanner(userId: string | undefined, workspaceId: 
     else window.localStorage.removeItem(approvalBannerKey(userId, workspaceId))
   } catch { /* Without storage the page simply loads without reserving space. */ }
 }
+
+/** How many rows each Overview section showed last visit, so loading skeletons keep their height. */
+export type OverviewSectionCounts = { attention?: number; status?: number; coming?: number; recent?: number }
+const sectionCountsKey = (userId: string, workspaceId: string) => `policydesk-overview-counts:v1:${userId}:${workspaceId}`
+
+export function readOverviewSectionCounts(userId: string | undefined, workspaceId: string | undefined): OverviewSectionCounts {
+  if (!userId || !workspaceId) return {}
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(sectionCountsKey(userId, workspaceId)) ?? '{}')
+    if (!value || typeof value !== 'object') return {}
+    const record = value as Record<string, unknown>
+    const counts: OverviewSectionCounts = {}
+    for (const key of ['attention', 'status', 'coming', 'recent'] as const) {
+      if (typeof record[key] === 'number' && Number.isFinite(record[key])) counts[key] = Math.max(0, Math.min(12, Math.floor(record[key] as number)))
+    }
+    return counts
+  } catch { return {} }
+}
+
+export function rememberOverviewSectionCounts(userId: string | undefined, workspaceId: string | undefined, counts: OverviewSectionCounts) {
+  if (!userId || !workspaceId) return
+  try { window.localStorage.setItem(sectionCountsKey(userId, workspaceId), JSON.stringify(counts)) } catch { /* Without storage the skeletons use three rows. */ }
+}
