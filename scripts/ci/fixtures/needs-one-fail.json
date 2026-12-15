@@ -1,0 +1,34 @@
+{
+  "plan": {
+    "result": "success",
+    "outputs": {}
+  },
+  "client": {
+    "result": "success",
+    "outputs": {}
+  },
+  "backend": {
+    "result": "success",
+    "outputs": {}
+  },
+  "database": {
+    "result": "success",
+    "outputs": {}
+  },
+  "e2e": {
+    "result": "failure",
+    "outputs": {}
+  },
+  "visual": {
+    "result": "skipped",
+    "outputs": {}
+  },
+  "report": {
+    "result": "success",
+    "outputs": {}
+  },
+  "publish": {
+    "result": "success",
+    "outputs": {}
+  }
+}

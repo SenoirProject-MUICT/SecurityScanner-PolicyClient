@@ -1,0 +1,35 @@
+# Workflow checks: the CI files themselves. Called by ci.yml. Cheap (no install of the project), so it
+# runs on every pull request and push to main.
+name: Workflows
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # Pinned release with its published checksum, so a changed download fails instead of running.
+  ACTIONLINT_VERSION: 1.7.12
+  ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tgz" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+      - name: Unit tests of the CI scripts
+        run: node --test scripts/ci/*.test.mjs
+      # The table in .github/workflows/README.md is made from .github/ci-rules.yml.
+      - name: README table matches ci-rules.yml
+        run: node scripts/ci/rules-table.mjs --check

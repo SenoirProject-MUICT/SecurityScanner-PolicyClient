@@ -1,0 +1,111 @@
+# WHEN EACH CI JOB RUNS. This is the only place to change that; ci.yml just follows the plan.
+# After editing, run `node scripts/ci/rules-table.mjs --write` to refresh the table in
+# .github/workflows/README.md (CI fails if the two disagree).
+#
+# Each job has one value per trigger:
+#   yes                 run
+#   no                  never run
+#   affected:a,b        pull requests only: run if Nx says project a or b changed (label ci:full: run anyway)
+#   trusted             run, except for pull requests from forks and Dependabot (read-only token, no secrets)
+# Other keys:
+#   needs: job          also requires that job to run (its decision, not its result)
+#   choice: a,b         manual runs: which "jobs" choices start it ("all" always does; "*" means any choice)
+#   why: text           shown in the README
+#
+# Triggers: pull_request, push (to main), schedule (every 6 hours, see ci.yml), manual (workflow_dispatch).
+
+jobs:
+  workflows:
+    title: Workflow checks (actionlint, CI script tests, README table)
+    pull_request: yes
+    push: yes
+    schedule: no
+    manual: no
+  client:
+    title: Client lint and build
+    pull_request: affected:client
+    push: yes
+    schedule: yes
+    manual: yes
+    choice: client
+  backend:
+    title: Backend checks
+    pull_request: affected:backend
+    push: yes
+    schedule: yes
+    manual: yes
+    choice: backend
+  database:
+    title: Database migrations
+    pull_request: affected:database
+    push: yes
+    schedule: yes
+    manual: yes
+    choice: database
+  e2e_mock:
+    title: E2E mock (no database)
+    pull_request: affected:e2e
+    push: no
+    schedule: yes
+    manual: yes
+    choice: e2e,e2e-mock
+    why: Slow, so not on every push to main; the schedule covers it.
+  e2e_stack:
+    title: E2E stack (real Supabase)
+    pull_request: affected:e2e-stack
+    push: no
+    schedule: yes
+    manual: yes
+    choice: e2e,e2e-stack
+    why: Slow, so not on every push to main; the schedule covers it.
+  visual:
+    title: Visual screenshots
+    pull_request: no
+    push: no
+    schedule: no
+    manual: no
+    why: Paused since 2026-12-14. To resume, set pull_request to affected:visual and the others to what you want.
+  report:
+    title: Test report
+    needs: e2e
+    pull_request: yes
+    push: yes
+    schedule: yes
+    manual: yes
+    why: Follows E2E, so it never runs on a push to main.
+  publish:
+    title: Publish report
+    needs: report
+    pull_request: trusted
+    push: yes
+    schedule: yes
+    manual: yes
+    why: Forks and Dependabot are published by fork-follow-up.yml instead.
+  label:
+    title: Label pull request
+    pull_request: trusted
+    push: no
+    schedule: no
+    manual: no
+  issue:
+    title: Open or close the "Pipeline failing" issue
+    pull_request: no
+    push: yes
+    schedule: yes
+    manual: no
+  notify:
+    title: Discord message
+    pull_request: no
+    push: yes
+    schedule: yes
+    manual: yes
+    choice: "*"
+    why: Skipped quietly when the DISCORD_WEBHOOK_URL secret is not set.
+
+# When notify posts: always, changes (only on failure and on recovery) or never.
+notify:
+  push: always
+  schedule: changes
+  manual: always
+
+# CodeQL has its own workflow (codeql.yml) and is not part of this table.
