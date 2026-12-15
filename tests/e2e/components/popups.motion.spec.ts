@@ -73,7 +73,7 @@ const popups: Popup[] = [
       await sidebarToggle(page).click()
       // Hovering while the sidebar is still sliding can leave the pointer beside the link.
       await settled(page.locator('[data-slot="sidebar-container"]'))
-      return { open: () => navLink(page, 'Members').hover(), close: () => page.mouse.move(600, 400) }
+      return { open: () => navLink(page, 'Policies').hover(), close: () => page.mouse.move(600, 400) }
     },
     ...animated,
   },
