@@ -1,4 +1,4 @@
-import { simulateMockLoading } from '@/libs/mock-delay'
+import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
 import { getMockWorkspaceAccess } from '@/libs/workspaces/mock'
 import { buildMockRepositories, buildMockRequests, mockAccount, repositoryId } from './mock-fixtures'
 import { buildMockStatus } from './mock-status'
@@ -15,6 +15,7 @@ type MockStore = Record<string, MockWorkspaceRecord>
 export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
   async listConnections(workspaceId) {
     await simulateMockLoading()
+    failMockRequest('repository-connections')
     const record = readStore()[workspaceId]
     return record ? [withOpenCounts(record)] : []
   },

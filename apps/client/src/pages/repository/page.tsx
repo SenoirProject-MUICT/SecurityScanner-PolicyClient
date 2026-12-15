@@ -54,6 +54,6 @@ export function RepositoryPage() {
       {repository.syncStatus === 'failed' ? <><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="[overflow-wrap:anywhere]">Sync failed. {repository.syncError}</span></>
         : repository.syncStatus === 'syncing' ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />Syncing with GitHub…</> : 'Not synced yet.'}
     </p>}
-    <ReviewQueue repositoryId={repository.id} defaultBranch={repository.defaultBranch} openCount={repository.openRequestCount} isImporting={repository.syncStatus === 'syncing'} lastSyncedAt={repository.lastSyncedAt} />
+    <ReviewQueue key={repository.id} repositoryId={repository.id} defaultBranch={repository.defaultBranch} openCount={repository.openRequestCount} isImporting={repository.syncStatus === 'syncing'} lastSyncedAt={repository.lastSyncedAt} />
   </div>
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { AlertCircle, ChevronRight, CircleX, GitPullRequest, LoaderCircle, Lock, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useSlashFocus } from '@/components/use-slash-focus'
 import { Input } from '@/components/ui/input'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -32,18 +33,7 @@ export function RepositoryList({ repositories, countsFrom, isSyncing, now, notic
   const filterRef = useRef<HTMLInputElement>(null)
   const details = useOpenRequestDetails(repositories)
 
-  // "/" jumps to the filter, as long as the user is not typing somewhere.
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const target = event.target as HTMLElement | null
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
-      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
-      event.preventDefault()
-      filterRef.current?.focus()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  useSlashFocus(filterRef)
 
   const term = search.trim().toLowerCase()
   const visible = repositories

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { AlertCircle, LoaderCircle, Search } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { useSlashFocus } from '@/components/use-slash-focus'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
@@ -37,17 +38,7 @@ export function ReviewQueue({ repositoryId, defaultBranch, openCount, isImportin
   // The server imports in the background, so read the queue again when a sync finishes.
   useEffect(() => { void refetch() }, [isImporting, lastSyncedAt, refetch])
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const target = event.target as HTMLElement | null
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
-      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
-      event.preventDefault()
-      filterRef.current?.focus()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
+  useSlashFocus(filterRef)
 
   function update(name: 'state' | 'q', value: string) {
     setShown(PAGE_SIZE)

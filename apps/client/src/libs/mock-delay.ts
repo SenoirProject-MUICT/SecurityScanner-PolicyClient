@@ -13,3 +13,10 @@ function requestedDelay(name?: string) {
 export function simulateMockLoading(name?: string) {
   return new Promise<void>((resolve) => window.setTimeout(resolve, MOCK_LOADING_DELAY_MS + requestedDelay(name)))
 }
+
+/** A test can make a named mock request fail in this tab only (sessionStorage `mock-fail:<name>`), to see an outage. */
+export function failMockRequest(name: string) {
+  let failing = false
+  try { failing = Boolean(window.sessionStorage.getItem(`mock-fail:${name}`)) } catch { /* no storage: nothing to fail */ }
+  if (failing) throw new Error('The server is not responding. Try again in a moment.')
+}
