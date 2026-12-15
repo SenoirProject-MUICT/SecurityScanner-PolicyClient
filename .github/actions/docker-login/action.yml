@@ -1,0 +1,18 @@
+name: Docker Hub login (optional)
+description: >-
+  Logs in to Docker Hub when the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets exist, so image pulls
+  count against an account instead of the shared runner address. Does nothing without them (forks and
+  Dependabot get no secrets); the retry in scripts/ci/fresh-supabase.sh covers that case.
+inputs:
+  username:
+    default: ''
+  token:
+    default: ''
+runs:
+  using: composite
+  steps:
+    - if: inputs.username != '' && inputs.token != ''
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        username: ${{ inputs.username }}
+        password: ${{ inputs.token }}

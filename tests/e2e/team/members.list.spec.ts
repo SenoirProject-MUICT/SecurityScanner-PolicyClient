@@ -18,12 +18,12 @@ test('the filter narrows the list by name or email, and can be cleared @smoke', 
 
 test('a reviewer who types the team URL is turned away, not shown a read-only list @regression', async ({ team }) => {
   const page = await team.as('reviewer')
-  await page.goto(`/${team.workspaceId}/team`)
+  await page.goto(`/${team.workspaceId}/workspace-management?section=members`)
 
   // Replaced straight to the Overview, with one notice and no flash of the page.
   await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/?$`))
   await expect(page.getByText('Only the workspace owner can open this page')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Team members' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Members' })).toHaveCount(0)
   await expect(memberRows(page)).toHaveCount(0)
 })
 

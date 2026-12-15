@@ -10,6 +10,11 @@ on:
       stack:
         type: boolean
         required: true
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -72,6 +77,10 @@ jobs:
           key: venv-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('apps/backend/pyproject.toml') }}
       - name: Install the API
         run: node scripts/install-backend.mjs --if-needed
+      - uses: ./.github/actions/docker-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       # Fails the job if any migration does not apply to an empty database.
       - name: Start Supabase and apply all migrations
         run: scripts/ci/fresh-supabase.sh

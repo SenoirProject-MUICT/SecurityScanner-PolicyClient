@@ -22,6 +22,9 @@ class FakeGitHub:
         self.files: dict[tuple[str, int], list[dict]] = {}
         self.hidden: set[int] = set()  # repository ids the connecting user cannot see
         self.failing: set[str] = set()  # paths that answer 500
+        self.manifest_apps: dict[
+            str, dict
+        ] = {}  # one-time manifest codes -> the app GitHub would create
 
     # --- setting up ---
 
@@ -38,6 +41,29 @@ class FakeGitHub:
             "repositories": repositories,
         }
         return self.installations[installation_id]
+
+    def create_manifest_app(
+        self,
+        code: str,
+        slug: str = "policy-desk-manifest",
+        login: str = "ada",
+        owner_type: str = "User",
+    ) -> dict:
+        """What GitHub holds after someone confirms "Create GitHub App": the code is good once."""
+        from tests.support.keys import app_key
+
+        self.manifest_apps[code] = {
+            "id": unique_id(),
+            "slug": slug,
+            "name": slug,
+            "html_url": f"https://github.com/apps/{slug}",
+            "client_id": "Iv1.manifest",
+            "client_secret": f"client-secret-{code}",
+            "webhook_secret": f"webhook-secret-{code}",
+            "pem": app_key()[0],
+            "owner": {"login": login, "type": owner_type},
+        }
+        return self.manifest_apps[code]
 
     def open_pull(
         self, installation: dict, name: str, number: int, files: list[dict] | None = None, **extra
@@ -60,6 +86,13 @@ class FakeGitHub:
         )
         if path in self.failing:
             return httpx.Response(500)
+        if match := re.fullmatch(r"/app-manifests/([^/]+)/conversions", path):
+            created = self.manifest_apps.pop(match[1], None)
+            if not created:
+                return httpx.Response(404)
+            return httpx.Response(
+                201, content=json.dumps(created), headers={"content-type": "application/json"}
+            )
         if path == "/login/oauth/access_token":
             code = parse_qs(request.content.decode())["code"][0]
             return httpx.Response(200, json={"access_token": f"user-{code}"})

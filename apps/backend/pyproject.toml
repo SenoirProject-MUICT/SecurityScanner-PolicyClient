@@ -50,6 +50,7 @@ addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib", "--
 markers = [
     "unit: no database and no network (everything under tests/unit)",
     "integration: the real app against a throwaway local Supabase (everything under tests/integration)",
+    "stored_app: reads or writes the one GitHub App row in the database; xdist_group keeps these on one worker",
 ]
 xfail_strict = true
 filterwarnings = [

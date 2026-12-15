@@ -5,6 +5,7 @@ install link to another GitHub user and receive that user's installation in thei
 is therefore finished by the signed-in app, which has to be the user who started it.
 """
 
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -23,6 +24,7 @@ INSTALLATION = Installation(
 
 class FakeApp:
     configured = True
+    settings = SimpleNamespace(github_app_client_secret=SECRET)
 
     def __init__(self) -> None:
         self.installations = [INSTALLATION]

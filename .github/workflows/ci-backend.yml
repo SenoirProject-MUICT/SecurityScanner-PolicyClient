@@ -3,13 +3,6 @@ name: Backend
 
 on:
   workflow_call:
-    inputs:
-      base:
-        type: string
-        required: true
-      head:
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -19,14 +12,10 @@ jobs:
     name: Checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      NX_BASE: ${{ inputs.base }}
-      NX_HEAD: ${{ inputs.head }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: ./.github/actions/setup-node
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -37,4 +26,4 @@ jobs:
         run: |
           python -m pip install --quiet --upgrade 'pip>=25.1'
           python -m pip install --quiet -e apps/backend --group apps/backend/pyproject.toml:dev
-      - run: pnpm nx affected -t lint typecheck test --exclude='*,!backend'
+      - run: pnpm nx run-many -t lint typecheck test -p backend

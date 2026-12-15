@@ -18,7 +18,7 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useSidebar } from '@/components/ui/sidebar'
-import { InviteDialog } from '@/pages/team/invite-dialog'
+import { InviteDialog } from '@/components/workspace/invite-dialog'
 import { useWorkspaceInvites, useWorkspaceMembers } from '@/libs/workspaces/hooks'
 import { canManageMembers, roleLabels } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'

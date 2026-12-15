@@ -28,7 +28,7 @@ export function RepositoryConnectCard({ canManage, isConfigured, isConnecting, t
           </>
         : <div className="flex max-w-[56ch] flex-col gap-1 [overflow-wrap:anywhere]">
             <p className="font-medium">GitHub isn’t set up on this server yet.</p>
-            <p className="text-muted-foreground">Whoever runs {BRAND.name} does this once: run <code className="font-mono text-foreground">pnpm github:setup</code>, then restart the API. Manual steps are in <code className="font-mono text-foreground">apps/backend/README.md</code>.</p>
+            <p className="text-muted-foreground">An owner connects GitHub once from this page. Manual steps are in <code className="font-mono text-foreground">apps/backend/README.md</code>.</p>
           </div>}
     <p className="text-muted-foreground">Optional: your policy workspace works fully without GitHub.</p>
   </div>
