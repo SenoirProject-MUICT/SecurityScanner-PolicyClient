@@ -12,7 +12,7 @@ export async function seedLoadingSession(page: Page, { theme = 'light', holdMs =
   const now = new Date().toISOString()
   const workspaces = {
     workspaces: [{ id: LOADING_WORKSPACE_ID, name: 'E2E workspace', createdAt: now }],
-    members: [{ id: 'membership-admin', workspaceId: LOADING_WORKSPACE_ID, userId: user.id, email: user.email, name: user.name, role: 'admin', status: 'active', isDefault: true, createdAt: now }],
+    members: [{ id: 'membership-admin', workspaceId: LOADING_WORKSPACE_ID, userId: user.id, email: user.email, name: user.name, role: 'owner', status: 'active', isDefault: true, createdAt: now }],
     joinCodes: [],
   }
   await page.addInitScript((seed) => {

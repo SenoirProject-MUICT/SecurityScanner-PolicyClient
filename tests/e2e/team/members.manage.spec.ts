@@ -4,57 +4,43 @@ import { emailOf, memberRow, memberRows, openMemberMenu, openTeam, roleSelect } 
 
 const option = (name: string) => ({ name: new RegExp(`^${name}`) })
 
-test('the owner cannot be demoted, deactivated or removed @regression', async ({ team, mode }) => {
+test('the owner row offers no role select and no actions @regression', async ({ team, mode }) => {
   const page = await openTeam(team)
   const me = emailOf(team, mode, 'admin')
-  await expect(roleSelect(page, me)).toBeDisabled()
-  await openMemberMenu(page, me)
-  await expect(page.getByRole('menuitem', { name: 'Deactivate' })).toBeDisabled()
-  await expect(page.getByRole('menuitem', { name: 'Remove from workspace…' })).toBeDisabled()
-  await expect(page.getByRole('menu').getByText(/You’re the only active admin/)).toBeVisible()
+  await expect(memberRow(page, me).getByText('Owner', { exact: true })).toBeVisible()
+  await expect(roleSelect(page, me)).toHaveCount(0)
+  await expect(memberRow(page, me).getByRole('button', { name: /^Actions for / })).toHaveCount(0)
 })
 
 test('an admin changes a role from the row @smoke', async ({ team, mode }) => {
   const page = await openTeam(team)
   const them = emailOf(team, mode, 'member')
   await roleSelect(page, them).click()
-  await expect(page.getByRole('option', option('Admin'))).toContainText('Manages policies')
-  await page.getByRole('option', option('Admin')).click()
+  await expect(page.getByRole('option', option('Security admin'))).toContainText('Manages policies')
+  await page.getByRole('option', option('Security admin')).click()
   await expect(page.getByText('Member role updated')).toBeVisible()
   await page.reload()
-  await expect(roleSelect(page, them)).toContainText('Admin')
+  await expect(roleSelect(page, them)).toContainText('Security admin')
 })
 
-test('the owner stays locked with another writer, who can be demoted back @regression', async ({ team, mode }) => {
-  await team.promoteMember()
+test('the role select offers only Security admin and Reviewer, never Owner @regression', async ({ team, mode }) => {
   const page = await openTeam(team)
-  const me = emailOf(team, mode, 'admin')
-  const them = emailOf(team, mode, 'member')
-
-  // Ownership, not a "last admin" count, keeps the owner's row locked.
-  await expect(roleSelect(page, me)).toBeDisabled()
-  await openMemberMenu(page, me)
-  await expect(page.getByRole('menuitem', { name: 'Deactivate' })).toBeDisabled()
-  await expect(page.getByRole('menuitem', { name: 'Remove from workspace…' })).toBeDisabled()
-  // Close the menu so it does not cover the next row's role select.
+  await roleSelect(page, emailOf(team, mode, 'member')).click()
+  await expect(page.getByRole('option')).toHaveCount(2)
+  await expect(page.getByRole('option', option('Security admin'))).toContainText('Manages policies, labels and pull requests')
+  await expect(page.getByRole('option', option('Reviewer'))).toContainText('can’t change anything')
+  await expect(page.getByRole('option', { name: /^Owner/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
-
-  await roleSelect(page, them).click()
-  await page.getByRole('option', option('Member')).click()
-  await expect(page.getByText('Member role updated')).toBeVisible()
-  await page.reload()
-  await expect(roleSelect(page, them)).toContainText('Member')
 })
 
-test('the owner’s own deactivate stays locked even with another writer @regression', async ({ team, mode }) => {
-  await team.promoteMember()
+test('a security admin can be demoted back to Reviewer @regression', async ({ team, mode }) => {
   const page = await openTeam(team)
-  const me = emailOf(team, mode, 'admin')
-
-  await openMemberMenu(page, me)
-  await expect(page.getByRole('menuitem', { name: 'Deactivate' })).toBeDisabled()
-  await expect(page.getByRole('menuitem', { name: 'Remove from workspace…' })).toBeDisabled()
-  await expect(memberRow(page, me).getByText('Owner', { exact: true })).toBeVisible()
+  const them = emailOf(team, mode, 'security_admin')
+  await roleSelect(page, them).click()
+  await page.getByRole('option', option('Reviewer')).click()
+  await expect(page.getByText('Member role updated')).toBeVisible()
+  await page.reload()
+  await expect(roleSelect(page, them)).toContainText('Reviewer')
 })
 
 test('a member is deactivated and reactivated from the row menu @regression', async ({ team, mode }) => {
@@ -84,7 +70,7 @@ test('removing a member is confirmed, and focus stays on the page @regression', 
   await openMemberMenu(page, them)
   await page.getByRole('menuitem', { name: 'Remove from workspace…' }).click()
   await confirm.getByRole('button', { name: 'Remove member' }).click()
-  await expect(memberRows(page)).toHaveCount(1)
+  await expect(memberRows(page)).toHaveCount(2)
   await expect(page.getByRole('button', { name: 'Invite member' })).toBeFocused()
 })
 
@@ -126,7 +112,7 @@ test('inviting an existing account creates a pending invitation @regression', as
   await expect(dialog).toBeHidden()
   await expect(memberRow(page, email).getByText('Casey Existing')).toBeVisible()
   await expect(memberRow(page, email).getByText('Invited')).toBeVisible()
-  await expect(memberRows(page)).toHaveCount(3)
+  await expect(memberRows(page)).toHaveCount(4)
 
   // The invitation grants nothing until the invited account accepts it.
   const listed = await apiWorkspaceAction(token, { action: 'list-workspaces' })

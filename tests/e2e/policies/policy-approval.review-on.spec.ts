@@ -53,7 +53,7 @@ test.describe('separation of duties', () => {
     const submitter = await team.as('member')
     await openPolicy(submitter, team, id)
     await expect(submitter.getByRole('button', { name: 'Approve' })).toBeDisabled()
-    await expect(submitter.getByText('another admin needs to approve it')).toBeVisible()
+    await expect(submitter.getByText('another security admin or the owner needs to approve it')).toBeVisible()
 
     const other = await team.as('admin')
     await openPolicy(other, team, id)

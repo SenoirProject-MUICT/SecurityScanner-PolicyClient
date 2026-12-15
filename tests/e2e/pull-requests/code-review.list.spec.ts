@@ -141,7 +141,7 @@ test.describe('Code review list', () => {
     await expect(notice(page).getByRole('button')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Add repositories' })).toHaveCount(0)
     await syncMenu(page).click()
-    await expect(page.getByRole('menu')).toContainText('Only workspace admins can connect, sync, or disconnect GitHub.')
+    await expect(page.getByRole('menu')).toContainText('Only the workspace owner can connect, sync, or disconnect GitHub.')
     await expect(page.getByRole('menuitem')).toHaveCount(0)
   })
 

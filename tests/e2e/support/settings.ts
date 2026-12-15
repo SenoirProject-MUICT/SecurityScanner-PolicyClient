@@ -21,7 +21,7 @@ export async function openMockAccountWithStoredPassword(page: Page, password: st
   await page.addInitScript(({ workspaceId, user, now }) => {
     localStorage.setItem('policy-desk.mock-workspaces.v1', JSON.stringify({
       workspaces: [{ id: workspaceId, name: 'E2E workspace', createdAt: now }],
-      members: [{ id: 'membership-admin', workspaceId, userId: user.id, email: user.email, name: user.name, role: 'admin', status: 'active', isDefault: true, createdAt: now }],
+      members: [{ id: 'membership-admin', workspaceId, userId: user.id, email: user.email, name: user.name, role: 'owner', status: 'active', isDefault: true, createdAt: now }],
       joinCodes: [],
     }))
     localStorage.setItem('policy-desk.policies.v2', '[]')
