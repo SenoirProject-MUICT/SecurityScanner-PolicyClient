@@ -43,7 +43,9 @@ Two labels are for people, and they only matter on pull requests:
 | `ci:full` | Run every job whose rule says "if … changed", even if nothing changed. |
 | `ci:skip-e2e` | Skip E2E and the test report for this pull request. CI result still passes; the plan table in the run summary says so. Wins over `ci:full`. |
 
-Add or remove the label and push again (or re-run the workflow) for it to count.
+Set the label, then **push a new commit** for it to count. Re-running a finished run does not work: it reuses the
+labels the run started with. (Changing labels does not start a run by itself, on purpose: the automatic labels
+would otherwise trigger new runs.)
 
 ## Run it by hand
 
