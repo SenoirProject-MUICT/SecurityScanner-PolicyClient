@@ -51,10 +51,13 @@ def app_setup_callback(
 ) -> RedirectResponse:
     target = github_app_setup.complete(code, state, error)
     home = get_settings().app_base_url.rstrip("/")
+    github = get_github_app().web_url
     # Only ever back to the web app or on to GitHub, whatever the callback computed.
-    if not target.startswith((f"{home}/", f"{get_github_app().web_url}/")):
-        target = home
-    return RedirectResponse(target, status_code=302)
+    if target.startswith(f"{home}/"):
+        return RedirectResponse(target, status_code=302)
+    if target.startswith(f"{github}/"):
+        return RedirectResponse(target, status_code=302)
+    return RedirectResponse(home, status_code=302)
 
 
 @router.get("/install-url")
