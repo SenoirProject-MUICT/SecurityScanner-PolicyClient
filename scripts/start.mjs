@@ -3,12 +3,12 @@
 // An apps/backend/.env that points at a hosted Supabase is respected: the database is never touched.
 // `--lan` also serves the web client and API to this network; the database stays on this computer.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { isIPv4 } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { backend, checkDocker, client, fail, isListening, isLocalUrl, isSet, isWindows, parseEnv, root, runPnpm, runSupabase, settingReader, venvPython } from './lib.mjs'
+import { backend, checkDocker, client, destructiveMigrations, fail, isListening, isLocalUrl, isSet, isWindows, parseEnv, root, runPnpm, runSupabase, settingReader, venvPython } from './lib.mjs'
 import { handOver } from './update-handover.mjs'
 import { finishRestart, readStatus, requestFile, takeRequest, updateDir, updaterRunning } from './update-state.mjs'
 
@@ -113,8 +113,31 @@ async function startDatabase() {
   }
 
   step('Applying pending database migrations')
-  const migrated = await runSupabase(['migration', 'up', '--local'], { progress: 'still migrating' })
-  if (!migrated.ok) fail(`Migrations failed:\n${migrated.output}`)
+  await warnAboutDestructiveMigrations()
+  // --include-all: branches merge in any order, so a newly pulled migration can be older than the
+  // newest one already applied here, and the CLI refuses those without the flag. It only ever
+  // applies what is missing, in timestamp order; applied migrations and their data are untouched.
+  const migrated = await runSupabase(['migration', 'up', '--local', '--include-all'], { progress: 'still migrating' })
+  if (!migrated.ok) fail(`Migrations failed:\n${migrated.output}\n\nNothing was deleted. Ask a developer to look at the messages above.`)
+}
+
+// Notes, never blocks, when a migration that has not been applied yet would delete data (DROP TABLE,
+// DROP COLUMN, TRUNCATE, DELETE FROM without WHERE). Migrations are reviewed in their pull requests;
+// the note is for the rare one that runs out of order, after migrations that came later than it.
+async function warnAboutDestructiveMigrations() {
+  const list = await runSupabase(['migration', 'list', '--local'])
+  if (!list.ok) return
+  const rows = list.stdout.split(/\r?\n/).flatMap((line) => {
+    try { return JSON.parse(line)?.migrations ?? [] } catch { return [] }
+  })
+  const pending = rows.filter((row) => row.local && !row.remote).map((row) => row.local)
+  if (!pending.length) return
+  const dir = path.join(backend, 'supabase', 'migrations')
+  if (!existsSync(dir)) return
+  const files = new Map(readdirSync(dir).map((name) => [/^(\d+)_/.exec(name)?.[1], path.join(dir, name)]))
+  for (const { file, statements } of destructiveMigrations(pending.map((version) => files.get(version)).filter(Boolean))) {
+    console.warn(`  Warning: ${path.relative(root, file)} has not been applied yet and contains ${statements.join(' and ')}. It was reviewed in its pull request; this is a note, not a stop.`)
+  }
 }
 
 function databaseConfig() {
