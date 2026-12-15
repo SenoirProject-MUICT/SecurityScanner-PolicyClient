@@ -158,6 +158,8 @@ Policy Desk uses these ports:
 
 **The first start fails while downloading images** — Check your network or proxy and free disk space, then run `pnpm start` again; finished downloads are reused.
 
+**`pnpm start` stops on migrations** — This happened when a newly pulled migration was older than ones the database already had (branches merge in any order): the Supabase CLI refused to apply it, saying "Found local migration files to be inserted before the last migration on remote database". `pnpm start` and `pnpm update-app` now pass `--include-all`, which applies only the migrations that are missing, in timestamp order; it never changes applied migrations and never deletes data. If applying migrations still fails, ask a developer — nothing was deleted, and the messages above name the file it concerns.
+
 ## Policy review
 
 **Policy review** is a per-workspace setting under **Settings** (in the sidebar) → **Policy review**. It is off by default, including for workspaces that existed before the setting was added. Only the workspace owner can change it; everyone else sees its current state.
