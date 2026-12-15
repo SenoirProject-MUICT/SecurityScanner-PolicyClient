@@ -26,16 +26,16 @@ test.describe('policy library', () => {
   test.beforeEach(async ({ team }) => { await team.promoteMember() })
 
   test('a card shows who created the policy and opens it from the keyboard @smoke', async ({ team }) => {
-    const id = await team.createPolicy('member', 'Access control', 'draft')
+    const id = await team.createPolicy('security_admin', 'Access control', 'draft')
     const page = await team.as('admin')
     await openLibrary(page, team)
 
     const policy = card(page, 'Access control')
     await expect(policy).toContainText('Draft')
     await expect(policy).toContainText('Updated')
-    // The member's profile: initials for the picture, then the name.
-    await expect(policy.getByText(/^(SM|EM)$/)).toBeVisible()
-    await expect(policy.getByTitle(/^(Sam Member|E2E member)/)).toBeVisible()
+    // The author's profile (the security admin): initials for the picture, then the name.
+    await expect(policy.getByText(/^(RS|ES)$/)).toBeVisible()
+    await expect(policy.getByTitle(/^(Riley Secadmin|E2E security_admin)/)).toBeVisible()
 
     await policy.press('Enter')
     await expect(page).toHaveURL(new RegExp(`/policies/${id}$`))
@@ -47,7 +47,7 @@ test.describe('policy library', () => {
     const own = page.getByRole('main').getByRole('button', { name: 'New policy' })
     await expect(own).toBeVisible()
 
-    await team.createPolicy('member', 'First one', 'draft')
+    await team.createPolicy('security_admin', 'First one', 'draft')
     await page.reload()
     await expect(card(page, 'First one')).toBeVisible()
     await expect(own).toHaveCount(0)
@@ -55,8 +55,8 @@ test.describe('policy library', () => {
   })
 
   test('status tabs filter the grid and the list @regression', async ({ team }) => {
-    await team.createPolicy('member', 'Still drafting', 'draft')
-    await team.createPolicy('member', 'Already live', 'publish')
+    await team.createPolicy('security_admin', 'Still drafting', 'draft')
+    await team.createPolicy('security_admin', 'Already live', 'publish')
     await team.setReview(false)
     const page = await team.as('admin')
     await openLibrary(page, team)
@@ -89,7 +89,7 @@ test.describe('crowded cards', () => {
   test.skip(({ mode }) => mode !== 'mock', 'edits the mock client’s stored data')
 
   test('counts the labels that do not fit @regression', async ({ team }) => {
-    const id = await team.createPolicy('member', 'Many labels', 'draft')
+    const id = await team.createPolicy('security_admin', 'Many labels', 'draft')
     const page = await team.as('admin')
     await editMockPolicy(page, id, { labels: ['One', 'Two', 'Three', 'Four', 'Five'] })
     await openLibrary(page, team)
@@ -102,7 +102,7 @@ test.describe('crowded cards', () => {
 
   test('long unbroken text stays inside a phone screen @mobile @regression', async ({ team }) => {
     const long = 'Unbroken_policy_text_'.repeat(12)
-    const id = await team.createPolicy('member', 'Long', 'draft')
+    const id = await team.createPolicy('security_admin', 'Long', 'draft')
     const page = await team.as('admin')
     await editMockPolicy(page, id, { name: long.slice(0, 120), description: long, createdBy: long.slice(0, 60), labels: [long.slice(0, 32), 'Security'] })
     await openLibrary(page, team)

@@ -40,7 +40,7 @@ test.describe('data saved by an earlier mock client', () => {
 
   test('a policy still waiting for review opens as a draft @regression', async ({ team }) => {
     const page = await team.as('admin')
-    const id = await team.createPolicy('member', 'Left waiting')
+    const id = await team.createPolicy('security_admin', 'Left waiting')
     await page.evaluate((key) => {
       const policies = JSON.parse(localStorage.getItem(key)!)
       localStorage.setItem(key, JSON.stringify(policies.map((policy: object) => ({ ...policy, status: 'pending' }))))

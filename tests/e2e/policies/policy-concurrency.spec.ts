@@ -77,7 +77,7 @@ test.describe('policy edit and review conflicts', () => {
 
   test('a stale approval is refused and preserves the reviewer note @regression', async ({ mode, team }) => {
     await team.setReview(true)
-    const id = await team.createPolicy('member', 'MFA policy', 'publish')
+    const id = await team.createPolicy('security_admin', 'MFA policy', 'publish')
     const admin = await team.as('admin')
     await openPolicy(admin, team, id)
 
@@ -106,7 +106,7 @@ test.describe('policy edit and review conflicts', () => {
 
   test('a stale rejection is refused and preserves the rejection reason @regression', async ({ mode, team }) => {
     await team.setReview(true)
-    const id = await team.createPolicy('member', 'Access policy', 'publish')
+    const id = await team.createPolicy('security_admin', 'Access policy', 'publish')
     const admin = await team.as('admin')
     await openPolicy(admin, team, id)
 

@@ -23,7 +23,7 @@ test.describe('policy status badges', () => {
 
   test('each status has an icon and a readable label, so colour is never the only signal @regression @a11y', async ({ team }) => {
     const ids: string[] = []
-    for (const { name } of statuses) ids.push(await team.createPolicy('member', name, 'draft'))
+    for (const { name } of statuses) ids.push(await team.createPolicy('security_admin', name, 'draft'))
     const page = await team.as('admin')
     for (const [index, changes] of statuses.entries()) {
       await setMockPolicy(page, ids[index], {
