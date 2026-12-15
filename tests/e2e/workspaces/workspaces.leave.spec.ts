@@ -46,14 +46,14 @@ test.describe('Leaving a workspace', () => {
     for (const persona of ['security_admin', 'reviewer'] as const) {
       const page = await team.as(persona)
       await page.goto('/')
-      await page.getByRole('button', { name: 'More actions for E2E workspace' }).click()
+      await page.getByRole('button', { name: /^More actions for E2E/ }).click()
       await page.getByRole('menuitem', { name: 'Leave workspace' }).click()
       await page.getByRole('alertdialog').getByRole('button', { name: 'Leave workspace' }).click()
       await expect(page.getByRole('heading', { name: 'Set up your workspace' })).toBeVisible()
     }
     const owner = await team.as('owner')
     await owner.goto('/')
-    await owner.getByRole('button', { name: 'More actions for E2E workspace' }).click()
+    await owner.getByRole('button', { name: /^More actions for E2E/ }).click()
     await expect(owner.getByRole('menuitem', { name: 'Leave workspace' })).toHaveAttribute('aria-disabled', 'true')
   })
 })
