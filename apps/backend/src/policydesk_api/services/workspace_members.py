@@ -4,6 +4,7 @@ import logging
 import re
 import secrets
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -727,28 +728,26 @@ def _workspace_stats(admin: Any, workspace_ids: list[str]) -> dict[str, dict[str
 
     Members come from one query for all workspaces. Policies and activity are read per
     workspace as a head count plus a newest-row lookup, so cost follows the number of
-    workspaces the caller is in (a handful), never the number of policies.
+    workspaces the caller is in (a handful), never the number of policies. Every query is
+    independent, so they run side by side: this list is fetched on each page load, and
+    waiting on them one after another would slow every start of the app.
     Last activity is the newest of a policy change, a policy activity entry and a member
     joining.
     """
-    members = (
-        admin.table("workspace_memberships")
-        .select("workspace_id,created_at")
-        .in_("workspace_id", workspace_ids)
-        .eq("status", "active")
-        .execute()
-        .data
-        or []
-    )
-    member_count: dict[str, int] = {}
-    newest_join: dict[str, str] = {}
-    for row in members:
-        wid = row["workspace_id"]
-        member_count[wid] = member_count.get(wid, 0) + 1
-        newest_join[wid] = max(newest_join.get(wid, ""), row["created_at"])
-    stats: dict[str, dict[str, Any]] = {}
-    for wid in workspace_ids:
-        policies = (
+
+    def members_query() -> list[dict]:
+        return (
+            admin.table("workspace_memberships")
+            .select("workspace_id,created_at")
+            .in_("workspace_id", workspace_ids)
+            .eq("status", "active")
+            .execute()
+            .data
+            or []
+        )
+
+    def policies_query(wid: str) -> Any:
+        return (
             admin.table("policies")
             .select("updated_at", count="exact")
             .eq("workspace_id", wid)
@@ -756,7 +755,9 @@ def _workspace_stats(admin: Any, workspace_ids: list[str]) -> dict[str, dict[str
             .limit(1)
             .execute()
         )
-        activity = (
+
+    def activity_query(wid: str) -> list[dict]:
+        return (
             admin.table("policy_activity")
             .select("occurred_at")
             .eq("workspace_id", wid)
@@ -766,9 +767,27 @@ def _workspace_stats(admin: Any, workspace_ids: list[str]) -> dict[str, dict[str
             .data
             or []
         )
+
+    with ThreadPoolExecutor(max_workers=min(8, 1 + 2 * len(workspace_ids))) as pool:
+        members_job = pool.submit(members_query)
+        policy_jobs = {wid: pool.submit(policies_query, wid) for wid in workspace_ids}
+        activity_jobs = {wid: pool.submit(activity_query, wid) for wid in workspace_ids}
+        members = members_job.result()
+        policies_by_ws = {wid: job.result() for wid, job in policy_jobs.items()}
+        activity_by_ws = {wid: job.result() for wid, job in activity_jobs.items()}
+
+    member_count: dict[str, int] = {}
+    newest_join: dict[str, str] = {}
+    for row in members:
+        wid = row["workspace_id"]
+        member_count[wid] = member_count.get(wid, 0) + 1
+        newest_join[wid] = max(newest_join.get(wid, ""), row["created_at"])
+    stats: dict[str, dict[str, Any]] = {}
+    for wid in workspace_ids:
+        policies = policies_by_ws[wid]
         stamps = [newest_join.get(wid)]
         stamps += [row["updated_at"] for row in policies.data or []]
-        stamps += [row["occurred_at"] for row in activity]
+        stamps += [row["occurred_at"] for row in activity_by_ws[wid]]
         stats[wid] = {
             "memberCount": member_count.get(wid, 0),
             "policyCount": policies.count or 0,
