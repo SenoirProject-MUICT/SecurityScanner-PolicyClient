@@ -3,8 +3,7 @@ import { apiWorkspaceAction } from '../support/stack-team'
 import { mockKeys } from '../support/mock-team'
 
 async function openDangerZone(page: import('@playwright/test').Page, team: Team) {
-  await page.goto(`/${team.workspaceId}/workspace-management`)
-  await page.getByRole('button', { name: 'Danger zone' }).click()
+  await page.goto(`/${team.workspaceId}/workspace-management?section=danger`)
 }
 
 /** The seeded Security admin stops being one, so there is nobody left to receive the workspace. */
@@ -31,7 +30,7 @@ test.describe('Transfer ownership', () => {
 
     await openDangerZone(page, team)
     await expect(page.getByRole('button', { name: 'Transfer ownership' })).toBeDisabled()
-    await expect(page.getByText('There is no active Security admin to receive it. Promote someone on the team page first.')).toBeVisible()
+    await expect(page.getByText('There is no active Security admin to receive it. Promote someone in Members first.')).toBeVisible()
 
     await page.getByRole('button', { name: 'Transfer ownership' }).click({ force: true }).catch(() => {})
     await expect(page.getByRole('dialog', { name: 'Transfer ownership' })).toHaveCount(0)

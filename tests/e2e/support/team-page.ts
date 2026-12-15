@@ -7,7 +7,7 @@ export const emailOf = (team: Team, mode: Mode, persona: Persona) => mode === 'm
 
 export async function openTeam(team: Team, persona: Persona = 'admin') {
   const page = await team.as(persona)
-  await page.goto(`/${team.workspaceId}/team`)
+  await page.goto(`/${team.workspaceId}/workspace-management?section=members`)
   await expect(memberRows(page).first()).toBeVisible()
   return page
 }

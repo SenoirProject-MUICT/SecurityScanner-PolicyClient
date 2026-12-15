@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 import { ChevronDown } from 'lucide-react'
 import {
   SidebarGroup,
@@ -43,10 +43,16 @@ export function SidebarNav({ workspaceId }: { workspaceId: string }) {
 
 function Section({ group, workspaceId, iconOnly, open, onOpenChange }: { group: NavigationGroup; workspaceId: string; iconOnly: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { setOpenMobile } = useSidebar()
+  const location = useLocation()
+  // Members and Settings share one route, told apart by ?section=, so NavLink's own matching cannot split them.
+  const onSettings = /\/workspace-management\/?$/.test(location.pathname)
+  const onMembers = onSettings && new URLSearchParams(location.search).get('section') === 'members'
   const items = <SidebarGroupContent>
     <SidebarMenu aria-label={group.label}>
       {group.items.map(({ to, label, end, icon: Icon }) => <SidebarMenuItem key={to}>
-        <SidebarMenuButton tooltip={label} render={<NavLink to={withWorkspaceId(to, workspaceId)} end={end} onClick={() => setOpenMobile(false)} />}>
+        <SidebarMenuButton tooltip={label} render={to.startsWith('/workspace-management')
+          ? <Link to={withWorkspaceId(to, workspaceId)} aria-current={(to.includes('section=members') ? onMembers : onSettings && !onMembers) ? 'page' : undefined} onClick={() => setOpenMobile(false)} />
+          : <NavLink to={withWorkspaceId(to, workspaceId)} end={end} onClick={() => setOpenMobile(false)} />}>
           <Icon aria-hidden="true" strokeWidth={1.75} /><span>{label}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>)}

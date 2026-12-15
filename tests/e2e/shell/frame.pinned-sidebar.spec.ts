@@ -65,7 +65,7 @@ for (const view of views) {
       for (const [path, ready] of [
         ['', 'Recently updated'],
         ['/policies', 'Policy number 14 for a long list'],
-        ['/workspace-management', 'Workspace settings'],
+        ['/workspace-management', 'Administration'],
       ] as const) {
         await page.goto(`/${team.workspaceId}${path}`)
         await expect(page.getByText(ready, { exact: false }).first()).toBeVisible()
