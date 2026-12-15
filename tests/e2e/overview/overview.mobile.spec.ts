@@ -33,7 +33,8 @@ test.describe('Overview on a phone', () => {
 
   test('the rich workspace is about two screens tall @mobile @regression', async ({ page }) => {
     await openOverview(page)
-    const height = await page.evaluate(() => document.documentElement.scrollHeight)
+    // The panel scrolls, not the document: its content plus the top bar is what the page used to measure.
+    const height = await page.evaluate(() => document.querySelector<HTMLElement>('.app-panel-scroll')!.scrollHeight + document.querySelector<HTMLElement>('.app-panel > .topbar')!.offsetHeight)
     // The wireframe measured about 1760px against 2,980px before the redesign.
     expect(height).toBeGreaterThan(1400)
     expect(height).toBeLessThan(2100)

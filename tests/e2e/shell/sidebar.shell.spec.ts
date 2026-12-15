@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
+import { settleLayout } from '../support/settings'
 import { brandLink, navLink, profileMenuButton, sidebarNav, workspaceMenuButton } from '../support/sidebar'
 
 test.skip(({ mode }) => mode !== 'mock', 'The shell is drawn by the mock client; no API is involved.')
@@ -25,6 +26,8 @@ test.describe('Sidebar structure', () => {
 
   test('keeps the design gutter around every sidebar block @regression', async ({ page }) => {
     await openMockWorkspace(page)
+    // The page's enter animation briefly scales the shell; measure the resting layout.
+    await settleLayout(page)
     const inner = await page.locator('[data-slot="sidebar"] [data-slot="sidebar-inner"]').boundingBox()
     expect(Math.round(inner!.width)).toBe(240)
 
@@ -48,6 +51,7 @@ test.describe('Sidebar structure', () => {
   for (const theme of ['light', 'dark'] as const) {
     test(`styles Search as a 1px accessible control at the design sizes, ${theme} @regression`, async ({ page }) => {
       await openMockWorkspace(page, { theme })
+      await settleLayout(page)
       const style = await page.locator('.shell-search').evaluate((element) => {
         const box = getComputedStyle(element)
         const kbd = getComputedStyle(element.querySelector('kbd')!)
