@@ -455,3 +455,36 @@ def test_membership_email_matching_is_case_insensitive(person, db):
     db.update("workspace_memberships", {"email": lower_email.upper()}, id=row["id"])
     assert db.select("workspace_memberships", id=row["id"])[0]["email"] == lower_email
     assert owner.members("list-workspaces").json()["workspaces"][0]["workspaceId"] == workspace
+
+
+def test_the_owner_cannot_leave_but_a_security_admin_and_a_reviewer_can(person, db):
+    owner = person("Owner")
+    workspace = owner.new_workspace()
+    admin, reviewer = person("Admin"), person("Reviewer")
+    for joiner in (admin, reviewer):
+        assert joiner.join(owner.join_code(workspace)["code"]).status_code == 200
+    admin_id = owner.membership_in(workspace, admin)["id"]
+    assert (
+        owner.members("set-role", workspace, memberId=admin_id, role="security_admin").status_code
+        == 200
+    )
+
+    refused = owner.members("leave-workspace", workspace)
+    assert refused.status_code == 409
+    assert "Transfer ownership" in refused.json()["detail"]
+    for leaver in (admin, reviewer):
+        assert leaver.members("leave-workspace", workspace).status_code == 200
+        assert leaver.members("list-members", workspace).status_code == 403
+
+    rows = db.select("workspace_memberships", workspace_id=workspace)
+    assert [row["user_id"] for row in rows] == [owner.id]
+
+
+def test_the_workspace_list_carries_counts_and_who_can_leave(team):
+    [mine] = [w for w in team.admin.members("list-workspaces").json()["workspaces"]]
+    assert mine["canLeave"] is False
+    assert mine["memberCount"] >= 2
+    assert mine["policyCount"] == 0
+    assert mine["lastActivityAt"]
+    [theirs] = [w for w in team.member.members("list-workspaces").json()["workspaces"]]
+    assert theirs["canLeave"] is True

@@ -26,7 +26,7 @@ test.describe('loading an empty workspace', () => {
   test('right after Create workspace in the picker, shows onboarding with nothing before it @regression', async ({ page, mode }) => {
     await startInWorkspace(page, mode)
     await page.goto('/')
-    await expect(heading(page, 'Choose a workspace')).toBeVisible()
+    await expect(heading(page, 'Workspaces')).toBeVisible()
     await button(page, 'Create workspace').click()
     await page.getByLabel('Workspace name').fill('Second team')
     await button(page, 'Create workspace').click()

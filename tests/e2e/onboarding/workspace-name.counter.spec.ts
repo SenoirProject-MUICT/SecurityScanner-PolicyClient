@@ -35,7 +35,7 @@ test.describe('workspace name counter', () => {
     }, mockKeys.workspaces)
 
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Choose a workspace' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Workspaces' })).toBeVisible()
     await page.getByRole('button', { name: 'Create workspace', exact: true }).click()
     await expectCountdown(page, page.getByLabel('Workspace name'))
   })

@@ -75,7 +75,7 @@ export async function watchForPicker(page: Page) {
   await page.addInitScript(() => {
     new MutationObserver(() => {
       const headings = Array.from(document.querySelectorAll('h1'))
-      if (headings.some((item) => item.textContent === 'Choose a workspace')) (window as { sawPicker?: boolean }).sawPicker = true
+      if (headings.some((item) => item.textContent === 'Workspaces')) (window as { sawPicker?: boolean }).sawPicker = true
     }).observe(document, { subtree: true, childList: true })
   })
 }

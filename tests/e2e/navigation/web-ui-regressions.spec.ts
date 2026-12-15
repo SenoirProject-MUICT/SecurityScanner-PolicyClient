@@ -159,7 +159,7 @@ test.describe('workspace access loss', () => {
     }, ws1)
 
     await navLink(page, 'Labels').click()
-    await expect(page.getByRole('heading', { name: 'Choose a workspace' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Workspaces' })).toBeVisible()
     await expect(page.getByRole('alert')).toBeVisible()
     await expect(page).toHaveURL(/\/$/)
   })

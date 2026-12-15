@@ -40,7 +40,8 @@ export function WorkspaceManagementPage() {
   const [deleteError, setDeleteError] = useState('')
   const [deleteNameConfirmation, setDeleteNameConfirmation] = useState('')
   const [transferOpen, setTransferOpen] = useState(false)
-  const [activeSection, setActiveSection] = useState<SettingsSection>('general')
+  // The workspaces page links straight to a section: ?section=general or ?section=danger.
+  const [activeSection, setActiveSection] = useState<SettingsSection>(() => sectionFromSearch(window.location.search))
   const hasUnsavedName = Boolean(isAdmin && workspace && name.trim() !== workspace.name)
   const blocker = useBlocker(hasUnsavedName)
   const setHasUnsavedChanges = useWorkspaceStore((state) => state.setHasUnsavedChanges)
@@ -194,4 +195,10 @@ export function WorkspaceManagementPage() {
     </motion.div>}
   </AnimatePresence>, document.body)}
   </>
+}
+
+const linkableSections: SettingsSection[] = ['general', 'policy-review', 'members', 'integrations', 'notifications', 'danger']
+function sectionFromSearch(search: string): SettingsSection {
+  const section = new URLSearchParams(search).get('section')
+  return linkableSections.find((item) => item === section) ?? 'general'
 }

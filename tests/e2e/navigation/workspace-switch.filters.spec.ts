@@ -26,7 +26,7 @@ test.describe('switching workspaces from a filtered policy list', () => {
 
     const first = await openMockWorkspace(page)
     await page.goto('/')
-    await expect(heading(page, 'Choose a workspace')).toBeVisible()
+    await expect(heading(page, 'Workspaces')).toBeVisible()
     await button(page, 'Create workspace').click()
     await page.getByLabel('Workspace name').fill('Second team')
     await button(page, 'Create workspace').click()

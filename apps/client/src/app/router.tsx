@@ -98,7 +98,7 @@ function RoleRouteLayout({ allow, notice, toastId }: { allow: (role: WorkspaceRo
 }
 function ProtectedLayout() {
   const { user, isLoading } = useAuth()
-  const { workspaces, selectedWorkspaceId, enterWorkspace, isLoading: isWorkspaceLoading, error: workspaceError, accessDenied, refetch, createWorkspace, joinWorkspace, isMutating } = useWorkspaces()
+  const { workspaces, selectedWorkspaceId, enterWorkspace, isLoading: isWorkspaceLoading, error: workspaceError, accessDenied, refetch, createWorkspace, joinWorkspace, leaveWorkspace: leaveMembership, isMutating } = useWorkspaces()
   const enteredWorkspaceId = useWorkspaceStore((state) => state.enteredWorkspaceId)
   const leaveWorkspace = useWorkspaceStore((state) => state.leaveWorkspace)
   const accessNotice = useWorkspaceStore((state) => state.accessNotice)
@@ -197,7 +197,7 @@ function ProtectedLayout() {
         that overlay scroll with the page. Drop the resting transform once the scale-in has
         finished, so the frame keeps covering the strip above the sticky top bar. */}
     <motion.div key={loaderVisible ? 'workspace-loading' : accessDenied ? 'workspace-access-denied' : workspaceLoadError ? 'workspace-error' : workspaceState} className="workspace-transition" transformTemplate={({ scale }, generated) => (scale === 1 ? 'none' : generated)} initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.985 }} transition={{ duration: reduceMotion ? 0.12 : 0.24, ease: [0.23, 1, 0.32, 1] }}>
-      {loaderVisible ? <WorkspaceLoading onSettled={handleLoaderSettled} hidden={loaderHidden} /> : accessDenied ? <WorkspaceAccessDeniedPage onRetry={refetch} /> : workspaceLoadError || !workspaces.length ? <WorkspaceSetupPage loadError={workspaceLoadError} accessNotice={accessNotice} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} onRetry={refetch} isMutating={isMutating} /> : workspaceState === 'workspace-picker' ? <WorkspacesPage workspaces={workspaces} accessNotice={accessNotice} enterWorkspace={(workspaceId) => { enterWorkspace(workspaceId); navigate(withWorkspaceId('/', workspaceId), { replace: true }) }} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} isMutating={isMutating} /> : <Outlet />}
+      {loaderVisible ? <WorkspaceLoading onSettled={handleLoaderSettled} hidden={loaderHidden} /> : accessDenied ? <WorkspaceAccessDeniedPage onRetry={refetch} /> : workspaceLoadError || !workspaces.length ? <WorkspaceSetupPage loadError={workspaceLoadError} accessNotice={accessNotice} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} onRetry={refetch} isMutating={isMutating} /> : workspaceState === 'workspace-picker' ? <WorkspacesPage workspaces={workspaces} accessNotice={accessNotice} enterWorkspace={(workspaceId) => { enterWorkspace(workspaceId); navigate(withWorkspaceId('/', workspaceId), { replace: true }) }} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} leaveWorkspace={leaveMembership} isMutating={isMutating} /> : <Outlet />}
     </motion.div>
   </AnimatePresence>
 }

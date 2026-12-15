@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, ChevronDown, KeyRound, LogOut, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { WorkspaceCard } from '@/components/workspace-card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -18,6 +18,8 @@ import { WorkspaceNameCounter } from '@/components/workspace-name-counter'
 import { BRAND } from '@/constants/brand'
 import { JOIN_CODE_HINT, JOIN_CODE_PLACEHOLDER, WORKSPACE_NAME_HINT, WORKSPACE_NAME_PLACEHOLDER } from '@/constants/workspace-form'
 import { getInitials } from '@/libs/utils'
+import { withWorkspaceId } from '@/libs/workspaces/navigation'
+import { WorkspaceList } from './workspace-list'
 
 type WorkspaceDialogMode = 'join' | null
 
@@ -27,10 +29,14 @@ type Props = {
   enterWorkspace: (workspaceId: string) => void
   createWorkspace: (name: string) => Promise<unknown>
   joinWorkspace: (code: string) => Promise<unknown>
+  leaveWorkspace: (workspaceId: string) => Promise<unknown>
+  /** Shows skeleton rows while the list is still arriving. */
+  isLoading?: boolean
   isMutating: boolean
 }
 
-export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, createWorkspace, joinWorkspace, isMutating }: Props) {
+export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, createWorkspace, joinWorkspace, leaveWorkspace, isLoading = false, isMutating }: Props) {
+  const navigate = useNavigate()
   const reduceMotion = useReducedMotion()
   const profileMenuRef = useRef<HTMLDetailsElement>(null)
   const { user } = useAuth()
@@ -91,7 +97,7 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
     catch (cause) { toast.error('Could not sign out', { description: message(cause) }) }
   }
 
-  return <main className={`workspace-manager-page${isCreatingWorkspace ? ' workspace-create-mode' : ''}`}>
+  return <main className={`workspace-manager-page${isCreatingWorkspace ? ' workspace-create-mode' : ' wsl-page'}`}>
     {!isCreatingWorkspace && <header className="workspace-manager-topbar">
       <a className="wordmark" href="/" aria-label={`${BRAND.name} home`}><BrandLogo /></a>
       <div className="workspace-manager-account"><details ref={profileMenuRef} className="profile-menu workspace-profile-menu" onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute('open') }}>
@@ -115,7 +121,7 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
       <p className="workspace-create-account">Signed in as {user?.email}</p>
     </motion.section> : <motion.section key="workspace-picker" className="workspace-manager-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-6px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>
       <div className="workspace-manager-heading">
-        <div><h1>Choose a workspace</h1><p>Select a workspace to continue to your team’s policies and tools.</p></div>
+        <div><h1>Workspaces</h1><p>{isLoading ? 'Loading your workspaces…' : `You’re in ${workspaces.length} ${workspaces.length === 1 ? 'workspace' : 'workspaces'}.`}</p></div>
         <div className="workspace-manager-heading-actions">
           <Button type="button" variant="outline" className="workspace-join-button" onClick={() => { setFormValue(''); setFormError(''); setDialogMode('join') }}><KeyRound data-icon="inline-start" /> Join with code</Button>
           <Button type="button" className="primary-action" autoFocus={cameBack} onClick={() => { setWorkspaceName(''); setCreateError(''); setIsCreatingWorkspace(true) }}><Plus data-icon="inline-start" /> Create workspace</Button>
@@ -126,9 +132,7 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
 
       <WorkspaceInviteList className="workspace-manager-invites" />
 
-      <div className="workspace-manager-list">
-        {workspaces.map((workspace, index) => <WorkspaceCard key={workspace.id} workspace={workspace} variant={index % 3} onSelect={enterWorkspace} />)}
-      </div>
+      <WorkspaceList workspaces={workspaces} isLoading={isLoading} onOpen={enterWorkspace} leaveWorkspace={leaveWorkspace} onOpenSettings={(workspaceId, section) => { enterWorkspace(workspaceId); navigate(withWorkspaceId(`/workspace-management?section=${section}`, workspaceId)) }} />
     </motion.section>}
     </AnimatePresence>
 

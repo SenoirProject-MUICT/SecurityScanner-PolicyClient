@@ -4,7 +4,7 @@ import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { workspaceMutationKeys, workspaceQueryKeys } from './query-keys'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import { createWorkspace, deleteWorkspace, inviteWorkspaceMember, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, transferWorkspaceOwnership, updateWorkspace, acceptWorkspaceInvite, declineWorkspaceInvite, listWorkspaceInvites, type WorkspaceMemberStatus, type AssignableRole } from './index'
+import { createWorkspace, deleteWorkspace, leaveWorkspace as leaveWorkspaceRequest, inviteWorkspaceMember, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, transferWorkspaceOwnership, updateWorkspace, acceptWorkspaceInvite, declineWorkspaceInvite, listWorkspaceInvites, type WorkspaceMemberStatus, type AssignableRole } from './index'
 import { WorkspaceAccessDeniedError } from './errors'
 import {
   canActOnPullRequests, canChangePolicyStatus, canChangeRoles, canConnectGitHub, canCreatePolicy,
@@ -79,6 +79,18 @@ export function useWorkspaces() {
     },
   })
 
+  const leaveMutation = useMutation({
+    mutationKey: workspaceMutationKeys.leave(),
+    mutationFn: async (workspaceId: string) => {
+      await leaveWorkspaceRequest(workspaceId)
+      return workspaceId
+    },
+    onSuccess: async (workspaceId) => {
+      if (selectedWorkspaceId === workspaceId) resetSelection()
+      await queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') })
+    },
+  })
+
   return {
     workspaces: workspacesQuery.data ?? [],
     selectedWorkspaceId,
@@ -92,6 +104,8 @@ export function useWorkspaces() {
     joinWorkspace: (code: string, open?: OpenWorkspace) => joinMutation.mutateAsync({ code, open }),
     updateWorkspace: (workspaceId: string, name: string) => updateMutation.mutateAsync({ workspaceId, name }),
     deleteWorkspace: deleteMutation.mutateAsync,
+    leaveWorkspace: leaveMutation.mutateAsync,
+    isLeaving: leaveMutation.isPending,
     isMutating: createMutation.isPending || joinMutation.isPending || updateMutation.isPending || deleteMutation.isPending,
   }
 }

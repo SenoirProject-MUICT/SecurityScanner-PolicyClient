@@ -19,7 +19,7 @@ test.describe('repeating a workspace submit', () => {
 
     await openMockWorkspace(page)
     await page.goto('/')
-    await expect(heading(page, 'Choose a workspace')).toBeVisible()
+    await expect(heading(page, 'Workspaces')).toBeVisible()
     await button(page, 'Create workspace').click()
     await page.getByLabel('Workspace name').fill('Twin workspace')
 

@@ -41,7 +41,7 @@ test.describe('joining from the picker', () => {
     const { workspaceId, code } = await seedWorkspaceWithJoinCode(page, mode)
     await startInWorkspace(page, mode, 'Riley home', newPerson('Riley Chen'))
     await page.goto('/')
-    await expect(heading(page, 'Choose a workspace')).toBeVisible()
+    await expect(heading(page, 'Workspaces')).toBeVisible()
     await button(page, 'Join with code').click()
     await page.getByLabel('Join code').fill(code)
     await button(page, 'Join workspace').click()

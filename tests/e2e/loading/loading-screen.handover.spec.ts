@@ -3,7 +3,7 @@ import { installLoadingProbe, readLoadingProbe, readyAt, seedLoadingSession } fr
 
 test.skip(({ mode }) => mode !== 'mock', 'The loading screen holds a mocked request; these run against the mock client.')
 
-const APP_HEADING = 'Choose a workspace'
+const APP_HEADING = 'Workspaces'
 
 async function openForHandover(page: import('@playwright/test').Page, holdMs: number) {
   await seedLoadingSession(page, { holdMs })
