@@ -32,8 +32,7 @@ test.describe('Policies', () => {
     await expect(admin.getByRole('main').getByRole('button', { name: 'New policy' })).toBeVisible()
     await expect(admin.getByRole('main').getByRole('button', { name: 'Create first policy' })).toBeVisible()
 
-    const reviewer = await admin
-    await team.as('reviewer')
+    const reviewer = await team.as('reviewer')
     await reviewer.goto(`/${team.workspaceId}/policies`)
     await expect(reviewer.getByText('Policies that this workspace’s security admins and owner add will appear here.')).toBeVisible()
     await expect(reviewer.getByRole('main').getByRole('button', { name: 'New policy' })).toHaveCount(0)
@@ -102,10 +101,10 @@ test.describe('Labels', () => {
     const table = page.getByRole('table', { name: 'Labels' })
     await expect(table.getByText('shipping')).toBeVisible()
 
-    await team.as('reviewer')
-    await page.goto(`/${team.workspaceId}/labels`)
-    await expect(table.getByText('shipping')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'New label' })).toHaveCount(0)
+    const reviewer = await team.as('reviewer')
+    await reviewer.goto(`/${team.workspaceId}/labels`)
+    await expect(reviewer.getByRole('table', { name: 'Labels' }).getByText('shipping')).toBeVisible()
+    await expect(reviewer.getByRole('button', { name: 'New label' })).toHaveCount(0)
   })
 })
 
@@ -123,7 +122,8 @@ test.describe('Code review and App settings', () => {
     })
   }
 
-  test('the owner connects GitHub from Code review @smoke', async ({ team }) => {
+  test('the owner connects GitHub from Code review @smoke', async ({ team, mode }) => {
+    test.skip(mode !== 'mock', 'the mock client provides the sample repositories')
     const page = await team.as('owner')
     await page.goto(`/${team.workspaceId}/repositories`)
     await page.getByRole('button', { name: 'Connect GitHub' }).click()

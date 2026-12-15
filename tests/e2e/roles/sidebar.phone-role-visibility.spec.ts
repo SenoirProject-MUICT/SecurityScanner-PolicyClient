@@ -8,8 +8,8 @@ test.describe('the phone drawer and sheets by role', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
   }
 
-  test('a reviewer’s drawer has no Members, Settings, Draft with AI or New policy @mobile @regression', async ({ page, team }) => {
-    await team.as('reviewer')
+  test('a reviewer’s drawer has no Members, Settings, Draft with AI or New policy @mobile @regression', async ({ team }) => {
+    const page = await team.as('reviewer')
     await page.goto(`/${team.workspaceId}`)
     await openDrawer(page)
 
@@ -19,8 +19,8 @@ test.describe('the phone drawer and sheets by role', () => {
     await expect(navLink(page, 'Policies')).toBeVisible()
   })
 
-  test('a security admin’s drawer keeps the writing destinations and drops the owner’s @mobile @regression', async ({ page, team }) => {
-    await team.as('security_admin')
+  test('a security admin’s drawer keeps the writing destinations and drops the owner’s @mobile @regression', async ({ team }) => {
+    const page = await team.as('security_admin')
     await page.goto(`/${team.workspaceId}`)
     await openDrawer(page)
 
@@ -30,8 +30,8 @@ test.describe('the phone drawer and sheets by role', () => {
     await expect(page.getByRole('button', { name: 'New policy' })).toBeVisible()
   })
 
-  test('the owner’s drawer has everything @mobile', async ({ page, team }) => {
-    await team.as('owner')
+  test('the owner’s drawer has everything @mobile', async ({ team }) => {
+    const page = await team.as('owner')
     await page.goto(`/${team.workspaceId}`)
     await openDrawer(page)
 
@@ -39,9 +39,9 @@ test.describe('the phone drawer and sheets by role', () => {
     await expect(page.getByRole('button', { name: 'New policy' })).toBeVisible()
   })
 
-  test('the workspace sheet offers owner entries only to the owner @mobile @regression', async ({ page, team }) => {
+  test('the workspace sheet offers owner entries only to the owner @mobile @regression', async ({ team }) => {
     for (const persona of ['security_admin', 'reviewer'] as const) {
-      await team.as(persona)
+      const page = await team.as(persona)
       await page.goto(`/${team.workspaceId}`)
       await page.getByRole('button', { name: 'Toggle sidebar' }).click()
       await workspaceMenuButton(page).click()
@@ -54,7 +54,7 @@ test.describe('the phone drawer and sheets by role', () => {
       await expect(sheet).toBeHidden()
     }
 
-    await team.as('owner')
+    const page = await team.as('owner')
     await page.goto(`/${team.workspaceId}`)
     await page.getByRole('button', { name: 'Toggle sidebar' }).click()
     await workspaceMenuButton(page).click()
