@@ -104,6 +104,7 @@ class FakeGitHub:
         self.status = 201
         self.owner = {"login": "ada", "type": "User"}
         self.pem = app_key()[0]
+        self.slug = "policy-desk-abc"
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.conversions.append(request.url.path)
@@ -113,7 +114,7 @@ class FakeGitHub:
             201,
             json={
                 "id": 4242,
-                "slug": "policy-desk-abc",
+                "slug": self.slug,
                 "name": "Policy Desk abc",
                 "html_url": "https://github.com/apps/policy-desk-abc",
                 "client_id": "Iv1.client",
@@ -700,3 +701,21 @@ def test_the_routes_need_a_session_except_githubs_own_redirect(settings_env):
     )
     assert landed.status_code == 302
     assert "github_app=error" in landed.headers["location"]
+
+
+def test_the_redirect_only_goes_to_the_app_or_github(world):
+    assert setup.safe_redirect("https://app.test/ws/repositories?x=1").startswith(
+        "https://app.test/"
+    )
+    assert setup.safe_redirect("https://github.com/apps/x/installations/new").startswith(
+        "https://github.com/"
+    )
+    assert setup.safe_redirect("https://evil.test/phish") == "https://app.test"
+    assert setup.safe_redirect("//evil.test") == "https://app.test"
+
+
+def test_a_slug_that_could_change_the_install_address_is_refused(world):
+    world.github.slug = "../evil"
+
+    assert error_reason(world.connect()) == "github_error"
+    assert world.store.row is None

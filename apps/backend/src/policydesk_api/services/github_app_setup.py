@@ -48,6 +48,7 @@ PURPOSE = "github-app-manifest"
 # GitHub account and organization names: letters, digits and single hyphens, at most 39 characters.
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
 APP_NAME_MAX = 34
+SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}")
 Target = Literal["personal", "organization"]
 
 ALREADY_CONNECTED = (
@@ -186,6 +187,18 @@ def complete(code: str | None, state: str | None, error: str | None) -> str:
         return _app_url(workspace_id, {"github_app": "error", "reason": "github_error"})
 
 
+def safe_redirect(url: str) -> str:
+    """The callback only ever sends the browser to the web app or to GitHub; anything else goes home."""
+    allowed = {
+        urlsplit(get_settings().app_base_url).netloc,
+        urlsplit(get_github_app().web_url).netloc,
+    }
+    parts = urlsplit(url)
+    if parts.scheme in ("http", "https") and parts.netloc in allowed:
+        return url
+    return get_settings().app_base_url
+
+
 def status(user: AuthenticatedUser, workspace_id: str) -> dict:
     """Whether GitHub is connected, for any member. Never carries a secret."""
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
@@ -296,6 +309,8 @@ def _credentials_row(created: dict, data: dict) -> dict:
     try:
         app_id, slug = int(created["id"]), str(created["slug"])
         client_id, client_secret = str(created["client_id"]), str(created["client_secret"])
+        if not SLUG.fullmatch(slug):
+            raise ValueError("slug")
         pem = str(created["pem"]).strip()
         serialization.load_pem_private_key(pem.encode(), password=None)
     except (KeyError, TypeError, ValueError) as error:

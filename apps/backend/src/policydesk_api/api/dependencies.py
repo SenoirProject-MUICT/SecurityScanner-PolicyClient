@@ -19,10 +19,14 @@ class AuthenticatedUser:
     supabase: Client
 
 
-def get_current_user(request: Request, authorization: Annotated[str | None, Header()] = None) -> AuthenticatedUser:
+def get_current_user(
+    request: Request, authorization: Annotated[str | None, Header()] = None
+) -> AuthenticatedUser:
     request_id = getattr(request.state, "request_id", "unknown")
     if not authorization or not authorization.lower().startswith("bearer "):
-        logger.warning("Authentication rejected request_id=%s reason=missing_bearer_token", request_id)
+        logger.warning(
+            "Authentication rejected request_id=%s reason=missing_bearer_token", request_id
+        )
         raise HTTPException(status_code=401, detail="Sign in to continue.")
     access_token = authorization[7:].strip()
     try:
@@ -37,10 +41,14 @@ def get_current_user(request: Request, authorization: Annotated[str | None, Head
             getattr(error, "status", None),
             getattr(error, "code", None),
         )
-        raise HTTPException(status_code=401, detail="Your session is invalid or expired. Sign in again.") from error
+        raise HTTPException(
+            status_code=401, detail="Your session is invalid or expired. Sign in again."
+        ) from error
     if not user:
         logger.warning("Authentication rejected request_id=%s reason=no_user_for_token", request_id)
-        raise HTTPException(status_code=401, detail="Your session is invalid or expired. Sign in again.")
+        raise HTTPException(
+            status_code=401, detail="Your session is invalid or expired. Sign in again."
+        )
     metadata = user.user_metadata or {}
     name = metadata.get("full_name") or metadata.get("name") or (user.email or "").split("@")[0]
     return AuthenticatedUser(

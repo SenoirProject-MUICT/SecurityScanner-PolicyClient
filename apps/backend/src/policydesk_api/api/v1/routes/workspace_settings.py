@@ -13,5 +13,7 @@ def get_workspace_settings(user: CurrentUser, workspace_id: str = Query(min_leng
 
 
 @router.put("")
-def update_workspace_settings(payload: WorkspaceSettingsInput, user: CurrentUser, workspace_id: str = Query(min_length=1)) -> dict:
+def update_workspace_settings(
+    payload: WorkspaceSettingsInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
+) -> dict:
     return service.update_settings(user, workspace_id, payload.policy_review_enabled)

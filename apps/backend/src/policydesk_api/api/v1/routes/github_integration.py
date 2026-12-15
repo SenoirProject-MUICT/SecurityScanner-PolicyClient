@@ -48,7 +48,10 @@ def start_app_setup(payload: StartGithubAppInput, user: CurrentUser) -> dict:
 def app_setup_callback(
     code: str | None = None, state: str | None = None, error: str | None = None
 ) -> RedirectResponse:
-    return RedirectResponse(github_app_setup.complete(code, state, error), status_code=302)
+    return RedirectResponse(
+        github_app_setup.safe_redirect(github_app_setup.complete(code, state, error)),
+        status_code=302,
+    )
 
 
 @router.get("/install-url")
