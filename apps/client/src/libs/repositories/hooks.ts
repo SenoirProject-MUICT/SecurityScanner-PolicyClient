@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { repositoryMutationKeys, repositoryQueryKeys } from './query-keys'
-import { authorizeGithub, closePullRequest, completeGithubLink, connectGithub, disconnectRepositoryConnection, getGithubStatus, getPullRequestStatus, getReviewRequest, linkInstallation, listPendingInstallations, listRepositoryConnections, listReviewRequests, mergePullRequest, reopenPullRequest, setLinkedRepositories, syncRepositoryConnection, unlinkGithub, type ConnectOptions, type MergeInput, type PullRequestStatus, type RepositoryConnection, type ReviewRequestFilters } from './index'
+import { authorizeGithub, closePullRequest, completeGithubLink, connectGithub, disconnectRepositoryConnection, getGithubAppStatus, getGithubStatus, getPullRequestStatus, getReviewRequest, linkInstallation, listPendingInstallations, listRepositoryConnections, listReviewRequests, mergePullRequest, reopenPullRequest, setLinkedRepositories, startGithubAppManifest, syncRepositoryConnection, unlinkGithub, type ConnectOptions, type StartGithubAppInput, type MergeInput, type PullRequestStatus, type RepositoryConnection, type ReviewRequestFilters } from './index'
 
 const IMPORT_POLL_MS = 3000
 const IMPORT_WINDOW_MS = 2 * 60 * 1000
@@ -25,6 +25,39 @@ export function useGithubStatus() {
   const query = useQuery({ queryKey: repositoryQueryKeys.githubStatus(), queryFn: getGithubStatus })
   // If the status cannot be read, keep Connect available; clicking it reports the real error.
   return { configured: query.data?.configured ?? true, isLoading: query.isPending }
+}
+
+/** The one GitHub App of this installation, read through the selected workspace. `error` is set when the server could not read it (503). */
+export function useGithubAppStatus() {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const query = useQuery({
+    queryKey: repositoryQueryKeys.githubAppStatus(workspaceId),
+    queryFn: () => getGithubAppStatus(workspaceId),
+    enabled: Boolean(workspaceId),
+    retry: false,
+    refetchOnWindowFocus: true,
+  })
+  return { status: query.data ?? null, isLoading: Boolean(workspaceId) && query.isPending, error: errorMessage(query.error), refetch: query.refetch }
+}
+
+export function useStartGithubApp() {
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const mutation = useMutation({
+    mutationKey: ['github-app', 'start', workspaceId],
+    mutationFn: (input: StartGithubAppInput) => {
+      if (!workspaceId) throw new Error('Choose a workspace before connecting GitHub.')
+      return startGithubAppManifest(workspaceId, input)
+    },
+    onSuccess: (result) => {
+      if (result.kind !== 'connected') return
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.githubAppStatus(workspaceId) }),
+        queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.connections(workspaceId) }),
+      ])
+    },
+  })
+  return { start: mutation.mutateAsync, isStarting: mutation.isPending, reset: mutation.reset }
 }
 
 export function usePendingInstallations(token: string) {

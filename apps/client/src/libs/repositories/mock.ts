@@ -2,11 +2,13 @@ import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
 import { getMockWorkspaceAccess } from '@/libs/workspaces/mock'
 import { buildMockRepositories, buildMockRequests, mockAccount, repositoryId } from './mock-fixtures'
 import { buildMockStatus } from './mock-status'
-import type { ConnectedRepository, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail, ReviewRequestState } from './types'
+import { ApiError } from '@/libs/api/client'
+import type { ConnectedRepository, GithubAppStatus, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail, ReviewRequestState } from './types'
 
 const storageKey = 'policy-desk.repositories.v2'
 const FAILING_REPOSITORY_INDEX = 2
 const linkKey = 'policy-desk.github-link'
+const appKey = 'policy-desk.github-app.v1'
 const failureMessage = 'GitHub denied access (403). The app lost permission to this repository. Re-open the GitHub App settings and grant access again, then sync.'
 
 type MockWorkspaceRecord = { connection: RepositoryConnection; requests: ReviewRequestDetail[]; syncCount: number }
@@ -22,6 +24,29 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
   async getStatus() {
     return { configured: true }
   },
+  async getAppStatus(workspaceId) {
+    await simulateMockLoading()
+    failOnRequest()
+    return appStatusOf(workspaceId)
+  },
+  async startAppManifest(workspaceId, input) {
+    await simulateMockLoading()
+    failOnRequest()
+    requireAdmin(workspaceId)
+    const organization = input.organization?.trim() ?? ''
+    if (input.target === 'organization' && !organization) throw new ApiError('Enter the GitHub organization’s name.', 422)
+    const app = readApp()
+    if (app && !input.confirmReplace) throw new ApiError('GitHub is already connected. Confirm to replace the connected app.', 409)
+    if (app && app.workspaceId !== workspaceId) throw new ApiError('Only an owner of the workspace that connected the GitHub App can replace it.', 403)
+    const login = input.target === 'organization' ? organization : 'alex-morgan'
+    writeApp({ ...defaultApp(workspaceId), appSlug: `zentra-${login}`, appName: `Zentra (${login})`, appUrl: `https://github.com/apps/zentra-${login}`, target: { type: input.target, login } })
+    const store = readStore()
+    const account = { accountLogin: login, accountType: input.target === 'organization' ? 'Organization' as const : 'User' as const, installationId: mockAccount.installationId, manageUrl: input.target === 'organization' ? `https://github.com/organizations/${login}/settings/installations/${mockAccount.installationId}` : `https://github.com/settings/installations/${mockAccount.installationId}` }
+    const existing = store[workspaceId]
+    if (existing) writeStore({ ...store, [workspaceId]: { ...existing, connection: { ...existing.connection, ...account } } })
+    else writeStore({ ...store, [workspaceId]: buildRecord(workspaceId, account) })
+    return { kind: 'connected', status: appStatusOf(workspaceId) }
+  },
   // Mock mode never leaves the app, so there is no "already installed" choice to make.
   async listPendingInstallations() {
     return []
@@ -34,13 +59,8 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     requireAdmin(workspaceId)
     const store = readStore()
     if (store[workspaceId]) throw new Error('GitHub is already connected to this workspace.')
-    const now = new Date().toISOString()
-    const connectionId = crypto.randomUUID()
-    const connection: RepositoryConnection = {
-      id: connectionId, workspaceId, provider: 'github', ...mockAccount, status: 'active', connectedAt: now, lastSyncedAt: now, syncError: null,
-      repositories: buildMockRepositories(connectionId, now),
-    }
-    const record: MockWorkspaceRecord = { connection, requests: buildMockRequests(workspaceId, connectionId, now), syncCount: 0 }
+    const record = buildRecord(workspaceId, mockAccount)
+    if (!readApp()) writeApp(defaultApp(workspaceId))
     writeStore({ ...store, [workspaceId]: record })
     return { kind: 'connected', connection: withOpenCounts(record) }
   },
@@ -188,4 +208,51 @@ function readStore(): MockStore {
 function writeStore(store: MockStore) {
   try { window.localStorage.setItem(storageKey, JSON.stringify(store)) }
   catch { throw new Error('Your browser could not save local data. Check its storage settings and try again.') }
+}
+
+type MockApp = { appName: string; appSlug: string; appUrl: string; target: { type: 'personal' | 'organization'; login: string }; connectedAt: string; workspaceId: string }
+type MockAccount = Pick<RepositoryConnection, 'accountLogin' | 'accountType' | 'installationId' | 'manageUrl'>
+
+function buildRecord(workspaceId: string, account: MockAccount): MockWorkspaceRecord {
+  const now = new Date().toISOString()
+  const connectionId = crypto.randomUUID()
+  const connection: RepositoryConnection = {
+    id: connectionId, workspaceId, provider: 'github', ...account, status: 'active', connectedAt: now, lastSyncedAt: now, syncError: null,
+    repositories: buildMockRepositories(connectionId, now),
+  }
+  return { connection, requests: buildMockRequests(workspaceId, connectionId, now), syncCount: 0 }
+}
+
+function defaultApp(workspaceId: string): MockApp {
+  return { appName: `Zentra (${mockAccount.accountLogin})`, appSlug: 'zentra-acme-labs', appUrl: 'https://github.com/apps/zentra-acme-labs', target: { type: 'organization', login: mockAccount.accountLogin }, connectedAt: new Date().toISOString(), workspaceId }
+}
+
+function readApp(): MockApp | null {
+  try { return JSON.parse(window.localStorage.getItem(appKey) ?? 'null') as MockApp | null } catch { return null }
+}
+
+function writeApp(app: MockApp) {
+  try { window.localStorage.setItem(appKey, JSON.stringify(app)) }
+  catch { throw new Error('Your browser could not save local data. Check its storage settings and try again.') }
+}
+
+/** A test can make the GitHub App requests fail, like a server that cannot read or write its stored App. */
+function failOnRequest() {
+  let mode: string | null = null
+  try { mode = window.sessionStorage.getItem('mock-github-app') } catch { /* no session storage */ }
+  if (mode === 'unavailable') throw new ApiError('The connected GitHub App could not be read right now. Try again in a moment.', 503)
+}
+
+function appStatusOf(workspaceId: string): GithubAppStatus {
+  const app = readApp()
+  const access = getMockWorkspaceAccess(workspaceId)
+  const canManage = access.role === 'owner'
+  const count = readStore()[workspaceId] ? 1 : 0
+  return {
+    configured: Boolean(app), source: app ? 'in_app' : null,
+    appSlug: app?.appSlug ?? null, appName: app?.appName ?? null, appUrl: app?.appUrl ?? null,
+    target: app?.target ?? null, connectedAt: app?.connectedAt ?? null,
+    installation: { connected: count > 0, count }, canManage,
+    canReplace: canManage && app?.workspaceId === workspaceId,
+  }
 }

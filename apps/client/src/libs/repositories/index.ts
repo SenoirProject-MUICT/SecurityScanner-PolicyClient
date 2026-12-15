@@ -1,7 +1,7 @@
 import { mockRepositoryIntegration } from './mock'
 import { apiRepositoryIntegration } from './api'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
-import type { ConnectOptions, ConnectResult, MergeInput, PendingInstallation, PullRequestStatus, RepositoryConnection, ReviewRequest, ReviewRequestDetail, ReviewRequestFilters } from './types'
+import type { GithubAppStatus, StartGithubAppInput, StartGithubAppResult, ConnectOptions, ConnectResult, MergeInput, PendingInstallation, PullRequestStatus, RepositoryConnection, ReviewRequest, ReviewRequestDetail, ReviewRequestFilters } from './types'
 
 export type * from './types'
 
@@ -10,6 +10,8 @@ const repository = isProd ? apiRepositoryIntegration : mockRepositoryIntegration
 
 export const listRepositoryConnections = (workspaceId: string): Promise<RepositoryConnection[]> => repository.listConnections(workspaceId)
 export const getGithubStatus = (): Promise<{ configured: boolean }> => repository.getStatus()
+export const getGithubAppStatus = (workspaceId: string): Promise<GithubAppStatus> => repository.getAppStatus(workspaceId)
+export const startGithubAppManifest = (workspaceId: string, input: StartGithubAppInput): Promise<StartGithubAppResult> => repository.startAppManifest(workspaceId, input)
 export const connectGithub = (workspaceId: string, options?: ConnectOptions): Promise<ConnectResult> => repository.connect(workspaceId, options)
 export const listPendingInstallations = (workspaceId: string, token: string): Promise<PendingInstallation[]> => repository.listPendingInstallations(workspaceId, token)
 export const linkInstallation = (workspaceId: string, token: string, installationId: number): Promise<RepositoryConnection> => repository.linkInstallation(workspaceId, token, installationId)

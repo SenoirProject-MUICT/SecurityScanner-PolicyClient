@@ -1,0 +1,35 @@
+import { expect, test } from '../support/fixtures'
+import { horizontalOverflow } from '../support/app'
+import { connectDialog, githubRegion } from '../support/github'
+import { openMockWorkspace } from '../support/mock-workspace'
+
+test.skip(({ mode }) => mode !== 'mock', 'The mock client holds the GitHub App state.')
+
+test.describe('Connect GitHub on a phone', () => {
+  test('is a bottom sheet with Continue first and 44px targets @mobile', async ({ page }) => {
+    await openMockWorkspace(page, { path: '/app-settings' })
+    await githubRegion(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
+    const sheet = connectDialog(page)
+    await expect(sheet).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0)
+
+    const viewport = page.viewportSize()!
+    const box = (await sheet.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(viewport.width - 1)
+    expect(box.y + box.height).toBeGreaterThanOrEqual(viewport.height - 1)
+
+    const continueBox = (await sheet.getByRole('button', { name: 'Continue to GitHub' }).boundingBox())!
+    const notNowBox = (await sheet.getByRole('button', { name: 'Not now' }).boundingBox())!
+    expect(continueBox.y).toBeLessThan(notNowBox.y)
+    expect(continueBox.height).toBeGreaterThanOrEqual(44)
+    expect(notNowBox.height).toBeGreaterThanOrEqual(44)
+    for (const radio of await sheet.getByRole('radio').all()) {
+      const card = radio.locator('xpath=ancestor::label')
+      expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+
+    await sheet.getByRole('radio', { name: /An organization/ }).check()
+    expect((await sheet.locator('.connect-github-input').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+  })
+})
