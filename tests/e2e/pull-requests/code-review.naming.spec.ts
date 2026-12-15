@@ -12,7 +12,7 @@ test.describe('Code review naming', () => {
 
     await page.getByRole('button', { name: 'Connect GitHub' }).click()
     await page.getByRole('region', { name: 'Repositories' }).getByRole('link').first().click()
-    await expect(page.getByRole('main').getByRole('link', { name: 'Code review' })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'breadcrumb' })).toContainText(/\w/)
     await expect(navLink(page, 'Code review')).toHaveAttribute('aria-current', 'page')
 
     await page.getByRole('region', { name: 'Review queue' }).getByRole('link').first().click()

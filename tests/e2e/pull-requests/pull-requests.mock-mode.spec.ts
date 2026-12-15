@@ -35,26 +35,23 @@ test.describe('Pull requests in mock mode', () => {
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
   })
 
-  test('keeps the branch icon at full width beside a long branch name @mobile @regression', async ({ page, team }) => {
+  test('keeps a long branch name inside the row on a phone @mobile @regression', async ({ page, team }) => {
     await team.as('admin')
     await page.goto(`/${team.workspaceId}/repositories`)
     await page.getByRole('button', { name: 'Connect GitHub' }).click()
     await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
 
-    const card = page.getByRole('link').filter({ hasText: 'Add per-customer rate limiting' })
-    await expect(card).toBeVisible()
+    const row = page.getByRole('list', { name: 'Pull requests' }).getByRole('link').filter({ hasText: 'Add per-customer rate limiting' })
+    await expect(row).toBeVisible()
 
-    // Stretch the source branch text on the rendered card to simulate a very long branch name.
-    await card.evaluate((el) => {
-      const icon = el.querySelector('svg.lucide-git-branch')
-      const branchLabel = icon?.nextElementSibling
-      if (branchLabel) {
-        branchLabel.textContent = 'feature/very-long-unbroken-branch-name-for-rate-limiting-across-multiple-regions → main'
-      }
+    // Stretch the source branch on the rendered row to simulate a very long branch name.
+    await row.evaluate((el) => {
+      const branch = el.querySelector('span.font-mono')
+      if (branch) branch.textContent = 'feature/very-long-unbroken-branch-name-for-rate-limiting-across-multiple-regions'
     })
 
-    const iconBox = await card.locator('svg.lucide-git-branch').boundingBox()
-    expect(iconBox).not.toBeNull()
-    expect(iconBox!.width).toBeGreaterThanOrEqual(13)
+    const box = await row.boundingBox()
+    expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
   })
 })

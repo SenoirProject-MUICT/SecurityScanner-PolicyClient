@@ -12,6 +12,8 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { UpdateNotice } from '@/components/update-notice'
+import { BreadcrumbTrailItems } from '@/components/breadcrumb-trail'
+import { useBreadcrumbStore } from '@/stores/breadcrumb-store'
 import { toast } from 'sonner'
 
 export function AppShell() {
@@ -30,6 +32,7 @@ function AppLayout() {
   const hasUnsavedChanges = useWorkspaceStore((state) => state.hasUnsavedChanges)
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)
   const routeTitle = getRouteTitle(location.pathname)
+  const pageTrail = useBreadcrumbStore((state) => state.trail)
   const search = usePolicySearch()
   const topbarSearchRef = useRef<HTMLButtonElement>(null)
   function switchWorkspace(workspaceId: string) {
@@ -63,8 +66,9 @@ function AppLayout() {
             <Breadcrumb className="workspace-breadcrumb">
               <BreadcrumbList>
                 <BreadcrumbItem><BreadcrumbLink render={<NavLink to={withWorkspaceId('/', selectedWorkspaceId)} />}>{selectedWorkspace?.name ?? 'Workspace'}</BreadcrumbLink></BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem><BreadcrumbPage>{routeTitle}</BreadcrumbPage></BreadcrumbItem>
+                {pageTrail
+                  ? <BreadcrumbTrailItems trail={pageTrail} />
+                  : <><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>{routeTitle}</BreadcrumbPage></BreadcrumbItem></>}
               </BreadcrumbList>
             </Breadcrumb>
           </div>
@@ -116,7 +120,7 @@ function getRouteTitle(pathname: string) {
 }
 
 /** Query values that describe one workspace's list state (filters, paging, the create dialog). */
-const workspaceViewParams = ['label', 'q', 'status', 'page', 'new']
+const workspaceViewParams = ['label', 'q', 'status', 'page', 'new', 'state']
 
 function withoutWorkspaceFilters(search: string) {
   const params = new URLSearchParams(search)

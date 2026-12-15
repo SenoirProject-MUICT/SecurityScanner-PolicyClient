@@ -23,10 +23,10 @@ type SyncMenuProps = {
 export function GithubSyncMenu({ connection, problem, canManage, isSyncing, triggerRef, onSync, onDisconnect }: SyncMenuProps) {
   const summary = summarize(connection, problem, isSyncing)
   return <DropdownMenu>
-    <DropdownMenuTrigger render={<Button ref={triggerRef} variant="outline" className={cn('rounded-full px-3 font-normal text-muted-foreground max-sm:h-11 max-sm:w-full', summary.isError && 'border-destructive/45 text-destructive hover:text-destructive')} />}>
+    <DropdownMenuTrigger render={<Button ref={triggerRef} variant="outline" className={cn('rounded-[var(--radius-control)] px-3 font-normal text-muted-foreground max-sm:size-11 max-sm:px-0', summary.isError && 'border-destructive/45 text-destructive hover:text-destructive')} />}>
       <summary.icon aria-hidden="true" data-icon="inline-start" className={summary.isBusy ? 'animate-spin' : undefined} />
-      {summary.label}
-      <ChevronDown aria-hidden="true" data-icon="inline-end" />
+      <span className="max-sm:sr-only">{summary.label}</span>
+      <ChevronDown aria-hidden="true" data-icon="inline-end" className="max-sm:hidden" />
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-72">
       <DropdownMenuGroup>
