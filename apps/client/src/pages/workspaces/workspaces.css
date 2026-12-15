@@ -179,3 +179,14 @@
 .wsl-sheet .wsl-reason button { min-height: 44px; }
 .wsl-sheet-item[aria-disabled="true"] { color: var(--text-subtle); cursor: not-allowed; }
 .wsl-sheet-item[aria-disabled="true"]:hover { background: none; }
+
+/* One entry point for adding a workspace: create a new one or join with a code. */
+.wsl-header-actions .wsl-add, .wsl-header-actions .wsl-add[data-slot="button"] { height: 44px; padding: 0 14px 0 16px; font-size: var(--type-base); }
+.wsl-add-caret { opacity: .8; }
+.wsl-add-menu { min-width: 300px; padding: 6px; }
+.wsl-add-item { min-height: 56px; align-items: flex-start; gap: 12px; padding: 10px; border-radius: 10px; }
+.wsl-add-item > svg { margin-top: 2px; }
+.wsl-add-item > span { display: grid; gap: 2px; }
+.wsl-add-item strong { color: var(--text-primary); font-size: var(--type-base); font-weight: 500; }
+.wsl-add-item small { color: var(--text-muted); font-size: var(--type-xs); line-height: var(--leading-xs); }
+@media (max-width: 767px) { .wsl-header-actions .wsl-add { width: 100%; min-height: 44px; justify-content: center; } .wsl-add-menu { min-width: min(300px, calc(100vw - 40px)); } .wsl-add-item { min-height: 56px; } }

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { heading } from '../support/app'
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { button } from '../support/onboarding'
+import { button, addWorkspace } from '../support/onboarding'
 import { workspaceMenuButton } from '../support/sidebar'
 
 /** Adds a published policy to the mock client's store, as if that workspace already had one. */
@@ -27,7 +27,7 @@ test.describe('switching workspaces from a filtered policy list', () => {
     const first = await openMockWorkspace(page)
     await page.goto('/')
     await expect(heading(page, 'Workspaces')).toBeVisible()
-    await button(page, 'Create workspace').click()
+    await addWorkspace(page, 'create')
     await page.getByLabel('Workspace name').fill('Second team')
     await button(page, 'Create workspace').click()
     await expect(page.getByLabel('Workspace menu, currently Second team')).toBeVisible()

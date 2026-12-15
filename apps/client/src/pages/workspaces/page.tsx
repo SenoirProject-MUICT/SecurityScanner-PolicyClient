@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Building2, ChevronDown, KeyRound, LogOut, Mail, 
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -154,8 +155,13 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
       <div className="workspace-manager-heading">
         <div id="wsl-workspaces"><h1>Workspaces</h1><p>{isLoading ? 'Loading your workspaces…' : `You’re in ${workspaces.length} ${workspaces.length === 1 ? 'workspace' : 'workspaces'}.`}</p></div>
         <div className="workspace-manager-heading-actions wsl-header-actions">
-          <Button type="button" variant="outline" className="workspace-join-button" onClick={() => { setFormValue(''); setFormError(''); setDialogMode('join') }}><KeyRound data-icon="inline-start" /> Join with code</Button>
-          <Button type="button" className="primary-action" autoFocus={cameBack} onClick={() => { setWorkspaceName(''); setCreateError(''); setIsCreatingWorkspace(true) }}><Plus data-icon="inline-start" /> Create workspace</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button type="button" className="primary-action wsl-add" autoFocus={cameBack} />}><Plus data-icon="inline-start" />Add workspace<ChevronDown className="wsl-add-caret" data-icon="inline-end" aria-hidden="true" /></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="wsl-add-menu">
+              <DropdownMenuItem className="wsl-add-item" onClick={() => { setWorkspaceName(''); setCreateError(''); setIsCreatingWorkspace(true) }}><Plus aria-hidden="true" /><span><strong>Create workspace</strong><small>Start a new shared space for your team.</small></span></DropdownMenuItem>
+              <DropdownMenuItem className="wsl-add-item" onClick={() => { setFormValue(''); setFormError(''); setDialogMode('join') }}><KeyRound aria-hidden="true" /><span><strong>Join with code</strong><small>Use a code from a workspace owner.</small></span></DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 

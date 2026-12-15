@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, type Mode } from '../support/fixtures'
 import { mockKeys } from '../support/mock-team'
-import { button, createFirstWorkspace, expect, gettingStarted, heading, joinOption, newPerson, signOutFromApp, signUp, startInWorkspace, workspaceIdFrom, workspaceWithJoinCode } from '../support/onboarding'
+import { button, createFirstWorkspace, expect, gettingStarted, heading, joinOption, newPerson, signOutFromApp, signUp, startInWorkspace, workspaceIdFrom, workspaceWithJoinCode, addWorkspace } from '../support/onboarding'
 
 /**
  * What the Overview shows while it loads. The end state looks the same either way, so each
@@ -27,7 +27,7 @@ test.describe('loading an empty workspace', () => {
     await startInWorkspace(page, mode)
     await page.goto('/')
     await expect(heading(page, 'Workspaces')).toBeVisible()
-    await button(page, 'Create workspace').click()
+    await addWorkspace(page, 'create')
     await page.getByLabel('Workspace name').fill('Second team')
     await button(page, 'Create workspace').click()
     await expect(heading(page, 'Set up Second team')).toBeVisible()
@@ -96,7 +96,7 @@ test.describe('loading a workspace with policies', () => {
   test('switching between an empty and a full workspace keeps each its own loading state @regression', async ({ page, mode }) => {
     const emptyId = await startInWorkspace(page, mode)
     await page.goto('/')
-    await button(page, 'Create workspace').click()
+    await addWorkspace(page, 'create')
     await page.getByLabel('Workspace name').fill('Busy team')
     await button(page, 'Create workspace').click()
     await expect(heading(page, 'Set up Busy team')).toBeVisible()

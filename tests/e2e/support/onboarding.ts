@@ -170,3 +170,9 @@ export async function seedWorkspaceWithJoinCode(page: Page, mode: Mode) {
   })
   return { workspaceId, code }
 }
+
+/** On the workspaces page: the one "Add workspace" button, then what to add. */
+export async function addWorkspace(page: Page, kind: 'create' | 'join') {
+  await page.getByRole('button', { name: 'Add workspace' }).click()
+  await page.getByRole('menuitem', { name: kind === 'create' ? /^Create workspace/ : /^Join with code/ }).click()
+}

@@ -16,7 +16,7 @@ test('phone rows open a bottom sheet with 44px targets @mobile @regression', asy
   await expect(list.getByText('Reviewer · 1 member · 1 policy')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
-  for (const control of [page.getByRole('button', { name: 'Join with code' }), page.getByRole('button', { name: 'More actions for Payments team' }), list.getByRole('button', { name: /Payments team/ }).first()]) {
+  for (const control of [page.getByRole('button', { name: 'Add workspace' }), page.getByRole('button', { name: 'More actions for Payments team' }), list.getByRole('button', { name: /Payments team/ }).first()]) {
     // The workspace transition scales the page for a moment; measure once it has settled.
     await expect.poll(async () => (await control.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
   }
