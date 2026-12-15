@@ -3,11 +3,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.core.config import get_settings
+from policydesk_api.core.rate_limit import get_sign_in_limiter, too_many_attempts
 
 logger = logging.getLogger("policydesk.api.auth")
 
@@ -66,13 +67,40 @@ class ChangePasswordInput(BaseModel):
         return value
 
 
+def _client_address(request: Request) -> str:
+    """The socket peer, not a client-supplied header: uvicorn's proxy-header support is off,
+    so an X-Forwarded-For value would be exactly what the caller wants it to be."""
+    return request.client.host if request.client else "unknown"
+
+
 @router.post("/sign-in")
-async def sign_in(payload: SignInInput) -> dict:
-    data = await _auth_request(
-        "POST",
-        "/token?grant_type=password",
-        json={"email": payload.email, "password": payload.password},
-    )
+async def sign_in(payload: SignInInput, request: Request) -> dict:
+    settings = get_settings()
+    limiter = get_sign_in_limiter()
+    # Case or surrounding space cannot multiply one account's attempts.
+    email = payload.email.strip().lower()
+    address = _client_address(request)
+    for key, limit in (
+        (f"email:{email}", settings.sign_in_failures_per_email),
+        (f"addr:{address}", settings.sign_in_failures_per_address),
+    ):
+        wait = limiter.retry_after(key, limit)
+        if wait is not None:
+            raise too_many_attempts(wait)
+    try:
+        data = await _auth_request(
+            "POST",
+            "/token?grant_type=password",
+            json={"email": payload.email, "password": payload.password},
+        )
+    except HTTPException:
+        # Every failed attempt counts, whether or not the email exists: the answer for an
+        # unknown email is the same as for a wrong password, so neither the upstream reply
+        # nor the limit reveals anything about accounts.
+        limiter.record(f"email:{email}")
+        limiter.record(f"addr:{address}")
+        raise
+    limiter.clear(f"email:{email}")
     return await _session_with_avatar(data)
 
 
@@ -140,6 +168,12 @@ async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -
     """
     if payload.new_password == payload.current_password:
         raise HTTPException(status_code=400, detail="New password must be different.")
+    settings = get_settings()
+    limiter = get_sign_in_limiter()
+    key = f"user:{user.id}"
+    wait = limiter.retry_after(key, settings.password_change_failures_per_user)
+    if wait is not None:
+        raise too_many_attempts(wait)
     try:
         await _auth_request(
             "POST",
@@ -150,8 +184,10 @@ async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -
         # One generic answer for a wrong current password; nothing else about the account
         # or the failed attempt is revealed.
         if error.status_code == 400:
+            limiter.record(key)
             raise HTTPException(status_code=400, detail="Current password is incorrect.") from error
         raise
+    limiter.clear(key)
     await _admin_auth_request(
         "PUT", f"/admin/users/{user.id}", json={"password": payload.new_password}
     )
