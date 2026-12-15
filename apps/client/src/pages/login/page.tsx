@@ -14,6 +14,7 @@ import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { BrandLogo } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
 import { isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
+import { signInRateLimitMessage } from '@/libs/auth/rate-limit'
 
 const email = z.email('Enter a valid email address.')
 // The length rule belongs to new passwords only; sign-in just needs whatever the account already has.
@@ -53,7 +54,10 @@ export function LoginPage() {
         await signIn(values.email, values.password)
         navigate(redirectTo, { replace: true })
       }
-    } catch (cause) { setError(cause instanceof Error ? friendlyAuthError(cause.message) : `Could not ${isCreating ? 'create your account' : 'sign in'}. Please try again.`) }
+    } catch (cause) {
+      const limited = signInRateLimitMessage(cause)
+      setError(limited ?? (cause instanceof Error ? friendlyAuthError(cause.message) : `Could not ${isCreating ? 'create your account' : 'sign in'}. Please try again.`))
+    }
   }
 
   function switchMode() {
