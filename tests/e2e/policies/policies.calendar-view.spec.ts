@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { createScheduledPolicy, openPolicies, policyCard } from '../support/app'
+import { createScheduledPolicy, currentMonthActiveDays, openPolicies, policyCard } from '../support/app'
 import { expect, test, type Team } from '../support/fixtures'
 
 const viewSwitch = (page: Page) => page.getByRole('radiogroup', { name: 'Policy view' })
@@ -7,6 +7,7 @@ const viewOption = (page: Page, name: 'List' | 'Calendar') => viewSwitch(page).g
 const monthRegion = (page: Page) => page.getByRole('region', { name: /^Policy calendar for / })
 const statusTabs = (page: Page) => page.getByRole('group', { name: 'Filter by status' })
 const search = (page: Page) => page.getByRole('textbox', { name: 'Filter this list' })
+const scheduleBar = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name}, .*Show schedule details$`) })
 
 async function openCalendar(page: Page, team: Team) {
   await openPolicies(page, team)
@@ -112,6 +113,37 @@ test.describe('policies calendar view', () => {
     await expect(detail).toContainText('Effective')
     await expect(detail.getByRole('button', { name: /Open policy/ })).toBeVisible()
     await expect(detail.getByRole('button', { name: /Edit|Delete/ })).toHaveCount(0)
+  })
+
+  test('status and search filters decide which policy bars the calendar shows @regression', async ({ team }) => {
+    const admin = await team.as('admin')
+    const [fromDay, untilDay] = currentMonthActiveDays()
+    await createScheduledPolicy(admin, team, 'Active schedule', fromDay, untilDay)
+    await createScheduledPolicy(admin, team, 'Second schedule', fromDay, untilDay)
+    await createScheduledPolicy(admin, team, 'Draft schedule', fromDay, untilDay, 'draft')
+
+    await admin.goto(`/${team.workspaceId}/policies?view=calendar&status=active`)
+    await expect(monthRegion(admin)).toBeVisible()
+    await expect(scheduleBar(admin, 'Active schedule')).toBeVisible()
+    await expect(scheduleBar(admin, 'Second schedule')).toBeVisible()
+    await expect(scheduleBar(admin, 'Draft schedule')).toHaveCount(0)
+
+    await search(admin).fill('Second')
+    await expect(scheduleBar(admin, 'Second schedule')).toBeVisible()
+    await expect(scheduleBar(admin, 'Active schedule')).toHaveCount(0)
+    await expect(scheduleBar(admin, 'Draft schedule')).toHaveCount(0)
+    const params = new URL(admin.url()).searchParams
+    expect(params.get('view')).toBe('calendar')
+    expect(params.get('status')).toBe('active')
+    expect(params.get('q')).toBe('Second')
+
+    await admin.getByRole('button', { name: 'Clear filter text' }).click()
+    await expect(scheduleBar(admin, 'Active schedule')).toBeVisible()
+    await expect(scheduleBar(admin, 'Second schedule')).toBeVisible()
+    await expect(scheduleBar(admin, 'Draft schedule')).toHaveCount(0)
+
+    await statusTabs(admin).getByRole('button', { name: 'All', exact: true }).click()
+    await expect(scheduleBar(admin, 'Draft schedule')).toBeVisible()
   })
 
   test('the calendar stays available on the Overview page @regression', async ({ team }) => {

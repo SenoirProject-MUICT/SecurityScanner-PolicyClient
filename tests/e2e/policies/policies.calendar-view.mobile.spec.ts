@@ -1,9 +1,11 @@
-import { createScheduledPolicy, horizontalOverflow, openPolicies } from '../support/app'
+import { createScheduledPolicy, currentMonthActiveDays, horizontalOverflow, openPolicies } from '../support/app'
 import { expect, test, type Team } from '../support/fixtures'
 
 const viewSwitch = (page: import('@playwright/test').Page) => page.getByRole('radiogroup', { name: 'Policy view' })
 const viewOption = (page: import('@playwright/test').Page, name: 'List' | 'Calendar') => viewSwitch(page).getByRole('radio', { name, exact: true })
 const monthRegion = (page: import('@playwright/test').Page) => page.getByRole('region', { name: /^Policy calendar for / })
+const scheduleBar = (page: import('@playwright/test').Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name}, .*Show schedule details$`) })
+const statusTabs = (page: import('@playwright/test').Page) => page.getByRole('group', { name: 'Filter by status' })
 
 async function openPhoneCalendar(page: import('@playwright/test').Page, team: Team) {
   await page.goto(`/${team.workspaceId}/policies`)
@@ -48,6 +50,38 @@ test.describe('policies calendar view on a phone', () => {
         expect(Math.round(optionBox!.width), `${name} switch width`).toBeGreaterThanOrEqual(44)
       }
     }
+  })
+
+  test('status and search filters hide and restore bars on a phone @mobile @regression', async ({ team }) => {
+    const admin = await team.as('admin')
+    const [fromDay, untilDay] = currentMonthActiveDays()
+    await createScheduledPolicy(admin, team, 'Phone active', fromDay, untilDay)
+    await createScheduledPolicy(admin, team, 'Phone second', fromDay, untilDay)
+    await createScheduledPolicy(admin, team, 'Phone draft', fromDay, untilDay, 'draft')
+    await admin.setViewportSize({ width: 390, height: 844 })
+    await openPhoneCalendar(admin, team)
+
+    await expect(scheduleBar(admin, 'Phone active')).toBeVisible()
+    await expect(scheduleBar(admin, 'Phone second')).toBeVisible()
+    await expect(scheduleBar(admin, 'Phone draft')).toBeVisible()
+
+    await statusTabs(admin).getByRole('button', { name: 'Active', exact: true }).click()
+    await expect(scheduleBar(admin, 'Phone active')).toBeVisible()
+    await expect(scheduleBar(admin, 'Phone second')).toBeVisible()
+    await expect(scheduleBar(admin, 'Phone draft')).toHaveCount(0)
+
+    await admin.getByRole('textbox', { name: 'Filter this list' }).fill('Phone active')
+    await expect(scheduleBar(admin, 'Phone active')).toBeVisible()
+    await expect(scheduleBar(admin, 'Phone second')).toHaveCount(0)
+    await expect(scheduleBar(admin, 'Phone draft')).toHaveCount(0)
+
+    await admin.getByRole('button', { name: 'Clear filter text' }).click()
+    await expect(scheduleBar(admin, 'Phone second')).toBeVisible()
+    await expect(scheduleBar(admin, 'Phone draft')).toHaveCount(0)
+
+    await statusTabs(admin).getByRole('button', { name: 'All', exact: true }).click()
+    await expect(scheduleBar(admin, 'Phone draft')).toBeVisible()
+    expect(await horizontalOverflow(admin)).toBeLessThanOrEqual(0)
   })
 
   test('tapping a policy bar opens its detail list below the calendar @mobile @regression', async ({ team }) => {

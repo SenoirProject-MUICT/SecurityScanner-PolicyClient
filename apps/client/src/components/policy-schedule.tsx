@@ -16,8 +16,9 @@ import { popupMotion } from '@/libs/popup-motion'
 
 const WEEKDAYS = Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(new Date(2024, 0, index + 7)))
 
-export function PolicySchedule({ isLoading = false, announceLoading = true, variant = 'default', onViewPolicies }: { isLoading?: boolean; announceLoading?: boolean; variant?: 'default' | 'page'; onViewPolicies?: () => void }) {
-  const { policies } = usePolicies()
+export function PolicySchedule({ isLoading = false, announceLoading = true, variant = 'default', onViewPolicies, policies: providedPolicies }: { isLoading?: boolean; announceLoading?: boolean; variant?: 'default' | 'page'; onViewPolicies?: () => void; policies?: Policy[] }) {
+  const { policies: workspacePolicies } = usePolicies()
+  const policies = providedPolicies ?? workspacePolicies
   const navigate = useWorkspaceNavigate()
   const [viewMonth, setViewMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1) })
   const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(null)

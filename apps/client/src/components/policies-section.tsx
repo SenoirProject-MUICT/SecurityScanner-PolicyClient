@@ -177,7 +177,7 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
     </div>
     {isLoading && displayView === 'list' ? <LoadingStatus className={layout === 'grid' ? 'library-grid' : 'library-list'} label="Loading policies">{[0, 1, 2, 3, 4, 5].map((index) => <Skeleton className={layout === 'grid' ? 'library-card-skeleton' : 'library-row-skeleton'} key={index} />)}</LoadingStatus>
       : loadError && !policies.length ? <div className="empty-library" role="alert"><span className="empty-library-icon"><AlertCircle size={21} /></span><h2>Could not load policies</h2><p>{loadError}</p>{onRetry && <Button variant="outline" onClick={onRetry}>Try again</Button>}</div>
-      : displayView === 'calendar' ? <PolicySchedule isLoading={isLoading} variant="page" onViewPolicies={() => updateDisplayView('list')} />
+      : displayView === 'calendar' ? <PolicySchedule isLoading={isLoading} variant="page" policies={filtered} onViewPolicies={() => updateDisplayView('list')} />
       : visible.length ? layout === 'grid' ? <div className="library-grid">{visible.map((policy) => <PolicyCard policy={policy} onOpen={onOpenPolicy} canEdit={canEdit} canDelete={canDelete} isMobile={isMobile} onMore={setActionsPolicy} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}</div>
         : <div className="library-list">
           <div className="library-row library-row-head" aria-hidden="true"><span>Status</span><span>Policy</span><span className="library-labels">Labels</span><span>Created by</span><span className="library-date">Updated</span></div>
