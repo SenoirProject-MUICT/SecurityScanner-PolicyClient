@@ -335,6 +335,8 @@ def _credentials_row(created: dict, data: dict) -> dict:
         "target_login": data["o"] or str(owner.get("login") or "") or None,
         "workspace_id": data["w"],
         "connected_by": data["u"],
+        # Set explicitly: an upsert that replaces the App would otherwise keep the first connection's time.
+        "created_at": datetime.now(UTC).isoformat(),
         # Without a webhook GitHub issues no secret; keep one ready for when a public URL is added.
         "encrypted_client_secret": credentials.encrypt(client_secret),
         "encrypted_private_key": credentials.encrypt(pem),

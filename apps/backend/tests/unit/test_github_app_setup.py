@@ -81,7 +81,7 @@ class FakeStore:
         return self.row
 
     def save_credentials_row(self, admin, values):
-        self.row = {**values, "singleton": True, "created_at": "2026-12-15T00:00:00+00:00"}
+        self.row = {"created_at": "2026-12-15T00:00:00+00:00", **values, "singleton": True}
 
     def insert_setup_state(self, admin, nonce, user_id, workspace_id, expires_at):
         self.states[nonce] = {"user": user_id, "workspace": workspace_id, "used": False}
@@ -698,6 +698,111 @@ def test_a_failed_refresh_keeps_the_app_it_had(monkeypatch, settings_env):
 
     assert github_module.get_github_app() is first
     assert first.settings.github_app_slug == "kept"
+
+
+def test_webhooks_still_verify_while_the_database_is_down(monkeypatch, settings_env):
+    import hashlib
+    import hmac
+
+    settings_env()
+    good = credentials.StoredApp(
+        "9",
+        "kept",
+        "n",
+        None,
+        "cid",
+        "csecret",
+        "pem",
+        "hook-secret",
+        "personal",
+        None,
+        None,
+        None,
+        None,
+    )
+    answers = [good]
+
+    def load():
+        if not answers:
+            raise credentials.StoredAppUnavailable()
+        return answers.pop()
+
+    monkeypatch.setattr(credentials, "load_stored_app", load)
+    github_module.get_github_app.cache_clear()
+    github_module.get_github_app()
+    github_module._app_cache = (0.0, github_module._app_cache[1])  # the refresh is due, and fails
+    body = b"{}"
+    signature = "sha256=" + hmac.new(b"hook-secret", body, hashlib.sha256).hexdigest()
+
+    app = github_module.get_github_app()
+
+    assert github_module.verify_webhook_signature(
+        app.settings.github_webhook_secret, body, signature
+    )
+    assert app.settings.github_app_slug == "kept"  # not the empty environment fallback
+
+
+def test_a_replace_updates_the_connected_time(world):
+    world.connect()
+    first = world.store.row["created_at"]
+    with time_machine.travel(1_900_000_000, tick=False):
+        world.connect(confirm_replace=True)
+
+    assert world.store.row["created_at"] != first
+    assert world.store.row["created_at"].startswith("2030-")
+
+
+@pytest.mark.parametrize(
+    "workspace",
+    [
+        "//evil.test",
+        "https://evil.test",
+        "a/../../b",
+        "a?x=1",
+        "a#b",
+        "a b",
+        "x" * 100,
+        "ws@evil.test",
+        "\\evil",
+    ],
+)
+def test_a_hostile_workspace_or_reason_cannot_steer_the_error_redirect(world, workspace):
+    for reason in ("https://evil.test", "x&github_app=ok", "invalid_state"):
+        url = setup._app_url(workspace, {"reason": reason})
+
+        assert url.startswith("https://app.test/")
+        assert urlsplit(url).netloc == "app.test"
+        assert parse_qs(urlsplit(url).query)["reason"][0] in setup.REASONS
+        assert parse_qs(urlsplit(url).query)["github_app"] == ["error"]
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        "https://evil.test",
+        "//evil.test/x",
+        "javascript:alert(1)",
+        "a.b",
+        "..%2F..%2Fevil",
+        "\r\nLocation: https://evil.test",
+    ],
+)
+def test_open_redirect_attempts_through_the_callback_land_on_the_app(world, state):
+    from fastapi.testclient import TestClient
+
+    from policydesk_api.main import app
+
+    for params in (
+        {"state": state},
+        {"state": state, "code": "https://evil.test"},
+        {"error": "https://evil.test", "state": state},
+    ):
+        landed = TestClient(app).get(
+            "/api/v1/integrations/github/app/callback", params=params, follow_redirects=False
+        )
+
+        assert landed.status_code == 302
+        assert urlsplit(landed.headers["location"]).netloc == "app.test"
 
 
 def test_the_github_client_refreshes_stored_credentials_without_a_restart(
