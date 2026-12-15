@@ -267,7 +267,9 @@ function readCurrentUser() {
 function readData(): MockData {
   try {
     const data = JSON.parse(window.localStorage.getItem(storageKey) ?? '{"workspaces":[],"members":[]}') as Partial<MockData>
-    return { workspaces: data.workspaces ?? [], members: data.members ?? [], joinCodes: data.joinCodes ?? [] }
+    // Data saved before the Owner/Security admin/Reviewer roles used a single 'admin'; read it as the owner.
+    const members = (data.members ?? []).map((member) => (member.role as string) === 'admin' ? { ...member, role: 'owner' as const } : member)
+    return { workspaces: data.workspaces ?? [], members, joinCodes: data.joinCodes ?? [] }
   } catch { return { workspaces: [], members: [], joinCodes: [] } }
 }
 function writeData(data: MockData) {
