@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { BRAND } from '@/constants/brand'
+import './invite-dialog.css'
 
 type InviteDialogProps = {
   open: boolean

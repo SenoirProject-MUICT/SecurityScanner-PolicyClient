@@ -9,25 +9,28 @@ import { LoadingStatus } from '@/components/ui/loading-status'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceMembers, useWorkspaces } from '@/libs/workspaces/hooks'
 import type { AssignableRole, WorkspaceMember } from '@/libs/workspaces'
-import { InviteDialog } from './invite-dialog'
+import { InviteDialog } from '@/components/workspace/invite-dialog'
+import { SettingsSection } from '@/components/settings/settings-section'
+import { SettingsPageHeader } from '../settings-page-header'
 import { JoinCodes } from './join-codes'
 import { MemberRow } from './member-row'
-import './team.css'
+import './members.css'
 
 type Confirmation = { action: 'remove' | 'demote' | 'deactivate'; member: WorkspaceMember }
 
-export function TeamPage() {
+type MembersSectionProps = { inviteOpen: boolean; onInviteOpenChange: (open: boolean) => void }
+
+export function MembersSection(props: MembersSectionProps) {
   const { selectedWorkspaceId } = useWorkspaces()
   // A workspace switch remounts the view, so no filter, dialog or error carries over.
-  return <TeamView key={selectedWorkspaceId} />
+  return <MembersView key={selectedWorkspaceId} {...props} />
 }
 
-function TeamView() {
+function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersSectionProps) {
   const { user } = useAuth()
   const { workspaces, selectedWorkspaceId, error: workspaceError } = useWorkspaces()
   const { members, canManage, isLoading, isMutating, error, invite, changeRole, changeStatus, remove } = useWorkspaceMembers()
   const [filter, setFilter] = useState('')
-  const [inviteOpen, setInviteOpen] = useState(false)
   const [actionError, setActionError] = useState('')
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   // The confirmation stays rendered while it closes, so its text must outlive the state that opens it.
@@ -82,25 +85,26 @@ function TeamView() {
 
   const copy = confirmation && confirmationCopy(confirmation, isSelf(confirmation.member), workspaceName)
 
-  return <div className="team-page">
-    <div className="team-head">
-      <h1>Team members</h1>
-      {!isLoading && <span className="team-count">{members.length}</span>}
-      <span className="team-summary" aria-live="polite">{isLoading ? '' : `${activeCount} active${invitedCount ? ` · ${invitedCount} invited` : ''}`}</span>
-      {canManage && <Button ref={inviteButtonRef} className="primary-action team-invite-button" onClick={() => setInviteOpen(true)}><MailPlus data-icon="inline-start" /> <span>Invite<span className="team-invite-rest"> member</span></span></Button>}
-    </div>
+  const people = `${activeCount} ${activeCount === 1 ? 'person' : 'people'}${invitedCount ? ` · ${invitedCount} invited` : ''}`
+  return <div className="members-section">
+    <SettingsPageHeader
+      title="Members"
+      description="People who can open this workspace and what they can change."
+      meta={<span aria-live="polite">{isLoading ? '' : people}</span>}
+      actions={canManage && <Button ref={inviteButtonRef} className="primary-action team-invite-button" onClick={() => setInviteOpen(true)}><MailPlus data-icon="inline-start" />Invite people</Button>}
+    />
 
     {error && <Alert variant="destructive" className="team-alert"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}
     {workspaceError && <Alert variant="destructive" className="team-alert"><AlertCircle /><AlertDescription>{workspaceError}</AlertDescription></Alert>}
     {actionError && <Alert variant="destructive" className="team-alert"><AlertCircle /><AlertDescription>{actionError}</AlertDescription></Alert>}
 
+    <SettingsSection id="people" title="People" description="Change roles, or remove people who no longer need access." headingTabIndex={-1}>
     <div className="team-tools">
       <div className="team-filter">
         <Search aria-hidden="true" />
-        <input type="search" aria-label="Filter members" placeholder="Filter members" value={filter} onChange={(event) => setFilter(event.target.value)} />
+        <input type="search" aria-label="Filter members" placeholder="Filter by name or email" value={filter} onChange={(event) => setFilter(event.target.value)} />
         {filter && <button type="button" aria-label="Clear filter" onClick={() => setFilter('')}><X aria-hidden="true" /></button>}
       </div>
-      {canManage && <JoinCodes />}
     </div>
 
     {isLoading
@@ -122,6 +126,11 @@ function TeamView() {
               ? <><strong>No members match “{filter.trim()}”</strong><Button variant="outline" onClick={() => setFilter('')}>Clear filter</Button></>
               : <><UsersRound aria-hidden="true" /><strong>No members found</strong><span>Invite a teammate to start sharing this workspace.</span>{canManage && <Button variant="outline" onClick={() => setInviteOpen(true)}>Invite a member</Button>}</>}
           </div>}
+    </SettingsSection>
+
+    {canManage && <SettingsSection id="join-codes" title="Join codes" description="Anyone with an active code can join as a Reviewer until it expires." headingTabIndex={-1}>
+      <div className="members-join-codes"><JoinCodes /></div>
+    </SettingsSection>}
 
     <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} workspaceName={workspaceName} busy={isMutating} invite={invite} />
 

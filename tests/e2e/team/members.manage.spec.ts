@@ -71,13 +71,13 @@ test('removing a member is confirmed, and focus stays on the page @regression', 
   await page.getByRole('menuitem', { name: 'Remove from workspace…' }).click()
   await confirm.getByRole('button', { name: 'Remove member' }).click()
   await expect(memberRows(page)).toHaveCount(2)
-  await expect(page.getByRole('button', { name: 'Invite member' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Invite people' })).toBeFocused()
 })
 
 test('inviting an unregistered email explains to share a join code @smoke', async ({ team }) => {
   const page = await openTeam(team)
   const email = `invite-${uniqueId()}@example.com`
-  await page.getByRole('button', { name: 'Invite member' }).click()
+  await page.getByRole('button', { name: 'Invite people' }).click()
   const dialog = page.getByRole('dialog', { name: 'Invite a member' })
   await expect(dialog).toContainText(/join code/i)
   await dialog.getByLabel('Email address').fill(email)
@@ -90,7 +90,7 @@ test('inviting an unregistered email explains to share a join code @smoke', asyn
 
 test('the invite form offers no role choice @smoke', async ({ team }) => {
   const page = await openTeam(team)
-  await page.getByRole('button', { name: 'Invite member' }).click()
+  await page.getByRole('button', { name: 'Invite people' }).click()
   const dialog = page.getByRole('dialog', { name: 'Invite a member' })
 
   await expect(dialog).toContainText(/accept/i)
@@ -104,7 +104,7 @@ test('inviting an existing account creates a pending invitation @regression', as
   test.skip(mode !== 'stack', 'the mock client has no separate accounts')
   const { email, token } = await apiSignUp('Casey Existing', `existing-${uniqueId()}@example.com`)
   const page = await openTeam(team)
-  await page.getByRole('button', { name: 'Invite member' }).click()
+  await page.getByRole('button', { name: 'Invite people' }).click()
   const dialog = page.getByRole('dialog', { name: 'Invite a member' })
   await dialog.getByLabel('Email address').fill(email)
   await dialog.getByRole('button', { name: 'Send invitation' }).click()

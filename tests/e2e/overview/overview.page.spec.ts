@@ -46,7 +46,7 @@ test.describe('Overview page', () => {
       ['Your drafts not submitted', '2', 'link', `/${WORKSPACE_ID}/policies?status=draft`],
       ['Starting or ending in the next 7 days', '2', 'link', '#coming-up'],
       ['Pull requests with failing checks', '2', 'link', `/${WORKSPACE_ID}/repositories`],
-      ['Invitations not accepted', '1', 'link', `/${WORKSPACE_ID}/team`],
+      ['Invitations not accepted', '1', 'link', `/${WORKSPACE_ID}/workspace-management?section=members`],
     ] as const
     for (const [index, [label, count, , href]] of expected.entries()) {
       const row = rows.nth(index)
