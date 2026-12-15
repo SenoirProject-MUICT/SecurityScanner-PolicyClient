@@ -130,6 +130,10 @@ On Windows the updater is written to work the same way but has not been tested t
 
 The local setup is meant for your own computer and, with `--lan`, a network you trust. Local Supabase uses well-known default keys and database password, so `pnpm start` runs it on a Docker network that accepts connections from this computer only, and warns if it can still be reached from your network. Starting Supabase any other way (such as `pnpm supabase start` without `--network-id`) opens it to the network. Use a [hosted or properly secured Supabase](#use-a-hosted-supabase-instead) for real company data or a shared server.
 
+## Sign-in rate limiting
+
+Too many failed sign-ins from one place are paused for a few minutes, so passwords cannot be tried over and over. After 10 failed sign-ins for one email address, or 30 from one machine, in 15 minutes, the next attempt is told to wait; a wrong current password on the **Account settings** password form is limited the same way, per account. There is nothing to unlock — just wait, and signing in correctly clears the counter for that email. The numbers and the details are in [`apps/backend/README.md`](apps/backend/README.md#sign-in-rate-limiting).
+
 ## Troubleshooting
 
 **"Docker was not found" or "Docker is not running"** — Start Docker Desktop (or OrbStack) and wait until it reports it is running, then run `pnpm start` again. On Linux, `docker info` must work without `sudo`.

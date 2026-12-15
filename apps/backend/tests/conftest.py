@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from policydesk_api.core.config import Settings, get_settings
+from policydesk_api.core.rate_limit import get_sign_in_limiter
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import get_github_app
 
@@ -26,7 +27,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 def clear_caches() -> None:
-    for cached in (get_settings, get_admin_client, get_github_app):
+    for cached in (get_settings, get_admin_client, get_github_app, get_sign_in_limiter):
         cached.cache_clear()
 
 
