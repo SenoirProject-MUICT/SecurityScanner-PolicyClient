@@ -23,6 +23,14 @@ class Settings(BaseSettings):
     github_app_private_key: str = ""
     github_webhook_secret: str = ""
     github_api_url: str = "https://api.github.com"
+    # Sign-in brute-force protection: failed attempts inside one window are limited per
+    # email, per client address and per signed-in account (password changes). See the
+    # "Sign-in rate limiting" section in README.md and apps/backend/README.md.
+    sign_in_failures_per_email: int = 10
+    sign_in_failures_per_address: int = 30
+    password_change_failures_per_user: int = 10
+    rate_limit_window_seconds: int = 15 * 60
+    rate_limit_max_tracked_keys: int = 10_000
     # In-app updates. See README.md "Update".
     update_check: bool = True
     update_repository: str = "SenoirProject-MUICT/SecurityScanner-PolicyClient"
