@@ -1,14 +1,29 @@
-import { BrandLogo } from '@/components/brand-logo'
+import { useEffect, useState } from 'react'
+import { ZentraMarkDrawn } from '@/components/zentra-mark-drawn'
 import { BRAND } from '@/constants/brand'
 
-export function WorkspaceLoading() {
-  return <main className="workspace-loading" role="status" aria-label={`Loading ${BRAND.name}`}>
-    <div className="workspace-loading-content">
-      <BrandLogo />
-      <div className="workspace-loading-progress">
-        <span>Preparing your workspace</span>
-        <div className="workspace-loading-track" aria-hidden="true"><span /></div>
-      </div>
+/** Shown for 4s before "Still loading…" appears, so a normal load never shows it. */
+const SLOW_TEXT_DELAY_MS = 4000
+
+type WorkspaceLoadingProps = {
+  /** Called when the Z is fully drawn, so the router can let the stroke finish before handing over. */
+  onSettled?: () => void
+  /** Data became ready before the mark appeared: never paint it while exiting. */
+  hidden?: boolean
+}
+
+export function WorkspaceLoading({ onSettled, hidden = false }: WorkspaceLoadingProps) {
+  const [isSlow, setIsSlow] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setIsSlow(true), SLOW_TEXT_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  return <main className={`workspace-loading${hidden ? ' is-hidden' : ''}`} role="status" aria-live="polite" aria-label={`Loading ${BRAND.name}`}>
+    <div className="workspace-loading-stack">
+      <ZentraMarkDrawn onSettled={onSettled} />
+      {isSlow && <span className="workspace-loading-slow">Still loading…</span>}
     </div>
   </main>
 }

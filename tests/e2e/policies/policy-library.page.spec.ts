@@ -21,6 +21,10 @@ async function editMockPolicy(page: Page, id: string, changes: object) {
 }
 
 test.describe('policy library', () => {
+  // The member persona authors the policies shown here; reviewers cannot, so
+  // they are promoted to security admin first (their name stays the same).
+  test.beforeEach(async ({ team }) => { await team.promoteMember() })
+
   test('a card shows who created the policy and opens it from the keyboard @smoke', async ({ team }) => {
     const id = await team.createPolicy('member', 'Access control', 'draft')
     const page = await team.as('admin')

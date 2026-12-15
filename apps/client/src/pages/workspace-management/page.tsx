@@ -25,7 +25,7 @@ export function WorkspaceManagementPage() {
   const reduceMotion = useReducedMotion()
   const { workspaces, selectedWorkspaceId, updateWorkspace, deleteWorkspace, isMutating } = useWorkspaces()
   const workspace = workspaces.find((item) => item.id === selectedWorkspaceId)
-  const isAdmin = workspace?.role === 'admin'
+  const isAdmin = workspace?.role === 'owner'
   const [nameState, setNameState] = useState(() => ({ workspaceId: workspace?.id, value: workspace?.name ?? '' }))
   if (nameState.workspaceId !== workspace?.id) setNameState({ workspaceId: workspace?.id, value: workspace?.name ?? '' })
   const name = nameState.value

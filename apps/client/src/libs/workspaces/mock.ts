@@ -10,7 +10,7 @@ type MockData = { workspaces: MockWorkspace[]; members: MockMember[]; joinCodes:
 
 export const mockWorkspaceMemberService: WorkspaceMemberService = {
   async listWorkspaces(user) {
-    await simulateMockLoading()
+    await simulateMockLoading('workspaces')
     const data = readData()
     const active = data.members.filter((member) => member.userId === user.id && member.status === 'active')
     // A pending invitation is not a membership yet; it must not hide the setup screen.
@@ -74,7 +74,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     const workspaceId = hasWorkspace ? `mock-workspace-${crypto.randomUUID()}` : getMockWorkspaceId(user.id)
     const workspace: MockWorkspace = { id: workspaceId, name: name.trim(), createdAt: now }
     const isDefault = !data.members.some((member) => member.userId === user.id && member.status === 'active' && member.isDefault)
-    const owner: WorkspaceMember = { id: `mock-membership-${hash(`${workspaceId}:${user.id}`)}`, workspaceId, userId: user.id, email: user.email, name: user.name, role: 'admin', status: 'active', isDefault, createdAt: now }
+    const owner: WorkspaceMember = { id: `mock-membership-${hash(`${workspaceId}:${user.id}`)}`, workspaceId, userId: user.id, email: user.email, name: user.name, role: 'owner', status: 'active', isDefault, createdAt: now }
     data.workspaces.push(workspace)
     data.members.push(owner)
     writeData(data)
@@ -92,7 +92,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     if (existing?.status === 'active') throw new Error('You already belong to this workspace.')
     if (existing?.status === 'disabled') throw new Error('Your access to this workspace is disabled. Contact an admin.')
     const hasDefault = data.members.some((member) => member.userId === user.id && member.status === 'active' && member.isDefault)
-    const membership: WorkspaceMember = { id: `mock-membership-${hash(`${joinCode.workspaceId}:${user.id}`)}`, workspaceId: joinCode.workspaceId, userId: user.id, email: user.email, name: user.name, role: 'member', status: 'active', isDefault: !hasDefault, createdAt: new Date().toISOString() }
+    const membership: WorkspaceMember = { id: `mock-membership-${hash(`${joinCode.workspaceId}:${user.id}`)}`, workspaceId: joinCode.workspaceId, userId: user.id, email: user.email, name: user.name, role: 'reviewer', status: 'active', isDefault: !hasDefault, createdAt: new Date().toISOString() }
     if (existing) Object.assign(existing, membership)
     else data.members.push(membership)
     writeData(data)
@@ -153,7 +153,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     if (!members.length) throw new Error('Workspace not found or you do not have access.')
     const caller = members.find((member) => member.userId === readCurrentUserId())
     if (!caller || caller.status !== 'active') throw new Error('You are not an active member of this workspace.')
-    return { members: [...members].sort((a, b) => a.createdAt.localeCompare(b.createdAt)), canManage: caller.role === 'admin' }
+    return { members: [...members].sort((a, b) => a.createdAt.localeCompare(b.createdAt)), canManage: caller.role === 'owner' }
   },
   async invite(workspaceId, email) {
     await simulateMockLoading()
@@ -164,7 +164,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     const account = data.members.find((member) => member.userId && member.email.toLowerCase() === normalized)
     if (!account) throw new Error('No registered account was found for that email. Email invites only add existing accounts—share a join code for new teammates.')
     // The invitation is pending: the invited account gets access only when they accept it.
-    data.members.push({ id: `mock-membership-${hash(`${workspaceId}:${account.userId}`)}`, workspaceId, userId: account.userId, email: normalized, name: account.name, role: 'member', status: 'invited', isDefault: false, createdAt: new Date().toISOString(), invitedBy: readCurrentUser()?.name ?? '' })
+    data.members.push({ id: `mock-membership-${hash(`${workspaceId}:${account.userId}`)}`, workspaceId, userId: account.userId, email: normalized, name: account.name, role: 'reviewer', status: 'invited', isDefault: false, createdAt: new Date().toISOString(), invitedBy: readCurrentUser()?.name ?? '' })
     writeData(data)
   },
   async listJoinCodes(workspaceId) {
@@ -207,7 +207,8 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     const data = readData()
     const members = requireAdmin(data, workspaceId)
     const member = requireMember(members, memberId)
-    if (member.role === 'admin' && member.status === 'active' && role !== 'admin' && members.filter((item) => item.role === 'admin' && item.status === 'active').length <= 1) throw new Error('A workspace must have at least one active admin.')
+    if (member.role === 'owner' && role !== 'owner') throw new Error('The workspace owner cannot be removed or demoted. Transfer ownership first.')
+    if (role === 'owner') throw new Error('A second owner can only be created by transferring ownership.')
     member.role = role
     writeData(data)
   },
@@ -216,7 +217,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     const data = readData()
     const members = requireAdmin(data, workspaceId)
     const member = requireMember(members, memberId)
-    if (member.role === 'admin' && member.status === 'active' && status !== 'active' && members.filter((item) => item.role === 'admin' && item.status === 'active').length <= 1) throw new Error('A workspace must have at least one active admin.')
+    if (member.role === 'owner' && status !== 'active') throw new Error('The workspace owner cannot be removed or demoted. Transfer ownership first.')
     member.status = status
     writeData(data)
   },
@@ -225,7 +226,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     const data = readData()
     const members = requireAdmin(data, workspaceId)
     const member = requireMember(members, memberId)
-    if (member.role === 'admin' && member.status === 'active' && members.filter((item) => item.role === 'admin' && item.status === 'active').length <= 1) throw new Error('A workspace must have at least one active admin.')
+    if (member.role === 'owner') throw new Error('The workspace owner cannot be removed or demoted. Transfer ownership first.')
     data.members = data.members.filter((item) => item.id !== memberId)
     writeData(data)
   },
@@ -235,7 +236,7 @@ function requireAdmin(data: MockData, workspaceId: string) {
   const members = data.members.filter((member) => member.workspaceId === workspaceId)
   const caller = members.find((member) => member.userId === readCurrentUserId())
   if (!caller || caller.status !== 'active') throw new Error('You are not an active member of this workspace.')
-  if (caller.role !== 'admin') throw new Error('Only workspace admins can manage members.')
+  if (caller.role !== 'owner') throw new Error('Only the workspace owner can manage members.')
   return members
 }
 function requireMember(members: WorkspaceMember[], id: string) {
@@ -299,7 +300,7 @@ export function getMockWorkspaceAccess(workspaceId: string) {
   const caller = members.find((member) => member.userId === user?.id && member.status === 'active')
   // Review is off unless an admin turned it on.
   const policyReviewEnabled = data.workspaces.find((workspace) => workspace.id === workspaceId)?.policyReviewEnabled === true
-  return { user, role: caller?.role ?? null, activeAdminCount: members.filter((member) => member.role === 'admin' && member.status === 'active').length, policyReviewEnabled }
+  return { user, role: caller?.role ?? null, activeAdminCount: members.filter((member) => ['owner', 'security_admin'].includes(member.role) && member.status === 'active').length, policyReviewEnabled }
 }
 
 export function getMockWorkspaceBannerUrl(workspaceId: string) {

@@ -43,6 +43,9 @@ export const apiAuthService: AuthService = {
     await apiRequest<{ avatarUrl: string | null }>(ApiRoute.me.avatar, { method: HttpMethod.Delete })
     return refreshCurrentUser()
   },
+  async changePassword(currentPassword, newPassword) {
+    await apiRequest<void>(ApiRoute.auth.changePassword, { method: HttpMethod.Post, data: { currentPassword, newPassword } })
+  },
   async signOut() {
     try { await apiRequest<void>(ApiRoute.auth.signOut, { method: HttpMethod.Post }) }
     finally { clearApiSession(); notifyApiAuthChange(null) }

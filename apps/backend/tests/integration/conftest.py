@@ -332,7 +332,8 @@ class Team:
 
 @pytest.fixture
 def team(person) -> Team:
-    """A workspace with an admin and a member who joined with a code."""
+    """A workspace with its owner (the creator, historically "admin") and a
+    reviewer (a joiner, historically "member") who joined with a code."""
     admin, member = person("Admin"), person("Member")
     workspace = admin.new_workspace()
     response = member.join(admin.join_code(workspace)["code"])

@@ -36,6 +36,10 @@ async function updateBehindTheScenes(
 }
 
 test.describe('policy edit and review conflicts', () => {
+  // The member persona authors and edits policies here; reviewers cannot, so
+  // they are promoted to security admin first.
+  test.beforeEach(async ({ team }) => { await team.promoteMember() })
+
   test('a stale edit shows a conflict alert, keeps typed text, and can load the latest version @regression', async ({ mode, team }) => {
     await team.setReview(false)
     const id = await team.createPolicy('admin', 'Data retention', 'publish')

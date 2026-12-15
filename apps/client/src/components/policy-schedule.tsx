@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { Button } from '@/components/ui/button'
@@ -16,8 +16,9 @@ import { popupMotion } from '@/libs/popup-motion'
 
 const WEEKDAYS = Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(new Date(2024, 0, index + 7)))
 
-export function PolicySchedule({ isLoading = false, announceLoading = true }: { isLoading?: boolean; announceLoading?: boolean }) {
-  const { policies } = usePolicies()
+export function PolicySchedule({ isLoading = false, announceLoading = true, variant = 'default', onViewPolicies, policies: providedPolicies }: { isLoading?: boolean; announceLoading?: boolean; variant?: 'default' | 'page'; onViewPolicies?: () => void; policies?: Policy[] }) {
+  const { policies: workspacePolicies } = usePolicies()
+  const policies = providedPolicies ?? workspacePolicies
   const navigate = useWorkspaceNavigate()
   const [viewMonth, setViewMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1) })
   const [selectedPolicyId, setSelectedPolicyId] = useState<string | null>(null)
@@ -43,7 +44,7 @@ export function PolicySchedule({ isLoading = false, announceLoading = true }: { 
   const shiftMonth = (amount: number) => setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() + amount, 1))
   const selectedPolicy = policies.find((policy) => policy.id === selectedPolicyId)
 
-  return <Card className="schedule-card">
+  return <Card className={`schedule-card${variant === 'page' ? ' is-page' : ''}`}>
     <CardHeader className="schedule-heading">
       <div><CardTitle>Policy schedule</CardTitle><CardDescription>Browse policy date ranges month by month.</CardDescription></div>
       <div className="schedule-range-controls"><button type="button" aria-label="Previous month" onClick={() => shiftMonth(-1)}><ChevronLeft /></button>
@@ -61,7 +62,7 @@ export function PolicySchedule({ isLoading = false, announceLoading = true }: { 
           <div className="calendar-weeks">{weeks.map((week) => {
             const segments = getWeekSegments(week, scheduledPolicies)
             const trackCount = Math.max(segments.length ? Math.max(...segments.map((segment) => segment.track)) + 1 : 0, 1)
-            return <div className="calendar-week" key={toDateKey(week[0])} style={{ gridTemplateRows: `34px repeat(${trackCount}, 34px)` }}>
+            return <div className="calendar-week" key={toDateKey(week[0])} style={{ '--schedule-tracks': trackCount } as CSSProperties}>
               {week.map((day, index) => <div className={`calendar-day ${index === 6 ? 'is-last-day' : ''} ${day.getMonth() === monthStart.getMonth() ? '' : 'is-outside'} ${toDateKey(day) === todayKey ? 'is-today' : ''}`} key={toDateKey(day)} style={{ gridColumn: index + 1, gridRow: `1 / ${trackCount + 2}` }}><span>{day.getDate()}</span></div>)}
               {segments.map(({ policy, start, end, track }) => <Tooltip key={`${policy.id}-${toDateKey(week[0])}`}>
                 <TooltipTrigger render={<button type="button" className={`schedule-bar is-${getPolicyLifecycle(policy)} ${selectedPolicyId === policy.id ? 'is-selected' : ''}`} style={{ gridColumn: `${start + 1} / ${end + 1}`, gridRow: track + 2 }} aria-label={`${policy.name}, ${getPolicyLifecycle(policy)}, ${formatDateRange(policy.effectiveFrom, policy.effectiveUntil)}. Show schedule details`} onClick={() => setSelectedPolicyId(policy.id)} />}><span>{policy.name}</span></TooltipTrigger>
@@ -86,7 +87,7 @@ export function PolicySchedule({ isLoading = false, announceLoading = true }: { 
         </> : <div className="schedule-detail-empty"><span>POLICY DETAILS</span><p>Select a policy on the calendar to see its dates, status, and labels.</p></div>}
       </aside>
       </div>
-      <div className="schedule-footer"><span><i className="schedule-dot is-active" />Active</span><span><i className="schedule-dot is-scheduled" />Scheduled</span>{reviewEnabled && <span><i className="schedule-dot is-pending" />Pending</span>}<span><i className="schedule-dot is-draft" />Draft</span><span><i className="schedule-dot is-inactive" />Off</span><Button variant="ghost" size="sm" onClick={() => navigate('/policies')}>View policies</Button></div>
+      <div className="schedule-footer"><span><i className="schedule-dot is-active" />Active</span><span><i className="schedule-dot is-scheduled" />Scheduled</span>{reviewEnabled && <span><i className="schedule-dot is-pending" />Pending</span>}<span><i className="schedule-dot is-draft" />Draft</span><span><i className="schedule-dot is-inactive" />Off</span><Button variant="ghost" size="sm" onClick={() => { if (onViewPolicies) onViewPolicies(); else navigate('/policies') }}>View policies</Button></div>
     </CardContent>
   </Card>
 }

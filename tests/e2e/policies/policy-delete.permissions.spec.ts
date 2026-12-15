@@ -4,7 +4,7 @@ import { expect, test } from '../support/fixtures'
 test.describe('Policy deletion permissions', () => {
   test('only admins see the Remove button on policy details @regression', async ({ team }) => {
     const activeId = await team.createPolicy('admin', 'Active policy', 'publish')
-    const draftId = await team.createPolicy('member', 'Draft policy', 'draft')
+    const draftId = await team.createPolicy('admin', 'Draft policy', 'draft')
 
     const member = await team.as('member')
     await openPolicy(member, team, activeId)

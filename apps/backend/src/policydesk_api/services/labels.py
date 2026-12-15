@@ -2,23 +2,27 @@ from fastapi import HTTPException
 from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.permissions import (
+    require_reviewer_or_above,
+    require_security_admin_or_owner,
+)
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import labels as repository
-from policydesk_api.services.workspace_access import require_admin, require_member
 
 MIN_LABEL_LENGTH = 2
 MAX_LABEL_LENGTH = 32
 DUPLICATE_LABEL = "A label with this name already exists."
+WRITE_LABELS = "Only a security admin or the owner can manage labels."
 
 
 def list_labels(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
-    require_member(user.supabase, workspace_id, user.id)
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
     return [_map_label(row) for row in repository.list_label_rows(user.supabase, workspace_id)]
 
 
 def create_label(user: AuthenticatedUser, workspace_id: str, raw_name: str) -> dict:
     name = _clean_name(raw_name)
-    require_member(user.supabase, workspace_id, user.id)
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_LABELS)
     try:
         row = repository.create_label_row(
             get_admin_client(), workspace_id, user.id, user.name, name
@@ -32,7 +36,7 @@ def create_label(user: AuthenticatedUser, workspace_id: str, raw_name: str) -> d
 
 def update_label(user: AuthenticatedUser, workspace_id: str, label_id: str, raw_name: str) -> dict:
     name = _clean_name(raw_name)
-    require_admin(user.supabase, workspace_id, user.id, "Only workspace admins can rename labels.")
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_LABELS)
     try:
         row = repository.rename_label_row(get_admin_client(), workspace_id, label_id, name)
     except APIError as error:
@@ -45,7 +49,7 @@ def update_label(user: AuthenticatedUser, workspace_id: str, label_id: str, raw_
 
 
 def delete_label(user: AuthenticatedUser, workspace_id: str, label_id: str) -> None:
-    require_admin(user.supabase, workspace_id, user.id, "Only workspace admins can delete labels.")
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_LABELS)
     admin = get_admin_client()
     existing = repository.get_label_row(admin, label_id, workspace_id)
     if not existing:

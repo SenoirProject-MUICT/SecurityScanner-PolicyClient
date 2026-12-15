@@ -110,22 +110,31 @@ for (const theme of themes) {
       await expectThreeToOne(toggle, 'unchecked switch')
     })
 
-    test(`the policy editor’s Date range choice reaches 3:1 @a11y`, async ({ page }) => {
+    test(`the policy editor’s timing choice reaches 3:1 @a11y`, async ({ page }) => {
       await openApp(page, '', { theme })
       await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
       await page.getByRole('button', { name: 'New policy' }).first().click()
-      const dateRange = page.getByRole('button', { name: 'Date range' })
-      await expect(dateRange).toBeVisible()
-      await expectThreeToOne(dateRange, 'Date range button')
+      const timing = page.locator('.policy-timing-options')
+      await expect(timing).toBeVisible()
+      await expectThreeToOne(timing, 'When it applies group')
     })
 
     test(`a disabled input keeps its faint border @a11y`, async ({ page }) => {
       await openApp(page, 'settings', { theme })
-      const email = page.locator('#profile-email')
-      await expect(email).toBeDisabled()
-      const border = await email.evaluate((element) => getComputedStyle(element).borderTopColor)
+      await page.getByRole('button', { name: 'Change password' }).click()
+      const current = page.getByLabel('Current password', { exact: true })
+      await current.fill('old-password-1')
+      await page.getByLabel('New password', { exact: true }).fill('new-password-1')
+      await page.getByLabel('Confirm new password', { exact: true }).fill('new-password-1')
+      // Hold the mock request open so the disabled state can be measured.
+      await page.evaluate(() => sessionStorage.setItem('mock-delay:change-password', '1500'))
+      await page.getByRole('button', { name: 'Update password' }).click()
+      await expect(current).toBeDisabled()
       // Disabled controls stay out of the stronger control edge in both themes.
-      expect(border, 'disabled email border').toBe(theme === 'light' ? 'rgb(232, 236, 230)' : 'rgb(58, 58, 58)')
+      await expect.poll(
+        () => current.evaluate((element) => getComputedStyle(element).borderTopColor),
+        { message: 'disabled password border' },
+      ).toBe(theme === 'light' ? 'rgb(232, 236, 230)' : 'rgb(58, 58, 58)')
     })
   })
 }

@@ -22,7 +22,7 @@ test.describe('joining from the setup screen', () => {
     await expect(gettingStarted(page).getByText('2 of 3 done')).toBeVisible()
     await expect(gettingStarted(page).getByText('Workspace joined')).toBeVisible()
     await expect(gettingStarted(page).getByRole('button', { name: 'Invite your team' })).toHaveCount(0)
-    if (mode === 'stack') expect(sql(`select role, status from workspace_memberships where workspace_id = '${workspaceId}' and email = '${member.email}'`)).toBe('member|active')
+    if (mode === 'stack') expect(sql(`select role, status from workspace_memberships where workspace_id = '${workspaceId}' and email = '${member.email}'`)).toBe('reviewer|active')
   })
 
   test('keeps focus on a rejected code @a11y', async ({ page, mode }) => {

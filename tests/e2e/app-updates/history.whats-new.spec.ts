@@ -8,10 +8,10 @@ test.skip(({ mode }) => mode !== 'stack', 'Release notes come from the API.')
 const history = [release(installed, '## New features\n\n- The version you have')]
 
 test.describe('Version history', () => {
-  test('opens from Settings → About and marks the installed release @smoke', async ({ page, team }) => {
+  test('opens from App settings → About and marks the installed release @smoke', async ({ page, team }) => {
     await fakeUpdates(page, { history })
     await team.as('admin')
-    await page.goto(`/${team.workspaceId}/settings`)
+    await page.goto(`/${team.workspaceId}/app-settings`)
     await page.getByRole('button', { name: 'What’s new', exact: true }).click()
     const entry = page.getByRole('dialog', { name: 'What’s new' }).getByRole('article', { name: `Version ${installed}` })
     await expect(entry).toContainText('Installed')
@@ -21,7 +21,7 @@ test.describe('Version history', () => {
   test('links to GitHub when the notes cannot be fetched @regression', async ({ page, team }) => {
     await fakeUpdates(page, { checkError: 'Could not reach GitHub to check for updates.' })
     await team.as('admin')
-    await page.goto(`/${team.workspaceId}/settings`)
+    await page.goto(`/${team.workspaceId}/app-settings`)
     await page.getByRole('button', { name: 'What’s new', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'What’s new' })
     await expect(dialog.getByRole('status')).toHaveText('Could not reach GitHub to check for updates.')

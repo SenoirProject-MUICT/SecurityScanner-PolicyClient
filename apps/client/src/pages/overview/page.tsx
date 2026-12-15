@@ -41,7 +41,7 @@ export function OverviewPage() {
   const { workspaces, selectedWorkspaceId } = useWorkspaces()
   const workspace = workspaces.find((item) => item.id === selectedWorkspaceId)
   const workspaceId = selectedWorkspaceId ?? ''
-  const isAdmin = workspace?.role === 'admin'
+  const isAdmin = ['owner', 'security_admin'].includes(workspace?.role ?? '')
   const navigate = useWorkspaceNavigate()
   const [editorOpen, setEditorOpen] = useState(false)
   const [starter, setStarter] = useState<PolicyStarter>()

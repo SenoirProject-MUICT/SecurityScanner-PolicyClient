@@ -20,7 +20,7 @@ export function useUpdateInfo() {
     refetchInterval: RECHECK_MS,
     retry: false,
   })
-  return { info: query.data, workspaceId, isAdmin }
+  return { info: query.data, workspaceId, isAdmin, refetch: query.refetch, isFetching: query.isFetching }
 }
 
 export function useVersionHistory(enabled: boolean) {

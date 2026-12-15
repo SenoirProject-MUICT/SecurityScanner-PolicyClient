@@ -7,7 +7,7 @@ import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileS
 import { createServer } from 'node:http'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { backend, client, isListening, isLocalUrl, pnpmCommand, redact, root, runSupabase, settingReader, venvPython } from './lib.mjs'
+import { backend, client, destructiveMigrations, isListening, isLocalUrl, pnpmCommand, redact, root, runSupabase, settingReader, venvPython } from './lib.mjs'
 import { backupDir, lockFile, logFile, prepareUpdateDir, readStatus, updaterRunning, writeStatus } from './update-state.mjs'
 
 const DEFAULT_REPOSITORY = 'SenoirProject-MUICT/SecurityScanner-PolicyClient'
@@ -175,11 +175,22 @@ async function applyRelease(tag) {
   await step('migrate', async () => {
     status.dbChanged = true
     save()
-    // --local: only ever the Supabase on this computer.
-    const result = await runSupabase(['migration', 'up', '--local'], { progress: 'still migrating' })
+    // --local: only ever the Supabase on this computer. --include-all: a release can add a migration
+    // older than the newest one this database already has, and the CLI refuses those without the flag.
+    warnAboutDestructiveMigrations(plan.migrations)
+    const result = await runSupabase(['migration', 'up', '--local', '--include-all'], { progress: 'still migrating' })
     log(result.output)
-    if (!result.ok) throw new Error('A database migration failed.')
+    if (!result.ok) throw new Error('A database migration failed; ask a developer to look at the messages above.')
   })
+}
+
+// A migration this release adds has not run on this database yet; one that would delete data gets a
+// note, because it may run out of order, after migrations that came later than it. Pull requests review
+// migrations, so this never blocks.
+function warnAboutDestructiveMigrations(migrations) {
+  for (const { file, statements } of destructiveMigrations(migrations.map((name) => path.join(root, name)))) {
+    log(`  Warning: ${path.relative(root, file)} has not been applied yet and contains ${statements.join(' and ')}. It was reviewed in its pull request; this is a note, not a stop.`)
+  }
 }
 
 // Everything that can refuse an update. Nothing in the working copy changes here.

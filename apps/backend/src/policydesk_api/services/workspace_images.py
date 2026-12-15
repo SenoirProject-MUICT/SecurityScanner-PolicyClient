@@ -7,9 +7,9 @@ from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.images import BANNER_MAX_BYTES, extension_for, validate_image
+from policydesk_api.core.permissions import require_owner
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import workspaces as repository
-from policydesk_api.services.workspace_access import require_admin
 
 logger = logging.getLogger("policydesk.api.images")
 
@@ -18,11 +18,11 @@ _LABEL = "Workspace banner"
 
 
 def upload_banner(user: AuthenticatedUser, workspace_id: str, data: bytes) -> dict:
-    require_admin(
+    require_owner(
         user.supabase,
         workspace_id,
         user.id,
-        f"Only workspace admins can change the {_LABEL.lower()}.",
+        f"Only the workspace owner can change the {_LABEL.lower()}.",
     )
     mime_type = validate_image(data, max_bytes=BANNER_MAX_BYTES, label=_LABEL)
     admin = get_admin_client()
@@ -42,11 +42,11 @@ def upload_banner(user: AuthenticatedUser, workspace_id: str, data: bytes) -> di
 
 
 def delete_banner(user: AuthenticatedUser, workspace_id: str) -> dict:
-    require_admin(
+    require_owner(
         user.supabase,
         workspace_id,
         user.id,
-        f"Only workspace admins can change the {_LABEL.lower()}.",
+        f"Only the workspace owner can change the {_LABEL.lower()}.",
     )
     admin = get_admin_client()
     previous_url = repository.get_banner_url(admin, workspace_id)

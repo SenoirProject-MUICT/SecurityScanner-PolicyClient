@@ -1,86 +1,114 @@
-import { useEffect } from 'react'
-import { Link } from 'react-router'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { Controller, useForm, useFormState } from 'react-hook-form'
-import { z } from 'zod'
-import { toast } from 'sonner'
+import { useState } from 'react'
+import { useBlocker, useNavigate } from 'react-router'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
-import { SectionHeading } from '@/components/app-shell'
-import { AboutCard } from '@/components/about-card'
+import { Skeleton } from '@/components/ui/skeleton'
+import { SettingsRow } from '@/components/settings/settings-row'
+import { SettingsSection } from '@/components/settings/settings-section'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
-import { apiBaseUrl } from '@/libs/api/client'
-import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
-import { BRAND } from '@/constants/brand'
-import { useRepositoryConnections } from '@/libs/repositories/hooks'
-import { useIsWorkspaceAdmin } from '@/libs/workspaces/hooks'
-import { withWorkspaceId } from '@/libs/workspaces/navigation'
-import { useWorkspaceStore } from '@/stores/workspace-store'
-
-const profileSchema = z.object({ name: z.string().trim().min(2, 'Enter a name with at least 2 characters.').max(60, 'Keep your name under 60 characters.') })
-type ProfileValues = z.infer<typeof profileSchema>
+import type { AuthUser } from '@/libs/auth/types'
+import { NameRow } from './name-row'
+import { PasswordRow } from './password-row'
+import { PhotoRow } from './photo-row'
+import './page.css'
 
 export function SettingsPage() {
   const { user } = useAuth()
-  const { updateProfile } = useAuthMutations()
-  const isProd = useRuntimeModeStore((state) => state.isProd)
-  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const { isAdmin } = useIsWorkspaceAdmin()
-  const { connections, isLoading: isConnectionsLoading } = useRepositoryConnections()
-  const githubAccount = connections[0]?.accountLogin
-  const form = useForm<ProfileValues>({ resolver: zodResolver(profileSchema), defaultValues: { name: user?.name ?? '' } })
-  const { isDirty, isSubmitting } = useFormState({ control: form.control })
-
-  useEffect(() => { if (user) form.reset({ name: user.name }) }, [form, user])
-
-  async function save(values: ProfileValues) {
-    try {
-      await updateProfile(values.name)
-      toast.success('Profile updated')
-    } catch (cause) {
-      toast.error('Could not update profile', { description: cause instanceof Error ? cause.message : 'Please try again.' })
-    }
-  }
-
-  return <>
-    <SectionHeading eyebrow="YOUR ACCOUNT" title="Account settings" description="Manage your profile and see how the app is connected." />
-    <div className="settings-grid">
-      <Card className="settings-card">
-        <CardHeader className="settings-card-heading"><CardTitle>Profile</CardTitle><CardDescription>Update the name shown beside policies you create.</CardDescription></CardHeader>
-        <CardContent>
-          <form onSubmit={form.handleSubmit(save)}>
-            <FieldGroup className="settings-fields">
-              <Field><FieldLabel htmlFor="profile-email">Email address</FieldLabel><Input id="profile-email" value={user?.email ?? ''} readOnly disabled /><FieldDescription>Your sign-in email is managed by your authentication provider.</FieldDescription></Field>
-              <Controller control={form.control} name="name" render={({ field, fieldState }) => <Field data-invalid={fieldState.invalid || undefined}><FieldLabel htmlFor="profile-name">Display name</FieldLabel><Input {...field} id="profile-name" autoComplete="name" aria-invalid={fieldState.invalid} />{fieldState.error && <FieldError errors={[fieldState.error]} />}</Field>} />
-            </FieldGroup>
-            <div className="settings-actions"><span>Signed in with {isProd ? `${BRAND.name} API` : 'mock authentication'}</span><Button type="submit" className="primary-action" focusableWhenDisabled disabled={isSubmitting || !isDirty}>{isSubmitting ? 'Saving…' : 'Save profile'}</Button></div>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card className="settings-card connection-settings">
-        <CardHeader className="settings-card-heading"><CardTitle>Data connection</CardTitle><CardDescription>Policy data and login are handled by the {BRAND.name} API.</CardDescription></CardHeader>
-        <CardContent>
-          <div className="settings-connection-status"><span className={`status-dot ${isProd ? 'is-connected' : ''}`} /><div><strong>{isProd ? `${BRAND.name} API mode` : 'Local mock mode'}</strong><span>{isProd ? 'Your browser sends requests to the backend. Supabase credentials stay on the server.' : 'Your policies and account stay in this browser for this demo.'}</span></div></div>
-          <div className="settings-key-list"><ConnectionRow label="API endpoint" configured={isProd} value={isProd ? apiBaseUrl : undefined} /></div>
-          {import.meta.env.DEV && <p className="settings-hint">Configure <code>VITE_API_BASE_URL</code> in <code>apps/client/.env</code> and Supabase server keys in <code>apps/backend/.env</code>.</p>}
-        </CardContent>
-      </Card>
-      <Card className="settings-card">
-        <CardHeader className="settings-card-heading"><CardTitle>GitHub code review</CardTitle><CardDescription>Optional. Review pull requests next to your policies.</CardDescription></CardHeader>
-        <CardContent>
-          <div className="settings-connection-status"><span className={`status-dot ${githubAccount ? 'is-connected' : ''}`} /><div><strong>{isConnectionsLoading ? 'Checking connection…' : githubAccount ? `Connected to ${githubAccount}` : 'Not connected'}</strong><span>{githubAccount ? 'Pull requests from your linked repositories appear under Code review.' : 'Your policy workspace works without GitHub.'}</span></div></div>
-          {isAdmin && <div className="settings-actions"><span /><Button variant="outline" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Open code review</Button></div>}
-        </CardContent>
-      </Card>
-      <AboutCard />
-    </div>
-  </>
+  if (!user) return <AccountSkeleton />
+  return <AccountSettings key={user.id} user={user} />
 }
 
-function ConnectionRow({ label, configured, value }: { label: string; configured: boolean; value?: string }) {
-  return <div className="settings-key-row"><span>{label}</span><span className={`settings-key-state ${configured ? 'is-ready' : ''}`}><i />{value ?? (configured ? 'Added' : 'Not added')}</span></div>
+function AccountSettings({ user }: { user: AuthUser }) {
+  const { signOut } = useAuthMutations()
+  const navigate = useNavigate()
+  const [nameDirty, setNameDirty] = useState(false)
+  const [passwordDirty, setPasswordDirty] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const blocker = useBlocker(nameDirty || passwordDirty)
+
+  async function handleSignOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      await signOut()
+    } catch {
+      setSigningOut(false)
+      return
+    }
+    navigate('/login', { replace: true })
+  }
+
+  return <div className="settings-page">
+    <header className="settings-header">
+      <h1>Account</h1>
+      <p>Your profile and how you sign in. Changes here apply in every workspace.</p>
+    </header>
+
+    <SettingsSection id="account-profile" title="Profile" description="How teammates see you next to policies and reviews.">
+      <PhotoRow user={user} />
+      <NameRow savedName={user.name} onDirtyChange={setNameDirty} />
+    </SettingsSection>
+
+    <SettingsSection id="account-sign-in" title="Sign-in" description="The details you use to get into Zentra.">
+      <SettingsRow label="Email" help="Managed by your sign-in provider.">
+        <p className="settings-static-value">{user.email}</p>
+      </SettingsRow>
+      <PasswordRow onDirtyChange={setPasswordDirty} />
+    </SettingsSection>
+
+    <SettingsSection id="account-session" title="Session" description="You are signed in on this device.">
+      <SettingsRow label="Sign out" help="Ends your session in this browser.">
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="settings-button settings-button-secondary settings-button-sm"
+            disabled={signingOut}
+            onClick={() => void handleSignOut()}
+          >Sign out</Button>
+        </div>
+      </SettingsRow>
+    </SettingsSection>
+
+    <AlertDialog open={blocker.state === 'blocked'} onOpenChange={(nextOpen) => { if (!nextOpen && blocker.state === 'blocked') blocker.reset() }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+          <AlertDialogDescription>Your changes haven’t been saved yet and will be lost if you leave.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep editing</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => { if (blocker.state === 'blocked') blocker.proceed() }}>Discard changes</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </div>
+}
+
+function AccountSkeleton() {
+  return <div className="settings-page" aria-busy="true" aria-label="Loading account">
+    <header className="settings-header">
+      <h1>Account</h1>
+      <p>Your profile and how you sign in. Changes here apply in every workspace.</p>
+    </header>
+    <section className="settings-section" aria-hidden="true">
+      <Skeleton className="settings-skeleton settings-skeleton-title" />
+      <Skeleton className="settings-skeleton settings-skeleton-description" />
+      <div className="settings-row">
+        <div className="settings-row-label"><Skeleton className="settings-skeleton settings-skeleton-label" /></div>
+        <div className="settings-row-control">
+          <div className="settings-photo">
+            <Skeleton className="settings-skeleton settings-skeleton-avatar" />
+            <Skeleton className="settings-skeleton settings-skeleton-button" />
+          </div>
+        </div>
+      </div>
+      <div className="settings-row">
+        <div className="settings-row-label"><Skeleton className="settings-skeleton settings-skeleton-label" /></div>
+        <div className="settings-row-control"><Skeleton className="settings-skeleton settings-skeleton-input" /></div>
+      </div>
+    </section>
+  </div>
 }

@@ -1,4 +1,4 @@
-"""Unit tests for the avatar and banner upload rules: object names, replacement, and admin checks."""
+"""Unit tests for the avatar and banner upload rules: object names, replacement, and role checks."""
 
 import re
 from types import SimpleNamespace
@@ -164,11 +164,11 @@ def test_a_storage_failure_becomes_a_clear_error_and_leaves_the_old_avatar_intac
     assert profile_rows["user-1"] == before
 
 
-def test_banner_upload_requires_an_active_admin(monkeypatch, storage, banner_rows):
-    def refuse_admin(_client, _workspace_id, _user_id, detail: str):
+def test_banner_upload_requires_the_owner(monkeypatch, storage, banner_rows):
+    def refuse_owner(_client, _workspace_id, _user_id, detail: str):
         raise HTTPException(status_code=403, detail=detail)
 
-    monkeypatch.setattr(workspace_images, "require_admin", refuse_admin)
+    monkeypatch.setattr(workspace_images, "require_owner", refuse_owner)
 
     with pytest.raises(HTTPException) as refused:
         workspace_images.upload_banner(make_user(), WORKSPACE, PNG)
@@ -181,7 +181,7 @@ def test_banner_upload_requires_an_active_admin(monkeypatch, storage, banner_row
 def test_banner_upload_uses_the_workspace_folder_and_replaces_the_previous_object(
     monkeypatch, storage, banner_rows
 ):
-    monkeypatch.setattr(workspace_images, "require_admin", lambda *args: None)
+    monkeypatch.setattr(workspace_images, "require_owner", lambda *args: None)
     user = make_user()
 
     first = workspace_images.upload_banner(user, WORKSPACE, PNG)
@@ -199,7 +199,7 @@ def test_banner_upload_uses_the_workspace_folder_and_replaces_the_previous_objec
 
 
 def test_banner_delete_clears_the_row_and_removes_the_object(monkeypatch, storage, banner_rows):
-    monkeypatch.setattr(workspace_images, "require_admin", lambda *args: None)
+    monkeypatch.setattr(workspace_images, "require_owner", lambda *args: None)
     user = make_user()
     uploaded = workspace_images.upload_banner(user, WORKSPACE, PNG)
 

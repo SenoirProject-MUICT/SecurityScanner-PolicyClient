@@ -38,7 +38,6 @@ function TeamView() {
   const workspaceName = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.name ?? 'this workspace'
   const activeCount = members.filter((member) => member.status === 'active').length
   const invitedCount = members.filter((member) => member.status === 'invited').length
-  const activeAdminCount = members.filter((member) => member.status === 'active' && member.role === 'admin').length
   const query = filter.trim().toLowerCase()
   const shown = query ? members.filter((member) => `${member.name} ${member.email}`.toLowerCase().includes(query)) : members
 
@@ -70,7 +69,7 @@ function TeamView() {
   async function confirm() {
     if (!confirmation) return
     const { action, member } = confirmation
-    if (action === 'demote') await setRole(member, 'member')
+    if (action === 'demote') await setRole(member, 'reviewer')
     else if (action === 'deactivate') await setStatus(member, 'disabled')
     else {
       const removed = await run(() => remove(member.id), member.status === 'invited' ? 'Invitation cancelled' : 'Member removed', member.status === 'invited' ? 'Could not cancel invitation' : 'Could not remove member')
@@ -111,10 +110,10 @@ function TeamView() {
             key={member.id}
             member={member}
             isSelf={isSelf(member)}
-            isOnlyAdmin={member.role === 'admin' && member.status === 'active' && activeAdminCount === 1}
+            isOnlyAdmin={member.role === 'owner' && member.status === 'active'}
             canManage={canManage}
             busy={isMutating}
-            onRoleChange={(role, trigger) => { if (isSelf(member) && role === 'member') ask('demote', member, trigger); else void setRole(member, role) }}
+            onRoleChange={(role, trigger) => { if (isSelf(member) && role === 'reviewer') ask('demote', member, trigger); else void setRole(member, role) }}
             onReactivate={() => void setStatus(member, 'active')}
             onDeactivate={(trigger) => { if (isSelf(member)) ask('deactivate', member, trigger); else void setStatus(member, 'disabled') }}
             onRemove={(trigger) => ask('remove', member, trigger)}

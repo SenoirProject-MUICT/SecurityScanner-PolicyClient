@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 
-def test_a_join_code_makes_a_member(person, db):
+def test_a_join_code_makes_a_reviewer(person, db):
     admin, joiner = person("Admin"), person("Joiner")
     workspace = admin.new_workspace()
     code = admin.join_code(workspace)
@@ -20,7 +20,7 @@ def test_a_join_code_makes_a_member(person, db):
             "workspaceId": workspace,
             "name": "Team",
             "bannerUrl": None,
-            "role": "member",
+            "role": "reviewer",
             "isDefault": True,
         }
     ]
@@ -111,11 +111,13 @@ def test_reactivating_a_disabled_member_with_another_default_workspace(team, db)
     assert by_id[team.workspace]["isDefault"] is False
 
 
-def test_the_last_admin_stays(team):
+def test_the_owner_stays_until_ownership_is_transferred(team):
     me = team.admin.membership_in(team.workspace, team.admin)["id"]
 
     assert (
-        team.admin.members("set-role", team.workspace, memberId=me, role="member").status_code
+        team.admin.members(
+            "set-role", team.workspace, memberId=me, role="security_admin"
+        ).status_code
         == 409
     )
     assert (
@@ -138,52 +140,51 @@ def test_deleting_the_sole_admins_auth_user_is_allowed(person, db, stack):
     assert db.select("workspace_memberships", workspace_id=workspace) == []
 
 
-def test_concurrent_admin_demotions_keep_at_least_one_admin(person, db):
-    for _ in range(6):
-        admin_a, admin_b = person("AdminA"), person("AdminB")
-        workspace = admin_a.new_workspace()
-        assert admin_b.join(admin_a.join_code(workspace)["code"]).status_code == 200
-        mb = admin_a.membership_in(workspace, admin_b)["id"]
-        ma = admin_a.membership_in(workspace, admin_a)["id"]
-        assert admin_a.members("set-role", workspace, memberId=mb, role="admin").status_code == 200
+def test_concurrent_attempts_on_the_owner_are_all_refused(person, db):
+    owner = person("Owner")
+    workspace = owner.new_workspace()
+    joiner = person("Joiner")
+    assert joiner.join(owner.join_code(workspace)["code"]).status_code == 200
+    me = owner.membership_in(workspace, owner)["id"]
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            first = pool.submit(admin_a.members, "set-role", workspace, memberId=mb, role="member")
-            second = pool.submit(admin_b.members, "set-role", workspace, memberId=ma, role="member")
-            statuses = sorted([first.result().status_code, second.result().status_code])
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(
+            owner.members, "set-role", workspace, memberId=me, role="security_admin"
+        )
+        second = pool.submit(owner.members, "set-status", workspace, memberId=me, status="disabled")
+        statuses = sorted([first.result().status_code, second.result().status_code])
 
-        active_admins = [
-            row
-            for row in db.select("workspace_memberships", workspace_id=workspace)
-            if row["role"] == "admin" and row["status"] == "active"
-        ]
-        assert statuses[0] == 200 and statuses[1] in (403, 409)
-        assert len(active_admins) == 1
+    assert statuses == [409, 409]
+    row = db.select("workspace_memberships", id=me)[0]
+    assert (row["role"], row["status"]) == ("owner", "active")
 
 
-def test_concurrent_admin_disable_and_remove_keep_at_least_one_admin(person, db):
-    for _ in range(4):
-        admin_a, admin_b = person("AdminA"), person("AdminB")
-        workspace = admin_a.new_workspace()
-        assert admin_b.join(admin_a.join_code(workspace)["code"]).status_code == 200
-        mb = admin_a.membership_in(workspace, admin_b)["id"]
-        ma = admin_a.membership_in(workspace, admin_a)["id"]
-        assert admin_a.members("set-role", workspace, memberId=mb, role="admin").status_code == 200
+def test_every_security_admin_can_be_demoted_and_the_owner_remains(person, db):
+    owner = person("Owner")
+    workspace = owner.new_workspace()
+    ids = []
+    for name in ("First", "Second"):
+        joiner = person(name)
+        assert joiner.join(owner.join_code(workspace)["code"]).status_code == 200
+        ids.append(owner.membership_in(workspace, joiner)["id"])
+        assert (
+            owner.members(
+                "set-role", workspace, memberId=ids[-1], role="security_admin"
+            ).status_code
+            == 200
+        )
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            first = pool.submit(
-                admin_a.members, "set-status", workspace, memberId=mb, status="disabled"
-            )
-            second = pool.submit(admin_b.members, "remove", workspace, memberId=ma)
-            statuses = sorted([first.result().status_code, second.result().status_code])
+    for member_id in ids:
+        assert (
+            owner.members("set-role", workspace, memberId=member_id, role="reviewer").status_code
+            == 200
+        )
 
-        active_admins = [
-            row
-            for row in db.select("workspace_memberships", workspace_id=workspace)
-            if row["role"] == "admin" and row["status"] == "active"
-        ]
-        assert statuses[0] == 200 and statuses[1] in (403, 409)
-        assert len(active_admins) == 1
+    rows = db.select("workspace_memberships", workspace_id=workspace)
+    active_owners = [row for row in rows if row["role"] == "owner" and row["status"] == "active"]
+    assert len(active_owners) == 1
+    assert active_owners[0]["user_id"] == owner.id
+    assert all(row["role"] == "reviewer" for row in rows if row["user_id"] != owner.id)
 
 
 def test_removing_a_member_ends_their_access(team):
@@ -221,10 +222,10 @@ def test_an_invite_waits_for_the_invited_person_to_accept_it(team, person, db):
     )
 
     member = response.json()["member"]
-    # The role an admin asks for is never honoured: invited people join as members.
+    # The role an owner asks for is never honoured: invited people join as reviewers.
     assert (member["status"], member["role"], member["user_id"]) == (
         "invited",
-        "member",
+        "reviewer",
         friend.id,
     )
     assert db.select("workspace_memberships", id=member["id"])[0]["invited_by"] == team.admin.id
@@ -259,7 +260,7 @@ def test_the_invited_person_lists_and_accepts_their_invitation(team, person):
             "workspaceId": team.workspace,
             "name": "Team",
             "bannerUrl": None,
-            "role": "member",
+            "role": "reviewer",
             "isDefault": True,
         }
     ]
@@ -294,7 +295,7 @@ def test_accepting_twice_conflicts_once(team, person, db):
 
     assert statuses == [200, 409]
     rows = db.select("workspace_memberships", workspace_id=team.workspace, user_id=friend.id)
-    assert [(row["status"], row["role"]) for row in rows] == [("active", "member")]
+    assert [(row["status"], row["role"]) for row in rows] == [("active", "reviewer")]
 
 
 def test_only_the_invited_account_can_see_or_accept_the_invitation(team, person):
@@ -349,7 +350,9 @@ def test_joining_with_a_code_activates_a_pending_invitation(team, person):
     assert friend.join(team.admin.join_code(team.workspace)["code"]).status_code == 200
 
     workspaces = friend.members("list-workspaces").json()["workspaces"]
-    assert [(row["workspaceId"], row["role"]) for row in workspaces] == [(team.workspace, "member")]
+    assert [(row["workspaceId"], row["role"]) for row in workspaces] == [
+        (team.workspace, "reviewer")
+    ]
     assert friend.members("accept-invite", inviteId=invite).status_code == 409
 
 
@@ -407,7 +410,7 @@ def test_a_legacy_invited_row_is_not_auto_claimed_on_sign_up(team, person, db):
             "user_id": None,
             "email": email,
             "display_name": "Legacy",
-            "role": "admin",
+            "role": "security_admin",
             "status": "invited",
             "is_default": False,
         },
@@ -419,12 +422,12 @@ def test_a_legacy_invited_row_is_not_auto_claimed_on_sign_up(team, person, db):
     assert newcomer.members("list-workspaces").json()["workspaces"] == []
     assert db.select("workspace_memberships", id=row_id)[0]["status"] == "invited"
 
-    # Joining with an admin-shared join code activates them as a regular member, not admin.
+    # Joining with an owner-shared join code activates them as a reviewer, not security admin.
     assert newcomer.join(team.admin.join_code(team.workspace)["code"]).status_code == 200
     updated = db.select("workspace_memberships", id=row_id)[0]
     assert (updated["status"], updated["role"], updated["user_id"]) == (
         "active",
-        "member",
+        "reviewer",
         newcomer.id,
     )
 

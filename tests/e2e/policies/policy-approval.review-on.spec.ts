@@ -1,17 +1,21 @@
 import { heading, openNewPolicy, openPolicy } from '../support/app'
 import { expect, test, type Team } from '../support/fixtures'
 
-test.beforeEach(async ({ team }) => { await team.setReview(true) })
+test.beforeEach(async ({ team }) => {
+  await team.setReview(true)
+  // Reviewers are strictly read-only: the writer persona is a security admin.
+  await team.promoteMember()
+})
 
 const status = (team: Team, name: string) => async () => (await team.policy(name))?.status
 
 test.describe('submit and decide', () => {
-  test('a member submits and an admin approves @smoke', async ({ team }) => {
+  test('a security admin submits and the owner approves @smoke', async ({ team }) => {
     const member = await team.as('member')
     const dialog = await openNewPolicy(member, team, 'Reviewed')
     await dialog.getByRole('button', { name: 'Submit for approval' }).click()
     await expect(heading(member, 'Waiting for approval')).toBeVisible()
-    await expect(member.getByRole('button', { name: /^(Approve|Reject)$/ })).toHaveCount(0)
+    await expect(member.getByRole('button', { name: 'Approve' })).toBeDisabled()
     await expect.poll(status(team, 'Reviewed')).toBe('pending')
 
     const admin = await team.as('admin')
@@ -44,8 +48,7 @@ test.describe('submit and decide', () => {
 })
 
 test.describe('separation of duties', () => {
-  test('with two admins, the submitter cannot approve their own policy @regression', async ({ team }) => {
-    await team.promoteMember()
+  test('with two writers, the submitter cannot approve their own policy @regression', async ({ team }) => {
     const id = await team.createPolicy('member', 'Own work')
     const submitter = await team.as('member')
     await openPolicy(submitter, team, id)

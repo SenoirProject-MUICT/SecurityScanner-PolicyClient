@@ -17,6 +17,13 @@ MAX_PASSWORD_UTF8_BYTES = 72
 PASSWORD_BYTE_LIMIT_MESSAGE = "Password must be 72 bytes or fewer in UTF-8 (non-Latin characters and emoji use multiple bytes)."
 
 
+def _to_camel(value: str) -> str:
+    """Auth request bodies use camelCase: refresh_token arrives as refreshToken."""
+    return "".join(
+        part.capitalize() if index else part for index, part in enumerate(value.split("_"))
+    )
+
+
 class SignInInput(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1)
@@ -34,18 +41,29 @@ class SignUpInput(SignInInput):
 
 
 class RefreshInput(BaseModel):
-    model_config = ConfigDict(
-        alias_generator=lambda value: "".join(
-            part.capitalize() if index else part for index, part in enumerate(value.split("_"))
-        ),
-        populate_by_name=True,
-    )
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
 
     refresh_token: str = Field(min_length=1)
 
 
 class ProfileInput(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+
+
+class ChangePasswordInput(BaseModel):
+    """The signed-in account's own password change: {"currentPassword", "newPassword"}."""
+
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=8)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_password_utf8_bytes(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > MAX_PASSWORD_UTF8_BYTES:
+            raise ValueError(PASSWORD_BYTE_LIMIT_MESSAGE)
+        return value
 
 
 @router.post("/sign-in")
@@ -112,6 +130,33 @@ async def update_me(payload: ProfileInput, authorization: str = Header()) -> dic
     return {"user": user}
 
 
+@router.post("/me/password", status_code=204)
+async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -> None:
+    """Change the signed-in account's own password.
+
+    The current password is proven the same way sign-in proves it, and only then does the
+    service role update the account. The target is always the signed-in account: the request
+    carries no id, so no other account's password can be reached.
+    """
+    if payload.new_password == payload.current_password:
+        raise HTTPException(status_code=400, detail="New password must be different.")
+    try:
+        await _auth_request(
+            "POST",
+            "/token?grant_type=password",
+            json={"email": user.email, "password": payload.current_password},
+        )
+    except HTTPException as error:
+        # One generic answer for a wrong current password; nothing else about the account
+        # or the failed attempt is revealed.
+        if error.status_code == 400:
+            raise HTTPException(status_code=400, detail="Current password is incorrect.") from error
+        raise
+    await _admin_auth_request(
+        "PUT", f"/admin/users/{user.id}", json={"password": payload.new_password}
+    )
+
+
 @router.post("/sign-out", status_code=204)
 async def sign_out(authorization: str = Header()) -> None:
     token = _bearer(authorization)
@@ -129,6 +174,26 @@ async def _auth_request(
         headers["Authorization"] = f"Bearer {access_token}"
     async with httpx.AsyncClient(base_url=f"{settings.supabase_url}/auth/v1", timeout=20) as client:
         response = await client.request(method, path.lstrip("/"), json=json, headers=headers)
+    return _auth_response_data(response)
+
+
+async def _admin_auth_request(
+    method: str, path: str, *, json: dict | None = None
+) -> dict[str, Any]:
+    """A Supabase Auth call with the service role key: server-side use only, never client requests."""
+    settings = get_settings()
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(status_code=503, detail="Authentication is not configured on the API.")
+    headers = {
+        "apikey": settings.supabase_service_role_key,
+        "Authorization": f"Bearer {settings.supabase_service_role_key}",
+    }
+    async with httpx.AsyncClient(base_url=f"{settings.supabase_url}/auth/v1", timeout=20) as client:
+        response = await client.request(method, path.lstrip("/"), json=json, headers=headers)
+    return _auth_response_data(response)
+
+
+def _auth_response_data(response: httpx.Response) -> dict[str, Any]:
     try:
         data = response.json() if response.content else {}
     except ValueError:

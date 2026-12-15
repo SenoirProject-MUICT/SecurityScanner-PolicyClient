@@ -12,7 +12,7 @@ test.describe('creating the first workspace', () => {
     const workspaceId = await createFirstWorkspace(page, 'Acme Security')
     expect(await pickerWasShown(page)).toBe(false)
     await expect(page.getByLabel('Workspace menu, currently Acme Security')).toBeVisible()
-    if (mode === 'stack') expect(sql(`select role, status, is_default from workspace_memberships where workspace_id = '${workspaceId}'`)).toBe('admin|active|t')
+    if (mode === 'stack') expect(sql(`select role, status, is_default from workspace_memberships where workspace_id = '${workspaceId}'`)).toBe('owner|active|t')
     await page.reload()
     await expect(gettingStarted(page)).toBeVisible()
     expect(workspaceIdFrom(page)).toBe(workspaceId)

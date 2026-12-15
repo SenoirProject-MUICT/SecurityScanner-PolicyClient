@@ -45,10 +45,10 @@ test.describe('Announcing an update to admins', () => {
     await expect(toast(page)).toHaveCount(0)
   })
 
-  test('also appears in Settings → About @regression', async ({ page, team }) => {
+  test('also appears in App settings → About @regression', async ({ page, team }) => {
     await fakeUpdates(page, { releases })
     await team.as('admin')
-    await page.goto(`/${team.workspaceId}/settings`)
+    await page.goto(`/${team.workspaceId}/app-settings`)
     await expect(page.getByText('v99.0.0 is available.')).toBeVisible()
     await page.getByRole('button', { name: 'View update' }).first().click()
     await expect(dialog(page)).toBeVisible()

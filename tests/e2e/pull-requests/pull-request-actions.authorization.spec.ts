@@ -64,7 +64,8 @@ test.describe("Acting under the person's own GitHub account", () => {
     await expect(admin.locator('#merge-pull-request')).toBeVisible()
   })
 
-  test('a member who is not an admin can act with their own account @regression', async ({ team, github }) => {
+  test('a security admin who is not the owner can act with their own account @regression', async ({ team, github }) => {
+    await team.promoteMember()
     const member = await team.as('member')
     await openPull(member, github.path(7))
     await authorizeGithub(member)
@@ -74,6 +75,16 @@ test.describe("Acting under the person's own GitHub account", () => {
 
     await expect(member.locator('#reopen-pull-request')).toBeVisible()
     expect(await github.writes()).toHaveLength(1)
+  })
+
+  test('a reviewer is refused by the API before GitHub is asked @regression', async ({ team, github }) => {
+    const { workspaceId, people } = team as StackTeam
+    const member = await team.as('member')
+    await openPull(member, github.path(7))
+
+    const refused = await api('POST', `/review-requests/${github.requestId(7)}/close?workspace_id=${workspaceId}`, people.member.token)
+    expect(refused.status).toBe(403)
+    expect(await github.writes()).toEqual([])
   })
 
   test('someone outside the workspace can neither read nor act @regression', async ({ team, github }) => {

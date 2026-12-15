@@ -3,6 +3,7 @@ export const ApiRoute = {
     signIn: '/auth/sign-in',
     signUp: '/auth/sign-up',
     me: '/auth/me',
+    changePassword: '/auth/me/password',
     signOut: '/auth/sign-out',
     refresh: '/auth/refresh',
   },

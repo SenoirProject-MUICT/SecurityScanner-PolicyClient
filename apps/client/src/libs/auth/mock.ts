@@ -1,7 +1,10 @@
 import type { AuthService, AuthUser } from './types'
 import { simulateMockLoading } from '@/libs/mock-delay'
+import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from './password'
 
 const storageKey = 'policy-desk.mock-auth.v1'
+/** One-way verifiers for the mock's password check. Kept in memory for this tab, never in storage. */
+const passwordVerifiers = new Map<string, string>()
 const demoUser: AuthUser = { id: 'mock-demo-user', name: 'Alex Morgan', email: 'alex@zentra.demo', avatarUrl: null }
 
 const avatarLimits = { maxBytes: 2 * 1024 * 1024 }
@@ -18,6 +21,7 @@ export const mockAuthService: AuthService = {
       avatarUrl: null,
     }
     writeSession(user)
+    rememberPassword(user.id, password)
     notify(user)
     return user
   },
@@ -25,6 +29,7 @@ export const mockAuthService: AuthService = {
     if (!email.trim() || password.length < 6) throw new Error('Enter a valid email and a password with at least 6 characters.')
     const user: AuthUser = { id: `mock-${simpleHash(email.trim().toLocaleLowerCase())}`, email: email.trim().toLocaleLowerCase(), name: name.trim() || 'New member', avatarUrl: null }
     writeSession(user)
+    rememberPassword(user.id, password)
     notify(user)
     return user
   },
@@ -39,6 +44,7 @@ export const mockAuthService: AuthService = {
   async uploadAvatar(file) {
     const current = readSession()
     if (!current) throw new Error('Sign in before updating your profile.')
+    await simulateMockLoading('avatar-upload')
     // The server reads the bytes too, never the filename or the browser's content type.
     const bytes = new Uint8Array(await file.arrayBuffer())
     checkImage(bytes)
@@ -51,10 +57,22 @@ export const mockAuthService: AuthService = {
   async deleteAvatar() {
     const current = readSession()
     if (!current) throw new Error('Sign in before updating your profile.')
+    await simulateMockLoading()
     const updated = { ...current, avatarUrl: null }
     writeSession(updated)
     notify(updated)
     return updated
+  },
+  async changePassword(currentPassword, newPassword) {
+    const current = readSession()
+    if (!current) throw new Error('Sign in before changing your password.')
+    await simulateMockLoading('change-password')
+    const stored = passwordVerifiers.get(current.id)
+    if (stored && simpleHash(currentPassword) !== stored) throw new Error('Current password is incorrect.')
+    if (newPassword === currentPassword || (stored && simpleHash(newPassword) === stored)) throw new Error('New password must be different.')
+    if (newPassword.length < MIN_PASSWORD_LENGTH) throw new Error('Use at least 8 characters.')
+    if (!isPasswordWithinByteLimit(newPassword)) throw new Error(PASSWORD_BYTE_LIMIT_MESSAGE)
+    rememberPassword(current.id, newPassword)
   },
   async signOut() { writeSession(null); notify(null) },
   subscribe(listener: (user: AuthUser | null) => void) {
@@ -97,6 +115,9 @@ function readSession(): AuthUser | null {
   try { const stored = window.localStorage.getItem(storageKey); return stored ? JSON.parse(stored) as AuthUser : null } catch { return null }
 }
 function writeSession(user: AuthUser | null) { if (user) window.localStorage.setItem(storageKey, JSON.stringify(user)); else window.localStorage.removeItem(storageKey) }
+function rememberPassword(userId: string, password: string) {
+  passwordVerifiers.set(userId, simpleHash(password))
+}
 function notify(user: AuthUser | null) { window.dispatchEvent(new CustomEvent('policy-desk:auth', { detail: user })) }
 function simpleHash(value: string) { let hash = 2166136261; for (const character of value) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619); return (hash >>> 0).toString(36) }
 function capitalize(value: string) { return value ? value.charAt(0).toLocaleUpperCase() + value.slice(1) : value }

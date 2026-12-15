@@ -1,5 +1,5 @@
 import { editSummary, heading, horizontalOverflow, openNewPolicy, openPolicy } from '../support/app'
-import { expect, test, type Role, type Team } from '../support/fixtures'
+import { expect, test, type Team } from '../support/fixtures'
 
 const state = (team: Team, name: string) => async () => {
   const policy = await team.policy(name)
@@ -7,20 +7,18 @@ const state = (team: Team, name: string) => async () => {
 }
 
 test.describe('saving publishes', () => {
-  for (const role of ['admin', 'member'] satisfies Role[]) {
-    test(`${role === 'admin' ? 'an' : 'a'} ${role} publishes directly with no approval step @smoke`, async ({ team }) => {
-      const page = await team.as(role)
-      const dialog = await openNewPolicy(page, team, 'Direct')
-      await expect(dialog.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0)
-      await dialog.getByRole('button', { name: 'Publish policy' }).click()
-      await expect(heading(page, 'Published')).toBeVisible()
-      await expect(page.getByRole('button', { name: /Submit for approval|Approve|Reject/ })).toHaveCount(0)
-      await expect.poll(state(team, 'Direct')).toBe('active v1')
-    })
-  }
+  test('an admin publishes directly with no approval step @smoke', async ({ team }) => {
+    const page = await team.as('admin')
+    const dialog = await openNewPolicy(page, team, 'Direct')
+    await expect(dialog.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Publish policy' }).click()
+    await expect(heading(page, 'Published')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Submit for approval|Approve|Reject/ })).toHaveCount(0)
+    await expect.poll(state(team, 'Direct')).toBe('active v1')
+  })
 
   test('a draft can be published later, and focus stays on the card @a11y', async ({ team }) => {
-    const page = await team.as('member')
+    const page = await team.as('admin')
     const dialog = await openNewPolicy(page, team, 'Later')
     await dialog.getByRole('button', { name: 'Save as draft' }).click()
     await expect(heading(page, 'Not published')).toBeVisible()
@@ -34,8 +32,8 @@ test.describe('saving publishes', () => {
 
 test.describe('editing a published policy', () => {
   test('it stays active, with no way back to draft @regression', async ({ team }) => {
-    const id = await team.createPolicy('member', 'Live')
-    const page = await team.as('member')
+    const id = await team.createPolicy('admin', 'Live')
+    const page = await team.as('admin')
     await openPolicy(page, team, id)
     const dialog = await editSummary(page, 'Edited while review is off.')
     await expect(dialog.getByRole('button', { name: 'Save as draft' })).toHaveCount(0)
@@ -44,18 +42,20 @@ test.describe('editing a published policy', () => {
     await expect.poll(state(team, 'Live')).toBe('active v2')
   })
 
-  test('a turned-off policy stays off, and only an admin has the switch @regression', async ({ team }) => {
-    const id = await team.createPolicy('member', 'Switched')
+  test('a turned-off policy stays off, and only a writer has the switch @regression', async ({ team }) => {
+    const id = await team.createPolicy('admin', 'Switched')
     const admin = await team.as('admin')
     await openPolicy(admin, team, id)
     await admin.getByRole('switch', { name: 'Turn policy off' }).click()
     await expect(admin.getByRole('switch', { name: 'Turn policy on' })).toBeVisible()
 
+    // A reviewer is strictly read-only: no switch.
     const member = await team.as('member')
     await openPolicy(member, team, id)
     await expect(member.getByText('This policy is switched off.')).toBeVisible()
     await expect(member.getByRole('switch', { name: /Turn policy/ })).toHaveCount(0)
-    const dialog = await editSummary(member, 'Edited while turned off.')
+
+    const dialog = await editSummary(admin, 'Edited while turned off.')
     await expect(dialog).toContainText('Saving keeps it off until an admin turns it on.')
     await dialog.getByRole('button', { name: 'Save changes' }).click()
     await expect(dialog).toBeHidden()
@@ -65,7 +65,7 @@ test.describe('editing a published policy', () => {
 
 test.describe('approval UI is hidden', () => {
   test('no pending banner, chart entry, or status filter @regression', async ({ team }) => {
-    await team.createPolicy('member', 'One', 'draft')
+    await team.createPolicy('admin', 'One', 'draft')
     const page = await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
     const legend = page.locator('.ov-status-list')
@@ -82,7 +82,7 @@ test.describe('approval UI is hidden', () => {
 
 test.describe('small screens', () => {
   test('the editor’s publish and draft buttons fit at 360px @mobile', async ({ team }) => {
-    const page = await team.as('member')
+    const page = await team.as('admin')
     const dialog = await openNewPolicy(page, team, 'Phone')
     await expect(dialog.getByRole('button', { name: 'Publish policy' })).toBeInViewport()
     await expect(dialog.getByRole('button', { name: 'Save as draft' })).toBeInViewport()
