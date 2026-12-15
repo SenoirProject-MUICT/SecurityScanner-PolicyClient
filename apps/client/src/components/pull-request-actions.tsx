@@ -27,7 +27,7 @@ const keepFocus = { focusableWhenDisabled: true, className: 'aria-disabled:opaci
 
 function messageOf(cause: unknown) { return cause instanceof Error ? cause.message : 'Please try again.' }
 
-export function PullRequestActions({ request, status }: { request: ReviewRequest; status: PullRequestStatus }) {
+export function PullRequestActions({ request, status, canAct }: { request: ReviewRequest; status: PullRequestStatus; canAct: boolean }) {
   const actions = usePullRequestActions(request.id)
   const [dialog, setDialog] = useState<'merge' | 'close' | 'reopen' | null>(null)
   const open = status.state === 'open'
@@ -52,7 +52,9 @@ export function PullRequestActions({ request, status }: { request: ReviewRequest
 
         {status.state === 'merged'
           ? <p id="merged-notice" tabIndex={-1} className="flex items-center gap-2 rounded text-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"><GitMerge aria-hidden="true" className="size-4 text-primary" />This pull request has been merged.</p>
-          : !status.githubLogin
+          : !canAct
+            ? <p className="text-sm text-muted-foreground">Merging, closing and reopening pull requests is done by a security admin or the workspace owner.</p>
+            : !status.githubLogin
             ? <div className="flex flex-col items-start gap-2">
                 <p className="text-sm text-muted-foreground">To {open ? 'merge or close' : 'reopen'} this pull request, authorize your own GitHub account. GitHub applies your permissions and records you as the person who did it.</p>
                 <Button {...keepFocus} disabled={actions.isAuthorizing || actions.isCompletingLink} onClick={() => void authorize()}>{(actions.isAuthorizing || actions.isCompletingLink) && <LoaderCircle className="animate-spin" data-icon="inline-start" />}Authorize GitHub</Button>

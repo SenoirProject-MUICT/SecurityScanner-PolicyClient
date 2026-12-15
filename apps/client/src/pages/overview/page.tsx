@@ -18,7 +18,8 @@ import { wasWorkspaceEmpty } from '@/libs/policies/empty-workspace'
 import { readApprovalBanner, rememberApprovalBanner } from '@/libs/policies/overview-cards'
 import { useAuth } from '@/stores/auth-store'
 import { useLabels } from '@/libs/labels/hooks'
-import { useWorkspaces } from '@/libs/workspaces/hooks'
+import { useWorkspaceRole, useWorkspaces } from '@/libs/workspaces/hooks'
+import { canChangePolicyStatus, canCreatePolicy, canManageMembers } from '@/libs/workspaces/permissions'
 import { getPolicyLifecycle, type PolicyActivityType, type PolicyDraftInput } from '@/libs/policies'
 import { toast } from 'sonner'
 import { PolicyLabelBadge } from '@/components/policy-label-badge'
@@ -46,7 +47,10 @@ export function OverviewPage() {
   const { user } = useAuth()
   const { labels, isLoading: labelsLoading, error: labelsError, refetch: refetchLabels } = useLabels()
   const { workspaces, selectedWorkspaceId } = useWorkspaces()
-  const isAdmin = ['owner', 'security_admin'].includes(workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role ?? '')
+  const { role } = useWorkspaceRole()
+  const canCreate = canCreatePolicy(role)
+  const isOwner = canManageMembers(role)
+  const canReview = canChangePolicyStatus(role)
   const navigate = useWorkspaceNavigate()
   const [editorOpen, setEditorOpen] = useState(false)
   const [starter, setStarter] = useState<PolicyStarter>()
@@ -106,7 +110,7 @@ export function OverviewPage() {
 
   const workspace = workspaces.find((item) => item.id === selectedWorkspaceId)
   if (!isLoading && error && !policies.length) return <>
-    <SectionHeading eyebrow="POLICY INTELLIGENCE" title={`Good ${timeOfDay(now)}, ${firstName(user?.name)}.`} description="We couldn’t load your workspace overview." action={<Button className="primary-action" onClick={() => setEditorOpen(true)}><Plus data-icon="inline-start" /> Create policy</Button>} />
+    <SectionHeading eyebrow="POLICY INTELLIGENCE" title={`Good ${timeOfDay(now)}, ${firstName(user?.name)}.`} description="We couldn’t load your workspace overview." action={canCreate && <Button className="primary-action" onClick={() => setEditorOpen(true)}><Plus data-icon="inline-start" /> Create policy</Button>} />
     <section className="page-empty" role="alert">
       <h1>Could not load overview</h1>
       <p>{error}</p>
@@ -122,17 +126,17 @@ export function OverviewPage() {
   </>
   // Nothing has happened here yet, so a dashboard would be all zeros.
   if (!isLoading && !error && !policies.length && !activity.length) return <>
-    <GettingStarted workspaceName={workspace?.name ?? 'your workspace'} isAdmin={isAdmin} onCreatePolicy={(next) => { setStarter(next); setEditorOpen(true) }} onNavigate={navigate} />
+    <GettingStarted workspaceName={workspace?.name ?? 'your workspace'} isOwner={isOwner} canCreate={canCreate} onCreatePolicy={(next) => { setStarter(next); setEditorOpen(true) }} onNavigate={navigate} />
     <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} starter={starter} />
   </>
 
   const recent = [...policies].slice(0, 5)
   return <>
     {(isLoading || labelsLoading) && <p className="sr-only" role="status">Loading your policy workspace</p>}
-    <SectionHeading eyebrow="POLICY INTELLIGENCE" title={`Good ${timeOfDay(now)}, ${firstName(user?.name)}.`} description={isLoading ? 'Getting your policy workspace ready.' : `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'} in your library · ${activeCount} currently active.`} action={<Button className="primary-action" onClick={() => setEditorOpen(true)}><Plus data-icon="inline-start" /> Create policy</Button>} />
+    <SectionHeading eyebrow="POLICY INTELLIGENCE" title={`Good ${timeOfDay(now)}, ${firstName(user?.name)}.`} description={isLoading ? 'Getting your policy workspace ready.' : `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'} in your library · ${activeCount} currently active.`} action={canCreate && <Button className="primary-action" onClick={() => setEditorOpen(true)}><Plus data-icon="inline-start" /> Create policy</Button>} />
     {error && <div className="page-alert" role="alert"><span>{error}</span><Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button></div>}
-    {!error && <SetupNextStep isAdmin={isAdmin} onNavigate={navigate} />}
-    {(bannerShown || bannerReserved) && <div className="approval-banner" role={bannerShown ? 'status' : undefined} aria-hidden={bannerReserved || undefined}><ClipboardCheck aria-hidden="true" /><span><strong>{bannerPending} {bannerPending === 1 ? 'policy is' : 'policies are'} waiting for approval.</strong> {isAdmin ? 'Review them before they apply to AI checks.' : 'A workspace admin will review them.'}</span><Button variant="outline" size="sm" disabled={bannerReserved || undefined} onClick={() => navigate('/policies?status=pending')}>{isAdmin ? 'Review' : 'View'} <ArrowRight data-icon="inline-end" /></Button></div>}
+    {!error && <SetupNextStep isOwner={isOwner} onNavigate={navigate} />}
+    {(bannerShown || bannerReserved) && <div className="approval-banner" role={bannerShown ? 'status' : undefined} aria-hidden={bannerReserved || undefined}><ClipboardCheck aria-hidden="true" /><span><strong>{bannerPending} {bannerPending === 1 ? 'policy is' : 'policies are'} waiting for approval.</strong> {canReview ? 'Review them before they apply to AI checks.' : 'A security admin or the workspace owner will review them.'}</span><Button variant="outline" size="sm" disabled={bannerReserved || undefined} onClick={() => navigate('/policies?status=pending')}>{canReview ? 'Review' : 'View'} <ArrowRight data-icon="inline-end" /></Button></div>}
     <section className="dashboard-stats" aria-label="Policy activity">
       <Metric icon={<FileText />} label="Total policies" value={policies.length} note="Across your library" isLoading={isLoading} />
       <Metric icon={<CalendarPlus />} label="Added today" value={addedToday} note="New policies today" isLoading={isLoading} />
@@ -140,7 +144,7 @@ export function OverviewPage() {
       <Metric icon={<UsersRound />} label="Created by you" value={policies.filter((policy) => policy.ownerId === user?.id).length} note={user?.name ?? 'Your account'} isLoading={isLoading} />
     </section>
     <section className="dashboard-lower-grid">
-      <Card className="recent-card"><CardHeader className="dashboard-card-heading"><div><CardTitle>Recently updated</CardTitle><CardDescription>The latest changes from your team</CardDescription></div><Button variant="outline" size="sm" onClick={() => navigate('/policies')}>View all <ArrowRight data-icon="inline-end" /></Button></CardHeader><CardContent>{isLoading ? <LoadingStatus className="dashboard-policy-list" label="Loading recent policies" announce={false}>{[0, 1, 2].map((item) => <div className="dashboard-policy-skeleton" key={item}><Skeleton className="loading-row-copy" /><Skeleton className="loading-row-badge" /></div>)}</LoadingStatus> : recent.length ? <div className="dashboard-policy-list">{recent.map((policy) => <button className="dashboard-policy-row" key={policy.id} onClick={() => navigate(`/policies/${policy.id}`)}><span className="dashboard-policy-main"><strong>{policy.name}</strong><span><UsersRound /> {policy.createdBy} <i /> {formatRelative(policy.updatedAt)}</span></span><div className="dashboard-policy-tags">{policy.labels.slice(0, 2).map((label) => <PolicyLabelBadge label={label} key={label} />)}</div><PolicyStatusBadge policy={policy} /><ArrowRight className="dashboard-row-arrow" /></button>)}</div> : <div className="dashboard-empty"><FileText /><strong>No policies yet</strong><span>Create a policy or ask the assistant for a draft.</span><Button variant="outline" onClick={() => setEditorOpen(true)}>Create your first policy</Button></div>}</CardContent></Card>
+      <Card className="recent-card"><CardHeader className="dashboard-card-heading"><div><CardTitle>Recently updated</CardTitle><CardDescription>The latest changes from your team</CardDescription></div><Button variant="outline" size="sm" onClick={() => navigate('/policies')}>View all <ArrowRight data-icon="inline-end" /></Button></CardHeader><CardContent>{isLoading ? <LoadingStatus className="dashboard-policy-list" label="Loading recent policies" announce={false}>{[0, 1, 2].map((item) => <div className="dashboard-policy-skeleton" key={item}><Skeleton className="loading-row-copy" /><Skeleton className="loading-row-badge" /></div>)}</LoadingStatus> : recent.length ? <div className="dashboard-policy-list">{recent.map((policy) => <button className="dashboard-policy-row" key={policy.id} onClick={() => navigate(`/policies/${policy.id}`)}><span className="dashboard-policy-main"><strong>{policy.name}</strong><span><UsersRound /> {policy.createdBy} <i /> {formatRelative(policy.updatedAt)}</span></span><div className="dashboard-policy-tags">{policy.labels.slice(0, 2).map((label) => <PolicyLabelBadge label={label} key={label} />)}</div><PolicyStatusBadge policy={policy} /><ArrowRight className="dashboard-row-arrow" /></button>)}</div> : <div className="dashboard-empty"><FileText /><strong>No policies yet</strong><span>{canCreate ? 'Create a policy or ask the assistant for a draft.' : 'Policies that this workspace’s security admins and owner add will appear here.'}</span>{canCreate && <Button variant="outline" onClick={() => setEditorOpen(true)}>Create your first policy</Button>}</div>}</CardContent></Card>
       <Card className="label-summary-card"><CardHeader className="dashboard-card-heading"><div><CardTitle>Labels</CardTitle><CardDescription>Organize policies your way</CardDescription></div></CardHeader><CardContent>{labelsLoading ? <div className="label-cloud label-cloud-loading">{[0, 1, 2, 3].map((item) => <Skeleton className="loading-label" key={item} />)}</div> : labelsError && !labels.length ? <div className="labels-empty" role="alert"><p>Could not load labels.</p><Button variant="outline" size="sm" onClick={() => void refetchLabels()}>Try again</Button></div> : labels.length ? <div className="label-cloud">{labels.slice(0, 12).map((label) => <button className="label-cloud-item" key={label} onClick={() => navigate(`/policies?label=${encodeURIComponent(label)}`)}><PolicyLabelBadge label={label} /><span>{policies.filter((policy) => policy.labels.includes(label)).length}</span></button>)}</div> : <p className="labels-empty">Create reusable labels, then assign them to policies.</p>}<Button className="subtle-action" variant="ghost" onClick={() => navigate('/labels')}>Manage labels <ArrowRight data-icon="inline-end" /></Button></CardContent></Card>
     </section>
     <PolicySchedule isLoading={isLoading} announceLoading={false} />

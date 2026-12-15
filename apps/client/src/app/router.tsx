@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, useLocation, useMatches, useNavigate, useRouteError } from 'react-router'
+import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, useLocation, useMatches, useNavigate, useParams, useRouteError } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { initializeAuthStore, useAuth } from '@/stores/auth-store'
 import { AppShell } from '@/components/app-shell'
 import { WorkspaceLoading } from '@/components/workspace-loading'
-import { useWorkspaces } from '@/libs/workspaces/hooks'
+import { useWorkspaceRole, useWorkspaces } from '@/libs/workspaces/hooks'
+import { canDraftWithAI, canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
+import type { WorkspaceRole } from '@/libs/workspaces/types'
 import { WorkspaceAccessDeniedPage, WorkspaceSetupPage } from '@/pages/workspace-setup/page'
 import { WorkspacesPage } from '@/pages/workspaces/page'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -26,9 +28,14 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { path: 'repositories', lazy: async () => ({ Component: (await import('@/pages/repositories/page')).RepositoriesPage }) },
       { path: 'repositories/:repositoryId', lazy: async () => ({ Component: (await import('@/pages/repository/page')).RepositoryPage }) },
       { path: 'repositories/:repositoryId/:requestId', lazy: async () => ({ Component: (await import('@/pages/review-detail/page')).ReviewDetailPage }) },
-      { path: 'team', lazy: async () => ({ Component: (await import('@/pages/team/page')).TeamPage }) },
-      { path: 'assistant', lazy: async () => ({ Component: (await import('@/pages/assistant/page')).AssistantPage }) },
-      { path: 'workspace-management', lazy: async () => ({ Component: (await import('@/pages/workspace-management/page')).WorkspaceManagementPage }) },
+      // Members and Workspace settings belong to the owner; the assistant writes policies, so it stays with the writers.
+      { element: <OwnerRouteLayout />, children: [
+        { path: 'team', lazy: async () => ({ Component: (await import('@/pages/team/page')).TeamPage }) },
+        { path: 'workspace-management', lazy: async () => ({ Component: (await import('@/pages/workspace-management/page')).WorkspaceManagementPage }) },
+      ] },
+      { element: <WriterRouteLayout />, children: [
+        { path: 'assistant', lazy: async () => ({ Component: (await import('@/pages/assistant/page')).AssistantPage }) },
+      ] },
       { path: 'settings', lazy: async () => ({ Component: (await import('@/pages/settings/page')).SettingsPage }) },
       { path: 'app-settings', lazy: async () => ({ Component: (await import('@/pages/app-settings/page')).AppSettingsPage }) },
     ] },
@@ -58,6 +65,35 @@ function RouteErrorPage() {
 
 function AuthRoot() {
   useEffect(() => { void initializeAuthStore() }, [])
+  return <Outlet />
+}
+
+/**
+ * Owner-only destinations (Members, Workspace settings). Someone who may not see the page — even
+ * by typing the URL — is replaced straight to the workspace Overview before the page can render,
+ * with one notice explaining why.
+ */
+function OwnerRouteLayout() {
+  return <RoleRouteLayout allow={canViewWorkspaceSettings} notice="Only the workspace owner can open this page" toastId="owner-route-guard" />
+}
+
+/** Writer-only destinations: the assistant saves policies, so a reviewer is turned away the same way. */
+function WriterRouteLayout() {
+  return <RoleRouteLayout allow={canDraftWithAI} notice="Only a security admin or the workspace owner can open this page" toastId="writer-route-guard" />
+}
+
+function RoleRouteLayout({ allow, notice, toastId }: { allow: (role: WorkspaceRole | null | undefined) => boolean; notice: string; toastId: string }) {
+  const { workspaceId = '' } = useParams()
+  const navigate = useNavigate()
+  const { role, isLoading } = useWorkspaceRole()
+
+  useEffect(() => {
+    if (isLoading || allow(role)) return
+    toast.info(notice, { id: toastId })
+    navigate(withWorkspaceId('/', workspaceId), { replace: true })
+  }, [isLoading, role, workspaceId, allow, notice, toastId, navigate])
+
+  if (isLoading || !allow(role)) return null
   return <Outlet />
 }
 function ProtectedLayout() {

@@ -2,7 +2,7 @@ import type { KeyboardEvent } from 'react'
 import { ArrowRight, FileText, ShieldCheck, Tags } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import type { WorkspaceOption } from '@/libs/workspaces'
+import { roleLabels, type WorkspaceOption, type WorkspaceRole } from '@/libs/workspaces'
 
 type WorkspaceCardProps = {
   workspace: WorkspaceOption
@@ -10,6 +10,10 @@ type WorkspaceCardProps = {
   onSelect?: (workspaceId: string) => void
   className?: string
 }
+
+/** How the picker card describes each role, keyed instead of compared. */
+const selfDescriptions: Record<WorkspaceRole, string> = { owner: 'You’re the owner', security_admin: 'You’re a security admin', reviewer: 'You’re a reviewer' }
+const roleBadgeClasses: Record<WorkspaceRole, string> = { owner: 'workspace-role-admin', security_admin: 'workspace-role-admin', reviewer: 'workspace-role-member' }
 
 export function WorkspaceCard({ workspace, variant = 0, onSelect, className = '' }: WorkspaceCardProps) {
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -31,8 +35,8 @@ export function WorkspaceCard({ workspace, variant = 0, onSelect, className = ''
       </div>
     </div>
     <CardHeader className="workspace-manager-card-header">
-      <div className="workspace-manager-card-title"><CardTitle>{workspace.name}</CardTitle><CardDescription>{workspace.role === 'reviewer' ? 'You’re a member' : 'You’re an admin'}</CardDescription></div>
-      <div className="workspace-manager-badges"><Badge variant="outline" className={workspace.role === 'reviewer' ? 'workspace-role-member' : 'workspace-role-admin'}>{workspace.role === 'owner' ? 'Owner' : workspace.role === 'security_admin' ? 'Admin' : 'Member'}</Badge>{workspace.isDefault && <Badge variant="outline" className="workspace-default-badge">Default</Badge>}{onSelect && <ArrowRight className="workspace-manager-card-arrow" aria-hidden="true" />}</div>
+      <div className="workspace-manager-card-title"><CardTitle>{workspace.name}</CardTitle><CardDescription>{selfDescriptions[workspace.role]}</CardDescription></div>
+      <div className="workspace-manager-badges"><Badge variant="outline" className={roleBadgeClasses[workspace.role]}>{roleLabels[workspace.role]}</Badge>{workspace.isDefault && <Badge variant="outline" className="workspace-default-badge">Default</Badge>}{onSelect && <ArrowRight className="workspace-manager-card-arrow" aria-hidden="true" />}</div>
     </CardHeader>
     <CardContent><p>Your team’s policies, labels, and shared resources.</p></CardContent>
   </Card>

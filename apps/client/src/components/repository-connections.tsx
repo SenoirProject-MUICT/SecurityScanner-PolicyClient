@@ -13,7 +13,7 @@ import { formatAsOf } from '@/libs/repositories/format'
 import { isFirstImport, useGithubStatus, useRepositoryConnectionActions, useRepositoryConnections } from '@/libs/repositories/hooks'
 import { connectionProblem, countsAsOf } from '@/libs/repositories/sync-health'
 import { useConnectGithub } from '@/libs/repositories/use-connect-github'
-import { useIsWorkspaceAdmin } from '@/libs/workspaces/hooks'
+import { useWorkspacePermissions } from '@/libs/workspaces/hooks'
 import type { RepositoryConnection } from '@/libs/repositories'
 
 type RepositoryConnectionsProps = {
@@ -24,7 +24,7 @@ type RepositoryConnectionsProps = {
 }
 
 export function RepositoryConnections({ isChoosingAccount = false, focusConnect = false, children }: RepositoryConnectionsProps) {
-  const { isAdmin, isLoading: isAccessLoading } = useIsWorkspaceAdmin()
+  const { canConnectGitHub, isLoading: isAccessLoading } = useWorkspacePermissions()
   const { connections, isLoading, error } = useRepositoryConnections()
   const { configured, isLoading: isStatusLoading } = useGithubStatus()
   const { sync, syncingConnectionId, disconnect, isDisconnecting } = useRepositoryConnectionActions()
@@ -59,8 +59,8 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
     catch (cause) { toast.error('Could not disconnect', { description: message(cause) }); setDisconnectTarget(null) }
   }
 
-  const syncMenu = connection && <GithubSyncMenu connection={connection} problem={problem} isAdmin={isAdmin} isSyncing={isSyncing} triggerRef={syncMenuRef} onSync={() => void runSync(connection)} onDisconnect={() => setDisconnectTarget(connection)} />
-  const notice = connection && problem && <GithubSyncNotice connection={connection} problem={problem} asOf={repositories.length ? countsFrom : null} isAdmin={isAdmin} isSyncing={isSyncing} onSync={() => void runSync(connection)} />
+  const syncMenu = connection && <GithubSyncMenu connection={connection} problem={problem} canManage={canConnectGitHub} isSyncing={isSyncing} triggerRef={syncMenuRef} onSync={() => void runSync(connection)} onDisconnect={() => setDisconnectTarget(connection)} />
+  const notice = connection && problem && <GithubSyncNotice connection={connection} problem={problem} asOf={repositories.length ? countsFrom : null} canManage={canConnectGitHub} isSyncing={isSyncing} onSync={() => void runSync(connection)} />
 
   return <div className="mx-auto w-full max-w-[55rem]">
     <header className="mb-4 flex items-start justify-between gap-3">
@@ -74,7 +74,7 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
           </p>
         </>}
       </div>
-      {connection && isAdmin && repositories.length > 0 && <Button className="shrink-0 rounded-full px-3.5 max-sm:h-11" disabled={isSyncing || connection.status !== 'active'} onClick={() => setLinkTargetId(connection.id)}>
+      {connection && canConnectGitHub && repositories.length > 0 && <Button className="shrink-0 rounded-full px-3.5 max-sm:h-11" disabled={isSyncing || connection.status !== 'active'} onClick={() => setLinkTargetId(connection.id)}>
         <Plus aria-hidden="true" data-icon="inline-start" /><span>Add<span className="max-sm:sr-only"> repositories</span></span>
       </Button>}
     </header>
@@ -83,13 +83,13 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
     {isLoading || isAccessLoading || (!connection && isStatusLoading)
       ? <Skeleton className="h-48 w-full" aria-label="Loading connections" />
       : !connection
-        ? !isChoosingAccount && <RepositoryConnectCard isAdmin={isAdmin} isConfigured={configured} isConnecting={isConnecting} takeFocus={focusConnect} onConnect={() => void startConnect()} />
+        ? !isChoosingAccount && <RepositoryConnectCard canManage={canConnectGitHub} isConfigured={configured} isConnecting={isConnecting} takeFocus={focusConnect} onConnect={() => void startConnect()} />
         : repositories.length
           ? <RepositoryList repositories={repositories} countsFrom={countsFrom} isSyncing={isSyncing} now={now} syncMenu={syncMenu} notice={notice} />
           : <>
               <div className="mb-4 flex justify-end">{syncMenu}</div>
               {notice}
-              <NoRepositories connection={connection} isAdmin={isAdmin} isSyncing={isSyncing} onAddRepositories={() => setLinkTargetId(connection.id)} />
+              <NoRepositories connection={connection} canManage={canConnectGitHub} isSyncing={isSyncing} onAddRepositories={() => setLinkTargetId(connection.id)} />
             </>}
 
     <LinkRepositoriesDialog connectionId={linkTargetId} onClose={() => setLinkTargetId(null)} />
@@ -110,9 +110,9 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
   </div>
 }
 
-type NoRepositoriesProps = { connection: RepositoryConnection; isAdmin: boolean; isSyncing: boolean; onAddRepositories: () => void }
+type NoRepositoriesProps = { connection: RepositoryConnection; canManage: boolean; isSyncing: boolean; onAddRepositories: () => void }
 
-function NoRepositories({ connection, isAdmin, isSyncing, onAddRepositories }: NoRepositoriesProps) {
+function NoRepositories({ connection, canManage, isSyncing, onAddRepositories }: NoRepositoriesProps) {
   if (isFirstImport(connection) || (isSyncing && !connection.repositories.length)) return <div role="status" className="flex items-center gap-3 rounded-xl border border-dashed p-6 text-muted-foreground">
     <LoaderCircle aria-hidden="true" className="size-5 shrink-0 animate-spin" />Importing repositories and open pull requests from GitHub. This page updates by itself.
   </div>
@@ -121,9 +121,9 @@ function NoRepositories({ connection, isAdmin, isSyncing, onAddRepositories }: N
   const seesNothing = connection.repositories.length === 0
   return <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-9 text-center">
     <p className="max-w-[56ch] text-muted-foreground">{seesNothing
-      ? `The GitHub App cannot see any repositories in ${connection.accountLogin} yet. ${isAdmin ? 'Give it access on GitHub, then use Sync now.' : 'Ask a workspace admin to give it access.'}`
-      : isAdmin ? 'No repositories are linked to this workspace yet. Add one to start importing its pull requests.' : 'No repositories are linked to this workspace yet. Ask a workspace admin to add some.'}</p>
-    {isAdmin && (seesNothing
+      ? `The GitHub App cannot see any repositories in ${connection.accountLogin} yet. ${canManage ? 'Give it access on GitHub, then use Sync now.' : 'Ask the workspace owner to give it access.'}`
+      : canManage ? 'No repositories are linked to this workspace yet. Add one to start importing its pull requests.' : 'No repositories are linked to this workspace yet. Ask the workspace owner to add some.'}</p>
+    {canManage && (seesNothing
       ? <Button variant="outline" className="rounded-full" nativeButton={false} render={<a role="link" href={connection.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" data-icon="inline-start" />Give access on GitHub</Button>
       : <Button variant="outline" className="rounded-full" onClick={onAddRepositories}><Plus aria-hidden="true" data-icon="inline-start" />Add repositories</Button>)}
   </div>

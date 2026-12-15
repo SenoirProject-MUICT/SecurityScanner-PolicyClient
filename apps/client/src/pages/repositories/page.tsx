@@ -4,12 +4,12 @@ import { toast } from 'sonner'
 import { GithubAccountChoice, GithubConnectError, GithubFinishConnect } from '@/components/github-connect-result'
 import { RepositoryConnections } from '@/components/repository-connections'
 import { parseGithubCallback, withoutGithubCallback } from '@/libs/repositories/callback'
-import { useIsWorkspaceAdmin } from '@/libs/workspaces/hooks'
+import { useWorkspacePermissions } from '@/libs/workspaces/hooks'
 
 export function RepositoriesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const outcome = parseGithubCallback(searchParams)
-  const { isAdmin } = useIsWorkspaceAdmin()
+  const { canConnectGitHub } = useWorkspacePermissions()
   const [focusConnect, setFocusConnect] = useState(false)
   const clearOutcome = () => {
     setSearchParams(withoutGithubCallback, { replace: true })
@@ -24,7 +24,7 @@ export function RepositoriesPage() {
 
   return <RepositoryConnections isChoosingAccount={outcome?.kind === 'choose' || outcome?.kind === 'confirm'} focusConnect={focusConnect}>
     {outcome?.kind === 'error' && <GithubConnectError outcome={outcome} onDismiss={clearOutcome} />}
-    {outcome?.kind === 'confirm' && isAdmin && <GithubFinishConnect token={outcome.token} installationId={outcome.installationId} onDone={clearOutcome} />}
-    {outcome?.kind === 'choose' && isAdmin && <GithubAccountChoice token={outcome.token} onDone={clearOutcome} />}
+    {outcome?.kind === 'confirm' && canConnectGitHub && <GithubFinishConnect token={outcome.token} installationId={outcome.installationId} onDone={clearOutcome} />}
+    {outcome?.kind === 'choose' && canConnectGitHub && <GithubAccountChoice token={outcome.token} onDone={clearOutcome} />}
   </RepositoryConnections>
 }

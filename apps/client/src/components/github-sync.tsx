@@ -13,14 +13,14 @@ type SyncMenuProps = {
   connection: RepositoryConnection
   /** While the notice below is explaining a problem, this button is only the way into the menu. */
   problem: ConnectionProblem | null
-  isAdmin: boolean
+  canManage: boolean
   isSyncing: boolean
   triggerRef: Ref<HTMLButtonElement>
   onSync: () => void
   onDisconnect: () => void
 }
 
-export function GithubSyncMenu({ connection, problem, isAdmin, isSyncing, triggerRef, onSync, onDisconnect }: SyncMenuProps) {
+export function GithubSyncMenu({ connection, problem, canManage, isSyncing, triggerRef, onSync, onDisconnect }: SyncMenuProps) {
   const summary = summarize(connection, problem, isSyncing)
   return <DropdownMenu>
     <DropdownMenuTrigger render={<Button ref={triggerRef} variant="outline" className={cn('rounded-full px-3 font-normal text-muted-foreground max-sm:h-11 max-sm:w-full', summary.isError && 'border-destructive/45 text-destructive hover:text-destructive')} />}>
@@ -37,14 +37,14 @@ export function GithubSyncMenu({ connection, problem, isAdmin, isSyncing, trigge
         </DropdownMenuLabel>
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
-      {isAdmin
+      {canManage
         ? <>
             <DropdownMenuItem disabled={isSyncing} onClick={onSync}><RefreshCw aria-hidden="true" />Sync now</DropdownMenuItem>
             <DropdownMenuLinkItem href={connection.manageUrl} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Manage access on GitHub</DropdownMenuLinkItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem disabled={isSyncing} className="text-destructive data-highlighted:text-destructive [&_svg]:text-destructive" onClick={onDisconnect}><Unplug aria-hidden="true" />Disconnect GitHub…</DropdownMenuItem>
           </>
-        : <p className="px-2 py-1.5 text-xs text-muted-foreground">Only workspace admins can connect, sync, or disconnect GitHub.</p>}
+        : <p className="px-2 py-1.5 text-xs text-muted-foreground">Only the workspace owner can connect, sync, or disconnect GitHub.</p>}
     </DropdownMenuContent>
   </DropdownMenu>
 }
@@ -67,13 +67,13 @@ type SyncNoticeProps = {
   problem: ConnectionProblem
   /** The date of the counts on screen; null when there are none to date. */
   asOf: string | null
-  isAdmin: boolean
+  canManage: boolean
   isSyncing: boolean
   onSync: () => void
 }
 
 /** The one place the page says that GitHub data as a whole is not current. */
-export function GithubSyncNotice({ connection, problem, asOf, isAdmin, isSyncing, onSync }: SyncNoticeProps) {
+export function GithubSyncNotice({ connection, problem, asOf, canManage, isSyncing, onSync }: SyncNoticeProps) {
   const counts = asOf ? ` These counts are from ${formatAsOf(asOf)}${dayjs().isSame(asOf, 'day') ? '' : `, ${formatRelative(asOf)}`}.` : ''
   const copy = {
     suspended: { title: `GitHub suspended this installation.${counts}`, body: 'Unsuspend it on GitHub, then sync.' },
@@ -91,9 +91,9 @@ export function GithubSyncNotice({ connection, problem, asOf, isAdmin, isSyncing
     <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', tone)} />
     <div className="min-w-0 flex-1 basis-56 [overflow-wrap:anywhere]">
       <p className={cn('font-medium', tone)}>{copy.title}</p>
-      <p className="max-w-[62ch] text-muted-foreground">{copy.body}{isAdmin ? '' : ' Ask a workspace admin to sync.'}</p>
+      <p className="max-w-[62ch] text-muted-foreground">{copy.body}{canManage ? '' : ' Ask the workspace owner to sync.'}</p>
     </div>
-    {isAdmin && (problem === 'suspended'
+    {canManage && (problem === 'suspended'
       ? <Button variant="outline" size="sm" className="rounded-full max-sm:ml-7 max-sm:h-11" nativeButton={false} render={<a role="link" href={connection.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" data-icon="inline-start" />Open GitHub</Button>
       : <Button variant="outline" size="sm" focusableWhenDisabled className="rounded-full aria-disabled:opacity-50 max-sm:ml-7 max-sm:h-11" disabled={isSyncing} onClick={onSync}>
           {isSyncing ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <RefreshCw aria-hidden="true" data-icon="inline-start" />}

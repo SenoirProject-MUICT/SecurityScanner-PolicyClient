@@ -16,12 +16,12 @@ const seenKey = 'policy-desk.seen-version'
  * what's new once after an update. Draws nothing on the page itself; the sidebar shows the version.
  */
 export function UpdateNotice() {
-  const { info, workspaceId, isAdmin } = useUpdateInfo()
+  const { info, workspaceId, canManageUpdates } = useUpdateInfo()
   const isProd = useRuntimeModeStore((state) => state.isProd)
   const dialog = useUpdateUiStore((state) => state.dialog)
   const show = useUpdateUiStore((state) => state.show)
   const close = useUpdateUiStore((state) => state.close)
-  const available = isAdmin && info?.updateAvailable ? info.latest?.tag : undefined
+  const available = canManageUpdates && info?.updateAvailable ? info.latest?.tag : undefined
   const current = info?.currentVersion
 
   useEffect(() => {

@@ -39,12 +39,12 @@ export function SidebarProfile({ workspaceId, onCloseDrawer }: { workspaceId: st
   const { signOut } = useAuthMutations()
   const { state, isMobile, openMobile } = useSidebar()
   const { theme, setTheme } = useTheme()
-  const { info, isAdmin } = useUpdateInfo()
+  const { info, canManageUpdates } = useUpdateInfo()
   const show = useUpdateUiStore((store) => store.show)
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const rail = state === 'collapsed' && !isMobile
-  const available = isAdmin && info?.updateAvailable ? info.latest : null
+  const available = canManageUpdates && info?.updateAvailable ? info.latest : null
   const name = user?.name ?? 'Your account'
   const email = user?.email ?? ''
 

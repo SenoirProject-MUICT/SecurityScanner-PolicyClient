@@ -11,12 +11,15 @@ import { ReviewStateBadge } from '@/components/review-request-card'
 import { shortSha } from '@/libs/repositories/format'
 import { usePullRequestStatus, useReviewRequest } from '@/libs/repositories/hooks'
 import { useGithubLinkReturn } from '@/libs/repositories/use-github-link-return'
+import { useWorkspaceRole } from '@/libs/workspaces/hooks'
+import { canActOnPullRequests } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
 export function ReviewDetailPage() {
   const { repositoryId, requestId } = useParams()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const { role } = useWorkspaceRole()
   const { request, isLoading, error } = useReviewRequest(requestId)
   const live = usePullRequestStatus(requestId)
   useGithubLinkReturn(requestId ?? '')
@@ -42,7 +45,7 @@ export function ReviewDetailPage() {
       </div>
     </header>
     {live.status
-      ? <><PullRequestActions request={request} status={live.status} /><PullRequestChecks status={live.status} requestUrl={request.url} /></>
+      ? <><PullRequestActions request={request} status={live.status} canAct={canActOnPullRequests(role)} /><PullRequestChecks status={live.status} requestUrl={request.url} /></>
       : live.isLoading
         ? <Skeleton className="mb-8 h-40 w-full" aria-label="Loading checks and merge status" />
         : <Alert variant="destructive" className="mb-8"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-3">Checks and merge status are unavailable. {live.error}<Button size="sm" variant="outline" onClick={() => void live.refetch()}>Try again</Button></AlertDescription></Alert>}

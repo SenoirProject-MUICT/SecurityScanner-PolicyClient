@@ -14,9 +14,11 @@ import { SectionHeading } from '@/components/app-shell'
 import { PolicyReviewSettings } from '@/components/policy-review-settings'
 import { WorkspaceCard } from '@/components/workspace-card'
 import { WorkspaceNameCounter } from '@/components/workspace-name-counter'
-import { useWorkspaces } from '@/libs/workspaces/hooks'
+import { useWorkspaces, useWorkspaceMembers } from '@/libs/workspaces/hooks'
+import { canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { TransferOwnershipDialog } from './transfer-ownership-dialog'
 
 type SettingsSection = 'general' | 'policy-review' | 'members' | 'integrations' | 'notifications' | 'danger'
 
@@ -24,8 +26,12 @@ export function WorkspaceManagementPage() {
   const navigate = useNavigate()
   const reduceMotion = useReducedMotion()
   const { workspaces, selectedWorkspaceId, updateWorkspace, deleteWorkspace, isMutating } = useWorkspaces()
+  const { members, transferOwnership, isMutating: isMemberMutating } = useWorkspaceMembers()
   const workspace = workspaces.find((item) => item.id === selectedWorkspaceId)
-  const isAdmin = workspace?.role === 'owner'
+  // The route guard keeps everyone else out; this keeps the page honest through any refetch.
+  const isAdmin = canViewWorkspaceSettings(workspace?.role)
+  // Ownership can only move to an active Security admin; without one there is nothing to hand over.
+  const securityAdmins = members.filter((member) => member.role === 'security_admin' && member.status === 'active')
   const [nameState, setNameState] = useState(() => ({ workspaceId: workspace?.id, value: workspace?.name ?? '' }))
   if (nameState.workspaceId !== workspace?.id) setNameState({ workspaceId: workspace?.id, value: workspace?.name ?? '' })
   const name = nameState.value
@@ -33,6 +39,7 @@ export function WorkspaceManagementPage() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [deleteNameConfirmation, setDeleteNameConfirmation] = useState('')
+  const [transferOpen, setTransferOpen] = useState(false)
   const [activeSection, setActiveSection] = useState<SettingsSection>('general')
   const hasUnsavedName = Boolean(isAdmin && workspace && name.trim() !== workspace.name)
   const blocker = useBlocker(hasUnsavedName)
@@ -82,6 +89,13 @@ export function WorkspaceManagementPage() {
     }
   }
 
+  // Transferring makes someone else the owner, so this page stops being reachable: leave it for the Overview
+  // before the workspace list refreshes, so the route guard never has to announce that.
+  async function transfer(memberId: string) {
+    await transferOwnership(memberId)
+    navigate(withWorkspaceId('/', workspace?.id ?? selectedWorkspaceId), { replace: true })
+  }
+
   if (!workspace) return <>
     <SectionHeading eyebrow="WORKSPACE SETTINGS" title="Workspace unavailable" description="Choose an active workspace to manage its settings." />
     <Button variant="outline" onClick={() => navigate('/', { replace: true })}><ArrowLeft data-icon="inline-start" />Choose workspace</Button>
@@ -117,7 +131,7 @@ export function WorkspaceManagementPage() {
               <Field data-invalid={nameError ? true : undefined}>
                 <FieldLabel htmlFor="workspace-name">Workspace name</FieldLabel>
                 <Input id="workspace-name" value={name} maxLength={100} required disabled={!isAdmin} aria-invalid={Boolean(nameError)} aria-describedby="workspace-name-hint" onChange={(event) => { setNameState({ workspaceId: workspace.id, value: event.target.value }); setNameError('') }} />
-                <FieldDescription id="workspace-name-hint">{isAdmin ? 'Choose a name your team will recognize.' : 'Only workspace admins can change this name.'}<WorkspaceNameCounter length={name.length} /></FieldDescription>
+                <FieldDescription id="workspace-name-hint">{isAdmin ? 'Choose a name your team will recognize.' : 'Only the workspace owner can change this name.'}<WorkspaceNameCounter length={name.length} /></FieldDescription>
                 {isAdmin && nameError && <Alert variant="destructive"><AlertDescription>{nameError}</AlertDescription></Alert>}
               </Field>
             </FieldGroup>
@@ -144,6 +158,14 @@ export function WorkspaceManagementPage() {
           <div className="workspace-danger-heading"><div><CardTitle>Danger zone</CardTitle><CardDescription>Irreversible actions that affect everyone in this workspace.</CardDescription></div></div>
         </CardHeader>
         <CardContent className="workspace-danger-content">
+          <div>
+            <strong>Transfer ownership</strong>
+            <p>Hand {workspace.name} to one of its active Security admins. They become the Owner; you become a Security admin.</p>
+            {securityAdmins.length === 0 && <p>There is no active Security admin to receive it. Promote someone on the team page first.</p>}
+          </div>
+          <Button type="button" variant="outline" className="workspace-danger-button" disabled={securityAdmins.length === 0} onClick={() => setTransferOpen(true)}>Transfer ownership</Button>
+        </CardContent>
+        <CardContent className="workspace-danger-content">
           <div><strong>Delete this workspace</strong><p>Permanently delete {workspace.name}, its policies, labels, join codes, and member access.</p></div>
           <Button type="button" variant="outline" className="workspace-danger-button" onClick={() => { setDeleteError(''); setDeleteNameConfirmation(''); setDeleteOpen(true) }}>Delete workspace</Button>
         </CardContent>
@@ -162,6 +184,8 @@ export function WorkspaceManagementPage() {
         <AlertDialogFooter><AlertDialogCancel disabled={isMutating}>Cancel</AlertDialogCancel><AlertDialogAction className="workspace-danger-confirm" disabled={isMutating || deleteNameConfirmation !== workspace.name} onClick={(event) => void confirmDelete(event)}>{isMutating ? 'Deleting…' : 'Delete workspace'}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    {isAdmin && <TransferOwnershipDialog open={transferOpen} onOpenChange={setTransferOpen} workspaceName={workspace.name} members={members} busy={isMemberMutating} transfer={transfer} />}
   </div>
   {typeof document !== 'undefined' && createPortal(<AnimatePresence initial={false}>
     {hasUnsavedName && <motion.div key="workspace-unsaved-bar" className="workspace-unsaved-bar" role="status" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.2, ease: [0.23, 1, 0.32, 1] }}>

@@ -8,16 +8,16 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useConnectGithub } from '@/libs/repositories/use-connect-github'
 import { usePendingInstallations, useRepositoryConnectionActions } from '@/libs/repositories/hooks'
 import type { GithubCallbackOutcome } from '@/libs/repositories/callback'
-import { useIsWorkspaceAdmin } from '@/libs/workspaces/hooks'
+import { useWorkspacePermissions } from '@/libs/workspaces/hooks'
 
 type FailedOutcome = Extract<GithubCallbackOutcome, { kind: 'error' }>
 
 /** Why GitHub sent the user back without a connection. Stays on screen, unlike a toast. */
 export function GithubConnectError({ outcome, onDismiss }: { outcome: FailedOutcome; onDismiss: () => void }) {
-  const { isAdmin } = useIsWorkspaceAdmin()
+  const { canConnectGitHub } = useWorkspacePermissions()
   const { startConnect, isConnecting } = useConnectGithub()
   const otherAccount = outcome.reason === 'already_connected' || outcome.reason === 'installation_not_accessible'
-  const canRetry = isAdmin && outcome.reason !== 'not_admin' && outcome.reason !== 'approval_requested'
+  const canRetry = canConnectGitHub && outcome.reason !== 'not_admin' && outcome.reason !== 'approval_requested'
   return <Alert variant="destructive" className="mb-4">
     <AlertCircle />
     <AlertTitle>Could not connect GitHub</AlertTitle>

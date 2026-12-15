@@ -22,7 +22,7 @@ function event(action: PolicyApprovalAction, note = '', actorName = 'Sam Okafor'
 }
 
 function ApprovalCards() {
-  const actions = { access: { isAdmin: true, currentUserId: 'me', activeAdminCount: 2 }, isBusy: false, reviewStatus: 'ready' as const, onRetrySettings() {}, onPublish() {}, onSubmit() {}, onApprove() {}, onReject() {}, onEdit() {} }
+  const actions = { access: { canReview: true, currentUserId: 'me', activeWriterCount: 2 }, isBusy: false, reviewStatus: 'ready' as const, onRetrySettings() {}, onPublish() {}, onSubmit() {}, onApprove() {}, onReject() {}, onEdit() {} }
   return <div className="gallery-wide">
     <PolicyApprovalCard {...actions} policy={policy} reviewEnabled events={[event('submitted')]} isLoading={false} error="" />
     <PolicyApprovalCard {...actions} policy={{ ...policy, status: 'rejected' }} reviewEnabled events={[event('rejected', long, 'Priyanka Venkataraman-Lindqvist'), event('submitted')]} isLoading={false} error="" />

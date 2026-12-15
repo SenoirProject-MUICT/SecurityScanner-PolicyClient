@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/sidebar'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { navigationGroups, type NavigationGroup } from '@/constants/navigation'
+import { useWorkspaceRole } from '@/libs/workspaces/hooks'
+import { canDraftWithAI, canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 
 const closedSectionsKey = 'zentra-sidebar-closed'
@@ -19,8 +21,14 @@ const closedSectionsKey = 'zentra-sidebar-closed'
 /** Destinations, grouped, with the same collapsible sections and remembered state as before. */
 export function SidebarNav({ workspaceId }: { workspaceId: string }) {
   const { state, isMobile } = useSidebar()
+  const { role } = useWorkspaceRole()
   const iconOnly = state === 'collapsed' && !isMobile
   const [closed, setClosed] = useState(readClosedSections)
+  // Hide, never disable: Members and Settings belong to the owner, and Draft with AI writes a
+  // policy, so a reviewer's sidebar has neither of them.
+  const groups = navigationGroups
+    .filter((group) => canViewWorkspaceSettings(role) || group.id !== 'workspace')
+    .map((group) => group.id === 'library' && !canDraftWithAI(role) ? { ...group, items: group.items.filter((item) => item.to !== '/assistant') } : group)
 
   function toggleSection(id: string, open: boolean) {
     const next = open ? closed.filter((item) => item !== id) : [...closed, id]
@@ -29,7 +37,7 @@ export function SidebarNav({ workspaceId }: { workspaceId: string }) {
   }
 
   return <>
-    {navigationGroups.map((group) => <Section key={group.id} group={group} workspaceId={workspaceId} iconOnly={iconOnly} open={iconOnly || !closed.includes(group.id)} onOpenChange={(open) => toggleSection(group.id, open)} />)}
+    {groups.map((group) => <Section key={group.id} group={group} workspaceId={workspaceId} iconOnly={iconOnly} open={iconOnly || !closed.includes(group.id)} onOpenChange={(open) => toggleSection(group.id, open)} />)}
   </>
 }
 

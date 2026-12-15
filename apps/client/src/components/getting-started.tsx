@@ -12,7 +12,10 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 
 type Props = {
   workspaceName: string
-  isAdmin: boolean
+  /** Inviting and finishing setup are the owner's; a security admin or reviewer joined instead. */
+  isOwner: boolean
+  /** Reviewers never create, so the first-policy step shows copy instead of controls. */
+  canCreate: boolean
   onCreatePolicy: (starter?: PolicyStarter) => void
   onNavigate: (path: string) => void
 }
@@ -21,23 +24,23 @@ type Props = {
  * The Overview of a workspace with no policies: setup in order, with the first policy as the
  * one thing to do now. The dashboard replaces it once there is a policy.
  */
-export function GettingStarted({ workspaceName, isAdmin, onCreatePolicy, onNavigate }: Props) {
-  const team = useTeamStep(isAdmin)
-  const github = useGithubStep(isAdmin)
+export function GettingStarted({ workspaceName, isOwner, canCreate, onCreatePolicy, onNavigate }: Props) {
+  const team = useTeamStep(isOwner)
+  const github = useGithubStep(isOwner)
   const progressKey = useSetupKey()
 
   // Remember who started setup here, so the dashboard can offer the next step later.
   useEffect(() => {
-    if (isAdmin && !localStorage.getItem(progressKey)) localStorage.setItem(progressKey, 'open')
-  }, [isAdmin, progressKey])
+    if (isOwner && !localStorage.getItem(progressKey)) localStorage.setItem(progressKey, 'open')
+  }, [isOwner, progressKey])
 
   return <section aria-label="Getting started" className="getting-started">
     <SectionHeading title={`Set up ${workspaceName}`} clampTitle />
     <SetupCount done={team.done ? 2 : 1} isLoading={team.isLoading} />
     <ol className="setup-steps">
-      <li><div className="setup-row is-done"><StepMark done /><strong>{isAdmin ? 'Workspace created' : 'Workspace joined'}<span className="sr-only">, done</span></strong></div></li>
+      <li><div className="setup-row is-done"><StepMark done /><strong>{isOwner ? 'Workspace created' : 'Workspace joined'}<span className="sr-only">, done</span></strong></div></li>
       <li aria-current="step">
-        <div className="setup-current">
+        {canCreate ? <div className="setup-current">
           <StepMark />
           <h2>Add your first policy</h2>
           <p>A rule your team agrees to follow.</p>
@@ -49,9 +52,13 @@ export function GettingStarted({ workspaceName, isAdmin, onCreatePolicy, onNavig
               <li><button type="button" onClick={() => onNavigate('/assistant')}>Draft from a description</button></li>
             </ul>
           </details>
-        </div>
+        </div> : <div className="setup-current">
+          <StepMark />
+          <h2>No policies yet</h2>
+          <p>A security admin or the workspace owner will add the first one. You can read and follow along here.</p>
+        </div>}
       </li>
-      <li><StepLink {...team} onClick={() => onNavigate('/team')} /></li>
+      <li><StepLink {...team} onClick={isOwner ? () => onNavigate('/team') : undefined} /></li>
       <li><StepLink {...github} onClick={() => onNavigate('/repositories')} /></li>
     </ol>
   </section>
@@ -93,17 +100,18 @@ function LoadingStep({ className = '', hasDetail = false }: { className?: string
 }
 
 /**
- * One line on the dashboard for the step still left after the first policy. Only for an admin
- * who started setup in this browser, and gone once someone else is in the workspace.
+ * One line on the dashboard for the step still left after the first policy. Only for the owner
+ * who started setup in this browser — inviting people is theirs alone — and gone once someone
+ * else is in the workspace.
  */
-export function SetupNextStep({ isAdmin, onNavigate }: Pick<Props, 'isAdmin' | 'onNavigate'>) {
-  const team = useTeamStep(isAdmin)
+export function SetupNextStep({ isOwner, onNavigate }: Pick<Props, 'isOwner' | 'onNavigate'>) {
+  const team = useTeamStep(isOwner)
   const progressKey = useSetupKey()
   const { user } = useAuth()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const [dismissed, setDismissed] = useState(false)
   const progressOpen = localStorage.getItem(progressKey) === 'open'
-  const enabled = isAdmin && !dismissed && progressOpen
+  const enabled = isOwner && !dismissed && progressOpen
   const loading = team.isLoading
   const shown = enabled && !loading && !team.error && !team.done
   // Before the team request answers, hold the card's own shape only if it was here last visit.
@@ -114,9 +122,9 @@ export function SetupNextStep({ isAdmin, onNavigate }: Pick<Props, 'isAdmin' | '
   useEffect(() => {
     if (dismissed || !progressOpen) { rememberSetupCardShown(user?.id, workspaceId, false); return }
     // Someone else's workspace (or a role we do not know yet) says nothing about the card.
-    if (!isAdmin) return
+    if (!isOwner) return
     if (!loading) rememberSetupCardShown(user?.id, workspaceId, shown)
-  }, [dismissed, progressOpen, isAdmin, loading, shown, user?.id, workspaceId])
+  }, [dismissed, progressOpen, isOwner, loading, shown, user?.id, workspaceId])
 
   if (!enabled || (loading && !remembered) || team.error || team.done) return null
 
@@ -148,15 +156,18 @@ function StepMark({ done = false }: { done?: boolean }) {
   return <span className="setup-step-mark" aria-hidden="true">{done && <Check />}</span>
 }
 
-/** A step that is not the current one: short, quiet, and still a way in. */
-function StepLink({ title, detail, done, onClick }: { title: string; detail: string; done: boolean; onClick: () => void }) {
+/** A step that is not the current one: short, quiet, and still a way in. Without an action it is just a status line. */
+function StepLink({ title, detail, done, onClick }: { title: string; detail: string; done: boolean; onClick?: () => void }) {
   const id = useId()
+  const mark = <StepMark done={done} />
+  const copy = <span>
+    <strong id={`${id}-title`}>{title}{done && <span className="sr-only">, done</span>}</strong>
+    {!done && <small id={`${id}-detail`}>{detail}</small>}
+  </span>
+  if (!onClick) return <div className={`setup-row${done ? ' is-done' : ''}`}>{mark}{copy}</div>
   return <button type="button" className={`setup-row${done ? ' is-done' : ''}`} aria-labelledby={`${id}-title`} aria-describedby={done ? undefined : `${id}-detail`} onClick={onClick}>
-    <StepMark done={done} />
-    <span>
-      <strong id={`${id}-title`}>{title}{done && <span className="sr-only">, done</span>}</strong>
-      {!done && <small id={`${id}-detail`}>{detail}</small>}
-    </span>
+    {mark}
+    {copy}
     <ChevronRight aria-hidden="true" />
   </button>
 }
@@ -168,7 +179,7 @@ function useSetupKey() {
 }
 
 /** Read from the member list and join codes, never from what the user has clicked. */
-function useTeamStep(isAdmin: boolean) {
+function useTeamStep(isOwner: boolean) {
   const { user } = useAuth()
   const members = useWorkspaceMembers()
   const joinCodes = useWorkspaceJoinCodes()
@@ -184,7 +195,7 @@ function useTeamStep(isAdmin: boolean) {
     done,
     isLoading: members.isLoading,
     error: members.error,
-    title: done ? (people > 1 ? `${people} people in this workspace` : `${invited} ${invited === 1 ? 'invitation' : 'invitations'} pending`) : isAdmin ? 'Invite your team' : 'Meet your team',
+    title: done ? (people > 1 ? `${people} people in this workspace` : `${invited} ${invited === 1 ? 'invitation' : 'invitations'} pending`) : isOwner ? 'Invite your team' : 'Meet your team',
     detail: members.isLoading ? 'Checking…'
       : members.error ? 'Couldn’t check who is here'
       : hasOpenCode ? 'Join code not used yet'
@@ -192,7 +203,7 @@ function useTeamStep(isAdmin: boolean) {
   }
 }
 
-function useGithubStep(isAdmin: boolean) {
+function useGithubStep(isOwner: boolean) {
   const status = useGithubStatus()
   const repositories = useRepositoryConnections()
   const linked = repositories.connections.flatMap((connection) => connection.repositories).filter((repository) => repository.isLinked).length
@@ -205,7 +216,7 @@ function useGithubStep(isAdmin: boolean) {
       : repositories.error ? 'Optional · couldn’t check'
       : repositories.connections.length ? 'Optional · no repositories linked yet'
       : !status.configured ? 'Optional · not set up here'
-      : isAdmin ? 'Optional · for code review'
-      : 'Optional · an admin connects it',
+      : isOwner ? 'Optional · for code review'
+      : 'Optional · the owner connects it',
   }
 }
