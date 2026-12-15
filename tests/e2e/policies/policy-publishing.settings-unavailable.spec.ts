@@ -109,6 +109,6 @@ test('Retry loads the setting and enables publishing @regression', async ({ team
   await dialog.getByRole('button', { name: 'Retry' }).click()
   await expect(unavailable(dialog)).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Publish policy' }).click()
-  await expect(heading(page, 'Published')).toBeVisible()
+  await expect(heading(page, 'Applies to AI checks')).toBeVisible()
   await expect.poll(status(team, 'Recovered')).toBe('active')
 })

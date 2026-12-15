@@ -72,8 +72,11 @@ test.describe('Policies', () => {
     await page.goto(`/${team.workspaceId}/policies`)
     await page.getByRole('link', { name: 'Read only' }).click()
 
-    await expect(page.getByText('A security admin or the workspace owner publishes it when it’s ready.')).toBeVisible()
-    for (const name of ['Edit', 'Remove', 'Publish', 'Submit for approval', 'Approve', 'Reject']) {
+    await expect(page.getByText('A security admin or the owner publishes it when it’s ready.')).toBeVisible()
+    await page.getByRole('button', { name: 'More actions' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Remove policy…' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    for (const name of ['Edit', 'Publish', 'Submit for approval', 'Approve', 'Reject']) {
       await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
     }
   })
@@ -85,7 +88,9 @@ test.describe('Policies', () => {
     await page.getByRole('link', { name: 'Writable' }).click()
 
     await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'More actions' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Remove policy…' })).toBeVisible()
+    await page.keyboard.press('Escape')
     await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible()
   })
 })

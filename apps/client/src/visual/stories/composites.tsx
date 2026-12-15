@@ -1,7 +1,8 @@
 /* eslint react-refresh/only-export-components: off -- gallery stories are never hot reloaded */
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
-import { PolicyApprovalCard } from '@/components/policy-approval-card'
+import { PolicyStatusBar } from '@/components/policy-detail'
+import { getPolicyStatusView } from '@/libs/policies/status-view'
 import { PullRequestChecks } from '@/components/pull-request-checks'
 import { ReviewRequestCard } from '@/components/review-request-card'
 import { UpdateDialog } from '@/components/update-dialog'
@@ -22,12 +23,14 @@ function event(action: PolicyApprovalAction, note = '', actorName = 'Sam Okafor'
 }
 
 function ApprovalCards() {
-  const actions = { access: { canReview: true, currentUserId: 'me', activeWriterCount: 2 }, isBusy: false, reviewStatus: 'ready' as const, onRetrySettings() {}, onPublish() {}, onSubmit() {}, onApprove() {}, onReject() {}, onEdit() {} }
+  const access = { canReview: true, canEdit: true, currentUserId: 'me', activeWriterCount: 2 }
+  const handlers = { offline: false, isStatusUpdating: false, isBusy: false, announcement: '', onEdit() {}, onToggle() {}, onPublish() {}, onSubmit() {}, onApprove() {}, onReject() {}, onRetrySettings() {} }
+  const bar = (item: Policy, events: PolicyApprovalEvent[], state: 'ready' | 'error' = 'ready', reviewEnabled: boolean | undefined = true) => <PolicyStatusBar {...handlers} policy={item} view={getPolicyStatusView(item, events, access, reviewEnabled, state)} />
   return <div className="gallery-wide">
-    <PolicyApprovalCard {...actions} policy={policy} reviewEnabled events={[event('submitted')]} isLoading={false} error="" />
-    <PolicyApprovalCard {...actions} policy={{ ...policy, status: 'rejected' }} reviewEnabled events={[event('rejected', long, 'Priyanka Venkataraman-Lindqvist'), event('submitted')]} isLoading={false} error="" />
-    <PolicyApprovalCard {...actions} policy={{ ...policy, status: 'draft', submittedAt: null }} reviewEnabled events={[]} isLoading={false} error="" />
-    <PolicyApprovalCard {...actions} policy={policy} reviewStatus="unavailable" reviewEnabled={undefined} events={[]} isLoading={false} error="" />
+    {bar(policy, [event('submitted')])}
+    {bar({ ...policy, status: 'rejected' }, [event('rejected', long, 'Priyanka Venkataraman-Lindqvist'), event('submitted')])}
+    {bar({ ...policy, status: 'draft', submittedAt: null }, [])}
+    {bar(policy, [], 'error', undefined)}
   </div>
 }
 
