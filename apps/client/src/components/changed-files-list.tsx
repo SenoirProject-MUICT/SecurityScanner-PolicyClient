@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronRight, Columns2, ExternalLink, Rows2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { CopyButton } from '@/components/ui/copy-button'
 import { DiffTable } from '@/components/diff/diff-table'
 import { cn } from '@/libs/utils'
@@ -71,10 +72,9 @@ function ChangedFileBox({ file, view, requestUrl, open, onToggle }: { file: Chan
   const [loadHuge, setLoadHuge] = useState(false)
   const lines = useMemo(() => (file.patch === null ? 0 : countPatchLines(file.patch)), [file.patch])
   const huge = lines > HUGE_FILE_LINES && !loadHuge
-  const bodyId = `file-body-${file.id}`
-  return <div className="overflow-hidden border-y bg-card text-card-foreground sm:rounded-[var(--radius-surface,0.75rem)] sm:border" style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.max(lines, 3) * 20 + 48}px` }}>
+  return <Collapsible open={open} onOpenChange={onToggle} className="overflow-hidden border-y bg-card text-card-foreground sm:rounded-[var(--radius-surface,0.75rem)] sm:border" style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.max(lines, 3) * 20 + 48}px` }}>
     <div className="flex min-h-12 items-center gap-2 bg-[var(--surface-subtle)] pr-2 text-sm sm:min-h-11">
-      <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={onToggle} className="flex min-h-12 min-w-0 flex-1 items-center gap-2 px-3 text-left focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:min-h-11">
+      <CollapsibleTrigger className="flex min-h-12 min-w-0 flex-1 items-center gap-2 px-3 text-left focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:min-h-11">
         <ChevronRight aria-hidden="true" className={cn('size-4 shrink-0 transition-transform duration-[var(--motion-fast,120ms)] motion-reduce:transition-none', open && 'rotate-90')} />
         <span className="min-w-0 flex-1 truncate font-mono text-[13px]" title={file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}>
           {file.previousPath ? <><span className="text-muted-foreground">{file.previousPath}</span> → {file.path}</> : file.path}
@@ -83,10 +83,10 @@ function ChangedFileBox({ file, view, requestUrl, open, onToggle }: { file: Chan
         {isGenerated(file) && <span className="shrink-0 rounded border px-1.5 text-xs leading-5 text-muted-foreground">Generated</span>}
         <span className="shrink-0 font-mono text-xs font-medium text-[var(--success-text)]">+{file.additions}</span>
         <span className="shrink-0 font-mono text-xs font-medium text-[var(--danger-text)]">−{file.deletions}</span>
-      </button>
+      </CollapsibleTrigger>
       <CopyButton content={file.path} variant="ghost" size="icon-sm" aria-label={`Copy path ${file.path}`} className="size-11 sm:size-8" />
     </div>
-    {open && <div id={bodyId} className="border-t">
+    <CollapsibleContent className="border-t">
       {file.patch === null
         ? <p className="flex flex-wrap items-center gap-2 p-3 text-sm text-muted-foreground">The diff is not available for this file. GitHub does not return a patch for binary or very large files.
             <a href={requestUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">View it on GitHub<ExternalLink aria-hidden="true" className="size-3.5" /></a></p>
@@ -96,6 +96,6 @@ function ChangedFileBox({ file, view, requestUrl, open, onToggle }: { file: Chan
             <DiffTable patch={file.patch} view={view} limit={limit} />
             {lines > limit && <Button variant="ghost" className="h-11 w-full rounded-none border-t" onClick={() => setLimit(limit + PAGE_LINES)}>Show {Math.min(PAGE_LINES, lines - limit)} more lines ({lines - limit} hidden)</Button>}
           </>}
-    </div>}
-  </div>
+    </CollapsibleContent>
+  </Collapsible>
 }
