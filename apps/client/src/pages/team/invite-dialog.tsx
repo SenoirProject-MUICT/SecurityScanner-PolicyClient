@@ -19,7 +19,7 @@ type InviteDialogProps = {
 export function InviteDialog({ open, onOpenChange, workspaceName, busy, invite }: InviteDialogProps) {
   return <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
     <DialogContent>
-      <DialogHeader><DialogTitle>Invite a member</DialogTitle><DialogDescription>Send an invitation to an existing {BRAND.name} account. They join {workspaceName} as a member once they accept it. For new teammates, share a join code instead.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>Invite a member</DialogTitle><DialogDescription>Send an invitation to an existing {BRAND.name} account. They join {workspaceName} as a Reviewer once they accept it. For new teammates, share a join code instead.</DialogDescription></DialogHeader>
       {/* The dialog unmounts its content when closed, so the form starts empty every time. */}
       <InviteForm busy={busy} invite={invite} close={() => onOpenChange(false)} />
     </DialogContent>
@@ -46,7 +46,7 @@ function InviteForm({ busy, invite, close }: { busy: boolean; invite: InviteDial
       <Field>
         <FieldLabel htmlFor="team-invite-email">Email address</FieldLabel>
         <Input id="team-invite-email" type="email" autoComplete="email" required maxLength={254} placeholder="name@company.com" value={email} aria-describedby={error ? 'team-invite-error' : undefined} onChange={(event) => { setEmail(event.target.value); setError('') }} />
-        <FieldDescription>Only registered accounts can be invited by email. They always join as a member; an admin can promote them later. Share a join code for someone who doesn’t have an account yet.</FieldDescription>
+        <FieldDescription>Only registered accounts can be invited by email. They always join as a Reviewer; the workspace owner can promote them later. Share a join code for someone who doesn’t have an account yet.</FieldDescription>
       </Field>
     </FieldGroup>
     <DialogFooter>

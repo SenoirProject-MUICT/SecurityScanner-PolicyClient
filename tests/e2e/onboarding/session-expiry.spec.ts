@@ -23,7 +23,7 @@ test.describe('session expiry and sign-out', () => {
   test('an invalid or expired API session redirects to sign-in on the next request @regression', async ({ mode, team }) => {
     test.skip(mode !== 'stack', 'needs the real API session flow')
 
-    const page = await team.as('member')
+    const page = await team.as('owner')
     await page.goto(`/${team.workspaceId}/policies`)
     await expect(page.getByRole('heading', { name: 'All policies' })).toBeVisible()
 

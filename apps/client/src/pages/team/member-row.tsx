@@ -2,31 +2,30 @@ import { useRef } from 'react'
 import { Ellipsis, MailPlus, Trash2, UserRound, UserRoundCheck, UserRoundX } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { getInitials } from '@/libs/utils'
-import type { WorkspaceMember, WorkspaceRole } from '@/libs/workspaces'
+import { isWorkspaceOwner, type AssignableRole, type WorkspaceMember } from '@/libs/workspaces'
 import { RoleSelect } from './role-select'
 import { roleNames } from './roles'
-
-const ONLY_ADMIN = 'You’re the only active admin. Make someone else an admin first.'
 
 type MemberRowProps = {
   member: WorkspaceMember
   isSelf: boolean
-  isOnlyAdmin: boolean
   canManage: boolean
   busy: boolean
-  onRoleChange: (role: WorkspaceRole, trigger: HTMLElement | null) => void
+  onRoleChange: (role: AssignableRole, trigger: HTMLElement | null) => void
   onReactivate: () => void
   onDeactivate: (trigger: HTMLElement | null) => void
   onRemove: (trigger: HTMLElement | null) => void
 }
 
-export function MemberRow({ member, isSelf, isOnlyAdmin, canManage, busy, onRoleChange, onReactivate, onDeactivate, onRemove }: MemberRowProps) {
+export function MemberRow({ member, isSelf, canManage, busy, onRoleChange, onReactivate, onDeactivate, onRemove }: MemberRowProps) {
   const roleRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLButtonElement>(null)
   const name = member.name || member.email.split('@')[0]
   const added = new Date(member.createdAt)
+  // Ownership moves only by transferring it, so the owner's row offers no role select and no actions.
+  const isOwnerRow = isWorkspaceOwner(member.role)
 
   return <li className={`team-row${member.status === 'disabled' ? ' is-disabled' : ''}`}>
     <span className="team-avatar" aria-hidden="true">{getInitials(name.replace(/[._-]+/g, ' ')) || 'M'}</span>
@@ -36,22 +35,21 @@ export function MemberRow({ member, isSelf, isOnlyAdmin, canManage, busy, onRole
     </div>
     <div className="team-meta">
       {member.status !== 'active' && <Badge variant="outline" className={`team-status is-${member.status}`}>{member.status === 'invited' ? <MailPlus /> : <UserRound />}{member.status === 'invited' ? 'Invited' : 'Deactivated'}</Badge>}
-      <span className="team-role">{canManage
-        ? <RoleSelect ref={roleRef} quiet label={`Role for ${member.email}`} value={member.role} disabled={isOnlyAdmin} readOnly={busy} title={isOnlyAdmin ? ONLY_ADMIN : undefined} onChange={(role) => { if (role !== member.role) onRoleChange(role, roleRef.current) }} />
+      <span className="team-role">{canManage && !isOwnerRow
+        ? <RoleSelect ref={roleRef} quiet label={`Role for ${member.email}`} value={member.role} readOnly={busy} onChange={(role) => { if (role !== member.role) onRoleChange(role, roleRef.current) }} />
         : roleNames[member.role]}</span>
       <time className="team-added" dateTime={member.createdAt} title={`Added ${added.toLocaleDateString()}`}><span className="sr-only">Added </span>{shortDate(added)}</time>
     </div>
-    {canManage && <DropdownMenu>
+    {canManage && !isOwnerRow && <DropdownMenu>
       <DropdownMenuTrigger render={<Button ref={menuRef} variant="ghost" size="icon-sm" className="team-menu" aria-label={`Actions for ${name}`} />}><Ellipsis /></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         {member.status !== 'invited' && <>
           {member.status === 'disabled'
             ? <DropdownMenuItem disabled={busy} onClick={onReactivate}><UserRoundCheck /> Reactivate</DropdownMenuItem>
-            : <DropdownMenuItem disabled={busy || isOnlyAdmin} onClick={() => onDeactivate(menuRef.current)}><UserRoundX /> Deactivate</DropdownMenuItem>}
+            : <DropdownMenuItem disabled={busy} onClick={() => onDeactivate(menuRef.current)}><UserRoundX /> Deactivate</DropdownMenuItem>}
           <DropdownMenuSeparator />
         </>}
-        <DropdownMenuItem className="team-menu-danger" disabled={busy || isOnlyAdmin} onClick={() => onRemove(menuRef.current)}><Trash2 /> {member.status === 'invited' ? 'Cancel invitation…' : 'Remove from workspace…'}</DropdownMenuItem>
-        {isOnlyAdmin && <><DropdownMenuSeparator /><DropdownMenuGroup><DropdownMenuLabel>{ONLY_ADMIN}</DropdownMenuLabel></DropdownMenuGroup></>}
+        <DropdownMenuItem className="team-menu-danger" disabled={busy} onClick={() => onRemove(menuRef.current)}><Trash2 /> {member.status === 'invited' ? 'Cancel invitation…' : 'Remove from workspace…'}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>}
   </li>

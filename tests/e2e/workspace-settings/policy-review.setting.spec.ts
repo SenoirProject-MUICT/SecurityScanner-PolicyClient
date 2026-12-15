@@ -22,26 +22,28 @@ test.describe('default state', () => {
 })
 
 test.describe('who can change it', () => {
-  test('a member sees the state read-only @a11y', async ({ team }) => {
-    const page = await team.as('member')
-    await openSettings(page, team)
-    await expect(page.getByText('Only workspace admins can change this.')).toBeVisible()
-    await expect(reviewSwitch(page)).toHaveAttribute('aria-readonly', 'true')
-    await reviewSwitch(page).focus()
-    await expect(reviewSwitch(page)).toBeFocused()
-    await page.keyboard.press('Space')
-    await reviewSwitch(page).click({ force: true })
-    await expect(reviewSwitch(page)).not.toBeChecked()
-    await openSettings(page, team)
-    await expect(reviewSwitch(page)).not.toBeChecked()
+  test('a reviewer who types the URL is turned away, not shown a read-only switch @a11y', async ({ team }) => {
+    const page = await team.as('reviewer')
+    await page.goto(`/${team.workspaceId}/workspace-management`)
+    await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/?$`))
+    await expect(page.getByText('Only the workspace owner can open this page')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Policy review' })).toHaveCount(0)
+    await expect(reviewSwitch(page)).toHaveCount(0)
   })
 
-  test('a member sees that an admin turned it on @regression', async ({ team }) => {
-    await team.setReview(true)
-    const page = await team.as('member')
-    await openSettings(page, team)
-    await expect(reviewSwitch(page)).toBeChecked()
-    await expect(page.getByText('wait until a workspace admin approves them')).toBeVisible()
+  test('a security admin is turned away too, even to look @regression', async ({ team }) => {
+    const page = await team.as('security_admin')
+    await page.goto(`/${team.workspaceId}/workspace-management`)
+    await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/?$`))
+    await expect(page.getByText('Only the workspace owner can open this page')).toBeVisible()
+    await expect(reviewSwitch(page)).toHaveCount(0)
+  })
+
+  test('a reviewer is turned away from the members route as well @regression', async ({ team }) => {
+    const page = await team.as('reviewer')
+    await page.goto(`/${team.workspaceId}/team`)
+    await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/?$`))
+    await expect(page.getByText('Only the workspace owner can open this page')).toBeVisible()
   })
 })
 

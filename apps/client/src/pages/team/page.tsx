@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceMembers, useWorkspaces } from '@/libs/workspaces/hooks'
-import type { WorkspaceMember, WorkspaceRole } from '@/libs/workspaces'
+import type { AssignableRole, WorkspaceMember } from '@/libs/workspaces'
 import { InviteDialog } from './invite-dialog'
 import { JoinCodes } from './join-codes'
 import { MemberRow } from './member-row'
@@ -57,7 +57,7 @@ function TeamView() {
     }
   }
 
-  const setRole = (member: WorkspaceMember, role: WorkspaceRole) => run(() => changeRole(member.id, role), 'Member role updated', 'Could not update role')
+  const setRole = (member: WorkspaceMember, role: AssignableRole) => run(() => changeRole(member.id, role), 'Member role updated', 'Could not update role')
   const setStatus = (member: WorkspaceMember, status: 'active' | 'disabled') => run(() => changeStatus(member.id, status), status === 'active' ? 'Member reactivated' : 'Member deactivated', 'Could not update member')
 
   function ask(action: Confirmation['action'], member: WorkspaceMember, returnFocus: HTMLElement | null) {
@@ -110,7 +110,6 @@ function TeamView() {
             key={member.id}
             member={member}
             isSelf={isSelf(member)}
-            isOnlyAdmin={member.role === 'owner' && member.status === 'active'}
             canManage={canManage}
             busy={isMutating}
             onRoleChange={(role, trigger) => { if (isSelf(member) && role === 'reviewer') ask('demote', member, trigger); else void setRole(member, role) }}
@@ -140,14 +139,14 @@ function TeamView() {
 }
 
 function confirmationCopy({ action, member }: Confirmation, self: boolean, workspaceName: string) {
-  if (action === 'demote') return { title: 'Make yourself a member?', description: 'You will no longer be able to invite people, manage members or change workspace settings. Another admin has to restore it.', cancel: 'Cancel', confirm: 'Become a member', busy: 'Updating…' }
-  if (action === 'deactivate') return { title: 'Deactivate yourself?', description: `You will lose access to ${workspaceName}. Another admin has to reactivate you.`, cancel: 'Cancel', confirm: 'Deactivate myself', busy: 'Deactivating…' }
+  if (action === 'demote') return { title: 'Make yourself a Reviewer?', description: 'You will no longer be able to manage policies, labels or code review. The workspace owner has to promote you back.', cancel: 'Cancel', confirm: 'Become a Reviewer', busy: 'Updating…' }
+  if (action === 'deactivate') return { title: 'Deactivate yourself?', description: `You will lose access to ${workspaceName}. The workspace owner has to reactivate you.`, cancel: 'Cancel', confirm: 'Deactivate myself', busy: 'Deactivating…' }
   if (member.status === 'invited') return { title: 'Cancel this invitation?', description: `${member.email} will no longer be able to join ${workspaceName} with it. You can invite them again later.`, cancel: 'Keep invitation', confirm: 'Cancel invitation', busy: 'Cancelling…' }
   return {
     title: self ? 'Remove yourself?' : 'Remove this member?',
-    description: self ? `You will lose access to ${workspaceName}. Another admin has to invite you again.` : `${member.email} will lose access to ${workspaceName}. You can invite them again later.`,
+    description: self ? `You will lose access to ${workspaceName}. The workspace owner has to invite you again.` : `${member.email} will lose access to ${workspaceName}. You can invite them again later.`,
     warning: self
-      ? 'Removing yourself does not invalidate active join codes. Anyone with an active code can still join unless an admin revokes or rotates it.'
+      ? 'Removing yourself does not invalidate active join codes. Anyone with an active code can still join unless the workspace owner revokes or rotates it.'
       : 'Removing a member does not invalidate active join codes. They can rejoin with an active code unless you revoke or rotate it. Deactivate the member instead to block rejoining.',
     cancel: 'Cancel',
     confirm: 'Remove member',

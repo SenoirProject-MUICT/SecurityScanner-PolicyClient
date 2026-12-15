@@ -37,14 +37,14 @@ export function PolicyReviewSettings() {
         <div className="policy-review-row">
           <div className="policy-review-copy">
             <label htmlFor="policy-review">Policy review</label>
-            <p id="policy-review-help">{enabled ? 'New and edited policies wait until a workspace admin approves them.' : 'Saving a policy publishes it right away, with no approval step. Drafts still work.'}</p>
+            <p id="policy-review-help">{enabled ? 'New and edited policies wait until a security admin or the owner approves them.' : 'Saving a policy publishes it right away, with no approval step. Drafts still work.'}</p>
           </div>
           <div className="policy-review-control">
             <span aria-hidden="true">{enabled ? 'On' : 'Off'}</span>
             <Switch id="policy-review" checked={enabled} readOnly={!canManage || isSaving} onCheckedChange={change} aria-describedby={canManage ? 'policy-review-help' : 'policy-review-help policy-review-permission'} />
           </div>
         </div>
-        {!canManage && <p className="policy-review-note" id="policy-review-permission">Only workspace admins can change this.</p>}
+        {!canManage && <p className="policy-review-note" id="policy-review-permission">Only the workspace owner can change this.</p>}
       </>}
     </CardContent>
     <AlertDialog open={confirmOff} onOpenChange={setConfirmOff}><AlertDialogContent className="delete-dialog">

@@ -14,7 +14,7 @@ import { useGithubStatus, useRepositoryConnections } from '@/libs/repositories/h
 import { useConnectGithub } from '@/libs/repositories/use-connect-github'
 import { APP_BUILD_LABEL } from '@/libs/updates/version'
 import { useUpdateInfo } from '@/libs/updates/hooks'
-import { useIsWorkspaceAdmin } from '@/libs/workspaces/hooks'
+import { useWorkspacePermissions } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useUpdateUiStore } from '@/stores/update-ui-store'
@@ -47,11 +47,11 @@ export function AppSettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const isProd = useRuntimeModeStore((state) => state.isProd)
-  const { isAdmin, isLoading: isAccessLoading } = useIsWorkspaceAdmin()
+  const { canConnectGitHub, isLoading: isAccessLoading } = useWorkspacePermissions()
   const { connections, isLoading: isConnectionsLoading } = useRepositoryConnections()
   const { configured, isLoading: isStatusLoading } = useGithubStatus()
   const { startConnect, isConnecting } = useConnectGithub()
-  const { info, isAdmin: isUpdateAdmin, refetch: refetchUpdates, isFetching: isFetchingUpdates } = useUpdateInfo()
+  const { info, canManageUpdates: isUpdateAdmin, refetch: refetchUpdates, isFetching: isFetchingUpdates } = useUpdateInfo()
   const showUpdateDialog = useUpdateUiStore((state) => state.show)
   const health = useApiHealth(isProd)
 
@@ -111,7 +111,7 @@ export function AppSettingsPage() {
                 </dl>
                 <div className="app-settings-github-actions">
                   <Button variant="outline" size="sm" className="settings-button settings-button-secondary settings-button-sm" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Open code review</Button>
-                  {isAdmin && connection.manageUrl && <a
+                  {canConnectGitHub && connection.manageUrl && <a
                     className="settings-button settings-button-ghost settings-button-sm app-settings-external"
                     href={connection.manageUrl}
                     target="_blank"
@@ -121,10 +121,10 @@ export function AppSettingsPage() {
                 </div>
               </div>
             </div>
-            : !isAdmin
+            : !canConnectGitHub
               ? <div className="app-settings-github-copy">
                 <strong className="app-settings-heading">Not connected</strong>
-                <p className="app-settings-github-description">Ask a workspace admin to connect GitHub. Your policies work without it.</p>
+                <p className="app-settings-github-description">Ask the workspace owner to connect GitHub. Your policies work without it.</p>
               </div>
               : <div className="app-settings-github-copy">
                 <strong className="app-settings-heading">Not connected</strong>

@@ -5,7 +5,8 @@ import { useSidebar } from '@/components/ui/sidebar'
 type SidebarToolsProps = {
   onSearch: (fromDrawer: boolean) => void
   onSearchIntent: () => void
-  onCreatePolicy: () => void
+  /** Absent for a reviewer, whose sidebar has no way to create a policy. */
+  onCreatePolicy?: () => void
 }
 
 /** Search and New policy sit together under the workspace, as quiet outline controls. */
@@ -23,12 +24,12 @@ export function SidebarTools({ onSearch, onSearchIntent, onCreatePolicy }: Sideb
       </TooltipTrigger>
       <TooltipContent side="right" hidden={!rail}>Search</TooltipContent>
     </Tooltip>
-    <Tooltip disabled={isMobile}>
+    {onCreatePolicy && <Tooltip disabled={isMobile}>
       <TooltipTrigger render={<button type="button" className="shell-tool-button" aria-label="New policy" onClick={onCreatePolicy} />}>
         <SquarePen aria-hidden="true" strokeWidth={1.75} />
       </TooltipTrigger>
       <TooltipContent side={rail ? 'right' : 'bottom'} hidden={isMobile}>New policy</TooltipContent>
-    </Tooltip>
+    </Tooltip>}
   </div>
 }
 

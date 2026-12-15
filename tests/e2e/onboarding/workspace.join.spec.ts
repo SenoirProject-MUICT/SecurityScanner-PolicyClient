@@ -17,8 +17,8 @@ test.describe('joining from the setup screen', () => {
     await expect(gettingStarted(page)).toBeVisible()
     expect(workspaceIdFrom(page)).toBe(workspaceId)
     expect(await pickerWasShown(page)).toBe(false)
-    // A member is shown the team, not asked to invite people.
-    await expect(gettingStarted(page).getByRole('button', { name: '2 people in this workspace' })).toBeVisible()
+    // A member is shown the team as a fact, not as a Members page they cannot open.
+    await expect(gettingStarted(page).getByText('2 people in this workspace')).toBeVisible()
     await expect(gettingStarted(page).getByText('2 of 3 done')).toBeVisible()
     await expect(gettingStarted(page).getByText('Workspace joined')).toBeVisible()
     await expect(gettingStarted(page).getByRole('button', { name: 'Invite your team' })).toHaveCount(0)

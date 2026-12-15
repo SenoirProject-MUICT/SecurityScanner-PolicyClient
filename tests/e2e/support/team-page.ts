@@ -1,12 +1,12 @@
 import type { Page } from '@playwright/test'
-import { expect, type Mode, type Role, type StackTeam, type Team } from './fixtures'
+import { expect, personaOf, type Mode, type Persona, type StackTeam, type Team } from './fixtures'
 
-const mockEmails: Record<Role, string> = { admin: 'alex@example.com', member: 'sam@example.com' }
+const mockEmails: Record<Persona, string> = { admin: 'alex@example.com', owner: 'alex@example.com', security_admin: 'riley@example.com', member: 'sam@example.com', reviewer: 'sam@example.com' }
 
-export const emailOf = (team: Team, mode: Mode, role: Role) => mode === 'mock' ? mockEmails[role] : (team as StackTeam).people[role].email
+export const emailOf = (team: Team, mode: Mode, persona: Persona) => mode === 'mock' ? mockEmails[persona] : (team as StackTeam).people[personaOf(persona)].email
 
-export async function openTeam(team: Team, role: Role = 'admin') {
-  const page = await team.as(role)
+export async function openTeam(team: Team, persona: Persona = 'admin') {
+  const page = await team.as(persona)
   await page.goto(`/${team.workspaceId}/team`)
   await expect(memberRows(page).first()).toBeVisible()
   return page

@@ -43,6 +43,9 @@ export type WorkspaceInvite = {
 
 export type CreatedWorkspaceJoinCode = WorkspaceJoinCode & { code: string }
 
+/** Roles a role change may grant. A second owner only ever appears through transferring ownership. */
+export type AssignableRole = Exclude<WorkspaceRole, 'owner'>
+
 export type WorkspaceMemberService = {
   listWorkspaces(user: { id: string; email: string; name: string }): Promise<WorkspaceOption[]>
   listInvites(): Promise<WorkspaceInvite[]>
@@ -60,7 +63,8 @@ export type WorkspaceMemberService = {
   createJoinCode(workspaceId: string, expiresInDays: number): Promise<CreatedWorkspaceJoinCode>
   revealJoinCode(workspaceId: string, codeId: string): Promise<string>
   revokeJoinCode(workspaceId: string, codeId: string): Promise<void>
-  setRole(workspaceId: string, memberId: string, role: WorkspaceRole): Promise<void>
+  setRole(workspaceId: string, memberId: string, role: AssignableRole): Promise<void>
   setStatus(workspaceId: string, memberId: string, status: Exclude<WorkspaceMemberStatus, 'invited'>): Promise<void>
   remove(workspaceId: string, memberId: string): Promise<void>
+  transferOwnership(workspaceId: string, memberId: string): Promise<void>
 }

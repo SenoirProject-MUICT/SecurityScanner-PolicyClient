@@ -9,7 +9,8 @@ import { GettingStarted, GettingStartedLoading, SetupNextStep } from '@/componen
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import type { PolicyStarter } from '@/constants/policy-starters'
 import { useWorkspaceNavigate, withWorkspaceId } from '@/libs/workspaces/navigation'
-import { useWorkspaceMembers, useWorkspaces } from '@/libs/workspaces/hooks'
+import { useWorkspaceMembers, useWorkspaceRole, useWorkspaces } from '@/libs/workspaces/hooks'
+import { canChangePolicyStatus, canCreatePolicy, canManageMembers } from '@/libs/workspaces/permissions'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { usePolicies } from '@/libs/policies/hooks'
 import { wasWorkspaceEmpty } from '@/libs/policies/empty-workspace'
@@ -41,7 +42,10 @@ export function OverviewPage() {
   const { workspaces, selectedWorkspaceId } = useWorkspaces()
   const workspace = workspaces.find((item) => item.id === selectedWorkspaceId)
   const workspaceId = selectedWorkspaceId ?? ''
-  const isAdmin = ['owner', 'security_admin'].includes(workspace?.role ?? '')
+  const { role } = useWorkspaceRole()
+  const canCreate = canCreatePolicy(role)
+  const isOwner = canManageMembers(role)
+  const canReview = canChangePolicyStatus(role)
   const navigate = useWorkspaceNavigate()
   const [editorOpen, setEditorOpen] = useState(false)
   const [starter, setStarter] = useState<PolicyStarter>()
@@ -118,8 +122,8 @@ export function OverviewPage() {
     failingPullRequests: hasGithub ? failingPullRequests : 0,
     failedSyncRepositories: hasGithub ? failedSyncRepositories : 0,
     invitedCount,
-    canSeeInvitations: isAdmin,
-  }).map((item) => ({ ...item, ...attentionCopy(item.key, isAdmin, workspaceId) }))
+    canSeeInvitations: isOwner,
+  }).map((item) => ({ ...item, ...attentionCopy(item.key, canReview, workspaceId) }))
 
   const attentionLoading = isLoading || membersLoading || reviewStatus === 'loading' || connectionsLoading || requestsLoading
   const attentionError = Boolean(membersError || connectionsError || requestsError)
@@ -180,9 +184,9 @@ export function OverviewPage() {
     </div>
     <div className="ov-header-actions">
       <PeriodControl value={periodDays} onChange={changePeriod} />
-      <span className="section-heading ov-create-wrap">
+      {canCreate && <span className="section-heading ov-create-wrap">
         <Button className="primary-action ov-create" aria-label="Create policy" onClick={() => setEditorOpen(true)}><Plus aria-hidden="true" data-icon="inline-start" /><span className="ov-create-label">Create policy</span></Button>
-      </span>
+      </span>}
     </div>
   </header>
 
@@ -203,7 +207,7 @@ export function OverviewPage() {
   </>
   // Nothing has happened here yet, so a dashboard would be all zeros.
   if (!isLoading && !error && !policies.length && !activity.length) return <>
-    <GettingStarted workspaceName={workspace?.name ?? 'your workspace'} isAdmin={isAdmin} onCreatePolicy={(next) => { setStarter(next); setEditorOpen(true) }} onNavigate={navigate} />
+    <GettingStarted workspaceName={workspace?.name ?? 'your workspace'} isOwner={isOwner} canCreate={canCreate} onCreatePolicy={(next) => { setStarter(next); setEditorOpen(true) }} onNavigate={navigate} />
     <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} starter={starter} />
   </>
 
@@ -212,7 +216,7 @@ export function OverviewPage() {
     {isLoading && <p className="sr-only" role="status">Loading your policy workspace</p>}
     {header(description)}
     {error && <div className="page-alert" role="alert"><span>{error}</span><Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button></div>}
-    {!error && <SetupNextStep isAdmin={isAdmin} onNavigate={navigate} />}
+    {!error && <SetupNextStep isOwner={isOwner} onNavigate={navigate} />}
     <div className="ov-layout">
       <div className="ov-main">
         <section className="ov-stats" aria-label="Workspace numbers" style={{ '--ov-stat-count': showPullRequestStat ? 4 : 3 } as CSSProperties}>
@@ -444,9 +448,9 @@ function ChecksLabel({ state }: { state: ChecksState | null }) {
   return <span className="ov-check is-pending"><Clock aria-hidden="true" />Running</span>
 }
 
-function attentionCopy(key: AttentionKey, isAdmin: boolean, workspaceId: string): { icon: typeof Check; label: string; to: string; href?: string } {
+function attentionCopy(key: AttentionKey, canReview: boolean, workspaceId: string): { icon: typeof Check; label: string; to: string; href?: string } {
   switch (key) {
-    case 'approval': return { icon: ClipboardCheck, label: isAdmin ? 'Waiting for your approval' : 'Waiting for approval', to: withWorkspaceId('/policies?status=pending', workspaceId) }
+    case 'approval': return { icon: ClipboardCheck, label: canReview ? 'Waiting for your approval' : 'Waiting for approval', to: withWorkspaceId('/policies?status=pending', workspaceId) }
     case 'changes': return { icon: Pencil, label: 'Your policies with changes requested', to: withWorkspaceId('/policies?status=rejected', workspaceId) }
     case 'drafts': return { icon: FileText, label: 'Your drafts not submitted', to: withWorkspaceId('/policies?status=draft', workspaceId) }
     case 'dates': return { icon: CalendarClock, label: 'Starting or ending in the next 7 days', to: '#coming-up', href: '#coming-up' }

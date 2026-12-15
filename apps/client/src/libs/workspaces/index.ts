@@ -2,7 +2,8 @@ import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { mockWorkspaceMemberService } from './mock'
 import { apiWorkspaceMemberService } from './api'
 
-export type { CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceMemberStatus, WorkspaceOption, WorkspaceRole } from './types'
+export type { AssignableRole, CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceMemberStatus, WorkspaceOption, WorkspaceRole } from './types'
+export { roleLabels, canRead, canViewWorkspaceSettings, canManageMembers, canChangeRoles, canConnectGitHub, canDeleteWorkspace, canTransferOwnership, canManageAppUpdates, canCreatePolicy, canWritePolicies, canDeletePolicies, canChangePolicyStatus, canWriteLabels, canActOnPullRequests, canDraftWithAI, isWorkspaceOwner } from './permissions'
 
 const service = useRuntimeModeStore.getState().isProd ? apiWorkspaceMemberService : mockWorkspaceMemberService
 export const listWorkspaces = service.listWorkspaces.bind(service)
@@ -22,3 +23,4 @@ export const revokeWorkspaceJoinCode = service.revokeJoinCode.bind(service)
 export const setWorkspaceMemberRole = service.setRole.bind(service)
 export const setWorkspaceMemberStatus = service.setStatus.bind(service)
 export const removeWorkspaceMember = service.remove.bind(service)
+export const transferWorkspaceOwnership = service.transferOwnership.bind(service)

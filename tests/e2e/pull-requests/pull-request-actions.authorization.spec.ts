@@ -113,12 +113,13 @@ test.describe("Acting under the person's own GitHub account", () => {
     await admin.getByRole('button', { name: 'Authorize Policy Desk' }).click()
     await expect.poll(() => approval).toBeTruthy()
 
-    const member = await team.as('member')
+    // A reviewer never acts on pull requests, so the other sign-in is a Security admin.
+    const member = await team.as('security_admin')
     await member.goto(`${github.path(7)}?${new URLSearchParams({ github_link_code: approval!.code, github_link_state: approval!.state })}`)
 
     await expect(member.getByText('This GitHub approval was started by a different Policy Desk sign-in.')).toBeVisible()
     await expect(member.getByRole('button', { name: 'Authorize GitHub' })).toBeVisible()
-    expect([links(people.admin.id), links(people.member.id)]).toEqual(['0', '0'])
+    expect([links(people.admin.id), links(people.security_admin.id)]).toEqual(['0', '0'])
   })
 
   test('renews a short-lived token, and asks again once GitHub revokes it @regression', async ({ admin, github }) => {

@@ -6,6 +6,8 @@ import { SidebarNav } from '@/components/shell/sidebar-nav'
 import { SidebarProfile } from '@/components/shell/sidebar-profile'
 import { SidebarTools } from '@/components/shell/sidebar-tools'
 import { WorkspaceMenu } from '@/components/shell/workspace-menu-dialog'
+import { useWorkspaceRole } from '@/libs/workspaces/hooks'
+import { canCreatePolicy } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import type { WorkspaceOption } from '@/libs/workspaces/types'
 
@@ -26,6 +28,9 @@ export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWor
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const { isMobile, setOpenMobile } = useSidebar()
+  const { role } = useWorkspaceRole()
+  // A reviewer never creates, so the tool is absent rather than disabled.
+  const canCreate = canCreatePolicy(role)
   // On phones the sidebar is a drawer over the page, so it has to close once you've gone somewhere.
   useEffect(() => { setOpenMobile(false) }, [pathname, setOpenMobile])
 
@@ -53,7 +58,7 @@ export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWor
         onSelectWorkspace={onSelectWorkspace}
         onCloseDrawer={() => setOpenMobile(false)}
       />
-      <SidebarTools onSearch={openSearch} onSearchIntent={onSearchIntent} onCreatePolicy={createPolicy} />
+      <SidebarTools onSearch={openSearch} onSearchIntent={onSearchIntent} onCreatePolicy={canCreate ? createPolicy : undefined} />
     </SidebarHeader>
     <SidebarContent className="app-sidebar-content">
       <nav aria-label="Main">

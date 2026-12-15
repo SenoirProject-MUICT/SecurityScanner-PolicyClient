@@ -35,6 +35,7 @@ type Args = {
   themes: Theme[]
   out: string
   scenario: MockScenario
+  user?: string
   gallery: boolean
   compare?: string
   baseUrl?: string
@@ -55,6 +56,7 @@ Options:
   --viewports <a,b>     desktop,phone (default: desktop,phone)
   --themes <a,b>        light,dark (default: light,dark)
   --scenario <name>     rich,empty,long-text (default: rich)
+  --user <who>          Sign in as a seeded member instead of the owner: an email, or owner / security_admin / reviewer
   --out <dir>           Output directory (default: a new folder in the system temp dir)
   --base-url <url>      Capture from an already running server instead of building this tree
   --gallery             Also write gallery.html showing every captured page
@@ -99,6 +101,7 @@ function parseArgs(argv: string[]): Args {
     else if (flag === '--themes') args.themes = parseList(value()) as Theme[]
     else if (flag === '--out') args.out = path.resolve(value())
     else if (flag === '--scenario') args.scenario = value() as MockScenario
+    else if (flag === '--user') args.user = value()
     else if (flag === '--compare') args.compare = value()
     else if (flag === '--base-url') args.baseUrl = value().replace(/\/$/, '')
     else fail(`Unknown option ${flag}.`)
@@ -440,6 +443,25 @@ function worktreePath() {
   return mkdtempSync(path.join(os.tmpdir(), 'zentra-shot-ref-'))
 }
 
+/**
+ * Signs the seed in as one of its own members instead of the default owner, so a page can be
+ * captured from each role's point of view. Accepts an email, or a role whose member is unique
+ * in the seed ('security_admin'; 'reviewer' picks the first active reviewer).
+ */
+function signInAs(seed: MockSeed, user?: string): MockSeed {
+  if (!user) return seed
+  const stored = JSON.parse(seed.storage[MOCK_KEYS.workspaces]) as { members: Array<{ userId: string | null; email: string; name: string; role: string; status: string }> }
+  const members = stored.members.filter((member) => member.userId && member.status === 'active')
+  const wanted = user.includes('@')
+    ? members.find((member) => member.email.toLowerCase() === user.toLowerCase())
+    : user === 'owner' ? members.find((member) => member.role === 'owner')
+    : user === 'security_admin' ? members.find((member) => member.role === 'security_admin')
+    : user === 'reviewer' ? members.find((member) => member.role === 'reviewer')
+    : undefined
+  if (!wanted) fail(`No active seeded member matches --user "${user}". Try an email, or owner / security_admin / reviewer.`)
+  return { ...seed, storage: { ...seed.storage, [MOCK_KEYS.auth]: JSON.stringify({ id: wanted.userId, name: wanted.name, email: wanted.email }) } }
+}
+
 async function captureAtRef(ref: string, options: Args, seed: MockSeed, routes: string[], browser: Browser, outDir: string) {
   const worktree = worktreePath()
   let server: Server | undefined
@@ -467,8 +489,9 @@ async function captureAtRef(ref: string, options: Args, seed: MockSeed, routes: 
 async function main() {
   const args = parseArgs(process.argv.slice(2))
   const routes = args.all ? routesFromRouter() : args.routes
-  const seed = buildMockSeed(args.scenario)
+  const seed = signInAs(buildMockSeed(args.scenario), args.user)
   console.log(`Scenario: ${args.scenario} · ${routes.length} route(s) · ${args.viewports.join(', ')} · ${args.themes.join(', ')}`)
+  if (args.user) console.log(`Signed in as: ${JSON.parse(seed.storage[MOCK_KEYS.auth]).email}`)
   console.log(`Output: ${args.out}`)
 
   let server: Server | undefined

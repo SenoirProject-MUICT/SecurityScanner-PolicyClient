@@ -47,13 +47,15 @@ const statusOptions = [
   { value: 'draft', label: 'Draft' },
 ] as const
 
-export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpenPolicy, onCreate, canEdit, canDelete, onEdit, onDelete }: {
+export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpenPolicy, onCreate, canCreate, canEdit, canDelete, onEdit, onDelete }: {
   policies: Policy[]
   isLoading: boolean
   loadError: string
   onRetry?: () => void
   onOpenPolicy: (policy: Policy) => void
   onCreate: () => void
+  /** A reviewer never creates: no header button, no empty-state CTA. */
+  canCreate: boolean
   canEdit: boolean
   canDelete: boolean
   onEdit: (policy: Policy) => void
@@ -148,7 +150,7 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
     <header className="library-header">
       <div className="library-title"><h1>All policies</h1><span className="library-total">{isLoading || loadError ? '—' : filtered.length}{!isLoading && !loadError && <span className="sr-only"> {filtered.length === 1 ? 'policy' : 'policies'}</span>}</span></div>
       {/* Desktop keeps the sidebar's create action. On phones the sidebar is a closed drawer, so the header keeps a reachable action even once the library has policies. */}
-      {!isLoading && !loadError && (isMobile || policies.length === 0) && <Button className="primary-action library-new" onClick={onCreate}><Plus aria-hidden="true" /> New policy</Button>}
+      {!isLoading && !loadError && canCreate && (isMobile || policies.length === 0) && <Button className="primary-action library-new" onClick={onCreate}><Plus aria-hidden="true" /> New policy</Button>}
     </header>
     {loadError && policies.length > 0 && <div className="inline-alert" role="alert"><ShieldCheck size={16} /><span>Could not load your policies: {loadError}</span>{onRetry && <Button variant="outline" size="sm" onClick={onRetry}>Try again</Button>}</div>}
     <div className="library-toolbar-row">
@@ -183,7 +185,7 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
           <div className="library-row library-row-head" aria-hidden="true"><span>Status</span><span>Policy</span><span className="library-labels">Labels</span><span>Created by</span><span className="library-date">Updated</span></div>
           {visible.map((policy) => <PolicyRow policy={policy} onOpen={onOpenPolicy} canEdit={canEdit} canDelete={canDelete} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}
         </div>
-      : <div className="empty-library"><span className="empty-library-icon"><FileText size={21} /></span><h2>{isFiltered ? 'No policies found' : 'Your library is ready'}</h2><p>{isFiltered ? 'Try another search or filter, or clear the filters.' : 'Create your first policy to start building your library.'}</p>{isFiltered ? <Button variant="outline" onClick={clearFilters}>Clear filters</Button> : <Button className="primary-action" onClick={onCreate}><Plus size={15} /> Create first policy</Button>}</div>}
+      : <div className="empty-library"><span className="empty-library-icon"><FileText size={21} /></span><h2>{isFiltered ? 'No policies found' : 'Your library is ready'}</h2><p>{isFiltered ? 'Try another search or filter, or clear the filters.' : canCreate ? 'Create your first policy to start building your library.' : 'Policies that this workspace’s security admins and owner add will appear here.'}</p>{isFiltered ? <Button variant="outline" onClick={clearFilters}>Clear filters</Button> : canCreate && <Button className="primary-action" onClick={onCreate}><Plus size={15} /> Create first policy</Button>}</div>}
     {displayView === 'list' && !isLoading && !loadError && filtered.length > PAGE_SIZE && <div className="pagination"><span>Showing {safePageIndex * PAGE_SIZE + 1}–{Math.min((safePageIndex + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}</span><div><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex === 0} onClick={() => updatePage(safePageIndex - 1)}>Previous</Button><span className="pagination-page">{safePageIndex + 1} / {pageCount}</span><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex >= pageCount - 1} onClick={() => updatePage(safePageIndex + 1)}>Next <ArrowRight size={13} /></Button></div></div>}
     <PolicyActionsSheet policy={actionsPolicy} canEdit={canEdit} canDelete={canDelete} onOpenChange={(open) => { if (!open) setActionsPolicy(null) }} onEdit={onEdit} onDelete={onDelete} />
   </div>

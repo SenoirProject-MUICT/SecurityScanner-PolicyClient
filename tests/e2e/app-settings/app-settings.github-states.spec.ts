@@ -43,7 +43,7 @@ test.describe('App settings GitHub connection states', () => {
     const region = github(page)
 
     await expect(region.getByText('Not connected', { exact: true })).toBeVisible()
-    await expect(region.getByText('Ask a workspace admin to connect GitHub. Your policies work without it.')).toBeVisible()
+    await expect(region.getByText('Ask the workspace owner to connect GitHub. Your policies work without it.')).toBeVisible()
     await expect(region.getByRole('button', { name: /Connect GitHub|Try again/ })).toHaveCount(0)
   })
 

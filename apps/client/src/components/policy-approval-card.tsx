@@ -18,7 +18,7 @@ const actionCopy: Record<PolicyApprovalAction, { verb: string; icon: typeof Send
   returned_to_draft: { verb: 'returned the policy to draft', icon: Undo2 },
 }
 
-type PolicyReviewAccess = { isAdmin: boolean; currentUserId: string; activeAdminCount: number }
+type PolicyReviewAccess = { canReview: boolean; currentUserId: string; activeWriterCount: number }
 
 export function PolicyApprovalCard({ policy, reviewStatus, reviewEnabled, onRetrySettings, events, isLoading, error, access, isBusy, onPublish, onSubmit, onApprove, onReject, onEdit }: {
   policy: Policy
@@ -42,8 +42,8 @@ export function PolicyApprovalCard({ policy, reviewStatus, reviewEnabled, onRetr
   const decisionAction = policy.status === 'rejected' ? ['rejected'] : ['approved', 'published']
   const decision = events.find((event) => decisionAction.includes(event.action) && event.policyVersion === policy.version)
   const isOwnSubmission = Boolean(policy.submittedBy && policy.submittedBy === access.currentUserId)
-  const needsAnotherAdmin = isOwnSubmission && access.activeAdminCount > 1
-  const summary = reviewEnabled === false ? getPublishingSummary(policy) : getSummary(policy, submitted, decision)
+  const needsAnotherWriter = isOwnSubmission && access.activeWriterCount > 1
+  const summary = reviewEnabled === false ? getPublishingSummary(policy, access.canReview) : getSummary(policy, submitted, decision, access.canReview)
   const inReview = reviewEnabled === true && policy.status === 'pending'
 
   return <Card className="detail-card policy-approval-card"><CardContent>
@@ -54,14 +54,16 @@ export function PolicyApprovalCard({ policy, reviewStatus, reviewEnabled, onRetr
           : <SettingsUnavailableNotice message="Policy review settings couldn’t be loaded right now, so this policy’s workflow actions are unavailable." onRetry={onRetrySettings} />}
       </div> : <><div className="approval-state-copy" id="approval-summary" tabIndex={-1}><p className="section-eyebrow">{reviewEnabled === false ? 'PUBLISHING' : 'APPROVAL'}</p><h2>{summary.title}</h2><p>{summary.description}</p>
         {reviewEnabled && policy.status === 'rejected' && decision?.note && <blockquote className="approval-reason"><strong>{decision.actorName} wrote</strong>{decision.note}</blockquote>}
-        {inReview && access.isAdmin && needsAnotherAdmin && <p className="approval-hint">You submitted this policy, so another admin needs to approve it.</p>}
-        {inReview && access.isAdmin && isOwnSubmission && !needsAnotherAdmin && <p className="approval-hint">You’re the only admin, so you can approve your own submission. The history will record it as self-approved.</p>}
-        {inReview && !access.isAdmin && <p className="approval-hint">A workspace admin will review it. You can still edit it while it waits.</p>}
+        {inReview && access.canReview && needsAnotherWriter && <p className="approval-hint">You submitted this policy, so another security admin or the owner needs to approve it.</p>}
+        {inReview && access.canReview && isOwnSubmission && !needsAnotherWriter && <p className="approval-hint">You’re the only one who manages policies here, so you can approve your own submission. The history will record it as self-approved.</p>}
+        {inReview && !access.canReview && <p className="approval-hint">A security admin or the workspace owner will review it.</p>}
       </div>
       <div className="approval-actions">
-        {reviewEnabled === false && policy.status === 'draft' && <Button className="primary-action" disabled={isBusy} onClick={onPublish}><Upload data-icon="inline-start" /> Publish</Button>}
-        {reviewEnabled && (policy.status === 'draft' || policy.status === 'rejected') && <>{policy.status === 'rejected' && <Button variant="outline" onClick={onEdit}><Pencil data-icon="inline-start" /> Edit</Button>}<Button className="primary-action" disabled={isBusy} onClick={onSubmit}><Send data-icon="inline-start" /> {policy.status === 'rejected' ? 'Resubmit' : 'Submit for approval'}</Button></>}
-        {inReview && access.isAdmin && <><Button variant="outline" className="approval-reject" disabled={isBusy} onClick={onReject}><CircleX data-icon="inline-start" /> Reject</Button><Button className="primary-action" disabled={isBusy || needsAnotherAdmin} onClick={onApprove}><CircleCheck data-icon="inline-start" /> Approve</Button></>}
+        {access.canReview && <>
+          {reviewEnabled === false && policy.status === 'draft' && <Button className="primary-action" disabled={isBusy} onClick={onPublish}><Upload data-icon="inline-start" /> Publish</Button>}
+          {reviewEnabled && (policy.status === 'draft' || policy.status === 'rejected') && <>{policy.status === 'rejected' && <Button variant="outline" onClick={onEdit}><Pencil data-icon="inline-start" /> Edit</Button>}<Button className="primary-action" disabled={isBusy} onClick={onSubmit}><Send data-icon="inline-start" /> {policy.status === 'rejected' ? 'Resubmit' : 'Submit for approval'}</Button></>}
+          {inReview && <><Button variant="outline" className="approval-reject" disabled={isBusy} onClick={onReject}><CircleX data-icon="inline-start" /> Reject</Button><Button className="primary-action" disabled={isBusy || needsAnotherWriter} onClick={onApprove}><CircleCheck data-icon="inline-start" /> Approve</Button></>}
+        </>}
       </div></>}
     </div>
     <section className="approval-history" aria-labelledby="approval-history-heading">
@@ -77,18 +79,22 @@ export function PolicyApprovalCard({ policy, reviewStatus, reviewEnabled, onRetr
   </CardContent></Card>
 }
 
-function getPublishingSummary(policy: Policy) {
-  if (policy.status === 'draft') return { title: 'Not published', description: 'Publish this policy when it’s ready. It applies to AI checks only once it’s published.' }
+function getPublishingSummary(policy: Policy, canReview: boolean) {
+  if (policy.status === 'draft') return canReview
+    ? { title: 'Not published', description: 'Publish this policy when it’s ready. It applies to AI checks only once it’s published.' }
+    : { title: 'Not published', description: 'A security admin or the workspace owner publishes it when it’s ready.' }
   return { title: 'Published', description: 'Policy review is off in this workspace, so saved changes apply without approval.' }
 }
 
-function getSummary(policy: Policy, submitted?: PolicyApprovalEvent, decision?: PolicyApprovalEvent) {
+function getSummary(policy: Policy, submitted: PolicyApprovalEvent | undefined, decision: PolicyApprovalEvent | undefined, canReview: boolean) {
   const submittedBy = submitted ? ` by ${submitted.actorName}` : ''
   const submittedAt = policy.submittedAt ? ` on ${formatDate(policy.submittedAt)}` : ''
   switch (policy.status) {
-    case 'draft': return { title: 'Not submitted', description: 'Submit this policy when it’s ready. It applies to AI checks only after a workspace admin approves it.' }
-    case 'pending': return { title: 'Waiting for approval', description: `Submitted${submittedBy}${submittedAt}. It doesn’t apply to AI checks until an admin approves it.` }
-    case 'rejected': return { title: 'Changes requested', description: `${decision ? `${decision.actorName} rejected this policy on ${formatDate(decision.occurredAt)}.` : 'An admin rejected this policy.'} Update it and resubmit for approval.` }
+    case 'draft': return canReview
+      ? { title: 'Not submitted', description: 'Submit this policy when it’s ready. It applies to AI checks only after a security admin or the owner approves it.' }
+      : { title: 'Not submitted', description: 'A security admin or the workspace owner submits it when it’s ready.' }
+    case 'pending': return { title: 'Waiting for approval', description: `Submitted${submittedBy}${submittedAt}. It doesn’t apply to AI checks until a security admin or the owner approves it.` }
+    case 'rejected': return { title: 'Changes requested', description: `${decision ? `${decision.actorName} rejected this policy on ${formatDate(decision.occurredAt)}.` : 'A security admin or the workspace owner rejected this policy.'}${canReview ? ' Update it and resubmit for approval.' : ''}` }
     default: return decision?.action === 'published'
       ? { title: 'Saved without review', description: `${decision.actorName} saved version ${policy.version} on ${formatDate(decision.occurredAt)}, while policy review was off.` }
       : { title: 'Approved', description: decision ? `${decision.actorName} approved version ${policy.version} on ${formatDate(decision.occurredAt)}.` : 'This policy is approved.' }

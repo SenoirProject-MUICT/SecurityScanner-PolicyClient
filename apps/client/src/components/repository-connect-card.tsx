@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { BRAND } from '@/constants/brand'
 
 type RepositoryConnectCardProps = {
-  isAdmin: boolean
+  canManage: boolean
   isConfigured: boolean
   isConnecting: boolean
   /** Take focus when whatever had it (an alert, a chooser) has just gone away. */
@@ -12,15 +12,15 @@ type RepositoryConnectCardProps = {
   onConnect: () => void
 }
 
-export function RepositoryConnectCard({ isAdmin, isConfigured, isConnecting, takeFocus, onConnect }: RepositoryConnectCardProps) {
+export function RepositoryConnectCard({ canManage, isConfigured, isConnecting, takeFocus, onConnect }: RepositoryConnectCardProps) {
   const buttonRef = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (takeFocus) buttonRef.current?.focus() }, [takeFocus])
 
   return <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-9 text-center">
     <h2 className="text-[15px] font-medium">Connect GitHub</h2>
     <p className="max-w-[56ch] text-muted-foreground">Bring pull requests into a review queue next to your policies. {BRAND.name} reads pull requests and their checks from the repositories you pick on GitHub. It merges, closes, or reopens a pull request only when someone asks it to, under their own GitHub account.</p>
-    {!isAdmin
-      ? <p className="font-medium">Ask a workspace admin to connect GitHub.</p>
+    {!canManage
+      ? <p className="font-medium">Ask the workspace owner to connect GitHub.</p>
       : isConfigured
         ? <>
             <Button ref={buttonRef} id="connect-github" focusableWhenDisabled className="rounded-full px-3.5 aria-disabled:opacity-50 max-sm:h-11" disabled={isConnecting} onClick={onConnect}>{isConnecting ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : <GitPullRequest aria-hidden="true" data-icon="inline-start" />}{isConnecting ? 'Opening GitHub…' : 'Connect GitHub'}</Button>

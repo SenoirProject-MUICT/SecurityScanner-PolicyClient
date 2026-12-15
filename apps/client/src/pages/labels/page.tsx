@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLabels } from '@/libs/labels/hooks'
 import { usePolicies } from '@/libs/policies/hooks'
-import { useWorkspaces } from '@/libs/workspaces/hooks'
+import { useWorkspaceRole } from '@/libs/workspaces/hooks'
+import { canWriteLabels } from '@/libs/workspaces/permissions'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { LabelNameForm } from './label-name-form'
 import { LabelRow } from './label-row'
@@ -22,9 +23,9 @@ const duplicateMessage = 'A label with this name already exists.'
 export function LabelsPage() {
   const { labels, labelRecords, isLoading, error, refetch, create, update, remove } = useLabels()
   const { policies, isLoading: policiesLoading, error: policiesError } = usePolicies()
-  const { workspaces, selectedWorkspaceId } = useWorkspaces()
+  const { role } = useWorkspaceRole()
   const navigate = useWorkspaceNavigate()
-  const isAdmin = ['owner', 'security_admin'].includes(workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role ?? '')
+  const canManage = canWriteLabels(role)
   const [editor, setEditor] = useState<Editor>(null)
   const [filter, setFilter] = useState('')
   const [removal, setRemoval] = useState<{ name: string; open: boolean } | null>(null)
@@ -100,7 +101,7 @@ export function LabelsPage() {
     }
   }
 
-  const newLabelButton = (ref: typeof newButtonRef) => <Button ref={ref} className="labels-pill" onClick={() => setEditor({ mode: 'create' })}><Plus data-icon="inline-start" />New label</Button>
+  const newLabelButton = (ref: typeof newButtonRef) => canManage && <Button ref={ref} className="labels-pill" onClick={() => setEditor({ mode: 'create' })}><Plus data-icon="inline-start" />New label</Button>
 
   return <div className="labels-page">
     <header className="labels-header">
@@ -132,9 +133,11 @@ export function LabelsPage() {
       <EmptyHeader>
         <EmptyMedia variant="icon"><Tag /></EmptyMedia>
         <EmptyTitle>No labels yet</EmptyTitle>
-        <EmptyDescription>Labels group related policies. Create one here, then choose it when you create or edit a policy.</EmptyDescription>
+        <EmptyDescription>{canManage
+          ? 'Labels group related policies. Create one here, then choose it when you create or edit a policy.'
+          : 'Labels group related policies. A security admin or the workspace owner creates them here.'}</EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>{newLabelButton(emptyButtonRef)}</EmptyContent>
+      {canManage && <EmptyContent>{newLabelButton(emptyButtonRef)}</EmptyContent>}
     </Empty>
       : query && !visible.length && !editor ? <Empty className="labels-empty-state">
         <EmptyHeader><EmptyTitle>No labels match “{filter.trim()}”</EmptyTitle></EmptyHeader>
@@ -154,20 +157,20 @@ export function LabelsPage() {
             : visible.map((name) => {
               const record = recordFor(name)
               const count = countsKnown ? countFor(name) : undefined
-              if (isAdmin && editor?.mode === 'rename' && editor.name === name) {
+              if (canManage && editor?.mode === 'rename' && editor.name === name) {
                 return <div className="labels-editor" role="row" key={name}><div role="cell" aria-colspan={4}>
                   <LabelNameForm initialName={name} hint={count ? `Also renames it on ${count} ${count === 1 ? 'policy' : 'policies'}.` : 'Policies that use it are renamed too.'} submitLabel="Save" pendingLabel="Saving…" onSubmit={(next) => submitRename(name, next)} onCancel={() => cancelRename(name)} />
                 </div></div>
               }
-              return <LabelRow key={name} name={name} createdBy={record?.createdBy} count={count} canManage={isAdmin}
-                onRename={() => { if (isAdmin) setEditor({ mode: 'rename', name }) }}
-                onRemove={() => { if (isAdmin) { removedRef.current = false; setRemoval({ name, open: true }) } }}
+              return <LabelRow key={name} name={name} createdBy={record?.createdBy} count={count} canManage={canManage}
+                onRename={() => { if (canManage) setEditor({ mode: 'rename', name }) }}
+                onRemove={() => { if (canManage) { removedRef.current = false; setRemoval({ name, open: true }) } }}
                 onBrowse={() => browse(name)} />
             })}
         </div>}
 
     <RemoveLabelDialog
-      open={isAdmin && Boolean(removal?.open)}
+      open={canManage && Boolean(removal?.open)}
       name={removal?.name ?? ''}
       count={removal ? countFor(removal.name) : 0}
       isRemoving={isRemoving}

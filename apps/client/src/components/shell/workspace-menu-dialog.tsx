@@ -20,6 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useSidebar } from '@/components/ui/sidebar'
 import { InviteDialog } from '@/pages/team/invite-dialog'
 import { useWorkspaceInvites, useWorkspaceMembers } from '@/libs/workspaces/hooks'
+import { canManageMembers, roleLabels } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import type { WorkspaceOption } from '@/libs/workspaces/types'
 
@@ -39,15 +40,16 @@ type WorkspaceMenuProps = {
 export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelectWorkspace, onCloseDrawer }: WorkspaceMenuProps) {
   const { state, isMobile } = useSidebar()
   const { invites } = useWorkspaceInvites()
-  const { members, canManage, isLoading: membersLoading, invite, isMutating } = useWorkspaceMembers()
+  const { members, invite, isMutating } = useWorkspaceMembers()
   const [open, setOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [query, setQuery] = useState('')
   const current = workspaces.find((workspace) => workspace.id === workspaceId)
-  const role = current?.role === 'owner' ? 'Owner' : current?.role === 'security_admin' ? 'Admin' : 'Member'
+  const role = current?.role ? roleLabels[current.role] : 'Member'
   const meta = `${role}${members.length ? ` · ${members.length} ${members.length === 1 ? 'member' : 'members'}` : ''}`
   const inviteCount = invites.length
-  const canInvite = membersLoading ? current?.role === 'owner' : canManage
+  // Inviting and opening settings belong to the owner; nobody else sees either entry.
+  const canInvite = canManageMembers(current?.role)
   const rail = state === 'collapsed' && !isMobile
 
   function changeOpen(next: boolean) {
@@ -113,14 +115,14 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
       </Tooltip>
       <DropdownMenuContent className="shell-menu shell-workspace-menu" side="bottom" align="start" sideOffset={4}>
         <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current?.bannerUrl} />
-        <div className={`shell-menu-actions${canInvite ? '' : ' is-single'}`}>
+        {canInvite && <div className="shell-menu-actions">
           <DropdownMenuLinkItem className="shell-menu-action" closeOnClick render={<NavLink to={withWorkspaceId('/workspace-management?section=general', workspaceId)} onClick={closeDrawer} />}>
-            <Settings aria-hidden="true" strokeWidth={1.75} />{canInvite ? 'Settings' : 'Workspace settings'}
+            <Settings aria-hidden="true" strokeWidth={1.75} />Workspace settings
           </DropdownMenuLinkItem>
-          {canInvite && <DropdownMenuItem className="shell-menu-action" onClick={startInvite}>
+          <DropdownMenuItem className="shell-menu-action" onClick={startInvite}>
             <UserPlus aria-hidden="true" strokeWidth={1.75} />Invite people
-          </DropdownMenuItem>}
-        </div>
+          </DropdownMenuItem>
+        </div>}
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel className="shell-menu-label">Switch workspace</DropdownMenuLabel>
@@ -194,12 +196,12 @@ function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, worksp
   const rows = filter(workspaces, query)
   return <div className="shell-sheet-body">
     <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current?.bannerUrl} />
-    <div className={`shell-menu-actions${canInvite ? '' : ' is-single'}`}>
+    {canInvite && <div className="shell-menu-actions">
       <NavLink className="shell-menu-action" to={withWorkspaceId('/workspace-management?section=general', workspaceId)} onClick={closeDrawer}>
-        <Settings aria-hidden="true" strokeWidth={1.75} />{canInvite ? 'Settings' : 'Workspace settings'}
+        <Settings aria-hidden="true" strokeWidth={1.75} />Workspace settings
       </NavLink>
-      {canInvite && <button type="button" className="shell-menu-action" onClick={startInvite}><UserPlus aria-hidden="true" strokeWidth={1.75} />Invite people</button>}
-    </div>
+      <button type="button" className="shell-menu-action" onClick={startInvite}><UserPlus aria-hidden="true" strokeWidth={1.75} />Invite people</button>
+    </div>}
     <div className="shell-menu-divider" />
     <p className="shell-menu-label">Switch workspace</p>
     <WorkspaceFilter many={workspaces.length > 6} query={query} setQuery={setQuery} onPickFirst={() => { const first = rows[0]; if (first) { selectWorkspace(first.id); closeDrawer() } }} />

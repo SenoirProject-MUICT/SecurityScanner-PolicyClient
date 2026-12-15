@@ -15,7 +15,7 @@ import { useWorkspaceJoinCodes } from '@/libs/workspaces/hooks'
 import type { WorkspaceJoinCode } from '@/libs/workspaces'
 
 const expiryNames: Record<string, string> = { '1': '1 day', '7': '7 days', '30': '30 days' }
-const SUMMARY = 'Anyone with an active code can join as a Member until it expires.'
+const SUMMARY = 'Anyone with an active code can join as a Reviewer until it expires.'
 
 /** The toolbar button and the surface it opens: a popover, or a bottom sheet on a phone. */
 export function JoinCodes() {

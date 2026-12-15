@@ -55,6 +55,9 @@ test.describe('editing a published policy', () => {
     await expect(member.getByText('This policy is switched off.')).toBeVisible()
     await expect(member.getByRole('switch', { name: /Turn policy/ })).toHaveCount(0)
 
+    // The reviewer's page has no Edit button at all, so the owner opens their own view to edit.
+    await team.as('admin')
+    await openPolicy(admin, team, id)
     const dialog = await editSummary(admin, 'Edited while turned off.')
     await expect(dialog).toContainText('Saving keeps it off until an admin turns it on.')
     await dialog.getByRole('button', { name: 'Save changes' }).click()

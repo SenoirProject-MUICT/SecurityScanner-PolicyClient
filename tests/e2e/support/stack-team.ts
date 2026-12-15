@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import type { Role, StackPerson, StackTeam } from './fixtures'
+import { personaOf, type Persona, type Role, type StackPerson, type StackTeam } from './fixtures'
 import { uniqueId } from './fixtures'
 import { api, type Result } from './stack'
 
@@ -30,20 +30,26 @@ export async function signIn(page: Page, session: unknown) {
 }
 
 export async function createStackTeam(adminPage: Page, newPage: () => Promise<Page>): Promise<StackTeam> {
-  const [admin, member] = await Promise.all([signUp('admin'), signUp('member')])
+  const [admin, member, securityAdmin] = await Promise.all([signUp('admin'), signUp('member'), signUp('security_admin')])
   const action = apiWorkspaceAction
   const workspaceId: string = (await action(admin.token, { action: 'create-workspace', name: `E2E ${uniqueId()}` })).workspace.workspaceId
   const { joinCode } = await action(admin.token, { action: 'create-join-code', workspaceId, expiresInDays: 1 })
+  // Invitations and join codes make reviewers; the owner then promotes one of them.
   await action(member.token, { action: 'join-workspace', code: joinCode.code })
+  await action(securityAdmin.token, { action: 'join-workspace', code: joinCode.code })
+  const { members } = await action(admin.token, { action: 'list-members', workspaceId })
+  const row = members.find((item: { user_id: string }) => item.user_id === securityAdmin.id)
+  await action(admin.token, { action: 'set-role', workspaceId, memberId: row.id, role: 'security_admin' })
 
   const query = `?workspace_id=${workspaceId}`
   const pages: Partial<Record<Role, Page>> = {}
-  const people = { admin, member }
+  const people = { admin, member, security_admin: securityAdmin }
 
   return {
     workspaceId,
     people,
-    async as(role) {
+    async as(persona) {
+      const role = personaOf(persona)
       if (!pages[role]) {
         const page = role === 'admin' ? adminPage : await newPage()
         await signIn(page, people[role].session)
@@ -54,8 +60,8 @@ export async function createStackTeam(adminPage: Page, newPage: () => Promise<Pa
     async setReview(enabled) {
       ok(await api('PUT', `/workspace-settings${query}`, admin.token, { policyReviewEnabled: enabled }), 'set review')
     },
-    async createPolicy(role, name, save = 'publish') {
-      return ok(await api('POST', `/policies${query}`, people[role].token, { name, status: save === 'draft' ? 'draft' : 'pending' }), 'create policy').id
+    async createPolicy(persona, name, save = 'publish') {
+      return ok(await api('POST', `/policies${query}`, people[personaOf(persona)].token, { name, status: save === 'draft' ? 'draft' : 'pending' }), 'create policy').id
     },
     async reject(policyId, reason) {
       const policies = ok(await api('GET', `/policies${query}`, admin.token), 'list policies')

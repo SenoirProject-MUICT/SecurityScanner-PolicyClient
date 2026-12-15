@@ -57,13 +57,13 @@ test.describe('Workspace menu', () => {
     const { workspaceId } = await openMockWorkspace(page)
     await workspaceMenuButton(page).click()
     await expect(page.getByRole('menuitemradio', { name: 'E2E workspace' })).toHaveAttribute('aria-checked', 'true')
-    await expect(menuItem(page, 'Settings')).toBeVisible()
+    await expect(menuItem(page, 'Workspace settings')).toBeVisible()
     await expect(menuItem(page, 'Invite people')).toBeVisible()
     await expect(menuItem(page, 'All workspaces')).toBeVisible()
     // The person's own actions live in the profile menu now.
     await expect(menuItem(page, 'Account settings')).toHaveCount(0)
     await expect(menuItem(page, 'Sign out')).toHaveCount(0)
-    await menuItem(page, 'Settings').click()
+    await menuItem(page, 'Workspace settings').click()
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}/workspace-management`))
   })
 

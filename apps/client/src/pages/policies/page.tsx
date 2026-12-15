@@ -1,30 +1,30 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
-import { useWorkspaces } from '@/libs/workspaces/hooks'
+import { useWorkspaceRole } from '@/libs/workspaces/hooks'
+import { canCreatePolicy, canDeletePolicies, canWritePolicies } from '@/libs/workspaces/permissions'
 import { toast } from 'sonner'
 import { PoliciesSection } from '@/components/policies-section'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { usePolicies } from '@/libs/policies/hooks'
 import type { Policy, PolicyDraftInput } from '@/libs/policies'
-import { canDeletePolicy, canEditPolicy } from './permissions'
 
 export function PoliciesPage() {
   const { policies, isLoading, error, refetch, create, update, remove, refetchPolicies } = usePolicies()
   const navigate = useWorkspaceNavigate()
-  const { workspaces, selectedWorkspaceId } = useWorkspaces()
-  const role = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role
-  const canEdit = canEditPolicy(role)
-  const canDelete = canDeletePolicy(role)
+  const { role } = useWorkspaceRole()
+  const canEdit = canWritePolicies(role)
+  const canDelete = canDeletePolicies(role)
+  const canCreate = canCreatePolicy(role)
   const [openedHere, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<Policy | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Policy | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
-  // The sidebar's "Create a policy" button arrives as ?new=1.
-  const requested = searchParams.get('new') === '1'
+  // The sidebar's "Create a policy" button arrives as ?new=1; a reviewer's URL never opens the editor.
+  const requested = canCreate && searchParams.get('new') === '1'
   const editorOpen = openedHere || requested
 
   function changeEditorOpen(open: boolean) {
@@ -103,7 +103,7 @@ export function PoliciesPage() {
   }
 
   return <>
-    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={() => setEditorOpen(true)} canEdit={canEdit} canDelete={canDelete} onEdit={setEditing} onDelete={requestDelete} />
+    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={() => setEditorOpen(true)} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} onEdit={setEditing} onDelete={requestDelete} />
     {/* One editor at a time: each one registers a router blocker for unsaved changes. */}
     {editing
       ? <PolicyEditorDialog open policy={editing} onOpenChange={(open) => { if (!open) setEditing(null) }} onSave={saveUpdate} onReloadLatest={reloadLatestEditingPolicy} />

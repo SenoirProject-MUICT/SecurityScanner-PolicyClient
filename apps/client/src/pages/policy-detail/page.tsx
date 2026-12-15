@@ -13,14 +13,15 @@ import { PolicyApprovalCard } from '@/components/policy-approval-card'
 import { PolicyDetail } from '@/components/policy-detail'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { usePolicies, usePolicyHistory } from '@/libs/policies/hooks'
-import { useWorkspaceMembers, useWorkspaces } from '@/libs/workspaces/hooks'
+import { useWorkspaceMembers, useWorkspaceRole } from '@/libs/workspaces/hooks'
+import { canChangePolicyStatus, canDeletePolicies, canWritePolicies } from '@/libs/workspaces/permissions'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { useAuth } from '@/stores/auth-store'
 import type { Policy, PolicyDraftInput, PolicyToggleStatus } from '@/libs/policies'
 
 type Decision = 'submit' | 'approve' | 'reject'
 const decisionCopy: Record<Decision, { title: string; description: string; label: string; placeholder: string; confirm: string }> = {
-  submit: { title: 'Submit for approval', description: 'A workspace admin reviews the policy before AI checks use it.', label: 'Note for the reviewer', placeholder: 'What changed, or what should the reviewer check?', confirm: 'Submit' },
+  submit: { title: 'Submit for approval', description: 'A security admin or the workspace owner reviews the policy before AI checks use it.', label: 'Note for the reviewer', placeholder: 'What changed, or what should the reviewer check?', confirm: 'Submit' },
   approve: { title: 'Approve this policy', description: 'Approved policies apply to AI checks within their effective dates.', label: 'Approval note', placeholder: 'Anything the author should know?', confirm: 'Approve' },
   reject: { title: 'Reject this policy', description: 'The author sees your reason and can update the policy and resubmit it.', label: 'Reason', placeholder: 'Explain what needs to change before you can approve it.', confirm: 'Reject' },
 }
@@ -29,7 +30,7 @@ export function PolicyDetailPage() {
   const { policyId } = useParams()
   const navigate = useWorkspaceNavigate()
   const { user } = useAuth()
-  const { workspaces, selectedWorkspaceId } = useWorkspaces()
+  const { role } = useWorkspaceRole()
   const { members } = useWorkspaceMembers()
   const { policies, isLoading, error, update, remove, setStatus, isStatusUpdating, statusUpdatingPolicyId, publish, submit, approve, reject, refetchPolicies, isWorkflowUpdating } = usePolicies()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
@@ -45,8 +46,10 @@ export function PolicyDetailPage() {
   const [noteError, setNoteError] = useState('')
   const decidedRef = useRef(false)
   const policy = policies.find((candidate) => candidate.id === policyId)
-  const isAdmin = ['owner', 'security_admin'].includes(workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role ?? '')
-  const access = { isAdmin, currentUserId: user?.id ?? '', activeAdminCount: members.filter((member) => ['owner', 'security_admin'].includes(member.role) && member.status === 'active').length }
+  const canEdit = canWritePolicies(role)
+  const canDelete = canDeletePolicies(role)
+  const canReview = canChangePolicyStatus(role)
+  const access = { canReview, currentUserId: user?.id ?? '', activeWriterCount: members.filter((member) => canWritePolicies(member.role) && member.status === 'active').length }
 
   async function save(input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number): Promise<Policy> {
     if (!policy) throw new Error('Policy not found')
@@ -141,14 +144,14 @@ export function PolicyDetailPage() {
 
   const copy = shownDecision ? decisionCopy[shownDecision] : null
   const approval = <PolicyApprovalCard policy={policy} reviewStatus={reviewStatus} reviewEnabled={reviewEnabled} onRetrySettings={() => void refetchSettings()} events={history.events} isLoading={history.isLoading} error={history.error} access={access} isBusy={isWorkflowUpdating} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onEdit={() => setEditorOpen(true)} />
-  return <><PolicyDetail policy={policy} policies={policies} approval={approval} canToggle={isAdmin} canDelete={isAdmin} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} onBack={() => navigate('/policies')} onOpenPolicy={(item) => navigate(`/policies/${item.id}`)} onEdit={() => setEditorOpen(true)} onDelete={() => { if (isAdmin) setConfirmDelete(true) }} onToggle={(status) => void toggle(status)} /><PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} onReloadLatest={reloadLatestPolicy} />
+  return <><PolicyDetail policy={policy} policies={policies} approval={approval} canEdit={canEdit} canToggle={canReview} canDelete={canDelete} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} onBack={() => navigate('/policies')} onOpenPolicy={(item) => navigate(`/policies/${item.id}`)} onEdit={() => setEditorOpen(true)} onDelete={() => { if (canDelete) setConfirmDelete(true) }} onToggle={(status) => void toggle(status)} /><PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} onReloadLatest={reloadLatestPolicy} />
     <Dialog open={decision !== null && reviewEnabled === true} onOpenChange={(open) => { if (!open) { setDecision(null); setDecisionConflict('') } }}><DialogContent className="approval-dialog" finalFocus={() => decidedRef.current ? document.getElementById('approval-summary') : true}>{copy && <form onSubmit={(event) => { event.preventDefault(); void confirmDecision() }} noValidate>
       <DialogHeader><DialogTitle>{copy.title}</DialogTitle><DialogDescription>“{policy.name}” · {copy.description}</DialogDescription></DialogHeader>
       {decisionConflict && <div className="policy-approval-notice items-center mb-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{decisionConflict} Close this dialog to review the latest version. Your note is still here if you want to copy it.</span></div>}
       <Field data-invalid={Boolean(noteError)} className="approval-note-field"><FieldLabel htmlFor="approval-note">{copy.label} {shownDecision !== 'reject' && <span className="optional-label">Optional</span>}</FieldLabel><Textarea id="approval-note" value={note} onChange={(event) => { setNote(event.target.value); if (noteError) setNoteError('') }} aria-invalid={Boolean(noteError)} placeholder={copy.placeholder} rows={4} maxLength={1000} />{noteError ? <FieldError>{noteError}</FieldError> : <FieldDescription>Saved in the policy’s activity history.</FieldDescription>}</Field>
       <DialogFooter className="approval-dialog-footer"><Button type="button" variant="outline" onClick={() => { setDecision(null); setDecisionConflict('') }}>{decisionConflict ? 'Review latest version' : 'Cancel'}</Button><Button type="submit" disabled={isWorkflowUpdating || Boolean(decisionConflict)} className={shownDecision === 'reject' ? 'confirm-delete' : 'dialog-submit'}>{isWorkflowUpdating ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : copy.confirm}</Button></DialogFooter>
     </form>}</DialogContent></Dialog>
-    <AlertDialog open={isAdmin && confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent className="delete-dialog"><AlertDialogHeader><AlertDialogTitle>Remove this policy?</AlertDialogTitle><AlertDialogDescription>“{policy.name}” will be removed from your library. This can’t be undone.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Keep policy</AlertDialogCancel><AlertDialogAction className="confirm-delete" onClick={() => void deleteCurrent()}>Remove policy</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+    <AlertDialog open={canDelete && confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent className="delete-dialog"><AlertDialogHeader><AlertDialogTitle>Remove this policy?</AlertDialogTitle><AlertDialogDescription>“{policy.name}” will be removed from your library. This can’t be undone.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Keep policy</AlertDialogCancel><AlertDialogAction className="confirm-delete" onClick={() => void deleteCurrent()}>Remove policy</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </>
 }
 
