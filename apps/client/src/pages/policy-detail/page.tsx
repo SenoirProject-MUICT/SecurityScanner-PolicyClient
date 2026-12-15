@@ -55,7 +55,12 @@ export function PolicyDetailPage() {
   const canReview = canChangePolicyStatus(role)
   const access = { canReview, canEdit, currentUserId: user?.id ?? '', activeWriterCount: members.filter((member) => canWritePolicies(member.role) && member.status === 'active').length }
   usePageBreadcrumb(policy ? [{ label: 'Policies', to: '/policies' }, { label: policy.name }] : isLoading ? [{ label: 'Policies', to: '/policies' }, { label: '', pending: true }] : [{ label: 'Policies', to: '/policies' }])
-  useEffect(() => { if (!offline) { void refetchPolicies(); void history.refetch() } }, [offline]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Refetch only when the connection comes back, not on first mount, so a fresh cache is kept.
+  const wasOffline = useRef(offline)
+  useEffect(() => {
+    if (wasOffline.current && !offline) { void refetchPolicies(); void history.refetch() }
+    wasOffline.current = offline
+  }, [offline]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save(input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number): Promise<Policy> {
     if (!policy) throw new Error('Policy not found')
