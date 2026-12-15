@@ -24,7 +24,7 @@
 .wsl-nav a.is-active svg { color: var(--text-primary); }
 .wsl-nav a:focus-visible { outline: 2px solid var(--action-focus-border); outline-offset: -2px; }
 .wsl-nav a span { margin-left: auto; color: var(--text-muted); font-size: var(--type-xs); font-variant-numeric: tabular-nums; }
-.wsl-sidebar-brand { margin-top: auto; padding: 8px; opacity: .85; }
+.wsl-sidebar-brand { align-self: flex-start; padding: 4px 8px 0; }
 
 .wsl-page .workspace-manager-content { width: 100%; max-width: none; margin: 0; padding: 56px 48px 64px; }
 .wsl-page .workspace-manager-heading { align-items: flex-end; margin-bottom: 28px; }

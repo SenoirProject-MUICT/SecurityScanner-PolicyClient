@@ -124,13 +124,13 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
 
   return <main className={`workspace-manager-page${isCreatingWorkspace ? ' workspace-create-mode' : ' wsl-page'}`}>
     {!isCreatingWorkspace && !isPhone && <aside className="wsl-sidebar" aria-label="Workspace navigation">
+      <a className="wordmark wsl-sidebar-brand" href="/" aria-label={`${BRAND.name} home`}><BrandLogo /></a>
       <div className="wsl-sidebar-top">{profileMenu}</div>
       {search}
       <nav className="wsl-nav" aria-label="Sections">
         <a href="#wsl-workspaces" className="is-active" aria-current="page"><Building2 aria-hidden="true" />Workspaces<span>{workspaces.length}</span></a>
         {invites.length > 0 && <a href="#wsl-invitations"><Mail aria-hidden="true" />Invitations<span>{invites.length}</span></a>}
       </nav>
-      <a className="wordmark wsl-sidebar-brand" href="/" aria-label={`${BRAND.name} home`}><BrandLogo /></a>
     </aside>}
     {!isCreatingWorkspace && isPhone && <header className="workspace-manager-topbar">
       <a className="wordmark" href="/" aria-label={`${BRAND.name} home`}><BrandLogo /></a>
