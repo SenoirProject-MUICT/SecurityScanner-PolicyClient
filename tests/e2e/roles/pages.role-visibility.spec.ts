@@ -94,7 +94,8 @@ test.describe('Labels', () => {
   test('a reviewer sees the list with nothing to manage; a security admin manages @regression', async ({ team }) => {
     const page = await team.as('security_admin')
     await page.goto(`/${team.workspaceId}/labels`)
-    await expect(page.getByRole('button', { name: 'New label' })).toBeVisible()
+    // Exactly one: an empty list shows it in the empty state only, not also in the header.
+    await expect(page.getByRole('button', { name: 'New label' })).toHaveCount(1)
     await page.getByRole('button', { name: 'New label' }).click()
     await page.getByLabel('Label name').fill('shipping')
     await page.keyboard.press('Enter')
