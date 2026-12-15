@@ -25,7 +25,8 @@ try {
   }
   const select = suite === 'all' ? [] : ['-m', suite]
   // A handful of workers is enough; one per core would slow the machine down without helping.
-  const parallel = suite === 'unit' ? [] : ['-n', env.PD_TEST_WORKERS || '4']
+  // loadgroup keeps tests marked xdist_group (the shared GitHub App row) on one worker.
+  const parallel = suite === 'unit' ? [] : ['-n', env.PD_TEST_WORKERS || '4', '--dist', 'loadgroup']
   const result = spawnSync(venvPython, ['-m', 'pytest', ...select, ...parallel, '--durations=5', ...args], { cwd: backend, env, stdio: 'inherit' })
   process.exitCode = result.status ?? 1
 } finally {

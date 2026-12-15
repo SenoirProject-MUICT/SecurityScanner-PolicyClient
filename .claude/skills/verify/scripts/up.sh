@@ -5,6 +5,7 @@
 # VERIFY_GITHUB picks what the API treats as GitHub:
 #   fake (default)  a local fake on $VERIFY_GITHUB_PORT, so Repositories can be driven without credentials
 #   off             no GitHub App configured
+#   manifest        the fake, but no App configured yet: connect it from inside the app (App-manifest flow)
 #   live            the real GitHub App from apps/backend/.env (still with the local database)
 # VERIFY_WEB_SERVER=preview serves a production build instead of the dev server (the e2e tests use it).
 set -euo pipefail
@@ -19,14 +20,14 @@ GITHUB_PORT=${VERIFY_GITHUB_PORT:-8200}
 WEB_SERVER=${VERIFY_WEB_SERVER:-dev}
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
-case "$GITHUB_MODE" in fake|off|live) ;; *) echo "VERIFY_GITHUB must be fake, off or live." >&2; exit 1 ;; esac
+case "$GITHUB_MODE" in fake|manifest|off|live) ;; *) echo "VERIFY_GITHUB must be fake, manifest, off or live." >&2; exit 1 ;; esac
 
 if [[ -f "$RUN/api.pid" || -f "$RUN/web.pid" ]]; then
   echo "A verify stack is already recorded in $RUN. Run doctor.sh, or down.sh first." >&2
   exit 1
 fi
 ports=("$API_PORT" "$WEB_PORT")
-[[ "$GITHUB_MODE" == fake ]] && ports+=("$GITHUB_PORT")
+[[ "$GITHUB_MODE" == fake || "$GITHUB_MODE" == manifest ]] && ports+=("$GITHUB_PORT")
 for port in "${ports[@]}"; do
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "Port $port is already in use by something this script did not start. Set VERIFY_API_PORT / VERIFY_WEB_PORT / VERIFY_GITHUB_PORT." >&2
@@ -56,14 +57,14 @@ github_env=()
 if [[ "$GITHUB_MODE" == off ]]; then
   for name in APP_ID APP_SLUG APP_CLIENT_ID APP_CLIENT_SECRET APP_PRIVATE_KEY WEBHOOK_SECRET; do github_env+=("POLICYDESK_GITHUB_$name="); done
   github_env+=("POLICYDESK_GITHUB_API_URL=https://api.github.com")
-elif [[ "$GITHUB_MODE" == fake ]]; then
+elif [[ "$GITHUB_MODE" == fake || "$GITHUB_MODE" == manifest ]]; then
   fake="$ROOT/.claude/skills/verify/harness/fake-github.mjs"
   FAKE_GITHUB_KEY_FILE="$RUN/fake-github.pem" node "$fake" --generate-key
   FAKE_GITHUB_KEY_FILE="$RUN/fake-github.pem" FAKE_GITHUB_PORT="$GITHUB_PORT" \
   FAKE_GITHUB_POLICYDESK_API="http://127.0.0.1:$API_PORT/api/v1" \
     nohup node "$fake" >"$RUN/github.log" 2>&1 &
   echo $! >"$RUN/github.pid"
-  # These match the constants in fake-github.mjs.
+  # These match the constants in fake-github.mjs. In manifest mode they are left blank: the app creates the App.
   github_env=(
     POLICYDESK_GITHUB_APP_ID=424242
     POLICYDESK_GITHUB_APP_SLUG=policy-desk-verify
@@ -73,6 +74,11 @@ elif [[ "$GITHUB_MODE" == fake ]]; then
     POLICYDESK_GITHUB_WEBHOOK_SECRET=fake-verify-webhook-secret
     "POLICYDESK_GITHUB_API_URL=http://127.0.0.1:$GITHUB_PORT/api/v3"
   )
+  if [[ "$GITHUB_MODE" == manifest ]]; then
+    github_env=("POLICYDESK_GITHUB_API_URL=http://127.0.0.1:$GITHUB_PORT/api/v3")
+    for name in APP_ID APP_SLUG APP_CLIENT_ID APP_CLIENT_SECRET APP_PRIVATE_KEY; do github_env+=("POLICYDESK_GITHUB_$name="); done
+    github_env+=("POLICYDESK_GITHUB_WEBHOOK_SECRET=")
+  fi
 fi
 
 api_env=(
@@ -83,6 +89,7 @@ api_env=(
   "POLICYDESK_JOIN_CODE_ENCRYPTION_KEY=policydesk-verify-local-only"
   "POLICYDESK_CORS_ORIGINS=[\"$WEB_ORIGIN\"]"
   "POLICYDESK_APP_BASE_URL=$WEB_ORIGIN"
+  "POLICYDESK_API_BASE_URL=http://127.0.0.1:$API_PORT"
 )
 # Saved so backend jobs can run against the same local stack: source it, then run from apps/backend.
 (umask 077; printf 'export %q\n' "${api_env[@]}" >"$RUN/api.env")
