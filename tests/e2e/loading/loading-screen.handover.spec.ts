@@ -35,7 +35,21 @@ test.describe('Loading screen hand-over', () => {
   })
 
   test('shows nothing when data is ready before 150ms @regression', async ({ page }) => {
-    const { probe } = await openForHandover(page, 0)
+    // The page clock is fake, so "ready before 150ms" is decided by the test, not by CPU speed:
+    // auth (50ms) and the workspaces request (50ms) resolve at 100ms of page time, whatever the
+    // machine does in between, while the reveal timer waits for 150ms.
+    await page.clock.install({ time: 0 })
+    await seedLoadingSession(page, { holdMs: 0 })
+    await installLoadingProbe(page, APP_HEADING)
+    await page.goto('/')
+    const heading = page.getByRole('heading', { name: APP_HEADING, exact: true })
+    // Advance page time in small steps so each resolved request can render before the next timer.
+    for (let elapsed = 0; elapsed < 1_500 && !(await heading.isVisible()); elapsed += 10) {
+      await page.clock.runFor(10)
+      await page.waitForTimeout(5) // real time, so promises and renders settle between steps
+    }
+    await expect(heading).toBeVisible()
+    const probe = await readLoadingProbe(page)
     expect(probe.visibleAt).toBeNull()
     await expect(page.locator('.workspace-loading')).toHaveCount(0)
     // No wait for the write: the app enters after the normal cross-fade, far before 1090ms.
