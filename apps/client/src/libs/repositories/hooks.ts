@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { repositoryMutationKeys, repositoryQueryKeys } from './query-keys'
-import { authorizeGithub, closePullRequest, completeGithubLink, connectGithub, disconnectRepositoryConnection, getGithubAppStatus, getGithubStatus, getPullRequestStatus, getReviewRequest, linkInstallation, listPendingInstallations, listRepositoryConnections, listReviewRequests, mergePullRequest, reopenPullRequest, setLinkedRepositories, startGithubAppManifest, syncRepositoryConnection, unlinkGithub, type ConnectOptions, type StartGithubAppInput, type MergeInput, type PullRequestStatus, type RepositoryConnection, type ReviewRequestFilters } from './index'
+import { authorizeGithub, closePullRequest, completeGithubLink, connectGithub, disconnectRepositoryConnection, getGithubAppStatus, getGithubStatus, getPullRequestStatus, getReviewRequest, linkInstallation, listPendingInstallations, listRepositoryConnections, listReviewRequests, mergePullRequest, reopenPullRequest, setLinkedRepositories, startGithubAppManifest, syncRepositoryConnection, unlinkGithub, type ConnectOptions, type StartGithubAppInput, type MergeInput, type PullRequestStatus, type RepositoryConnection, type ReviewRequest, type ReviewRequestFilters } from './index'
 
 const IMPORT_POLL_MS = 3000
 const IMPORT_WINDOW_MS = 2 * 60 * 1000
@@ -155,14 +155,26 @@ export function useReviewRequests(filters: ReviewRequestFilters) {
 }
 
 export function useReviewRequest(id: string | undefined) {
+  const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const query = useQuery({
     queryKey: repositoryQueryKeys.reviewRequest(workspaceId, id ?? ''),
     queryFn: () => getReviewRequest(id!, workspaceId),
     enabled: Boolean(workspaceId && id),
+    // Coming from a list, the title, state, author and branches are already known: show them while the files load.
+    placeholderData: () => {
+      const lists = queryClient.getQueriesData<ReviewRequest[]>({ queryKey: [...repositoryQueryKeys.allReviewRequests(workspaceId), 'list'] })
+      for (const [, requests] of lists) {
+        const found = requests?.find((item) => item.id === id)
+        if (found) return { ...found, files: [] }
+      }
+      return undefined
+    },
   })
   return {
     request: query.data ?? null,
+    /** The summary from a list, still waiting for the files. */
+    isPartial: query.isPlaceholderData,
     isLoading: Boolean(workspaceId && id) && query.isPending,
     error: errorMessage(query.error),
   }

@@ -20,6 +20,8 @@ export function buildMockStatus(request: ReviewRequestDetail, githubLogin: strin
     check('Lint and build', 'CI', 'success', true, 74),
     check('Unit tests', 'CI', checksState === 'pending' ? 'in_progress' : checksState === 'failure' ? 'failure' : 'success', true, 132),
     check('Deploy preview', 'CI', checksState === 'pending' ? 'queued' : 'skipped', false, 0),
+    // One pull request has a long stage, to exercise the "+n more" fold.
+    ...(request.number === 209 ? Array.from({ length: 6 }, (_, index) => check(`Integration shard ${index + 1}`, 'CI', 'success', false, 40 + index)) : []),
   ]
   const blocked = (reason: string) => ({ allowed: false, reason })
   const allowed = { allowed: true, reason: null }

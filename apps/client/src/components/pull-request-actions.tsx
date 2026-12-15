@@ -1,18 +1,16 @@
 import { useState } from 'react'
-import { AlertCircle, ArrowRight, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, LoaderCircle, ShieldAlert } from 'lucide-react'
+import { AlertCircle, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, LoaderCircle, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { ChecksBadge } from '@/components/pull-request-checks'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { BRAND } from '@/constants/brand'
-import { shortSha } from '@/libs/repositories/format'
 import { usePullRequestActions } from '@/libs/repositories/hooks'
 import type { MergeMethod, PullRequestStatus, ReviewRequest } from '@/libs/repositories'
 
@@ -39,40 +37,37 @@ export function PullRequestActions({ request, status, canAct }: { request: Revie
     try { await actions.authorize() } catch (cause) { toast.error('Could not authorize GitHub', { description: messageOf(cause) }) }
   }
 
-  return <section aria-label="Merge status" className="mb-8 flex flex-col gap-3">
+  return <section aria-label="Merge status" className="mb-8 flex min-h-[96px] flex-col gap-2 max-sm:min-h-[168px]">
     <PermissionNotice permissions={status.permissions} />
-    <Card>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-          <span className="flex min-w-0 flex-wrap items-center gap-1.5"><Badge variant="outline" className="h-auto min-w-0 font-mono whitespace-normal [overflow-wrap:anywhere]">{status.sourceBranch}</Badge><ArrowRight aria-label="into" className="size-3.5" /><Badge variant="outline" className="h-auto min-w-0 font-mono whitespace-normal [overflow-wrap:anywhere]">{status.targetBranch}</Badge></span>
-          <span className="text-muted-foreground">Head <code className="font-mono">{shortSha(status.headSha)}</code></span>
-          {status.reviewDecision && <span className="text-muted-foreground">Review: <span className="font-medium text-foreground">{reviewLabels[status.reviewDecision]}</span></span>}
-          {open && <span className="text-muted-foreground">Conflicts: <span className="font-medium text-foreground">{status.mergeable === 'conflicting' ? 'Yes' : status.mergeable === 'mergeable' ? 'None' : 'Checking…'}</span></span>}
+    <div className="flex min-h-[72px] flex-col gap-3 max-sm:min-h-[150px] rounded-[var(--radius-surface,0.75rem)] border bg-card p-3 text-card-foreground sm:flex-row sm:items-center sm:justify-between sm:px-4">
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
+          {status.checksState && <span className="font-medium text-foreground"><ChecksBadge state={status.checksState} /></span>}
+          {status.reviewDecision && <span>Review: <span className="font-medium text-foreground">{reviewLabels[status.reviewDecision]}</span></span>}
+          {open && <span>Conflicts: <span className={status.mergeable === 'conflicting' ? 'font-medium text-[var(--danger-text)]' : 'font-medium text-foreground'}>{status.mergeable === 'conflicting' ? 'Yes' : status.mergeable === 'mergeable' ? 'None' : 'Checking…'}</span></span>}
+          {request.isDraft && <span className="font-medium text-foreground">Draft</span>}
         </div>
-
         {status.state === 'merged'
-          ? <p id="merged-notice" tabIndex={-1} className="flex items-center gap-2 rounded text-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"><GitMerge aria-hidden="true" className="size-4 text-primary" />This pull request has been merged.</p>
+          ? <p id="merged-notice" tabIndex={-1} className="flex items-center gap-2 rounded text-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"><GitMerge aria-hidden="true" className="size-4 text-[var(--violet-text,currentColor)]" />This pull request has been merged.</p>
           : !canAct
-            ? <p className="text-sm text-muted-foreground">Merging, closing and reopening pull requests is done by a security admin or the workspace owner.</p>
+            ? <p className="max-w-[72ch] text-sm text-muted-foreground">Merging, closing and reopening pull requests is done by a security admin or the workspace owner.</p>
             : !status.githubLogin
-            ? <div className="flex flex-col items-start gap-2">
-                <p className="text-sm text-muted-foreground">To {open ? 'merge or close' : 'reopen'} this pull request, authorize your own GitHub account. GitHub applies your permissions and records you as the person who did it.</p>
-                <Button {...keepFocus} disabled={actions.isAuthorizing || actions.isCompletingLink} onClick={() => void authorize()}>{(actions.isAuthorizing || actions.isCompletingLink) && <LoaderCircle className="animate-spin" data-icon="inline-start" />}Authorize GitHub</Button>
-              </div>
-            : <div className="flex flex-col gap-2">
-                <div className="flex flex-wrap gap-2">
-                  {open && <>
-                    <Button id="merge-pull-request" {...keepFocus} disabled={!status.actions.merge.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('merge')}><GitMerge data-icon="inline-start" />Merge…</Button>
-                    <Button id="close-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.close.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('close')}><GitPullRequestClosed data-icon="inline-start" />Close pull request</Button>
-                  </>}
-                  {status.state === 'closed' && <Button id="reopen-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.reopen.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('reopen')}><GitPullRequest data-icon="inline-start" />Reopen pull request</Button>}
-                </div>
-                {blockedReason && <p id="action-reason" className="text-sm text-muted-foreground">{blockedReason}</p>}
-                <p className="text-xs text-muted-foreground">Acting on GitHub as <span className="font-medium">@{status.githubLogin}</span> · <Button variant="link" size="sm" className="h-auto p-0 text-xs" disabled={actions.isUnlinking} onClick={() => void actions.unlink()}>Stop using this account</Button></p>
-              </div>}
-        <a href={request.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 self-start text-sm text-primary underline-offset-4 hover:underline">Open on GitHub<ExternalLink aria-hidden="true" className="size-3.5" /></a>
-      </CardContent>
-    </Card>
+              ? <p className="max-w-[72ch] text-sm text-muted-foreground">To {open ? 'merge or close' : 'reopen'} this pull request, authorize your own GitHub account. GitHub applies your permissions and records you as the person who did it.</p>
+              : <p className="text-xs text-muted-foreground">Acting on GitHub as <span className="font-medium">@{status.githubLogin}</span> · <Button variant="link" size="sm" className="h-auto min-h-11 p-0 text-xs sm:min-h-0" disabled={actions.isUnlinking} onClick={() => void actions.unlink()}>Stop using this account</Button></p>}
+      </div>
+      {status.state !== 'merged' && canAct && <div className="flex shrink-0 flex-wrap gap-2 [&>button]:min-h-11 sm:[&>button]:min-h-0">
+        {!status.githubLogin
+          ? <Button {...keepFocus} disabled={actions.isAuthorizing || actions.isCompletingLink} onClick={() => void authorize()}>{(actions.isAuthorizing || actions.isCompletingLink) && <LoaderCircle className="animate-spin" data-icon="inline-start" />}Authorize GitHub</Button>
+          : <>
+            {open && <>
+              <Button id="close-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.close.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('close')}><GitPullRequestClosed data-icon="inline-start" />Close pull request</Button>
+              <Button id="merge-pull-request" {...keepFocus} disabled={!status.actions.merge.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('merge')}><GitMerge data-icon="inline-start" />Merge…</Button>
+            </>}
+            {status.state === 'closed' && <Button id="reopen-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.reopen.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('reopen')}><GitPullRequest data-icon="inline-start" />Reopen pull request</Button>}
+          </>}
+      </div>}
+    </div>
+    {blockedReason && <p id="action-reason" className="text-xs text-muted-foreground">{blockedReason}</p>}
     <MergeDialog open={dialog === 'merge'} request={request} status={status} actions={actions} onClose={() => setDialog(null)} />
     <StateDialog action={dialog === 'close' || dialog === 'reopen' ? dialog : null} request={request} status={status} actions={actions} onClose={() => setDialog(null)} />
   </section>

@@ -262,9 +262,11 @@ test.describe('Inline disclosures', () => {
     const file = page.locator('main button[aria-expanded]').filter({ hasText: '+' }).first()
     await expect(file).toBeVisible()
     const motion = await recordMotion(page, 'main [data-slot="collapsible-content"]')
+    // Small pull requests open with their files expanded, so the first click folds the patch away.
+    await expect(file).toHaveAttribute('aria-expanded', 'true')
     await file.click()
     expectSubtle(await motion.expectStarted('height', 'opacity'), ['height', 'opacity'])
-    await expect(file).toHaveAttribute('aria-expanded', 'true')
+    await expect(file).toHaveAttribute('aria-expanded', 'false')
     await file.click()
     expectSubtle(await motion.expectStarted('height', 'opacity'), ['height', 'opacity'])
   })
