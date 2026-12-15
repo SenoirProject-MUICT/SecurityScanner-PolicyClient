@@ -17,7 +17,7 @@ async function openCalendar(page: Page, team: Team) {
 
 test.describe('policies calendar view', () => {
   test('switching to Calendar sets ?view=calendar, reload keeps it, and List returns to the cards @smoke @regression', async ({ team }) => {
-    await team.createPolicy('member', 'Everyday policy', 'draft')
+    await team.createPolicy('admin', 'Everyday policy', 'draft')
     const page = await team.as('admin')
     await openPolicies(page, team)
 
@@ -44,8 +44,8 @@ test.describe('policies calendar view', () => {
   })
 
   test('filters survive switching to Calendar and back to List @regression', async ({ team }) => {
-    await team.createPolicy('member', 'Still drafting', 'draft')
-    await team.createPolicy('member', 'Already live', 'publish')
+    await team.createPolicy('admin', 'Still drafting', 'draft')
+    await team.createPolicy('admin', 'Already live', 'publish')
     await team.setReview(false)
     const page = await team.as('admin')
     await openPolicies(page, team)
@@ -84,7 +84,7 @@ test.describe('policies calendar view', () => {
   })
 
   test('View policies in the calendar footer switches back to the List view @regression', async ({ team }) => {
-    await team.createPolicy('member', 'Listed policy', 'draft')
+    await team.createPolicy('admin', 'Listed policy', 'draft')
     const page = await team.as('admin')
     await openCalendar(page, team)
 
@@ -147,7 +147,7 @@ test.describe('policies calendar view', () => {
   })
 
   test('the calendar stays available on the Overview page @regression', async ({ team }) => {
-    await team.createPolicy('member', 'Overview policy', 'draft')
+    await team.createPolicy('admin', 'Overview policy', 'draft')
     const page = await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
     await expect(monthRegion(page)).toBeVisible()
