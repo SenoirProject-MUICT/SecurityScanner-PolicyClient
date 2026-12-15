@@ -30,7 +30,7 @@ export function ReviewDetailPage() {
   // Workspace › repository name › pull request title.
   usePageBreadcrumb(request
     ? [{ label: repositoryName ?? 'Repository', to: repositoryPath }, { label: request.title }]
-    : isLoading ? [{ label: '', pending: true }, { label: '', pending: true }] : [{ label: 'Repository', to: repositoryPath }, { label: 'Pull request' }])
+    : isLoading ? [{ label: '', to: repositoryPath, pending: true }, { label: '', pending: true }] : [{ label: 'Repository', to: repositoryPath }, { label: 'Pull request' }])
 
   if (isLoading) return <PullRequestSkeleton />
   if (!request) {
