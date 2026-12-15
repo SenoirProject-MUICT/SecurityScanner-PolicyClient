@@ -53,13 +53,20 @@ export function GithubConnection() {
       <p className="app-settings-github-description">{statusError || 'Try again in a moment.'}</p>
       <div className="app-settings-github-actions"><Button type="button" variant="outline" size="sm" className={`${buttonClass} settings-button-secondary`} onClick={() => void refetch()}>Try again</Button></div>
     </div>
-  } else if (!status.configured) {
+  } else if (!status.configured || (!(status.installation.connected && connection !== null) && (!canConnect || status.source === 'server_settings'))) {
+    // Not connected: either no App yet (the dialog creates one), or the server already has one that this
+    // workspace has not installed (the owner links it through GitHub's install page, as before).
+    const needsInstall = status.configured
     body = <div className="app-settings-github-copy">
       <strong className="app-settings-heading">Not connected</strong>
       {canConnect
         ? <>
           <p className="app-settings-github-description">Connect a GitHub account or organization so Zentra can review its pull requests against your policies. Your policies work without it.</p>
-          <div className="app-settings-github-actions">{connectButton(returned ? 'Try again' : 'Connect GitHub')}</div>
+          <div className="app-settings-github-actions">{needsInstall
+            ? <Button type="button" className={`${buttonClass} settings-button-primary app-settings-connect`} disabled={isConnecting} onClick={() => void startConnect()}>
+              {isConnecting ? <><LoaderCircle className="app-settings-spin" aria-hidden="true" data-icon="inline-start" />Opening GitHub…</> : 'Connect GitHub'}
+            </Button>
+            : connectButton(returned ? 'Try again' : 'Connect GitHub')}</div>
         </>
         : <p className="app-settings-github-description">Ask the workspace owner to connect GitHub. Your policies work without it.</p>}
     </div>
