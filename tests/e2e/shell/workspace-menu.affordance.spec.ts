@@ -47,7 +47,7 @@ test.describe('Workspace menu: sidebar entries moved here', () => {
 })
 
 test.describe('Workspace menu: it looks and behaves clickable', () => {
-  test('actions and rows have a pointer, a hover change and a visible keyboard focus @a11y', async ({ page }) => {
+  test('the invite icon and every row have a pointer, a hover change and a visible keyboard focus @a11y', async ({ page }) => {
     await openMockWorkspace(page)
     await openDesktopMenu(page)
     const menu = page.getByRole('menu')
@@ -64,15 +64,21 @@ test.describe('Workspace menu: it looks and behaves clickable', () => {
     await menu.locator('.shell-menu-header').hover()
     await page.keyboard.press('Escape')
     await workspaceMenuButton(page).press('Enter')
+    await expect(menuItem(page, 'Invite people')).toBeFocused()
+    await expect(menuItem(page, 'Invite people')).not.toHaveCSS('outline-style', 'none')
+    await page.keyboard.press('ArrowDown')
     await expect(menuItem(page, 'Settings')).toBeFocused()
     await expect(menuItem(page, 'Settings')).not.toHaveCSS('outline-style', 'none')
     await expect(menuItem(page, 'Settings')).not.toHaveCSS('outline-width', '0px')
   })
 
-  test('actions read at full text contrast, not dimmed @a11y', async ({ page }) => {
+  test('the invite icon reads at full text contrast and sits right of the title @a11y', async ({ page }) => {
     await openMockWorkspace(page)
     await openDesktopMenu(page)
-    const action = menuItem(page, 'Settings')
+    const action = menuItem(page, 'Invite people')
+    const title = page.getByRole('menu').locator('.shell-menu-header-copy')
+    expect((await action.boundingBox())!.x).toBeGreaterThan((await title.boundingBox())!.x)
+    await expect(action).toHaveText('')
     const primary = await page.evaluate(() => {
       const probe = document.createElement('span')
       probe.style.color = 'var(--text-primary)'
@@ -87,9 +93,9 @@ test.describe('Workspace menu: it looks and behaves clickable', () => {
   test('arrow keys walk every row, Escape closes and returns focus @a11y', async ({ page }) => {
     await openMockWorkspace(page)
     await workspaceMenuButton(page).press('Enter')
-    await expect(menuItem(page, 'Settings')).toBeFocused()
-    await page.keyboard.press('ArrowDown')
     await expect(menuItem(page, 'Invite people')).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(menuItem(page, 'Settings')).toBeFocused()
     await page.keyboard.press('ArrowDown')
     await expect(page.getByRole('menuitemradio', { name: 'E2E workspace' })).toBeFocused()
     await page.keyboard.press('ArrowDown')
@@ -109,22 +115,22 @@ test.describe('Workspace menu: it looks and behaves clickable', () => {
 })
 
 test.describe('Workspace menu: labels stay on one line', () => {
-  test('Settings and Invite people are one line on desktop with a long name @regression', async ({ page }) => {
+  test('Settings is one line and Invite people stays an icon on desktop with a long name @regression', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openMockWorkspace(page, { workspaceName: longName })
     await openDesktopMenu(page)
-    for (const name of ['Settings', 'Invite people']) {
-      const action = menuItem(page, name)
-      expect(await isOneLine(action)).toBe(true)
-      expect(Math.round((await action.boundingBox())!.height)).toBeLessThanOrEqual(40)
-    }
+    const settings = menuItem(page, 'Settings')
+    expect(await isOneLine(settings)).toBe(true)
+    expect(Math.round((await settings.boundingBox())!.height)).toBeLessThanOrEqual(40)
+    // Invite people is an icon, so the title keeps the width it needs.
+    expect(Math.round((await menuItem(page, 'Invite people').boundingBox())!.width)).toBe(32)
     const heading = page.getByRole('menu').locator('.shell-menu-header-copy strong')
     await expect(heading).toHaveCSS('text-overflow', 'ellipsis')
     expect(await heading.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
     expect(await isOneLine(heading)).toBe(true)
   })
 
-  test('the phone sheet keeps both labels on one line, 44px tall, with a long name @mobile @a11y', async ({ page }) => {
+  test('the phone sheet keeps Settings on one line and the invite icon 44px, with a long name @mobile @a11y', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await openMockWorkspace(page, { workspaceName: longName })
     await sidebarToggle(page).click()

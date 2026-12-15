@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router'
 import { Check, ChevronsUpDown, LayoutGrid, Mail, Settings, UserPlus } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
@@ -114,16 +114,14 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
         <TooltipContent side="right" hidden={!rail}>{workspaceName}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent className="shell-menu shell-workspace-menu" side="bottom" align="start" sideOffset={4}>
-        <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current?.bannerUrl} />
-        {canInvite && <div className="shell-menu-actions">
-          <DropdownMenuLinkItem className="shell-menu-action" closeOnClick render={<NavLink to={withWorkspaceId('/workspace-management?section=general', workspaceId)} onClick={closeDrawer} />}>
-            <Settings aria-hidden="true" strokeWidth={1.75} />Settings
-          </DropdownMenuLinkItem>
-          <DropdownMenuItem className="shell-menu-action" onClick={startInvite}>
-            <UserPlus aria-hidden="true" strokeWidth={1.75} />Invite people
-          </DropdownMenuItem>
-        </div>}
+        <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current?.bannerUrl} action={canInvite && <DropdownMenuItem className="shell-menu-icon-action" aria-label="Invite people" title="Invite people" onClick={startInvite}>
+          <UserPlus aria-hidden="true" strokeWidth={1.75} />
+        </DropdownMenuItem>} />
         <DropdownMenuSeparator />
+        {canInvite && <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to={withWorkspaceId('/workspace-management?section=general', workspaceId)} onClick={closeDrawer} />}>
+          <Settings aria-hidden="true" strokeWidth={1.75} />Settings
+        </DropdownMenuLinkItem>}
+        {canInvite && <DropdownMenuSeparator />}
         <DropdownMenuGroup>
           <DropdownMenuLabel className="shell-menu-label">Switch workspace</DropdownMenuLabel>
           <WorkspaceFilter many={workspaces.length > 6} query={query} setQuery={setQuery} onPickFirst={() => { const first = filter(workspaces, query)[0]; if (first) selectWorkspace(first.id) }} />
@@ -163,13 +161,14 @@ type SharedProps = {
   closeDrawer: () => void
 }
 
-function WorkspaceMenuHeader({ name, meta, bannerUrl }: { name: string; meta: string; bannerUrl?: string | null }) {
+function WorkspaceMenuHeader({ name, meta, bannerUrl, action }: { name: string; meta: string; bannerUrl?: string | null; action?: ReactNode }) {
   return <div className="shell-menu-header">
     <Avatar name={name} src={bannerUrl} shape="workspace" size={40} />
     <span className="shell-menu-header-copy">
       <strong title={name}>{name}</strong>
       <span>{meta}</span>
     </span>
+    {action}
   </div>
 }
 
@@ -195,14 +194,14 @@ function WorkspaceFilter({ many, query, setQuery, onPickFirst }: { many: boolean
 function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, workspaces, query, setQuery, inviteCount, canInvite, selectWorkspace, startInvite, closeDrawer }: SharedProps) {
   const rows = filter(workspaces, query)
   return <div className="shell-sheet-body">
-    <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current?.bannerUrl} />
-    {canInvite && <div className="shell-menu-actions">
-      <NavLink className="shell-menu-action" to={withWorkspaceId('/workspace-management?section=general', workspaceId)} onClick={closeDrawer}>
+    <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current?.bannerUrl} action={canInvite && <button type="button" className="shell-menu-icon-action" aria-label="Invite people" onClick={startInvite}><UserPlus aria-hidden="true" strokeWidth={1.75} /></button>} />
+    <div className="shell-menu-divider" />
+    {canInvite && <>
+      <NavLink className="shell-sheet-row" to={withWorkspaceId('/workspace-management?section=general', workspaceId)} onClick={closeDrawer}>
         <Settings aria-hidden="true" strokeWidth={1.75} />Settings
       </NavLink>
-      <button type="button" className="shell-menu-action" onClick={startInvite}><UserPlus aria-hidden="true" strokeWidth={1.75} />Invite people</button>
-    </div>}
-    <div className="shell-menu-divider" />
+      <div className="shell-menu-divider" />
+    </>}
     <p className="shell-menu-label">Switch workspace</p>
     <WorkspaceFilter many={workspaces.length > 6} query={query} setQuery={setQuery} onPickFirst={() => { const first = rows[0]; if (first) { selectWorkspace(first.id); closeDrawer() } }} />
     <div className="shell-sheet-list" role="group" aria-label="Switch workspace">

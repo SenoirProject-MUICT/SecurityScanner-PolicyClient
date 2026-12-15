@@ -8,9 +8,9 @@ test.describe('Workspace menu by keyboard', () => {
   test('closes on Escape and returns focus to its button @a11y', async ({ page }) => {
     await openMockWorkspace(page)
     await workspaceMenuButton(page).press('Enter')
-    await expect(menuItem(page, 'Settings')).toBeFocused()
-    await page.keyboard.press('ArrowDown')
     await expect(menuItem(page, 'Invite people')).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(menuItem(page, 'Settings')).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(workspaceMenuButton(page)).toBeFocused()

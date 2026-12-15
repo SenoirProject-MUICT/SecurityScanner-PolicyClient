@@ -148,13 +148,6 @@
 .shell-menu-header-copy { display: grid; min-width: 0; flex: 1 1 auto; }
 .shell-menu-header-copy strong { overflow: hidden; font-size: var(--type-base); font-weight: 600; line-height: var(--leading-base); text-overflow: ellipsis; white-space: nowrap; }
 .shell-menu-header-copy span { overflow: hidden; color: var(--text-muted); font-size: var(--type-xs); line-height: var(--leading-xs); text-overflow: ellipsis; white-space: nowrap; }
-.shell-menu-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-3); }
-.shell-menu-actions.is-single { grid-template-columns: 1fr; }
-/* Actions read as buttons: full-contrast text, a visible edge, and hover, pressed and keyboard-focus states. */
-.shell-menu .shell-menu-action, .shell-menu-sheet .shell-menu-action { display: flex; min-height: 36px; align-items: center; justify-content: center; gap: 6px; padding: 0 var(--space-2); color: var(--text-primary); background: var(--surface-panel); border: 1px solid var(--border-strong); border-radius: var(--radius-control); font-size: var(--type-sm); font-weight: 500; line-height: 20px; text-decoration: none; white-space: nowrap; cursor: pointer; }
-.shell-menu .shell-menu-action:hover, .shell-menu .shell-menu-action[data-highlighted], .shell-menu-sheet .shell-menu-action:hover { background: var(--surface-hover); border-color: var(--text-muted); }
-.shell-menu .shell-menu-action:active, .shell-menu-sheet .shell-menu-action:active { background: var(--surface-selected); }
-.shell-menu .shell-menu-action > svg, .shell-menu-sheet .shell-menu-action > svg { width: 16px; height: 16px; flex: 0 0 auto; color: var(--text-secondary); }
 .shell-menu-label { padding: var(--space-2) var(--space-2) var(--space-1); color: var(--text-muted); font-size: var(--type-xs); font-weight: 500; line-height: var(--leading-xs); }
 .shell-menu .shell-menu-row { min-height: 32px; gap: var(--space-2); padding-inline: var(--space-2); color: var(--text-secondary); border-radius: var(--radius-item); cursor: pointer; font-size: var(--type-sm); }
 .shell-menu .shell-menu-row[data-highlighted] { color: var(--text-primary); background: var(--surface-hover); }
@@ -168,8 +161,14 @@
 .shell-workspace-menu .shell-workspace-row[aria-checked="true"] { color: var(--text-primary); font-weight: 500; }
 .shell-workspace-menu .shell-workspace-row > .absolute { color: var(--brand); }
 .shell-workspace-menu .shell-workspace-row > .absolute svg { width: 16px; height: 16px; stroke-width: 2.25; }
+/* Invite people: an icon-only button at the right of the header, 32px on desktop and 44px in the phone sheet. */
+.shell-menu-icon-action { display: inline-flex; width: 32px; height: 32px; flex: 0 0 auto; align-items: center; justify-content: center; padding: 0; color: var(--text-primary); background: transparent; border: 1px solid var(--border-strong); border-radius: var(--radius-control); cursor: pointer; }
+.shell-menu-icon-action > svg { width: 16px; height: 16px; color: currentcolor; }
+.shell-menu-icon-action:hover, .shell-menu-icon-action[data-highlighted] { background: var(--surface-hover); border-color: var(--text-muted); }
+.shell-menu-icon-action:active { background: var(--surface-selected); }
+.shell-menu-sheet .shell-menu-icon-action { width: 44px; height: 44px; }
 /* Keyboard focus: an inset ring on every action and row, on top of the hover tint. */
-.shell-menu [role^="menuitem"]:focus-visible, .shell-menu-sheet .shell-menu-action:focus-visible, .shell-sheet-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.shell-menu [role^="menuitem"]:focus-visible, .shell-menu-icon-action:focus-visible, .shell-sheet-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .shell-menu .shell-menu-row:active, .shell-workspace-menu .shell-workspace-row:active, .shell-sheet-row:active { background: var(--surface-selected); }
 .shell-workspace-option { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-menu [data-slot="dropdown-menu-separator"] { background: var(--border-subtle); }
@@ -179,8 +178,6 @@
 .shell-sheet-grab { width: 36px; height: 4px; flex: 0 0 auto; margin: 4px auto var(--space-3); background: var(--border-strong); border-radius: var(--radius-full); touch-action: none; cursor: grab; }
 .shell-sheet-body { display: flex; min-height: 0; flex-direction: column; overflow-y: auto; }
 .shell-menu-sheet .shell-menu-header { padding: var(--space-1) var(--space-2) var(--space-3); }
-.shell-menu-sheet .shell-menu-actions { padding: 0 0 var(--space-3); }
-.shell-menu-sheet .shell-menu-action { min-height: 44px; font-size: var(--type-base); }
 .shell-menu-sheet .shell-menu-label { padding: var(--space-2) var(--space-2) var(--space-1); margin: 0; }
 .shell-sheet-list { display: flex; flex-direction: column; }
 .shell-sheet-row { display: flex; width: 100%; min-height: 48px; align-items: center; gap: 10px; padding: 0 var(--space-2); color: var(--text-secondary); background: transparent; border: 0; border-radius: var(--radius-item); font-size: 15px; line-height: 20px; text-align: left; text-decoration: none; cursor: pointer; }
