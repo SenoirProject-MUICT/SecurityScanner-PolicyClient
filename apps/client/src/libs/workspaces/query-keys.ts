@@ -13,6 +13,7 @@ export const workspaceMutationKeys = {
   declineInvite: () => ['workspace-invites', 'decline'] as const,
   update: () => ['workspaces', 'update'] as const,
   delete: () => ['workspaces', 'delete'] as const,
+  leave: () => ['workspaces', 'leave'] as const,
   banner: () => ['workspaces', 'banner'] as const,
   invite: (workspaceId: string) => ['workspace-members', 'invite', workspaceId] as const,
   changeRole: (workspaceId: string) => ['workspace-members', 'role', workspaceId] as const,

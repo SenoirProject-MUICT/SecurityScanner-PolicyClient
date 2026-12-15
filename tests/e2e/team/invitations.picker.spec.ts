@@ -18,7 +18,7 @@ test('a user with a workspace notices a pending invitation in the workspace menu
   await expect(entry).toContainText('1')
   await entry.click()
 
-  await expect(heading(page, 'Choose a workspace')).toBeVisible()
+  await expect(heading(page, 'Workspaces')).toBeVisible()
   const section = page.getByRole('region', { name: 'Pending invitations' })
   await expect(section.getByText(session.invite.workspaceName, { exact: true })).toBeVisible()
   await section.getByRole('button', { name: `Accept invitation to ${session.invite.workspaceName}` }).click()
@@ -30,7 +30,7 @@ test('a user with a workspace notices a pending invitation in the workspace menu
 test('an invitation accepted elsewhere reports it and refreshes both lists @regression', async ({ page, mode }) => {
   const session = await openInvites(page, mode, { ownWorkspace: true })
   await page.goto('/')
-  await expect(heading(page, 'Choose a workspace')).toBeVisible()
+  await expect(heading(page, 'Workspaces')).toBeVisible()
   const section = page.getByRole('region', { name: 'Pending invitations' })
   await expect(section.getByText(session.invite.workspaceName, { exact: true })).toBeVisible()
 
@@ -39,7 +39,7 @@ test('an invitation accepted elsewhere reports it and refreshes both lists @regr
 
   await expect(section.getByRole('alert')).toContainText('You already belong to this workspace.')
   await expect(section.getByRole('button', { name: `Accept invitation to ${session.invite.workspaceName}` })).toHaveCount(0)
-  await expect(page.locator('.workspace-manager-card').filter({ hasText: session.invite.workspaceName })).toBeVisible()
+  await expect(page.getByRole('button', { name: session.invite.workspaceName, exact: true })).toBeVisible()
 })
 
 test('invitation actions stay tappable and inside a phone viewport @mobile', async ({ page, mode }) => {

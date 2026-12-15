@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { test } from '../support/fixtures'
-import { button, createOption, expect, startInWorkspace, startSignedIn } from '../support/onboarding'
+import { button, createOption, expect, startInWorkspace, startSignedIn, addWorkspace } from '../support/onboarding'
 import { mockKeys } from '../support/mock-team'
 
 async function expectCountdown(page: Page, input: Locator) {
@@ -35,8 +35,8 @@ test.describe('workspace name counter', () => {
     }, mockKeys.workspaces)
 
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Choose a workspace' })).toBeVisible()
-    await page.getByRole('button', { name: 'Create workspace', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Workspaces' })).toBeVisible()
+    await addWorkspace(page, 'create')
     await expectCountdown(page, page.getByLabel('Workspace name'))
   })
 

@@ -108,7 +108,7 @@ test.describe('light device', () => {
   test('the workspace picker offers the same three choices @a11y', async ({ page }) => {
     await openMockWorkspace(page)
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Choose a workspace' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Workspaces' })).toBeVisible()
     await page.getByLabel('Open profile menu').click()
     await expect(page.getByRole('radiogroup', { name: 'Appearance' })).toBeVisible()
     for (const name of ['Light', 'Dark', 'System']) await expect(page.getByRole('radio', { name, exact: true })).toBeVisible()

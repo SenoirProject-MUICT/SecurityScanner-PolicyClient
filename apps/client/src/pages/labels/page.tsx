@@ -109,7 +109,7 @@ export function LabelsPage() {
       <span className="labels-total">{isLoading || error ? '—' : labels.length}</span>
       <div className="labels-header-actions">
         <Button variant="outline" className="labels-pill" onClick={() => navigate('/policies')}>Browse policies</Button>
-        {newLabelButton(newButtonRef)}
+        {!(isEmpty && !editor) && newLabelButton(newButtonRef)}
       </div>
     </header>
 
@@ -178,7 +178,7 @@ export function LabelsPage() {
       onRemove={() => void confirmRemove()}
       onBrowse={() => { if (removal) browse(removal.name) }}
       finalFocus={() => removedRef.current
-        ? newButtonRef.current
+        ? (newButtonRef.current ?? emptyButtonRef.current)
         : [...document.querySelectorAll<HTMLElement>('.labels-more')].find((element) => element.getAttribute('aria-label') === `Actions for ${removal?.name}`) ?? newButtonRef.current}
     />
   </div>

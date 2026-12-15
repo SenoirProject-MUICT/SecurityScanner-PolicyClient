@@ -80,6 +80,6 @@ test.describe('signing in', () => {
     await page.getByLabel('Email address').fill(person.email)
     await page.getByLabel('Password').fill(person.password)
     await button(page, 'Sign in').click()
-    await expect(heading(page, 'Choose a workspace')).toBeVisible()
+    await expect(heading(page, 'Workspaces')).toBeVisible()
   })
 })

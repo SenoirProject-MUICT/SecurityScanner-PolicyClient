@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { heading } from '../support/app'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { button, gettingStarted, joinOption, newPerson, signUp, workspaceIdFrom, workspaceWithJoinCode } from '../support/onboarding'
+import { button, gettingStarted, joinOption, newPerson, signUp, workspaceIdFrom, workspaceWithJoinCode, addWorkspace } from '../support/onboarding'
 
 /** Submits the form three times in one task, like Enter plus a click or a fast triple-click. */
 const submitThrice = (page: Page, selector: string) => page.evaluate((selector) => {
@@ -19,8 +19,8 @@ test.describe('repeating a workspace submit', () => {
 
     await openMockWorkspace(page)
     await page.goto('/')
-    await expect(heading(page, 'Choose a workspace')).toBeVisible()
-    await button(page, 'Create workspace').click()
+    await expect(heading(page, 'Workspaces')).toBeVisible()
+    await addWorkspace(page, 'create')
     await page.getByLabel('Workspace name').fill('Twin workspace')
 
     await submitThrice(page, '.workspace-create-form')

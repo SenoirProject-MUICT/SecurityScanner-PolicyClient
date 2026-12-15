@@ -75,7 +75,7 @@ export async function watchForPicker(page: Page) {
   await page.addInitScript(() => {
     new MutationObserver(() => {
       const headings = Array.from(document.querySelectorAll('h1'))
-      if (headings.some((item) => item.textContent === 'Choose a workspace')) (window as { sawPicker?: boolean }).sawPicker = true
+      if (headings.some((item) => item.textContent === 'Workspaces')) (window as { sawPicker?: boolean }).sawPicker = true
     }).observe(document, { subtree: true, childList: true })
   })
 }
@@ -169,4 +169,10 @@ export async function seedWorkspaceWithJoinCode(page: Page, mode: Mode) {
     joinCode: { id: `mock-join-code-${uniqueId()}`, workspaceId, codeHash: mockHash(code), code, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + 86_400_000).toISOString(), revokedAt: null, codeAvailable: true },
   })
   return { workspaceId, code }
+}
+
+/** On the workspaces page: the one "Add workspace" button, then what to add. */
+export async function addWorkspace(page: Page, kind: 'create' | 'join') {
+  await page.getByRole('button', { name: 'Add workspace' }).click()
+  await page.getByRole('menuitem', { name: kind === 'create' ? /^Create workspace/ : /^Join with code/ }).click()
 }

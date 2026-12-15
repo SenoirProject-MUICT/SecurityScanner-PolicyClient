@@ -7,8 +7,8 @@ type FunctionMember = { id: string; workspace_id: string; user_id: string | null
 export const apiWorkspaceMemberService: WorkspaceMemberService = {
   async listWorkspaces() {
     try {
-      const data = await invoke<{ workspaces: Array<{ workspaceId: string; name: string; bannerUrl: string | null; role: WorkspaceRole; isDefault: boolean }> }>({ action: 'list-workspaces' })
-      return data.workspaces.map((workspace): WorkspaceOption => ({ id: workspace.workspaceId, name: workspace.name, bannerUrl: workspace.bannerUrl, role: workspace.role, isDefault: workspace.isDefault }))
+      const data = await invoke<{ workspaces: Array<{ workspaceId: string; name: string; bannerUrl: string | null; role: WorkspaceRole; isDefault: boolean; memberCount?: number; policyCount?: number; lastActivityAt?: string | null; canLeave?: boolean }> }>({ action: 'list-workspaces' })
+      return data.workspaces.map((workspace): WorkspaceOption => ({ id: workspace.workspaceId, name: workspace.name, bannerUrl: workspace.bannerUrl, role: workspace.role, isDefault: workspace.isDefault, memberCount: workspace.memberCount ?? null, policyCount: workspace.policyCount ?? null, lastActivityAt: workspace.lastActivityAt ?? null, canLeave: workspace.canLeave ?? workspace.role !== 'owner' }))
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) throw new WorkspaceAccessDeniedError(error.message)
       throw error
@@ -27,6 +27,7 @@ export const apiWorkspaceMemberService: WorkspaceMemberService = {
   async joinWorkspace(code) { return (await invoke<{ workspaceId?: string }>({ action: 'join-workspace', code })).workspaceId },
   async updateWorkspace(workspaceId, name) { await invoke({ action: 'update-workspace', workspaceId, name }) },
   async deleteWorkspace(workspaceId) { await invoke({ action: 'delete-workspace', workspaceId }) },
+  async leaveWorkspace(workspaceId) { await invoke({ action: 'leave-workspace', workspaceId }) },
   async uploadBanner(workspaceId, file) {
     const data = await apiRequest<{ bannerUrl: string }>(ApiRoute.workspaces.banner(workspaceId), { method: HttpMethod.Post, data: fileUploadForm(file) })
     return data.bannerUrl
