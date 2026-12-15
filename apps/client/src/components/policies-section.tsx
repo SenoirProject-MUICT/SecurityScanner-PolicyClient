@@ -16,13 +16,15 @@ import { PolicyLabelDot } from '@/components/policy-label-badge'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { PolicyActionsSheet } from '@/components/policy-actions-sheet'
+import { PolicySchedule } from '@/components/policy-schedule'
 import { getInitials } from '@/libs/utils'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import './policies.css'
 
-type PolicyView = 'grid' | 'list'
-const persistedListState = new Map<string, { pageIndex: number; view: PolicyView }>()
+type CardLayout = 'grid' | 'list'
+type DisplayView = 'list' | 'calendar'
+const persistedListState = new Map<string, { pageIndex: number; layout: CardLayout }>()
 
 function parsePageParam(value: string | null): number | null {
   if (!value) return null
@@ -30,7 +32,7 @@ function parsePageParam(value: string | null): number | null {
   return Number.isFinite(parsed) && parsed >= 1 ? parsed - 1 : null
 }
 
-function parseViewParam(value: string | null): PolicyView | null {
+function parseLayoutParam(value: string | null): CardLayout | null {
   return value === 'grid' || value === 'list' ? value : null
 }
 
@@ -70,7 +72,8 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
   const labelFilterText = selectedLabels.length === 0 ? 'All labels' : selectedLabels.length === 1 ? selectedLabels[0] : `${selectedLabels.length} labels selected`
   const saved = persistedListState.get(workspaceId)
   const [pageIndex, setPageIndexState] = useState(() => parsePageParam(searchParams.get('page')) ?? saved?.pageIndex ?? 0)
-  const [view, setViewState] = useState<PolicyView>(() => parseViewParam(searchParams.get('view')) ?? saved?.view ?? 'grid')
+  const displayView: DisplayView = searchParams.get('view') === 'calendar' ? 'calendar' : 'list'
+  const layout: CardLayout = parseLayoutParam(searchParams.get('view')) ?? saved?.layout ?? 'grid'
   const [labelPopoverOpen, setLabelPopoverOpen] = useState(false)
   const [labelQuery, setLabelQuery] = useState('')
   const [actionsPolicy, setActionsPolicy] = useState<Policy | null>(null)
@@ -90,17 +93,28 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
   function updatePage(nextPage: number, params = new URLSearchParams(searchParams)) {
     const clamped = Math.max(0, nextPage)
     setPageIndexState(clamped)
-    if (workspaceId) persistedListState.set(workspaceId, { pageIndex: clamped, view })
+    if (workspaceId) persistedListState.set(workspaceId, { pageIndex: clamped, layout })
     if (clamped > 0) params.set('page', String(clamped + 1))
     else params.delete('page')
     setSearchParams(params, { replace: true })
   }
-  function updateView(nextView: PolicyView) {
-    setViewState(nextView)
-    if (workspaceId) persistedListState.set(workspaceId, { pageIndex: safePageIndex, view: nextView })
+  function updateLayout(nextLayout: CardLayout) {
+    if (workspaceId) persistedListState.set(workspaceId, { pageIndex: safePageIndex, layout: nextLayout })
     const next = new URLSearchParams(searchParams)
-    if (nextView === 'list') next.set('view', 'list')
+    if (nextLayout === 'list') next.set('view', 'list')
     else next.delete('view')
+    setSearchParams(next, { replace: true })
+  }
+  function updateDisplayView(nextView: DisplayView) {
+    const next = new URLSearchParams(searchParams)
+    if (nextView === 'calendar') {
+      if (workspaceId) persistedListState.set(workspaceId, { pageIndex: safePageIndex, layout })
+      next.set('view', 'calendar')
+    } else {
+      const restored = persistedListState.get(workspaceId)?.layout ?? 'grid'
+      if (restored === 'list') next.set('view', 'list')
+      else next.delete('view')
+    }
     setSearchParams(next, { replace: true })
   }
   function changeFilter(key: 'q' | 'status', value: string) {
@@ -124,7 +138,7 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
   }
   function clearFilters() {
     const next = new URLSearchParams()
-    if (view === 'list') next.set('view', 'list')
+    if (layout === 'list') next.set('view', 'list')
     updatePage(0, next)
   }
 
@@ -153,21 +167,47 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
           <div className="catalog-label-footer"><span>{selectedLabels.length} selected</span><button type="button" disabled={!selectedLabels.length} onClick={clearLabelFilter}>Clear</button><div className="catalog-label-hint"><kbd>↑</kbd><kbd>↓</kbd> navigate <kbd>↵</kbd> toggle</div></div>
         </Command></Popover.Popup></Popover.Positioner></Popover.Portal>
       </Popover.Root>
-      <ToggleGroup className="library-views" value={[view]} onValueChange={(values) => { if (values[0] === 'grid' || values[0] === 'list') updateView(values[0]) }} aria-label="Policy view">
-        <ToggleGroupItem value="grid" aria-label="Grid view" title="Grid view"><LayoutGrid /></ToggleGroupItem>
-        <ToggleGroupItem value="list" aria-label="List view" title="List view"><List /></ToggleGroupItem>
-      </ToggleGroup>
+      <div className="library-view-controls">
+        <PolicyViewSwitch value={displayView} onChange={updateDisplayView} />
+        {displayView === 'list' && <ToggleGroup className="library-views" value={[layout]} onValueChange={(values) => { if (values[0] === 'grid' || values[0] === 'list') updateLayout(values[0]) }} aria-label="Card layout">
+          <ToggleGroupItem value="grid" aria-label="Grid view" title="Grid view"><LayoutGrid /></ToggleGroupItem>
+          <ToggleGroupItem value="list" aria-label="List view" title="List view"><List /></ToggleGroupItem>
+        </ToggleGroup>}
+      </div>
     </div>
-    {isLoading ? <LoadingStatus className={view === 'grid' ? 'library-grid' : 'library-list'} label="Loading policies">{[0, 1, 2, 3, 4, 5].map((index) => <Skeleton className={view === 'grid' ? 'library-card-skeleton' : 'library-row-skeleton'} key={index} />)}</LoadingStatus>
+    {isLoading && displayView === 'list' ? <LoadingStatus className={layout === 'grid' ? 'library-grid' : 'library-list'} label="Loading policies">{[0, 1, 2, 3, 4, 5].map((index) => <Skeleton className={layout === 'grid' ? 'library-card-skeleton' : 'library-row-skeleton'} key={index} />)}</LoadingStatus>
       : loadError && !policies.length ? <div className="empty-library" role="alert"><span className="empty-library-icon"><AlertCircle size={21} /></span><h2>Could not load policies</h2><p>{loadError}</p>{onRetry && <Button variant="outline" onClick={onRetry}>Try again</Button>}</div>
-      : visible.length ? view === 'grid' ? <div className="library-grid">{visible.map((policy) => <PolicyCard policy={policy} onOpen={onOpenPolicy} canEdit={canEdit} canDelete={canDelete} isMobile={isMobile} onMore={setActionsPolicy} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}</div>
+      : displayView === 'calendar' ? <PolicySchedule isLoading={isLoading} variant="page" policies={filtered} onViewPolicies={() => updateDisplayView('list')} />
+      : visible.length ? layout === 'grid' ? <div className="library-grid">{visible.map((policy) => <PolicyCard policy={policy} onOpen={onOpenPolicy} canEdit={canEdit} canDelete={canDelete} isMobile={isMobile} onMore={setActionsPolicy} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}</div>
         : <div className="library-list">
           <div className="library-row library-row-head" aria-hidden="true"><span>Status</span><span>Policy</span><span className="library-labels">Labels</span><span>Created by</span><span className="library-date">Updated</span></div>
           {visible.map((policy) => <PolicyRow policy={policy} onOpen={onOpenPolicy} canEdit={canEdit} canDelete={canDelete} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}
         </div>
       : <div className="empty-library"><span className="empty-library-icon"><FileText size={21} /></span><h2>{isFiltered ? 'No policies found' : 'Your library is ready'}</h2><p>{isFiltered ? 'Try another search or filter, or clear the filters.' : 'Create your first policy to start building your library.'}</p>{isFiltered ? <Button variant="outline" onClick={clearFilters}>Clear filters</Button> : <Button className="primary-action" onClick={onCreate}><Plus size={15} /> Create first policy</Button>}</div>}
-    {!isLoading && !loadError && filtered.length > PAGE_SIZE && <div className="pagination"><span>Showing {safePageIndex * PAGE_SIZE + 1}–{Math.min((safePageIndex + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}</span><div><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex === 0} onClick={() => updatePage(safePageIndex - 1)}>Previous</Button><span className="pagination-page">{safePageIndex + 1} / {pageCount}</span><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex >= pageCount - 1} onClick={() => updatePage(safePageIndex + 1)}>Next <ArrowRight size={13} /></Button></div></div>}
+    {displayView === 'list' && !isLoading && !loadError && filtered.length > PAGE_SIZE && <div className="pagination"><span>Showing {safePageIndex * PAGE_SIZE + 1}–{Math.min((safePageIndex + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}</span><div><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex === 0} onClick={() => updatePage(safePageIndex - 1)}>Previous</Button><span className="pagination-page">{safePageIndex + 1} / {pageCount}</span><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex >= pageCount - 1} onClick={() => updatePage(safePageIndex + 1)}>Next <ArrowRight size={13} /></Button></div></div>}
     <PolicyActionsSheet policy={actionsPolicy} canEdit={canEdit} canDelete={canDelete} onOpenChange={(open) => { if (!open) setActionsPolicy(null) }} onEdit={onEdit} onDelete={onDelete} />
+  </div>
+}
+
+const DISPLAY_VIEWS: { value: DisplayView; label: string }[] = [
+  { value: 'list', label: 'List' },
+  { value: 'calendar', label: 'Calendar' },
+]
+
+function PolicyViewSwitch({ value, onChange }: { value: DisplayView; onChange: (value: DisplayView) => void }) {
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number | null = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % DISPLAY_VIEWS.length
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + DISPLAY_VIEWS.length) % DISPLAY_VIEWS.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = DISPLAY_VIEWS.length - 1
+    if (nextIndex === null) return
+    event.preventDefault()
+    onChange(DISPLAY_VIEWS[nextIndex].value)
+    event.currentTarget.closest('[role="radiogroup"]')?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[nextIndex]?.focus()
+  }
+  return <div className="library-view-switch" role="radiogroup" aria-label="Policy view">
+    {DISPLAY_VIEWS.map((option, index) => <button key={option.value} type="button" role="radio" aria-checked={value === option.value} tabIndex={value === option.value ? 0 : -1} onClick={() => onChange(option.value)} onKeyDown={(event) => handleKeyDown(event, index)}>{option.label}</button>)}
   </div>
 }
 
