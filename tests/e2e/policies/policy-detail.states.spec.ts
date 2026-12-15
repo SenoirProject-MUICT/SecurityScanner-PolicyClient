@@ -38,6 +38,26 @@ test.describe('policy detail page states', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Recovers' })).toBeVisible()
   })
 
+  test('opening a policy does not refetch, and coming back online refetches once @regression', async ({ team, page, context }) => {
+    const id = await team.createPolicy('admin', 'Calls', 'draft')
+    await team.as('admin')
+    const calls = (name: string) => page.evaluate((key) => Number(sessionStorage.getItem(`mock-calls:${key}`)) || 0, name)
+    await openPolicy(page, team, id)
+    await expect(page.getByRole('heading', { level: 1, name: 'Calls' })).toBeVisible()
+    await page.waitForTimeout(500)
+    const list = await calls('policies')
+    const history = await calls('policy-history')
+    expect(history).toBe(1)
+    await context.setOffline(true)
+    await expect(page.getByRole('status').filter({ hasText: 'You’re offline.' })).toBeVisible()
+    expect(await calls('policies')).toBe(list)
+    await context.setOffline(false)
+    await expect.poll(() => calls('policy-history')).toBe(history + 1)
+    await page.waitForTimeout(500)
+    expect(await calls('policies')).toBe(list + 1)
+    expect(await calls('policy-history')).toBe(history + 1)
+  })
+
   test('a policy that does not exist says so @regression', async ({ team, page }) => {
     await team.as('admin')
     await openPolicy(page, team, 'missing-policy')

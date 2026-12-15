@@ -92,7 +92,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
             <ul>{related.slice(0, 4).map((item) => <li key={item.id}>
               <Link to={withWorkspaceId(`/policies/${item.id}`, workspaceId)} title={item.name}><span>{item.name}</span><small className={`policy-dot status-${getPolicyLifecycle(item)}`}><i aria-hidden="true" />{policyLifecycleLabels[getPolicyLifecycle(item)]}</small></Link>
             </li>)}</ul>
-            {related.length > 4 && <Link className="policy-related-all" to={withWorkspaceId(`/policies?label=${encodeURIComponent(firstShared)}`, workspaceId)}>See all {related.length} policies</Link>}
+            {related.length > 4 && <Link className="policy-related-all" to={withWorkspaceId(`/policies?label=${encodeURIComponent(firstShared)}`, workspaceId)}>See all policies labelled {firstShared}</Link>}
           </> : <p className="muted-copy">No other policy shares these labels.</p>}
         </section>
       </aside>

@@ -58,7 +58,7 @@ test.describe('policy detail layout', () => {
       const related = page.getByRole('region', { name: 'Shares a label with' })
       await expect(related.getByRole('listitem')).toHaveCount(4)
       await expect(related.getByRole('listitem').first()).toContainText('Draft')
-      await expect(related.getByRole('link', { name: 'See all 5 policies' })).toHaveAttribute('href', /\/policies\?label=Security/)
+      await expect(related.getByRole('link', { name: 'See all policies labelled Security' })).toHaveAttribute('href', /\/policies\?label=Security/)
     })
   })
 })
