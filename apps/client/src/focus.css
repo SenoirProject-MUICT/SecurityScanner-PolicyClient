@@ -42,3 +42,6 @@
 
 /* Keep the browser's autofill tint off the search surface. */
 .policy-command-search input:autofill { transition: background-color 0s 86400s, color 0s 86400s; }
+
+/* A scroller focused on its own (nothing focusable inside) shows its ring inside its edge, clear of clipping. */
+[data-slot="scroll-area-viewport"]:focus-visible { outline-offset: -2px !important; }

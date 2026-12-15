@@ -1,6 +1,32 @@
-import type { Ref } from "react"
+import { useEffect, useImperativeHandle, useRef, useState, type Ref, type RefObject } from "react"
 import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area"
 import { cn } from "cn"
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
+
+/**
+ * Whether the scroller needs a Tab stop of its own. Chrome makes a scroller without focusable
+ * content focusable by itself; Firefox and Safari do not, so a keyboard user could never reach it.
+ * With focusable content inside, a stop of its own would only add a step (and take the click focus,
+ * moving where Tab continues from), so none is added then.
+ */
+function useNeedsTabStop(viewportRef: RefObject<HTMLElement | null>) {
+  const [needed, setNeeded] = useState(false)
+  useEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) return
+    const check = () => setNeeded(
+      (viewport.scrollHeight > viewport.clientHeight || viewport.scrollWidth > viewport.clientWidth) && !viewport.querySelector(FOCUSABLE)
+    )
+    check()
+    const mutations = new MutationObserver(check)
+    mutations.observe(viewport, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "tabindex", "href", "hidden"] })
+    const sizes = new ResizeObserver(check)
+    sizes.observe(viewport)
+    return () => { mutations.disconnect(); sizes.disconnect() }
+  }, [viewportRef])
+  return needed
+}
 
 type ScrollAreaProps = ScrollAreaPrimitive.Root.Props & {
   /** Class for the scrolling element itself (padding, layout of the content). */
@@ -20,6 +46,9 @@ function ScrollArea({
   orientation = "vertical",
   ...props
 }: ScrollAreaProps) {
+  const viewportElement = useRef<HTMLDivElement>(null)
+  useImperativeHandle(viewportRef, () => viewportElement.current as HTMLDivElement)
+  const needsTabStop = useNeedsTabStop(viewportElement)
   return (
     <ScrollAreaPrimitive.Root
       data-slot="scroll-area"
@@ -27,16 +56,14 @@ function ScrollArea({
       {...props}
     >
       <ScrollAreaPrimitive.Viewport
-        ref={viewportRef}
+        ref={viewportElement}
         data-slot="scroll-area-viewport"
         className={cn(
           "min-h-0 w-full flex-1 rounded-[inherit] overscroll-contain outline-none",
           viewportClassName
         )}
-        // Base UI makes a scrollable viewport a Tab stop. Every region here holds its own focusable
-        // content, and a focusable scroller would take the click focus and change where Tab continues
-        // from, so it is left without a tabindex (browsers still scroll it with the keys).
-        tabIndex={undefined}
+        // Base UI makes every scrollable viewport a Tab stop; only keep it where nothing inside is.
+        tabIndex={needsTabStop ? 0 : undefined}
         {...viewportProps}
       >
         {children}
