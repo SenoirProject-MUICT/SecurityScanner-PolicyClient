@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { PolicyActionsSheet } from '@/components/policy-actions-sheet'
 import { PolicySchedule } from '@/components/policy-schedule'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { getInitials } from '@/libs/utils'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
@@ -163,9 +164,9 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
         <Popover.Trigger className={`library-icon-button ${selectedLabels.length ? 'is-filtered' : ''}`} aria-label={`Filter by label: ${labelFilterText}`} title={`Filter by label: ${labelFilterText}`}><Tag aria-hidden="true" />{selectedLabels.length > 0 && <span aria-hidden="true">{selectedLabels.length}</span>}</Popover.Trigger>
         <Popover.Portal><Popover.Positioner side="bottom" align="end" sideOffset={7} className="catalog-label-positioner"><Popover.Popup className={`catalog-label-popover ${popupMotion}`}><Command className="catalog-label-command" label="Filter policies by label" shouldFilter>
           <label className="catalog-label-search"><Search aria-hidden="true" /><Command.Input autoFocus value={labelQuery} onValueChange={setLabelQuery} placeholder="Search labels…" aria-label="Search labels" /></label>
-          <Command.List className="catalog-label-options"><Command.Empty className="catalog-label-empty">{labels.length ? 'No labels match your search.' : 'No labels yet.'}</Command.Empty>
+          <ScrollArea className="catalog-label-options-area" viewportClassName="catalog-label-options-viewport"><Command.List className="catalog-label-options"><Command.Empty className="catalog-label-empty">{labels.length ? 'No labels match your search.' : 'No labels yet.'}</Command.Empty>
             <Command.Group heading="LABELS"><Command.Item value="[*]" keywords={['All labels']} onSelect={clearLabelFilter} className="catalog-label-option" aria-pressed={selectedLabels.length === 0}><span>All labels</span><span className="catalog-option-check">{selectedLabels.length === 0 && <Check aria-hidden="true" />}</span></Command.Item>{labels.map((label) => { const selected = selectedLabels.includes(label); return <Command.Item key={label} value={`[:]${label}`} keywords={[label]} onSelect={() => toggleLabel(label)} className="catalog-label-option" aria-pressed={selected}><span>{label}</span><span className="catalog-option-check">{selected && <Check aria-hidden="true" />}</span></Command.Item> })}</Command.Group>
-          </Command.List>
+          </Command.List></ScrollArea>
           <div className="catalog-label-footer"><span>{selectedLabels.length} selected</span><button type="button" disabled={!selectedLabels.length} onClick={clearLabelFilter}>Clear</button><div className="catalog-label-hint"><kbd>↑</kbd><kbd>↓</kbd> navigate <kbd>↵</kbd> toggle</div></div>
         </Command></Popover.Popup></Popover.Positioner></Popover.Portal>
       </Popover.Root>

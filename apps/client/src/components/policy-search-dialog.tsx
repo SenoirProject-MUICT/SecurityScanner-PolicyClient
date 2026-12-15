@@ -6,6 +6,7 @@ import { Search, ArrowUp, ArrowDown, CornerDownLeft, FileText } from 'lucide-rea
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { usePolicies } from '@/libs/policies/hooks'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
+import { ScrollArea } from '@/components/ui/scroll-area'
 
 export function PolicySearchDialog({ open, onOpenChange, returnFocusRef }: { open: boolean; onOpenChange: (open: boolean) => void; returnFocusRef: RefObject<HTMLElement | null> }) {
   const { policies } = usePolicies()
@@ -58,7 +59,7 @@ export function PolicySearchDialog({ open, onOpenChange, returnFocusRef }: { ope
         <DialogPrimitive.Description className="sr-only">Find a policy by its name, description, label, or creator.</DialogPrimitive.Description>
         <Command className="policy-command" label="Search policies" value={activePolicyId} onValueChange={setActivePolicyId}>
           <div className="policy-command-search"><Search aria-hidden="true" /><Command.Input value={query} onValueChange={setQuery} placeholder="Search policies and labels…" /><kbd>ESC</kbd></div>
-          <Command.List className="policy-command-results">
+          <ScrollArea className="policy-command-scroll" viewportClassName="policy-command-viewport"><Command.List className="policy-command-results">
             <Command.Empty className="policy-command-empty">No policies match “{query}”.</Command.Empty>
             <Command.Group heading="POLICIES">
               {policies.map((policy) => <Command.Item key={policy.id} value={policy.id} keywords={[policy.name, policy.description, policy.labels.join(' '), policy.createdBy]} onSelect={() => openPolicy(policy.id)} className="policy-command-item">
@@ -68,7 +69,7 @@ export function PolicySearchDialog({ open, onOpenChange, returnFocusRef }: { ope
                 <PolicyStatusBadge policy={policy} />
               </Command.Item>)}
             </Command.Group>
-          </Command.List>
+          </Command.List></ScrollArea>
           <div className="policy-command-footer"><span><kbd><ArrowUp /></kbd><kbd><ArrowDown /></kbd> to navigate</span><span><kbd><CornerDownLeft /></kbd> to open</span><span>{policies.length} policies</span></div>
         </Command>
       </DialogPrimitive.Popup>
