@@ -48,7 +48,7 @@ async function publishWithDateRange(page: Page, team: Team, name: string, from: 
   await chooseDateRange(page, dialog, from, until)
   await dialog.getByRole('button', { name: 'Publish policy' }).click()
   await expect(heading(page, name)).toBeVisible()
-  return page.locator('.policy-status-strip .policy-status')
+  return page.locator('.policy-head .policy-status')
 }
 
 async function recordedActivity(mode: Mode, team: Team, page: Page, policyName: string): Promise<string[]> {

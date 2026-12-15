@@ -91,7 +91,8 @@ test('on a phone, the delete dialog footer does not move when the toast goes awa
   await team.as('admin')
   await savePolicy(page, team, id)
 
-  await page.getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('button', { name: 'Remove policy…' }).click()
   const alert = page.getByRole('alertdialog', { name: 'Remove this policy?' })
   await expect(alert).toBeVisible()
   await expect.poll(() => alert.evaluate((element) => {

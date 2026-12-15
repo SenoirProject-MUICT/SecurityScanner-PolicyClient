@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate, useNavigation, useOutlet } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { AppSidebar } from '@/components/shell/sidebar'
@@ -14,12 +14,11 @@ import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { UpdateNotice } from '@/components/update-notice'
 import { GithubFirstEntryPrompt } from '@/components/github/first-entry-prompt'
 import { toast } from 'sonner'
-
-// Loaded with the pull request route, so the repository code stays out of the first screen.
-const PullRequestCrumbs = lazy(() => import('@/components/pull-request-crumbs'))
+import { BreadcrumbTrailProvider } from '@/components/breadcrumb-trail'
+import { useBreadcrumbTrail } from '@/libs/hooks/page-breadcrumb'
 
 export function AppShell() {
-  return <AppLayout />
+  return <BreadcrumbTrailProvider><AppLayout /></BreadcrumbTrailProvider>
 }
 
 function AppLayout() {
@@ -34,7 +33,7 @@ function AppLayout() {
   const hasUnsavedChanges = useWorkspaceStore((state) => state.hasUnsavedChanges)
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)
   const routeTitle = getRouteTitle(location.pathname)
-  const pullRequestRoute = getPullRequestRoute(location.pathname)
+  const trail = useBreadcrumbTrail()
   const search = usePolicySearch()
   const topbarSearchRef = useRef<HTMLButtonElement>(null)
   function switchWorkspace(workspaceId: string) {
@@ -69,9 +68,10 @@ function AppLayout() {
               <BreadcrumbList>
                 <BreadcrumbItem><BreadcrumbLink render={<NavLink to={withWorkspaceId('/', selectedWorkspaceId)} />}>{selectedWorkspace?.name ?? 'Workspace'}</BreadcrumbLink></BreadcrumbItem>
                 <BreadcrumbSeparator />
-                {pullRequestRoute
-                  ? <Suspense fallback={<BreadcrumbItem><span className="inline-block h-4 w-40" /></BreadcrumbItem>}><PullRequestCrumbs workspaceId={selectedWorkspaceId} repositoryId={pullRequestRoute.repositoryId} requestId={pullRequestRoute.requestId} /></Suspense>
-                  : <BreadcrumbItem><BreadcrumbPage>{routeTitle}</BreadcrumbPage></BreadcrumbItem>}
+                {trail ? trail.map((step) => <Fragment key={step.label + (step.to ?? '')}>
+                  <BreadcrumbItem className={step.to ? undefined : 'breadcrumb-current'}>{step.pending ? <span className="breadcrumb-pending" role="status" aria-label="Loading"><span aria-hidden="true" /></span> : step.to ? <BreadcrumbLink render={<NavLink to={withWorkspaceId(step.to, selectedWorkspaceId)} />}>{step.label}</BreadcrumbLink> : <BreadcrumbPage title={step.label}>{step.label}</BreadcrumbPage>}</BreadcrumbItem>
+                  {step !== trail[trail.length - 1] && <BreadcrumbSeparator />}
+                </Fragment>) : <BreadcrumbItem><BreadcrumbPage>{routeTitle}</BreadcrumbPage></BreadcrumbItem>}
               </BreadcrumbList>
             </Breadcrumb>
           </div>
@@ -111,11 +111,6 @@ function NavigationProgress({ state }: { state: 'idle' | 'loading' | 'submitting
 
 export function SectionHeading({ eyebrow, title, description, action, clampTitle }: { eyebrow?: string; title: string; description?: string; action?: ReactNode; clampTitle?: boolean }) {
   return <div className="section-heading"><div>{eyebrow && <p className="section-eyebrow">{eyebrow}</p>}<h1 className={clampTitle ? 'line-clamp-2' : undefined} title={clampTitle ? title : undefined}>{title}</h1>{description && <p className="section-description">{description}</p>}</div>{action && <div className="section-action">{action}</div>}</div>
-}
-
-function getPullRequestRoute(pathname: string) {
-  const segments = pathname.split('/').filter(Boolean).slice(1)
-  return segments[0] === 'repositories' && segments.length === 3 ? { repositoryId: segments[1], requestId: segments[2] } : null
 }
 
 function getRouteTitle(pathname: string) {

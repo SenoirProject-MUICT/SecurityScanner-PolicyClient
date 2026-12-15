@@ -13,6 +13,12 @@ test.describe('every Workspace settings section has the same header', () => {
       const header = page.locator('.ws-header')
       await expect(header.locator('p').first()).not.toBeEmpty()
       await expect(header.locator('.ws-header-text svg')).toHaveCount(0)
+      // The page fades in with a short slide; measure once it has stopped moving.
+      await expect.poll(async () => {
+        const first = await header.evaluate((node) => node.getBoundingClientRect().top)
+        await page.waitForTimeout(120)
+        return Math.abs(first - await header.evaluate((node) => node.getBoundingClientRect().top))
+      }).toBeLessThan(0.01)
       measured.push(await header.evaluate((node) => {
         const box = node.getBoundingClientRect()
         return { left: box.left, top: box.top, width: box.width, fontSize: getComputedStyle(node.querySelector('h1')!).fontSize }

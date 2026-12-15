@@ -9,6 +9,7 @@ import { ChecksSkeleton, FilesSkeleton, MergeBarSkeleton, PullRequestSkeleton } 
 import { ReviewStateBadge } from '@/components/review-request-card'
 import { formatRelative, shortSha } from '@/libs/repositories/format'
 import { usePullRequestStatus, useReviewRequest } from '@/libs/repositories/hooks'
+import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { useGithubLinkReturn } from '@/libs/repositories/use-github-link-return'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
 import { canActOnPullRequests } from '@/libs/workspaces/permissions'
@@ -24,6 +25,12 @@ export function ReviewDetailPage() {
   const { request, isLoading, isPartial, error } = useReviewRequest(requestId)
   const live = usePullRequestStatus(requestId)
   useGithubLinkReturn(requestId ?? '')
+  const repositoryName = request?.repositoryFullName.split('/').pop() || request?.repositoryFullName
+  const repositoryPath = `/repositories/${repositoryId}`
+  // Workspace › repository name › pull request title.
+  usePageBreadcrumb(request
+    ? [{ label: repositoryName ?? 'Repository', to: repositoryPath }, { label: request.title }]
+    : isLoading ? [{ label: '', pending: true }, { label: '', pending: true }] : [{ label: 'Repository', to: repositoryPath }, { label: 'Pull request' }])
 
   if (isLoading) return <PullRequestSkeleton />
   if (!request) {
