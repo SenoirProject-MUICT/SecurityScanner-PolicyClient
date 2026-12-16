@@ -58,6 +58,10 @@ def _callback_url(outcome: github_app_setup.SetupOutcome) -> str:
     """Built only from the configured app address or GitHub's, plus quoted path parts and an encoded query.
     The outcome carries no host; anything unexpected in it ends at the app home."""
     home = get_settings().app_base_url.rstrip("/")
+    if outcome.kind == "setup":
+        # The first-run wizard: a fixed path and a fixed set of results, nothing from the request.
+        result = outcome.reason if outcome.reason in github_app_setup.PLATFORM_RESULTS else None
+        return f"{home}/setup/github?{urlencode({'result': result or 'github_error'})}"
     if outcome.kind == "install" and outcome.app_slug and outcome.install_state:
         slug = quote(outcome.app_slug, safe="")
         query = urlencode({"state": outcome.install_state})

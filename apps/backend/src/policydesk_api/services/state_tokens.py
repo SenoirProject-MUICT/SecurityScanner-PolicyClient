@@ -24,8 +24,15 @@ def sign_state(data: dict, secret: str, purpose: str, now: float | None = None) 
     return f"{payload}.{_b64encode(_mac(secret, purpose, payload))}"
 
 
-def verify_state(token: str, secret: str, purpose: str, now: float | None = None) -> dict:
-    """Every state names a workspace ("w") and a user ("u"). A token signed for another purpose is invalid."""
+def verify_state(
+    token: str,
+    secret: str,
+    purpose: str,
+    now: float | None = None,
+    workspace_optional: bool = False,
+) -> dict:
+    """Every state names a workspace ("w") and a user ("u"); with `workspace_optional` ("w") may be null
+    (the first-run GitHub App setup has no workspace). A token signed for another purpose is invalid."""
     payload, _, signature = token.partition(".")
     try:
         valid = bool(secret) and hmac.compare_digest(
@@ -37,6 +44,7 @@ def verify_state(token: str, secret: str, purpose: str, now: float | None = None
     if not isinstance(data, dict) or not all(
         isinstance(data.get(key), expected)
         for key, expected in (("w", str), ("u", str), ("e", int))
+        if not (key == "w" and workspace_optional and data.get("w") is None and "w" in data)
     ):
         raise InvalidState()
     if data["e"] <= (now if now is not None else time.time()):
