@@ -242,3 +242,24 @@ def test_the_endpoint_takes_no_workspace_or_replace_flag(client):
     client.as_user(OWNER)
     for extra in ({"workspaceId": "ws-main"}, {"confirmReplace": True}):
         assert client.post(MANIFEST, json={"target": "personal", **extra}).status_code == 422
+
+
+# --- GET /integrations/github/status: where the App comes from, for step 3 of the wizard ---
+
+
+@pytest.mark.parametrize(
+    ("stored", "configured", "expected"),
+    [(True, True, "in_app"), (False, True, "server_settings"), (False, False, None)],
+)
+def test_github_status_says_where_the_app_comes_from(monkeypatch, stored, configured, expected):
+    from types import SimpleNamespace
+
+    from policydesk_api.services import github_app_credentials as credentials
+    from policydesk_api.services import repository_connections
+
+    monkeypatch.setattr(
+        repository_connections, "get_github_app", lambda: SimpleNamespace(configured=configured)
+    )
+    monkeypatch.setattr(credentials, "load_stored_app", lambda: object() if stored else None)
+
+    assert repository_connections.github_status() == {"configured": configured, "source": expected}
