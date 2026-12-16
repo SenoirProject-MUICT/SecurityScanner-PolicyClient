@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     sign_in_failures_per_email: int = 10
     sign_in_failures_per_address: int = 30
     password_change_failures_per_user: int = 10
+    # First-run setup code: failed attempts per client address and in total, in the same window.
+    setup_code_failures_per_address: int = 10
+    setup_code_failures_total: int = 100
     rate_limit_window_seconds: int = 15 * 60
     rate_limit_max_tracked_keys: int = 10_000
     # In-app updates. See README.md "Update".

@@ -280,6 +280,7 @@ async function runApplication() {
   If your computer asks whether Node or Python may accept incoming connections, allow it.
   Connect GitHub from this computer with plain "pnpm start".${others.length ? `\n  Not reachable? Try another address of this computer: --lan-ip ${others.join(' or ')}` : ''}\n`)
       }
+      printSetupCode(apiEnv)
       return
     }
     await new Promise((resolve) => setTimeout(resolve, 500))
@@ -288,6 +289,15 @@ async function runApplication() {
   console.warn('\n  The application has not answered yet. Check the messages above.')
   // Stopping makes the parent restore the previous version.
   if (afterUpdate) stop(1)
+}
+
+/** While this installation has no Platform owner, print the one-time code the setup wizard asks for.
+ * It goes to this terminal only: the command stores just its hash, and nothing logs it. */
+function printSetupCode(env) {
+  const result = spawnSync(venvPython, ['-m', 'policydesk_api.platform_cli', 'setup-code'], {
+    cwd: backend, env: { ...env, PYTHONPATH: path.join(backend, 'src') }, stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8',
+  })
+  if (result.status !== 0) console.warn(`  Warning: could not check first-run setup${result.stderr ? ` (${result.stderr.trim().split('\n').at(-1)})` : ''}.\n  If the app asks for a setup code, apply the database migrations and run "pnpm start" again.`)
 }
 
 function step(message) {

@@ -122,6 +122,12 @@ On Windows the updater is written to work the same way but has not been tested t
 
 The local setup is meant for your own computer and, with `--lan`, a network you trust. Local Supabase uses well-known default keys and database password, so `pnpm start` runs it on a Docker network that accepts connections from this computer only, and warns if it can still be reached from your network. Starting Supabase any other way (such as `pnpm supabase start` without `--network-id`) opens it to the network. Use a [hosted or properly secured Supabase](#use-a-hosted-supabase-instead) for real company data or a shared server.
 
+## Platform owner and the setup code
+
+The **Platform owner** is a global role for whoever runs the installation. It is separate from the workspace roles, and it gives no access to anyone's workspace data. While an installation has no Platform owner (a new install, or an existing one upgraded to this version), `pnpm start` prints a one-time **setup code** in the terminal: whoever claims the installation with it first becomes the Platform owner (the first-run setup screen that asks for it is coming in a follow-up release). The code works once, expires after 24 hours, and only its hash is stored; `pnpm start` prints a new one.
+
+If the Platform owner account is lost, run `pnpm reset-platform-owner` on the server. It needs the service-role key in `apps/backend/.env`. It removes the Platform owner, keeps every workspace and its data, and prints a new setup code. Any account, including an existing one, can then claim the installation with that code.
+
 ## Sign-in rate limiting
 
 Too many failed sign-ins from one place are paused for a few minutes, so passwords cannot be tried over and over. After 10 failed sign-ins for one email address, or 30 from one machine, in 15 minutes, the next attempt is told to wait; a wrong current password on the **Account settings** password form is limited the same way, per account. There is nothing to unlock — just wait, and signing in correctly clears the counter for that email. The numbers and the details are in [`apps/backend/README.md`](apps/backend/README.md#sign-in-rate-limiting).

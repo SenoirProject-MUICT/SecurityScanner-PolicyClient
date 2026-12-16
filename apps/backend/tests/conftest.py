@@ -9,6 +9,7 @@ from policydesk_api.core.config import Settings, get_settings
 from policydesk_api.core.rate_limit import get_sign_in_limiter
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import get_github_app
+from policydesk_api.services.platform_setup import get_setup_limiter
 
 # A developer's apps/backend/.env and POLICYDESK_* variables can point at real services, so tests
 # read neither. This has to run before anything imports policydesk_api.main.
@@ -27,7 +28,13 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 def clear_caches() -> None:
-    for cached in (get_settings, get_admin_client, get_github_app, get_sign_in_limiter):
+    for cached in (
+        get_settings,
+        get_admin_client,
+        get_github_app,
+        get_sign_in_limiter,
+        get_setup_limiter,
+    ):
         cached.cache_clear()
 
 
