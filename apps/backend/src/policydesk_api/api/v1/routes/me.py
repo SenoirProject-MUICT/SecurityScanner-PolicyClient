@@ -1,12 +1,42 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.core.images import AVATAR_MAX_BYTES
+from policydesk_api.services import preferences, whats_new
 from policydesk_api.services import profile_images as service
 
 router = APIRouter(prefix="/me", tags=["account"])
+
+
+class ReadVersionInput(BaseModel):
+    version: str = Field(pattern=r"^\d{1,6}\.\d{1,6}\.\d{1,6}$")
+
+
+class PreferencesInput(BaseModel):
+    checksLabel: Literal["checks", "pipeline"]  # noqa: N815 - the public JSON name
+
+
+@router.get("/whats-new")
+def get_whats_new(user: CurrentUser) -> dict:
+    return whats_new.get_state(user)
+
+
+@router.put("/whats-new")
+def mark_whats_new_read(payload: ReadVersionInput, user: CurrentUser) -> dict:
+    return whats_new.mark_read(user, payload.version)
+
+
+@router.get("/preferences")
+def get_preferences(user: CurrentUser) -> dict:
+    return preferences.get_preferences(user)
+
+
+@router.put("/preferences")
+def put_preferences(payload: PreferencesInput, user: CurrentUser) -> dict:
+    return preferences.set_checks_label(user, payload.checksLabel)
 
 
 @router.post("/avatar")

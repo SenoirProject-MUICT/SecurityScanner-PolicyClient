@@ -17,6 +17,7 @@ class AuthenticatedUser:
     name: str
     access_token: str
     supabase: Client
+    created_at: str | None = None
 
 
 def get_current_user(
@@ -57,7 +58,14 @@ def get_current_user(
         name=str(name or "Policy member"),
         access_token=access_token,
         supabase=client,
+        created_at=_iso(getattr(user, "created_at", None)),
     )
+
+
+def _iso(value: object) -> str | None:
+    if value is None:
+        return None
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
 
 
 CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
