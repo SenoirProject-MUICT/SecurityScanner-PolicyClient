@@ -3,7 +3,7 @@ import { Ellipsis, MailPlus, Trash2, UserRound, UserRoundCheck, UserRoundX } fro
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { getInitials } from '@/libs/utils'
+import { Avatar } from '@/components/ui/avatar'
 import { isWorkspaceOwner, type AssignableRole, type WorkspaceMember } from '@/libs/workspaces'
 import { RoleSelect } from './role-select'
 import { roleNames } from './roles'
@@ -28,7 +28,7 @@ export function MemberRow({ member, isSelf, canManage, busy, onRoleChange, onRea
   const isOwnerRow = isWorkspaceOwner(member.role)
 
   return <li className={`team-row${member.status === 'disabled' ? ' is-disabled' : ''}`}>
-    <span className="team-avatar" aria-hidden="true">{getInitials(name.replace(/[._-]+/g, ' ')) || 'M'}</span>
+    <Avatar name={name.replace(/[._-]+/g, ' ') || 'Member'} src={member.avatarUrl} size={32} className="team-avatar" />
     <div className="team-identity">
       <span className="team-name"><strong>{name}</strong>{isSelf && <Badge variant="outline">You</Badge>}</span>
       <span className="team-email">{member.email || 'Email unavailable'}</span>

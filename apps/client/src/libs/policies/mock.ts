@@ -237,7 +237,7 @@ function normalizePolicy(value: Partial<Policy>): Policy {
   return {
     id: value.id ?? crypto.randomUUID(), workspaceId: value.workspaceId ?? getMockWorkspaceId(value.ownerId ?? demoUser.id), name: value.name ?? 'Untitled policy', description: value.description ?? '',
     labels: value.labels ?? [], status, effectiveFrom: value.effectiveFrom ?? sampleRange?.from ?? null, effectiveUntil: value.effectiveUntil ?? sampleRange?.until ?? null,
-    ownerId: value.ownerId ?? demoUser.id, createdBy: value.createdBy ?? demoUser.name,
+    ownerId: value.ownerId ?? demoUser.id, createdBy: value.createdBy ?? demoUser.name, createdByAvatarUrl: value.createdByAvatarUrl ?? null,
     createdAt: value.createdAt ?? now, updatedAt: value.updatedAt ?? now,
     version: value.version ?? 1, submittedBy: value.submittedBy ?? null, submittedAt: value.submittedAt ?? null,
   }

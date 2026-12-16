@@ -44,7 +44,7 @@ export function PolicyHistory({ events, isLoading, error, currentUserId, hiddenN
         <ol className="policy-history-list">{visible.map((event) => {
           const actor = event.actorId && event.actorId === currentUserId ? 'You' : event.actorName || 'A workspace member'
           return <li key={event.id}>
-            <Avatar name={event.actorName || 'Member'} size={24} />
+            <Avatar name={event.actorName || 'Member'} src={event.actorAvatarUrl} size={24} />
             <div>
               <p><strong>{actor}</strong> {verbs[event.action](event.policyVersion)}{event.selfApproved && <span className="policy-self-tag">Self-approved, only admin</span>}</p>
               <time dateTime={event.occurredAt}>{formatDateTime(event.occurredAt)}</time>

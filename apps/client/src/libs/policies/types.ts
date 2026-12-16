@@ -9,6 +9,8 @@ export type Policy = {
   effectiveUntil: string | null
   ownerId: string
   createdBy: string
+  /** The creator's profile picture, when they uploaded one. */
+  createdByAvatarUrl?: string | null
   createdAt: string
   updatedAt: string
   /** Increases whenever reviewed content changes, so each approval decision covers one version. */
@@ -34,6 +36,7 @@ export type PolicyApprovalEvent = {
   action: PolicyApprovalAction
   actorId: string
   actorName: string
+  actorAvatarUrl?: string | null
   note: string
   selfApproved: boolean
   occurredAt: string

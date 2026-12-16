@@ -31,7 +31,6 @@ button.labels-name:hover .labels-chip { border-color: var(--muted-foreground); }
 .labels-count { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; color: var(--foreground); background: transparent; border: 0; border-radius: 4px; cursor: pointer; white-space: nowrap; }
 .labels-count svg { width: 14px; height: 14px; color: var(--muted-foreground); }
 .labels-count:hover { text-decoration: underline; text-underline-offset: 3px; }
-.labels-avatar { display: grid; flex: none; width: 22px; height: 22px; place-items: center; color: var(--success-text); background: var(--success-surface); border-radius: 50%; font-size: 9px; font-weight: 500; }
 .labels-more { display: grid; width: 28px; height: 28px; place-items: center; padding: 0; color: var(--muted-foreground); background: transparent; border: 0; border-radius: 7px; cursor: pointer; }
 .labels-more svg { width: 16px; height: 16px; }
 .labels-more:hover, .labels-more[data-popup-open] { color: var(--foreground); background: var(--accent); }

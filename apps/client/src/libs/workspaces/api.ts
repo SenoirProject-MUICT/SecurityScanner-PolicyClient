@@ -2,7 +2,7 @@ import { apiRequest, ApiError, ApiRoute, fileUploadForm, HttpMethod } from '@/li
 import { WorkspaceAccessDeniedError } from './errors'
 import type { CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceOption, WorkspaceRole } from './types'
 
-type FunctionMember = { id: string; workspace_id: string; user_id: string | null; email: string | null; display_name: string; role: WorkspaceRole; status: WorkspaceMember['status']; is_default: boolean; created_at: string }
+type FunctionMember = { id: string; workspace_id: string; user_id: string | null; email: string | null; display_name: string; avatar_url?: string | null; role: WorkspaceRole; status: WorkspaceMember['status']; is_default: boolean; created_at: string }
 
 export const apiWorkspaceMemberService: WorkspaceMemberService = {
   async listWorkspaces() {
@@ -59,5 +59,5 @@ async function invoke<T = unknown>(body: Record<string, unknown>): Promise<T> {
 }
 
 function mapMember(row: FunctionMember): WorkspaceMember {
-  return { id: row.id, workspaceId: row.workspace_id, userId: row.user_id, email: row.email ?? '', name: row.display_name || row.email?.split('@')[0] || 'Workspace member', role: row.role, status: row.status, isDefault: row.is_default, createdAt: row.created_at }
+  return { id: row.id, workspaceId: row.workspace_id, userId: row.user_id, email: row.email ?? '', name: row.display_name || row.email?.split('@')[0] || 'Workspace member', avatarUrl: row.avatar_url ?? null, role: row.role, status: row.status, isDefault: row.is_default, createdAt: row.created_at }
 }

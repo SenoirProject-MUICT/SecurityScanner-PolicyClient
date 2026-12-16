@@ -8,6 +8,7 @@ from policydesk_api.core.permissions import (
 )
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import labels as repository
+from policydesk_api.services.avatars import add_avatar_urls
 
 MIN_LABEL_LENGTH = 2
 MAX_LABEL_LENGTH = 32
@@ -17,7 +18,10 @@ WRITE_LABELS = "Only a security admin or the owner can manage labels."
 
 def list_labels(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
-    return [_map_label(row) for row in repository.list_label_rows(user.supabase, workspace_id)]
+    labels = [_map_label(row) for row in repository.list_label_rows(user.supabase, workspace_id)]
+    return add_avatar_urls(
+        get_admin_client(), labels, id_key="ownerId", out_key="createdByAvatarUrl"
+    )
 
 
 def create_label(user: AuthenticatedUser, workspace_id: str, raw_name: str) -> dict:

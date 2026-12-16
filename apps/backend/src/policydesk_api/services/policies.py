@@ -13,6 +13,7 @@ from policydesk_api.core.permissions import (
 )
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import policies as repository
+from policydesk_api.services.avatars import add_avatar_urls
 
 logger = logging.getLogger("policydesk.api.policies")
 
@@ -28,7 +29,12 @@ WRITE_POLICIES = "Only a security admin or the owner can change policies."
 
 def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
-    return [_map_policy(row) for row in repository.list_policy_rows(user.supabase, workspace_id)]
+    policies = [
+        _map_policy(row) for row in repository.list_policy_rows(user.supabase, workspace_id)
+    ]
+    return add_avatar_urls(
+        get_admin_client(), policies, id_key="ownerId", out_key="createdByAvatarUrl"
+    )
 
 
 def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> dict:
@@ -250,7 +256,7 @@ def delete_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) ->
 
 def list_policy_history(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> list[dict]:
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
-    return [
+    events = [
         {
             "id": row["id"],
             "workspaceId": row["workspace_id"],
@@ -266,6 +272,7 @@ def list_policy_history(user: AuthenticatedUser, workspace_id: str, policy_id: s
         }
         for row in repository.list_approval_event_rows(user.supabase, workspace_id, policy_id)
     ]
+    return add_avatar_urls(get_admin_client(), events, id_key="actorId", out_key="actorAvatarUrl")
 
 
 def list_policy_activity(user: AuthenticatedUser, workspace_id: str) -> list[dict]:

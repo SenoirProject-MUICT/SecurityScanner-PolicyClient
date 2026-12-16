@@ -76,7 +76,6 @@
 
 .library-creator { display: flex; min-width: 0; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 12px; }
 .library-creator > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.library-avatar { display: grid; width: 22px; height: 22px; flex: none; place-items: center; color: var(--success-text); background: var(--success-surface); border-radius: 50%; font-size: 9px; font-weight: 500; }
 .library-date { flex: none; color: var(--library-text); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .library-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

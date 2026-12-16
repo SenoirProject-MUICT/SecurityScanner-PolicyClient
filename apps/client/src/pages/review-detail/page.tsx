@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router'
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Avatar } from '@/components/ui/avatar'
 import { ChangedFilesList } from '@/components/changed-files-list'
 import { PullRequestActions } from '@/components/pull-request-actions'
 import { PullRequestChecks } from '@/components/pull-request-checks'
@@ -49,7 +50,7 @@ export function ReviewDetailPage() {
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
         <ReviewStateBadge state={live.status?.state ?? request.state} isDraft={live.status?.isDraft ?? request.isDraft} />
-        <span className="flex items-center gap-1.5"><span aria-hidden="true" className="inline-flex size-6 items-center justify-center rounded-full bg-muted text-[11px] font-medium text-foreground">{request.author.login.slice(0, 2).toUpperCase()}</span><span className="font-medium text-foreground">{request.author.login}</span></span>
+        <span className="flex items-center gap-1.5"><Avatar name={request.author.login} src={request.author.avatarUrl} size={24} /><span className="font-medium text-foreground">{request.author.login}</span></span>
         <span className="max-sm:hidden">wants to merge</span>
         <span className="flex min-w-0 max-w-full items-center gap-1.5"><span className={branchChip} title={request.sourceBranch}>{request.sourceBranch}</span><ArrowRight aria-label="into" className="size-3.5 shrink-0" /><span className={branchChip} title={request.targetBranch}>{request.targetBranch}</span></span>
         <span className="max-sm:hidden">Head <code className="font-mono">{shortSha(request.headSha)}</code></span>
