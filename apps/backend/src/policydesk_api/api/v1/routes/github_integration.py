@@ -1,4 +1,5 @@
 import json
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
@@ -49,15 +50,24 @@ def start_app_setup(payload: StartGithubAppInput, user: CurrentUser) -> dict:
 def app_setup_callback(
     code: str | None = None, state: str | None = None, error: str | None = None
 ) -> RedirectResponse:
-    target = github_app_setup.complete(code, state, error)
+    outcome = github_app_setup.complete(code, state, error)
+    return RedirectResponse(_callback_url(outcome), status_code=302)
+
+
+def _callback_url(outcome: github_app_setup.SetupOutcome) -> str:
+    """Built only from the configured app address or GitHub's, plus quoted path parts and an encoded query.
+    The outcome carries no host; anything unexpected in it ends at the app home."""
     home = get_settings().app_base_url.rstrip("/")
-    github = get_github_app().web_url
-    # Only ever back to the web app or on to GitHub, whatever the callback computed.
-    if target.startswith(f"{home}/"):
-        return RedirectResponse(target, status_code=302)
-    if target.startswith(f"{github}/"):
-        return RedirectResponse(target, status_code=302)
-    return RedirectResponse(home, status_code=302)
+    if outcome.kind == "install" and outcome.app_slug and outcome.install_state:
+        slug = quote(outcome.app_slug, safe="")
+        query = urlencode({"state": outcome.install_state})
+        return f"{get_github_app().web_url}/apps/{slug}/installations/new?{query}"
+    reason = github_app_setup.REASONS.get(outcome.reason, "github_error")
+    query = urlencode({"github_app": "error", "reason": reason})
+    workspace_id = outcome.workspace_id
+    if workspace_id and github_app_setup.WORKSPACE_ID.fullmatch(workspace_id):
+        return f"{home}/{quote(workspace_id, safe='')}/repositories?{query}"
+    return f"{home}/?{query}"
 
 
 @router.get("/install-url")

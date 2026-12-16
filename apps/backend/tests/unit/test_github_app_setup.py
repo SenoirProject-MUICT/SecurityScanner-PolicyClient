@@ -15,6 +15,7 @@ import pytest
 import time_machine
 from fastapi import HTTPException
 
+from policydesk_api.api.v1.routes.github_integration import _callback_url
 from policydesk_api.core.config import get_settings
 from policydesk_api.integrations import github as github_module
 from policydesk_api.integrations.github import GitHubApp
@@ -169,7 +170,7 @@ class World:
         )
 
     def connect(self, user_id="owner", workspace=W_MAIN, code=APP_SECRETS["code"], **options):
-        return setup.complete(code, self.start(user_id, workspace, **options)["state"], None)
+        return complete_url(code, self.start(user_id, workspace, **options)["state"], None)
 
 
 @pytest.fixture
@@ -181,6 +182,11 @@ def no_secret_in(*things, caplog=None):
     text = json.dumps(things, default=str) + (caplog.text if caplog else "")
     for secret in (*APP_SECRETS.values(), app_key()[0].splitlines()[1]):
         assert secret not in text
+
+
+def complete_url(code, state, error) -> str:
+    """The address the callback route would redirect to."""
+    return _callback_url(setup.complete(code, state, error))
 
 
 def error_reason(url: str) -> str:
@@ -290,7 +296,7 @@ def test_the_callback_stores_the_app_encrypted_and_sends_the_owner_to_install_it
     caplog.set_level(logging.DEBUG)
     start = world.start()
 
-    url = setup.complete(APP_SECRETS["code"], start["state"], None)
+    url = complete_url(APP_SECRETS["code"], start["state"], None)
 
     assert world.github.conversions == [f"/app-manifests/{APP_SECRETS['code']}/conversions"]
     parts = urlsplit(url)
@@ -344,7 +350,7 @@ def test_a_personal_app_must_belong_to_a_user(world):
 
 @pytest.mark.parametrize("state", [None, "", "garbage", "a.b", "x" * 5000])
 def test_a_bad_state_is_refused_without_calling_github(world, state):
-    url = setup.complete("code", state, None)
+    url = complete_url("code", state, None)
 
     assert error_reason(url) == "invalid_state"
     assert world.github.conversions == []
@@ -358,7 +364,7 @@ def test_a_state_signed_for_something_else_is_refused(world):
         "github-install-state",
     )
 
-    assert error_reason(setup.complete("code", other, None)) == "invalid_state"
+    assert error_reason(complete_url("code", other, None)) == "invalid_state"
 
 
 def test_a_state_with_the_wrong_secret_is_refused(world):
@@ -368,7 +374,7 @@ def test_a_state_with_the_wrong_secret_is_refused(world):
         setup.PURPOSE,
     )
 
-    assert error_reason(setup.complete("code", forged, None)) == "invalid_state"
+    assert error_reason(complete_url("code", forged, None)) == "invalid_state"
     assert world.github.conversions == []
 
 
@@ -377,7 +383,7 @@ def test_an_expired_state_returns_to_the_workspace(world):
         start = world.start()
         clock.shift(601)
 
-        url = setup.complete("code", start["state"], None)
+        url = complete_url("code", start["state"], None)
 
     assert error_reason(url) == "expired_state"
     assert url.startswith(f"https://app.test/{W_MAIN}/repositories?")
@@ -386,10 +392,10 @@ def test_an_expired_state_returns_to_the_workspace(world):
 
 def test_a_replayed_link_is_refused_and_does_not_call_github_again(world):
     start = world.start()
-    assert "installations/new" in setup.complete("code", start["state"], None)
+    assert "installations/new" in complete_url("code", start["state"], None)
     world.store.row = None  # even if the connection were gone, the link is spent
 
-    url = setup.complete("code", start["state"], None)
+    url = complete_url("code", start["state"], None)
 
     assert error_reason(url) == "invalid_state"
     assert len(world.github.conversions) == 1
@@ -406,7 +412,7 @@ def test_a_state_issued_to_someone_else_is_refused_even_with_the_right_signature
     )
     assert start["state"] != stolen
 
-    assert error_reason(setup.complete("code", stolen, None)) == "invalid_state"
+    assert error_reason(complete_url("code", stolen, None)) == "invalid_state"
     assert world.store.row is None
 
 
@@ -425,7 +431,7 @@ def test_a_cross_workspace_attacker_cannot_land_a_connection_in_another_workspac
         base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=") + "." + signature
     )
 
-    assert error_reason(setup.complete("code", forged, None)) == "invalid_state"
+    assert error_reason(complete_url("code", forged, None)) == "invalid_state"
     assert world.store.row is None
 
 
@@ -435,7 +441,7 @@ def test_a_state_for_a_workspace_the_user_has_left_is_refused_at_the_callback(wo
         m for m in world.db.memberships if m["user_id"] != "owner" or m["workspace_id"] != W_MAIN
     ]
 
-    assert error_reason(setup.complete("code", start["state"], None)) == "not_admin"
+    assert error_reason(complete_url("code", start["state"], None)) == "not_admin"
     assert world.github.conversions == []
 
 
@@ -445,7 +451,7 @@ def test_an_owner_demoted_while_on_github_is_refused(world):
         if membership["user_id"] == "owner":
             membership["role"] = "reviewer"
 
-    assert error_reason(setup.complete("code", start["state"], None)) == "not_admin"
+    assert error_reason(complete_url("code", start["state"], None)) == "not_admin"
     assert world.store.row is None
 
 
@@ -455,13 +461,13 @@ def test_a_user_who_lost_their_membership_status_is_refused(world):
         if membership["user_id"] == "owner":
             membership["status"] = "removed"
 
-    assert error_reason(setup.complete("code", start["state"], None)) == "not_admin"
+    assert error_reason(complete_url("code", start["state"], None)) == "not_admin"
 
 
 def test_cancelling_on_github_returns_to_the_app(world):
     start = world.start()
 
-    assert error_reason(setup.complete(None, start["state"], "access_denied")) == "cancelled"
+    assert error_reason(complete_url(None, start["state"], "access_denied")) == "cancelled"
     assert world.store.row is None
 
 
@@ -537,7 +543,7 @@ def test_a_link_started_before_someone_connected_cannot_overwrite_at_the_callbac
     world.connect()
     before = dict(world.store.row)
 
-    assert error_reason(setup.complete("code", stale["state"], None)) == "already_connected"
+    assert error_reason(complete_url("code", stale["state"], None)) == "already_connected"
     assert world.store.row == before
 
 
@@ -675,7 +681,7 @@ def test_a_failed_read_does_not_overwrite_at_the_callback(world, monkeypatch):
         world.store, "get_credentials_row", lambda admin: (_ for _ in ()).throw(RuntimeError())
     )
 
-    assert error_reason(setup.complete("code", stale["state"], None)) == "github_error"
+    assert error_reason(complete_url("code", stale["state"], None)) == "github_error"
     assert world.store.row == before
 
 
@@ -768,7 +774,7 @@ def test_a_replace_updates_the_connected_time(world):
 )
 def test_a_hostile_workspace_or_reason_cannot_steer_the_error_redirect(world, workspace):
     for reason in ("https://evil.test", "x&github_app=ok", "invalid_state"):
-        url = setup._app_url(workspace, {"reason": reason})
+        url = _callback_url(setup.SetupOutcome("error", workspace_id=workspace, reason=reason))
 
         assert url.startswith("https://app.test/")
         assert urlsplit(url).netloc == "app.test"
@@ -877,15 +883,14 @@ def test_the_callback_never_redirects_anywhere_else(world, monkeypatch):
     from policydesk_api.main import app
 
     client = TestClient(app)
-    for target, expected in (
-        ("https://evil.test/x", "https://app.test"),
-        ("https://app.test.evil.test/x", "https://app.test"),
-        ("https://app.test/ws/repositories?a=1", "https://app.test/ws/repositories?a=1"),
+    for outcome, expected in (
+        (setup.SetupOutcome("error", workspace_id="//evil.test"), "https://app.test/?"),
+        (setup.SetupOutcome("error", workspace_id="ws"), "https://app.test/ws/repositories?"),
         (
-            "https://github.com/apps/x/installations/new",
-            "https://github.com/apps/x/installations/new",
+            setup.SetupOutcome("install", app_slug="x", install_state="s"),
+            "https://github.com/apps/x/",
         ),
     ):
-        monkeypatch.setattr(setup, "complete", lambda *args, target=target: target)
+        monkeypatch.setattr(setup, "complete", lambda *args, outcome=outcome: outcome)
         landed = client.get("/api/v1/integrations/github/app/callback", follow_redirects=False)
-        assert landed.headers["location"] == expected
+        assert landed.headers["location"].startswith(expected)
