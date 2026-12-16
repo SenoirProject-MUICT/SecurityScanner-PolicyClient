@@ -24,6 +24,8 @@ export type WorkspaceMember = {
   userId: string | null
   email: string
   name: string
+  /** The member's profile picture, when they uploaded one. */
+  avatarUrl?: string | null
   role: WorkspaceRole
   status: WorkspaceMemberStatus
   isDefault: boolean
@@ -46,6 +48,9 @@ export type WorkspaceInvite = {
   workspaceName: string
   /** Display name of the admin who sent it, or an empty string when unknown. */
   invitedBy: string
+  invitedByAvatarUrl?: string | null
+  /** The workspace's banner, shown as its avatar. */
+  workspaceBannerUrl?: string | null
   invitedAt: string
 }
 

@@ -18,7 +18,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { PolicyActionsSheet } from '@/components/policy-actions-sheet'
 import { PolicySchedule } from '@/components/policy-schedule'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { getInitials } from '@/libs/utils'
+import { Avatar } from '@/components/ui/avatar'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import './policies.css'
@@ -230,7 +230,7 @@ function PolicyCard({ policy, onOpen, canEdit, canDelete, isMobile, onMore, onEd
     <div className="library-card-head"><strong className="library-card-title" title={policy.name}>{policy.name}</strong>{!isMobile && <PolicyStatusBadge policy={policy} icon />}</div>
     <span className="library-card-description">{policy.description || NO_SUMMARY}</span>
     {isMobile ? <div className="library-card-meta"><PolicyStatusBadge policy={policy} icon /><PolicyLabels labels={policy.labels} limit={3} /></div> : <PolicyLabels labels={policy.labels} limit={3} />}
-    <div className="library-card-footer"><Creator name={policy.createdBy} /><span className="library-date">Updated {formatDate(policy.updatedAt)}</span></div>
+    <div className="library-card-footer"><Creator name={policy.createdBy} src={policy.createdByAvatarUrl} /><span className="library-date">Updated {formatDate(policy.updatedAt)}</span></div>
   </>
   const props = {
     className: isMobile ? 'library-card is-compact' : 'library-card',
@@ -264,7 +264,7 @@ function PolicyRow({ policy, onOpen, canEdit, canDelete, onEdit, onDelete }: {
     <PolicyStatusBadge policy={policy} icon />
     <span className="library-row-main"><strong title={policy.name}>{policy.name}</strong><small>{policy.description || NO_SUMMARY}</small></span>
     <PolicyLabels labels={policy.labels} limit={2} />
-    <span className="library-row-creator"><span className="sr-only">Created by</span><Creator name={policy.createdBy} /></span>
+    <span className="library-row-creator"><span className="sr-only">Created by</span><Creator name={policy.createdBy} src={policy.createdByAvatarUrl} /></span>
     <span className="library-date"><span className="sr-only">Updated</span> {formatDate(policy.updatedAt)}</span>
   </button>
   if (!canManage) return row
@@ -305,9 +305,9 @@ function PolicyMenu({ policy, canEdit, canDelete, onOpen, onEdit, onDelete }: {
   </ContextMenuContent>
 }
 
-function Creator({ name }: { name: string }) {
+function Creator({ name, src }: { name: string; src?: string | null }) {
   const shown = name || 'Unknown member'
-  return <span className="library-creator"><span className="library-avatar" aria-hidden="true">{getInitials(shown)}</span><span title={shown}>{shown}</span></span>
+  return <span className="library-creator"><Avatar name={shown} src={src} size={24} /><span title={shown}>{shown}</span></span>
 }
 
 function PolicyLabels({ labels, limit }: { labels: string[]; limit: number }) {

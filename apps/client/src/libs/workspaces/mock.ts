@@ -31,7 +31,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     return data.members
       .filter((member) => member.userId === user.id && member.status === 'invited')
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-      .map((member): WorkspaceInvite => ({ inviteId: member.id, workspaceId: member.workspaceId, workspaceName: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', invitedBy: member.invitedBy ?? '', invitedAt: member.createdAt }))
+      .map((member): WorkspaceInvite => ({ inviteId: member.id, workspaceId: member.workspaceId, workspaceName: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', workspaceBannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, invitedBy: member.invitedBy ?? '', invitedAt: member.createdAt }))
   },
   async acceptInvite(inviteId) {
     await simulateMockLoading()

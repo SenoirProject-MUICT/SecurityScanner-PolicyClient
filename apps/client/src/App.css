@@ -1664,7 +1664,10 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .wordmark .brand-logo-lockup { width: 142px; }
 /* Standard avatar: initials until a stored image loads, then the image covers the box. */
 .ui-avatar { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; overflow: hidden; color: var(--avatar-fallback-text); background: var(--avatar-fallback-surface); box-shadow: inset 0 0 0 1px var(--avatar-ring); font-size: var(--type-xs); font-weight: 600; line-height: 1; }
+.ui-avatar > * { grid-area: 1 / 1; }
 .ui-avatar > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* A picture that failed to load stays mounted (lazy loading) but never shows its broken-image icon. */
+.ui-avatar > img[data-error] { display: none; }
 .ui-avatar-person { border-radius: var(--radius-full); }
 .ui-avatar-workspace { border-radius: var(--radius-control); }
 .ui-avatar-24 { width: 24px; height: 24px; border-radius: var(--radius-item); font-size: 10px; }

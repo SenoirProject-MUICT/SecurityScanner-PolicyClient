@@ -275,7 +275,8 @@ def test_a_duplicate_email_conflicts_with_a_message_for_its_state(status, messag
 class ListAdmin:
     """Answers the three listing queries, by table and call order."""
 
-    def __init__(self, invites, workspaces, inviters):
+    def __init__(self, invites, workspaces, inviters, profiles=()):
+        self.profiles = list(profiles)
         self.invites = invites
         self.workspaces = workspaces
         self.inviters = inviters
@@ -302,6 +303,8 @@ class ListAdmin:
     def execute(self):
         if self.current == "workspaces":
             return Resp(self.workspaces)
+        if self.current == "profiles":
+            return Resp(self.profiles)
         if self.membership_selects == 1:
             return Resp(self.invites)
         return Resp(self.inviters)
@@ -317,8 +320,9 @@ def test_listing_invites_shows_the_workspace_and_who_sent_it():
                 "created_at": "2026-01-01T00:00:00+00:00",
             }
         ],
-        workspaces=[{"id": "w-1", "name": "Team"}],
+        workspaces=[{"id": "w-1", "name": "Team", "banner_url": "https://img/team.png"}],
         inviters=[{"workspace_id": "w-1", "user_id": "u-admin", "display_name": "Alex Admin"}],
+        profiles=[{"id": "u-admin", "avatar_url": "https://img/alex.png"}],
     )
 
     listed = members._list_invites(admin, make_user("u-1"))
@@ -328,7 +332,9 @@ def test_listing_invites_shows_the_workspace_and_who_sent_it():
             "inviteId": "m-1",
             "workspaceId": "w-1",
             "workspaceName": "Team",
+            "workspaceBannerUrl": "https://img/team.png",
             "invitedBy": "Alex Admin",
+            "invitedByAvatarUrl": "https://img/alex.png",
             "invitedAt": "2026-01-01T00:00:00+00:00",
         }
     ]
@@ -345,6 +351,8 @@ def test_listing_invites_without_an_inviter_or_name_falls_back():
 
     assert listed[0]["workspaceName"] == "Workspace"
     assert listed[0]["invitedBy"] == ""
+    assert listed[0]["invitedByAvatarUrl"] is None
+    assert listed[0]["workspaceBannerUrl"] is None
 
 
 def test_listing_without_pending_invites_skips_the_extra_queries():

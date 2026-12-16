@@ -162,7 +162,7 @@ export function LabelsPage() {
                   <LabelNameForm initialName={name} hint={count ? `Also renames it on ${count} ${count === 1 ? 'policy' : 'policies'}.` : 'Policies that use it are renamed too.'} submitLabel="Save" pendingLabel="Saving…" onSubmit={(next) => submitRename(name, next)} onCancel={() => cancelRename(name)} />
                 </div></div>
               }
-              return <LabelRow key={name} name={name} createdBy={record?.createdBy} count={count} canManage={canManage}
+              return <LabelRow key={name} name={name} createdBy={record?.createdBy} createdByAvatarUrl={record?.createdByAvatarUrl} count={count} canManage={canManage}
                 onRename={() => { if (canManage) setEditor({ mode: 'rename', name }) }}
                 onRemove={() => { if (canManage) { removedRef.current = false; setRemoval({ name, open: true }) } }}
                 onBrowse={() => browse(name)} />

@@ -10,7 +10,7 @@ import type { WorkspaceInvite } from '@/libs/workspaces'
 import { useWorkspaceInvites } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { formatRelative } from '@/libs/repositories/format'
-import { getInitials } from '@/libs/utils'
+import { Avatar } from '@/components/ui/avatar'
 import './workspace-invite-list.css'
 
 type Props = { className?: string }
@@ -95,7 +95,7 @@ export function WorkspaceInviteList({ className = '' }: Props) {
         ? <div className="workspace-invite-list" aria-hidden="true">{[0, 1].map((row) => <div className="workspace-invite is-loading" key={row}><Skeleton className="workspace-invite-tile" /><div className="workspace-invite-copy"><Skeleton className="workspace-invite-title-line" /><Skeleton className="workspace-invite-meta-line" /></div></div>)}</div>
         : invites.length > 0 && <ul className="workspace-invite-list">
           {invites.map((invite) => <li className="workspace-invite" key={invite.inviteId}>
-            <span className="workspace-invite-tile" aria-hidden="true">{getInitials(invite.workspaceName)}</span>
+            <Avatar name={invite.workspaceName} src={invite.workspaceBannerUrl} shape="workspace" size={40} className="workspace-invite-tile" />
             <div className="workspace-invite-copy">
               <strong className="workspace-invite-workspace">{invite.workspaceName}</strong>
               <p className="workspace-invite-meta">

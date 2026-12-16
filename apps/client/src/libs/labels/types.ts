@@ -1,4 +1,4 @@
-export type PolicyLabel = { id: string; workspaceId: string; name: string; ownerId: string; createdBy: string; createdAt: string }
+export type PolicyLabel = { id: string; workspaceId: string; name: string; ownerId: string; createdBy: string; createdByAvatarUrl?: string | null; createdAt: string }
 export type LabelRepository = {
   list(workspaceId: string): Promise<PolicyLabel[]>
   create(name: string, ownerId: string, createdBy: string, workspaceId: string): Promise<PolicyLabel>

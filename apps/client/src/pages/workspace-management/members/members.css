@@ -14,7 +14,6 @@
 .team-list { margin: 0; padding: 0; list-style: none; }
 .team-row { display: flex; min-height: 54px; align-items: center; gap: 12px; padding-block: 8px; border-top: 1px solid var(--border); }
 .team-row:last-child { border-bottom: 1px solid var(--border); }
-.team-avatar { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--success-text) 13%, transparent); color: var(--success-text); font-size: 11px; font-weight: 500; }
 .team-identity { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
 .team-name { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .team-name strong { overflow: hidden; color: var(--foreground); font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }

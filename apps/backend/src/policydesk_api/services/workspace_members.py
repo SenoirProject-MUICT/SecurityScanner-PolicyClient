@@ -18,6 +18,7 @@ from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import ASSIGNABLE_ROLES, OWNER, REVIEWER, SECURITY_ADMIN
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.schemas.workspace import WorkspaceAction
+from policydesk_api.services.avatars import add_avatar_urls, avatar_urls_by_user
 
 logger = logging.getLogger("policydesk.api.workspace")
 # The one owner per workspace cannot be removed or demoted; ownership moves
@@ -82,6 +83,7 @@ def execute_workspace_member_action(
             .data
             or []
         )
+        add_avatar_urls(admin, rows, id_key="user_id", out_key="avatar_url")
         return {"members": rows, "canManage": is_owner}
     if not is_owner:
         raise HTTPException(status_code=403, detail=MANAGE_MEMBERS)
@@ -883,11 +885,11 @@ def _list_invites(admin: Any, user: AuthenticatedUser) -> list[dict]:
     )
     if not rows:
         return []
-    names = {
-        row["id"]: row["name"]
+    workspace_rows = {
+        row["id"]: row
         for row in (
             admin.table("workspaces")
-            .select("id,name")
+            .select("id,name,banner_url")
             .in_("id", [row["workspace_id"] for row in rows])
             .execute()
             .data
@@ -909,12 +911,15 @@ def _list_invites(admin: Any, user: AuthenticatedUser) -> list[dict]:
         inviters = {
             (row["user_id"], row["workspace_id"]): row["display_name"] for row in inviter_rows
         }
+    inviter_avatars = avatar_urls_by_user(admin, inviter_ids)
     return [
         {
             "inviteId": row["id"],
             "workspaceId": row["workspace_id"],
-            "workspaceName": names.get(row["workspace_id"], "Workspace"),
+            "workspaceName": workspace_rows.get(row["workspace_id"], {}).get("name", "Workspace"),
+            "workspaceBannerUrl": workspace_rows.get(row["workspace_id"], {}).get("banner_url"),
             "invitedBy": inviters.get((row.get("invited_by"), row["workspace_id"]), ""),
+            "invitedByAvatarUrl": inviter_avatars.get(row.get("invited_by") or ""),
             "invitedAt": row["created_at"],
         }
         for row in rows
