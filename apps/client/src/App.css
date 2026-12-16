@@ -158,10 +158,11 @@
   --sidebar-surface: #edf1ec;
   --app-surface: var(--surface-panel);
 
-  /* One layering scale. A sheet opened from a dialog (the phone date picker) takes --z-dialog via <SheetContent layer="dialog"); DOM order then keeps it above that dialog.
+  /* One layering scale. --z-alert is a confirmation opened from a popover (revoke a join code), so it covers the popover.
+     A sheet opened from a dialog (the phone date picker) takes --z-dialog via <SheetContent layer="dialog"); DOM order then keeps it above that dialog.
       Components may use +1 inside themselves; overlays take the token of what they are. */
   --z-base: 0; --z-sticky: 10; --z-sidebar: 20; --z-floating: 30; --z-sheet: 40;
-  --z-dialog: 50; --z-popover: 60; --z-tooltip: 70; --z-toast: 80; --z-progress: 90;
+  --z-dialog: 50; --z-popover: 60; --z-alert: 65; --z-tooltip: 70; --z-toast: 80; --z-progress: 90;
   --nav-active-icon: var(--brand);
 
   /* overlays */

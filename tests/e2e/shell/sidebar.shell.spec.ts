@@ -68,7 +68,7 @@ test.describe('Sidebar structure', () => {
       expect(style).toEqual({
         borderWidth: '1px',
         // The design's --border-default is below 3:1 on the canvas; this is the lightest passing tone.
-        borderColor: theme === 'light' ? 'rgb(133, 145, 134)' : 'rgb(112, 112, 112)',
+        borderColor: theme === 'light' ? 'rgb(116, 131, 122)' : 'rgb(112, 112, 112)',
         radius: '8px',
         height: 32,
         kbdSize: '11px',

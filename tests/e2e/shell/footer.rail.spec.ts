@@ -15,7 +15,8 @@ test('stacks the gear above the avatar in the collapsed rail @regression', async
   expect(Math.abs(gear.x + gear.width / 2 - (avatar.x + avatar.width / 2))).toBeLessThan(2)
   expect(gear.y).toBeLessThan(avatar.y)
 
-  await quickSettingsButton(page).focus()
+  // Hover, not focus: a script focus() after a mouse click is not focus-visible, so no tooltip opens on CI.
+  await quickSettingsButton(page).hover()
   const hint = tooltip(page, 'Quick settings')
   await expect(hint).toBeVisible()
   expect((await hint.boundingBox())!.x).toBeGreaterThan(gear.x + gear.width)

@@ -41,6 +41,6 @@ test('menus use the layering scale: popover 60 over the sidebar 20 @regression',
   await expect(page.getByRole('menu')).toBeVisible()
   expect(await positioner.evaluate((element) => getComputedStyle(element).zIndex)).toBe('60')
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--z-popover').trim())).toBe('60')
-  expect(await page.evaluate(() => ['sidebar', 'sheet', 'dialog', 'tooltip', 'toast'].map((name) => getComputedStyle(document.documentElement).getPropertyValue(`--z-${name}`).trim()))).toEqual(['20', '40', '50', '70', '80'])
+  expect(await page.evaluate(() => ['sidebar', 'sheet', 'dialog', 'alert', 'tooltip', 'toast'].map((name) => getComputedStyle(document.documentElement).getPropertyValue(`--z-${name}`).trim()))).toEqual(['20', '40', '50', '65', '70', '80'])
   expect(await zIndexOf(page, '.ui-tooltip, [data-slot="sidebar-container"]')).not.toBe('auto')
 })
