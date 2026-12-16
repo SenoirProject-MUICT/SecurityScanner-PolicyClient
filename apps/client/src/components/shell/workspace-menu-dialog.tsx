@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router'
-import { Check, ChevronsUpDown, LayoutGrid, Mail, Settings, UserPlus } from 'lucide-react'
+import { Check, ChevronsUpDown, History, LayoutGrid, Mail, Settings, UserPlus } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { SheetGrab } from '@/components/shell/sheet-grab'
 import {
@@ -22,6 +22,9 @@ import { InviteDialog } from '@/components/workspace/invite-dialog'
 import { useWorkspaceInvites, useWorkspaceMembers } from '@/libs/workspaces/hooks'
 import { canManageMembers, roleLabels } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
+import { APP_BUILD_LABEL } from '@/libs/updates/version'
+import { useUpdateInfo } from '@/libs/updates/hooks'
+import { useUpdateUiStore } from '@/stores/update-ui-store'
 import type { WorkspaceOption } from '@/libs/workspaces/types'
 
 type WorkspaceMenuProps = {
@@ -51,6 +54,9 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
   // Inviting and opening settings belong to the owner; nobody else sees either entry.
   const canInvite = canManageMembers(current?.role)
   const rail = state === 'collapsed' && !isMobile
+  const { info, canManageUpdates } = useUpdateInfo()
+  const showUpdateUi = useUpdateUiStore((store) => store.show)
+  const available = Boolean(canManageUpdates && info?.updateAvailable)
 
   function changeOpen(next: boolean) {
     setOpen(next)
@@ -66,6 +72,12 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
   function startInvite() {
     setOpen(false)
     setInviteOpen(true)
+  }
+
+  function openWhatsNew() {
+    setOpen(false)
+    if (isMobile) onCloseDrawer()
+    showUpdateUi(available ? 'update' : 'history')
   }
 
   function closeDrawer() {
@@ -85,7 +97,7 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
 
   const shared = {
     workspaceId, workspaceName, current, meta, workspaces, query, setQuery, inviteCount, canInvite,
-    selectWorkspace, startInvite, closeDrawer,
+    selectWorkspace, startInvite, closeDrawer, openWhatsNew, available,
   }
 
   if (isMobile) return <>
@@ -121,7 +133,11 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
         {canInvite && <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to={withWorkspaceId('/workspace-management?section=general', workspaceId)} onClick={closeDrawer} />}>
           <Settings aria-hidden="true" strokeWidth={1.75} />Settings
         </DropdownMenuLinkItem>}
-        {canInvite && <DropdownMenuSeparator />}
+        <DropdownMenuItem className="shell-menu-row" onClick={openWhatsNew}>
+          <History aria-hidden="true" strokeWidth={1.75} />What’s new
+          <span className={`shell-menu-end${available ? ' is-warning' : ''}`}>{available ? 'Update available' : APP_BUILD_LABEL}</span>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel className="shell-menu-label">Switch workspace</DropdownMenuLabel>
           <WorkspaceFilter many={workspaces.length > 6} query={query} setQuery={setQuery} onPickFirst={() => { const first = filter(workspaces, query)[0]; if (first) selectWorkspace(first.id) }} />
@@ -159,6 +175,8 @@ type SharedProps = {
   selectWorkspace: (workspaceId: string) => void
   startInvite: () => void
   closeDrawer: () => void
+  openWhatsNew: () => void
+  available: boolean
 }
 
 function WorkspaceMenuHeader({ name, meta, bannerUrl, action }: { name: string; meta: string; bannerUrl?: string | null; action?: ReactNode }) {
@@ -191,7 +209,7 @@ function WorkspaceFilter({ many, query, setQuery, onPickFirst }: { many: boolean
   />
 }
 
-function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, workspaces, query, setQuery, inviteCount, canInvite, selectWorkspace, startInvite, closeDrawer }: SharedProps) {
+function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, workspaces, query, setQuery, inviteCount, canInvite, selectWorkspace, startInvite, closeDrawer, openWhatsNew, available }: SharedProps) {
   const rows = filter(workspaces, query)
   return <div className="shell-sheet-body">
     <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current?.bannerUrl} action={canInvite && <button type="button" className="shell-menu-icon-action" aria-label="Invite people" onClick={startInvite}><UserPlus aria-hidden="true" strokeWidth={1.75} /></button>} />
@@ -200,8 +218,12 @@ function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, worksp
       <NavLink className="shell-sheet-row" to={withWorkspaceId('/workspace-management?section=general', workspaceId)} onClick={closeDrawer}>
         <Settings aria-hidden="true" strokeWidth={1.75} />Settings
       </NavLink>
-      <div className="shell-menu-divider" />
     </>}
+    <button type="button" className="shell-sheet-row" onClick={openWhatsNew}>
+      <History aria-hidden="true" strokeWidth={1.75} />What’s new
+      <span className={`shell-menu-end${available ? ' is-warning' : ''}`}>{available ? 'Update available' : APP_BUILD_LABEL}</span>
+    </button>
+    <div className="shell-menu-divider" />
     <p className="shell-menu-label">Switch workspace</p>
     <WorkspaceFilter many={workspaces.length > 6} query={query} setQuery={setQuery} onPickFirst={() => { const first = rows[0]; if (first) { selectWorkspace(first.id); closeDrawer() } }} />
     <div className="shell-sheet-list" role="group" aria-label="Switch workspace">

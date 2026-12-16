@@ -1,0 +1,21 @@
+import { expect, test } from '../support/fixtures'
+import { openMockWorkspace } from '../support/mock-workspace'
+import { profileMenuButton, quickSettingsButton, quickSettingsMenu, sidebarToggle } from '../support/sidebar'
+
+test.skip(({ mode }) => mode !== 'mock', 'The shell is drawn by the mock client; no API is involved.')
+
+test('the phone drawer has a 44 px gear beside the profile that opens Quick settings @mobile', async ({ page }) => {
+  const { workspaceId } = await openMockWorkspace(page)
+  await sidebarToggle(page).click()
+  const gear = (await quickSettingsButton(page).boundingBox())!
+  const profile = (await profileMenuButton(page).boundingBox())!
+  expect(gear.width).toBeGreaterThanOrEqual(44)
+  expect(gear.height).toBeGreaterThanOrEqual(44)
+  expect(gear.x).toBeGreaterThanOrEqual(profile.x + profile.width - 1)
+
+  await quickSettingsButton(page).click()
+  await expect(quickSettingsMenu(page)).toBeInViewport()
+  await quickSettingsMenu(page).getByRole('menuitem', { name: 'App settings' }).click()
+  await expect(page).toHaveURL(new RegExp(`/${workspaceId}/app-settings`))
+  await expect(quickSettingsButton(page)).toBeHidden()
+})

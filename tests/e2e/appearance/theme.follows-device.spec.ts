@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { profileMenuButton, sidebarToggle } from '../support/sidebar'
+import { quickSettingsButton, sidebarToggle } from '../support/sidebar'
 
 test.skip(({ mode }) => mode !== 'mock', 'The theme is client-only; no API is involved.')
 
@@ -18,10 +18,10 @@ async function blockAppScripts(page: Page) {
   })
 }
 
-/** Appearance is an interim group in the profile menu until Workspace settings carries it. */
+/** Appearance lives in the Quick settings popover, opened from the gear beside the profile. */
 async function openAppearanceMenu(page: Page) {
-  await profileMenuButton(page).click()
-  await expect(page.getByRole('menu')).toBeVisible()
+  await quickSettingsButton(page).click()
+  await expect(page.getByRole('menu', { name: 'Quick settings' })).toBeVisible()
 }
 
 test.describe('light device', () => {
@@ -109,9 +109,8 @@ test.describe('light device', () => {
     await openMockWorkspace(page)
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Workspaces' })).toBeVisible()
-    await page.getByLabel('Open profile menu').click()
-    await expect(page.getByRole('radiogroup', { name: 'Appearance' })).toBeVisible()
-    for (const name of ['Light', 'Dark', 'System']) await expect(page.getByRole('radio', { name, exact: true })).toBeVisible()
+    await openAppearanceMenu(page)
+    for (const name of ['Light', 'Dark', 'System']) await expect(page.getByRole('menuitemradio', { name, exact: true })).toBeVisible()
   })
 })
 
@@ -148,14 +147,14 @@ test.describe('dark device', () => {
 test.describe('phone', () => {
   test.use({ colorScheme: 'light', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  test('the Appearance rows are 48px tall in the profile sheet @mobile @a11y', async ({ page }) => {
+  test('the Appearance rows are 48px tall in Quick settings @mobile @a11y', async ({ page }) => {
     await openMockWorkspace(page)
     await sidebarToggle(page).click()
-    await profileMenuButton(page).click()
-    const sheet = page.getByRole('dialog', { name: 'Account menu' })
-    await expect(sheet).toBeVisible()
+    await quickSettingsButton(page).click()
+    const menu = page.getByRole('menu', { name: 'Quick settings' })
+    await expect(menu).toBeVisible()
     for (const name of ['Light', 'Dark', 'System']) {
-      const item = sheet.getByRole('radio', { name })
+      const item = menu.getByRole('menuitemradio', { name })
       await expect(item).toBeVisible()
       expect(Math.round((await item.boundingBox())!.height)).toBe(48)
     }

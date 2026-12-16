@@ -12,7 +12,7 @@ test.describe('Profile menu over a bottom toast', () => {
    * person's only route to their settings is never covered. The GitHub callback gives us a real
    * long-lived toast in mock mode, on the same surface, to hold that behaviour.
    */
-  test('clears a displayed toast and still opens with every personal destination @mobile @a11y', async ({ page }) => {
+  test('clears a displayed toast and still opens with its personal destinations @mobile @a11y', async ({ page }) => {
     const { workspaceId } = await openMockWorkspace(page)
     await page.goto(`/${workspaceId}/repositories?github=confirm&token=e2e&installation=1`)
 
@@ -26,8 +26,8 @@ test.describe('Profile menu over a bottom toast', () => {
     await profileMenuButton(page).click()
     const sheet = page.getByRole('dialog', { name: 'Account menu' })
     await expect(sheet).toBeVisible()
-    for (const name of ['Account settings', 'App settings']) await expect(sheet.getByRole('link', { name })).toBeVisible()
-    await expect(sheet.getByRole('button', { name: /What’s new/ })).toBeVisible()
+    await expect(sheet.getByRole('link', { name: 'Account settings' })).toBeVisible()
+    await expect(sheet.getByRole('link', { name: 'App settings' })).toHaveCount(0)
     await expect(sheet.getByRole('button', { name: 'Sign out' })).toBeVisible()
   })
 })

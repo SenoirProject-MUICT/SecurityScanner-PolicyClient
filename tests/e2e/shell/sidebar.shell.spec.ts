@@ -2,7 +2,7 @@ import type { Locator } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { settleLayout } from '../support/settings'
-import { brandLink, navLink, profileMenuButton, sidebarNav, workspaceMenuButton } from '../support/sidebar'
+import { brandLink, navLink, profileMenuButton, quickSettingsButton, quickSettingsMenu, sidebarNav, workspaceMenuButton } from '../support/sidebar'
 
 test.skip(({ mode }) => mode !== 'mock', 'The shell is drawn by the mock client; no API is involved.')
 
@@ -68,7 +68,7 @@ test.describe('Sidebar structure', () => {
       expect(style).toEqual({
         borderWidth: '1px',
         // The design's --border-default is below 3:1 on the canvas; this is the lightest passing tone.
-        borderColor: theme === 'light' ? 'rgb(133, 145, 134)' : 'rgb(112, 112, 112)',
+        borderColor: theme === 'light' ? 'rgb(116, 131, 122)' : 'rgb(112, 112, 112)',
         radius: '8px',
         height: 32,
         kbdSize: '11px',
@@ -95,7 +95,8 @@ test.describe('Profile menu', () => {
     await profileMenuButton(page).click()
     const menu = page.getByRole('menu')
     await expect(menu).toBeVisible()
-    for (const name of ['Account settings', 'App settings', 'Sign out']) await expect(menu.getByRole('menuitem', { name })).toBeVisible()
+    for (const name of ['Account settings', 'Sign out']) await expect(menu.getByRole('menuitem', { name })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: 'App settings' })).toHaveCount(0)
   })
 
   test('opens by keyboard and returns focus on Escape @a11y', async ({ page }) => {
@@ -106,7 +107,7 @@ test.describe('Profile menu', () => {
     await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeFocused()
 
     await page.keyboard.press('ArrowDown')
-    await expect(page.getByRole('menuitem', { name: 'App settings' })).toBeFocused()
+    await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(profileMenuButton(page)).toBeFocused()
@@ -114,8 +115,8 @@ test.describe('Profile menu', () => {
 
   test('opens App settings at the workspace route @smoke', async ({ page }) => {
     const { workspaceId } = await openMockWorkspace(page)
-    await profileMenuButton(page).click()
-    await page.getByRole('menuitem', { name: 'App settings' }).click()
+    await quickSettingsButton(page).click()
+    await quickSettingsMenu(page).getByRole('menuitem', { name: 'App settings' }).click()
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}/app-settings$`))
     await expect(page.getByRole('heading', { level: 1, name: 'App settings' })).toBeVisible()
   })

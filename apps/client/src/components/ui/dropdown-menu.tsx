@@ -16,7 +16,7 @@ function DropdownMenuTrigger(props: MenuPrimitive.Trigger.Props) {
 
 function DropdownMenuContent({ className, side = "bottom", align = "start", sideOffset = 4, ...props }: MenuPrimitive.Popup.Props & Pick<MenuPrimitive.Positioner.Props, "side" | "align" | "sideOffset">) {
   return <MenuPrimitive.Portal>
-    <MenuPrimitive.Positioner className="isolate z-50 outline-none" side={side} align={align} sideOffset={sideOffset}>
+    <MenuPrimitive.Positioner className="isolate z-(--z-popover) outline-none" side={side} align={align} sideOffset={sideOffset}>
       <MenuPrimitive.Popup
         data-slot="dropdown-menu-content"
         className={cn("max-h-(--available-height) w-64 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg outline-none", popupMotion, className)}
