@@ -61,9 +61,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     reset.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     args = parser.parse_args(argv)
-    if args.command == "setup-code":
-        return setup_code()
-    return reset_owner(args.yes)
+    try:
+        if args.command == "setup-code":
+            return setup_code()
+        return reset_owner(args.yes)
+    except Exception as error:  # noqa: BLE001 - one readable line instead of a traceback
+        print(f"Could not reach the platform_setup table: {type(error).__name__}.", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

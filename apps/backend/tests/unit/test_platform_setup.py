@@ -294,3 +294,14 @@ def test_reset_owner_command_asks_for_confirmation(row, capsys, monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt="": "no")
     assert platform_cli.main(["reset-owner"]) == 1
     assert row.owner_id == "owner-1"
+
+
+def test_setup_code_command_reports_a_missing_table_in_one_line(monkeypatch, capsys):
+    def missing(*args):
+        raise RuntimeError("relation does not exist")
+
+    monkeypatch.setattr(repository, "store_code", missing)
+    assert platform_cli.main(["setup-code"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == "Could not reach the platform_setup table: RuntimeError."

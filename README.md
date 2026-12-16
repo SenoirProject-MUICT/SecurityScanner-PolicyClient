@@ -42,14 +42,14 @@ The first run downloads packages and about 1.5 GB of Docker images, so give it s
 Policy Desk is ready:  http://localhost:5173
 ```
 
-### 3. Create the first account and workspace
+### 3. Finish setup, then create the first workspace
 
 1. Open <http://localhost:5173> (use `localhost`, not `127.0.0.1`).
-2. Click **Create an account**, enter your name, email address, and a password of at least 8 characters, then click **Create account**. A local installation does not send a confirmation email.
-3. Click **Create a workspace**, name it, and click **Create workspace**.
+2. A new installation shows only the **setup wizard** until someone finishes it. Enter the **setup code** that `pnpm start` printed in the terminal, create your account (or sign in with an existing one), then connect GitHub or skip that step. Whoever finishes setup becomes the **Platform owner** of this installation. This is a global role, separate from the workspace roles, and it gives no access to other people's workspaces. The code works once and expires after 24 hours; `pnpm start` prints a new one. Without the code nobody can claim the installation, so it is safe to open setup on a public address.
+3. The wizard ends with you signed in. Click **Create a workspace**, name it, and click **Create workspace**.
 4. On **Choose a workspace**, click your new workspace.
 
-You are the workspace owner. To add a teammate who uses this same installation, open **Team**, click **Create join code**, and share the code; they create an account and choose **Join with a code**. Email invitations are not delivered by a local installation: they stop in the local test mailbox whose address `pnpm start` prints.
+You are the workspace owner. To add a teammate who uses this same installation, open **Team**, click **Create join code**, and share the code; they click **Create an account** on the sign-in page (a password of at least 8 characters; a local installation sends no confirmation email) and choose **Join with a code**. Email invitations are not delivered by a local installation: they stop in the local test mailbox whose address `pnpm start` prints.
 
 Saving a policy publishes it right away. If your team wants a security admin or the owner to approve policies first, open **Settings** in the sidebar, choose **Policy review**, and turn it on; see [Policy review](#policy-review).
 
@@ -121,6 +121,10 @@ On Windows the updater is written to work the same way but has not been tested t
 ## Local installations and security
 
 The local setup is meant for your own computer and, with `--lan`, a network you trust. Local Supabase uses well-known default keys and database password, so `pnpm start` runs it on a Docker network that accepts connections from this computer only, and warns if it can still be reached from your network. Starting Supabase any other way (such as `pnpm supabase start` without `--network-id`) opens it to the network. Use a [hosted or properly secured Supabase](#use-a-hosted-supabase-instead) for real company data or a shared server.
+
+## Lost the Platform owner account
+
+Run `pnpm reset-platform-owner` on the server. It needs the service-role key in `apps/backend/.env`. It removes the Platform owner, keeps every workspace and its data, and prints a new setup code. The app then shows the setup wizard again, and any account, including an existing one, can claim it with that code.
 
 ## Sign-in rate limiting
 
