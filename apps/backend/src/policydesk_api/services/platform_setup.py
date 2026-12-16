@@ -75,6 +75,11 @@ def _address_key(address: str) -> str:
 TOTAL_KEY = "setup:total"
 
 
+def _limited(address: str, wait: int) -> None:
+    logger.warning("Setup code check limited address=%s", address)
+    raise HTTPException(status_code=429, detail=TOO_MANY, headers={"Retry-After": str(wait)})
+
+
 def check_code(code: str, address: str) -> str:
     """The code's hash when it is the current, unexpired code. 404 once setup is completed,
     429 while limited, 400 otherwise."""
@@ -85,16 +90,9 @@ def check_code(code: str, address: str) -> str:
     limiter = get_setup_limiter()
     offered = hash_code(code)
     with _check_lock:  # routes run in a thread pool: check and record must not interleave
-        waits = [
-            limiter.retry_after(_address_key(address), settings.setup_code_failures_per_address),
-            limiter.retry_after(TOTAL_KEY, settings.setup_code_failures_total),
-        ]
-        wait = max((value for value in waits if value), default=None)
+        wait = limiter.retry_after(_address_key(address), settings.setup_code_failures_per_address)
         if wait:
-            logger.warning("Setup code check limited address=%s", address)
-            raise HTTPException(
-                status_code=429, detail=TOO_MANY, headers={"Retry-After": str(wait)}
-            )
+            _limited(address, wait)
         live = (
             row.code_hash is not None
             and row.expires_at is not None
@@ -105,6 +103,11 @@ def check_code(code: str, address: str) -> str:
         if not (live and matches):
             limiter.record(_address_key(address))
             limiter.record(TOTAL_KEY)
+            # The total limit slows guessing spread over many addresses. It applies to wrong codes
+            # only, so those guessers can never lock out the person holding the right code.
+            wait = limiter.retry_after(TOTAL_KEY, settings.setup_code_failures_total + 1)
+            if wait:
+                _limited(address, wait)
             logger.warning("Setup code rejected address=%s", address)
             raise HTTPException(status_code=400, detail=WRONG_CODE)
     return offered

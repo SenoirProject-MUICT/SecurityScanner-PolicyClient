@@ -160,10 +160,32 @@ def test_wrong_codes_are_rate_limited_per_address(client, code):
     assert int(limited.headers["Retry-After"]) > 0
 
 
-def test_wrong_codes_are_rate_limited_in_total(client, code, monkeypatch):
-    addresses = itertools.count()  # every attempt from a different address
+def _exhaust_total_limit(client, monkeypatch):
+    """100 wrong codes, each from a different address, so no single address is limited."""
+    addresses = itertools.count()
     monkeypatch.setattr(setup, "_address_key", lambda address: f"setup:address:{next(addresses)}")
     for _ in range(100):
+        assert client.post(VERIFY, json={"code": "AAAA-BBBB-CCCC-DDDD"}).status_code == 400
+
+
+def test_wrong_codes_are_rate_limited_in_total(client, code, monkeypatch):
+    _exhaust_total_limit(client, monkeypatch)
+    limited = client.post(VERIFY, json={"code": "AAAA-BBBB-CCCC-DDDD"})
+    assert limited.status_code == 429
+    assert int(limited.headers["Retry-After"]) > 0
+
+
+def test_the_total_limit_never_locks_out_the_right_code(client, row, code, monkeypatch):
+    # Guessers spread over many addresses must not be able to block the person at the terminal.
+    _exhaust_total_limit(client, monkeypatch)
+    assert client.post(VERIFY, json={"code": code}).status_code == 204
+    signed_in_as("user-1")
+    assert client.post(CLAIM, json={"code": code}).status_code == 200
+    assert row.owner_id == "user-1"
+
+
+def test_a_limited_address_is_refused_even_with_the_right_code(client, code):
+    for _ in range(10):
         client.post(VERIFY, json={"code": "AAAA-BBBB-CCCC-DDDD"})
     assert client.post(VERIFY, json={"code": code}).status_code == 429
 
