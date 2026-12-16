@@ -5,11 +5,13 @@ from policydesk_api.api.v1.routes.github_integration import router as github_int
 from policydesk_api.api.v1.routes.health import router as health_router
 from policydesk_api.api.v1.routes.labels import router as labels_router
 from policydesk_api.api.v1.routes.me import router as me_router
+from policydesk_api.api.v1.routes.platform import router as platform_router
 from policydesk_api.api.v1.routes.policies import router as policies_router
 from policydesk_api.api.v1.routes.repository_connections import (
     router as repository_connections_router,
 )
 from policydesk_api.api.v1.routes.review_requests import router as review_requests_router
+from policydesk_api.api.v1.routes.setup import router as setup_router
 from policydesk_api.api.v1.routes.updates import router as updates_router
 from policydesk_api.api.v1.routes.workspace_members import router as workspace_members_router
 from policydesk_api.api.v1.routes.workspace_settings import router as workspace_settings_router
@@ -28,3 +30,5 @@ api_router.include_router(github_integration_router)
 api_router.include_router(repository_connections_router)
 api_router.include_router(review_requests_router)
 api_router.include_router(updates_router)
+api_router.include_router(setup_router)
+api_router.include_router(platform_router)
