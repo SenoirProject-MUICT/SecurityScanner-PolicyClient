@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useWorkspaceStore } from '@/stores/workspace-store'
 import { QuickSettings } from '@/components/shell/quick-settings'
 import { SidebarProfile } from '@/components/shell/sidebar-profile'
 
@@ -21,11 +22,15 @@ type ShellFooterProps = {
  * All workspaces page (which has no SidebarProvider) renders the same footer.
  */
 export function ShellFooter({ layout, workspaceId, onCloseDrawer, notifications }: ShellFooterProps) {
+  // Account settings and App settings live inside a workspace. On All workspaces they open the
+  // last selected one (the default when nothing was selected); with no workspace at all they hide.
+  const selected = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const target = workspaceId || selected
   const tools = <div className="shell-footer-tools">
     {notifications}
-    <QuickSettings layout={layout} workspaceId={workspaceId} onNavigate={onCloseDrawer} />
+    <QuickSettings layout={layout} workspaceId={target} onNavigate={onCloseDrawer} />
   </div>
-  const profile = <SidebarProfile layout={layout} workspaceId={workspaceId} onCloseDrawer={onCloseDrawer} />
+  const profile = <SidebarProfile layout={layout} workspaceId={target} onCloseDrawer={onCloseDrawer} />
   // In the rail the gear sits above the avatar, so Tab follows what is drawn.
   return <div className="shell-footer" data-layout={layout}>
     {layout === 'rail' ? <>{tools}{profile}</> : <>{profile}{tools}</>}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { NavLink, useNavigate } from 'react-router'
 import { ChevronsUpDown, LogOut, UserRound } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
@@ -33,7 +34,8 @@ export function SidebarProfile({ layout, workspaceId, onCloseDrawer }: { layout:
 
   async function handleSignOut() {
     setOpen(false)
-    await signOut()
+    try { await signOut() }
+    catch (cause) { toast.error('Could not sign out', { description: cause instanceof Error ? cause.message : 'Something went wrong. Try again.' }); return }
     navigate('/login', { replace: true })
   }
 
@@ -63,8 +65,10 @@ export function SidebarProfile({ layout, workspaceId, onCloseDrawer }: { layout:
         <div className="shell-sheet-body">
           {user && <ProfileHeader name={name} email={email} src={user.avatarUrl} />}
           <div className="shell-menu-divider" />
-          <NavLink className="shell-sheet-row" to={withWorkspaceId('/settings', workspaceId ?? '')} onClick={onCloseDrawer}><UserRound aria-hidden="true" strokeWidth={1.75} />Account settings</NavLink>
-          <div className="shell-menu-divider" />
+          {workspaceId && <>
+            <NavLink className="shell-sheet-row" to={withWorkspaceId('/settings', workspaceId)} onClick={onCloseDrawer}><UserRound aria-hidden="true" strokeWidth={1.75} />Account settings</NavLink>
+            <div className="shell-menu-divider" />
+          </>}
           <button type="button" className="shell-sheet-row" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" strokeWidth={1.75} />Sign out</button>
         </div>
       </SheetContent>
@@ -80,8 +84,10 @@ export function SidebarProfile({ layout, workspaceId, onCloseDrawer }: { layout:
       <DropdownMenuContent className="shell-menu shell-profile-menu" side="right" align="end" sideOffset={8}>
         <ProfileHeader name={name} email={email} src={user?.avatarUrl} />
         <DropdownMenuSeparator />
-        <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to={withWorkspaceId('/settings', workspaceId ?? '')} />}><UserRound aria-hidden="true" strokeWidth={1.75} />Account settings</DropdownMenuLinkItem>
-        <DropdownMenuSeparator />
+        {workspaceId && <>
+          <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to={withWorkspaceId('/settings', workspaceId)} />}><UserRound aria-hidden="true" strokeWidth={1.75} />Account settings</DropdownMenuLinkItem>
+          <DropdownMenuSeparator />
+        </>}
         <DropdownMenuItem className="shell-menu-row" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" strokeWidth={1.75} />Sign out</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

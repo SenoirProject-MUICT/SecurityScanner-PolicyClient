@@ -22,7 +22,7 @@ const appearance = [
   { value: 'system', label: 'System', Icon: Monitor },
 ] as const
 
-type QuickSettingsProps = { layout: FooterLayout; workspaceId?: string; onNavigate?: () => void }
+type QuickSettingsProps = { layout: FooterLayout; /** Empty when the person has no workspace to open settings in. */ workspaceId?: string; onNavigate?: () => void }
 
 /** The gear beside the profile: Appearance and App settings, one click away. */
 export function QuickSettings({ layout, workspaceId, onNavigate }: QuickSettingsProps) {
@@ -48,10 +48,12 @@ export function QuickSettings({ layout, workspaceId, onNavigate }: QuickSettings
           </DropdownMenuRadioItem>)}
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem className="shell-menu-row" onClick={() => { onNavigate?.(); openAppSettings() }}>
-        <AppWindow aria-hidden="true" strokeWidth={1.75} />App settings
-      </DropdownMenuItem>
+      {workspaceId && <>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="shell-menu-row" onClick={() => { onNavigate?.(); openAppSettings() }}>
+          <AppWindow aria-hidden="true" strokeWidth={1.75} />App settings
+        </DropdownMenuItem>
+      </>}
     </DropdownMenuContent>
   </DropdownMenu>
 }

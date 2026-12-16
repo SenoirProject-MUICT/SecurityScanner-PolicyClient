@@ -75,7 +75,7 @@ export function DateRangePicker({ id, from, until, onChange, invalid, describedB
   if (isMobile) return <>
     {trigger(() => setOpen(true))}
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetContent side="bottom" className="policy-date-sheet" showCloseButton={false}>
+      <SheetContent side="bottom" layer="dialog" className="policy-date-sheet" showCloseButton={false}>
         <SheetHeader className="policy-date-sheet-header">
           <SheetTitle>Choose dates</SheetTitle>
           <SheetDescription>Pick a start and end date for this policy.</SheetDescription>
