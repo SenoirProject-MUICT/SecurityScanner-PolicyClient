@@ -9,18 +9,19 @@
 :root {
   --frame: var(--sidebar-surface);
   --frame-line: #e0e5de;
-  --nav-hover: #e5e8e2;
-  --nav-selected: #dee3dc;
-  /* The design's --border-default is 1.12:1 on the canvas, below the 3:1 non-text contrast rule.
-     #859186 is the lightest green-grey that passes (3.08:1 on the canvas, 3.29:1 on white). */
-  --shell-control-border: #859186;
+  --nav-hover: #e4e9e3;
+  --nav-selected: #dbe2da;
+  /* #74837a is 3.49:1 on the sidebar and 3.98:1 on the panel, above the 3:1 non-text contrast rule. */
+  --shell-control-border: #74837a;
+  --sidebar-focus-ring: var(--brand);
 }
 .dark {
   --frame: var(--sidebar-surface);
   --frame-line: oklch(0.27 0 0);
-  --nav-hover: oklch(0.22 0 0);
-  --nav-selected: oklch(0.26 0 0);
-  /* #707070 passes against the canvas (3.81:1), panels (3.48:1) and raised menus (3.13:1). */
+  --nav-hover: #1a1a1a;
+  --nav-selected: #232323;
+  --sidebar-focus-ring: var(--focus-ring);
+  /* #707070 is 3.90:1 on the sidebar and 3.48:1 on panels. */
   --shell-control-border: #707070;
 }
 
@@ -34,10 +35,10 @@
 /* Main column and header. */
 .app-workspace-layout .app-main-column { display: flex; min-width: 0; height: 100vh; height: 100svh; min-height: 0; flex: 1; flex-direction: column; background: var(--frame); }
 .dark .app-workspace-layout .app-main-column { background: var(--frame); }
-.app-panel > .topbar { position: relative; z-index: 20; display: flex; width: 100%; min-height: 44px; flex: 0 0 auto; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px 0 8px; margin: 0; background: var(--surface-panel); border: 0; border-bottom: 1px solid var(--frame-line); border-radius: 0; box-shadow: none; backdrop-filter: none; }
+.app-panel > .topbar { position: relative; z-index: var(--z-sticky); display: flex; width: 100%; min-height: 44px; flex: 0 0 auto; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px 0 8px; margin: 0; background: var(--surface-panel); border: 0; border-bottom: 1px solid var(--frame-line); border-radius: 0; box-shadow: none; backdrop-filter: none; }
 .dark .app-panel > .topbar { background: var(--surface-panel); }
 /* The panel is a real box: a fixed viewport-height frame whose own scroll area moves, so the document never scrolls. */
-.app-panel { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; color: var(--ink); background: var(--surface-panel); }
+.app-panel { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; color: var(--ink); background: var(--app-surface); }
 .app-panel-scroll-root { flex: 1; }
 .app-panel-scroll { display: flex; flex-direction: column; }
 .dark .app-panel,
@@ -77,7 +78,7 @@
 .app-sidebar [data-slot="sidebar-inner"] { padding: var(--space-2); }
 .app-sidebar-header { flex-direction: column; gap: 0; padding: 0; }
 .app-sidebar-content { padding: var(--space-1) 0 0; }
-.app-sidebar-footer { flex: 0 0 auto; padding: var(--space-2) 0 0; border-top: 1px solid var(--border-subtle); }
+.app-sidebar-footer { flex: 0 0 auto; padding: 0; }
 
 /* Brand: the product mark alone on its row. */
 .shell-brand { display: flex; height: 48px; flex: 0 0 auto; align-items: center; justify-content: space-between; padding-left: var(--space-2); }
@@ -236,3 +237,29 @@
   .app-sidebar-content [data-slot="sidebar-menu-button"] > svg { width: 18px; height: 18px; }
   .shell-profile-trigger { height: 56px; }
 }
+
+/* ---- Footer: the profile with its Quick settings gear ---------------------- */
+.shell-footer { display: flex; align-items: center; gap: 2px; padding-top: var(--space-2); border-top: 1px solid var(--sidebar-border); }
+.shell-footer > .shell-profile-trigger { flex: 1 1 auto; width: auto; min-width: 0; }
+.shell-footer-tools { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
+.shell-footer[data-layout="rail"] { flex-direction: column; gap: 4px; }
+.shell-footer[data-layout="rail"] > .shell-profile-trigger { flex: 0 0 auto; }
+.shell-footer[data-layout="rail"] .shell-footer-tools { flex-direction: column; gap: 4px; }
+.shell-footer[data-layout="bar"] { padding: 0; border-top: 0; }
+.shell-footer[data-layout="bar"] > .shell-profile-trigger { flex: 0 0 auto; width: 44px; height: 44px; justify-content: center; padding: 0; }
+.shell-icon-button { display: grid; width: 32px; height: 32px; place-items: center; color: var(--text-muted); background: transparent; border: 0; border-radius: var(--radius-control); cursor: pointer; transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out); }
+.shell-icon-button > svg { width: 18px; height: 18px; }
+.shell-icon-button[data-touch] { width: 44px; height: 44px; }
+.shell-icon-button:hover { color: var(--text-primary); background: var(--nav-hover); }
+.shell-icon-button[data-popup-open] { color: var(--text-primary); background: var(--nav-selected); }
+.shell-quick-menu { width: 220px; }
+.app-sidebar :focus-visible, .wsl-sidebar :focus-visible { outline: 2px solid var(--sidebar-focus-ring); outline-offset: 2px; }
+.shell-profile-trigger:focus-visible { outline-offset: -2px; }
+.shell-profile-trigger:hover, .shell-profile-trigger[data-popup-open], .shell-profile-trigger[aria-expanded="true"] { background: var(--nav-hover); }
+.shell-profile-trigger[data-popup-open], .shell-profile-trigger[aria-expanded="true"] { background: var(--nav-selected); }
+@media (prefers-reduced-motion: reduce) {
+  .shell-icon-button, .shell-profile-trigger { transition: none; }
+  /* tw-animate-css builds enter/exit from these variables; zeroing them leaves an opacity-only fade. */
+  .shell-menu { --tw-enter-scale: 1 !important; --tw-exit-scale: 1 !important; --tw-enter-translate-x: 0 !important; --tw-enter-translate-y: 0 !important; --tw-exit-translate-x: 0 !important; --tw-exit-translate-y: 0 !important; }
+}
+@media (max-width: 767px), (max-height: 480px) and (pointer: coarse) { .shell-quick-menu [role^="menuitem"] { min-height: 48px; } }

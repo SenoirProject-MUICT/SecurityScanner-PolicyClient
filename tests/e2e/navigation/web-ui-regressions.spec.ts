@@ -330,7 +330,7 @@ test.describe('workspace switching, initials, and menu layout', () => {
     expect(tileText).toContain('🚀')
 
     await page.goto('/')
-    const avatarText = await page.locator('.workspace-profile-menu .user-avatar').first().innerText()
+    const avatarText = await page.locator('.shell-profile-trigger .ui-avatar').first().innerText()
     expect(avatarText).not.toContain('\uFFFD')
     expect(avatarText).toContain('🦊')
   })

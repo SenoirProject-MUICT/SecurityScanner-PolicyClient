@@ -217,25 +217,11 @@ const between = (values: number[], margin: number) => values.filter((value) => v
 const contentDuration = (details: Locator) => details.evaluate((element) => Math.max(...getComputedStyle(element, '::details-content').transitionDuration.split(',').map(parseFloat)))
 
 test.describe('Native disclosures', () => {
-  const profileMenu = async (page: Page) => {
-    await openMockWorkspace(page)
-    await page.goto('/')
-    await expect(page.getByLabel('Open profile menu')).toBeVisible()
-    return page.locator('details.profile-menu')
-  }
   const exampleList = async (page: Page) => {
     await openMockWorkspace(page)
     await expect(page.locator('main details > summary').first()).toBeVisible()
     return page.locator('main details').first()
   }
-
-  test('the profile menu fades out as well as in @regression', async ({ page }) => {
-    const menu = await profileMenu(page)
-    for (const step of ['open', 'close']) {
-      const frames = await framesAfterToggle(page, menu)
-      expect(between(frames.map((frame) => frame.opacity), 0.02).length, step).toBeGreaterThan(0)
-    }
-  })
 
   test('a disclosure grows and shrinks @regression', async ({ page }) => {
     const details = await exampleList(page)
@@ -246,7 +232,7 @@ test.describe('Native disclosures', () => {
     }
   })
 
-  for (const [name, openSurface] of [['The profile menu', profileMenu], ['A disclosure', exampleList]] as const) {
+  for (const [name, openSurface] of [['A disclosure', exampleList]] as const) {
     test(`${name} stays still for someone who asked for reduced motion @a11y`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' })
       expect(await contentDuration(await openSurface(page))).toBeLessThan(0.001)

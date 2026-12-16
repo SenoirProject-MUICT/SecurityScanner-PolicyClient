@@ -1,14 +1,14 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { profileMenuButton } from '../support/sidebar'
+import { profileMenuButton, quickSettingsButton } from '../support/sidebar'
 
 test.skip(({ mode }) => mode !== 'mock', 'The profile menu is drawn by the mock client.')
 
 test.describe('App settings entry', () => {
-  test('opens from the profile menu with its breadcrumb and keeps Account settings reachable @smoke', async ({ page }) => {
+  test('opens from Quick settings with its breadcrumb and keeps Account settings reachable @smoke', async ({ page }) => {
     const { workspaceId } = await openMockWorkspace(page)
 
-    await profileMenuButton(page).click()
+    await quickSettingsButton(page).click()
     await page.getByRole('menuitem', { name: 'App settings' }).click()
 
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}/app-settings$`))

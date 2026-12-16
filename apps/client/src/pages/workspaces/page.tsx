@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Building2, ChevronDown, KeyRound, LogOut, Mail, Plus, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Building2, ChevronDown, KeyRound, Mail, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -10,9 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/stores/auth-store'
-import { useAuthMutations } from '@/libs/auth/hooks'
 import type { WorkspaceOption } from '@/libs/workspaces'
-import { ThemeToggle } from '@/components/theme-toggle'
+import { ShellFooter } from '@/components/shell/shell-footer'
 import { BrandLogo } from '@/components/brand-logo'
 import { WorkspaceInviteList } from '@/components/workspace-invite-list'
 import { useWorkspaceInvites } from '@/libs/workspaces/hooks'
@@ -20,7 +19,6 @@ import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { WorkspaceNameCounter } from '@/components/workspace-name-counter'
 import { BRAND } from '@/constants/brand'
 import { JOIN_CODE_HINT, JOIN_CODE_PLACEHOLDER, WORKSPACE_NAME_HINT, WORKSPACE_NAME_PLACEHOLDER } from '@/constants/workspace-form'
-import { getInitials } from '@/libs/utils'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { WorkspaceList } from './workspace-list'
 
@@ -45,9 +43,7 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
   const reduceMotion = useReducedMotion()
-  const profileMenuRef = useRef<HTMLDetailsElement>(null)
   const { user } = useAuth()
-  const { signOut, isPending: isSigningOut } = useAuthMutations()
   const [dialogMode, setDialogMode] = useState<WorkspaceDialogMode>(null)
   const [formValue, setFormValue] = useState('')
   const [formError, setFormError] = useState('')
@@ -70,19 +66,6 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
     }
     document.addEventListener('keydown', focusSearch)
     return () => document.removeEventListener('keydown', focusSearch)
-  }, [])
-
-  useEffect(() => {
-    function closeMenu(event: PointerEvent) { if (!profileMenuRef.current?.contains(event.target as Node)) profileMenuRef.current?.removeAttribute('open') }
-    function closeOnEscape(event: globalThis.KeyboardEvent) {
-      const menu = profileMenuRef.current
-      if (event.key !== 'Escape' || !menu?.open) return
-      if (menu.contains(document.activeElement)) menu.querySelector('summary')?.focus()
-      menu.removeAttribute('open')
-    }
-    document.addEventListener('pointerdown', closeMenu)
-    document.addEventListener('keydown', closeOnEscape)
-    return () => { document.removeEventListener('pointerdown', closeMenu); document.removeEventListener('keydown', closeOnEscape) }
   }, [])
 
   async function submitWorkspace(event: FormEvent<HTMLFormElement>) {
@@ -111,33 +94,24 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
     finally { createSubmitRef.current = false }
   }
 
-  async function handleSignOut() {
-    profileMenuRef.current?.removeAttribute('open')
-    try { await signOut() }
-    catch (cause) { toast.error('Could not sign out', { description: message(cause) }) }
-  }
-
-  const profileMenu = <details ref={profileMenuRef} className="profile-menu workspace-profile-menu" onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute('open') }}>
-        <summary className="profile-trigger" aria-label="Open profile menu"><span className="user-avatar">{getInitials(user?.name ?? 'User')}</span><span className="profile-trigger-copy"><strong>{user?.name ?? 'Account'}</strong><small>{user?.email ?? ''}</small></span><ChevronDown className="profile-chevron" /></summary>
-        <div className="profile-popover"><div className="profile-menu-heading"><span className="user-avatar">{getInitials(user?.name ?? 'User')}</span><span><strong>{user?.name ?? 'Account'}</strong><small>{user?.email ?? ''}</small></span></div><div className="profile-menu-divider" /><ThemeToggle /><div className="profile-menu-divider" /><button type="button" className="profile-menu-item profile-signout" disabled={isSigningOut} onClick={() => void handleSignOut()}><LogOut />{isSigningOut ? 'Signing out…' : 'Sign out'}</button></div>
-      </details>
   const search = <label className="wsl-search"><Search aria-hidden="true" /><span className="sr-only">Search workspaces</span><input ref={searchRef} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search workspaces" autoComplete="off" />{!isPhone && <kbd aria-hidden="true">/</kbd>}</label>
 
   return <main className={`workspace-manager-page${isCreatingWorkspace ? ' workspace-create-mode' : ' wsl-page'}`}>
     {!isCreatingWorkspace && !isPhone && <aside className="wsl-sidebar" aria-label="Workspace navigation">
       <a className="wordmark wsl-sidebar-brand" href="/" aria-label={`${BRAND.name} home`}><BrandLogo /></a>
-      <div className="wsl-sidebar-top">{profileMenu}</div>
       {search}
       <nav className="wsl-nav" aria-label="Sections">
         <a href="#wsl-workspaces" className="is-active" aria-current="page"><Building2 aria-hidden="true" />Workspaces<span>{workspaces.length}</span></a>
         {invites.length > 0 && <a href="#wsl-invitations"><Mail aria-hidden="true" />Invitations<span>{invites.length}</span></a>}
       </nav>
+      <ShellFooter layout="expanded" />
     </aside>}
     {!isCreatingWorkspace && isPhone && <header className="workspace-manager-topbar">
       <a className="wordmark" href="/" aria-label={`${BRAND.name} home`}><BrandLogo /></a>
-      <div className="workspace-manager-account">{profileMenu}</div>
+      <div className="workspace-manager-account"><ShellFooter layout="bar" /></div>
     </header>}
 
+    <div className={isCreatingWorkspace ? 'wsl-passthrough' : 'wsl-inset'}>
     <AnimatePresence mode="wait" initial={false}>
     {isCreatingWorkspace ? <motion.section key="create-workspace" className="workspace-create-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-6px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>
       <button className="workspace-create-back" type="button" onClick={() => { setIsCreatingWorkspace(false); setCreateError(''); setCameBack(true) }}><ArrowLeft aria-hidden="true" /> Back to workspaces</button>
@@ -173,6 +147,7 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
       <WorkspaceList workspaces={workspaces} query={query} onClearQuery={() => setQuery('')} isLoading={isLoading} onOpen={enterWorkspace} leaveWorkspace={leaveWorkspace} onOpenSettings={(workspaceId, section) => { enterWorkspace(workspaceId); navigate(withWorkspaceId(`/workspace-management?section=${section}`, workspaceId)) }} />
     </motion.section>}
     </AnimatePresence>
+    </div>
 
     <Dialog open={dialogMode !== null} onOpenChange={(open) => { if (!isMutating && !open) { setDialogMode(null); setFormError('') } }}>
       <DialogContent className="workspace-manager-dialog"><DialogHeader><DialogTitle>Join a workspace</DialogTitle><DialogDescription>Enter a time-limited code shared by a workspace admin.</DialogDescription></DialogHeader>

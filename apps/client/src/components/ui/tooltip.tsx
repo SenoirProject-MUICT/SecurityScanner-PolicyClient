@@ -17,7 +17,7 @@ export function TooltipTrigger(props: ComponentProps<typeof TooltipPrimitive.Tri
 
 export function TooltipContent({ className = '', side = 'bottom', align = 'center', sideOffset = 8, ...props }: ComponentProps<typeof TooltipPrimitive.Popup> & { side?: ComponentProps<typeof TooltipPrimitive.Positioner>['side']; align?: ComponentProps<typeof TooltipPrimitive.Positioner>['align']; sideOffset?: number }) {
   return <TooltipPrimitive.Portal>
-    <TooltipPrimitive.Positioner side={side} align={align} sideOffset={sideOffset}>
+    <TooltipPrimitive.Positioner className="z-(--z-tooltip)" side={side} align={align} sideOffset={sideOffset}>
       <TooltipPrimitive.Popup className={`ui-tooltip ${popupMotion} ${className}`} {...props} />
     </TooltipPrimitive.Positioner>
   </TooltipPrimitive.Portal>

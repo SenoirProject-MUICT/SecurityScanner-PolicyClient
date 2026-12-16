@@ -43,7 +43,7 @@ test.describe('Version history', () => {
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await page.reload()
-    await page.getByRole('button', { name: /^Account menu/ }).click()
+    await page.getByRole('button', { name: /^Workspace menu/ }).click()
     await expect(page.getByRole('menuitem', { name: /What’s new/ })).toBeVisible()
     await expect(dialog).toBeHidden()
   })

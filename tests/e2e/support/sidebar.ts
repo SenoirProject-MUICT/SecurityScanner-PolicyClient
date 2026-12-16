@@ -5,6 +5,9 @@ export const navLink = (page: Page, name: string) => sidebarNav(page).getByRole(
 /** The workspace menu sits under the product mark; the account menu is at the bottom. */
 export const workspaceMenuButton = (page: Page) => page.getByRole('button', { name: /^Workspace menu/ })
 export const profileMenuButton = (page: Page) => page.getByRole('button', { name: /^Account menu/ })
+/** The gear beside the profile; it opens the Quick settings popover (Appearance, App settings). */
+export const quickSettingsButton = (page: Page) => page.getByRole('button', { name: 'Quick settings' })
+export const quickSettingsMenu = (page: Page) => page.getByRole('menu', { name: 'Quick settings' })
 export const brandLink = (page: Page) => page.getByRole('link', { name: 'Zentra, go to Overview' })
 export const menuItem = (page: Page, name: string | RegExp) => page.getByRole('menuitem', { name, exact: typeof name === 'string' })
 export const sidebarToggle = (page: Page) => page.getByRole('button', { name: 'Toggle sidebar' })

@@ -1,7 +1,7 @@
 import { expect, test } from '../support/fixtures'
 import { fakeUpdates, installed, release } from '../support/releases'
 import { horizontalOverflow } from '../support/app'
-import { profileMenuButton, sidebarToggle } from '../support/sidebar'
+import { sidebarToggle, workspaceMenuButton } from '../support/sidebar'
 import type { Page } from '@playwright/test'
 
 test.skip(({ mode }) => mode !== 'stack', 'Update checks need the production client and a signed-in admin.')
@@ -17,7 +17,7 @@ test.describe('Announcing an update to admins', () => {
     await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
     await expect(toast(page)).toBeVisible()
-    await profileMenuButton(page).click()
+    await workspaceMenuButton(page).click()
     await expect(whatsNew(page)).toContainText('Update available')
     await whatsNew(page).click()
     await expect(dialog(page)).toBeVisible()
@@ -31,7 +31,7 @@ test.describe('Announcing an update to admins', () => {
     await expect(toast(page)).toContainText(`v${installed} → v99.0.0`)
     expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-sonner-toaster]')))).toBe(false)
     await page.reload()
-    await profileMenuButton(page).click()
+    await workspaceMenuButton(page).click()
     await expect(whatsNew(page)).toContainText('Update available')
     await expect(toast(page)).toHaveCount(0)
   })
@@ -61,8 +61,8 @@ test.describe('Announcing an update to admins', () => {
     // The notice must not cover the menu button.
     await expect(toast(page)).toBeVisible()
     await sidebarToggle(page).click()
-    await profileMenuButton(page).click()
-    const sheet = page.getByRole('dialog', { name: 'Account menu' })
+    await workspaceMenuButton(page).click()
+    const sheet = page.getByRole('dialog', { name: 'Workspace menu' })
     await sheet.getByRole('button', { name: /What’s new/ }).click()
     await expect(dialog(page).getByRole('button', { name: 'Continue' })).toBeInViewport()
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
@@ -76,7 +76,7 @@ test.describe('Members', () => {
     const checks: string[] = []
     page.on('request', (request) => { if (/\/api\/v1\/updates\?/.test(request.url())) checks.push(request.url()) })
     await page.goto(`/${team.workspaceId}`)
-    await profileMenuButton(page).click()
+    await workspaceMenuButton(page).click()
     await expect(whatsNew(page)).toBeVisible()
     await expect(page.getByText('Update available')).toHaveCount(0)
     expect(checks).toEqual([])

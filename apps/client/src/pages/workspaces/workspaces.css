@@ -1,14 +1,15 @@
 /* All workspaces: a full-width list. Tokens only; the create flow keeps its own centred layout. */
-.workspace-manager-page.wsl-page { display: grid; grid-template-columns: 264px minmax(0, 1fr); align-items: start; padding: 0; background: var(--surface-canvas); }
-.dark .workspace-manager-page.wsl-page { background: var(--surface-canvas); }
+.workspace-manager-page.wsl-page { display: grid; grid-template-columns: 264px minmax(0, 1fr); align-items: start; padding: 0; background: var(--frame); }
 
-/* Sidebar: account, search, sections. It replaces the top bar on larger screens. */
-.wsl-sidebar { position: sticky; top: 0; display: flex; height: 100vh; height: 100svh; flex-direction: column; gap: 16px; padding: 16px 12px; background: var(--sidebar-surface); border-right: 1px solid var(--border-subtle); }
-.wsl-sidebar .profile-trigger { width: 100%; border-radius: var(--radius-surface); padding: 6px 8px; }
-.wsl-sidebar .profile-trigger-copy { flex: 1; }
-.wsl-sidebar .profile-trigger-copy strong, .wsl-sidebar .profile-trigger-copy small { max-width: 148px; }
-.wsl-sidebar .profile-popover { top: calc(100% + 6px); right: auto; left: 0; }
-.wsl-sidebar-top .workspace-profile-menu { display: block; }
+/* Sidebar: search, sections, then the profile. It replaces the top bar on larger screens. */
+.wsl-sidebar { position: sticky; top: 0; z-index: var(--z-sidebar); display: flex; height: 100vh; height: 100svh; flex-direction: column; gap: 16px; padding: 16px 12px 12px; background: var(--sidebar-surface); }
+.wsl-sidebar .shell-footer { margin-top: auto; }
+.wsl-passthrough { display: contents; }
+/* The page sits in the same inset panel as every in-workspace page. */
+.wsl-inset { min-width: 0; background: var(--app-surface); }
+@media (min-width: 768px) {
+  .wsl-inset { min-height: calc(100svh - 16px); margin: 8px 8px 8px 0; overflow: hidden; border: 1px solid var(--frame-line); border-radius: 10px; }
+}
 .wsl-search { position: relative; display: flex; align-items: center; }
 .wsl-search > svg { position: absolute; left: 12px; width: 16px; height: 16px; color: var(--text-muted); pointer-events: none; }
 .wsl-search input { width: 100%; height: 40px; padding: 0 36px 0 36px; background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: var(--radius-surface); color: var(--text-primary); font: inherit; font-size: var(--type-base); transition: border-color 120ms, box-shadow 120ms; }
@@ -133,7 +134,7 @@
 }
 
 @media (max-width: 767px) {
-  .workspace-manager-page.wsl-page { display: block; padding: 0 20px 40px; }
+  .workspace-manager-page.wsl-page { display: block; padding: 0 20px 40px; background: var(--app-surface); }
   .wsl-page .workspace-manager-topbar { max-width: none; min-height: 56px; margin: 0 -20px; padding: 0 20px; border-bottom: 1px solid var(--border-subtle); }
   .wsl-page .workspace-manager-content { margin-top: 24px; padding: 0; }
   .wsl-page .workspace-manager-heading { align-items: stretch; }
