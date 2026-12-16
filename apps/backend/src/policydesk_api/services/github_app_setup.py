@@ -13,9 +13,10 @@
 import logging
 import re
 import secrets
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from cryptography.hazmat.primitives import serialization
 from fastapi import HTTPException
@@ -141,8 +142,20 @@ def start(
     }
 
 
-def complete(code: str | None, state: str | None, error: str | None) -> str:
-    """Handle GitHub's redirect. Always answers with where to send the browser."""
+@dataclass(frozen=True)
+class SetupOutcome:
+    """Where the callback sends the browser, as parts. Never a ready-made address."""
+
+    kind: Literal["install", "error"]
+    workspace_id: str | None = None
+    reason: str = "github_error"
+    app_slug: str | None = None
+    install_state: str | None = None
+
+
+def complete(code: str | None, state: str | None, error: str | None) -> SetupOutcome:
+    """Handle GitHub's redirect. Always answers with where to send the browser, as parts: the route builds
+    the address from the configured app and GitHub bases, so nothing here can name a host."""
     workspace_id = None
     try:
         data = _verify(state)
@@ -179,21 +192,23 @@ def complete(code: str | None, state: str | None, error: str | None) -> str:
         install_state = sign_install_state(
             data["w"], data["u"], installed.settings.github_app_client_secret
         )
-        return _install_url(installed.web_url, installed.settings.github_app_slug, install_state)
+        return SetupOutcome(
+            "install", app_slug=installed.settings.github_app_slug, install_state=install_state
+        )
     except SetupRejected as rejection:
         workspace_id = workspace_id or rejection.workspace_id
         logger.warning(
             "GitHub App setup rejected workspace_id=%s reason=%s", workspace_id, rejection.reason
         )
-        return _app_url(workspace_id, {"github_app": "error", "reason": rejection.reason})
+        return SetupOutcome("error", workspace_id=workspace_id, reason=rejection.reason)
     except credentials.StoredAppUnavailable:
         logger.warning(
             "GitHub App setup stopped: the stored App cannot be read workspace_id=%s", workspace_id
         )
-        return _app_url(workspace_id, {"github_app": "error", "reason": "github_error"})
+        return SetupOutcome("error", workspace_id=workspace_id, reason="github_error")
     except Exception:
         logger.exception("GitHub App setup failed workspace_id=%s", workspace_id)
-        return _app_url(workspace_id, {"github_app": "error", "reason": "github_error"})
+        return SetupOutcome("error", workspace_id=workspace_id, reason="github_error")
 
 
 def status(user: AuthenticatedUser, workspace_id: str) -> dict:
@@ -383,17 +398,3 @@ REASONS: dict[str, str] = {
     "github_error": "github_error",
 }
 WORKSPACE_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
-
-
-def _app_url(workspace_id: str | None, query: dict[str, str]) -> str:
-    """Back to the app. The address is the configured one; the reason comes from a fixed list and the
-    workspace is only used when it looks like an id, so nothing from the request can change where this goes."""
-    base = get_settings().app_base_url.rstrip("/")
-    reason = REASONS.get(query.get("reason", ""), "github_error")
-    if workspace_id and WORKSPACE_ID.fullmatch(workspace_id):
-        return f"{base}/{quote(workspace_id, safe='')}/repositories?{urlencode({'github_app': 'error', 'reason': reason})}"
-    return f"{base}/?{urlencode({'github_app': 'error', 'reason': reason})}"
-
-
-def _install_url(web_url: str, slug: str, install_state: str) -> str:
-    return f"{web_url}/apps/{quote(slug, safe='')}/installations/new?{urlencode({'state': install_state})}"

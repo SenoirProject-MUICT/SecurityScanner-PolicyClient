@@ -21,7 +21,9 @@ def create_user_client(access_token: str) -> Client:
 def get_admin_client() -> Client:
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
-        raise RuntimeError("Supabase URL and service role key are required for workspace administration.")
+        raise RuntimeError(
+            "Supabase URL and service role key are required for workspace administration."
+        )
     return create_client(
         settings.supabase_url,
         settings.supabase_service_role_key,
