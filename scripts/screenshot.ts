@@ -213,7 +213,9 @@ async function startServer(clientDir = CLIENT_DIR, baseUrl?: string): Promise<Se
 
   const port = await freePort()
   const url = `http://localhost:${port}`
-  const child = spawn('pnpm', ['exec', 'vite', 'preview', '--outDir', outDir, '--port', String(port), '--strictPort', '--logLevel', 'warn'], {
+  // Vite 8.4+ refuses a second `vite preview` for the same project (vite:command-lock). This one is
+  // deliberate: it serves its own build on its own port next to the e2e mock server.
+  const child = spawn('pnpm', ['exec', 'vite', 'preview', '--bypass-lock', '--outDir', outDir, '--port', String(port), '--strictPort', '--logLevel', 'warn'], {
     cwd: clientDir,
     env,
     stdio: 'ignore',
