@@ -303,6 +303,8 @@ def execute_workspace_member_action(
                 .execute()
             )
         )
+        # TODO(N2): revoking a pending invite leaves workspace.invitation_received rows behind,
+        # because an invited member has no user_id path here; clean them up with the invitation producer.
         if target.get("user_id"):
             # Always purge (a disabled member keeps their rows too); only an active member is told.
             notifications.member_removed(
