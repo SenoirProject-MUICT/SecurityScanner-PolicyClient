@@ -278,6 +278,7 @@ def _map_release(data: dict) -> dict | None:
     return {
         "tag": tag,
         "version": tag[1:],
+        "name": str(data.get("name") or "").strip()[:120],
         "notes": notes,
         "url": url if url.startswith("https://") else "",
         "publishedAt": data.get("published_at"),
