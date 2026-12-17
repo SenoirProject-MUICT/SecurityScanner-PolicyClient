@@ -92,3 +92,9 @@ test('issue body lists failed jobs and tests with the run link', () => {
   assert.match(body, /job\/2/)
   assert.ok(body.includes('mock\\] a'))
 })
+
+test('the number of skipped tests is one extra line when it is known', () => {
+  const field = (payload) => embed(payload).fields.find((item) => item.name === 'Skipped tests')
+  assert.equal(field(buildPayload({ ...base, needs: fixture('needs-all-pass'), skipped: '7' })).value, '7 skipped in tests/e2e')
+  assert.equal(field(buildPayload({ ...base, needs: fixture('needs-all-pass') })), undefined)
+})

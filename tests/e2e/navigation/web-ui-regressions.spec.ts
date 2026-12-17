@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test, uniqueId } from '../support/fixtures'
+import { skipFlaky } from '../support/flaky'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { navLink, sidebarToggle, workspaceMenuButton } from '../support/sidebar'
 
@@ -116,8 +117,7 @@ test.describe('load error states', () => {
 
 test.describe('workspace access loss', () => {
   test('deactivated member leaves the workspace and sees access disabled @regression', async ({ page }) => {
-    // Skipped: the app can show the access screen before the click lands; fix is prepared.
-    test.skip()
+    skipFlaky(test, '#103', 'the app can show the access screen before the click lands; fix is prepared')
     const workspaceId = `mock-workspace-${uniqueId()}`
     await seedMockSession(page, {
       workspaces: [{ id: workspaceId, name: 'Team Space' }],

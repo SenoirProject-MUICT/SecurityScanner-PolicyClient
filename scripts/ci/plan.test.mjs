@@ -15,7 +15,7 @@ test('pull request: only what is affected', () => {
 
 test('pull request: e2e runs the parts that are affected, then the report follows', () => {
   const jobs = run({ event: 'pull_request', affected: ['e2e-stack'] })
-  assert.deepEqual(on(jobs), ['e2e', 'e2e_stack', 'label', 'publish', 'report', 'workflows'])
+  assert.deepEqual(on(jobs), ['e2e', 'e2e_stack', 'label', 'publish', 'report', 'skips', 'workflows'])
   assert.equal(jobs.e2e_mock, false)
 })
 
@@ -25,7 +25,13 @@ test('pull request with nothing affected runs only the workflow checks and label
 
 test('forks and Dependabot: no label job, no publish, tests still run', () => {
   const jobs = run({ event: 'pull_request', affected: ['e2e', 'client'], trusted: false })
-  assert.deepEqual(on(jobs), ['client', 'e2e', 'e2e_mock', 'report', 'workflows'])
+  assert.deepEqual(on(jobs), ['client', 'e2e', 'e2e_mock', 'report', 'skips', 'workflows'])
+})
+
+test('the skip check runs when E2E files change and on pushes, not for other changes', () => {
+  assert.equal(run({ event: 'pull_request', affected: ['e2e'] }).skips, true)
+  assert.equal(run({ event: 'pull_request', affected: ['client'] }).skips, false)
+  assert.equal(run({ event: 'push' }).skips, true)
 })
 
 test('visual is skipped on every trigger, even with ci:full', () => {
@@ -36,12 +42,12 @@ test('visual is skipped on every trigger, even with ci:full', () => {
 
 test('ci:full runs every affected-only job on a pull request, but not notify or issue', () => {
   assert.deepEqual(on(run({ event: 'pull_request', labels: ['ci:full'] })),
-    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'label', 'publish', 'report', 'workflows'])
+    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'label', 'publish', 'report', 'skips', 'workflows'])
 })
 
 test('ci:skip-e2e skips e2e, report and publish only', () => {
   const jobs = run({ event: 'pull_request', affected: ['client', 'e2e', 'e2e-stack'], labels: ['ci:skip-e2e'] })
-  assert.deepEqual(on(jobs), ['client', 'label', 'workflows'])
+  assert.deepEqual(on(jobs), ['client', 'label', 'skips', 'workflows'])
 })
 
 test('ci:skip-e2e wins over ci:full', () => {
@@ -55,7 +61,7 @@ test('labels only matter on pull requests', () => {
 })
 
 test('push to main: client, backend, database, checks, issue and notify; no tests, no report', () => {
-  assert.deepEqual(on(run({ event: 'push' })), ['backend', 'client', 'database', 'issue', 'notify', 'workflows'])
+  assert.deepEqual(on(run({ event: 'push' })), ['backend', 'client', 'database', 'issue', 'notify', 'skips', 'workflows'])
 })
 
 test('schedule: the full pipeline with E2E and the report, no PR-only jobs', () => {

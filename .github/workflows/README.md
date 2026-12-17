@@ -5,7 +5,7 @@
 pull request's labels, and answers yes or no for every job. Every other job only asks
 `needs.plan.outputs.<job>`. To change **when** something runs, edit `ci-rules.yml` and nothing else.
 
-Files: `ci.yml` (entry) · `ci-client|backend|database|e2e|visual|workflows.yml` (the work, called by `ci.yml`) ·
+Files: `ci.yml` (entry) · `ci-client|backend|database|e2e|visual|workflows|skips.yml` (the work, called by `ci.yml`) ·
 `scripts/ci/plan.mjs` (the decision) · `fork-follow-up.yml` (labels and reports for fork and Dependabot PRs) ·
 `codeql.yml` (own schedule; not part of the table).
 
@@ -15,6 +15,7 @@ Files: `ci.yml` (entry) · `ci-client|backend|database|e2e|visual|workflows.yml`
 | Job | What it does | Pull request | Push to main | Schedule | Manual | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | `workflows` | Workflow checks (actionlint, CI script tests, README table) | yes | yes | no | no | |
+| `skips` | Skipped tests name their issue | if `e2e` or `e2e-stack` changed | yes | no | no | Fast; scripts/ci/check-skips.mjs fails on a skipped E2E test without a |
 | `client` | Client lint and build | if `client` changed | yes | yes | yes | |
 | `backend` | Backend checks | if `backend` changed | yes | yes | yes | |
 | `database` | Database migrations | if `database` changed | yes | yes | yes | |

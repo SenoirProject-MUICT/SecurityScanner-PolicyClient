@@ -5,7 +5,7 @@
 //
 // Environment: NEEDS (JSON of the workflow's "needs"), TRIGGER (push | schedule | workflow_dispatch),
 // NOTIFY_MODE (always | changes | never, from ci-rules.yml), BRANCH, SHA, COMMIT_SUBJECT, REPO, RUN_ID,
-// RUN_ATTEMPT, DISCORD_WEBHOOK_URL (secret), GH_TOKEN, REPORT_JSON (optional path).
+// RUN_ATTEMPT, DISCORD_WEBHOOK_URL (secret), GH_TOKEN, REPORT_JSON (optional path), SKIPPED_TESTS (optional count).
 // Dry run needs no network: set RUN_STARTED_AT, PREVIOUS (success | failure) and optionally JOBS_JSON (a file) yourself.
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -15,7 +15,7 @@ const EMOJI = { success: '✅', failure: '❌', cancelled: '⚠️', skipped: '�
 const COLOR = { passed: 0x2ecc71, failed: 0xe74c3c, cancelled: 0x95a5a6 }
 // Pipeline order. The first five always show; the rest only when they ran.
 const JOBS = [['client', 'Client'], ['backend', 'Backend'], ['database', 'Database'], ['e2e', 'E2E'], ['visual', 'Visual'],
-  ['report', 'Report'], ['publish', 'Publish'], ['workflows', 'Workflow checks']]
+  ['report', 'Report'], ['publish', 'Publish'], ['workflows', 'Workflow checks'], ['skips', 'Skipped tests']]
 const ALWAYS_SHOWN = 5
 const TRIGGERS = { push: 'push', schedule: 'scheduled', workflow_dispatch: 'manual' }
 const WEBHOOK = /^https:\/\/(discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/
@@ -52,7 +52,7 @@ export function duration(ms) {
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
 }
 
-export function buildPayload({ needs, trigger, branch, sha, subject, startedAt, now = Date.now(), runUrl, jobs = [], tests = [], previous = '' }) {
+export function buildPayload({ needs, trigger, branch, sha, subject, startedAt, now = Date.now(), runUrl, jobs = [], tests = [], previous = '', skipped = '' }) {
   const status = overall(needs)
   const recovered = status === 'passed' && previous === 'failure' && trigger === 'schedule'
   const lines = jobLines(needs)
@@ -72,6 +72,7 @@ export function buildPayload({ needs, trigger, branch, sha, subject, startedAt, 
     { name: 'Jobs', value: cut(lines.map((line) => line.text).join('\n'), 1024) },
   ]
   if (status === 'failed' && failedField) fields.push({ name: 'Failed', value: cut(failedField, 1024) })
+  if (skipped) fields.push({ name: 'Skipped tests', value: `${skipped} skipped in tests/e2e`, inline: true })
   if (run) fields.push({ name: 'Run', value: `[Open run](${run})` })
   const word = recovered ? 'PASSED, back to green' : status.toUpperCase()
   return {
@@ -102,7 +103,7 @@ async function main() {
 
   const jobs = status !== 'failed' ? [] : env.JOBS_JSON ? JSON.parse(readFileSync(env.JOBS_JSON, 'utf8')) : dry ? [] : fetchJobs({ repo, runId: env.RUN_ID, attempt: env.RUN_ATTEMPT ?? 1 })
   const payload = buildPayload({
-    needs, trigger, previous, runUrl, jobs, tests: readTests(env.REPORT_JSON), branch: env.BRANCH, sha: env.SHA,
+    needs, trigger, previous, runUrl, jobs, skipped: env.SKIPPED_TESTS ?? '', tests: readTests(env.REPORT_JSON), branch: env.BRANCH, sha: env.SHA,
     subject: env.COMMIT_SUBJECT, startedAt: env.RUN_STARTED_AT || (dry ? '' : runStartedAt({ repo, runId: env.RUN_ID })),
   })
   if (dry) return console.log(JSON.stringify(payload, null, 2))

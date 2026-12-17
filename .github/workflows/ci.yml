@@ -48,6 +48,7 @@ jobs:
       report: ${{ steps.plan.outputs.report }}
       publish: ${{ steps.plan.outputs.publish }}
       workflows: ${{ steps.plan.outputs.workflows }}
+      skips: ${{ steps.plan.outputs.skips }}
       label: ${{ steps.plan.outputs.label }}
       issue: ${{ steps.plan.outputs.issue }}
       notify: ${{ steps.plan.outputs.notify }}
@@ -120,6 +121,12 @@ jobs:
     needs: plan
     if: needs.plan.outputs.workflows == 'true'
     uses: ./.github/workflows/ci-workflows.yml
+
+  skips:
+    name: Skipped tests
+    needs: plan
+    if: needs.plan.outputs.skips == 'true'
+    uses: ./.github/workflows/ci-skips.yml
 
   client:
     name: Client
@@ -207,7 +214,7 @@ jobs:
   # Report, publish, issue and notify are left out on purpose: they must not block a merge.
   result:
     name: CI result
-    needs: [plan, workflows, client, backend, database, e2e, visual]
+    needs: [plan, workflows, skips, client, backend, database, e2e, visual]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -223,7 +230,7 @@ jobs:
   # fails, closed by the next green scheduled run. The only job allowed to write issues.
   issue:
     name: Pipeline issue
-    needs: [plan, workflows, client, backend, database, e2e, visual, report, publish]
+    needs: [plan, workflows, skips, client, backend, database, e2e, visual, report, publish]
     # Also when plan itself failed, because then nothing else would tell anyone.
     if: ${{ always() && (needs.plan.outputs.issue == 'true' || (needs.plan.result != 'success' && github.event_name != 'pull_request')) }}
     runs-on: ubuntu-latest
@@ -257,7 +264,7 @@ jobs:
   # does nothing, and it can never fail the pipeline.
   notify:
     name: Discord message
-    needs: [plan, workflows, client, backend, database, e2e, visual, report, publish]
+    needs: [plan, workflows, skips, client, backend, database, e2e, visual, report, publish]
     if: ${{ always() && (needs.plan.outputs.notify == 'true' || (needs.plan.result != 'success' && github.event_name != 'pull_request')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -286,4 +293,5 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
           REPORT_JSON: playwright-report/results.json
-        run: COMMIT_SUBJECT=$(git log -1 --format=%s) node scripts/ci/notify-discord.mjs
+        run: |
+          SKIPPED_TESTS=$(node scripts/ci/check-skips.mjs --count) COMMIT_SUBJECT=$(git log -1 --format=%s) node scripts/ci/notify-discord.mjs

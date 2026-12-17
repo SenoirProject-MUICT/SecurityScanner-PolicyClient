@@ -118,6 +118,23 @@ If the report link does not open, download the `playwright-report` artifact from
 
 A test listed as **flaky** failed and then passed on a retry. Fix it rather than re-running until it passes.
 
+### Skipping a flaky test
+
+Only skip a test that fails for a reason unrelated to your change (it also fails on `main`, or passes on a rerun). Never skip one your change broke.
+
+1. Open one GitHub issue per test with the label `flaky-test`: test name, file, the error line, and links to the failing and passing runs. If an issue exists, comment with the new run link.
+2. Skip the test with the helper, naming the issue:
+
+```ts
+import { skipFlaky } from '../support/flaky'
+
+test('opens the menu', async ({ page }) => {
+  skipFlaky(test, '#123', 'the animation timing differs on busy CI machines')   // shows as "fixme"
+```
+
+Put the call inside `test.describe(...)` or at the top of a file to skip a whole group. Conditional guards such as `test.skip(({ mode }) => mode !== 'mock', 'reason')` stay as they are.
+3. CI (`scripts/ci/check-skips.mjs`) fails a pull request that skips a test without a `#<issue>` in its reason, and shows the number of skipped tests in the step summary and the Discord message. List every skip you add in the pull request description.
+
 Reports are public, as the repository is. Tests must never use real credentials or data.
 
 ## Visual tests

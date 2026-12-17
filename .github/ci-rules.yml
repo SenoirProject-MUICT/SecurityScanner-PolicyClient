@@ -21,6 +21,13 @@ jobs:
     push: yes
     schedule: no
     manual: no
+  skips:
+    title: Skipped tests name their issue
+    pull_request: affected:e2e,e2e-stack
+    push: yes
+    schedule: no
+    manual: no
+    why: Fast; scripts/ci/check-skips.mjs fails on a skipped E2E test without a #issue.
   client:
     title: Client lint and build
     pull_request: affected:client

@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
+import { skipFlaky } from '../support/flaky'
 import { openLabels, rowMenu } from '../support/labels'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { expectSubtle, recordMotion } from '../support/motion'
@@ -106,8 +107,7 @@ const popups: Popup[] = [
 test.describe('Popups move when they open and close', () => {
   for (const popup of popups) {
     test(`${popup.name} @regression`, async ({ page }) => {
-      // Skipped: unreliable on busy CI machines, see the PR.
-      test.skip()
+      skipFlaky(test, '#102', 'unreliable on busy CI machines')
       const { open, close } = await popup.setup(page)
       const motion = await recordMotion(page, popup.selector)
 
@@ -139,8 +139,7 @@ test.describe('Popups move when they open and close', () => {
 
 test.describe('Surfaces that move by other means', () => {
   test('the phone drawer (sheet) slides in and out @mobile @regression', async ({ page }) => {
-    // Skipped: unreliable on busy CI machines, see the PR.
-    test.skip()
+    skipFlaky(test, '#102', 'unreliable on busy CI machines')
     await openMockWorkspace(page)
     const motion = await recordMotion(page, '[data-slot="sidebar"][data-mobile="true"]')
     await sidebarToggle(page).click()
@@ -150,8 +149,7 @@ test.describe('Surfaces that move by other means', () => {
   })
 
   test('the desktop sidebar slides when it collapses @regression', async ({ page }) => {
-    // Skipped: unreliable on busy CI machines, see the PR.
-    test.skip()
+    skipFlaky(test, '#102', 'unreliable on busy CI machines')
     await openMockWorkspace(page)
     const motion = await recordMotion(page, '[data-slot="sidebar-container"]')
     await sidebarToggle(page).click()
@@ -162,8 +160,7 @@ test.describe('Surfaces that move by other means', () => {
 
   // framer-motion drives this one from JavaScript, so there are no CSS events to listen for.
   test('the command palette fades in and out @regression', async ({ page }) => {
-    // Skipped: unreliable on busy CI machines, see the PR.
-    test.skip()
+    skipFlaky(test, '#102', 'unreliable on busy CI machines')
     await openMockWorkspace(page)
     await page.evaluate(() => {
       const opacities: number[] = []
@@ -278,8 +275,7 @@ test.describe('Dialogs keep their contents while closing', () => {
   const dialog = '[data-slot="dialog-content"]'
 
   test('the approval decision @regression', async ({ team }) => {
-    // Skipped: unreliable on busy CI machines, see the PR.
-    test.skip()
+    skipFlaky(test, '#102', 'unreliable on busy CI machines')
     await team.setReview(true)
     const id = await team.createPolicy('member', 'Access control')
     const page = await team.as('admin')
@@ -293,8 +289,7 @@ test.describe('Dialogs keep their contents while closing', () => {
   })
 
   test('the repository picker @regression', async ({ page }) => {
-    // Skipped: unreliable on busy CI machines, see the PR.
-    test.skip()
+    skipFlaky(test, '#102', 'unreliable on busy CI machines')
     await connectMockGithub(page)
     await page.getByRole('button', { name: 'Add repositories' }).click()
     await expect(page.getByRole('dialog')).toContainText('payments-api')
