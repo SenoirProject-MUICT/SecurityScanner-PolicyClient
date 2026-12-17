@@ -182,6 +182,17 @@ def test_checks_label_defaults_to_checks_and_is_stored_per_user(world):
     assert preferences.get_preferences(_user("user-2")) == {"checksLabel": "checks"}
 
 
+def test_hostile_versions_are_compared_quickly_and_never_crash():
+    import time
+
+    started = time.perf_counter()
+    for hostile in ("9" * 10_000, "9." * 5_000, ("9" * 10_000) + ".1.1", "1.2.3-" + "9" * 10_000):
+        assert whats_new._key(hostile) in {(0, 0, 0), (1, 2, 3)}
+    assert time.perf_counter() - started < 0.5
+    assert whats_new._key("1.10.2") > whats_new._key("1.9.9")
+    assert whats_new._key("1.2.3-rc.1+build") == (1, 2, 3)
+
+
 # --- HTTP layer ------------------------------------------------------------------------------
 
 

@@ -6,7 +6,6 @@ Everything here is scoped to the caller's own id; no id is ever taken from the r
 """
 
 import logging
-import re
 from datetime import datetime
 from functools import lru_cache
 
@@ -23,7 +22,7 @@ logger = logging.getLogger("policydesk.api.whats_new")
 
 RELEASE_LIMIT = 20
 WRITES_PER_MINUTE = 10
-VERSION = re.compile(r"\d+\.\d+\.\d+")
+MAX_PART_DIGITS = 9
 
 
 @lru_cache
@@ -109,8 +108,14 @@ def _public(release: dict) -> dict:
 
 
 def _key(version: str) -> tuple[int, ...]:
-    match = VERSION.match(version)
-    return tuple(int(part) for part in match[0].split(".")) if match else (0, 0, 0)
+    """Numeric major.minor.patch by plain string checks (no regex: the input is untrusted)."""
+    core = version.split("-", 1)[0].split("+", 1)[0]
+    parts = core.split(".")
+    if len(parts) != 3 or not all(
+        0 < len(part) <= MAX_PART_DIGITS and part.isascii() and part.isdigit() for part in parts
+    ):
+        return (0, 0, 0)
+    return tuple(int(part) for part in parts)
 
 
 def _time(value: str | None) -> datetime | None:
