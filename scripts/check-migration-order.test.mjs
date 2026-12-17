@@ -6,7 +6,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { findOutOfOrderAdditions, migrationTimestamp, MIGRATIONS, newestMigration } from './check-migration-order.mjs'
+import { findDuplicateVersions, findOutOfOrderAdditions, migrationTimestamp, MIGRATIONS, newestMigration } from './check-migration-order.mjs'
 
 const file = (name) => `${MIGRATIONS}/${name}`
 
@@ -33,6 +33,21 @@ test('findOutOfOrderAdditions flags only added files older than the newest on th
   assert.deepEqual(findOutOfOrderAdditions({ added: [file('legacy.sql')], base }), [])
   assert.deepEqual(findOutOfOrderAdditions({ added: base, base }), [])
   assert.deepEqual(findOutOfOrderAdditions({ added: [file('20261213000000_roles.sql')], base: [] }), [])
+})
+
+test('findDuplicateVersions reports files that share a version', () => {
+  const a = file('20261217000000_one.sql')
+  const b = file('20261217000000_two.sql')
+  assert.deepEqual(findDuplicateVersions([a, b, file('20261217000100_three.sql')]), [{ timestamp: '20261217000000', files: [a, b] }])
+  assert.deepEqual(findDuplicateVersions([a, file('20261217000100_three.sql'), file('notes.txt')]), [])
+})
+
+test('the command fails when two migrations share a version, even on existing files', (t) => {
+  const repo = repository(t)
+  write(repo, '20261214000000_second_with_same_version.sql')
+  const result = run(repo)
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /20261214000000/)
 })
 
 test('the command fails on a pull request that adds an older migration, tracked or committed', (t) => {
