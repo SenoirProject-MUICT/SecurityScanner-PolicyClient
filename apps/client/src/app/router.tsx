@@ -19,6 +19,7 @@ import { SettingsOverlay } from '@/components/settings-overlay/settings-overlay'
 import { WhatsNewHost } from '@/components/whats-new/whats-new-host'
 import { usePreferencesStore } from '@/stores/preferences-store'
 import { useWhatsNew } from '@/libs/releases/hooks'
+import { SetupGate } from '@/components/setup/setup-gate'
 
 const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, children: [
   { path: '/login', lazy: async () => ({ Component: (await import('@/pages/login/page')).LoginPage }) },
@@ -46,6 +47,7 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { path: 'app-settings', lazy: async () => ({ Component: (await import('@/pages/app-settings/page')).AppSettingsPage }) },
     ] },
   ] },
+  { path: '/setup/*', lazy: async () => ({ Component: (await import('@/pages/setup/setup-after-done')).SetupAfterDone }) },
   { path: '*', element: <Navigate to="/" replace /> },
 ] }])
 
@@ -77,7 +79,7 @@ function RouteErrorPage() {
 
 function AuthRoot() {
   useEffect(() => { void initializeAuthStore() }, [])
-  return <Outlet />
+  return <SetupGate><Outlet /></SetupGate>
 }
 
 /**
