@@ -203,7 +203,8 @@ function ProtectedLayout() {
   const createAndOpen = (name: string) => createWorkspace(name, openWorkspace)
   const joinAndOpen = (code: string) => joinWorkspace(code, openWorkspace)
 
-  useEffect(() => { if (user) void usePreferencesStore.getState().load() }, [user])
+  const userId = user?.id
+  useEffect(() => { if (userId) void usePreferencesStore.getState().load(userId) }, [userId])
   useWhatsNew() // starts the read-state request early, so the gear dot is ready when the shell is
 
   if (!user && !isLoading) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />

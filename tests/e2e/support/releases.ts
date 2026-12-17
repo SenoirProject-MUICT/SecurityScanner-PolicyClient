@@ -80,6 +80,8 @@ export type FakeWhatsNew = {
   failWith?: number
   /** Holds the GET back so a loading state can be seen. */
   delayMs?: number
+  /** Answers the PUT (mark read) with this status instead of saving. */
+  failPutWith?: number
 }
 
 export const notes = (name = 'Faster checks, calmer reviews') => ({
@@ -97,6 +99,7 @@ export async function fakeWhatsNew(page: Page, options: FakeWhatsNew = {}) {
     if (request.method() === 'PUT') {
       const { version } = request.postDataJSON() as { version: string }
       reads.push(version)
+      if (options.failPutWith) return answer(route, { detail: 'failed' }, options.failPutWith)
       state.unread = null
       return answer(route, { lastReadVersion: version })
     }
