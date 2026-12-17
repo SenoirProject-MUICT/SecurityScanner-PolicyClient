@@ -82,6 +82,20 @@ def test_a_second_start_is_refused_once_connected(owner, blank, api, db):  # noq
     assert again.json()["detail"]["reason"] == "already_connected"
 
 
+def test_a_workspace_owner_cannot_replace_the_wizards_app(owner, team, blank, api, db):  # noqa: F811
+    code = f"code-{uuid.uuid4().hex}"
+    state = owner.post(PLATFORM_MANIFEST, json={}).json()["state"]
+    blank.create_manifest_app(code)
+    assert result_of(land(api, state, code)) == "connected"
+
+    replace = team.admin.post(MANIFEST, json={"workspaceId": team.workspace, "confirmReplace": True})
+
+    assert replace.status_code == 403, replace.text
+    status = team.admin.get("/integrations/github/app/status", team.workspace).json()
+    assert status["canReplace"] is False
+    assert [row["connected_by"] for row in stored_rows(db)] == [owner.id]
+
+
 def test_a_user_who_lost_ownership_on_github_stores_nothing(owner, blank, api, db, team):  # noqa: F811
     code = f"code-{uuid.uuid4().hex}"
     state = owner.post(PLATFORM_MANIFEST, json={}).json()["state"]

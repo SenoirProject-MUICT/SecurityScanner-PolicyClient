@@ -2,9 +2,11 @@
 App-manifest flow. The workspace flow itself is covered by test_github_app_setup.py and must not change."""
 
 import logging
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+import time_machine
 from fastapi.testclient import TestClient
 
 from policydesk_api.api.dependencies import get_current_user
@@ -14,6 +16,8 @@ from policydesk_api.services import platform_setup
 from tests.unit.conftest import make_user
 from tests.unit.test_github_app_setup import (
     APP_SECRETS,
+    W_MAIN,
+    W_OTHER,
     FakeStore,
     World,
     complete_url,
@@ -58,6 +62,7 @@ def world(monkeypatch, settings_env):
     monkeypatch.setattr(credentials, "repository", world.store)
     world.owner = OWNER
     monkeypatch.setattr(platform_setup, "is_platform_owner", lambda user_id: user_id == world.owner)
+    world.status = lambda user_id: setup.status(world.user(user_id), W_MAIN)
     return world
 
 
@@ -263,3 +268,57 @@ def test_github_status_says_where_the_app_comes_from(monkeypatch, stored, config
     monkeypatch.setattr(credentials, "load_stored_app", lambda: object() if stored else None)
 
     assert repository_connections.github_status() == {"configured": configured, "source": expected}
+
+
+# --- review round 1: who may replace an App the wizard created, and an expired wizard state ---
+
+
+def connect_in_wizard(world):
+    assert result_of(complete_url(APP_SECRETS["code"], start(world)["state"], None)) == "connected"
+
+
+def test_a_workspace_owner_cannot_replace_an_app_the_wizard_created(world):
+    connect_in_wizard(world)
+
+    with pytest.raises(Exception) as refused:
+        world.start(
+            "owner", confirm_replace=True
+        )  # an Owner of a workspace, not the Platform owner
+
+    assert refused.value.status_code == 403
+    assert world.store.row["connected_by"] == OWNER
+
+
+def test_status_does_not_offer_replacing_it_to_a_workspace_owner(world):
+    connect_in_wizard(world)
+
+    assert world.status("owner")["canReplace"] is False
+
+
+def test_the_platform_owner_can_still_replace_it(world):
+    world.db.join(W_MAIN, OWNER, "owner")
+    connect_in_wizard(world)
+
+    assert world.status(OWNER)["canReplace"] is True
+    assert world.start(OWNER, confirm_replace=True)["state"]
+
+
+def test_an_app_whose_workspace_was_deleted_is_not_a_back_door(world):
+    # The workspace column is nulled when its workspace is deleted, which looks the same as a wizard App.
+    world.connect("owner")
+    world.store.row["workspace_id"] = None
+
+    with pytest.raises(Exception) as refused:
+        world.start("attacker", W_OTHER, confirm_replace=True)
+
+    assert refused.value.status_code == 403
+
+
+def test_an_expired_wizard_state_returns_to_the_wizard(world):
+    begun = start(world)
+
+    with time_machine.travel(datetime.now(UTC) + timedelta(minutes=11), tick=False):
+        url = complete_url(APP_SECRETS["code"], begun["state"], None)
+
+    assert result_of(url) == "expired"
+    assert world.store.row is None

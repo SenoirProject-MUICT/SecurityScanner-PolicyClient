@@ -76,9 +76,11 @@ Reason = Literal[
 
 
 class SetupRejected(Exception):
-    def __init__(self, reason: Reason, workspace_id: str | None = None) -> None:
+    def __init__(
+        self, reason: Reason, workspace_id: str | None = None, first_run: bool = False
+    ) -> None:
         super().__init__(reason)
-        self.reason, self.workspace_id = reason, workspace_id
+        self.reason, self.workspace_id, self.first_run = reason, workspace_id, first_run
 
 
 def start(
@@ -252,6 +254,10 @@ def complete(code: str | None, state: str | None, error: str | None) -> SetupOut
             "install", app_slug=installed.settings.github_app_slug, install_state=install_state
         )
     except SetupRejected as rejection:
+        if rejection.first_run:
+            # An expired first-run state still goes back to the wizard, with a result it can show.
+            logger.warning("GitHub App setup rejected origin=setup reason=%s", rejection.reason)
+            return _setup_outcome("expired")
         workspace_id = workspace_id or rejection.workspace_id
         logger.warning(
             "GitHub App setup rejected workspace_id=%s reason=%s", workspace_id, rejection.reason
@@ -269,7 +275,7 @@ def complete(code: str | None, state: str | None, error: str | None) -> SetupOut
 
 # What the wizard is told. Anything not listed here is "github_error"; nothing here names a workspace.
 PLATFORM_RESULTS = frozenset(
-    {"connected", "cancelled", "github_error", "already_connected", "not_owner"}
+    {"connected", "cancelled", "github_error", "already_connected", "not_owner", "expired"}
 )
 
 
@@ -376,9 +382,13 @@ def _guard_replace(admin, user_id: str, confirmed: bool, raising: bool = True) -
 
 
 def _may_replace(admin, connected_workspace_id: str | None, user_id: str) -> bool:
-    # The App is shared by the whole server, so only an owner of the workspace that connected it may swap it.
-    # If that workspace is gone, any permitted connection manager may.
-    return connected_workspace_id is None or is_active_owner(admin, connected_workspace_id, user_id)
+    # The App is shared by the whole server. One made from a workspace may be swapped only by an owner of that
+    # workspace. One with no workspace was made by the Platform owner in the first-run wizard (or its workspace
+    # was deleted, which looks the same), so only the Platform owner may replace it: a workspace Owner is
+    # something anyone can become by creating a workspace.
+    if connected_workspace_id is None:
+        return platform_setup.is_platform_owner(user_id)
+    return is_active_owner(admin, connected_workspace_id, user_id)
 
 
 def _target_login(target: Target, organization: str | None) -> str | None:
@@ -471,6 +481,7 @@ def _verify(state: str | None) -> dict:
         raise SetupRejected(
             "expired_state" if invalid.expired else "invalid_state",
             invalid.data["w"] if invalid.expired else None,
+            first_run=bool(invalid.expired and invalid.data.get("k") == "setup"),
         ) from invalid
     # A null workspace is allowed only on a first-run state, and a first-run state has none.
     if (data.get("k") == "setup") != (data["w"] is None):
