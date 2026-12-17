@@ -3,6 +3,7 @@ import { ArrowRight, FileText, ShieldCheck, Tags } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { roleLabels, type WorkspaceOption, type WorkspaceRole } from '@/libs/workspaces'
+import { displayWorkspaceName } from '@/libs/workspaces'
 
 type WorkspaceCardProps = {
   workspace: WorkspaceOption
@@ -35,7 +36,7 @@ export function WorkspaceCard({ workspace, variant = 0, onSelect, className = ''
       </div>
     </div>
     <CardHeader className="workspace-manager-card-header">
-      <div className="workspace-manager-card-title"><CardTitle>{workspace.name}</CardTitle><CardDescription>{selfDescriptions[workspace.role]}</CardDescription></div>
+      <div className="workspace-manager-card-title"><CardTitle>{displayWorkspaceName(workspace.name)}</CardTitle><CardDescription>{selfDescriptions[workspace.role]}</CardDescription></div>
       <div className="workspace-manager-badges"><Badge variant="outline" className={roleBadgeClasses[workspace.role]}>{roleLabels[workspace.role]}</Badge>{workspace.isDefault && <Badge variant="outline" className="workspace-default-badge">Default</Badge>}{onSelect && <ArrowRight className="workspace-manager-card-arrow" aria-hidden="true" />}</div>
     </CardHeader>
     <CardContent><p>Your team’s policies, labels, and shared resources.</p></CardContent>

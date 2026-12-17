@@ -11,13 +11,16 @@ export class ApiError extends Error {
   readonly status: number
   /** How long the server asked us to wait, in seconds, from a 429 response's Retry-After header. */
   readonly retryAfterSeconds?: number
+  /** A 409 "already a member" answer names the workspace so the app can open it. */
+  readonly workspaceId?: string
 
-  constructor(message: string, status: number, options: ErrorOptions & { retryAfterSeconds?: number } = {}) {
-    const { retryAfterSeconds, ...errorOptions } = options
+  constructor(message: string, status: number, options: ErrorOptions & { retryAfterSeconds?: number; workspaceId?: string } = {}) {
+    const { retryAfterSeconds, workspaceId, ...errorOptions } = options
     super(message, errorOptions)
     this.name = 'ApiError'
     this.status = status
     if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds
+    if (workspaceId !== undefined) this.workspaceId = workspaceId
   }
 }
 
@@ -56,6 +59,7 @@ function toApiError(error: unknown): unknown {
     return new ApiError(errorDetail(data?.detail) || data?.error || error.message || 'API request failed.', error.response.status, {
       cause: error,
       retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : undefined,
+      workspaceId: typeof data?.workspaceId === 'string' ? data.workspaceId : undefined,
     })
   }
   return error
@@ -104,7 +108,7 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
   }
 }
 
-type ErrorBody = { detail?: string | Array<{ loc?: Array<string | number>; msg?: string }>; error?: string }
+type ErrorBody = { detail?: string | Array<{ loc?: Array<string | number>; msg?: string }>; error?: string; workspaceId?: string }
 
 /** FastAPI sends request validation errors as a list of fields; turn it into one readable line. */
 function errorDetail(detail: ErrorBody['detail']) {

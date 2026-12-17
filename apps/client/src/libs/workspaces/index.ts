@@ -5,6 +5,8 @@ import { apiWorkspaceMemberService } from './api'
 export type { AssignableRole, CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceMemberStatus, WorkspaceOption, WorkspaceRole } from './types'
 export { roleLabels, canRead, canViewWorkspaceSettings, canManageMembers, canChangeRoles, canConnectGitHub, canDeleteWorkspace, canTransferOwnership, canManageAppUpdates, canCreatePolicy, canWritePolicies, canDeletePolicies, canChangePolicyStatus, canWriteLabels, canActOnPullRequests, canDraftWithAI, isWorkspaceOwner } from './permissions'
 
+export { displayWorkspaceName } from './display-name'
+
 const service = useRuntimeModeStore.getState().isProd ? apiWorkspaceMemberService : mockWorkspaceMemberService
 export const listWorkspaces = service.listWorkspaces.bind(service)
 export const listWorkspaceInvites = service.listInvites.bind(service)

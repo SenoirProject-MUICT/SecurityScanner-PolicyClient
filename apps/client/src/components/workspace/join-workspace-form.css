@@ -1,0 +1,31 @@
+/* Join with code: one form body inside the desktop dialog and the phone sheet. Tokens only. */
+.workspace-join-dialog { width: min(100% - 32px, 460px); max-width: 460px; }
+.join-form { display: grid; }
+.join-label-row { display: flex; min-height: 28px; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.join-label-row label { color: var(--text-primary); font-size: var(--type-sm); font-weight: 500; }
+.join-label-row button { height: 28px; margin-right: -8px; padding: 0 8px; background: none; border: 0; border-radius: var(--radius-item); color: var(--text-secondary); font: inherit; font-size: var(--type-sm); font-weight: 500; cursor: pointer; }
+.join-label-row button:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
+.join-label-row button:focus-visible { outline: 2px solid var(--action-focus-border); outline-offset: 1px; }
+.join-label-row button:disabled { color: var(--text-subtle); cursor: default; }
+.join-code-field { display: flex; align-items: center; height: 52px; padding: 0 14px; background: var(--surface-input); border: 1px solid var(--border-control); border-radius: var(--radius-control); }
+.join-code-field:focus-within { border-color: var(--focus-ring); box-shadow: var(--focus-shadow); }
+.join-code-field[data-invalid] { border-color: var(--danger-text); }
+.join-code-field input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text-primary); font: 17px/24px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.join-code-field input::placeholder { color: var(--text-subtle); }
+.join-hint { display: flex; min-height: 20px; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.join-hint[data-tone="error"] { color: var(--danger-text); }
+.join-hint[data-tone="success"] { color: var(--success-text); }
+.join-hint svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.join-note { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--border-subtle); color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.join-note strong { color: var(--text-primary); font-weight: 600; }
+.join-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+/* On a phone the form sits in the bottom sheet: 16px code (iOS keeps the page from zooming), 44px targets. */
+.wsl-sheet .join-form { padding: 0 20px; }
+.wsl-sheet .join-code-field input { font-size: 16px; }
+.wsl-sheet .join-label-row button { height: 44px; margin-block: -8px; }
+.wsl-sheet .join-actions { display: grid; gap: 4px; margin-top: 18px; }
+.wsl-sheet .join-actions [data-slot="button"] { min-height: 48px; }
+.join-code-field input:focus, .join-code-field input:focus-visible { border: 0; outline: 0; box-shadow: none; }
+.wsl-sheet .join-actions [data-slot="button"] { width: 100%; }
+.wsl-sheet .join-actions > [data-slot="button"] { width: 100%; max-width: none; }

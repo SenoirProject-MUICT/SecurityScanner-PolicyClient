@@ -21,6 +21,16 @@ from policydesk_api.schemas.workspace import WorkspaceAction
 from policydesk_api.services.avatars import add_avatar_urls, avatar_urls_by_user
 
 logger = logging.getLogger("policydesk.api.workspace")
+
+
+class AlreadyMemberError(HTTPException):
+    """409 for someone who is already in a workspace; the body also names it so the app can open it."""
+
+    def __init__(self, workspace_id: str) -> None:
+        super().__init__(status_code=409, detail="You already belong to this workspace.")
+        self.workspace_id = workspace_id
+
+
 # The one owner per workspace cannot be removed or demoted; ownership moves
 # only through the transfer-ownership action. The database trigger raises the
 # same message, so API and REST writes agree.
@@ -480,7 +490,7 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         .execute()
     )
     if existing and existing["status"] == "active":
-        raise HTTPException(status_code=409, detail="You already belong to this workspace.")
+        raise AlreadyMemberError(join_code["workspace_id"])
     if existing and existing["status"] == "disabled":
         raise HTTPException(
             status_code=403, detail="Your access to this workspace is disabled. Contact the owner."
@@ -528,9 +538,7 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
                 detail="Your access to this workspace is disabled. Contact the owner.",
             ) from error
         if current and current["status"] == "active":
-            raise HTTPException(
-                status_code=409, detail="You already belong to this workspace."
-            ) from error
+            raise AlreadyMemberError(join_code["workspace_id"]) from error
         if is_default:
             try:
                 _write_join_membership(
@@ -538,14 +546,10 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
                 )
             except APIError as retry_error:
                 if retry_error.code == "23505":
-                    raise HTTPException(
-                        status_code=409, detail="You already belong to this workspace."
-                    ) from retry_error
+                    raise AlreadyMemberError(join_code["workspace_id"]) from retry_error
                 raise
         else:
-            raise HTTPException(
-                status_code=409, detail="You already belong to this workspace."
-            ) from error
+            raise AlreadyMemberError(join_code["workspace_id"]) from error
     return {"success": True, "workspaceId": join_code["workspace_id"]}
 
 
@@ -576,7 +580,7 @@ def _write_join_membership(
             .data
         )
         if not updated:
-            raise HTTPException(status_code=409, detail="You already belong to this workspace.")
+            raise AlreadyMemberError(workspace_id)
     else:
         admin.table("workspace_memberships").insert(
             {**values, "workspace_id": workspace_id}

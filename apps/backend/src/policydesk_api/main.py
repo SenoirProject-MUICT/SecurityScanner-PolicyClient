@@ -9,6 +9,7 @@ from postgrest.exceptions import APIError
 
 from policydesk_api.api.v1.router import api_router
 from policydesk_api.core.config import get_settings
+from policydesk_api.services.workspace_members import AlreadyMemberError
 
 settings = get_settings()
 logger = logging.getLogger("policydesk.api")
@@ -38,6 +39,13 @@ async def handle_postgrest_error(request: Request, exc: APIError):
         raise exc
     status_code, detail = mapped
     return JSONResponse(status_code=status_code, content={"detail": detail})
+
+
+@app.exception_handler(AlreadyMemberError)
+async def handle_already_member(request: Request, exc: AlreadyMemberError):
+    return JSONResponse(
+        status_code=409, content={"detail": exc.detail, "workspaceId": exc.workspace_id}
+    )
 
 
 @app.middleware("http")

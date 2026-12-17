@@ -23,6 +23,7 @@ import { buildActivityModel, type ActivityModel } from './activity-model'
 import { buildAttentionItems, buildComingUp, buildStatusRows, failedSyncRepositoryCount, localDateKey, sortOpenPullRequests, type AttentionKey, type LifecycleStatus, type PolicySummary } from './overview-model'
 import { PolicyChangesChart } from './policy-changes-chart'
 import './page.css'
+import { displayWorkspaceName } from '@/libs/workspaces'
 
 const PERIODS = [7, 30, 90] as const
 type PeriodDays = (typeof PERIODS)[number]
@@ -175,7 +176,7 @@ export function OverviewPage() {
   const greeting = `Good ${timeOfDay(now)}, ${firstName(user?.name)}.`
   const description = isLoading
     ? 'Getting your policy workspace ready.'
-    : `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'} in ${workspace?.name ?? 'your workspace'}. ${activeCount} ${activeCount === 1 ? 'applies' : 'apply'} to AI checks right now.`
+    : `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'} in ${workspace ? displayWorkspaceName(workspace.name) : 'your workspace'}. ${activeCount} ${activeCount === 1 ? 'applies' : 'apply'} to AI checks right now.`
 
   const header = (descriptionText: string) => <header className="ov-header">
     <div className="ov-header-copy">
@@ -207,7 +208,7 @@ export function OverviewPage() {
   </>
   // Nothing has happened here yet, so a dashboard would be all zeros.
   if (!isLoading && !error && !policies.length && !activity.length) return <>
-    <GettingStarted workspaceName={workspace?.name ?? 'your workspace'} isOwner={isOwner} canCreate={canCreate} onCreatePolicy={(next) => { setStarter(next); setEditorOpen(true) }} onNavigate={navigate} />
+    <GettingStarted workspaceName={workspace ? displayWorkspaceName(workspace.name) : 'your workspace'} isOwner={isOwner} canCreate={canCreate} onCreatePolicy={(next) => { setStarter(next); setEditorOpen(true) }} onNavigate={navigate} />
     <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} starter={starter} />
   </>
 

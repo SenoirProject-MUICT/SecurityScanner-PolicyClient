@@ -15,6 +15,7 @@ import { SettingsPageHeader } from '../settings-page-header'
 import { JoinCodes } from './join-codes'
 import { MemberRow } from './member-row'
 import './members.css'
+import { displayWorkspaceName } from '@/libs/workspaces'
 
 type Confirmation = { action: 'remove' | 'demote' | 'deactivate'; member: WorkspaceMember }
 
@@ -38,7 +39,8 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
   const inviteButtonRef = useRef<HTMLButtonElement>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
 
-  const workspaceName = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.name ?? 'this workspace'
+  const selectedName = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.name
+  const workspaceName = selectedName ? displayWorkspaceName(selectedName) : 'this workspace'
   const activeCount = members.filter((member) => member.status === 'active').length
   const invitedCount = members.filter((member) => member.status === 'invited').length
   const query = filter.trim().toLowerCase()

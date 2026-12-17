@@ -158,7 +158,8 @@ export async function seedWorkspaceWithJoinCode(page: Page, mode: Mode) {
     const { joinCode } = await apiWorkspaceAction(admin.token!, { action: 'create-join-code', workspaceId, expiresInDays: 1 })
     return { workspaceId, code: joinCode.code as string }
   }
-  const code = `PD-${uniqueId()}-${uniqueId().slice(0, 4)}`.toUpperCase()
+  // Real codes are PD- and six groups of four hex digits; the join form checks that shape before it sends anything.
+  const code = `PD-${(uniqueId() + uniqueId() + uniqueId()).toUpperCase().match(/.{4}/g)!.join('-')}`
   const now = new Date()
   await page.evaluate(({ key, joinCode }) => {
     const data = JSON.parse(localStorage.getItem(key)!)
