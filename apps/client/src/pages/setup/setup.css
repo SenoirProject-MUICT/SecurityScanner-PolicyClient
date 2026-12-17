@@ -35,7 +35,7 @@
 .setup-mtop { display: none; }
 .setup-head { margin-bottom: 22px; }
 .setup-head h1, .setup-bare-title { margin: 0; color: var(--text-primary); font-size: 28px; font-weight: 500; letter-spacing: -0.8px; line-height: 1.2; text-wrap: balance; }
-.setup-head h1:focus, .setup-head h1:focus-visible, .setup-bare-title:focus, .setup-bare-title:focus-visible { outline: none; }
+.setup-head h1:focus, .setup-head h1:focus-visible, .setup-bare-title:focus, .setup-bare-title:focus-visible { outline: none !important; }
 .setup-head p, .setup-bare-text { margin: 8px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
 .setup-bare-text { margin-bottom: 24px; }
 .setup-back { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: 0 0 14px -6px; padding: 0 8px; color: var(--text-secondary); background: transparent; border: 0; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; }
