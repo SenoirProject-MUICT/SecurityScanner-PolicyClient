@@ -7,6 +7,7 @@ import { apiBaseUrl } from '@/libs/api/client'
 import { APP_BUILD_LABEL } from '@/libs/updates/version'
 import { useUpdateInfo } from '@/libs/updates/hooks'
 import { useUpdateUiStore } from '@/stores/update-ui-store'
+import { useOpenSettings } from '@/components/shell/open-settings'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import './page.css'
 
@@ -36,6 +37,7 @@ export function AppSettingsPage() {
   const { info, canManageUpdates: isUpdateAdmin, refetch: refetchUpdates, isFetching: isFetchingUpdates } = useUpdateInfo()
   const showUpdateDialog = useUpdateUiStore((state) => state.show)
   const health = useApiHealth(isProd)
+  const openSettings = useOpenSettings()
   const available = isUpdateAdmin && info?.updateAvailable ? info.latest : null
 
   return <div className="settings-page">
@@ -74,7 +76,7 @@ export function AppSettingsPage() {
       <SettingsRow label="Version" help="Release notes for every version.">
         <div className="app-settings-inline">
           <span className="app-settings-version">{APP_BUILD_LABEL}</span>
-          <Button variant="outline" size="sm" className="settings-button settings-button-secondary settings-button-sm" onClick={() => showUpdateDialog('history')}>What’s new</Button>
+          <Button variant="outline" size="sm" className="settings-button settings-button-secondary settings-button-sm" onClick={() => openSettings('whats-new')}>What’s new</Button>
         </div>
       </SettingsRow>
       {isUpdateAdmin && <SettingsRow label="Updates" help="Checked when you open Zentra.">

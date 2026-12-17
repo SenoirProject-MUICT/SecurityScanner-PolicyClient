@@ -7,7 +7,7 @@ test.skip(({ mode }) => mode !== 'mock', 'The shell is drawn by the mock client;
 const dark = (page: import('@playwright/test').Page) => page.locator('html')
 
 test.describe('Quick settings popover', () => {
-  test('opens from the gear with Appearance and App settings @smoke @a11y', async ({ page }) => {
+  test('opens from the gear with Appearance and Settings @smoke @a11y', async ({ page }) => {
     await openMockWorkspace(page, { theme: 'light' })
     const gear = quickSettingsButton(page)
     await expect(gear).toHaveAttribute('aria-haspopup', 'menu')
@@ -15,7 +15,7 @@ test.describe('Quick settings popover', () => {
     const menu = quickSettingsMenu(page)
     await expect(menu).toBeVisible()
     await expect(menu.getByRole('group', { name: 'Appearance' }).getByRole('menuitemradio')).toHaveText(['Light', 'Dark', 'System'])
-    await expect(menu.getByRole('menuitem', { name: 'App settings' })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible()
   })
 
   test('changes the theme, closes and returns focus to the gear @regression @a11y', async ({ page }) => {
@@ -43,11 +43,12 @@ test.describe('Quick settings popover', () => {
     await expect(dark(page)).not.toHaveClass(/dark/)
   })
 
-  test('App settings opens the app settings page @regression', async ({ page }) => {
+  test('Settings opens the Settings overlay @regression', async ({ page }) => {
     const { workspaceId } = await openMockWorkspace(page)
     await quickSettingsButton(page).click()
-    await quickSettingsMenu(page).getByRole('menuitem', { name: 'App settings' }).click()
-    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/app-settings`))
+    await quickSettingsMenu(page).getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=account$`))
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
     await expect(quickSettingsMenu(page)).toBeHidden()
   })
 

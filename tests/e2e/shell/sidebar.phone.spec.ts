@@ -66,12 +66,13 @@ test.describe('Phone drawer', () => {
     await expect(page.getByRole('dialog', { name: 'Invite a member' })).toBeVisible()
   })
 
-  test('reaches App settings from Quick settings in the drawer @mobile @a11y', async ({ page }) => {
+  test('reaches Settings from Quick settings in the drawer @mobile @a11y', async ({ page }) => {
     const { workspaceId } = await openMockWorkspace(page)
     await sidebarToggle(page).click()
     await quickSettingsButton(page).click()
-    await quickSettingsMenu(page).getByRole('menuitem', { name: 'App settings' }).click()
-    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/app-settings$`))
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await quickSettingsMenu(page).getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=`))
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Account menu' })).toHaveCount(0)
   })
 })

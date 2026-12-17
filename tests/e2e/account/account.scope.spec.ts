@@ -5,7 +5,7 @@ test.skip(({ mode }) => mode !== 'mock', 'Account settings are drawn by the mock
 
 test.describe('Account settings scope', () => {
   test('shows only the person’s own account and none of the application settings @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     const content = page.locator('.settings-page')
 
     await expect(content.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible()
@@ -20,7 +20,7 @@ test.describe('Account settings scope', () => {
   })
 
   test('shows the email as selectable text, not a disabled input @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     const content = page.locator('.settings-page')
 
     const email = content.getByText('alex@example.com', { exact: true })
@@ -31,7 +31,7 @@ test.describe('Account settings scope', () => {
   })
 
   test('signs out from the Session section @smoke', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
 
     const session = page.getByRole('region', { name: 'Session' })
     await expect(session.getByText('You are signed in on this device.')).toBeVisible()

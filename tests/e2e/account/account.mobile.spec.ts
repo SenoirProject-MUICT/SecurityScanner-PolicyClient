@@ -7,7 +7,7 @@ test.skip(({ mode }) => mode !== 'mock', 'Account settings are drawn by the mock
 
 test.describe('Account settings on a phone', () => {
   test('stacks rows, uses 44px controls and keeps name and Save on one row @mobile', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await settleLayout(page)
     const profile = page.getByRole('region', { name: 'Profile' })
 
@@ -37,7 +37,7 @@ test.describe('Account settings on a phone', () => {
   })
 
   test('lays out the password actions as two equal columns with 16px inputs @mobile', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await settleLayout(page)
     await page.getByRole('button', { name: 'Change password' }).click()
     await settleLayout(page)

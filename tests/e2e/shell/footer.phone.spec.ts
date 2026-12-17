@@ -15,7 +15,8 @@ test('the phone drawer has a 44 px gear beside the profile that opens Quick sett
 
   await quickSettingsButton(page).click()
   await expect(quickSettingsMenu(page)).toBeInViewport()
-  await quickSettingsMenu(page).getByRole('menuitem', { name: 'App settings' }).click()
-  await expect(page).toHaveURL(new RegExp(`/${workspaceId}/app-settings`))
+  await quickSettingsMenu(page).getByRole('menuitem', { name: 'Settings', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=`))
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
   await expect(quickSettingsButton(page)).toBeHidden()
 })

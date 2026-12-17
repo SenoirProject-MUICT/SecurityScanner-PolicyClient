@@ -95,7 +95,7 @@ export function PhotoRow({ user }: { user: AuthUser }) {
     if (file) void startUpload(file)
   }
 
-  return <SettingsRow label="Photo" help="PNG, JPEG or WebP, up to 2 MB." helpId="account-photo-help">
+  return <SettingsRow rowId="photo" label="Photo" help="PNG, JPEG or WebP, up to 2 MB." helpId="account-photo-help">
     <div className="settings-photo">
       <div
         className={`settings-photo-avatar${dragging ? ' is-dragging' : ''}`}

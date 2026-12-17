@@ -22,7 +22,7 @@ test('the account menu on All workspaces opens above the search box and the page
   const menu = page.getByRole('menu')
   await expect(menu).toBeVisible()
   expect(await firstItemOnTop(menu)).toBe(true)
-  await expect(menu.getByRole('menuitem')).toHaveText([/Account settings/, /Sign out/])
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Account$/, /Sign out/])
 })
 
 test('Quick settings on All workspaces opens above the page too @regression', async ({ page }) => {

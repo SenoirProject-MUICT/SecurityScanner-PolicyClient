@@ -11,7 +11,7 @@ const sidebarName = (page: Page) => page.locator('.shell-profile-trigger strong'
 
 test.describe('Account name', () => {
   test('keeps Save disabled until the trimmed name changes, and saves with the button @smoke', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await expect(nameInput(page)).toHaveValue('Alex Admin')
     await expect(saveButton(page)).toBeDisabled()
 
@@ -31,7 +31,7 @@ test.describe('Account name', () => {
   })
 
   test('shows an error when emptied and keeps Save disabled @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await nameInput(page).fill('   ')
 
     await expect(page.getByRole('alert')).toHaveText('Enter your name.')
@@ -40,7 +40,7 @@ test.describe('Account name', () => {
   })
 
   test('reverts with Escape, stops at 60 characters and saves with Enter @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await nameInput(page).fill('Jordan Rivera')
     await expect(saveButton(page)).toBeEnabled()
 
@@ -64,7 +64,7 @@ test.describe('Account name', () => {
   })
 
   test('asks before leaving with an unsaved name @regression', async ({ page }) => {
-    const { workspaceId } = await openMockWorkspace(page, { path: '/settings' })
+    const { workspaceId } = await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await nameInput(page).fill('Changed Name')
 
     await page.locator('.workspace-breadcrumb').getByRole('link', { name: 'E2E workspace' }).click()

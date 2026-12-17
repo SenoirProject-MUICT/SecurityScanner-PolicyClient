@@ -29,9 +29,10 @@ test.describe('App settings sections', () => {
     const about = section(page, 'About')
     await expect(about.getByText(versionLabel)).toBeVisible()
     await about.getByRole('button', { name: 'What’s new', exact: true }).click()
-    await expect(page.getByRole('dialog', { name: 'What’s new' })).toBeVisible()
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    await expect(settings.getByRole('heading', { level: 2, name: 'What’s new' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'What’s new' })).toBeHidden()
+    await expect(settings).toBeHidden()
   })
 
   test('keeps developer .env instructions out of a production build @regression', async ({ page, mode }) => {

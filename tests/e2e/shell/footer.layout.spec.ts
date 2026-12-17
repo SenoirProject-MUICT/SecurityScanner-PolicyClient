@@ -19,10 +19,10 @@ test.describe('Sidebar footer', () => {
     expect(profile.y).toBeGreaterThan(nav.y + nav.height - 1)
   })
 
-  test('keeps only Account settings and Sign out in the profile menu @regression', async ({ page }) => {
+  test('keeps only Account and Sign out in the profile menu @regression', async ({ page }) => {
     await openMockWorkspace(page)
     await profileMenuButton(page).click()
-    await expect(page.getByRole('menuitem')).toHaveText([/Account settings/, /Sign out/])
+    await expect(page.getByRole('menuitem')).toHaveText([/^Account$/, /Sign out/])
     await expect(menuItem(page, /App settings/)).toHaveCount(0)
     await expect(menuItem(page, /What’s new/)).toHaveCount(0)
     await expect(page.getByRole('menuitemradio')).toHaveCount(0)

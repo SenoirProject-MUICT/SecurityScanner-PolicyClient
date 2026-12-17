@@ -120,7 +120,6 @@ function getRouteTitle(pathname: string) {
   if (routePath.startsWith('/policies/')) return 'Policy details'
   if (routePath.startsWith('/repositories/')) return routePath.split('/').length > 3 ? 'Pull request' : 'Repository'
   if (routePath === '/workspace-management') return 'Workspace settings'
-  if (routePath === '/settings') return 'Account settings'
   if (routePath === '/app-settings') return 'App settings'
   return navigationGroups.flatMap((group) => group.items).find((item) => item.to === routePath)?.label ?? 'Overview'
 }

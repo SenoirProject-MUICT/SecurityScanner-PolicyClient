@@ -5,7 +5,7 @@ test.skip(({ mode }) => mode !== 'mock', 'Account settings are drawn by the mock
 
 test.describe('Account settings accessibility', () => {
   test('has one H1, labelled sections and an upload button described by the photo help @a11y', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
     await expect(page.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible()
@@ -18,7 +18,7 @@ test.describe('Account settings accessibility', () => {
   })
 
   test('follows the tab order and returns focus from the password form @a11y', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     const upload = page.getByRole('button', { name: 'Upload photo', exact: true })
     await upload.focus()
 
@@ -42,7 +42,7 @@ test.describe('Account settings accessibility', () => {
   })
 
   test('announces name and password errors and ties them to their fields @a11y', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     const name = page.getByLabel('Name', { exact: true })
     await name.fill('')
     await expect(name).toHaveAttribute('aria-invalid', 'true')
@@ -67,7 +67,7 @@ test.describe('Account settings accessibility', () => {
   })
 
   test('announces the photo upload error @a11y', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     const chooser = page.waitForEvent('filechooser')
     await page.getByRole('button', { name: 'Upload photo', exact: true }).click()
     await (await chooser).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a photo') })

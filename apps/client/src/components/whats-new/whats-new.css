@@ -1,0 +1,25 @@
+/* Release notes read like a short article: type and hairlines only, no tiles, no boxes. */
+.release-sheet { width: 440px; max-width: 100vw; gap: 0; padding: 32px; background: var(--surface-panel); }
+.release-sheet-head { padding: 0; gap: 0; }
+.release-title { margin: 0; color: var(--text-primary); font-size: 26px; font-weight: 680; letter-spacing: -0.024em; line-height: 1.2; }
+.release-meta { margin: 10px 0 0; color: var(--text-muted); font-size: 13px; }
+.release-sheet-body { min-height: 0; flex: 1 1 auto; margin-top: 20px; overflow-y: auto; }
+.release-lede { margin: 0 0 20px; color: var(--text-primary); font-size: 15.5px; line-height: 1.55; }
+.release-rule { height: 0; margin: 0 0 24px; border: 0; border-top: 1px solid var(--border-default); }
+.release-highlights { display: grid; gap: 18px; }
+.release-highlights h3 { margin: 0; color: var(--text-primary); font-size: 15px; font-weight: 620; line-height: 1.35; }
+.release-highlights p { margin: 4px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+.release-sheet-body .release-rule:not(:first-of-type) { margin-top: 24px; }
+.release-fixed-title { margin: 0 0 8px; color: var(--text-muted); font-size: 13px; font-weight: 600; }
+.release-fixed { margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 13.5px; line-height: 1.55; }
+.release-plain { max-width: 54ch; margin: 0; color: var(--text-muted); font-size: 14px; }
+.release-notes-markdown { color: var(--text-secondary); font-size: 14px; line-height: 1.55; }
+.release-notes-markdown :is(h1, h2, h3, h4) { margin: 16px 0 4px; color: var(--text-primary); font-size: 15px; font-weight: 620; }
+.release-notes-markdown :is(p, ul, ol) { margin: 0 0 8px; }
+.release-notes-markdown ul, .release-notes-markdown ol { padding-left: 18px; }
+.release-notes-markdown a { color: var(--text-primary); text-underline-offset: 2px; }
+.release-notes-markdown code { font-size: 0.92em; }
+.release-sheet-foot { display: flex; flex-direction: row; justify-content: space-between; gap: 8px; padding: 20px 0 0; margin: 0; }
+.release-sheet-handle { width: 40px; height: 5px; margin: 0 auto 16px; background: var(--border-strong); border-radius: 3px; }
+.release-sheet[data-side="bottom"] { width: 100%; max-height: 86dvh; padding: 12px 20px 20px; border-radius: 22px 22px 0 0; }
+.release-sheet[data-side="bottom"] .release-title { font-size: 24px; }
