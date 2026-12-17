@@ -252,7 +252,7 @@
 .shell-footer[data-layout="rail"] .shell-footer-tools { flex-direction: column; gap: 4px; }
 .shell-footer[data-layout="bar"] { padding: 0; border-top: 0; }
 .shell-footer[data-layout="bar"] > .shell-profile-trigger { flex: 0 0 auto; width: 44px; height: 44px; justify-content: center; padding: 0; }
-.shell-icon-button { display: grid; width: 32px; height: 32px; place-items: center; color: var(--text-muted); background: transparent; border: 0; border-radius: var(--radius-control); cursor: pointer; transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out); }
+.shell-icon-button { flex: 0 0 auto; display: grid; width: 32px; height: 32px; place-items: center; color: var(--text-muted); background: transparent; border: 0; border-radius: var(--radius-control); cursor: pointer; transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out); }
 .shell-icon-button > svg { width: 18px; height: 18px; }
 .shell-icon-button[data-touch] { width: 44px; height: 44px; }
 .shell-icon-button:hover { color: var(--text-primary); background: var(--nav-hover); }
