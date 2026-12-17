@@ -95,7 +95,7 @@
 .so-phone[data-starting-style], .so-phone[data-ending-style] { transform: translateY(24px); opacity: 0; }
 .so-phone-bar { display: flex; min-height: 56px; flex: 0 0 auto; align-items: center; justify-content: space-between; padding: 0 12px 0 16px; }
 .so-phone-title { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -0.02em; }
-.so-phone-title:focus { outline: none; }
+.so-phone-title:focus, .so-phone-title:focus-visible { outline: none !important; }
 .so-close-phone { position: static; }
 .so-back { display: grid; width: 44px; height: 44px; place-items: center; margin-left: -12px; color: var(--text-primary); background: transparent; border: 0; border-radius: 50%; cursor: pointer; }
 .so-phone-scroll { flex: 1 1 auto; }

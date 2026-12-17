@@ -39,6 +39,7 @@ test.describe('Settings overlay: opening and closing', () => {
     await settingsTab(page, 'About').click()
     await page.keyboard.press('Escape')
     await expect(settingsDialog(page)).toBeHidden()
+    await expect(page).not.toHaveURL(/settings=/)
     await page.keyboard.press('ControlOrMeta+,')
     await expect(settingsTab(page, 'About')).toHaveAttribute('aria-selected', 'true')
   })

@@ -11,7 +11,7 @@
 .release-highlights p { margin: 4px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
 .release-sheet-body .release-rule:not(:first-of-type) { margin-top: 24px; }
 .release-fixed-title { margin: 0 0 8px; color: var(--text-muted); font-size: 13px; font-weight: 600; }
-.release-fixed { margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 13.5px; line-height: 1.55; }
+.release-fixed { margin: 0; padding-left: 18px; list-style: disc; color: var(--text-secondary); font-size: 13.5px; line-height: 1.55; }
 .release-plain { max-width: 54ch; margin: 0; color: var(--text-muted); font-size: 14px; }
 .release-notes-markdown { color: var(--text-secondary); font-size: 14px; line-height: 1.55; }
 .release-notes-markdown :is(h1, h2, h3, h4) { margin: 16px 0 4px; color: var(--text-primary); font-size: 15px; font-weight: 620; }

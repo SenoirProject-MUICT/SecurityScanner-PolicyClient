@@ -32,6 +32,8 @@ function useApiHealth(enabled: boolean) {
   })
 }
 
+// TODO(P-B): this page (GitHub connection, server, updates) moves to Administration; it stays here and
+// is linked from Settings > About until then. The Settings overlay itself shows no GitHub or update controls.
 export function AppSettingsPage() {
   const isProd = useRuntimeModeStore((state) => state.isProd)
   const { info, canManageUpdates: isUpdateAdmin, refetch: refetchUpdates, isFetching: isFetchingUpdates } = useUpdateInfo()

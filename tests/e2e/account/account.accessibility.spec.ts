@@ -4,13 +4,13 @@ import { openMockWorkspace } from '../support/mock-workspace'
 test.skip(({ mode }) => mode !== 'mock', 'Account settings are drawn by the mock client.')
 
 test.describe('Account settings accessibility', () => {
-  test('has one H1, labelled sections and an upload button described by the photo help @a11y', async ({ page }) => {
+  test('has an H2 section title, labelled groups and an upload button described by the photo help @a11y', async ({ page }) => {
     await openMockWorkspace(page, { path: '?settings=account', shell: false })
 
-    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
-    await expect(page.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible()
+    await expect(page.getByRole('tabpanel').getByRole('heading', { level: 2 })).toHaveCount(1)
+    await expect(page.getByRole('tabpanel').getByRole('heading', { level: 2, name: 'Account', exact: true })).toBeVisible()
     for (const name of ['Profile', 'Sign-in', 'Session']) await expect(page.getByRole('region', { name })).toBeVisible()
-    await expect(page.locator('section[aria-labelledby]')).toHaveCount(3)
+    await expect(page.getByRole('tabpanel').locator('section[aria-labelledby]')).toHaveCount(3)
 
     const upload = page.getByRole('button', { name: 'Upload photo', exact: true })
     await expect(upload).toHaveAccessibleDescription('PNG, JPEG or WebP, up to 2 MB.')

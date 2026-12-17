@@ -47,6 +47,8 @@ export function NameRow({ savedName, onDirtyChange }: { savedName: string; onDir
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key !== 'Escape' || !dirty) return
     event.preventDefault()
+    // Reverts the field only; Settings stays open (a second Escape closes it).
+    event.stopPropagation()
     setState((current) => ({ ...current, value: current.saved }))
     setSaveError('')
   }

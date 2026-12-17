@@ -63,20 +63,20 @@ test.describe('Account name', () => {
     await expect(sidebarName(page)).toHaveText(sixty)
   })
 
-  test('asks before leaving with an unsaved name @regression', async ({ page }) => {
+  test('asks before closing Settings with an unsaved name @regression', async ({ page }) => {
     const { workspaceId } = await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await nameInput(page).fill('Changed Name')
 
-    await page.locator('.workspace-breadcrumb').getByRole('link', { name: 'E2E workspace' }).click()
+    await page.getByRole('button', { name: 'Close settings' }).click()
     const dialog = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' })
     await expect(dialog).toBeVisible()
 
     await dialog.getByRole('button', { name: 'Keep editing' }).click()
     await expect(dialog).toBeHidden()
-    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/settings$`))
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=account$`))
     await expect(nameInput(page)).toHaveValue('Changed Name')
 
-    await page.locator('.workspace-breadcrumb').getByRole('link', { name: 'E2E workspace' }).click()
+    await page.getByRole('button', { name: 'Close settings' }).click()
     await dialog.getByRole('button', { name: 'Discard changes' }).click()
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}$`))
   })
