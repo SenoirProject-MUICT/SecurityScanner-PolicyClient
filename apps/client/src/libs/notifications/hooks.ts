@@ -50,13 +50,14 @@ export function useNotificationFeed(filters: FeedFilters, { enabled, pageSize }:
 
 /**
  * The list someone is reading never moves. While it is on screen, items newer than the newest
- * one shown wait in `pending`; revealPending() adds them. Closing and reopening starts over.
+ * one shown wait in `pending`; `key` names the filters, and changing it starts over; revealPending() adds them. Closing and reopening starts over.
  */
-export function useFeedSnapshot(items: AppNotification[], active: boolean) {
-  const [baseline, setBaseline] = useState<{ ids: Set<string>; newest: number } | null>(null)
-  if (!active && baseline) setBaseline(null)
+export function useFeedSnapshot(items: AppNotification[], active: boolean, key = '') {
+  const [baseline, setBaseline] = useState<{ key: string; ids: Set<string>; newest: number } | null>(null)
+  // A different filter is a different list: nothing in it is "new" compared with the old one.
+  if (baseline && (!active || baseline.key !== key)) setBaseline(null)
   const ready = active && items.length > 0
-  if (ready && !baseline) setBaseline({ ids: new Set(items.map((item) => item.id)), newest: Math.max(...items.map((item) => Date.parse(item.createdAt))) })
+  if (ready && !baseline) setBaseline({ key, ids: new Set(items.map((item) => item.id)), newest: Math.max(...items.map((item) => Date.parse(item.createdAt))) })
   // With nothing shown yet there is nothing to protect: the first item just appears.
   const pending = baseline ? items.filter((item) => !baseline.ids.has(item.id) && Date.parse(item.createdAt) > baseline.newest) : []
   const hidden = new Set(pending.map((item) => item.id))

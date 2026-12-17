@@ -29,6 +29,23 @@ test.describe('notifications page', () => {
     await expect(page.getByText('Zentra update')).toBeVisible()
   })
 
+  test('changing a filter shows the items of the new filter, never a "new notifications" pill @regression', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await seedNotifications(page, mixed)
+    // The account item is the oldest; everything else is newer than it.
+    await openMockWorkspace(page, { path: '/notifications?category=account' })
+    await expect(page.locator('.ntf-row')).toHaveCount(1)
+
+    await page.getByLabel('Category').selectOption('')
+    await expect(page.locator('.ntf-row')).toHaveCount(3)
+    await expect(page.getByRole('button', { name: /new notification/ })).toHaveCount(0)
+
+    await page.getByRole('button', { name: /^Unread/ }).click()
+    await page.getByRole('button', { name: /^All$/ }).click()
+    await expect(page.locator('.ntf-row')).toHaveCount(3)
+    await expect(page.getByRole('button', { name: /new notification/ })).toHaveCount(0)
+  })
+
   test('an empty filter offers Show all, which clears the filters @regression', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await seedNotifications(page, [{ title: 'Only read', read: true }])
