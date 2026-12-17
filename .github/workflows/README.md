@@ -33,6 +33,21 @@ Discord messages (`notify` setting): `push: always`, `schedule: changes`, `manua
 CodeQL runs from `codeql.yml` on its own triggers. The required check in the branch ruleset is **CI result**:
 a skipped job counts as passing, a failed or cancelled one does not.
 
+## Playwright gate
+
+The **Playwright gate** checks all enabled E2E shards together using each test's outcome after
+retries. An open issue labeled `flaky-test` can cover a final failure if its title exactly matches
+a name that identifies one test across the enabled shards, including passing and skipped tests.
+Copy an exact issue title from the gate log into the **Flaky Playwright test** issue template's
+title field. Use the qualified title when the short title is shared. The issue body is optional.
+
+Missing or incomplete reports, infrastructure failures, and failures to read issues when needed
+block the gate. The existing `ci:skip-e2e` behavior still applies.
+
+For branch protection, remove any individually required E2E shard checks and use
+**Policy Platform / Playwright gate** as the single required Playwright check. Keep **CI result**
+and all unrelated required checks.
+
 ## Labels
 
 Labels like `Client changes` are added automatically for display only; they never decide anything.

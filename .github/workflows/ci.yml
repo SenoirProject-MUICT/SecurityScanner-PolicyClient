@@ -156,6 +156,41 @@ jobs:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
+  playwright-gate:
+    name: Playwright gate
+    needs: [plan, e2e]
+    if: ${{ !cancelled() && needs.plan.outputs.e2e == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    env:
+      E2E_MOCK: ${{ needs.plan.outputs.e2e_mock }}
+      E2E_STACK: ${{ needs.plan.outputs.e2e_stack }}
+    steps:
+      - name: Check shard jobs
+        env:
+          E2E_RESULT: ${{ needs.e2e.result }}
+        run: test "$E2E_RESULT" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: playwright-gate-*
+          path: gate-reports
+      - name: Validate completeness and list final failures
+        id: inspect
+        run: node scripts/ci/playwright-gate.mjs inspect
+      - name: Read open flaky-test issues
+        if: steps.inspect.outputs.lookup == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method GET --paginate --slurp "repos/$GITHUB_REPOSITORY/issues" -f state=open -f labels=flaky-test -F per_page=100 > flaky-issues.json
+      - name: Evaluate combined verdict
+        run: node scripts/ci/playwright-gate.mjs
+
   # Paused: ci-rules.yml says "no" everywhere. Change it there to turn it back on.
   visual:
     name: Visual
@@ -207,7 +242,7 @@ jobs:
   # Report, publish, issue and notify are left out on purpose: they must not block a merge.
   result:
     name: CI result
-    needs: [plan, workflows, client, backend, database, e2e, visual]
+    needs: [plan, workflows, client, backend, database, e2e, playwright-gate, visual]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -217,13 +252,16 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS" > /dev/null
+          jq -e '
+            all(.[]; .result == "success" or .result == "skipped")
+            and (.plan.outputs.e2e != "true" or .["playwright-gate"].result == "success")
+          ' <<<"$NEEDS" > /dev/null
 
   # One issue "Pipeline failing: Policy Platform": opened or commented on when main or a scheduled run
   # fails, closed by the next green scheduled run. The only job allowed to write issues.
   issue:
     name: Pipeline issue
-    needs: [plan, workflows, client, backend, database, e2e, visual, report, publish]
+    needs: [plan, workflows, client, backend, database, e2e, playwright-gate, visual, report, publish]
     # Also when plan itself failed, because then nothing else would tell anyone.
     if: ${{ always() && (needs.plan.outputs.issue == 'true' || (needs.plan.result != 'success' && github.event_name != 'pull_request')) }}
     runs-on: ubuntu-latest
@@ -257,7 +295,7 @@ jobs:
   # does nothing, and it can never fail the pipeline.
   notify:
     name: Discord message
-    needs: [plan, workflows, client, backend, database, e2e, visual, report, publish]
+    needs: [plan, workflows, client, backend, database, e2e, playwright-gate, visual, report, publish]
     if: ${{ always() && (needs.plan.outputs.notify == 'true' || (needs.plan.result != 'success' && github.event_name != 'pull_request')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
