@@ -10,6 +10,7 @@ import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces, useWorkspaceMembers } from '@/libs/workspaces/hooks'
 import type { WorkspaceOption } from '@/libs/workspaces'
 import { TransferOwnershipDialog } from './transfer-ownership-dialog'
+import { displayWorkspaceName } from '@/libs/workspaces'
 
 /** Transfer ownership and delete: one bordered group, two rows. Behaviour is unchanged. */
 export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
@@ -30,7 +31,7 @@ export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
     try {
       await deleteWorkspace(workspace.id)
       setDeleteOpen(false)
-      toast.success('Workspace deleted', { description: `${workspace.name} and its data were removed.` })
+      toast.success('Workspace deleted', { description: `${displayWorkspaceName(workspace.name)} and its data were removed.` })
       navigate('/', { replace: true })
     } catch (cause) {
       setDeleteError(cause instanceof Error ? cause.message : 'Could not delete the workspace. Try again.')
@@ -49,7 +50,7 @@ export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
       <div className="ws-danger-row">
         <div>
           <strong>Transfer ownership</strong>
-          <p>Hand {workspace.name} to one of its active Security admins. They become the Owner; you become a Security admin.</p>
+          <p>Hand {displayWorkspaceName(workspace.name)} to one of its active Security admins. They become the Owner; you become a Security admin.</p>
           {securityAdmins.length === 0 && <p>There is no active Security admin to receive it. Promote someone in Members first.</p>}
         </div>
         <Button type="button" variant="outline" className="workspace-danger-button" disabled={securityAdmins.length === 0} onClick={() => setTransferOpen(true)}>Transfer ownership</Button>

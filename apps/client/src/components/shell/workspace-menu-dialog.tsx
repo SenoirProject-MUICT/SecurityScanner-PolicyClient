@@ -26,6 +26,7 @@ import { APP_BUILD_LABEL } from '@/libs/updates/version'
 import { useUpdateInfo } from '@/libs/updates/hooks'
 import { useUpdateUiStore } from '@/stores/update-ui-store'
 import type { WorkspaceOption } from '@/libs/workspaces/types'
+import { displayWorkspaceName } from '@/libs/workspaces'
 
 type WorkspaceMenuProps = {
   workspaceId: string
@@ -144,7 +145,7 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
           <DropdownMenuRadioGroup value={workspaceId} onValueChange={selectWorkspace}>
             {filter(workspaces, query).map((workspace) => <DropdownMenuRadioItem key={workspace.id} value={workspace.id} closeOnClick className="shell-workspace-row">
               <Avatar name={workspace.name} src={workspace.bannerUrl} shape="workspace" size={24} />
-              <span className="shell-workspace-option" title={workspace.name}>{workspace.name}</span>
+              <span className="shell-workspace-option" title={displayWorkspaceName(workspace.name)}>{displayWorkspaceName(workspace.name)}</span>
             </DropdownMenuRadioItem>)}
           </DropdownMenuRadioGroup>
           {workspaces.length > 6 && filter(workspaces, query).length === 0 && <p className="shell-menu-empty">No workspaces match “{query}”</p>}
@@ -229,7 +230,7 @@ function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, worksp
     <div className="shell-sheet-list" role="group" aria-label="Switch workspace">
       {rows.map((workspace) => <button key={workspace.id} type="button" className="shell-sheet-row" aria-current={workspace.id === workspaceId ? 'true' : undefined} onClick={() => { selectWorkspace(workspace.id); closeDrawer() }}>
         <Avatar name={workspace.name} src={workspace.bannerUrl} shape="workspace" size={24} />
-        <span className="shell-workspace-option" title={workspace.name}>{workspace.name}</span>
+        <span className="shell-workspace-option" title={displayWorkspaceName(workspace.name)}>{displayWorkspaceName(workspace.name)}</span>
         {workspace.id === workspaceId && <Check className="shell-check" aria-hidden="true" strokeWidth={1.75} />}
       </button>)}
     </div>

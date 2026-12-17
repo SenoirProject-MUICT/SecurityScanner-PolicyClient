@@ -1,6 +1,7 @@
 import { simulateMockLoading } from '@/libs/mock-delay'
 import type { CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceRole } from './types'
 import { WorkspaceAccessDeniedError } from './errors'
+import { ApiError } from '@/libs/api/client'
 
 const storageKey = 'policy-desk.mock-workspaces.v1'
 type MockWorkspace = { id: string; name: string; createdAt: string; policyReviewEnabled?: boolean; bannerUrl?: string }
@@ -87,10 +88,10 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     const data = readData()
     const normalizedCode = code.trim().toUpperCase()
     const joinCode = data.joinCodes.find((item) => item.codeHash === hash(normalizedCode))
-    if (!joinCode || joinCode.revokedAt || Date.parse(joinCode.expiresAt) <= Date.now()) throw new Error('This join code is invalid or has expired.')
+    if (!joinCode || joinCode.revokedAt || Date.parse(joinCode.expiresAt) <= Date.now()) throw new ApiError('This join code is invalid or has expired.', 404)
     const existing = data.members.find((member) => member.workspaceId === joinCode.workspaceId && member.userId === user.id)
-    if (existing?.status === 'active') throw new Error('You already belong to this workspace.')
-    if (existing?.status === 'disabled') throw new Error('Your access to this workspace is disabled. Contact an admin.')
+    if (existing?.status === 'active') throw new ApiError('You already belong to this workspace.', 409, { workspaceId: joinCode.workspaceId })
+    if (existing?.status === 'disabled') throw new ApiError('Your access to this workspace is disabled. Contact an admin.', 403)
     const hasDefault = data.members.some((member) => member.userId === user.id && member.status === 'active' && member.isDefault)
     const membership: WorkspaceMember = { id: `mock-membership-${hash(`${joinCode.workspaceId}:${user.id}`)}`, workspaceId: joinCode.workspaceId, userId: user.id, email: user.email, name: user.name, role: 'reviewer', status: 'active', isDefault: !hasDefault, createdAt: new Date().toISOString() }
     if (existing) Object.assign(existing, membership)

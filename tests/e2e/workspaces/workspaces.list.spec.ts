@@ -63,7 +63,7 @@ test('searches, filters by ownership and sorts @regression', async ({ page }) =>
   expect(await names()).toEqual(['Team C'])
   await page.getByPlaceholder('Search workspaces').fill('zzz')
   await expect(page.getByText('No workspaces match “zzz”.')).toBeVisible()
-  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await page.getByRole('button', { name: 'Clear search' }).click()
   expect(await names()).toHaveLength(8)
 })
 
@@ -85,7 +85,7 @@ test('shows workspaces as cards in the grid layout and remembers the layout @reg
     { name: 'Design Guild', role: 'reviewer', members: 1, policies: 1, activityDaysAgo: 3 },
   ], { view: 'grid' })
   await page.goto('/')
-  const grid = page.getByRole('list', { name: 'Your workspaces' })
+  const grid = page.getByRole('group', { name: 'Your workspaces' })
   await expect(grid.getByRole('listitem')).toHaveCount(2)
   await expect(grid.getByRole('listitem').first()).toContainText('Owner')
   await expect(grid.getByRole('listitem').first()).toContainText('12 members')
