@@ -1,6 +1,6 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { bell, panel, seedNotifications, storedRows } from '../support/notifications'
+import { arrive, bell, panel, seedNotifications, storedRows } from '../support/notifications'
 
 test.skip(({ mode }) => mode !== 'mock', 'The page is exercised through the mock client; the backend has its own tests.')
 
@@ -44,6 +44,41 @@ test.describe('notifications page', () => {
     await page.getByRole('button', { name: /^All$/ }).click()
     await expect(page.locator('.ntf-row')).toHaveCount(3)
     await expect(page.getByRole('button', { name: /new notification/ })).toHaveCount(0)
+  })
+
+  test('after broadening a filter, Mark all read covers everything shown and a genuine arrival still waits behind the pill @regression', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await seedNotifications(page, [...mixed.slice(0, 2), { ...mixed[2], read: false }])
+    await openMockWorkspace(page, { path: '/notifications?category=account' })
+    await expect(page.locator('.ntf-row')).toHaveCount(1)
+
+    await page.getByLabel('Category').selectOption('')
+    await expect(page.locator('.ntf-row')).toHaveCount(3)
+    await expect(page.getByRole('button', { name: /new notification/ })).toHaveCount(0)
+
+    // The cutoff is the newest item of the broadened list, so all three are marked.
+    await arrive(page, { id: 'late', title: 'Arrived later', minutesAgo: 0 })
+    await page.getByRole('button', { name: 'Mark all read' }).click()
+    await expect(page.getByText('Marked 3 as read')).toBeVisible()
+    const rows = await storedRows(page)
+    expect(rows.filter((row) => row.readAt)).toHaveLength(3)
+    expect(rows.find((row) => row.id === 'late')?.readAt).toBeNull()
+  })
+
+  test('a genuine arrival after a filter change appears behind the pill, not in the list @regression', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.clock.install()
+    await seedNotifications(page, mixed)
+    await openMockWorkspace(page, { path: '/notifications?category=account' })
+    await page.getByLabel('Category').selectOption('')
+    await expect(page.locator('.ntf-row')).toHaveCount(3)
+
+    await arrive(page, { id: 'late', title: 'Arrived later', minutesAgo: 0 })
+    await page.clock.fastForward(60_000)
+    await expect(page.getByRole('button', { name: '1 new notification' })).toBeVisible()
+    await expect(page.locator('.ntf-row')).toHaveCount(3)
+    await page.getByRole('button', { name: '1 new notification' }).click()
+    await expect(page.locator('.ntf-row')).toHaveCount(4)
   })
 
   test('an empty filter offers Show all, which clears the filters @regression', async ({ page }) => {
