@@ -26,6 +26,17 @@ export function newestMigration(files) {
   return newest
 }
 
+// Groups of files that share one version. The Supabase CLI keys applied migrations by version, so a
+// second file with the same version breaks a fresh database ("duplicate key ... schema_migrations").
+export function findDuplicateVersions(files) {
+  const byVersion = new Map()
+  for (const file of files) {
+    const timestamp = migrationTimestamp(file)
+    if (timestamp !== null) byVersion.set(timestamp, [...(byVersion.get(timestamp) ?? []), file])
+  }
+  return [...byVersion].filter(([, group]) => group.length > 1).map(([timestamp, group]) => ({ timestamp, files: group }))
+}
+
 // The added files that would run before a migration that is already on the base branch. Files that
 // are already there never count as additions, so the caller cannot accidentally flag them.
 export function findOutOfOrderAdditions({ added, base }) {
@@ -66,6 +77,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 
   const base = git(root, ['ls-tree', '-r', '--name-only', resolved, '--', MIGRATIONS]).out.split('\n').filter(Boolean)
   const local = readdirSync(dir).filter((name) => name.endsWith('.sql')).map((name) => `${MIGRATIONS}/${name}`)
+  const duplicates = findDuplicateVersions(local)
+  if (duplicates.length) {
+    for (const { timestamp, files } of duplicates) {
+      console.error(`::error file=${files[0]}::Migrations ${files.map((f) => path.basename(f)).join(' and ')} share the version ${timestamp}. Give each migration its own timestamp.`)
+    }
+    process.exit(1)
+  }
   const offenders = findOutOfOrderAdditions({ added: local, base })
   const newest = newestMigration(base)
 
