@@ -26,7 +26,8 @@ export function useSettingsParam() {
     return text ? `?${text}` : ''
   }, [])
 
-  const keep = { settingsOpenedInApp: true, settingsDepth: Math.max(depth, 1) }
+  // Only entries the app really pushed are counted: a direct link keeps depth 0 and closes by dropping the param.
+  const keep = depth > 0 ? { settingsOpenedInApp: true, settingsDepth: depth } : null
 
   /** Pushes a history entry the first time (so Back closes it) and replaces while already open. */
   const openSettings = useCallback((target?: SectionId | '', opener?: HTMLElement | null) => {
@@ -41,7 +42,7 @@ export function useSettingsParam() {
 
   /** Desktop switches replace; the phone list pushes so Back returns to the list. */
   const showSection = useCallback((target: SectionId, { push = false } = {}) => {
-    navigate({ search: withParam(target) }, push ? { state: { settingsOpenedInApp: true, settingsDepth: Math.max(depth, 1) + 1 } } : { replace: true, state: keep })
+    navigate({ search: withParam(target) }, push ? { state: { settingsOpenedInApp: true, settingsDepth: depth + 1 } } : { replace: true, state: keep })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate, withParam, depth])
 

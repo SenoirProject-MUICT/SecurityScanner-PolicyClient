@@ -24,4 +24,15 @@ test.describe('Settings overlay: history', () => {
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}/policies$`))
     expect(await page.evaluate(() => history.length)).toBe(before)
   })
+
+  test('closing after a deep link and a tab switch still adds no history entry @regression', async ({ page }) => {
+    const { workspaceId } = await openMockWorkspace(page, { path: '/policies?settings=about', shell: false })
+    const before = await page.evaluate(() => history.length)
+    await settingsDialog(page).getByRole('tab', { name: 'Appearance' }).click()
+    await expect(page).toHaveURL(/settings=appearance/)
+    await page.getByRole('button', { name: 'Close settings' }).click()
+    await expect(settingsDialog(page)).toBeHidden()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/policies$`))
+    expect(await page.evaluate(() => history.length)).toBe(before)
+  })
 })
