@@ -88,7 +88,9 @@ def test_a_workspace_owner_cannot_replace_the_wizards_app(owner, team, blank, ap
     blank.create_manifest_app(code)
     assert result_of(land(api, state, code)) == "connected"
 
-    replace = team.admin.post(MANIFEST, json={"workspaceId": team.workspace, "confirmReplace": True})
+    replace = team.admin.post(
+        MANIFEST, json={"workspaceId": team.workspace, "confirmReplace": True}
+    )
 
     assert replace.status_code == 403, replace.text
     status = team.admin.get("/integrations/github/app/status", team.workspace).json()
