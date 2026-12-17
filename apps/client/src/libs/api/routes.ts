@@ -7,6 +7,15 @@ export const ApiRoute = {
     signOut: '/auth/sign-out',
     refresh: '/auth/refresh',
   },
+  setup: {
+    state: '/setup',
+    verifyCode: '/setup/verify-code',
+    claim: '/setup/claim',
+  },
+  platform: {
+    me: '/platform/me',
+    githubAppManifest: '/platform/github/app/manifest',
+  },
   policies: {
     collection: '/policies',
     activity: '/policies/activity',

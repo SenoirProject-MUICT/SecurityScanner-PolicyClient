@@ -45,6 +45,8 @@ export const mockAuthService: AuthService = {
   async signUp(email, password, name) {
     if (!email.trim() || password.length < 6) throw new Error('Enter a valid email and a password with at least 6 characters.')
     const user: AuthUser = { id: `mock-${simpleHash(email.trim().toLocaleLowerCase())}`, email: email.trim().toLocaleLowerCase(), name: name.trim() || 'New member', avatarUrl: null }
+    // A test can switch on "confirm your email": sign-up then returns no session, as the API does with confirmation on.
+    if (window.localStorage.getItem('zentra.mock.auth.confirmEmail') === '1') return null
     writeSession(user)
     rememberPassword(user.id, password)
     notify(user)

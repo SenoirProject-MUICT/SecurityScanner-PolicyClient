@@ -6,26 +6,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } f
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetTitle } from '@/components/ui/sheet'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { organizationError } from '@/libs/repositories/github-login'
+import { postManifestToGithub } from '@/libs/repositories/github-manifest'
 import { useStartGithubApp } from '@/libs/repositories/hooks'
 import type { GithubAppStatus, GithubAppTarget } from '@/libs/repositories'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import './connect-github-dialog.css'
-
-/** GitHub takes the App manifest as a form POST from the browser, so the page leaves for GitHub. */
-function postManifestToGithub(postUrl: string, manifest: string) {
-  const form = document.createElement('form')
-  form.method = 'POST'
-  form.action = postUrl
-  form.hidden = true
-  const field = document.createElement('input')
-  field.type = 'hidden'
-  field.name = 'manifest'
-  field.value = manifest
-  form.append(field)
-  document.body.append(form)
-  form.submit()
-}
 
 export type GithubReturnError = { title: string; message: string }
 

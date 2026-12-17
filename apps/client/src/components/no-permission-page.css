@@ -1,0 +1,10 @@
+.np-page { display: grid; min-height: 100dvh; padding: 12px; background: var(--surface-canvas); }
+.np-panel { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; width: min(100%, 440px); margin: auto; padding: 32px 8px; color: var(--text-primary); }
+.np-wordmark { margin-bottom: 40px; }
+.np-panel h1 { max-width: 18ch; margin: 0; color: var(--text-primary); font-size: 28px; font-weight: 500; letter-spacing: -0.8px; line-height: 1.2; text-wrap: balance; }
+.np-panel h1:focus, .np-panel h1:focus-visible { outline: none !important; }
+.np-panel p { margin: 8px 0 24px; color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
+.np-action { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; color: var(--brand-foreground); background: var(--brand); border-radius: 8px; font-size: 14px; font-weight: 500; text-decoration: none; }
+.np-action:hover { background: var(--brand-hover); }
+.np-action:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 640px) { .np-action { width: 100%; min-height: 48px; font-size: 15px; } .np-panel h1 { font-size: 24px; } }

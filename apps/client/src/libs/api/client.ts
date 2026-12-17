@@ -13,11 +13,14 @@ export class ApiError extends Error {
   readonly retryAfterSeconds?: number
   /** A 409 "already a member" answer names the workspace so the app can open it. */
   readonly workspaceId?: string
+  /** A machine-readable reason, from error bodies shaped `{detail: {reason, message}}`. */
+  readonly reason?: string
 
-  constructor(message: string, status: number, options: ErrorOptions & { retryAfterSeconds?: number; workspaceId?: string } = {}) {
-    const { retryAfterSeconds, workspaceId, ...errorOptions } = options
+  constructor(message: string, status: number, options: ErrorOptions & { retryAfterSeconds?: number; workspaceId?: string; reason?: string } = {}) {
+    const { retryAfterSeconds, workspaceId, reason, ...errorOptions } = options
     super(message, errorOptions)
     this.name = 'ApiError'
+    if (reason !== undefined) this.reason = reason
     this.status = status
     if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds
     if (workspaceId !== undefined) this.workspaceId = workspaceId
@@ -58,6 +61,7 @@ function toApiError(error: unknown): unknown {
     const retryAfter = Number(error.response.headers?.['retry-after'])
     return new ApiError(errorDetail(data?.detail) || data?.error || error.message || 'API request failed.', error.response.status, {
       cause: error,
+      reason: errorReason(data?.detail),
       retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : undefined,
       workspaceId: typeof data?.workspaceId === 'string' ? data.workspaceId : undefined,
     })
@@ -108,10 +112,15 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
   }
 }
 
-type ErrorBody = { detail?: string | Array<{ loc?: Array<string | number>; msg?: string }>; error?: string; workspaceId?: string }
+type ErrorBody = { detail?: string | { reason?: string; message?: string } | Array<{ loc?: Array<string | number>; msg?: string }>; error?: string; workspaceId?: string }
+
+function errorReason(detail: ErrorBody['detail']) {
+  return detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.reason === 'string' ? detail.reason : undefined
+}
 
 /** FastAPI sends request validation errors as a list of fields; turn it into one readable line. */
 function errorDetail(detail: ErrorBody['detail']) {
+  if (detail && typeof detail === 'object' && !Array.isArray(detail)) return detail.message
   if (!Array.isArray(detail)) return detail
   return detail.map(({ loc, msg }) => {
     const field = String(loc?.at(-1) ?? 'Request').replaceAll('_', ' ')
