@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useBlocker } from 'react-router'
 import { Dialog } from '@base-ui/react/dialog'
 import { Tabs } from '@base-ui/react/tabs'
 import { ArrowLeft, X } from 'lucide-react'
@@ -25,7 +26,12 @@ export function SettingsOverlay() {
   const { open, raw, section } = param
   const { normalize, openSettings, closeSettings, showSection } = param
   const setLastSection = useSettingsOverlayStore((state) => state.setLastSection)
-  const [dirty, setDirty] = useState(false)
+  const [dirty, setDirtyState] = useState(false)
+  const dirtyRef = useRef(false)
+  const setDirty = useCallback((value: boolean) => {
+    dirtyRef.current = value
+    setDirtyState(value)
+  }, [])
   const [pending, setPending] = useState<(() => void) | null>(null)
   const guard = useCallback((action: () => void) => { if (dirty) setPending(() => action); else action() }, [dirty])
 
@@ -55,19 +61,45 @@ export function SettingsOverlay() {
     {isMobile
       ? <PhoneSettings param={param} guard={guard} choose={choose} />
       : <DesktopSettings section={section ?? DEFAULT_SECTION} guard={guard} choose={choose} close={() => guard(closeSettings)} />}
-    <AlertDialog open={pending !== null} onOpenChange={(next) => { if (!next) setPending(null) }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
-          <AlertDialogDescription>Your changes haven’t been saved yet and will be lost if you leave.</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Keep editing</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={() => { const run = pending; setPending(null); setDirty(false); run?.() }}>Discard changes</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    {dirty && <DiscardSettingsDialog
+      pending={pending}
+      isDirty={() => dirtyRef.current}
+      onDismiss={() => setPending(null)}
+      onDiscard={() => { setPending(null); setDirty(false) }}
+    />}
   </SettingsDirtyContext.Provider>
+}
+
+function DiscardSettingsDialog({ pending, isDirty, onDismiss, onDiscard }: {
+  pending: (() => void) | null
+  isDirty: () => boolean
+  onDismiss: () => void
+  onDiscard: () => void
+}) {
+  // Register only while dirty so Settings doesn't take over other forms' navigation blockers.
+  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) =>
+    historyAction === 'POP' && isDirty()
+    && (currentLocation.pathname !== nextLocation.pathname
+      || new URLSearchParams(currentLocation.search).get('settings') !== new URLSearchParams(nextLocation.search).get('settings')))
+  const blocked = blocker.state === 'blocked' ? blocker : null
+
+  return <AlertDialog open={pending !== null || blocked !== null} onOpenChange={(next) => {
+    if (!next) {
+      blocked?.reset()
+      onDismiss()
+    }
+  }}>
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+        <AlertDialogDescription>Your changes haven’t been saved yet and will be lost if you leave.</AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>Keep editing</AlertDialogCancel>
+        <AlertDialogAction variant="destructive" onClick={() => { onDiscard(); (blocked?.proceed ?? pending)?.() }}>Discard changes</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
 }
 
 type Guard = (action: () => void) => void

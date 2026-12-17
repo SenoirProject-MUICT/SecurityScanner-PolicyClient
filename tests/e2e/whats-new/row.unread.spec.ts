@@ -35,6 +35,28 @@ test.describe('What’s new: unread', () => {
     await expect(quickSettingsButton(page)).not.toHaveAccessibleDescription('New release notes')
   })
 
+  test('another account can mark the same release read in the same tab @regression', async ({ page }) => {
+    const fake = await fakeWhatsNew(page)
+    await openMockWorkspace(page, { path: '?settings=whats-new', shell: false })
+    await expect.poll(() => fake.reads).toEqual([installed])
+
+    await page.getByRole('tab', { name: 'Account' }).click()
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await expect(page).toHaveURL(/\/login/)
+    fake.state.unread = installed
+    await page.evaluate(() => {
+      const key = 'policy-desk.mock-auth.v1'
+      const user = JSON.stringify({ id: 'mock-second-reader', name: 'Second Reader', email: 'reader@example.com' })
+      localStorage.setItem(key, user)
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: user }))
+    })
+    await expect(page).not.toHaveURL(/\/login/)
+
+    await page.keyboard.press('Control+,')
+    await page.getByRole('dialog', { name: 'Settings' }).getByRole('tab', { name: /What’s new/ }).click()
+    await expect.poll(() => fake.reads).toEqual([installed, installed])
+  })
+
   test('the gear popover carries the same row while unread @regression', async ({ page }) => {
     await fakeWhatsNew(page)
     await openMockWorkspace(page)

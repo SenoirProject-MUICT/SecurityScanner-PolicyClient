@@ -5,7 +5,7 @@ import { getWhatsNew, markWhatsNewRead, type WhatsNew } from './api'
 
 export const whatsNewKey = ['me', 'whats-new'] as const
 
-// Each version is saved as read at most once per page load: a failed save (5xx, offline, the API's own
+// Each user gets one read attempt per version per page load: a failed save (5xx, offline, the API's own
 // rate limit) must not turn into an endless stream of retries while the sheet or section stays open.
 const attempted = new Set<string>()
 
@@ -15,6 +15,7 @@ const attempted = new Set<string>()
  */
 export function useWhatsNew() {
   const { user } = useAuth()
+  const userId = user?.id
   const client = useQueryClient()
   const query = useQuery({
     queryKey: whatsNewKey,
@@ -37,9 +38,11 @@ export function useWhatsNew() {
   })
   const { mutate } = read
   const markRead = useCallback((version: string) => {
-    if (attempted.has(version)) return
-    attempted.add(version)
+    if (!userId) return
+    const key = JSON.stringify([userId, version])
+    if (attempted.has(key)) return
+    attempted.add(key)
     mutate(version)
-  }, [mutate])
+  }, [mutate, userId])
   return { data: query.data, unread: query.data?.unread ?? null, isLoading: query.isLoading, isError: query.isError, refetch: query.refetch, isFetching: query.isFetching, markRead }
 }
