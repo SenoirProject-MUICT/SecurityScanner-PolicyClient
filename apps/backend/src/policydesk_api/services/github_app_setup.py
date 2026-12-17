@@ -35,6 +35,7 @@ from policydesk_api.integrations.github import GitHubError, get_github_app
 from policydesk_api.repositories import github_app_credentials as repository
 from policydesk_api.repositories import repository_integrations
 from policydesk_api.services import github_app_credentials as credentials
+from policydesk_api.services import platform_setup
 from policydesk_api.services.repository_connections import OWNER_ONLY, sign_install_state
 from policydesk_api.services.state_tokens import (
     STATE_TTL_SECONDS,
@@ -75,9 +76,11 @@ Reason = Literal[
 
 
 class SetupRejected(Exception):
-    def __init__(self, reason: Reason, workspace_id: str | None = None) -> None:
+    def __init__(
+        self, reason: Reason, workspace_id: str | None = None, first_run: bool = False
+    ) -> None:
         super().__init__(reason)
-        self.reason, self.workspace_id = reason, workspace_id
+        self.reason, self.workspace_id, self.first_run = reason, workspace_id, first_run
 
 
 def start(
@@ -120,18 +123,71 @@ def start(
         _signing_secret(),
         PURPOSE,
     )
-    settings = get_settings()
-    web = get_github_app().web_url
-    registration = (
-        f"{web}/organizations/{login}/settings/apps/new" if login else f"{web}/settings/apps/new"
-    )
-    name = f"Policy Desk {secrets.token_hex(3)}"
     logger.info(
         "GitHub App setup started workspace_id=%s target=%s replacing=%s",
         workspace_id,
         target,
         replacing,
     )
+    return _start_response(state, login, target, public)
+
+
+def start_for_platform(
+    user: AuthenticatedUser, target: Target, organization: str | None, public: bool
+) -> dict:
+    """The first-run wizard's version of ``start``: the caller is the Platform owner (checked by the route),
+    no workspace is involved, and an existing App is never replaced."""
+    login = _target_login(target, organization)
+    try:
+        stored = credentials.load_stored_app()
+    except credentials.StoredAppUnavailable as error:
+        raise HTTPException(status_code=503, detail=UNAVAILABLE) from error
+    if stored:
+        raise HTTPException(
+            status_code=409, detail={"reason": "already_connected", "message": ALREADY_CONNECTED}
+        )
+    if _server_configured():
+        raise HTTPException(
+            status_code=409, detail={"reason": "server_settings", "message": SERVER_MANAGED}
+        )
+    nonce = secrets.token_urlsafe(16)
+    expires = datetime.now(UTC) + timedelta(seconds=STATE_TTL_SECONDS)
+    try:
+        repository.insert_platform_setup_state(get_admin_client(), nonce, user.id, expires)
+    except Exception as error:
+        logger.exception("Could not record a GitHub App setup state origin=setup")
+        raise HTTPException(
+            status_code=503, detail="GitHub setup could not be started. Try again."
+        ) from error
+    state = sign_state(
+        {
+            "w": None,
+            "k": "setup",
+            "u": user.id,
+            "n": nonce,
+            "t": target,
+            "o": login or "",
+            "p": public,
+            "r": False,
+        },
+        _signing_secret(),
+        PURPOSE,
+    )
+    logger.info("GitHub App setup started origin=setup target=%s", target)
+    return _start_response(state, login, target, public)
+
+
+def _server_configured() -> bool:
+    return get_github_app().configured
+
+
+def _start_response(state: str, login: str | None, target: Target, public: bool) -> dict:
+    settings = get_settings()
+    web = get_github_app().web_url
+    registration = (
+        f"{web}/organizations/{login}/settings/apps/new" if login else f"{web}/settings/apps/new"
+    )
+    name = f"Policy Desk {secrets.token_hex(3)}"
     return {
         "postUrl": f"{registration}?{urlencode({'state': state})}",
         "manifest": _manifest(name, settings.app_base_url, settings.api_base_url, public),
@@ -146,7 +202,7 @@ def start(
 class SetupOutcome:
     """Where the callback sends the browser, as parts. Never a ready-made address."""
 
-    kind: Literal["install", "error"]
+    kind: Literal["install", "error", "setup"]
     workspace_id: str | None = None
     reason: str = "github_error"
     app_slug: str | None = None
@@ -159,6 +215,8 @@ def complete(code: str | None, state: str | None, error: str | None) -> SetupOut
     workspace_id = None
     try:
         data = _verify(state)
+        if data.get("k") == "setup":
+            return _complete_for_platform(data, code, error)
         workspace_id = data["w"]
         admin = get_admin_client()
         # Burn the state before anything else: a replayed link, or two at once, stops here.
@@ -196,6 +254,10 @@ def complete(code: str | None, state: str | None, error: str | None) -> SetupOut
             "install", app_slug=installed.settings.github_app_slug, install_state=install_state
         )
     except SetupRejected as rejection:
+        if rejection.first_run:
+            # An expired first-run state still goes back to the wizard, with a result it can show.
+            logger.warning("GitHub App setup rejected origin=setup reason=%s", rejection.reason)
+            return _setup_outcome("expired")
         workspace_id = workspace_id or rejection.workspace_id
         logger.warning(
             "GitHub App setup rejected workspace_id=%s reason=%s", workspace_id, rejection.reason
@@ -209,6 +271,53 @@ def complete(code: str | None, state: str | None, error: str | None) -> SetupOut
     except Exception:
         logger.exception("GitHub App setup failed workspace_id=%s", workspace_id)
         return SetupOutcome("error", workspace_id=workspace_id, reason="github_error")
+
+
+# What the wizard is told. Anything not listed here is "github_error"; nothing here names a workspace.
+PLATFORM_RESULTS = frozenset(
+    {"connected", "cancelled", "github_error", "already_connected", "not_owner", "expired"}
+)
+
+
+def _setup_outcome(result: str) -> SetupOutcome:
+    return SetupOutcome("setup", reason=result)
+
+
+def _complete_for_platform(data: dict, code: str | None, error: str | None) -> SetupOutcome:
+    """The callback for a first-run state. Never reads or writes a workspace, and re-checks that the user
+    who started it is still the Platform owner (an owner can be reset while they are on GitHub)."""
+    try:
+        admin = get_admin_client()
+        # Burn the state first, so a replayed link, or two at once, stops here. A state whose stored row
+        # belongs to a workspace setup does not match.
+        if not repository.consume_platform_setup_state(admin, data["n"], data["u"]):
+            return _setup_outcome("github_error")
+        if not platform_setup.is_platform_owner(data["u"]):
+            logger.warning(
+                "GitHub App setup origin=setup refused: user is no longer Platform owner"
+            )
+            return _setup_outcome("not_owner")
+        if error:
+            return _setup_outcome("cancelled" if error == "access_denied" else "github_error")
+        if not code:
+            return _setup_outcome("github_error")
+        if _guard_replace(admin, data["u"], False, raising=False) is None:
+            return _setup_outcome("already_connected")
+        try:
+            row = _credentials_row(get_github_app().convert_manifest(code), data)
+        except GitHubError as failure:
+            logger.warning("GitHub App creation failed origin=setup: %s", failure)
+            return _setup_outcome("github_error")
+        except SetupRejected:
+            logger.warning("GitHub App creation refused origin=setup: owner mismatch")
+            return _setup_outcome("github_error")
+        repository.save_credentials_row(admin, row)
+        get_github_app.cache_clear()
+        logger.info("GitHub App connected origin=setup app_id=%s", row["app_id"])
+        return _setup_outcome("connected")
+    except Exception:
+        logger.exception("GitHub App setup failed origin=setup")
+        return _setup_outcome("github_error")
 
 
 def status(user: AuthenticatedUser, workspace_id: str) -> dict:
@@ -273,9 +382,13 @@ def _guard_replace(admin, user_id: str, confirmed: bool, raising: bool = True) -
 
 
 def _may_replace(admin, connected_workspace_id: str | None, user_id: str) -> bool:
-    # The App is shared by the whole server, so only an owner of the workspace that connected it may swap it.
-    # If that workspace is gone, any permitted connection manager may.
-    return connected_workspace_id is None or is_active_owner(admin, connected_workspace_id, user_id)
+    # The App is shared by the whole server. One made from a workspace may be swapped only by an owner of that
+    # workspace. One with no workspace was made by the Platform owner in the first-run wizard (or its workspace
+    # was deleted, which looks the same), so only the Platform owner may replace it: a workspace Owner is
+    # something anyone can become by creating a workspace.
+    if connected_workspace_id is None:
+        return platform_setup.is_platform_owner(user_id)
+    return is_active_owner(admin, connected_workspace_id, user_id)
 
 
 def _target_login(target: Target, organization: str | None) -> str | None:
@@ -363,12 +476,16 @@ def _credentials_row(created: dict, data: dict) -> dict:
 
 def _verify(state: str | None) -> dict:
     try:
-        data = verify_state(state or "", _signing_secret(), PURPOSE)
+        data = verify_state(state or "", _signing_secret(), PURPOSE, workspace_optional=True)
     except InvalidState as invalid:
         raise SetupRejected(
             "expired_state" if invalid.expired else "invalid_state",
             invalid.data["w"] if invalid.expired else None,
+            first_run=bool(invalid.expired and invalid.data.get("k") == "setup"),
         ) from invalid
+    # A null workspace is allowed only on a first-run state, and a first-run state has none.
+    if (data.get("k") == "setup") != (data["w"] is None):
+        raise SetupRejected("invalid_state")
     if (
         not isinstance(data.get("n"), str)
         or data.get("t") not in ("personal", "organization")

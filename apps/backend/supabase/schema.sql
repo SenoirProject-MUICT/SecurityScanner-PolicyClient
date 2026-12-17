@@ -943,10 +943,15 @@ create table if not exists public.github_app_credentials (
 create table if not exists public.github_app_setup_states (
   nonce text primary key,
   user_id uuid not null,
-  workspace_id uuid not null,
+  workspace_id uuid,
+  origin text not null default 'workspace',
   expires_at timestamptz not null,
   consumed_at timestamptz,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint github_app_setup_states_origin_workspace_check check (
+    (origin = 'workspace' and workspace_id is not null)
+    or (origin = 'setup' and workspace_id is null)
+  )
 );
 create index if not exists github_app_setup_states_expires_idx on public.github_app_setup_states (expires_at);
 

@@ -66,6 +66,7 @@ def row(monkeypatch) -> FakeRow:
     monkeypatch.setattr(repository, "read", fake.read)
     monkeypatch.setattr(repository, "store_code", fake.store_code)
     monkeypatch.setattr(repository, "claim", fake.claim)
+    monkeypatch.setattr(repository, "accounts_exist", lambda: False)
     return fake
 
 
@@ -134,7 +135,24 @@ def test_setup_endpoints_are_gone_after_the_claim(client, row, code):
 
 
 def test_the_right_code_is_accepted(client, code):
-    assert client.post(VERIFY, json={"code": code.lower()}).status_code == 204
+    response = client.post(VERIFY, json={"code": code.lower()})
+    assert (response.status_code, response.json()) == (200, {"hasAccounts": False})
+
+
+def test_the_right_code_tells_whether_accounts_exist(client, code, monkeypatch):
+    monkeypatch.setattr(repository, "accounts_exist", lambda: True)
+    assert client.post(VERIFY, json={"code": code}).json() == {"hasAccounts": True}
+
+
+def test_accounts_are_not_looked_up_without_a_valid_code(client, code, monkeypatch):
+    def refuse():
+        raise AssertionError("accounts were looked up")
+
+    monkeypatch.setattr(repository, "accounts_exist", refuse)
+    for offered in ("AAAA-BBBB-CCCC-DDDD", ""):
+        response = client.post(VERIFY, json={"code": offered or "x"})
+        assert response.status_code == 400
+        assert "hasAccounts" not in response.text
 
 
 def test_a_wrong_code_is_refused(client, code):
@@ -178,7 +196,7 @@ def test_wrong_codes_are_rate_limited_in_total(client, code, monkeypatch):
 def test_the_total_limit_never_locks_out_the_right_code(client, row, code, monkeypatch):
     # Guessers spread over many addresses must not be able to block the person at the terminal.
     _exhaust_total_limit(client, monkeypatch)
-    assert client.post(VERIFY, json={"code": code}).status_code == 204
+    assert client.post(VERIFY, json={"code": code}).status_code == 200
     signed_in_as("user-1")
     assert client.post(CLAIM, json={"code": code}).status_code == 200
     assert row.owner_id == "user-1"

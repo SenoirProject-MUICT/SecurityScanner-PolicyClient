@@ -25,9 +25,12 @@ def get_setup() -> dict:
     return {"setupRequired": True}
 
 
-@router.post("/verify-code", status_code=204)
-def verify_code(payload: SetupCodeInput, request: Request) -> None:
+@router.post("/verify-code")
+def verify_code(payload: SetupCodeInput, request: Request) -> dict:
+    # Only a valid code gets this far (check_code raises otherwise), so anonymous visitors learn nothing
+    # about whether accounts exist.
     platform_setup.check_code(payload.code, _client_address(request))
+    return {"hasAccounts": platform_setup.accounts_exist()}
 
 
 @router.post("/claim")

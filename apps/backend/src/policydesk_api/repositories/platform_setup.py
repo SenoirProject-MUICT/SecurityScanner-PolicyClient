@@ -68,3 +68,8 @@ def claim(user_id: str, code_hash: str) -> ClaimResult:
         .data
     )
     return result if result in ("claimed", "completed") else "invalid"
+
+
+def accounts_exist() -> bool:
+    """Whether anyone has an account on this install (the first-run wizard's first-tab rule)."""
+    return bool(get_admin_client().auth.admin.list_users(page=1, per_page=1))

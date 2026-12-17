@@ -123,3 +123,7 @@ def claim(user_id: str, code: str, address: str) -> None:
         # The code was replaced (a new "pnpm start") between the check and the claim.
         raise HTTPException(status_code=400, detail=WRONG_CODE)
     logger.info("Platform owner claimed user_id=%s", user_id)
+
+
+def accounts_exist() -> bool:
+    return repository.accounts_exist()

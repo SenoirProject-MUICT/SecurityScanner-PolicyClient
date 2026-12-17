@@ -15,7 +15,8 @@ from policydesk_api.api.dependencies import PlatformOwner
 from policydesk_api.services import platform_setup as setup
 from tests.integration.conftest import API
 
-pytestmark = [pytest.mark.platform_row, pytest.mark.xdist_group("platform-setup-row")]
+# Same group as the GitHub App row tests: the wizard tests need both rows, so they must not run apart.
+pytestmark = [pytest.mark.platform_row, pytest.mark.xdist_group("github-app-row")]
 
 
 @pytest.fixture
