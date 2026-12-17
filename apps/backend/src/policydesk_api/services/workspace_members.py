@@ -303,8 +303,11 @@ def execute_workspace_member_action(
                 .execute()
             )
         )
-        if target.get("user_id") and target["status"] == "active":
-            notifications.member_removed(workspace_id, target["user_id"])
+        if target.get("user_id"):
+            # Always purge (a disabled member keeps their rows too); only an active member is told.
+            notifications.member_removed(
+                workspace_id, target["user_id"], tell_them=target["status"] == "active"
+            )
         return {"success": True}
     raise HTTPException(status_code=400, detail="Unknown workspace member action.")
 

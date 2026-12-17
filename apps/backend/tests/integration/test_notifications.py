@@ -487,6 +487,28 @@ def test_removing_a_member_deletes_their_notifications_from_that_workspace_only(
     assert notice["workspace"] is None and notice["link"] == "/"
 
 
+def test_removing_a_disabled_member_still_deletes_their_notifications(person, db):
+    owner, nok = person("Owner"), person("Nok")
+    acme = owner.new_workspace("Acme")
+    assert nok.join(owner.join_code(acme)["code"]).status_code == 200
+    in_acme = seed(
+        db, nok, "In Acme", category="workspace", type="workspace.member_joined", workspace_id=acme
+    )
+    member_id = owner.membership_in(acme, nok)["id"]
+    disabled = owner.members("set-status", acme, memberId=member_id, status="disabled")
+    assert disabled.status_code == 200, disabled.text
+
+    assert owner.members("remove", acme, memberId=member_id).status_code == 200
+
+    assert not db.select("notifications", id=in_acme["id"])
+    # A disabled member is not told: they could no longer use the workspace anyway.
+    assert not [
+        i
+        for i in nok.get("/me/notifications").json()["items"]
+        if i["type"] == "workspace.you_were_removed"
+    ]
+
+
 def test_leaving_a_workspace_deletes_your_notifications_from_it(person, db):
     owner, nok = person("Owner"), person("Nok")
     acme = owner.new_workspace("Acme")
