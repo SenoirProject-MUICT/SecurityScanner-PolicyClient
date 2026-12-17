@@ -18,6 +18,7 @@ from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import ASSIGNABLE_ROLES, OWNER, REVIEWER, SECURITY_ADMIN
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.schemas.workspace import WorkspaceAction
+from policydesk_api.services import notifications
 from policydesk_api.services.avatars import add_avatar_urls, avatar_urls_by_user
 
 logger = logging.getLogger("policydesk.api.workspace")
@@ -302,6 +303,13 @@ def execute_workspace_member_action(
                 .execute()
             )
         )
+        # TODO(N2): revoking a pending invite leaves workspace.invitation_received rows behind,
+        # because an invited member has no user_id path here; clean them up with the invitation producer.
+        if target.get("user_id"):
+            # Always purge (a disabled member keeps their rows too); only an active member is told.
+            notifications.member_removed(
+                workspace_id, target["user_id"], tell_them=target["status"] == "active"
+            )
         return {"success": True}
     raise HTTPException(status_code=400, detail="Unknown workspace member action.")
 
@@ -328,6 +336,7 @@ def _leave_workspace(admin: Any, workspace_id: str, user: AuthenticatedUser, own
     )
     if was_default:
         _promote_next_default(admin, user.id)
+    notifications.member_removed(workspace_id, user.id, tell_them=False)
     logger.info("Workspace left workspace_id=%s user_id=%s", workspace_id, user.id)
     return {"success": True}
 

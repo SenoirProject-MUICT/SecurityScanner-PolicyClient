@@ -5,6 +5,7 @@ from policydesk_api.api.v1.routes.github_integration import router as github_int
 from policydesk_api.api.v1.routes.health import router as health_router
 from policydesk_api.api.v1.routes.labels import router as labels_router
 from policydesk_api.api.v1.routes.me import router as me_router
+from policydesk_api.api.v1.routes.notifications import router as notifications_router
 from policydesk_api.api.v1.routes.platform import router as platform_router
 from policydesk_api.api.v1.routes.policies import router as policies_router
 from policydesk_api.api.v1.routes.repository_connections import (
@@ -25,6 +26,7 @@ api_router.include_router(labels_router)
 api_router.include_router(workspace_members_router)
 api_router.include_router(workspace_settings_router)
 api_router.include_router(me_router)
+api_router.include_router(notifications_router)
 api_router.include_router(workspaces_router)
 api_router.include_router(github_integration_router)
 api_router.include_router(repository_connections_router)

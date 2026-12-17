@@ -1,0 +1,153 @@
+"""Data access for public.notifications.
+
+Reads and read-state changes take the caller's own (RLS-scoped) client, and every query also
+filters on user_id, so a mistake in one layer is caught by the other. Inserts and deletes take the
+service-role client: users have no INSERT or DELETE grant on the table.
+"""
+
+from typing import Any
+
+from postgrest.types import CountMethod, ReturnMethod
+
+COLUMNS = "id,category,type,title,body,link,workspace_id,created_at,read_at,workspaces(id,name)"
+
+
+def list_page(
+    client: Any,
+    user_id: str,
+    *,
+    limit: int,
+    after: tuple[str, str] | None,
+    unread: bool,
+    category: str | None,
+    workspace_id: str | None,
+) -> list[dict]:
+    """limit + 1 rows, newest first, strictly after the (created_at, id) cursor."""
+    query = client.table("notifications").select(COLUMNS).eq("user_id", user_id)
+    if unread:
+        query = query.is_("read_at", "null")
+    if category:
+        query = query.eq("category", category)
+    if workspace_id:
+        query = query.eq("workspace_id", workspace_id)
+    if after:
+        stamp, row_id = after
+        query = query.or_(f"created_at.lt.{stamp},and(created_at.eq.{stamp},id.lt.{row_id})")
+    response = (
+        query.order("created_at", desc=True).order("id", desc=True).limit(limit + 1).execute()
+    )
+    return response.data or []
+
+
+def unread_count(client: Any, user_id: str) -> int:
+    response = (
+        client.table("notifications")
+        .select("id", count=CountMethod.exact, head=True)
+        .eq("user_id", user_id)
+        .is_("read_at", "null")
+        .execute()
+    )
+    return response.count or 0
+
+
+def newest_created_at(client: Any, user_id: str) -> str | None:
+    response = (
+        client.table("notifications")
+        .select("created_at")
+        .eq("user_id", user_id)
+        .order("created_at", desc=True)
+        .limit(1)
+        .execute()
+    )
+    rows = response.data or []
+    return rows[0]["created_at"] if rows else None
+
+
+def get_one(client: Any, user_id: str, notification_id: str) -> dict | None:
+    response = (
+        client.table("notifications")
+        .select(COLUMNS)
+        .eq("user_id", user_id)
+        .eq("id", notification_id)
+        .limit(1)
+        .execute()
+    )
+    rows = response.data or []
+    return rows[0] if rows else None
+
+
+def set_read(client: Any, user_id: str, notification_id: str, read_at: str | None) -> None:
+    (
+        client.table("notifications")
+        .update({"read_at": read_at}, returning=ReturnMethod.minimal)
+        .eq("user_id", user_id)
+        .eq("id", notification_id)
+        .execute()
+    )
+
+
+def set_read_many(client: Any, user_id: str, ids: list[str], read_at: str | None) -> int:
+    """Only rows whose state actually changes are touched and counted."""
+    query = (
+        client.table("notifications")
+        .update({"read_at": read_at}, count=CountMethod.exact, returning=ReturnMethod.minimal)
+        .eq("user_id", user_id)
+        .in_("id", ids)
+    )
+    query = query.is_("read_at", "null") if read_at else query.not_.is_("read_at", "null")
+    return query.execute().count or 0
+
+
+def mark_all_read(
+    client: Any,
+    user_id: str,
+    read_at: str,
+    up_to: str,
+    category: str | None,
+    workspace_id: str | None,
+) -> int:
+    query = (
+        client.table("notifications")
+        .update({"read_at": read_at}, count=CountMethod.exact, returning=ReturnMethod.minimal)
+        .eq("user_id", user_id)
+        .is_("read_at", "null")
+        .lte("created_at", up_to)
+    )
+    if category:
+        query = query.eq("category", category)
+    if workspace_id:
+        query = query.eq("workspace_id", workspace_id)
+    return query.execute().count or 0
+
+
+# --- service role only ---
+
+
+def insert_rows(admin: Any, rows: list[dict], dedupe: bool) -> int:
+    """Insert rows; with dedupe, a (user_id, dedupe_key) that already exists is skipped.
+    Returns how many rows were actually written."""
+    if dedupe:
+        response = (
+            admin.table("notifications")
+            .upsert(rows, on_conflict="user_id,dedupe_key", ignore_duplicates=True)
+            .execute()
+        )
+    else:
+        response = admin.table("notifications").insert(rows).execute()
+    return len(response.data or [])
+
+
+def delete_for_member(admin: Any, workspace_id: str, user_id: str) -> int:
+    response = (
+        admin.table("notifications")
+        .delete(count=CountMethod.exact)
+        .eq("workspace_id", workspace_id)
+        .eq("user_id", user_id)
+        .execute()
+    )
+    return response.count or 0
+
+
+def purge_expired_batch(admin: Any, batch_size: int) -> int:
+    response = admin.rpc("purge_expired_notifications", {"batch_size": batch_size}).execute()
+    return int(response.data or 0)
