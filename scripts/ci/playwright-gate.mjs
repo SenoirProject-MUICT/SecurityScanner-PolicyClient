@@ -21,15 +21,13 @@ export function collectFailures(reports) {
 export function matchFailures(reports, issues) {
   const failures = collectFailures(reports)
   const counts = new Map()
-  for (const { title, qualified } of reports.flatMap(report => report.tests)) {
-    for (const name of new Set([title, qualified])) {
-      counts.set(name, (counts.get(name) ?? 0) + 1)
-    }
+  for (const { qualified } of reports.flatMap(report => report.tests)) {
+    counts.set(qualified, (counts.get(qualified) ?? 0) + 1)
   }
   return failures.map(test => {
-    const names = [test.title, test.qualified].filter(name => counts.get(name) === 1)
-    const matches = issues.filter(issue => names.includes(issue.title))
-    return { test, names, issue: matches.length === 1 ? matches[0] : undefined }
+    const unique = counts.get(test.qualified) === 1
+    const matches = unique ? issues.filter(issue => issue.title === test.qualified) : []
+    return { test, unique, issue: matches.length === 1 ? matches[0] : undefined }
   })
 }
 
@@ -64,10 +62,12 @@ function main() {
   if (process.argv[2] === 'inspect') {
     appendFileSync(process.env.GITHUB_OUTPUT, `lookup=${failures.length > 0}\n`)
     // Print names before lookup so they are available even if the API fails.
-    for (const { test, names } of matchFailures(reports, [])) {
-      console.log('Failed test:', JSON.stringify(test.qualified))
-      for (const name of names) console.log('Exact issue title:', JSON.stringify(name))
-      if (!names.length) console.log('No unique issue title for this test.')
+    for (const { test, unique } of matchFailures(reports, [])) {
+      if (unique) {
+        console.log('Exact issue title:', JSON.stringify(test.qualified))
+      } else {
+        console.log('No unique issue title for failed test:', JSON.stringify(test.qualified))
+      }
     }
     return
   }

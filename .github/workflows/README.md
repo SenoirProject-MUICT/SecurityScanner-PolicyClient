@@ -37,9 +37,10 @@ a skipped job counts as passing, a failed or cancelled one does not.
 
 The **Playwright gate** checks all enabled E2E shards together using each test's outcome after
 retries. An open issue labeled `flaky-test` can cover a final failure if its title exactly matches
-a name that identifies one test across the enabled shards, including passing and skipped tests.
-Copy an exact issue title from the gate log into the **Flaky Playwright test** issue template's
-title field. Use the qualified title when the short title is shared. The issue body is optional.
+the test's qualified title, which includes its Playwright project, spec file, and full test title.
+The gate checks uniqueness across the enabled shards, including passing and skipped tests.
+Copy the qualified title from the gate log into the **Flaky Playwright test** issue template's
+title field. The issue body is optional.
 
 Missing or incomplete reports, infrastructure failures, and failures to read issues when needed
 block the gate. The existing `ci:skip-e2e` behavior still applies.

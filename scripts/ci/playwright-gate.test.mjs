@@ -20,18 +20,25 @@ test('uses final outcomes and retains explicit skips', () => {
 
 test('mixed tracked and untracked failures block the gate', () => {
   const reports = [report(failure), report(other)]
-  assert.deepEqual(matchFailures(reports, [issue(failure.title)]).map(result => result.issue?.number), [1, undefined])
+  assert.deepEqual(matchFailures(reports, [issue(failure.qualified)]).map(result => result.issue?.number), [1, undefined])
 })
 
-test('checks ambiguity against passing tests and accepts exact qualified titles', () => {
-  const reports = [report(failure), report({ ...passing, qualified: '[stack] settings.spec.ts › opens settings' })]
-  assert.equal(matchFailures(reports, [issue(failure.title)])[0].issue, undefined)
-  assert.equal(matchFailures(reports, [issue(failure.qualified)])[0].issue.number, 1)
-  assert.equal(matchFailures(reports, [issue(failure.qualified.toUpperCase())])[0].issue, undefined)
+test('qualified issue matching is stable across enabled suites', () => {
+  const mock = report(failure)
+  const stack = report({ ...passing, qualified: '[stack] settings.spec.ts › opens settings', outcome: 'skipped' })
+  for (const reports of [[mock], [mock, stack]]) {
+    assert.equal(matchFailures(reports, [issue(failure.title)])[0].issue, undefined)
+    assert.equal(matchFailures(reports, [issue(failure.qualified)])[0].issue.number, 1)
+    assert.equal(matchFailures(reports, [issue(failure.qualified.toUpperCase())])[0].issue, undefined)
+  }
+})
+
+test('duplicate qualified titles are ambiguous even when the other test passes', () => {
+  assert.equal(matchFailures([report(failure, passing)], [issue(failure.qualified)])[0].issue, undefined)
 })
 
 test('multiple eligible issues are ambiguous', () => {
-  assert.equal(matchFailures([report(failure)], [issue(failure.title), issue(failure.qualified, 2)])[0].issue, undefined)
+  assert.equal(matchFailures([report(failure)], [issue(failure.qualified), issue(failure.qualified, 2)])[0].issue, undefined)
 })
 
 test('incomplete and infrastructure reports block before issue lookup', () => {
@@ -59,7 +66,7 @@ test('the CLI requires both enabled mock shards and a successful lookup when nee
   assert.match(run().stderr, /shard mock-1/)
   writeShard(1, report({ ...other, outcome: 'expected' }), 0)
   assert.equal(run().status, 1)
-  writeFileSync(join(cwd, 'flaky-issues.json'), JSON.stringify([[issue(failure.title)]]))
+  writeFileSync(join(cwd, 'flaky-issues.json'), JSON.stringify([[issue(failure.qualified)]]))
   const accepted = run()
   assert.equal(accepted.status, 0, accepted.stderr)
   assert.match(accepted.stdout, /https:\/\/github.com\/owner\/repo\/issues\/1/)
