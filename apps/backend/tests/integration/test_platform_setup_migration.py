@@ -1,6 +1,6 @@
 """The platform-setup migration on an EXISTING install, proven on a seeded throwaway database.
 
-A second throwaway project is built with every migration except this one, seeded with users,
+A second throwaway project is built with all migrations earlier than this one, seeded with users,
 workspaces, memberships and a policy, and then gets only the new migration. It must not guess an
 owner, must leave every existing row as it was, and an existing account must be able to claim with
 the setup code. The developer's "policies-client" project is never touched.
@@ -60,7 +60,7 @@ def existing_install():
     assert project != "policies-client"
     (workdir / "supabase" / "migrations").mkdir(parents=True)
     for migration in sorted(MIGRATIONS.glob("*.sql")):
-        if migration.name != SETUP_MIGRATION:
+        if migration.name < SETUP_MIGRATION:
             shutil.copy(migration, workdir / "supabase" / "migrations" / migration.name)
     ports = [f"port = {PORT_BASE + offset}" for offset in (1, 2, 3, 4)]
     (workdir / "supabase" / "config.toml").write_text(

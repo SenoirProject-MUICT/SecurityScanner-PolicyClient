@@ -13,6 +13,7 @@ import secrets
 import subprocess
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -22,18 +23,12 @@ from fastapi import HTTPException, Request
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
-from policydesk_api.core.permissions import (
-    is_active_owner,
-    require_reviewer_or_above,
-    require_security_admin_or_owner,
-)
-from policydesk_api.core.supabase import get_admin_client
+from policydesk_api.core.permissions import require_reviewer_or_above
 from policydesk_api.core.version import APP_VERSION
+from policydesk_api.repositories import administration
 
 logger = logging.getLogger("policydesk.api.updates")
 
-WRITE_UPDATES = "Only a security admin or the owner can update Policy Desk."
-SERVER_ADMIN_ONLY = "Only instance admins can manage Policy Desk updates."
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 CACHE_SECONDS = 3600
 RETRY_SECONDS = 600
@@ -59,8 +54,7 @@ _cache: dict[str, Any] = {"key": None, "expires": 0.0, "releases": None, "error"
 _starting = threading.Lock()
 
 
-def get_info(user: AuthenticatedUser, workspace_id: str, request: Request) -> dict:
-    _require_update_admin(user, workspace_id)
+def get_info(request: Request, *, force: bool = False) -> dict:
     info: dict[str, Any] = {
         "currentVersion": APP_VERSION,
         "enabled": _enabled(),
@@ -75,7 +69,7 @@ def get_info(user: AuthenticatedUser, workspace_id: str, request: Request) -> di
     }
     if not info["enabled"]:
         return info
-    releases, info["checkError"] = _releases()
+    releases, info["checkError"] = _releases(force=True) if force else _releases()
     # Every release the update would bring, newest first.
     info["releases"] = [item for item in releases if _is_newer(item["tag"], APP_VERSION)]
     info["latest"] = releases[0] if releases else None
@@ -100,26 +94,29 @@ def get_history(user: AuthenticatedUser, workspace_id: str) -> dict:
     }
 
 
-def start(user: AuthenticatedUser, workspace_id: str, version: str, request: Request) -> dict:
-    _require_update_admin(user, workspace_id)
+def start_platform(user: AuthenticatedUser, version: str, request: Request) -> dict:
     if not _enabled():
         raise HTTPException(status_code=403, detail="Updates from the app are turned off here.")
-    reason, _ = _blocked(request, version)
+    reason, steps = _blocked(request, version)
     # Browsers always send Origin on a POST. It must be this app's own page.
     if reason or not _is_app_origin(request.headers.get("origin")):
-        raise HTTPException(
-            status_code=403,
-            detail=reason or "Updates can only be started from the app on this computer.",
-        )
+        message = reason or "Updates can only be started from the app on this computer."
+        raise HTTPException(400, {"message": message, "manualSteps": steps})
     settings = get_settings()
     directory = Path(settings.update_dir)
     with _starting:
-        if (directory / "request.json").exists():
+        if (directory / "request.json").exists() or _job_file(directory / "status.json").get(
+            "state"
+        ) in {"running", "restarting"}:
             raise HTTPException(status_code=409, detail="An update is already starting.")
+        if not _is_newer(version, APP_VERSION) or not any(
+            item["tag"] == version for item in _releases()[0]
+        ):
+            raise HTTPException(422, "Choose a known version newer than the installed version.")
         check = _preflight(version)
         if not check.get("ok"):
             raise HTTPException(
-                status_code=409,
+                status_code=400,
                 detail={
                     "message": check.get("message") or "The update cannot start.",
                     "manualSteps": check.get("manualSteps") or [],
@@ -127,14 +124,80 @@ def start(user: AuthenticatedUser, workspace_id: str, version: str, request: Req
             )
         token = secrets.token_urlsafe(32)
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        # The previous result would otherwise be read back as this update's.
-        (directory / "status.json").unlink(missing_ok=True)
         pending = directory / "request.json.tmp"
-        pending.write_text(json.dumps({"version": version, "token": token}), "utf-8")
-        pending.chmod(0o600)
-        pending.replace(directory / "request.json")
+        try:
+            pending.write_text(json.dumps({"version": version, "token": token}), "utf-8")
+            pending.chmod(0o600)
+            _record_update(user, "update.requested", version)
+            # The previous result would otherwise be read back as this update's.
+            (directory / "status.json").unlink(missing_ok=True)
+            pending.replace(directory / "request.json")
+        finally:
+            pending.unlink(missing_ok=True)
     logger.warning("Update requested version=%s user_id=%s", version, user.id)
     return {"token": token, "from": APP_VERSION, "to": version.removeprefix("v")}
+
+
+def _record_update(user: AuthenticatedUser, action: str, version: str | None = None) -> None:
+    if not administration.rpc(
+        "record_platform_update", p_actor=user.id, p_action=action, p_version=version
+    ):
+        raise HTTPException(403, "Only the Platform owner can do this.")
+
+
+def platform_info(request: Request, *, force: bool = False) -> dict:
+    info = get_info(request, force=force)
+    latest = info["latest"]
+    settings = get_settings()
+    directory = Path(settings.update_dir) if settings.update_dir else None
+    job = None
+    installed_at = None
+    if directory and _is_local(request):
+        status = _job_file(directory / "status.json")
+        pending = _job_file(directory / "request.json")
+        if status.get("state") == "succeeded" and status.get("to") == APP_VERSION:
+            installed_at = status.get("finishedAt")
+        current = pending or status
+        if current.get("token"):
+            job = {
+                "token": current["token"],
+                "to": current.get("to") or current.get("version", "").removeprefix("v"),
+                "state": current.get("state") or "pending",
+            }
+    return {
+        **{
+            key: info[key]
+            for key in (
+                "currentVersion",
+                "updateAvailable",
+                "canUpdate",
+                "blockedReason",
+                "manualSteps",
+                "checkError",
+                "enabled",
+            )
+        },
+        "latest": {key: latest[key] for key in ("version", "tag", "publishedAt", "url")}
+        if latest
+        else None,
+        "installedAt": installed_at,
+        "releasesBehind": len(info["releases"]),
+        "checkedAt": _cache.get("checked_at") if info["enabled"] else None,
+        "job": job,
+    }
+
+
+def _job_file(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def check_platform_release(user: AuthenticatedUser, request: Request) -> dict:
+    _record_update(user, "update.checked")
+    return platform_info(request, force=True)
 
 
 def progress(token: str, request: Request) -> dict:
@@ -153,36 +216,6 @@ def progress(token: str, request: Request) -> dict:
     }
 
 
-def _require_update_admin(user: AuthenticatedUser, workspace_id: str) -> None:
-    """Require write access in this workspace and server-level update authority.
-
-    The fallback update authority is the owner of the workspace created first on
-    this installation — by default the person who set it up.
-    """
-    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_UPDATES)
-    allowed_emails = {
-        email.strip().lower() for email in get_settings().update_admin_emails if email.strip()
-    }
-    if allowed_emails:
-        if (user.email or "").strip().lower() not in allowed_emails:
-            raise HTTPException(status_code=403, detail=SERVER_ADMIN_ONLY)
-        return
-    admin: Any = get_admin_client()
-    primary_rows: list[dict[str, Any]] = (
-        admin.table("workspaces")
-        .select("id")
-        .order("created_at")
-        .order("id")
-        .limit(1)
-        .execute()
-        .data
-        or []
-    )
-    primary_id = str(primary_rows[0]["id"]) if primary_rows else ""
-    if not primary_id or not is_active_owner(admin, primary_id, user.id):
-        raise HTTPException(status_code=403, detail=SERVER_ADMIN_ONLY)
-
-
 def _enabled() -> bool:
     # Only an app started by `pnpm start` checks: a hosted deployment is updated by its operator.
     settings = get_settings()
@@ -193,12 +226,12 @@ def _releases_url() -> str:
     return f"https://github.com/{get_settings().update_repository}/releases"
 
 
-def _releases() -> tuple[list[dict], str | None]:
+def _releases(*, force: bool = False) -> tuple[list[dict], str | None]:
     """Published releases, newest version first. On failure, the last ones seen and why."""
     settings = get_settings()
     key = f"{settings.update_api_url}/{settings.update_repository}"
     with _lock:
-        if _cache["key"] == key and time.monotonic() < _cache["expires"]:
+        if not force and _cache["key"] == key and time.monotonic() < _cache["expires"]:
             return _cache["releases"], _cache["error"]
         releases = _cache["releases"] if _cache["key"] == key else None
         error = None
@@ -217,6 +250,7 @@ def _releases() -> tuple[list[dict], str | None]:
             key=key,
             releases=releases or [],
             error=error,
+            checked_at=datetime.now(UTC).isoformat(),
             expires=time.monotonic() + (RETRY_SECONDS if error else CACHE_SECONDS),
         )
         return _cache["releases"], error

@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from policydesk_api.api.v1.routes.auth import router as auth_router
+from policydesk_api.api.v1.routes.github_integration import health_router as github_health_router
 from policydesk_api.api.v1.routes.github_integration import router as github_integration_router
 from policydesk_api.api.v1.routes.health import router as health_router
 from policydesk_api.api.v1.routes.labels import router as labels_router
@@ -31,6 +32,7 @@ api_router.include_router(notifications_router)
 api_router.include_router(notification_rules_router)
 api_router.include_router(workspaces_router)
 api_router.include_router(github_integration_router)
+api_router.include_router(github_health_router)
 api_router.include_router(repository_connections_router)
 api_router.include_router(review_requests_router)
 api_router.include_router(updates_router)

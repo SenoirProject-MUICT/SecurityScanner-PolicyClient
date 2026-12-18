@@ -363,3 +363,11 @@ def test_release_gives_back_one_reserved_attempt():
 
     assert limiter.retry_after("key", 2) is None
     assert limiter.retry_after("key", 1) is not None
+
+
+@pytest.fixture(autouse=True)
+def isolated_platform_limit_store(monkeypatch):
+    from policydesk_api.services import administration
+
+    monkeypatch.setattr(administration, "_cached_limits", None)
+    monkeypatch.setattr(administration.repository, "rate_limits", lambda: {"value": {}})

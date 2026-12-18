@@ -133,20 +133,28 @@ def start(
 
 
 def start_for_platform(
-    user: AuthenticatedUser, target: Target, organization: str | None, public: bool
+    user: AuthenticatedUser,
+    target: Target,
+    organization: str | None,
+    public: bool,
+    *,
+    replace: bool = False,
+    confirm_slug: str | None = None,
 ) -> dict:
-    """The first-run wizard's version of ``start``: the caller is the Platform owner (checked by the route),
-    no workspace is involved, and an existing App is never replaced."""
     login = _target_login(target, organization)
     try:
         stored = credentials.load_stored_app()
     except credentials.StoredAppUnavailable as error:
         raise HTTPException(status_code=503, detail=UNAVAILABLE) from error
     if stored:
-        raise HTTPException(
-            status_code=409, detail={"reason": "already_connected", "message": ALREADY_CONNECTED}
-        )
-    if _server_configured():
+        if not replace:
+            raise HTTPException(
+                status_code=409,
+                detail={"reason": "already_connected", "message": ALREADY_CONNECTED},
+            )
+        if confirm_slug != stored.slug:
+            raise HTTPException(422, "Enter the current GitHub App slug.")
+    elif replace or _server_configured():
         raise HTTPException(
             status_code=409, detail={"reason": "server_settings", "message": SERVER_MANAGED}
         )
@@ -168,7 +176,8 @@ def start_for_platform(
             "t": target,
             "o": login or "",
             "p": public,
-            "r": False,
+            "r": replace,
+            "app": int(stored.app_id) if stored else None,
         },
         _signing_secret(),
         PURPOSE,
@@ -301,7 +310,11 @@ def _complete_for_platform(data: dict, code: str | None, error: str | None) -> S
             return _setup_outcome("cancelled" if error == "access_denied" else "github_error")
         if not code:
             return _setup_outcome("github_error")
-        if _guard_replace(admin, data["u"], False, raising=False) is None:
+        expected = data.get("app")
+        stored = credentials.load_stored_app()
+        if (int(stored.app_id) if stored else None) != expected or (
+            not stored and _server_configured()
+        ):
             return _setup_outcome("already_connected")
         try:
             row = _credentials_row(get_github_app().convert_manifest(code), data)
@@ -311,7 +324,8 @@ def _complete_for_platform(data: dict, code: str | None, error: str | None) -> S
         except SetupRejected:
             logger.warning("GitHub App creation refused origin=setup: owner mismatch")
             return _setup_outcome("github_error")
-        repository.save_credentials_row(admin, row)
+        if not repository.save_platform_app(admin, data["u"], expected, row):
+            return _setup_outcome("already_connected")
         get_github_app.cache_clear()
         logger.info("GitHub App connected origin=setup app_id=%s", row["app_id"])
         return _setup_outcome("connected")
