@@ -42,6 +42,7 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { element: <WriterRouteLayout />, children: [
         { path: 'assistant', lazy: async () => ({ Component: (await import('@/pages/assistant/page')).AssistantPage }) },
       ] },
+      { path: 'notifications', lazy: async () => ({ Component: (await import('@/pages/notifications/page')).NotificationsPage }) },
       // The personal Account page moved into the Settings overlay; old links and bookmarks land on it.
       { path: 'settings', element: <RedirectToSettings section="account" /> },
       { path: 'app-settings', lazy: async () => ({ Component: (await import('@/pages/app-settings/page')).AppSettingsPage }) },

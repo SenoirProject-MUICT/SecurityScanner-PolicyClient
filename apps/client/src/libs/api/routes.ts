@@ -58,6 +58,11 @@ export const ApiRoute = {
     avatar: '/me/avatar',
     whatsNew: '/me/whats-new',
     preferences: '/me/preferences',
+    notifications: '/me/notifications',
+    notificationsCount: '/me/notifications/unread-count',
+    notificationsMarkRead: '/me/notifications/mark-read',
+    notificationsMarkAllRead: '/me/notifications/mark-all-read',
+    notification: (id: string) => `/me/notifications/${encodeURIComponent(id)}`,
   },
   workspaces: {
     banner: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/banner`,

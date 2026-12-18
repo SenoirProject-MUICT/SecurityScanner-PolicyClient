@@ -11,6 +11,7 @@ import { Search } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
+import { NotificationBell } from '@/components/notifications/notification-bell'
 import { UpdateNotice } from '@/components/update-notice'
 import { GithubFirstEntryPrompt } from '@/components/github/first-entry-prompt'
 import { toast } from 'sonner'
@@ -77,6 +78,7 @@ function AppLayout() {
               </BreadcrumbList>
             </Breadcrumb>
           </div>
+          <div className="topbar-bell"><NotificationBell layout="topbar" workspaceId={selectedWorkspaceId} /></div>
           <button ref={topbarSearchRef} type="button" className="topbar-search" aria-label="Search policies" onClick={() => search.show()} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
         </header>
         <UpdateNotice />
@@ -120,6 +122,7 @@ function getRouteTitle(pathname: string) {
   if (routePath.startsWith('/policies/')) return 'Policy details'
   if (routePath.startsWith('/repositories/')) return routePath.split('/').length > 3 ? 'Pull request' : 'Repository'
   if (routePath === '/workspace-management') return 'Workspace settings'
+  if (routePath === '/notifications') return 'Notifications'
   if (routePath === '/app-settings') return 'App settings'
   return navigationGroups.flatMap((group) => group.items).find((item) => item.to === routePath)?.label ?? 'Overview'
 }
