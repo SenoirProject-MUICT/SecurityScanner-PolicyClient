@@ -408,6 +408,272 @@ def test_sign_in_during_maintenance_returns_503_for_non_owner_and_200_for_owner(
     assert discarded == ["tok"]
 
 
+def test_refresh_during_maintenance_revokes_session_and_returns_503_for_non_owner_and_200_for_owner(
+    monkeypatch,
+):
+    from policydesk_api.api.v1.routes import auth
+
+    monkeypatch.setattr(
+        maintenance.repository,
+        "read_state",
+        lambda: {
+            "enabled": True,
+            "message": "Upgrading.",
+            "back_at": None,
+            "note": None,
+            "started_at": None,
+            "version": 2,
+        },
+    )
+    monkeypatch.setattr(maintenance, "cached_owner_id", lambda: "owner-1")
+
+    async def fake_auth_request(method, path, **kwargs):
+        tok = kwargs["json"]["refresh_token"]
+        uid = "owner-1" if tok == "owner-refresh" else "user-2"
+        return {"access_token": f"access-{uid}", "refresh_token": f"new-{tok}", "user": {"id": uid}}
+
+    async def fake_session(data):
+        return {"user": data["user"], "session": {"accessToken": data["access_token"]}}
+
+    discarded = []
+
+    async def fake_discard(data):
+        discarded.append(data.get("access_token"))
+
+    monkeypatch.setattr(auth, "_auth_request", fake_auth_request)
+    monkeypatch.setattr(auth, "_session_with_avatar", fake_session)
+    monkeypatch.setattr(auth, "discard_session", fake_discard)
+
+    client = TestClient(app)
+    non_owner = client.post("/api/v1/auth/refresh", json={"refreshToken": "member-refresh"})
+    assert non_owner.status_code == 503
+    assert non_owner.headers.get("retry-after") == "30"
+    assert non_owner.json()["detail"]["reason"] == "maintenance"
+    assert discarded == ["access-user-2"]
+
+    owner_resp = client.post("/api/v1/auth/refresh", json={"refreshToken": "owner-refresh"})
+    assert owner_resp.status_code == 200
+    assert discarded == ["access-user-2"]
+
+
+def test_maintenance_cold_start_db_error_fails_closed_without_caching_off_state(monkeypatch):
+    import httpx
+
+    attempts = [0]
+
+    def flaky_read():
+        attempts[0] += 1
+        if attempts[0] == 1:
+            raise httpx.ConnectError("db restarting")
+        return {
+            "enabled": False,
+            "message": maintenance.DEFAULT_MESSAGE,
+            "back_at": None,
+            "note": None,
+            "started_at": None,
+            "version": 1,
+        }
+
+    monkeypatch.setattr(maintenance.repository, "read_state", flaky_read)
+
+    # Cold-start DB error must fail closed (enabled=True) and NOT cache the fallback for 5s
+    first = maintenance.current_state()
+    assert first.enabled is True
+    # Next call immediately retries and picks up the healthy DB state
+    second = maintenance.current_state()
+    assert second.enabled is False
+    assert attempts[0] == 2
+
+
+def test_cached_owner_id_does_not_recache_stale_owner_on_db_error_and_invalidates_on_claim_and_reset(
+    monkeypatch,
+):
+    import httpx
+
+    clock = [100.0]
+    calls = [0]
+    fail = [False]
+
+    def read_setup():
+        calls[0] += 1
+        if fail[0]:
+            raise httpx.ConnectError("db error")
+        return platform_setup.repository.SetupRow("owner-1", None, None)
+
+    monkeypatch.setattr(maintenance, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(maintenance.platform_setup_repository, "read", read_setup)
+
+    assert maintenance.cached_owner_id() == "owner-1"
+    assert calls[0] == 1
+
+    # Advance past 5s TTL and fail DB read: must NOT re-cache stale owner-1
+    clock[0] = 106.0
+    fail[0] = True
+    assert maintenance.cached_owner_id() is None
+    assert calls[0] == 2
+
+    # Next call at same timestamp retries DB instead of returning cached None
+    fail[0] = False
+    assert maintenance.cached_owner_id() == "owner-1"
+    assert calls[0] == 3
+
+    # platform_setup.claim() invalidates owner cache
+    monkeypatch.setattr(platform_setup, "check_code", lambda code, addr: "hash")
+    monkeypatch.setattr(platform_setup.repository, "claim", lambda uid, h: "claimed")
+    platform_setup.claim("owner-2", "ABCD-EFGH-JKMN-PQRS", "127.0.0.1")
+    assert maintenance._owner_cache is None
+
+    # Populate cache again, then issue_code(reset_owner=True) invalidates it
+    assert maintenance.cached_owner_id() == "owner-1"
+    monkeypatch.setattr(platform_setup.repository, "store_code", lambda *_args: True)
+    platform_setup.issue_code(reset_owner=True)
+    assert maintenance._owner_cache is None
+
+
+def test_maintenance_and_flag_reads_do_not_hold_locks_during_db_io(monkeypatch):
+    def read_state_checks_unlocked():
+        assert maintenance._state_lock.acquire(blocking=False)
+        maintenance._state_lock.release()
+        return {
+            "enabled": False,
+            "message": maintenance.DEFAULT_MESSAGE,
+            "back_at": None,
+            "note": None,
+            "started_at": None,
+            "version": 1,
+        }
+
+    def read_owner_checks_unlocked():
+        assert maintenance._owner_lock.acquire(blocking=False)
+        maintenance._owner_lock.release()
+        return platform_setup.repository.SetupRow("owner-1", None, None)
+
+    def read_flags_checks_unlocked():
+        assert feature_flags._lock.acquire(blocking=False)
+        feature_flags._lock.release()
+        return []
+
+    monkeypatch.setattr(maintenance.repository, "read_state", read_state_checks_unlocked)
+    monkeypatch.setattr(maintenance.platform_setup_repository, "read", read_owner_checks_unlocked)
+    monkeypatch.setattr(feature_flags.repository, "list_overrides", read_flags_checks_unlocked)
+
+    assert maintenance.current_state().enabled is False
+    assert maintenance.cached_owner_id() == "owner-1"
+    assert feature_flags.get_features() == {"draftWithAi": True, "notifications": True}
+
+
+def test_middleware_skips_supabase_auth_for_missing_owner_malformed_or_non_owner_jwt_and_verifies_owner_jwt(
+    monkeypatch,
+):
+    import base64
+    import json
+    from types import SimpleNamespace
+
+    def make_jwt(payload: dict) -> str:
+        header = base64.urlsafe_b64encode(b'{"alg":"HS256","typ":"JWT"}').rstrip(b"=").decode()
+        body = base64.urlsafe_b64encode(json.dumps(payload).encode()).rstrip(b"=").decode()
+        return f"{header}.{body}.signature"
+
+    auth_calls = []
+
+    class FakeClient:
+        class auth:
+            @staticmethod
+            def get_user(token):
+                auth_calls.append(token)
+                if token.endswith(".valid"):
+                    return SimpleNamespace(user=SimpleNamespace(id="owner-1"))
+                raise RuntimeError("invalid signature")
+
+    monkeypatch.setattr(
+        maintenance.repository,
+        "read_state",
+        lambda: {
+            "enabled": True,
+            "message": "Down.",
+            "back_at": None,
+            "note": None,
+            "started_at": None,
+            "version": 2,
+        },
+    )
+    monkeypatch.setattr(maintenance, "create_user_client", lambda _tok: FakeClient())
+    client = TestClient(app)
+
+    # 1. No owner configured -> short-circuit without calling Supabase Auth
+    monkeypatch.setattr(maintenance, "cached_owner_id", lambda: None)
+    assert (
+        client.get("/api/v1/features", headers={"Authorization": "Bearer not-a-jwt"}).status_code
+        == 503
+    )
+    assert auth_calls == []
+
+    # 2. Owner configured, malformed Bearer token -> skipped without Supabase Auth
+    monkeypatch.setattr(maintenance, "cached_owner_id", lambda: "owner-1")
+    assert (
+        client.get("/api/v1/features", headers={"Authorization": "Bearer garbage"}).status_code
+        == 503
+    )
+    assert auth_calls == []
+
+    # 3. Non-owner JWT sub -> skipped without Supabase Auth
+    non_owner_jwt = make_jwt({"sub": "member-99"})
+    assert (
+        client.get(
+            "/api/v1/features", headers={"Authorization": f"Bearer {non_owner_jwt}"}
+        ).status_code
+        == 503
+    )
+    assert auth_calls == []
+
+    # 4. Forged JWT with sub == owner-1 -> cryptographically verified via get_user and rejected (503)
+    forged_owner_jwt = make_jwt({"sub": "owner-1"})
+    assert (
+        client.get(
+            "/api/v1/features", headers={"Authorization": f"Bearer {forged_owner_jwt}"}
+        ).status_code
+        == 503
+    )
+    assert auth_calls == [forged_owner_jwt]
+
+    # 5. Valid owner JWT -> verified via get_user and allowed through
+    header, body, _ = forged_owner_jwt.split(".")
+    valid_owner_jwt = f"{header}.{body}.valid"
+    owner = make_user("owner-1")
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: owner)
+    monkeypatch.setattr(feature_flags.repository, "list_overrides", lambda: [])
+    assert (
+        client.get(
+            "/api/v1/features", headers={"Authorization": f"Bearer {valid_owner_jwt}"}
+        ).status_code
+        == 200
+    )
+    assert auth_calls == [forged_owner_jwt, valid_owner_jwt]
+
+
+def test_maintenance_input_rejects_oversized_message_before_sanitization(owner_client, monkeypatch):
+    client, _ = owner_client
+    sanitized = []
+    monkeypatch.setattr(
+        maintenance,
+        "sanitize_plain_text",
+        lambda value: sanitized.append(len(value)) or value,
+    )
+    response = client.put(
+        "/api/v1/platform/maintenance",
+        json={
+            "enabled": True,
+            "message": "x" * 1001,
+            "backAt": None,
+            "note": None,
+            "version": 1,
+        },
+    )
+    assert response.status_code == 422
+    assert sanitized == []
+    assert "x" * 50 not in response.text
+
+
 def test_audit_formats_flag_and_maintenance_summaries(monkeypatch):
     monkeypatch.setattr(
         administration.repository,

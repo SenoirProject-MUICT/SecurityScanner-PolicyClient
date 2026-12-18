@@ -44,9 +44,11 @@ class MaintenanceMiddleware(BaseHTTPMiddleware):
         state = await run_in_threadpool(maintenance.current_state)
         if not state.enabled:
             return await call_next(request)
-        user_id = await run_in_threadpool(maintenance.resolve_request_user_id, request)
-        if await run_in_threadpool(maintenance.is_owner, user_id):
-            return await call_next(request)
+        owner_id = await run_in_threadpool(maintenance.cached_owner_id)
+        if owner_id is not None:
+            user_id = await run_in_threadpool(maintenance.resolve_request_user_id, request)
+            if user_id == owner_id:
+                return await call_next(request)
         return JSONResponse(
             status_code=503,
             content={"detail": maintenance.maintenance_detail(state)},

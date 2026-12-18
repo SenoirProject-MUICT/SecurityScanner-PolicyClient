@@ -1,5 +1,4 @@
-import { ApiError } from '@/libs/api/client'
-import { queryClient } from '@/libs/api/query-client'
+import { ApiError, clearPlatformOwnerCache } from '@/libs/api/client'
 import { simulateMockLoading } from '@/libs/mock-delay'
 import { DEFAULT_MAINTENANCE_MESSAGE, useMaintenanceStore } from '@/stores/maintenance-store'
 import type {
@@ -78,7 +77,7 @@ function requireOwner() {
   const user = currentUser()
   if (!user) throw new ApiError('Sign in to continue.', 401)
   if (read(OWNER_KEY) !== user.id) {
-    void queryClient.invalidateQueries({ queryKey: ['setup', 'platform-me'] })
+    clearPlatformOwnerCache()
     throw new ApiError('Only the Platform owner can do this.', 403)
   }
   return user
@@ -153,7 +152,7 @@ export const mockPlatformService: PlatformService = {
   async getFlags(): Promise<PlatformFlag[]> {
     await simulateMockLoading()
     if (read(FLAGS_ERR_KEY) === '403') {
-      void queryClient.invalidateQueries({ queryKey: ['setup', 'platform-me'] })
+      clearPlatformOwnerCache()
       throw new ApiError('Only the Platform owner can do this.', 403)
     }
     requireOwner()
@@ -178,7 +177,7 @@ export const mockPlatformService: PlatformService = {
     await simulateMockLoading()
     const err = read(FLAGS_ERR_KEY)
     if (err === '403') {
-      void queryClient.invalidateQueries({ queryKey: ['setup', 'platform-me'] })
+      clearPlatformOwnerCache()
       throw new ApiError('Only the Platform owner can do this.', 403)
     }
     const owner = requireOwner()
@@ -227,7 +226,7 @@ export const mockPlatformService: PlatformService = {
   async getMaintenance(): Promise<PlatformMaintenance> {
     await simulateMockLoading()
     if (read(MAINT_ERR_KEY) === '403') {
-      void queryClient.invalidateQueries({ queryKey: ['setup', 'platform-me'] })
+      clearPlatformOwnerCache()
       throw new ApiError('Only the Platform owner can do this.', 403)
     }
     requireOwner()
@@ -239,7 +238,7 @@ export const mockPlatformService: PlatformService = {
     await simulateMockLoading()
     const err = read(MAINT_ERR_KEY)
     if (err === '403') {
-      void queryClient.invalidateQueries({ queryKey: ['setup', 'platform-me'] })
+      clearPlatformOwnerCache()
       throw new ApiError('Only the Platform owner can do this.', 403)
     }
     const owner = requireOwner()

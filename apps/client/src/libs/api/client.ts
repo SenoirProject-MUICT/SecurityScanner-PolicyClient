@@ -4,7 +4,19 @@ import { apiBaseUrl } from './config'
 import { clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession, type ApiSession } from '@/libs/auth/session'
 import { BRAND } from '@/constants/brand'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
+import { useSettingsOverlayStore } from '@/stores/settings-overlay-store'
 import { queryClient } from './query-client'
+
+/** Purge owner-only cached data and clear platform-owner status immediately on a /platform/* 403. */
+export function clearPlatformOwnerCache() {
+  queryClient.removeQueries({ queryKey: ['platform'] })
+  queryClient.setQueryData(['setup', 'platform-me'], (current: { setupCompleted?: boolean } | undefined) => ({
+    isPlatformOwner: false,
+    setupCompleted: current?.setupCompleted ?? true,
+  }))
+  useSettingsOverlayStore.getState().setLostAdminAccess(true)
+  void queryClient.invalidateQueries({ queryKey: ['setup', 'platform-me'] })
+}
 
 export { apiBaseUrl } from './config'
 export { ApiRoute, HttpMethod, HttpStatus } from './routes'

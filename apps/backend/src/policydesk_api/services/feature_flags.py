@@ -47,12 +47,14 @@ REGISTRY_BY_KEY: dict[str, FlagSpec] = {spec.key: spec for spec in REGISTRY}
 
 _lock = Lock()
 _cached_features: tuple[float, dict[str, bool]] | None = None
+_cache_gen = 0
 
 
 def clear_cache() -> None:
-    global _cached_features
+    global _cached_features, _cache_gen
     with _lock:
         _cached_features = None
+        _cache_gen += 1
 
 
 def sanitize_note(note: str | None) -> str | None:
@@ -102,18 +104,23 @@ def get_features() -> dict[str, bool]:
             if _cached_features
             else {spec.key: spec.default for spec in REGISTRY}
         )
-        try:
-            overrides = _overrides_map()
-            values = {
-                spec.key: (
-                    bool(overrides[spec.key]["enabled"]) if spec.key in overrides else spec.default
-                )
-                for spec in REGISTRY
-            }
-        except (APIError, httpx.HTTPError, RuntimeError):
-            values = fallback
-        _cached_features = (now + CACHE_TTL_SECONDS, values)
-        return dict(values)
+        gen = _cache_gen
+
+    try:
+        overrides = _overrides_map()
+        values = {
+            spec.key: (
+                bool(overrides[spec.key]["enabled"]) if spec.key in overrides else spec.default
+            )
+            for spec in REGISTRY
+        }
+    except (APIError, httpx.HTTPError, RuntimeError):
+        return fallback
+
+    with _lock:
+        if _cache_gen == gen:
+            _cached_features = (monotonic() + CACHE_TTL_SECONDS, values)
+    return dict(values)
 
 
 def set_flag(user: AuthenticatedUser, key: str, enabled: bool, note: str | None = None) -> dict:

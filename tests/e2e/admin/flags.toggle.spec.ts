@@ -6,13 +6,14 @@ import { settingsDialog, settingsTab } from '../support/settings-overlay'
 test.skip(({ mode }) => mode !== 'mock', 'Administration overlay mocks run in the mock project.')
 
 test.describe('Administration: feature flags & visibility', () => {
-  test('non-owner never sees Administration and deep links fall back to Account @smoke', async ({ page }) => {
-    await seedPlatform(page, { owner: false })
+  test('non-owner never sees Administration and deep links fall back to Account without mounting admin sections @smoke', async ({ page }) => {
+    await seedPlatform(page, { owner: false, flagsError: 'load' })
     const { workspaceId } = await openMockWorkspace(page, { path: '?settings=admin-flags', shell: false })
 
     await expect(settingsDialog(page)).toBeVisible()
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=account$`))
     await expect(settingsDialog(page).getByText('Administration')).toHaveCount(0)
+    await expect(settingsDialog(page).getByText('Couldn’t load feature flags')).toHaveCount(0)
     await expect(settingsTab(page, 'Account')).toHaveAttribute('aria-selected', 'true')
   })
 
@@ -62,10 +63,15 @@ test.describe('Administration: feature flags & visibility', () => {
     await expect(draftSwitch).toBeChecked()
 
     // Simulate ownership lost before next write
-    await page.evaluate(() => localStorage.setItem('zentra.mock.platform.flags.error', '403'))
+    await page.evaluate(() => {
+      localStorage.removeItem('zentra.mock.setup.owner')
+      localStorage.setItem('zentra.mock.platform.flags.error', '403')
+    })
     await draftSwitch.click()
 
     await expect(dialog.getByRole('heading', { name: 'You’re no longer the platform owner' })).toBeVisible()
+    await expect(dialog.getByRole('tablist', { name: 'Settings sections' }).getByText('Administration')).toHaveCount(0)
+    await expect(dialog.getByRole('tab', { name: 'Feature flags' })).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Go to Account' }).click()
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=account$`))
   })

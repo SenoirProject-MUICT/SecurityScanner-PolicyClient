@@ -90,23 +90,28 @@ def _apply_window(limiter, values: dict, default: int) -> None:
     limiter.set_window(window * 60 if window is not None else default)
 
 
-@router.post("/sign-in")
-async def sign_in(payload: SignInInput, request: Request) -> dict:
+async def _enforce_maintenance_for_session(data: dict) -> None:
     from starlette.concurrency import run_in_threadpool
 
     from policydesk_api.services import maintenance
 
-    data = await verify_sign_in(payload.email, payload.password, request)
     state = await run_in_threadpool(maintenance.current_state)
-    if state.enabled:
-        user_id = str((data.get("user") or {}).get("id") or "")
-        if not await run_in_threadpool(maintenance.is_owner, user_id):
-            await discard_session(data)
-            raise HTTPException(
-                status_code=503,
-                detail=maintenance.maintenance_detail(state),
-                headers={"Retry-After": maintenance.RETRY_AFTER_SECONDS},
-            )
+    if not state.enabled:
+        return
+    user_id = str((data.get("user") or {}).get("id") or "")
+    if not await run_in_threadpool(maintenance.is_owner, user_id):
+        await discard_session(data)
+        raise HTTPException(
+            status_code=503,
+            detail=maintenance.maintenance_detail(state),
+            headers={"Retry-After": maintenance.RETRY_AFTER_SECONDS},
+        )
+
+
+@router.post("/sign-in")
+async def sign_in(payload: SignInInput, request: Request) -> dict:
+    data = await verify_sign_in(payload.email, payload.password, request)
+    await _enforce_maintenance_for_session(data)
     return await _session_with_avatar(data)
 
 
@@ -187,6 +192,7 @@ async def refresh(payload: RefreshInput) -> dict:
     data = await _auth_request(
         "POST", "/token?grant_type=refresh_token", json={"refresh_token": payload.refresh_token}
     )
+    await _enforce_maintenance_for_session(data)
     return await _session_with_avatar(data)
 
 

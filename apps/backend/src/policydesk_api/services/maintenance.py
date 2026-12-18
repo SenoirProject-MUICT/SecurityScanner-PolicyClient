@@ -1,5 +1,7 @@
 """Platform maintenance mode state, validation, and 5-second per-process caching."""
 
+import base64
+import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -31,26 +33,33 @@ class MaintenanceState:
 
 
 _OFF_STATE = MaintenanceState(enabled=False, message=DEFAULT_MESSAGE, back_at=None)
+_FAIL_CLOSED_STATE = MaintenanceState(enabled=True, message=DEFAULT_MESSAGE, back_at=None)
+_MAX_TOKEN_LENGTH = 16_384
 
 _state_lock = Lock()
 _state_cache: tuple[float, MaintenanceState] | None = None
+_state_gen = 0
 
 _owner_lock = Lock()
 _owner_cache: tuple[float, str | None] | None = None
+_owner_gen = 0
 
 
 def clear_cache() -> None:
-    global _state_cache, _owner_cache
+    global _state_cache, _state_gen, _owner_cache, _owner_gen
     with _state_lock:
         _state_cache = None
+        _state_gen += 1
     with _owner_lock:
         _owner_cache = None
+        _owner_gen += 1
 
 
 def invalidate_owner_cache() -> None:
-    global _owner_cache
+    global _owner_cache, _owner_gen
     with _owner_lock:
         _owner_cache = None
+        _owner_gen += 1
 
 
 def sanitize_plain_text(value: str) -> str:
@@ -73,18 +82,28 @@ def current_state() -> MaintenanceState:
         now = monotonic()
         if _state_cache and now < _state_cache[0]:
             return _state_cache[1]
-        fallback = _state_cache[1] if _state_cache else _OFF_STATE
-        try:
-            row = repository.read_state()
-            state = MaintenanceState(
-                enabled=bool(row.get("enabled", False)),
-                message=str(row.get("message") or DEFAULT_MESSAGE),
-                back_at=_format_iso(row.get("back_at")),
-            )
-        except (APIError, httpx.HTTPError, RuntimeError):
-            state = fallback
-        _state_cache = (now + CACHE_TTL_SECONDS, state)
-        return state
+        previous = _state_cache[1] if _state_cache else None
+        gen = _state_gen
+
+    try:
+        row = repository.read_state()
+        state = MaintenanceState(
+            enabled=bool(row.get("enabled", False)),
+            message=str(row.get("message") or DEFAULT_MESSAGE),
+            back_at=_format_iso(row.get("back_at")),
+        )
+    except RuntimeError:
+        # Supabase is not configured in isolated unit tests; keep fail-open off without caching.
+        return previous if previous is not None else _OFF_STATE
+    except (APIError, httpx.HTTPError):
+        # Never cache a DB error fallback for 5s. Fail closed on cold start so a DB restart
+        # during maintenance cannot accidentally open the app to non-owners.
+        return previous if previous is not None else _FAIL_CLOSED_STATE
+
+    with _state_lock:
+        if _state_gen == gen:
+            _state_cache = (monotonic() + CACHE_TTL_SECONDS, state)
+    return state
 
 
 def cached_owner_id() -> str | None:
@@ -93,13 +112,21 @@ def cached_owner_id() -> str | None:
         now = monotonic()
         if _owner_cache and now < _owner_cache[0]:
             return _owner_cache[1]
-        fallback = _owner_cache[1] if _owner_cache else None
-        try:
-            owner_id = platform_setup_repository.read().owner_id
-        except (APIError, httpx.HTTPError, RuntimeError):
-            owner_id = fallback
-        _owner_cache = (now + CACHE_TTL_SECONDS, owner_id)
-        return owner_id
+        gen = _owner_gen
+
+    try:
+        owner_id = platform_setup_repository.read().owner_id
+    except (APIError, httpx.HTTPError, RuntimeError):
+        # Never re-cache a stale owner ID on DB error; fail closed for owner privileges.
+        with _owner_lock:
+            if _owner_gen == gen:
+                _owner_cache = None
+        return None
+
+    with _owner_lock:
+        if _owner_gen == gen:
+            _owner_cache = (monotonic() + CACHE_TTL_SECONDS, owner_id)
+    return owner_id
 
 
 def is_owner(user_id: str | None) -> bool:
@@ -109,12 +136,35 @@ def is_owner(user_id: str | None) -> bool:
     return owner_id is not None and owner_id == user_id
 
 
+def _unverified_jwt_sub(token: str) -> str | None:
+    """Cheap pre-filter before calling Supabase Auth: extract `sub` from a 3-part JWT.
+    Never trusted on its own — callers must still verify cryptographically via `get_user`."""
+    if not token or len(token) > _MAX_TOKEN_LENGTH:
+        return None
+    parts = token.split(".")
+    if len(parts) != 3 or not all(parts):
+        return None
+    try:
+        payload_b64 = parts[1]
+        padding = "=" * (-len(payload_b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(payload_b64 + padding).decode("utf-8"))
+    except Exception:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    sub = payload.get("sub")
+    return sub if isinstance(sub, str) and sub else None
+
+
 def resolve_request_user_id(request: Request) -> str | None:
+    owner_id = cached_owner_id()
+    if owner_id is None:
+        return None
     authorization = request.headers.get("authorization")
     if not authorization or not authorization.lower().startswith("bearer "):
         return None
     token = authorization[7:].strip()
-    if not token:
+    if _unverified_jwt_sub(token) != owner_id:
         return None
     try:
         client = create_user_client(token)

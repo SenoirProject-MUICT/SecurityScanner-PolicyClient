@@ -70,7 +70,7 @@ class MaintenanceInput(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     enabled: bool = Field(strict=True)
-    message: str
+    message: str = Field(max_length=1000)
     back_at: datetime | None = Field(default=None, alias="backAt")
     note: str | None = Field(default=None, max_length=280)
     version: int = Field(strict=True, ge=1, le=2**31 - 1)
