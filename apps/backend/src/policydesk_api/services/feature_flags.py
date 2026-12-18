@@ -1,0 +1,151 @@
+"""Code-defined feature flags with database overrides and a 5-second per-process cache."""
+
+import re
+from dataclasses import dataclass
+from threading import Lock
+from time import monotonic
+
+import httpx
+from fastapi import HTTPException
+from postgrest.exceptions import APIError
+
+from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.repositories import feature_flags as repository
+
+CACHE_TTL_SECONDS = 5.0
+_CONTROL_WHITESPACE = re.compile(r"[\t\r\n]+")
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+@dataclass(frozen=True)
+class FlagSpec:
+    key: str
+    name: str
+    description: str
+    off_effect: str
+    default: bool
+
+
+REGISTRY: tuple[FlagSpec, ...] = (
+    FlagSpec(
+        key="draftWithAi",
+        name="Draft with AI",
+        description="Writes a first policy draft from a short description.",
+        off_effect="While off, the sidebar shows it as “Soon”.",
+        default=True,
+    ),
+    FlagSpec(
+        key="notifications",
+        name="Notifications",
+        description="The bell in the sidebar, with review and policy updates.",
+        off_effect="While off, the bell is hidden.",
+        default=True,
+    ),
+)
+
+REGISTRY_BY_KEY: dict[str, FlagSpec] = {spec.key: spec for spec in REGISTRY}
+
+_lock = Lock()
+_cached_features: tuple[float, dict[str, bool]] | None = None
+
+
+def clear_cache() -> None:
+    global _cached_features
+    with _lock:
+        _cached_features = None
+
+
+def sanitize_note(note: str | None) -> str | None:
+    if note is None:
+        return None
+    cleaned = _CONTROL_WHITESPACE.sub(" ", note)
+    cleaned = _CONTROL_CHARS.sub("", cleaned).strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > 280:
+        raise HTTPException(422, {"fields": {"note": "Keep the note to 280 characters or fewer."}})
+    return cleaned
+
+
+def _overrides_map() -> dict[str, dict]:
+    return {row["key"]: row for row in repository.list_overrides()}
+
+
+def list_platform_flags() -> list[dict]:
+    overrides = _overrides_map()
+    items: list[dict] = []
+    for spec in REGISTRY:
+        row = overrides.get(spec.key)
+        enabled = bool(row["enabled"]) if row is not None else spec.default
+        items.append(
+            {
+                "key": spec.key,
+                "name": spec.name,
+                "description": spec.description,
+                "offEffect": spec.off_effect,
+                "enabled": enabled,
+                "isDefault": enabled == spec.default,
+                "updatedAt": row.get("updated_at") if row is not None else None,
+            }
+        )
+    return items
+
+
+def get_features() -> dict[str, bool]:
+    global _cached_features
+    with _lock:
+        now = monotonic()
+        if _cached_features and now < _cached_features[0]:
+            return dict(_cached_features[1])
+        fallback = (
+            dict(_cached_features[1])
+            if _cached_features
+            else {spec.key: spec.default for spec in REGISTRY}
+        )
+        try:
+            overrides = _overrides_map()
+            values = {
+                spec.key: (
+                    bool(overrides[spec.key]["enabled"]) if spec.key in overrides else spec.default
+                )
+                for spec in REGISTRY
+            }
+        except (APIError, httpx.HTTPError, RuntimeError):
+            values = fallback
+        _cached_features = (now + CACHE_TTL_SECONDS, values)
+        return dict(values)
+
+
+def set_flag(user: AuthenticatedUser, key: str, enabled: bool, note: str | None = None) -> dict:
+    spec = REGISTRY_BY_KEY.get(key)
+    if spec is None:
+        raise HTTPException(404, "Feature flag not found.")
+    cleaned_note = sanitize_note(note)
+    result = repository.rpc(
+        "set_platform_feature_flag",
+        p_actor=user.id,
+        p_name=user.name,
+        p_key=spec.key,
+        p_enabled=enabled,
+        p_default=spec.default,
+        p_note=cleaned_note,
+    )
+    if isinstance(result, dict) and result.get("result") == "forbidden":
+        raise HTTPException(403, "Only the Platform owner can do this.")
+    clear_cache()
+    return {
+        "key": spec.key,
+        "name": spec.name,
+        "description": spec.description,
+        "offEffect": spec.off_effect,
+        "enabled": bool(result["enabled"]),
+        "isDefault": bool(result["enabled"]) == spec.default,
+        "updatedAt": result.get("updatedAt"),
+    }
+
+
+def flag_display_name(key: str | None) -> str | None:
+    if not key:
+        return None
+    spec = REGISTRY_BY_KEY.get(key)
+    return spec.name if spec else None

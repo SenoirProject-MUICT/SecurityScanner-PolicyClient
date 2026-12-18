@@ -152,6 +152,10 @@ def transfer(user: AuthenticatedUser, action: str, *, transfer_id=None, email=No
         p_email=email,
     )
     _validate_result(result)
+    if action == "accept":
+        from policydesk_api.services import maintenance
+
+        maintenance.invalidate_owner_cache()
     return result
 
 
@@ -181,7 +185,22 @@ AUDIT_SUMMARIES = {
     "github.replaced": "Replaced the GitHub App.",
     "update.requested": "Requested an application update.",
     "update.checked": "Checked for application updates.",
+    "maintenance.enabled": "turned on maintenance mode",
+    "maintenance.disabled": "turned off maintenance mode",
+    "maintenance.updated": "changed the maintenance message",
 }
+
+
+def _audit_summary(row: dict) -> str:
+    action = row.get("action")
+    if action in ("flag.enabled", "flag.disabled"):
+        from policydesk_api.services.feature_flags import flag_display_name
+
+        after = row.get("after") if isinstance(row.get("after"), dict) else {}
+        label = flag_display_name(after.get("key")) or "a feature flag"
+        verb = "turned on" if action == "flag.enabled" else "turned off"
+        return f"{verb} {label}"
+    return AUDIT_SUMMARIES.get(str(action), "Changed a platform setting.")
 
 
 def audit(area: str, limit: int, before: int | None) -> dict:
@@ -192,7 +211,7 @@ def audit(area: str, limit: int, before: int | None) -> dict:
                 "id": row["id"],
                 "at": row["at"],
                 "actorName": row["actor_name"],
-                "summary": AUDIT_SUMMARIES.get(row["action"], "Changed a platform setting."),
+                "summary": _audit_summary(row),
                 "note": row["note"],
             }
             for row in rows[:limit]

@@ -92,7 +92,20 @@ def _apply_window(limiter, values: dict, default: int) -> None:
 
 @router.post("/sign-in")
 async def sign_in(payload: SignInInput, request: Request) -> dict:
+    from starlette.concurrency import run_in_threadpool
+
+    from policydesk_api.services import maintenance
+
     data = await verify_sign_in(payload.email, payload.password, request)
+    state = await run_in_threadpool(maintenance.current_state)
+    if state.enabled:
+        user_id = str((data.get("user") or {}).get("id") or "")
+        if not await run_in_threadpool(maintenance.is_owner, user_id):
+            raise HTTPException(
+                status_code=503,
+                detail=maintenance.maintenance_detail(state),
+                headers={"Retry-After": maintenance.RETRY_AFTER_SECONDS},
+            )
     return await _session_with_avatar(data)
 
 
