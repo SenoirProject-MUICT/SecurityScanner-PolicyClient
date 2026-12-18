@@ -1,10 +1,15 @@
+from unittest.mock import Mock
 from uuid import uuid4
 
-from fastapi import FastAPI
+import pytest
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from policydesk_api.api import dependencies
 from policydesk_api.api.v1.router import api_router
+from policydesk_api.schemas.notifications import NotificationRulesInput
+from policydesk_api.services import notifications
+from tests.unit.conftest import make_user
 
 
 def test_notification_preferences_default_to_enabled():
@@ -41,3 +46,20 @@ def test_notification_preferences_default_to_enabled():
         "account": True,
         "lockedCategories": ["account"],
     }
+
+
+def test_enabling_a_rule_requires_an_explicit_recipient(monkeypatch):
+    monkeypatch.setattr(notifications, "require_owner", Mock())
+    monkeypatch.setattr(notifications, "get_admin_client", object)
+    monkeypatch.setattr(notifications.repo, "list_rules", Mock(return_value=[]))
+    write = Mock()
+    monkeypatch.setattr(notifications.repo, "upsert_rules", write)
+    payload = NotificationRulesInput(
+        rules=[{"type": "workspace.github_sync_failed", "enabled": True, "roles": []}]
+    )
+
+    with pytest.raises(HTTPException) as error:
+        notifications.put_workspace_rules(make_user("owner"), str(uuid4()), payload)
+
+    assert error.value.status_code == 422
+    write.assert_not_called()

@@ -149,6 +149,8 @@ def put_workspace_rules(
             raise HTTPException(422, "This notification type cannot be configured.")
         if rule.type in seen:
             raise HTTPException(422, "Each notification type may appear only once.")
+        if rule.enabled and not rule.roles:
+            raise HTTPException(422, "Choose at least one recipient role for an enabled rule.")
         if not set(rule.roles).issubset(kind.allowed_roles):
             raise HTTPException(
                 422, "A role is outside the allowed roles for this notification type."
@@ -178,7 +180,11 @@ def _workspace_rules(user: AuthenticatedUser, workspace_id: str, *, can_manage: 
             {
                 "type": event_type,
                 "enabled": row.get("enabled", bool(kind.default_roles)),
-                "roles": _effective_roles(kind, row),
+                "roles": [
+                    role
+                    for role in kind.allowed_roles
+                    if role in row.get("roles", kind.default_roles)
+                ],
                 "allowed_roles": kind.allowed_roles,
                 "default_roles": kind.default_roles,
             }

@@ -4,6 +4,7 @@ import pytest
 
 from policydesk_api.integrations import github
 from policydesk_api.services import repository_sync
+from policydesk_api.services.notification_catalogue import CATALOGUE, render
 from tests.support import github_data as data
 
 
@@ -160,3 +161,10 @@ def test_connection_sync_notifies_only_when_access_is_lost(monkeypatch, error, l
     assert notice.call_count == int(lost)
     if lost:
         notice.assert_called_once_with(connection)
+
+
+def test_repository_sync_failure_notice_works_when_access_is_intact():
+    kind = CATALOGUE["workspace.github_sync_failed"]
+    _, body, _ = render(kind, {"repository": "org/repo", "workspace_id": "workspace"})
+
+    assert body == "Check the sync status in Repositories."
