@@ -2,6 +2,8 @@ from datetime import UTC, datetime
 from threading import Lock
 from time import monotonic
 
+import httpx
+from postgrest.exceptions import APIError
 from pydantic import BaseModel
 
 from policydesk_api.integrations.github import GitHubError, get_github_app
@@ -40,7 +42,7 @@ def _snapshot() -> tuple[dict, AppHealth]:
 
 def _read() -> tuple[dict, str]:
     app = get_github_app()
-    sync = administration.rpc("platform_github_sync_health")
+    sync = None
     state = "not_connected"
     result = {
         "connected": app.configured,
@@ -55,6 +57,7 @@ def _read() -> tuple[dict, str]:
         "checkedAt": datetime.now(UTC),
     }
     try:
+        sync = result["sync"] = administration.rpc("platform_github_sync_health")
         stored = github_app_credentials.load_stored_app()
         if stored:
             result.update(
@@ -108,7 +111,13 @@ def _read() -> tuple[dict, str]:
             )
         else:
             result["installation"] = state = "uninstalled"
-    except (GitHubError, github_app_credentials.StoredAppUnavailable, ValueError):
+    except (
+        GitHubError,
+        github_app_credentials.StoredAppUnavailable,
+        ValueError,
+        APIError,
+        httpx.HTTPError,
+    ):
         result["checkError"] = "Could not check GitHub App health."
         state = "degraded"
     return result, state

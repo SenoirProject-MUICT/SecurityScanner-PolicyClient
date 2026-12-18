@@ -11,7 +11,7 @@ from pydantic import BaseModel, EmailStr, Field, SecretStr
 from starlette.concurrency import run_in_threadpool
 
 from policydesk_api.api.dependencies import CurrentUser, PlatformOwner
-from policydesk_api.api.v1.routes.auth import CREDENTIAL_REJECTIONS, verify_sign_in
+from policydesk_api.api.v1.routes.auth import CREDENTIAL_REJECTIONS, discard_session, verify_sign_in
 from policydesk_api.repositories import platform_setup as repository
 from policydesk_api.schemas.repository import StartPlatformGithubAppInput
 from policydesk_api.schemas.update import StartUpdateInput
@@ -88,6 +88,7 @@ async def request_transfer(payload: TransferInput, request: Request, user: Platf
         if error.status_code in CREDENTIAL_REJECTIONS:
             raise HTTPException(400, "Current password is incorrect.") from error
         raise
+    await discard_session(credentials)
     if credentials.get("user", {}).get("id") != user.id:
         raise HTTPException(400, "Current password is incorrect.")
     return await run_in_threadpool(administration.transfer, user, "create", email=payload.email)

@@ -131,6 +131,55 @@ def test_transfer_proves_the_senders_identity_before_lookup(owner_client, monkey
     ]
 
 
+@pytest.mark.parametrize("account", ["owner", "different-account"])
+def test_the_session_minted_by_the_password_step_up_is_revoked(owner_client, monkeypatch, account):
+    from policydesk_api.api.v1.routes import auth, platform
+
+    client, owner = owner_client
+    calls = []
+
+    async def verify(*_args):
+        return {"user": {"id": owner.id if account == "owner" else account}, "access_token": "tok"}
+
+    async def auth_request(method, path, *, json=None, access_token=None):
+        calls.append((method, path, access_token))
+        return {}
+
+    monkeypatch.setattr(platform, "verify_sign_in", verify)
+    monkeypatch.setattr(auth, "_auth_request", auth_request)
+    monkeypatch.setattr(
+        administration.repository, "rpc", lambda *a, **k: {"id": TRANSFER, "toEmail": "a@b.c"}
+    )
+    body = {"email": "recipient@example.com", "password": "correct password"}
+
+    client.post("/api/v1/platform/owner/transfers", json=body)
+
+    assert calls == [("POST", "/logout?scope=local", "tok")]
+
+
+def test_a_failed_revocation_does_not_fail_the_transfer(owner_client, monkeypatch):
+    from fastapi import HTTPException
+
+    from policydesk_api.api.v1.routes import auth, platform
+
+    client, owner = owner_client
+
+    async def verify(*_args):
+        return {"user": {"id": owner.id}, "access_token": "tok"}
+
+    async def auth_request(*_args, **_kwargs):
+        raise HTTPException(status_code=502, detail="auth down")
+
+    monkeypatch.setattr(platform, "verify_sign_in", verify)
+    monkeypatch.setattr(auth, "_auth_request", auth_request)
+    monkeypatch.setattr(
+        administration.repository, "rpc", lambda *a, **k: {"id": TRANSFER, "toEmail": "a@b.c"}
+    )
+    body = {"email": "recipient@example.com", "password": "correct password"}
+
+    assert client.post("/api/v1/platform/owner/transfers", json=body).status_code == 201
+
+
 def test_transfer_validation_never_echoes_the_submitted_password(owner_client):
     client, _ = owner_client
     password = "private-password" * 100

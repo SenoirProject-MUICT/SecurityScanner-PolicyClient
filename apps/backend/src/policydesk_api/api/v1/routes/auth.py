@@ -245,6 +245,19 @@ async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -
     )
 
 
+async def discard_session(data: dict) -> None:
+    """Revoke the session a password check minted when only the check was wanted.
+
+    Best effort: the token never leaves the server, so a failure here is logged, not surfaced."""
+    token = data.get("access_token")
+    if not token:
+        return
+    try:
+        await _auth_request("POST", "/logout?scope=local", access_token=token)
+    except HTTPException:
+        logger.warning("Could not revoke the session created by a password check")
+
+
 @router.post("/sign-out", status_code=204)
 async def sign_out(authorization: str = Header()) -> None:
     token = _bearer(authorization)
