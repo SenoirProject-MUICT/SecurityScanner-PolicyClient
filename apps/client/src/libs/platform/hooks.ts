@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, HttpStatus } from '@/libs/api/client'
+import { mockSetupService } from '@/libs/setup/mock'
 import { setupQueryKeys } from '@/libs/setup/hooks'
 import { useAuth } from '@/stores/auth-store'
 import {
@@ -10,7 +11,6 @@ import {
   createOwnerTransfer,
   declineOwnershipOffer,
   getOwnershipOffer,
-  getPlatformAudit,
   getPlatformGithub,
   getPlatformMe,
   getPlatformOwner,
@@ -21,7 +21,17 @@ import {
   startPlatformGithubManifest,
   startPlatformUpdate,
 } from './api'
-import type { AuditArea, PlatformGithubInfo, PlatformGithubManifestInput, PlatformMeInfo, RateLimitValues } from './types'
+import { platformService, useLocalMockPlatform } from './index'
+import type {
+  AuditArea,
+  FeatureKey,
+  PlatformFlag,
+  PlatformGithubInfo,
+  PlatformGithubManifestInput,
+  PlatformMeInfo,
+  RateLimitValues,
+  SetMaintenanceInput,
+} from './types'
 
 const ADMIN_STALE_MS = 30_000
 
@@ -31,9 +41,13 @@ export const platformQueryKeys = {
   update: () => ['platform', 'update'] as const,
   github: () => ['platform', 'github'] as const,
   limits: () => ['platform', 'limits'] as const,
+  flags: () => ['platform', 'flags'] as const,
+  maintenance: () => ['platform', 'maintenance'] as const,
   owner: () => ['platform', 'owner'] as const,
   audit: (area: AuditArea) => ['platform', 'audit', area] as const,
   ownershipOffer: () => ['platform', 'ownership-offer'] as const,
+  publicMaintenance: () => ['maintenance'] as const,
+  features: () => ['features'] as const,
 }
 
 export function isForbiddenError(error: unknown): boolean {
@@ -44,6 +58,8 @@ const OWNER_ONLY_KEYS = [
   platformQueryKeys.update(),
   platformQueryKeys.github(),
   platformQueryKeys.limits(),
+  platformQueryKeys.flags(),
+  platformQueryKeys.maintenance(),
   platformQueryKeys.owner(),
   ['platform', 'audit'] as const,
 ] as const
@@ -86,7 +102,7 @@ export function usePlatformRole() {
   const { user } = useAuth()
   const query = useQuery({
     queryKey: platformQueryKeys.me(),
-    queryFn: getPlatformMe,
+    queryFn: () => (useLocalMockPlatform() ? mockSetupService.getMe() : getPlatformMe()),
     enabled: Boolean(user),
     staleTime: ADMIN_STALE_MS,
     retry: false,
@@ -99,6 +115,15 @@ export function usePlatformRole() {
     isLoading: query.isLoading,
     isFetched: query.isFetched,
     refetch: query.refetch,
+  }
+}
+
+export function useIsPlatformOwner() {
+  const role = usePlatformRole()
+  return {
+    isPlatformOwner: role.isPlatformOwner,
+    isLoading: role.isLoading,
+    isFetched: role.isFetched,
   }
 }
 
@@ -209,6 +234,100 @@ export function useResetPlatformRateLimits() {
   })
 }
 
+export function usePlatformFlags(enabled = true) {
+  const queryFn = usePlatformQueryFn(platformService.getFlags)
+  return useQuery({
+    queryKey: platformQueryKeys.flags(),
+    queryFn,
+    enabled,
+    staleTime: ADMIN_STALE_MS,
+    retry: false,
+  })
+}
+
+export function useSetPlatformFlag() {
+  const queryClient = useQueryClient()
+  const onForbidden = useNotifyForbidden()
+  return useMutation({
+    mutationFn: ({ key, enabled, note }: { key: FeatureKey; enabled: boolean; note?: string | null }) =>
+      platformService.setFlag(key, enabled, note),
+    onMutate: async ({ key, enabled }) => {
+      await queryClient.cancelQueries({ queryKey: platformQueryKeys.flags() })
+      const previous = queryClient.getQueryData<PlatformFlag[]>(platformQueryKeys.flags())
+      if (previous) {
+        queryClient.setQueryData<PlatformFlag[]>(
+          platformQueryKeys.flags(),
+          previous.map((flag) => (flag.key === key ? { ...flag, enabled } : flag)),
+        )
+      }
+      return { previous }
+    },
+    onError: (error, _variables, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(platformQueryKeys.flags(), context.previous)
+      }
+      onForbidden(error)
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData<PlatformFlag[]>(platformQueryKeys.flags(), (current) =>
+        current ? current.map((flag) => (flag.key === updated.key ? updated : flag)) : current,
+      )
+    },
+    onSettled: (_data, error) => {
+      if (isForbiddenError(error)) return
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.flags() })
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('flags') })
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.features() })
+    },
+  })
+}
+
+export function usePlatformMaintenance(enabled = true) {
+  const queryFn = usePlatformQueryFn(platformService.getMaintenance)
+  return useQuery({
+    queryKey: platformQueryKeys.maintenance(),
+    queryFn,
+    enabled,
+    staleTime: ADMIN_STALE_MS,
+    retry: false,
+  })
+}
+
+export function useSetPlatformMaintenance() {
+  const queryClient = useQueryClient()
+  const onForbidden = useNotifyForbidden()
+  return useMutation({
+    mutationFn: (input: SetMaintenanceInput) => platformService.setMaintenance(input),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(platformQueryKeys.maintenance(), updated)
+      queryClient.setQueryData(
+        platformQueryKeys.publicMaintenance(),
+        updated.enabled
+          ? { enabled: true, message: updated.message, backAt: updated.backAt }
+          : { enabled: false },
+      )
+    },
+    onError: onForbidden,
+    onSettled: (_data, error) => {
+      if (isForbiddenError(error)) return
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.maintenance() })
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('maintenance') })
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.publicMaintenance() })
+    },
+  })
+}
+
+export function usePublicMaintenance({ enabled = true, poll = false }: { enabled?: boolean; poll?: boolean } = {}) {
+  return useQuery({
+    queryKey: platformQueryKeys.publicMaintenance(),
+    queryFn: () => platformService.getPublicMaintenance(),
+    enabled,
+    staleTime: poll ? 0 : 15_000,
+    refetchInterval: poll ? 30_000 : false,
+    retry: false,
+  })
+}
+
 export function usePlatformAudit(area: AuditArea, enabled = true) {
   const onForbidden = useNotifyForbidden()
   return useInfiniteQuery({
@@ -216,7 +335,7 @@ export function usePlatformAudit(area: AuditArea, enabled = true) {
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam }) => {
       try {
-        return await getPlatformAudit(area, 5, pageParam)
+        return await platformService.getAudit(area, 5, pageParam)
       } catch (error) {
         onForbidden(error)
         throw error

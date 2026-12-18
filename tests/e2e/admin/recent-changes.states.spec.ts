@@ -1,6 +1,7 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { fakePlatformAdmin, type FakeAuditItem } from '../support/admin'
+import { seedPlatform } from '../support/platform'
 import { settingsDialog } from '../support/settings-overlay'
 
 test.skip(({ mode }) => mode !== 'mock', 'Recent changes are tested against mocked platform endpoints.')
@@ -55,5 +56,27 @@ test.describe('Administration: Recent changes', () => {
     fail = false
     await section.getByRole('button', { name: 'Try again' }).click()
     await expect(section.getByText('Tightened login cap.')).toBeVisible()
+  })
+
+  test('flags page renders 5 newest entries with notes and appends older entries with Show more @regression', async ({ page }) => {
+    const items = Array.from({ length: 7 }, (_, i) => ({
+      id: 10 - i,
+      at: new Date(Date.UTC(2026, 11, 18, 12 - i, 0, 0)).toISOString(),
+      actorName: 'Mali Srisuk',
+      summary: i % 2 === 0 ? 'turned off Draft with AI' : 'turned on Notifications',
+      note: i === 0 ? 'Waiting for model access.' : null,
+    }))
+    await seedPlatform(page, { owner: true, audit: { flags: items } })
+    await openMockWorkspace(page, { path: '?settings=admin-flags', shell: false })
+
+    const section = settingsDialog(page).getByRole('region', { name: 'Recent changes' })
+    const listItems = section.getByRole('listitem')
+    await expect(listItems).toHaveCount(5)
+    await expect(listItems.first()).toContainText('Mali Srisuk turned off Draft with AI')
+    await expect(listItems.first()).toContainText('Note: “Waiting for model access.”')
+
+    await section.getByRole('button', { name: 'Show more' }).click()
+    await expect(listItems).toHaveCount(7)
+    await expect(section.getByRole('button', { name: 'Show more' })).toHaveCount(0)
   })
 })

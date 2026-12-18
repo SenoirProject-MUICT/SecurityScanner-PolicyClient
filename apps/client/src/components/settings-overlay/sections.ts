@@ -1,5 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent, type SVGProps } from 'react'
-import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, SlidersHorizontal, UserRound } from 'lucide-react'
+import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, SlidersHorizontal, ToggleRight, UserRound, Wrench } from 'lucide-react'
 import { GithubIcon } from '@/components/github-icon'
 
 export type SectionId =
@@ -12,6 +12,8 @@ export type SectionId =
   | 'admin-update'
   | 'admin-github'
   | 'admin-limits'
+  | 'admin-flags'
+  | 'admin-maintenance'
   | 'admin-owner'
 
 export type SectionGroup = 'You' | 'Zentra' | 'Administration'
@@ -127,6 +129,25 @@ export const SECTIONS: SectionDef[] = [
       { rowId: 'limit-window', label: 'Window', keywords: ['minutes', 'duration'] },
     ],
     Component: lazy(() => import('./sections/admin/admin-limits-section')),
+  },
+  {
+    id: 'admin-flags', label: 'Feature flags', group: 'Administration', Icon: ToggleRight,
+    visibility: 'platform-owner',
+    description: 'Turn features on or off for everyone on this Zentra. Changes apply within a minute.',
+    keywords: ['flag', 'feature', 'draft', 'ai', 'soon', 'notifications'],
+    rows: [],
+    Component: lazy(() => import('./sections/admin/admin-flags-section')),
+  },
+  {
+    id: 'admin-maintenance', label: 'Maintenance', group: 'Administration', Icon: Wrench,
+    visibility: 'platform-owner',
+    description: 'Close Zentra to everyone except the platform owner while you work on it.',
+    keywords: ['maintenance', 'downtime', 'offline', 'message'],
+    rows: [
+      { rowId: 'maintenance-mode', label: 'Maintenance mode', keywords: ['downtime', 'offline', 'close'] },
+      { rowId: 'maintenance-message', label: 'Maintenance message', keywords: ['banner', 'notice', 'text'] },
+    ],
+    Component: lazy(() => import('./sections/admin/admin-maintenance-section')),
   },
   {
     id: 'admin-owner', label: 'Platform owner', group: 'Administration', Icon: KeyRound,

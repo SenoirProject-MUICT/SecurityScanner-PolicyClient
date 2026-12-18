@@ -1,5 +1,39 @@
 export type AuditArea = 'update' | 'github' | 'limits' | 'owner' | 'flags' | 'maintenance'
 
+export type FeatureKey = 'draftWithAi' | 'notifications'
+export type FeatureMap = Record<FeatureKey, boolean>
+
+export type PlatformFlag = {
+  key: FeatureKey
+  name: string
+  description: string
+  offEffect: string
+  enabled: boolean
+  isDefault: boolean
+  updatedAt: string | null
+}
+
+export type PlatformMaintenance = {
+  enabled: boolean
+  message: string
+  backAt: string | null
+  note: string | null
+  startedAt: string | null
+  version: number
+}
+
+export type PublicMaintenance =
+  | { enabled: false }
+  | { enabled: true; message: string; backAt: string | null }
+
+export type SetMaintenanceInput = {
+  enabled: boolean
+  message: string
+  backAt: string | null
+  note: string | null
+  version: number
+}
+
 export type PlatformMeInfo = {
   isPlatformOwner: boolean
   setupCompleted: boolean
@@ -102,10 +136,14 @@ export type AuditItem = {
   note: string | null
 }
 
+export type AuditEntry = AuditItem
+
 export type PlatformAuditPage = {
   items: AuditItem[]
   nextBefore: number | null
 }
+
+export type AuditPage = PlatformAuditPage
 
 export type PendingOwnerTransfer = {
   id: string
@@ -145,4 +183,14 @@ export type PlatformGithubManifestInput = {
 export type PlatformGithubManifestResult = {
   postUrl: string
   manifest: unknown
+}
+
+export interface PlatformService {
+  getFlags(): Promise<PlatformFlag[]>
+  setFlag(key: FeatureKey, enabled: boolean, note?: string | null): Promise<PlatformFlag>
+  getFeatures(): Promise<FeatureMap>
+  getPublicMaintenance(): Promise<PublicMaintenance>
+  getMaintenance(): Promise<PlatformMaintenance>
+  setMaintenance(input: SetMaintenanceInput): Promise<PlatformMaintenance>
+  getAudit(area: AuditArea, limit?: number, before?: number | null): Promise<PlatformAuditPage>
 }

@@ -443,3 +443,199 @@
 @media (prefers-reduced-motion: reduce) {
   .adm-steps li.is-running svg { animation: none; }
 }
+
+/* Feature flags & Maintenance additions (P-C) */
+.adm-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--text-muted);
+}
+.adm-status.is-warning { color: var(--warning-text); font-weight: 550; }
+.adm-status.is-warning .adm-status-dot { background: var(--warning-text); }
+.adm-status-muted { color: var(--text-muted); font-size: 14px; }
+
+.adm-flag-list {
+  display: grid;
+  border-bottom: 1px solid var(--border-default);
+}
+.adm-flag-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border-default);
+  align-items: center;
+}
+.adm-flag-row:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+.adm-flag-name {
+  display: block;
+  font-weight: 600;
+  font-size: 14.5px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.adm-flag-desc {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.adm-flag-effect {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.adm-flag-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 96px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.adm-flag-control.is-on {
+  color: var(--text-primary);
+  font-weight: 550;
+}
+.adm-flag-control.is-busy {
+  opacity: 0.7;
+}
+.adm-flag-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--danger-text);
+  font-size: 12.5px;
+}
+.adm-flag-footnote {
+  margin: 12px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.adm-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.adm-disabled-note {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.adm-field-stack {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 440px;
+}
+.adm-textarea {
+  min-height: 76px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.adm-textarea:focus-visible,
+.adm-input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.adm-textarea[aria-invalid="true"],
+.adm-input[aria-invalid="true"] {
+  border-color: var(--danger-strong);
+}
+.adm-input {
+  height: 36px;
+  width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+}
+.adm-input-time {
+  max-width: 240px;
+  font-variant-numeric: tabular-nums;
+}
+.adm-field-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 6px;
+}
+.adm-char-count {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.adm-char-count.is-over {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+.adm-field-meta .adm-field-error {
+  margin-top: 0;
+}
+.adm-maint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding-top: 14px;
+}
+.adm-preview-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-primary);
+  font-size: 13.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.adm-preview-link svg {
+  width: 13px;
+  height: 13px;
+  color: var(--text-muted);
+}
+.adm-inline-alert {
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: var(--danger-text);
+  font-size: 13px;
+}
+.adm-confirm-quote {
+  margin: 12px 0 0;
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--border-default);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.adm-confirm-when {
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .adm-flag-row {
+    gap: 8px 16px;
+  }
+}

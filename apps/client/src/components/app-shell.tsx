@@ -12,6 +12,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { NotificationBell } from '@/components/notifications/notification-bell'
+import { MaintenanceBanner } from '@/components/maintenance/maintenance-banner'
 import { UpdateNotice } from '@/components/update-notice'
 import { OfferBanner } from '@/components/ownership/offer-banner'
 import { GithubFirstEntryPrompt } from '@/components/github/first-entry-prompt'
@@ -52,6 +53,7 @@ function AppLayout() {
     navigate(`${targetPath}${search}${location.hash}`, { replace: true })
   }
   return <div className="app-shell">
+    <MaintenanceBanner />
     <NavigationProgress state={navigationState} />
     <OfferBanner />
     <TooltipProvider>

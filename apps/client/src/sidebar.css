@@ -262,6 +262,10 @@
 .shell-profile-trigger:focus-visible { outline-offset: -2px; }
 .shell-profile-trigger:hover, .shell-profile-trigger[data-popup-open], .shell-profile-trigger[aria-expanded="true"] { background: var(--nav-hover); }
 .shell-profile-trigger[data-popup-open], .shell-profile-trigger[aria-expanded="true"] { background: var(--nav-selected); }
+.app-sidebar-content .sidebar-item-soon.is-soon { color: var(--text-subtle); cursor: not-allowed; }
+.app-sidebar-content .sidebar-item-soon.is-soon:hover { color: var(--text-subtle); background: transparent; }
+.app-sidebar-content .sidebar-item-soon.is-soon > svg { color: var(--text-subtle); }
+.app-sidebar-content .sidebar-item-soon.is-soon small { margin-left: auto; height: 20px; padding: 0 6px; color: var(--text-muted); border: 1px solid var(--border-default); border-radius: var(--radius-item); font-size: var(--type-xs); font-weight: 500; line-height: 18px; }
 @media (prefers-reduced-motion: reduce) {
   .shell-icon-button, .shell-profile-trigger { transition: none; }
   /* tw-animate-css builds enter/exit from these variables; zeroing them leaves an opacity-only fade. */

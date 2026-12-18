@@ -19,10 +19,14 @@ import { SettingsOverlay } from '@/components/settings-overlay/settings-overlay'
 import { WhatsNewHost } from '@/components/whats-new/whats-new-host'
 import { usePreferencesStore } from '@/stores/preferences-store'
 import { useWhatsNew } from '@/libs/releases/hooks'
+import { useFeature, useFeatures } from '@/libs/features/hooks'
 import { SetupGate } from '@/components/setup/setup-gate'
+import { MaintenancePage } from '@/components/maintenance/maintenance-page'
+import { useMaintenanceStore } from '@/stores/maintenance-store'
 
 const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, children: [
   { path: '/login', lazy: async () => ({ Component: (await import('@/pages/login/page')).LoginPage }) },
+  { path: '/maintenance', element: <MaintenancePage standalone /> },
   { element: <ProtectedLayout />, children: [
     { index: true, element: null },
     { path: ':workspaceId', element: <AppShell />, children: [
@@ -94,7 +98,8 @@ function OwnerRouteLayout() {
 
 /** Writer-only destinations: the assistant saves policies, so a reviewer is turned away the same way. */
 function WriterRouteLayout() {
-  return <RoleRouteLayout allow={canDraftWithAI} notice="Only a security admin or the workspace owner can open this page" toastId="writer-route-guard" />
+  const draftEnabled = useFeature('draftWithAi')
+  return <RoleRouteLayout allow={(role) => draftEnabled && canDraftWithAI(role)} notice={draftEnabled ? 'Only a security admin or the workspace owner can open this page' : 'Draft with AI is currently unavailable'} toastId="writer-route-guard" />
 }
 
 function RoleRouteLayout({ allow, notice, toastId }: { allow: (role: WorkspaceRole | null | undefined) => boolean; notice: string; toastId: string }) {
@@ -207,9 +212,12 @@ function ProtectedLayout() {
   const joinAndOpen = (code: string) => joinWorkspace(code, openWorkspace)
 
   const userId = user?.id
+  const maintenanceActive = useMaintenanceStore((state) => state.active)
   useEffect(() => { if (userId) void usePreferencesStore.getState().load(userId) }, [userId])
   useWhatsNew() // starts the read-state request early, so the gear dot is ready when the shell is
+  useFeatures() // prefetches feature flags for sidebar and notifications
 
+  if (maintenanceActive) return <MaintenancePage />
   if (!user && !isLoading) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />
   return <>
   <AnimatePresence mode="wait" initial={false}>
