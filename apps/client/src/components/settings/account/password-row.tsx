@@ -150,7 +150,7 @@ export function PasswordRow({ onDirtyChange }: { onDirtyChange: (dirty: boolean)
   ].filter(Boolean).join(' ')
   const confirmDescribedBy = errors.confirmPassword ? 'password-confirm-error' : undefined
 
-  return <SettingsRow label="Password" help="Use at least 8 characters." wide={open}>
+  return <SettingsRow rowId="password" label="Password" help="Use at least 8 characters." wide={open}>
     <Collapsible open={open} onOpenChange={(next) => { if (next) openForm(); else closeForm(true) }} className="settings-password-collapsible">
       {showIdle && !open && <div className="settings-password-idle">
         <span className="settings-password-mask" aria-hidden="true">••••••••</span>

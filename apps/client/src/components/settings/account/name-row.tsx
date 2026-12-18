@@ -47,11 +47,13 @@ export function NameRow({ savedName, onDirtyChange }: { savedName: string; onDir
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key !== 'Escape' || !dirty) return
     event.preventDefault()
+    // Reverts the field only; Settings stays open (a second Escape closes it).
+    event.stopPropagation()
     setState((current) => ({ ...current, value: current.saved }))
     setSaveError('')
   }
 
-  return <SettingsRow label="Name" help="Shown beside policies you create." htmlFor="account-name">
+  return <SettingsRow rowId="name" label="Name" help="Shown beside policies you create." htmlFor="account-name">
     <form className="settings-name-form" onSubmit={(event) => void save(event)} noValidate>
       <div className="settings-name-field">
         <Input

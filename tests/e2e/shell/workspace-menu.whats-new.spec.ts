@@ -24,5 +24,5 @@ test('What’s new opens the release notes from the workspace menu @regression',
   await openMockWorkspace(page)
   await workspaceMenuButton(page).click()
   await page.getByRole('menuitem', { name: /What’s new/ }).click()
-  await expect(page.getByRole('dialog', { name: 'What’s new' })).toContainText('You are using')
+  await expect(page.getByRole('dialog', { name: 'What’s new' })).toContainText('No release notes are available here yet.')
 })

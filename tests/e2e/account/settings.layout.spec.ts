@@ -12,7 +12,7 @@ const combinations = [
 ]
 
 for (const view of combinations) {
-  test(`scrolls to the bottom of both settings pages with the last row fully visible and normal padding at ${view.name} @regression`, async ({ page }) => {
+  test(`scrolls to the bottom of the App settings page with the last row fully visible and normal padding at ${view.name} @regression`, async ({ page }) => {
     await page.setViewportSize({ width: view.width, height: view.height })
     const { workspaceId } = await openMockWorkspace(page, { path: '/app-settings', theme: view.theme })
     if (view.theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/)
@@ -60,6 +60,5 @@ for (const view of combinations) {
     }
 
     await expectBottom('app-settings', 'No release has been published yet.', view.width < 768 ? 40 : 48)
-    await expectBottom('settings', 'Sign out', view.width < 768 ? 40 : 48)
   })
 }

@@ -16,8 +16,7 @@ test.describe('Version in the workspace menu', () => {
     await workspaceMenuButton(page).click()
     await expect(whatsNew(page).locator('.shell-menu-end')).toHaveText(label)
     await whatsNew(page).click()
-    await expect(dialog(page)).toContainText('You are using')
-    await expect(dialog(page)).toContainText('Release notes are not available here.')
+    await expect(dialog(page)).toContainText('No release notes are available here yet.')
   })
 
   test('opens what’s new from the keyboard @a11y', async ({ page }) => {

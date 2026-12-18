@@ -69,3 +69,46 @@ export async function serveReleases(respond: (url: URL) => { status?: number; bo
   const { port } = server.address() as { port: number }
   return { url: `http://127.0.0.1:${port}`, requests, close: () => new Promise((resolve) => server.close(resolve)) }
 }
+
+export type FakeWhatsNew = {
+  releases?: FakeRelease[]
+  /** The unread version the API reports; null when read. */
+  unread?: string | null
+  checkError?: string | null
+  enabled?: boolean
+  /** Answers the GET with this status instead (for the error states). */
+  failWith?: number
+  /** Holds the GET back so a loading state can be seen. */
+  delayMs?: number
+  /** Answers the PUT (mark read) with this status instead of saving. */
+  failPutWith?: number
+}
+
+export const notes = (name = 'Faster checks, calmer reviews') => ({
+  name,
+  notes: 'Checks finish sooner and reviews are easier to follow.\n\n## Highlights\n\n- **Faster checks** — Pull request checks start as soon as you open them.\n- **Calmer reviews** — Review requests group by repository.\n- **Settings, together** — Account and appearance now live in one place.\n\n## Fixes\n\n- Fixed a flicker in the sidebar\n- Fixed a stuck loading state',
+})
+
+/** The signed-in person's release notes. `reads` records each version marked read; `state.unread` follows the PUT. */
+export async function fakeWhatsNew(page: Page, options: FakeWhatsNew = {}) {
+  const reads: string[] = []
+  const state = { unread: options.unread === undefined ? installed : options.unread }
+  const releases = (options.releases ?? [{ ...release(installed), ...notes() }]).map((item) => ({ ...item, name: (item as FakeRelease & { name?: string }).name ?? '' }))
+  await page.route('**/api/v1/me/whats-new', async (route) => {
+    const request = route.request()
+    if (request.method() === 'PUT') {
+      const { version } = request.postDataJSON() as { version: string }
+      reads.push(version)
+      if (options.failPutWith) return answer(route, { detail: 'failed' }, options.failPutWith)
+      state.unread = null
+      return answer(route, { lastReadVersion: version })
+    }
+    if (options.delayMs) await new Promise((resolve) => setTimeout(resolve, options.delayMs))
+    if (options.failWith) return answer(route, { detail: 'failed' }, options.failWith)
+    return answer(route, {
+      currentVersion: installed, enabled: options.enabled ?? true, releasesUrl, checkError: options.checkError ?? null, savedAt: null,
+      lastReadVersion: state.unread ? null : installed, unread: state.unread, releases,
+    })
+  })
+  return { reads, state }
+}

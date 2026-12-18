@@ -15,6 +15,10 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { parseGithubCallback } from '@/libs/repositories/callback'
 import { toast } from 'sonner'
+import { SettingsOverlay } from '@/components/settings-overlay/settings-overlay'
+import { WhatsNewHost } from '@/components/whats-new/whats-new-host'
+import { usePreferencesStore } from '@/stores/preferences-store'
+import { useWhatsNew } from '@/libs/releases/hooks'
 import { SetupGate } from '@/components/setup/setup-gate'
 
 const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, children: [
@@ -38,13 +42,20 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { element: <WriterRouteLayout />, children: [
         { path: 'assistant', lazy: async () => ({ Component: (await import('@/pages/assistant/page')).AssistantPage }) },
       ] },
-      { path: 'settings', lazy: async () => ({ Component: (await import('@/pages/settings/page')).SettingsPage }) },
+      // The personal Account page moved into the Settings overlay; old links and bookmarks land on it.
+      { path: 'settings', element: <RedirectToSettings section="account" /> },
       { path: 'app-settings', lazy: async () => ({ Component: (await import('@/pages/app-settings/page')).AppSettingsPage }) },
     ] },
   ] },
   { path: '/setup/*', lazy: async () => ({ Component: (await import('@/pages/setup/setup-after-done')).SetupAfterDone }) },
   { path: '*', element: <Navigate to="/" replace /> },
 ] }])
+
+/** /:workspace/settings → /:workspace?settings=account, keeping the history entry flagged as an in-app open off. */
+function RedirectToSettings({ section }: { section: string }) {
+  const { workspaceId = '' } = useParams()
+  return <Navigate replace to={`${withWorkspaceId('/', workspaceId)}?settings=${section}`} />
+}
 
 export function AppRouter() { return <RouterProvider router={router} /> }
 
@@ -194,8 +205,13 @@ function ProtectedLayout() {
   const createAndOpen = (name: string) => createWorkspace(name, openWorkspace)
   const joinAndOpen = (code: string) => joinWorkspace(code, openWorkspace)
 
+  const userId = user?.id
+  useEffect(() => { if (userId) void usePreferencesStore.getState().load(userId) }, [userId])
+  useWhatsNew() // starts the read-state request early, so the gear dot is ready when the shell is
+
   if (!user && !isLoading) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />
-  return <AnimatePresence mode="wait" initial={false}>
+  return <>
+  <AnimatePresence mode="wait" initial={false}>
     {/* The panel frame (sidebar.css) is position: fixed, and any transform on an ancestor makes
         that overlay scroll with the page. Drop the resting transform once the scale-in has
         finished, so the frame keeps covering the strip above the sticky top bar. */}
@@ -203,4 +219,6 @@ function ProtectedLayout() {
       {loaderVisible ? <WorkspaceLoading onSettled={handleLoaderSettled} hidden={loaderHidden} /> : accessDenied ? <WorkspaceAccessDeniedPage onRetry={refetch} /> : workspaceLoadError || !workspaces.length ? <WorkspaceSetupPage loadError={workspaceLoadError} accessNotice={accessNotice} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} onRetry={refetch} isMutating={isMutating} /> : workspaceState === 'workspace-picker' ? <WorkspacesPage workspaces={workspaces} accessNotice={accessNotice} enterWorkspace={(workspaceId) => { enterWorkspace(workspaceId); navigate(withWorkspaceId('/', workspaceId), { replace: true }) }} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} leaveWorkspace={leaveMembership} isMutating={isMutating} /> : <Outlet />}
     </motion.div>
   </AnimatePresence>
+  {user && <><SettingsOverlay /><WhatsNewHost /></>}
+  </>
 }

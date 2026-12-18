@@ -26,7 +26,7 @@ test.describe('Profile menu over a bottom toast', () => {
     await profileMenuButton(page).click()
     const sheet = page.getByRole('dialog', { name: 'Account menu' })
     await expect(sheet).toBeVisible()
-    await expect(sheet.getByRole('link', { name: 'Account settings' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Account', exact: true })).toBeVisible()
     await expect(sheet.getByRole('link', { name: 'App settings' })).toHaveCount(0)
     await expect(sheet.getByRole('button', { name: 'Sign out' })).toBeVisible()
   })

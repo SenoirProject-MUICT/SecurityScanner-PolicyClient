@@ -6,6 +6,7 @@ import { formatDuration } from '@/libs/repositories/format'
 import { CHECKS_MIN_HEIGHT } from '@/libs/repositories/layout'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import type { CheckStatus, ChecksState, PullRequestCheck, PullRequestStatus } from '@/libs/repositories'
+import { checksNoun, usePreferencesStore } from '@/stores/preferences-store'
 
 const statusMeta: Record<CheckStatus, { label: string; icon: typeof CircleCheck; tone: string; bar: string }> = {
   failure: { label: 'Failed', icon: CircleX, tone: 'text-[var(--danger-text)]', bar: 'bg-[var(--danger-text)]' },
@@ -66,6 +67,7 @@ function summaryOf(checks: PullRequestCheck[], running: boolean) {
 }
 
 export function PullRequestChecks({ status, requestUrl }: { status: PullRequestStatus; requestUrl: string }) {
+  const checksLabel = usePreferencesStore((state) => state.checksLabel)
   const running = status.checks.some((check) => check.status === 'in_progress' || check.status === 'queued')
   const now = useNow(running)
   const isMobile = useIsMobile()
@@ -74,7 +76,7 @@ export function PullRequestChecks({ status, requestUrl }: { status: PullRequestS
 
   return <section aria-labelledby="checks-heading" className={cn('mb-10 flex flex-col gap-4', CHECKS_MIN_HEIGHT)}>
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <h2 id="checks-heading" className="text-lg font-medium">Checks</h2>
+      <h2 id="checks-heading" className="text-lg font-medium">{checksNoun(checksLabel)}</h2>
       {status.checks.length > 0 && <p className="text-sm text-muted-foreground" role="status">
         {status.checksState && <span className="sr-only">{summaryMeta[status.checksState].label}: </span>}
         {summaryOf(status.checks, running)}

@@ -156,6 +156,10 @@
   --sidebar-item-height-touch: 44px;
   --sidebar-item-gap: 4px;
   --sidebar-surface: #edf1ec;
+  --news-accent: #356a4f;
+  --settings-scrim: rgb(20 28 24 / 38%);
+  --settings-nav: var(--sidebar-surface);
+  --settings-shadow: 0 24px 64px -16px rgb(28 40 33 / 28%), 0 2px 6px rgb(28 40 33 / 8%);
   --app-surface: var(--surface-panel);
 
   /* One layering scale. --z-alert is a confirmation opened from a popover (revoke a join code), so it covers the popover.
@@ -177,6 +181,9 @@
 
 .dark {
   --sidebar-surface: #0e0e0e;
+  --news-accent: #9cc9ab;
+  --settings-scrim: rgb(0 0 0 / 62%);
+  --settings-shadow: 0 24px 64px -12px rgb(0 0 0 / 70%), 0 0 0 1px #2a2a2a;
   --app-surface: var(--surface-panel);
   --text-primary: #f2f2f2;
   --text-secondary: #d2d2d2;

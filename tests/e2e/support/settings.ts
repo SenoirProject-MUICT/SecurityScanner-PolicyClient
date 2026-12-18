@@ -12,7 +12,7 @@ export const toast = (page: Page, text: string | RegExp) =>
 
 /**
  * Signs in through the login form so the mock remembers a password verifier for this tab,
- * then lands back on Account settings (the mock accepts any current password without one).
+ * then lands back on the Account section of Settings (the mock accepts any current password without one).
  */
 export async function openMockAccountWithStoredPassword(page: Page, password: string) {
   const workspaceId = `mock-workspace-${randomUUID().slice(0, 8)}`
@@ -27,12 +27,12 @@ export async function openMockAccountWithStoredPassword(page: Page, password: st
     localStorage.setItem('policy-desk.policies.v2', '[]')
   }, { workspaceId, user, now })
   // A protected route sends a signed-out visitor to the login form with this page as the return target.
-  await page.goto(`/${workspaceId}/settings`)
+  await page.goto(`/${workspaceId}?settings=account`)
   await page.getByLabel('Email address').fill(user.email)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/${workspaceId}/settings$`), { timeout: 30_000 })
-  await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible({ timeout: 60_000 })
+  await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=account$`), { timeout: 30_000 })
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible({ timeout: 60_000 })
   return workspaceId
 }
 
