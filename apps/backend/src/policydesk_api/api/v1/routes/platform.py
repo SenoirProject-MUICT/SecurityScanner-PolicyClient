@@ -1,13 +1,14 @@
 """Platform-wide endpoints. Administration endpoints added here depend on PlatformOwner (403 for
 everyone else); /platform/me is the one any signed-in user may read, so the client knows its role."""
 
+from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, EmailStr, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr
 from starlette.concurrency import run_in_threadpool
 
 from policydesk_api.api.dependencies import CurrentUser, PlatformOwner
@@ -15,7 +16,14 @@ from policydesk_api.api.v1.routes.auth import CREDENTIAL_REJECTIONS, discard_ses
 from policydesk_api.repositories import platform_setup as repository
 from policydesk_api.schemas.repository import StartPlatformGithubAppInput
 from policydesk_api.schemas.update import StartUpdateInput
-from policydesk_api.services import administration, github_app_setup, github_health, updates
+from policydesk_api.services import (
+    administration,
+    feature_flags,
+    github_app_setup,
+    github_health,
+    maintenance,
+    updates,
+)
 
 
 class PlatformRoute(APIRoute):
@@ -49,6 +57,23 @@ class RateLimitsInput(BaseModel):
     values: dict
     version: int = Field(strict=True, ge=1, le=2**31 - 1)
     note: str | None = Field(default=None, max_length=280)
+
+
+class FlagInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = Field(strict=True)
+    note: str | None = Field(default=None, max_length=280)
+
+
+class MaintenanceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    enabled: bool = Field(strict=True)
+    message: str = Field(max_length=1000)
+    back_at: datetime | None = Field(default=None, alias="backAt")
+    note: str | None = Field(default=None, max_length=280)
+    version: int = Field(strict=True, ge=1, le=2**31 - 1)
 
 
 @router.get("/me")
@@ -149,3 +174,32 @@ def start_update(payload: StartUpdateInput, user: PlatformOwner, request: Reques
 @router.get("/github")
 def get_github(user: PlatformOwner) -> dict:
     return github_health.details()
+
+
+@router.get("/flags")
+def get_flags(user: PlatformOwner) -> list[dict]:
+    return feature_flags.list_platform_flags()
+
+
+@router.put("/flags/{key}")
+def set_flag(key: str, payload: FlagInput, user: PlatformOwner) -> dict:
+    administration.limit_write(user)
+    return feature_flags.set_flag(user, key, payload.enabled, payload.note)
+
+
+@router.get("/maintenance")
+def get_maintenance(user: PlatformOwner) -> dict:
+    return maintenance.get_platform_maintenance()
+
+
+@router.put("/maintenance")
+def set_maintenance(payload: MaintenanceInput, user: PlatformOwner) -> dict:
+    administration.limit_write(user)
+    return maintenance.set_maintenance(
+        user,
+        enabled=payload.enabled,
+        message=payload.message,
+        back_at=payload.back_at,
+        note=payload.note,
+        version=payload.version,
+    )

@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SheetGrab } from '@/components/shell/sheet-grab'
 import type { FooterLayout } from '@/components/shell/shell-footer'
 import { badgeLabel, bellName } from '@/libs/notifications/format'
+import { useFeature } from '@/libs/features/hooks'
 import { useDeliverySignal, useUnreadCount } from '@/libs/notifications/hooks'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { NotificationPanel } from './notification-panel'
@@ -13,12 +14,14 @@ import './notifications.css'
 
 /** The bell: a popover on desktop; a bottom sheet on the phone (top bar and All workspaces header). */
 export function NotificationBell({ layout, workspaceId }: { layout: FooterLayout | 'topbar'; workspaceId?: string }) {
+  const notificationsEnabled = useFeature('notifications')
   const selected = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const target = workspaceId || selected
   const [open, setOpen] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const { data } = useUnreadCount()
   useDeliverySignal()
+  if (!notificationsEnabled) return null
   const unread = data?.count ?? 0
   const touch = layout === 'topbar' || layout === 'bar' || layout === 'drawer'
   const name = bellName(unread)

@@ -436,6 +436,48 @@ export async function fakePlatformAdmin(page: Page, options: FakePlatformAdminOp
       return answerJson(route, { items: pageItems, nextBefore })
     }
 
+    if (pathname === '/api/v1/platform/maintenance' && method === 'GET') {
+      return answerJson(route, {
+        enabled: false,
+        message: 'Zentra is down for planned maintenance. Your policies and reviews are safe.',
+        backAt: null,
+        note: null,
+        startedAt: null,
+        version: 1,
+      })
+    }
+
+    if (pathname === '/api/v1/platform/flags' && method === 'GET') {
+      return answerJson(route, [
+        {
+          key: 'draftWithAi',
+          name: 'Draft with AI',
+          description: 'Writes a first policy draft from a short description.',
+          offEffect: 'While off, the sidebar shows it as “Soon”.',
+          enabled: true,
+          isDefault: true,
+          updatedAt: null,
+        },
+        {
+          key: 'notifications',
+          name: 'Notifications',
+          description: 'The bell in the sidebar, with review and policy updates.',
+          offEffect: 'While off, the bell is hidden.',
+          enabled: true,
+          isDefault: true,
+          updatedAt: null,
+        },
+      ])
+    }
+
+    if (pathname === '/api/v1/features' && method === 'GET') {
+      return answerJson(route, { draftWithAi: true, notifications: true })
+    }
+
+    if (pathname === '/api/v1/maintenance' && method === 'GET') {
+      return answerJson(route, { enabled: false })
+    }
+
     return route.fallback()
   })
 

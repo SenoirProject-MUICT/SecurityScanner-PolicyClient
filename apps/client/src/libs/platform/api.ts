@@ -4,17 +4,24 @@ import { UpdateRefused, type UpdateJob } from '@/libs/updates/api'
 import type {
   AuditArea,
   CreatedOwnerTransfer,
+  FeatureKey,
+  FeatureMap,
   GithubAppHealth,
   OwnershipOffer,
   PlatformAuditPage,
+  PlatformFlag,
   PlatformGithubInfo,
   PlatformGithubManifestInput,
   PlatformGithubManifestResult,
+  PlatformMaintenance,
   PlatformMeInfo,
   PlatformOwnerInfo,
   PlatformRateLimits,
+  PlatformService,
   PlatformUpdateInfo,
+  PublicMaintenance,
   RateLimitValues,
+  SetMaintenanceInput,
 } from './types'
 
 export const getPlatformMe = () => apiRequest<PlatformMeInfo>(ApiRoute.platform.me)
@@ -71,9 +78,31 @@ export const putPlatformRateLimits = (input: {
 export const resetPlatformRateLimits = () =>
   apiRequest<PlatformRateLimits>(ApiRoute.platform.rateLimits, { method: HttpMethod.Delete })
 
-export function getPlatformAudit(area: AuditArea, limit = 5, before?: number) {
+export const getPlatformFlags = () => apiRequest<PlatformFlag[]>(ApiRoute.platform.flags)
+
+export const putPlatformFlag = (key: FeatureKey, enabled: boolean, note?: string | null) =>
+  apiRequest<PlatformFlag>(ApiRoute.platform.flag(key), {
+    method: HttpMethod.Put,
+    data: note ? { enabled, note } : { enabled },
+  })
+
+export const getFeatures = () => apiRequest<FeatureMap>(ApiRoute.features)
+
+export const getPublicMaintenance = () =>
+  apiRequest<PublicMaintenance>(ApiRoute.maintenance, {}, false)
+
+export const getPlatformMaintenance = () =>
+  apiRequest<PlatformMaintenance>(ApiRoute.platform.maintenance)
+
+export const putPlatformMaintenance = (input: SetMaintenanceInput) =>
+  apiRequest<PlatformMaintenance>(ApiRoute.platform.maintenance, {
+    method: HttpMethod.Put,
+    data: input,
+  })
+
+export function getPlatformAudit(area: AuditArea, limit = 5, before?: number | null) {
   const params: Record<string, string> = { area, limit: String(limit) }
-  if (before !== undefined) params.before = String(before)
+  if (before !== undefined && before !== null) params.before = String(before)
   return apiRequest<PlatformAuditPage>(`${ApiRoute.platform.audit}?${queryString(params)}`)
 }
 
@@ -103,3 +132,13 @@ export const declineOwnershipOffer = (transferId: string) =>
   apiRequest<void>(ApiRoute.me.ownershipOfferDecline(transferId), {
     method: HttpMethod.Post,
   })
+
+export const apiPlatformService: PlatformService = {
+  getFlags: getPlatformFlags,
+  setFlag: putPlatformFlag,
+  getFeatures,
+  getPublicMaintenance,
+  getMaintenance: getPlatformMaintenance,
+  setMaintenance: putPlatformMaintenance,
+  getAudit: getPlatformAudit,
+}

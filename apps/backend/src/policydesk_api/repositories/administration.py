@@ -23,7 +23,7 @@ def rate_limits() -> dict:
 
 def audit_rows(area: str, limit: int, before: int | None) -> list[dict]:
     table = get_admin_client().table("platform_audit_log")
-    rows = table.select("id,at,actor_name,action,note").eq("area", area)
+    rows = table.select("id,at,actor_name,action,after,note").eq("area", area)
     if before is not None:
         rows = rows.lt("id", before)
     return cast(list[dict], rows.order("id", desc=True).limit(limit + 1).execute().data)

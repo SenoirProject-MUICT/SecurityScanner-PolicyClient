@@ -50,6 +50,10 @@ def issue_code(reset_owner: bool = False) -> str | None:
     (and `reset_owner` is not set)."""
     code = generate_code()
     stored = repository.store_code(hash_code(code), datetime.now(UTC) + CODE_TTL, reset_owner)
+    if stored and reset_owner:
+        from policydesk_api.services import maintenance
+
+        maintenance.invalidate_owner_cache()
     return code if stored else None
 
 
@@ -122,6 +126,9 @@ def claim(user_id: str, code: str, address: str) -> None:
     if result != "claimed":
         # The code was replaced (a new "pnpm start") between the check and the claim.
         raise HTTPException(status_code=400, detail=WRONG_CODE)
+    from policydesk_api.services import maintenance
+
+    maintenance.invalidate_owner_cache()
     logger.info("Platform owner claimed user_id=%s", user_id)
 
 

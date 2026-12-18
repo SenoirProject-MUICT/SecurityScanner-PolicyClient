@@ -7,7 +7,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Avatar } from '@/components/ui/avatar'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
-import { hasGithubProblem, useOwnershipOffer, usePlatformGithub, usePlatformOwner, usePlatformRole, usePlatformUpdate } from '@/libs/platform/hooks'
+import { hasGithubProblem, useOwnershipOffer, usePlatformGithub, usePlatformMaintenance, usePlatformOwner, usePlatformRole, usePlatformUpdate } from '@/libs/platform/hooks'
 import { useAuth } from '@/stores/auth-store'
 import { useSettingsOverlayStore } from '@/stores/settings-overlay-store'
 import { SettingsDirtyContext } from './settings-context'
@@ -27,6 +27,7 @@ type NavTrailers = Partial<Record<SectionId, NavTrailer>>
 function useAdminNavTrailers(enabled: boolean): NavTrailers {
   const update = usePlatformUpdate(enabled)
   const github = usePlatformGithub(enabled)
+  const maintenance = usePlatformMaintenance(enabled)
   const owner = usePlatformOwner(enabled)
   const trailers: NavTrailers = {}
   if (update.data?.updateAvailable && update.data.latest) {
@@ -34,6 +35,9 @@ function useAdminNavTrailers(enabled: boolean): NavTrailers {
   }
   if (hasGithubProblem(github.data)) {
     trailers['admin-github'] = { text: 'Problem', tone: 'danger' }
+  }
+  if (maintenance.data?.enabled) {
+    trailers['admin-maintenance'] = { text: 'On', tone: 'warn' }
   }
   if (owner.data?.pendingTransfer) {
     trailers['admin-owner'] = { text: 'Pending', tone: 'warn' }
