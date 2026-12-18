@@ -106,7 +106,7 @@ async def verify_sign_in(email: str, password: str, request: Request) -> dict:
     address = _client_address(request)
     for key, limit in (
         (
-            f"email:{email}",
+            email_key,
             overrides.get("signInFailuresPerEmail", settings.sign_in_failures_per_email),
         ),
         (

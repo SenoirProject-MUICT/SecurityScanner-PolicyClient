@@ -183,6 +183,20 @@ def test_email_case_cannot_multiply_attempts(client, monkeypatch):
     assert attempt(client, "ada@example.com").status_code == 429
 
 
+@pytest.mark.parametrize("variant", ["Ada@Example.com", "  ada@example.com ", "ADA@EXAMPLE.COM"])
+def test_a_mixed_case_or_padded_email_is_blocked_once_the_limit_is_reached(
+    client, monkeypatch, variant
+):
+    monkeypatch.setattr(auth_routes, "_auth_request", fake_supabase())
+
+    for _ in range(PER_EMAIL):
+        assert attempt(client, "ada@example.com").status_code == 400
+
+    limited = attempt(client, variant)
+    assert limited.status_code == 429
+    assert limited.json() == {"detail": LIMIT_MESSAGE}
+
+
 def test_unknown_emails_count_like_wrong_passwords(client, monkeypatch):
     monkeypatch.setattr(auth_routes, "_auth_request", fake_supabase())
 
