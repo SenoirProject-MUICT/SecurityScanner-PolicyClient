@@ -28,7 +28,8 @@ export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
   const forbidden = isForbidden(query.error)
   const canManage = Boolean(data?.canManage) && !forbidden
 
-  const merged = (data?.rules ?? []).map((rule) => ({ ...rule, ...edits[rule.type] }))
+  // Without edit rights the screen shows exactly what the server holds; a leftover draft never shows through.
+  const merged = (data?.rules ?? []).map((rule) => canManage ? { ...rule, ...edits[rule.type] } : rule)
   const changed = canManage ? merged.filter((rule, index) => {
     const saved = data!.rules[index]
     return rule.enabled !== saved.enabled || !sameRoles(rule.roles, saved.roles)
@@ -53,7 +54,11 @@ export function NotificationsSection({ workspaceId }: { workspaceId: string }) {
       formRef.current?.querySelector<HTMLElement>(`[data-rule="${firstInvalid.type}"] input.nfs-role-input:not(:disabled)`)?.focus()
       return
     }
-    save.mutate(changed.map(({ type, enabled, roles }) => ({ type, enabled, roles })), { onSuccess: () => { setEdits({}); setAttempted(false) } })
+    save.mutate(changed.map(({ type, enabled, roles }) => ({ type, enabled, roles })), {
+      onSuccess: () => { setEdits({}); setAttempted(false) },
+      // Edit authority is gone: drop the draft so it cannot come back as a dirty form if rights return.
+      onError: (error) => { if (isForbidden(error)) { setEdits({}); setAttempted(false) } },
+    })
   }
 
   const header = <SettingsPageHeader title={sectionTitles.notifications.title} description={sectionTitles.notifications.description} />

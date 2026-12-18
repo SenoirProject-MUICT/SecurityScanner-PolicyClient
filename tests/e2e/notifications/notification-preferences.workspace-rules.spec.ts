@@ -167,7 +167,8 @@ test.describe('Workspace settings > Notifications', () => {
     await save(page).click()
     await expect(page.getByRole('alert')).toContainText('You can no longer change these rules')
     await expect(page.getByRole('switch')).toHaveCount(0)
-    await expect(group(page, 'A member joins')).toContainText('Owner')
+    await expect(group(page, 'A member joins')).toContainText('Sent to Owner')
+    await expect(group(page, 'A member joins')).not.toContainText('Reviewer')
     await expect(save(page)).toHaveCount(0)
   })
 
