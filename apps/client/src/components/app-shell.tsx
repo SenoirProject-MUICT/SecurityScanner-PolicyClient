@@ -13,6 +13,7 @@ import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { NotificationBell } from '@/components/notifications/notification-bell'
 import { UpdateNotice } from '@/components/update-notice'
+import { OfferBanner } from '@/components/ownership/offer-banner'
 import { GithubFirstEntryPrompt } from '@/components/github/first-entry-prompt'
 import { toast } from 'sonner'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -52,6 +53,7 @@ function AppLayout() {
   }
   return <div className="app-shell">
     <NavigationProgress state={navigationState} />
+    <OfferBanner />
     <TooltipProvider>
       <SidebarProvider className="app-workspace-layout" style={{ '--sidebar-width': '15rem', '--sidebar-width-icon': '3.5rem' } as CSSProperties}>
         <AppSidebar

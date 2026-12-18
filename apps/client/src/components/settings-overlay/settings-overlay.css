@@ -22,7 +22,8 @@
 .so-nav-viewport { padding: 4px 14px 16px; }
 .so-tabs { display: grid; gap: 0; }
 .so-group { display: grid; gap: 2px; }
-.so-group-label { padding: 14px 10px 4px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.so-group-label { display: flex; align-items: center; gap: 8px; padding: 14px 10px 4px; color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.so-group-tag { display: inline-flex; height: 18px; align-items: center; padding: 0 7px; color: var(--text-muted); border: 1px solid var(--border-strong); border-radius: 999px; font-size: 10.5px; font-weight: 600; }
 .so-tab { display: flex; height: 36px; align-items: center; gap: 10px; padding: 0 10px; color: var(--text-secondary); background: transparent; border: 0; border-radius: 9px; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .so-tab svg { width: 16px; height: 16px; flex: 0 0 auto; }
 .so-tab:hover { background: var(--surface-hover); }
@@ -31,6 +32,10 @@
 .so-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .so-new-label { margin-left: auto; color: var(--news-accent); font-size: 12px; font-weight: 600; }
 .so-new-label::before { display: inline-block; width: 6px; height: 6px; margin-right: 6px; background: var(--news-accent); border-radius: 50%; content: ""; vertical-align: 1px; }
+.so-nav-end { margin-left: auto; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.so-nav-end.is-news { color: var(--news-accent); }
+.so-nav-end.is-danger { color: var(--danger-text); }
+.so-nav-end.is-warn { color: var(--warning-text); }
 .so-results { display: grid; gap: 2px; padding: 4px 14px 16px; }
 .so-result { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; color: var(--text-primary); background: transparent; border: 0; border-radius: 9px; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .so-result[aria-selected="true"] { background: var(--surface-selected); }

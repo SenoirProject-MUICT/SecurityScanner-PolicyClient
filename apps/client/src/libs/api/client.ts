@@ -15,12 +15,15 @@ export class ApiError extends Error {
   readonly workspaceId?: string
   /** A machine-readable reason, from error bodies shaped `{detail: {reason, message}}`. */
   readonly reason?: string
+  /** Per-field validation messages, from error bodies shaped `{detail: {fields: {...}}}`. */
+  readonly fields?: Record<string, string>
 
-  constructor(message: string, status: number, options: ErrorOptions & { retryAfterSeconds?: number; workspaceId?: string; reason?: string } = {}) {
-    const { retryAfterSeconds, workspaceId, reason, ...errorOptions } = options
+  constructor(message: string, status: number, options: ErrorOptions & { retryAfterSeconds?: number; workspaceId?: string; reason?: string; fields?: Record<string, string> } = {}) {
+    const { retryAfterSeconds, workspaceId, reason, fields, ...errorOptions } = options
     super(message, errorOptions)
     this.name = 'ApiError'
     if (reason !== undefined) this.reason = reason
+    if (fields !== undefined) this.fields = fields
     this.status = status
     if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds
     if (workspaceId !== undefined) this.workspaceId = workspaceId
@@ -62,6 +65,7 @@ function toApiError(error: unknown): unknown {
     return new ApiError(errorDetail(data?.detail) || data?.error || error.message || 'API request failed.', error.response.status, {
       cause: error,
       reason: errorReason(data?.detail),
+      fields: errorFields(data?.detail),
       retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : undefined,
       workspaceId: typeof data?.workspaceId === 'string' ? data.workspaceId : undefined,
     })
@@ -112,10 +116,16 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
   }
 }
 
-type ErrorBody = { detail?: string | { reason?: string; message?: string } | Array<{ loc?: Array<string | number>; msg?: string }>; error?: string; workspaceId?: string }
+type ErrorBody = { detail?: string | { reason?: string; message?: string; fields?: Record<string, string> } | Array<{ loc?: Array<string | number>; msg?: string }>; error?: string; workspaceId?: string }
 
 function errorReason(detail: ErrorBody['detail']) {
   return detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.reason === 'string' ? detail.reason : undefined
+}
+
+function errorFields(detail: ErrorBody['detail']): Record<string, string> | undefined {
+  if (!detail || typeof detail !== 'object' || Array.isArray(detail) || !detail.fields || typeof detail.fields !== 'object') return undefined
+  const entries = Object.entries(detail.fields).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+  return entries.length ? Object.fromEntries(entries) : undefined
 }
 
 /** FastAPI sends request validation errors as a list of fields; turn it into one readable line. */

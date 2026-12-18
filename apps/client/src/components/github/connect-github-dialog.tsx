@@ -28,11 +28,15 @@ type ConnectGithubDialogProps = {
   initialTarget?: GithubAppTarget
   /** Moves focus here when the dialog closes; the first-entry case uses the main content. */
   restoreFocus?: () => void
+  /** Override manifest start (e.g. POST /platform/github/app/manifest in Administration). */
+  onStartManifest?: (input: { target: GithubAppTarget; organization?: string }) => Promise<{ postUrl: string; manifest: unknown }>
+  /** Lift z-index above the Settings overlay when opened from Administration. */
+  aboveSettings?: boolean
 }
 
 type Step = 'picker' | 'error' | 'result'
 
-export function ConnectGithubDialog({ open, onClose, onContinue, returnError = null, confirmReplace = false, initialTarget = 'personal', restoreFocus }: ConnectGithubDialogProps) {
+export function ConnectGithubDialog({ open, onClose, onContinue, returnError = null, confirmReplace = false, initialTarget = 'personal', restoreFocus, onStartManifest, aboveSettings = false }: ConnectGithubDialogProps) {
   const isMobile = useIsMobile()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { start, isStarting } = useStartGithubApp()
@@ -74,6 +78,16 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
     setStartError(null)
     onContinue?.()
     try {
+      if (onStartManifest) {
+        const result = await onStartManifest({ target, organization: target === 'organization' ? organization.trim() : undefined })
+        if (result.postUrl) {
+          setIsLeaving(true)
+          postManifestToGithub(result.postUrl, typeof result.manifest === 'string' ? result.manifest : JSON.stringify(result.manifest))
+        } else {
+          close('done')
+        }
+        return
+      }
       const result = await start({ target, organization: target === 'organization' ? organization.trim() : undefined, confirmReplace })
       if (result.kind === 'form') {
         setIsLeaving(true)
@@ -178,7 +192,12 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
     </Sheet>
   }
   return <Dialog open={open} onOpenChange={handleOpenChange}>
-    <DialogContent showCloseButton={!busy} initialFocus={initialFocus} className="connect-github-dialog">
+    <DialogContent
+      showCloseButton={!busy}
+      initialFocus={initialFocus}
+      overlayClassName={aboveSettings ? 'z-(--z-alert)' : undefined}
+      className={`connect-github-dialog${aboveSettings ? ' z-(--z-alert)' : ''}`}
+    >
       {heading}
       <div className="connect-github-body">{content}</div>
       <DialogFooter className="connect-github-footer">{footer}</DialogFooter>

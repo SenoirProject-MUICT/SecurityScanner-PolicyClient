@@ -15,6 +15,17 @@ export const ApiRoute = {
   platform: {
     me: '/platform/me',
     githubAppManifest: '/platform/github/app/manifest',
+    github: '/platform/github',
+    update: '/platform/update',
+    updateCheck: '/platform/update/check',
+    rateLimits: '/platform/rate-limits',
+    audit: '/platform/audit',
+    owner: '/platform/owner',
+    ownerTransfers: '/platform/owner/transfers',
+    ownerTransfer: (id: string) => `/platform/owner/transfers/${encodeURIComponent(id)}`,
+  },
+  github: {
+    appHealth: '/github/app-health',
   },
   policies: {
     collection: '/policies',
@@ -64,6 +75,9 @@ export const ApiRoute = {
     notificationsMarkRead: '/me/notifications/mark-read',
     notificationsMarkAllRead: '/me/notifications/mark-all-read',
     notification: (id: string) => `/me/notifications/${encodeURIComponent(id)}`,
+    ownershipOffer: '/me/ownership-offer',
+    ownershipOfferAccept: (id: string) => `/me/ownership-offer/${encodeURIComponent(id)}/accept`,
+    ownershipOfferDecline: (id: string) => `/me/ownership-offer/${encodeURIComponent(id)}/decline`,
   },
   workspaces: {
     banner: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/banner`,
@@ -95,6 +109,7 @@ export const HttpStatus = {
   Forbidden: 403,
   NotFound: 404,
   Conflict: 409,
+  Gone: 410,
   UnprocessableEntity: 422,
   TooManyRequests: 429,
   InternalServerError: 500,
