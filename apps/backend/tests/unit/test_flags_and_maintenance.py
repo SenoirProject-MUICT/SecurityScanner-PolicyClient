@@ -383,8 +383,14 @@ def test_sign_in_during_maintenance_returns_503_for_non_owner_and_200_for_owner(
     async def fake_session(data):
         return {"user": data["user"], "session": {"accessToken": "tok"}}
 
+    discarded = []
+
+    async def fake_discard(data):
+        discarded.append(data.get("access_token"))
+
     monkeypatch.setattr(auth, "verify_sign_in", fake_verify)
     monkeypatch.setattr(auth, "_session_with_avatar", fake_session)
+    monkeypatch.setattr(auth, "discard_session", fake_discard)
 
     client = TestClient(app)
     non_owner = client.post(
@@ -393,11 +399,13 @@ def test_sign_in_during_maintenance_returns_503_for_non_owner_and_200_for_owner(
     assert non_owner.status_code == 503
     assert non_owner.headers.get("retry-after") == "30"
     assert non_owner.json()["detail"]["reason"] == "maintenance"
+    assert discarded == ["tok"]
 
     owner_resp = client.post(
         "/api/v1/auth/sign-in", json={"email": "owner@example.com", "password": "pw"}
     )
     assert owner_resp.status_code == 200
+    assert discarded == ["tok"]
 
 
 def test_audit_formats_flag_and_maintenance_summaries(monkeypatch):

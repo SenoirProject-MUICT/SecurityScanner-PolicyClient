@@ -101,6 +101,7 @@ async def sign_in(payload: SignInInput, request: Request) -> dict:
     if state.enabled:
         user_id = str((data.get("user") or {}).get("id") or "")
         if not await run_in_threadpool(maintenance.is_owner, user_id):
+            await discard_session(data)
             raise HTTPException(
                 status_code=503,
                 detail=maintenance.maintenance_detail(state),
