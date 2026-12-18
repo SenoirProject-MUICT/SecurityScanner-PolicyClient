@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
@@ -46,6 +46,10 @@ export default function AdminOwnerSection() {
   const emailInputRef = useRef<HTMLInputElement>(null)
   const passwordInputRef = useRef<HTMLInputElement>(null)
 
+  useEffect(() => () => {
+    setPassword('')
+  }, [])
+
   if (query.isError && isForbiddenError(query.error)) {
     return <AdminLostAccess />
   }
@@ -88,14 +92,20 @@ export default function AdminOwnerSection() {
       return
     }
 
+    const secret = password
+    let consumed = false
+    const readPassword = () => {
+      if (consumed) return ''
+      consumed = true
+      return secret
+    }
+
     try {
-      await createMutation.mutateAsync({ email: trimmedEmail, password })
-      setPassword('')
+      await createMutation.mutateAsync({ email: trimmedEmail, readPassword })
       setEmail('')
       setDialogOpen(false)
     } catch (error) {
       if (isForbiddenError(error)) {
-        setPassword('')
         setDialogOpen(false)
         return
       }
@@ -128,6 +138,9 @@ export default function AdminOwnerSection() {
         }
       }
       setFormError('Couldn’t send the request. Check your connection and try again.')
+    } finally {
+      setPassword('')
+      createMutation.reset()
     }
   }
 

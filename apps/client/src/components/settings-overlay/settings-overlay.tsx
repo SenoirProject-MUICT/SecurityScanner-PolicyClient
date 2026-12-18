@@ -75,6 +75,7 @@ export function SettingsOverlay() {
 
   const canStayOnAdmin = isPlatformOwner || retainedAdminSection === section
   const canStayOnOffer = hasOwnershipOffer || retainedOffer
+  const unauthorizedSection = (sectionIsAdmin && !canStayOnAdmin) || (sectionIsOffer && !canStayOnOffer)
 
   useEffect(() => {
     if (!open) {
@@ -145,7 +146,7 @@ export function SettingsOverlay() {
         visibleSections={visibleSections}
         visibleGroups={visibleGroups}
         trailers={trailers}
-        waitingForAccess={waitingForAccess}
+        waitingForAccess={waitingForAccess || unauthorizedSection}
         lostOwnerMidSession={lostOwnerMidSession}
         ignoreOutsideClose={pending !== null}
       />
@@ -157,7 +158,7 @@ export function SettingsOverlay() {
         visibleSections={visibleSections}
         visibleGroups={visibleGroups}
         trailers={trailers}
-        waitingForAccess={waitingForAccess}
+        waitingForAccess={waitingForAccess || unauthorizedSection}
         lostOwnerMidSession={lostOwnerMidSession}
       />}
     {dirty && <DiscardSettingsDialog

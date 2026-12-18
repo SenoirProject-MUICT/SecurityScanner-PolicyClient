@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ReleaseList } from '@/components/release-list'
 import { BRAND } from '@/constants/brand'
+import { safeHttpsUrl } from '@/libs/platform/urls'
 import { startUpdate, UpdateRefused, type UpdateInfo, type UpdateJob } from '@/libs/updates/api'
 import { useUpdateStore } from '@/stores/update-store'
 import './updates.css'
@@ -81,7 +82,7 @@ export function UpdateDialog({ info, workspaceId = '', open, onOpenChange, start
           : <section aria-label="Changes" className="update-changes" tabIndex={0}>
             <p className="text-sm text-muted-foreground">
               Release v{release.version} is ready to install.
-              {release.url && <> <a className="underline underline-offset-3" href={release.url} target="_blank" rel="noopener noreferrer">View release notes on GitHub</a>.</>}
+              {safeHttpsUrl(release.url) && <> <a className="underline underline-offset-3" href={safeHttpsUrl(release.url) ?? undefined} target="_blank" rel="noopener noreferrer">View release notes on GitHub</a>.</>}
             </p>
           </section>}
       {(problem || info.blockedReason) && <div className="update-problem" role="alert">

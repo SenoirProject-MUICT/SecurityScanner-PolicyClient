@@ -48,10 +48,14 @@ test.describe('Administration: Platform owner transfer', () => {
     await passwordInput.fill('correct-password')
     await transferDialog.getByRole('button', { name: 'Send request' }).click()
     await expect(transferDialog.getByText('No Zentra account uses that email. They need to sign up first.')).toBeVisible()
+    await expect(passwordInput).toHaveValue('')
 
+    await passwordInput.fill('correct-password')
     await transferDialog.getByRole('button', { name: 'Send request' }).click()
     await expect(transferDialog.getByText('That’s your own email.')).toBeVisible()
+    await expect(passwordInput).toHaveValue('')
 
+    await passwordInput.fill('correct-password')
     await transferDialog.getByRole('button', { name: 'Send request' }).click()
     await expect(transferDialog).toBeHidden()
 

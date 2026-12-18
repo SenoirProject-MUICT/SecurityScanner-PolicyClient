@@ -40,11 +40,30 @@ export function isForbiddenError(error: unknown): boolean {
   return error instanceof ApiError && error.status === HttpStatus.Forbidden
 }
 
-/** Invalidates platform role queries when any /platform/* call returns 403 (role lost mid-session). */
+const OWNER_ONLY_KEYS = [
+  platformQueryKeys.update(),
+  platformQueryKeys.github(),
+  platformQueryKeys.limits(),
+  platformQueryKeys.owner(),
+  ['platform', 'audit'] as const,
+] as const
+
+/** Immediately drops owner role/cache and confirms with the server when any /platform/* call returns 403. */
 function useNotifyForbidden() {
   const queryClient = useQueryClient()
   return useCallback((error: unknown) => {
     if (!isForbiddenError(error)) return
+    queryClient.setQueryData<PlatformMeInfo>(platformQueryKeys.me(), (current) => ({
+      isPlatformOwner: false,
+      setupCompleted: current?.setupCompleted ?? true,
+    }))
+    queryClient.setQueryData<PlatformMeInfo>(setupQueryKeys.me(), (current) => ({
+      isPlatformOwner: false,
+      setupCompleted: current?.setupCompleted ?? true,
+    }))
+    for (const queryKey of OWNER_ONLY_KEYS) {
+      queryClient.removeQueries({ queryKey })
+    }
     void queryClient.invalidateQueries({ queryKey: platformQueryKeys.me() })
     void queryClient.invalidateQueries({ queryKey: setupQueryKeys.me() })
   }, [queryClient])
@@ -225,7 +244,9 @@ export function useCreateOwnerTransfer() {
   const queryClient = useQueryClient()
   const onForbidden = useNotifyForbidden()
   return useMutation({
-    mutationFn: (input: { email: string; password: string }) => createOwnerTransfer(input),
+    gcTime: 0,
+    mutationFn: ({ email, readPassword }: { email: string; readPassword: () => string }) =>
+      createOwnerTransfer({ email, password: readPassword() }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.owner() })
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('owner') })

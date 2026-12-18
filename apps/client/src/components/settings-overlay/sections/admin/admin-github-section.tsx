@@ -18,6 +18,7 @@ import { SettingsRow } from '@/components/settings/settings-row'
 import { SettingsSection } from '@/components/settings/settings-section'
 import { postManifestToGithub } from '@/libs/repositories/github-manifest'
 import { formatLongDate, formatRelativeTime, formatTimeOnly } from '@/libs/platform/format'
+import { safeHttpsUrl } from '@/libs/platform/urls'
 import {
   isForbiddenError,
   usePlatformGithub,
@@ -181,7 +182,7 @@ export default function AdminGithubSection() {
                 )}
               </SettingsRow>
               {data.sync.problems.map((problem) => (
-                <ProblemBlock key={problem.kind} problem={problem} manageUrl={data.manageUrl ?? data.app?.url ?? null} />
+                <ProblemBlock key={problem.kind} problem={problem} manageUrl={safeHttpsUrl(data.manageUrl) ?? safeHttpsUrl(data.app?.url)} />
               ))}
             </>
           ) : (
@@ -275,7 +276,7 @@ export default function AdminGithubSection() {
 }
 
 function ConnectionRows({ data }: { data: PlatformGithubInfo }) {
-  const manageUrl = data.manageUrl ?? data.app?.url ?? null
+  const manageUrl = safeHttpsUrl(data.manageUrl) ?? safeHttpsUrl(data.app?.url)
   return <>
     <SettingsRow rowId="github-connection" label="Connection">
       <div className="adm-col">

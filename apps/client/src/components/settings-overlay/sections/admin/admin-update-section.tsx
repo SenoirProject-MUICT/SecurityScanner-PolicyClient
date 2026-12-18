@@ -6,6 +6,7 @@ import { SettingsRow } from '@/components/settings/settings-row'
 import { UpdateDialog } from '@/components/update-dialog'
 import { useOpenSettings } from '@/components/shell/open-settings'
 import { formatDateTime, formatLongDate, formatShortDate, formatTimeOnly } from '@/libs/platform/format'
+import { safeHttpsUrl } from '@/libs/platform/urls'
 import {
   isForbiddenError,
   useCheckPlatformUpdate,
@@ -151,8 +152,8 @@ export default function AdminUpdateSection() {
               <div className="adm-inline">
                 <strong className="so-tabular">v{data.latest.version}</strong>
                 {data.latest.publishedAt && <span className="adm-muted">published {formatShortDate(data.latest.publishedAt)}</span>}
-                {data.latest.url && (
-                  <a className="adm-link" href={data.latest.url} target="_blank" rel="noopener noreferrer">
+                {safeHttpsUrl(data.latest.url) && (
+                  <a className="adm-link" href={safeHttpsUrl(data.latest.url) ?? undefined} target="_blank" rel="noopener noreferrer">
                     Release notes
                     <ExternalLink aria-hidden="true" strokeWidth={1.75} />
                   </a>

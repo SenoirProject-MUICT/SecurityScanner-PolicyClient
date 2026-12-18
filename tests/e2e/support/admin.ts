@@ -341,7 +341,7 @@ export async function fakePlatformAdmin(page: Page, options: FakePlatformAdminOp
         const res = options.githubManifest(body)
         return answerJson(route, res.body, res.status ?? 200)
       }
-      return answerJson(route, { postUrl: 'about:blank', manifest: { name: 'Zentra' } })
+      return answerJson(route, { postUrl: 'https://github.com/settings/apps/new?state=e2e', manifest: { name: 'Zentra' } })
     }
 
     if (pathname === '/api/v1/platform/rate-limits' && method === 'GET') {

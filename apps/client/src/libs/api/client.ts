@@ -50,20 +50,27 @@ function expireSession() {
   notifyApiAuthChange(null)
 }
 
-function toApiError(error: unknown): unknown {
+const CREDENTIAL_PATHS = new Set<string>([
+  ApiRoute.auth.signIn,
+  ApiRoute.auth.signUp,
+  ApiRoute.auth.changePassword,
+  ApiRoute.platform.ownerTransfers,
+])
+
+function toApiError(error: unknown, redactCause = false): unknown {
   if (axios.isAxiosError<ErrorBody>(error)) {
     // Without a response the transport words ("Network Error", "timeout of 10000ms exceeded") tell
     // people nothing, and they would surface on every screen. A cancelled request keeps its own
     // message so callers that check for cancellation behave as before.
     if (!error.response) {
       const cancelled = axios.isCancel(error) || error.code === 'ERR_CANCELED'
-      return new ApiError(cancelled ? error.message : `Could not reach ${BRAND.name}. Check your connection and try again.`, 0, { cause: error })
+      return new ApiError(cancelled ? error.message : `Could not reach ${BRAND.name}. Check your connection and try again.`, 0, redactCause ? {} : { cause: error })
     }
     const data = error.response.data
     // Retry-After is a plain number of seconds; anything else means "no wait given".
     const retryAfter = Number(error.response.headers?.['retry-after'])
     return new ApiError(errorDetail(data?.detail) || data?.error || error.message || 'API request failed.', error.response.status, {
-      cause: error,
+      ...(redactCause ? {} : { cause: error }),
       reason: errorReason(data?.detail),
       fields: errorFields(data?.detail),
       retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : undefined,
@@ -105,14 +112,14 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
             return (await http.request<T>({ url: path, ...retryConfig })).data
           } catch (retryError) {
             if (isUnauthorizedResponse(retryError, authenticate, path)) expireSession()
-            throw toApiError(retryError)
+            throw toApiError(retryError, CREDENTIAL_PATHS.has(path))
           }
         }
       }
       expireSession()
     }
 
-    throw toApiError(error)
+    throw toApiError(error, CREDENTIAL_PATHS.has(path))
   }
 }
 
