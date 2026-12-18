@@ -1,0 +1,213 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e5]:
+      - generic [ref=e8]:
+        - generic [ref=e9]:
+          - link [ref=e11] [cursor=pointer]:
+            - /url: /mock-workspace-3c4283e8
+            - img [ref=e12]:
+              - img [ref=e13]
+          - button [ref=e14] [cursor=pointer]:
+            - generic [ref=e16]: EW
+            - generic [ref=e17]:
+              - strong [ref=e18]: E2E workspace
+              - generic [ref=e19]: Owner · 1 member
+            - img [ref=e20]
+          - generic [ref=e23]:
+            - button [ref=e24] [cursor=pointer]:
+              - img [ref=e25]
+              - generic [ref=e28]: Search
+              - generic [ref=e29]: Ctrl K
+            - button [ref=e30] [cursor=pointer]:
+              - img [ref=e31]
+        - navigation [ref=e35]:
+          - list [ref=e38]:
+            - listitem [ref=e39]:
+              - link [ref=e40] [cursor=pointer]:
+                - /url: /mock-workspace-3c4283e8
+                - img [ref=e41]
+                - generic [ref=e46]: Overview
+          - generic [ref=e47]:
+            - button [expanded] [ref=e48] [cursor=pointer]:
+              - text: Library
+              - img [ref=e49]
+            - list [ref=e53]:
+              - listitem [ref=e54]:
+                - link [ref=e55] [cursor=pointer]:
+                  - /url: /mock-workspace-3c4283e8/policies
+                  - img [ref=e56]
+                  - generic [ref=e59]: Policies
+              - listitem [ref=e60]:
+                - link [ref=e61] [cursor=pointer]:
+                  - /url: /mock-workspace-3c4283e8/labels
+                  - img [ref=e62]
+                  - generic [ref=e66]: Labels
+              - listitem [ref=e67]:
+                - link [ref=e68] [cursor=pointer]:
+                  - /url: /mock-workspace-3c4283e8/assistant
+                  - img [ref=e69]
+                  - generic [ref=e72]: Draft with AI
+          - generic [ref=e73]:
+            - button [expanded] [ref=e74] [cursor=pointer]:
+              - text: GitHub
+              - img [ref=e75]
+            - list [ref=e79]:
+              - listitem [ref=e80]:
+                - link [ref=e81] [cursor=pointer]:
+                  - /url: /mock-workspace-3c4283e8/repositories
+                  - img [ref=e82]
+                  - generic [ref=e86]: Code review
+        - generic [ref=e88]:
+          - button [ref=e89] [cursor=pointer]:
+            - generic [ref=e91]: AA
+            - generic [ref=e92]:
+              - strong [ref=e93]: Alex Admin
+              - generic [ref=e94]: alex@example.com
+            - img [ref=e95]
+          - generic [ref=e98]:
+            - button [ref=e99] [cursor=pointer]:
+              - img [ref=e100]
+            - button [ref=e103] [cursor=pointer]:
+              - img [ref=e104]
+      - generic [ref=e108]:
+        - banner [ref=e109]:
+          - generic [ref=e110]:
+            - button [ref=e111]:
+              - img
+              - generic [ref=e112]: Toggle Sidebar
+            - navigation [ref=e113]:
+              - list [ref=e114]:
+                - listitem [ref=e115]:
+                  - link [ref=e116] [cursor=pointer]:
+                    - /url: /mock-workspace-3c4283e8
+                    - text: E2E workspace
+                - listitem [ref=e117]:
+                  - img [ref=e118]
+                - listitem [ref=e120]:
+                  - link [disabled] [ref=e121]: Overview
+        - main [ref=e123]:
+          - region [ref=e125]:
+            - heading [level=1] [ref=e128]: Set up E2E workspace
+            - generic [ref=e134]: 1 of 3 done
+            - list [ref=e135]:
+              - listitem [ref=e136]:
+                - generic [ref=e137]:
+                  - img [ref=e139]
+                  - strong [ref=e141]:
+                    - text: Workspace created
+                    - generic [ref=e142]: ", done"
+              - listitem [ref=e143]:
+                - generic [ref=e144]:
+                  - heading [level=2] [ref=e146]: Add your first policy
+                  - paragraph [ref=e147]: A rule your team agrees to follow.
+                  - button [ref=e148]:
+                    - img
+                    - text: Create policy
+                  - group [ref=e149]:
+                    - generic [ref=e150] [cursor=pointer]:
+                      - generic [ref=e151]: Start from an example
+                      - img [ref=e152]
+              - listitem [ref=e154]:
+                - button [ref=e155] [cursor=pointer]:
+                  - generic [ref=e157]:
+                    - strong [ref=e158]: Invite your team
+                    - generic [ref=e159]: Only you so far
+                  - img [ref=e160]
+              - listitem [ref=e162]:
+                - button [ref=e163] [cursor=pointer]:
+                  - generic [ref=e165]:
+                    - strong [ref=e166]: Connect GitHub
+                    - generic [ref=e167]: Optional · for code review
+                  - img [ref=e168]
+    - region "Notifications alt+T"
+  - dialog "Settings" [ref=e173]:
+    - heading "Settings" [level=2] [ref=e174]
+    - generic [ref=e175]:
+      - generic [ref=e176]:
+        - generic [ref=e177]:
+          - button "Alex Admin alex@example.com" [ref=e178] [cursor=pointer]:
+            - generic [ref=e180]: AA
+            - generic [ref=e181]:
+              - strong [ref=e182]: Alex Admin
+              - generic [ref=e183]: alex@example.com
+          - generic [ref=e184]:
+            - img [ref=e185]
+            - combobox "Search settings" [ref=e188]
+          - status [ref=e189]
+        - tablist "Settings sections" [ref=e191]:
+          - text: You
+          - tab "Account" [active] [selected] [ref=e192] [cursor=pointer]:
+            - img [ref=e193]
+            - text: Account
+          - tab "Appearance" [ref=e196] [cursor=pointer]:
+            - img [ref=e197]
+            - text: Appearance
+          - tab "Notifications" [ref=e198] [cursor=pointer]:
+            - img [ref=e199]
+            - text: Notifications
+          - text: Zentra
+          - tab "What’s new" [ref=e202] [cursor=pointer]:
+            - img [ref=e203]
+            - text: What’s new
+          - tab "About" [ref=e207] [cursor=pointer]:
+            - img [ref=e208]
+            - text: About
+      - generic [ref=e210]:
+        - button "Close settings" [ref=e211] [cursor=pointer]:
+          - img [ref=e212]
+        - generic [ref=e215]: esc
+        - tabpanel "Account" [ref=e216]:
+          - generic [ref=e218]:
+            - banner [ref=e219]:
+              - heading "Account" [level=2] [ref=e220]
+              - paragraph [ref=e221]: Your profile and how you sign in. Changes apply in every workspace.
+            - region "Profile" [ref=e222]:
+              - heading "Profile" [level=3] [ref=e223]
+              - paragraph [ref=e224]: How teammates see you next to policies and reviews.
+              - generic [ref=e225]:
+                - generic [ref=e226]:
+                  - generic [ref=e227]:
+                    - generic [ref=e228]: Photo
+                    - generic [ref=e229]: PNG, JPEG or WebP, up to 2 MB.
+                  - generic [ref=e231]:
+                    - generic [ref=e234]: AA
+                    - generic [ref=e235]:
+                      - button "Upload photo" [ref=e236] [cursor=pointer]:
+                        - img
+                        - text: Upload photo
+                      - button [ref=e237]
+                - generic [ref=e238]:
+                  - generic [ref=e239]:
+                    - generic [ref=e240] [cursor=pointer]: Name
+                    - generic [ref=e241]: Shown beside policies you create.
+                  - generic [ref=e243]:
+                    - textbox "Name" [ref=e245]: Alex Admin
+                    - button "Save" [disabled]
+            - region "Sign-in" [ref=e246]:
+              - heading "Sign-in" [level=3] [ref=e247]
+              - paragraph [ref=e248]: The details you use to get into Zentra.
+              - generic [ref=e249]:
+                - generic [ref=e250]:
+                  - generic [ref=e251]:
+                    - generic [ref=e252]: Email
+                    - generic [ref=e253]: Managed by your sign-in provider.
+                  - paragraph [ref=e255]: alex@example.com
+                - generic [ref=e256]:
+                  - generic [ref=e257]:
+                    - generic [ref=e258]: Password
+                    - generic [ref=e259]: Use at least 8 characters.
+                  - generic [ref=e262]:
+                    - generic [ref=e263]: ••••••••
+                    - button "Change password" [ref=e264] [cursor=pointer]
+            - region "Session" [ref=e265]:
+              - heading "Session" [level=3] [ref=e266]
+              - paragraph [ref=e267]: You are signed in on this device.
+              - generic [ref=e269]:
+                - generic [ref=e270]:
+                  - generic [ref=e271]: Sign out
+                  - generic [ref=e272]: Ends your session in this browser.
+                - button "Sign out" [ref=e275] [cursor=pointer]
+```

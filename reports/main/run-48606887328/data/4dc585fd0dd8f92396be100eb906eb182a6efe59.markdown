@@ -1,0 +1,145 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - button "Workspace menu, currently E2E workspace" [ref=e10]:
+          - generic [ref=e11]: EW
+          - generic [ref=e12]: E2E workspace
+          - img [ref=e13]
+        - button "Search policies" [ref=e15]:
+          - img [ref=e16]
+        - button "Create a policy" [ref=e19]:
+          - img [ref=e20]
+      - navigation "Main" [ref=e24]:
+        - list [ref=e27]:
+          - listitem [ref=e28]:
+            - link "Overview" [ref=e29] [cursor=pointer]:
+              - /url: /mock-workspace-84936281
+              - img [ref=e30]
+              - generic [ref=e35]: Overview
+        - generic [ref=e36]:
+          - button "Library" [expanded] [ref=e37] [cursor=pointer]:
+            - text: Library
+            - img [ref=e38]
+          - list "Library" [ref=e42]:
+            - listitem [ref=e43]:
+              - link "Policies" [ref=e44] [cursor=pointer]:
+                - /url: /mock-workspace-84936281/policies
+                - img [ref=e45]
+                - generic [ref=e48]: Policies
+            - listitem [ref=e49]:
+              - link "Labels" [ref=e50] [cursor=pointer]:
+                - /url: /mock-workspace-84936281/labels
+                - img [ref=e51]
+                - generic [ref=e55]: Labels
+            - listitem [ref=e56]:
+              - link "Draft with AI" [ref=e57] [cursor=pointer]:
+                - /url: /mock-workspace-84936281/assistant
+                - img [ref=e58]
+                - generic [ref=e61]: Draft with AI
+        - generic [ref=e62]:
+          - button "GitHub" [expanded] [ref=e63] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e64]
+          - list "GitHub" [ref=e68]:
+            - listitem [ref=e69]:
+              - link "Code review" [ref=e70] [cursor=pointer]:
+                - /url: /mock-workspace-84936281/repositories
+                - img [ref=e71]
+                - generic [ref=e75]: Code review
+        - generic [ref=e76]:
+          - button "Workspace" [expanded] [ref=e77] [cursor=pointer]:
+            - text: Workspace
+            - img [ref=e78]
+          - list "Workspace" [ref=e82]:
+            - listitem [ref=e83]:
+              - link "Team" [ref=e84] [cursor=pointer]:
+                - /url: /mock-workspace-84936281/team
+                - img [ref=e85]
+                - generic [ref=e89]: Team
+            - listitem [ref=e90]:
+              - link "Settings" [ref=e91] [cursor=pointer]:
+                - /url: /mock-workspace-84936281/workspace-management
+                - img [ref=e92]
+                - generic [ref=e95]: Settings
+      - button "Version dev (df24395). What’s new" [ref=e97]:
+        - generic [ref=e99]: Zentra dev (df24395)
+    - generic [ref=e100]:
+      - banner [ref=e101]:
+        - generic [ref=e102]:
+          - button "Toggle sidebar" [ref=e103]:
+            - img
+            - generic [ref=e104]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e105]:
+            - list [ref=e106]:
+              - listitem [ref=e107]:
+                - link "E2E workspace" [ref=e108] [cursor=pointer]:
+                  - /url: /mock-workspace-84936281
+              - listitem [ref=e109]:
+                - img [ref=e110]
+              - listitem [ref=e112]:
+                - link "Labels" [disabled] [ref=e113]
+      - main [ref=e114]:
+        - generic [ref=e116]:
+          - generic [ref=e117]:
+            - heading "Labels" [level=1] [ref=e118]
+            - generic [ref=e119]: "3"
+            - generic [ref=e120]:
+              - button "Browse policies" [ref=e121]
+              - button "New label" [ref=e122]:
+                - img
+                - text: New label
+          - generic [ref=e123]:
+            - img
+            - searchbox "Filter labels" [ref=e124]
+          - table "Labels" [ref=e125]:
+            - row "Label Policies Created by Actions" [ref=e126]:
+              - columnheader "Label" [ref=e127]
+              - columnheader "Policies" [ref=e128]
+              - columnheader "Created by" [ref=e129]
+              - columnheader "Actions":
+                - generic [ref=e130]: Actions
+            - row "Rename Compliance No policies Alex Admin Actions for Compliance" [ref=e131]:
+              - cell "Rename Compliance" [ref=e132]:
+                - button "Rename Compliance" [ref=e133] [cursor=pointer]:
+                  - generic [ref=e136]: Compliance
+              - cell "No policies" [ref=e137]:
+                - generic [ref=e138]: No policies
+              - cell "Alex Admin" [ref=e139]:
+                - generic [ref=e140]: AA
+                - generic "Alex Admin" [ref=e141]
+              - cell "Actions for Compliance" [ref=e142]:
+                - button "Actions for Compliance" [active] [ref=e143] [cursor=pointer]:
+                  - img [ref=e144]
+            - row "Rename legacy-regulatory-data-retention-exemption-2019-emea 1 policy labelled legacy-regulatory-data-retention-exemption-2019-emea Added on a policy Actions for legacy-regulatory-data-retention-exemption-2019-emea" [ref=e148]:
+              - cell "Rename legacy-regulatory-data-retention-exemption-2019-emea" [ref=e149]:
+                - button "Rename legacy-regulatory-data-retention-exemption-2019-emea" [ref=e150] [cursor=pointer]:
+                  - generic [ref=e153]: legacy-regulatory-data-retention-exemption-2019-emea
+              - cell "1 policy labelled legacy-regulatory-data-retention-exemption-2019-emea" [ref=e154]:
+                - button "1 policy labelled legacy-regulatory-data-retention-exemption-2019-emea" [ref=e155] [cursor=pointer]:
+                  - text: 1 policy
+                  - img [ref=e156]
+              - cell "Added on a policy" [ref=e159]:
+                - generic [ref=e160]: Added on a policy
+              - cell "Actions for legacy-regulatory-data-retention-exemption-2019-emea" [ref=e161]:
+                - button "Actions for legacy-regulatory-data-retention-exemption-2019-emea" [ref=e162] [cursor=pointer]:
+                  - img [ref=e163]
+            - row "Rename Security 2 policies labelled Security Alex Admin Actions for Security" [ref=e167]:
+              - cell "Rename Security" [ref=e168]:
+                - button "Rename Security" [ref=e169] [cursor=pointer]:
+                  - generic [ref=e172]: Security
+              - cell "2 policies labelled Security" [ref=e173]:
+                - button "2 policies labelled Security" [ref=e174] [cursor=pointer]:
+                  - text: 2 policies
+                  - img [ref=e175]
+              - cell "Alex Admin" [ref=e178]:
+                - generic [ref=e179]: AA
+                - generic "Alex Admin" [ref=e180]
+              - cell "Actions for Security" [ref=e181]:
+                - button "Actions for Security" [ref=e182] [cursor=pointer]:
+                  - img [ref=e183]
+  - region "Notifications alt+T"
+```

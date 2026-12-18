@@ -1,0 +1,319 @@
+# Page snapshot
+
+```yaml
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e5]:
+      - generic [ref=e8]:
+        - generic [ref=e9]:
+          - button "Workspace menu, currently E2E workspace" [ref=e10]:
+            - generic [ref=e11]: EW
+            - generic [ref=e12]: E2E workspace
+            - img [ref=e13]
+          - button "Search policies" [ref=e15]:
+            - img [ref=e16]
+          - button "Create a policy" [ref=e19]:
+            - img [ref=e20]
+        - navigation "Main" [ref=e24]:
+          - list [ref=e27]:
+            - listitem [ref=e28]:
+              - link "Overview" [ref=e29] [cursor=pointer]:
+                - /url: /mock-workspace-53aa6057
+                - img [ref=e30]
+                - generic [ref=e35]: Overview
+          - generic [ref=e36]:
+            - button "Library" [expanded] [ref=e37] [cursor=pointer]:
+              - text: Library
+              - img [ref=e38]
+            - list "Library" [ref=e42]:
+              - listitem [ref=e43]:
+                - link "Policies" [ref=e44] [cursor=pointer]:
+                  - /url: /mock-workspace-53aa6057/policies
+                  - img [ref=e45]
+                  - generic [ref=e48]: Policies
+              - listitem [ref=e49]:
+                - link "Labels" [ref=e50] [cursor=pointer]:
+                  - /url: /mock-workspace-53aa6057/labels
+                  - img [ref=e51]
+                  - generic [ref=e55]: Labels
+              - listitem [ref=e56]:
+                - link "Draft with AI" [ref=e57] [cursor=pointer]:
+                  - /url: /mock-workspace-53aa6057/assistant
+                  - img [ref=e58]
+                  - generic [ref=e61]: Draft with AI
+          - generic [ref=e62]:
+            - button "GitHub" [expanded] [ref=e63] [cursor=pointer]:
+              - text: GitHub
+              - img [ref=e64]
+            - list "GitHub" [ref=e68]:
+              - listitem [ref=e69]:
+                - link "Code review" [ref=e70] [cursor=pointer]:
+                  - /url: /mock-workspace-53aa6057/repositories
+                  - img [ref=e71]
+                  - generic [ref=e75]: Code review
+          - generic [ref=e76]:
+            - button "Workspace" [expanded] [ref=e77] [cursor=pointer]:
+              - text: Workspace
+              - img [ref=e78]
+            - list "Workspace" [ref=e82]:
+              - listitem [ref=e83]:
+                - link "Team" [ref=e84] [cursor=pointer]:
+                  - /url: /mock-workspace-53aa6057/team
+                  - img [ref=e85]
+                  - generic [ref=e89]: Team
+              - listitem [ref=e90]:
+                - link "Settings" [ref=e91] [cursor=pointer]:
+                  - /url: /mock-workspace-53aa6057/workspace-management
+                  - img [ref=e92]
+                  - generic [ref=e95]: Settings
+        - button "Version dev (df24395). What’s new" [ref=e97]:
+          - generic [ref=e99]: Zentra dev (df24395)
+      - generic [ref=e100]:
+        - banner [ref=e101]:
+          - generic [ref=e102]:
+            - button "Toggle sidebar" [ref=e103]:
+              - img
+              - generic [ref=e104]: Toggle Sidebar
+            - navigation "breadcrumb" [ref=e105]:
+              - list [ref=e106]:
+                - listitem [ref=e107]:
+                  - link "E2E workspace" [ref=e108] [cursor=pointer]:
+                    - /url: /mock-workspace-53aa6057
+                - listitem [ref=e109]:
+                  - img [ref=e110]
+                - listitem [ref=e112]:
+                  - link "Overview" [disabled] [ref=e113]
+        - main [ref=e114]:
+          - generic [ref=e115]:
+            - generic [ref=e116]:
+              - generic [ref=e117]:
+                - paragraph [ref=e118]: POLICY INTELLIGENCE
+                - heading "Good evening, Alex." [level=1] [ref=e119]
+                - paragraph [ref=e120]: 1 policy in your library · 1 currently active.
+              - button "Create policy" [ref=e122]:
+                - img
+                - text: Create policy
+            - complementary "Finish setting up" [ref=e123]:
+              - generic [ref=e129]: 2 of 3 done
+              - paragraph [ref=e130]:
+                - strong [ref=e131]: "Next: invite your team"
+                - generic [ref=e132]: Only you so far
+              - button "Invite people" [ref=e133]
+              - button "Hide" [ref=e134]
+            - region "Policy activity" [ref=e135]:
+              - generic [ref=e137]:
+                - img [ref=e139]
+                - generic [ref=e142]: Total policies
+                - strong [ref=e143]: "1"
+                - generic [ref=e144]: Across your library
+              - generic [ref=e146]:
+                - img [ref=e148]
+                - generic [ref=e150]: Added today
+                - strong [ref=e151]: "1"
+                - generic [ref=e152]: New policies today
+              - generic [ref=e154]:
+                - img [ref=e156]
+                - generic [ref=e159]: Currently active
+                - strong [ref=e160]: "1"
+                - generic [ref=e161]: In their effective dates
+              - generic [ref=e163]:
+                - img [ref=e165]
+                - generic [ref=e169]: Created by you
+                - strong [ref=e170]: "1"
+                - generic [ref=e171]: Alex Admin
+            - generic [ref=e172]:
+              - generic [ref=e173]:
+                - generic [ref=e174]:
+                  - generic [ref=e175]:
+                    - generic [ref=e176]: Recently updated
+                    - generic [ref=e177]: The latest changes from your team
+                  - button "View all" [ref=e178]:
+                    - text: View all
+                    - img
+                - button "Access control Alex Admin Today Active" [ref=e181] [cursor=pointer]:
+                  - generic [ref=e182]:
+                    - strong [ref=e183]: Access control
+                    - generic [ref=e184]:
+                      - img [ref=e185]
+                      - text: Alex Admin
+                      - text: Today
+                  - generic [ref=e190]: Active
+                  - img [ref=e192]
+              - generic [ref=e194]:
+                - generic [ref=e196]:
+                  - generic [ref=e197]: Labels
+                  - generic [ref=e198]: Organize policies your way
+                - generic [ref=e199]:
+                  - generic [ref=e200]:
+                    - button "Engineering 0" [ref=e201] [cursor=pointer]:
+                      - generic "Engineering" [ref=e202]
+                      - generic [ref=e203]: "0"
+                    - button "Operations 0" [ref=e204] [cursor=pointer]:
+                      - generic "Operations" [ref=e205]
+                      - generic [ref=e206]: "0"
+                    - button "Product 0" [ref=e207] [cursor=pointer]:
+                      - generic "Product" [ref=e208]
+                      - generic [ref=e209]: "0"
+                    - button "Security 0" [ref=e210] [cursor=pointer]:
+                      - generic "Security" [ref=e211]
+                      - generic [ref=e212]: "0"
+                  - button "Manage labels" [ref=e213]:
+                    - text: Manage labels
+                    - img
+            - generic [ref=e214]:
+              - generic [ref=e215]:
+                - generic [ref=e216]:
+                  - generic [ref=e217]: Policy schedule
+                  - generic [ref=e218]: Browse policy date ranges month by month.
+                - generic [ref=e219]:
+                  - button "Previous month" [ref=e220] [cursor=pointer]:
+                    - img [ref=e221]
+                  - combobox "Schedule month" [ref=e223] [cursor=pointer]:
+                    - generic [ref=e224]: December
+                    - img [ref=e226]
+                  - textbox [ref=e228]: "11"
+                  - combobox "Schedule year" [ref=e229] [cursor=pointer]:
+                    - generic [ref=e230]: "2026"
+                    - img [ref=e232]
+                  - textbox [ref=e234]: "2026"
+                  - button "Next month" [ref=e235] [cursor=pointer]:
+                    - img [ref=e236]
+              - generic [ref=e238]:
+                - generic [ref=e239]:
+                  - region "Policy calendar for December 2026" [ref=e240]:
+                    - generic [ref=e241]:
+                      - generic [ref=e242]:
+                        - generic [ref=e243]: Sun
+                        - generic [ref=e244]: Mon
+                        - generic [ref=e245]: Tue
+                        - generic [ref=e246]: Wed
+                        - generic [ref=e247]: Thu
+                        - generic [ref=e248]: Fri
+                        - generic [ref=e249]: Sat
+                      - generic [ref=e250]:
+                        - generic [ref=e251]:
+                          - generic [ref=e253]: "29"
+                          - generic [ref=e255]: "30"
+                          - generic [ref=e257]: "1"
+                          - generic [ref=e259]: "2"
+                          - generic [ref=e261]: "3"
+                          - generic [ref=e263]: "4"
+                          - generic [ref=e265]: "5"
+                        - generic [ref=e266]:
+                          - generic [ref=e268]: "6"
+                          - generic [ref=e270]: "7"
+                          - generic [ref=e272]: "8"
+                          - generic [ref=e274]: "9"
+                          - generic [ref=e276]: "10"
+                          - generic [ref=e278]: "11"
+                          - generic [ref=e280]: "12"
+                          - button "Access control, active, Dec 10, 2026 – Dec 10, 2026. Show schedule details" [ref=e281] [cursor=pointer]:
+                            - generic [ref=e282]: Access control
+                        - generic [ref=e283]:
+                          - generic [ref=e285]: "13"
+                          - generic [ref=e287]: "14"
+                          - generic [ref=e289]: "15"
+                          - generic [ref=e291]: "16"
+                          - generic [ref=e293]: "17"
+                          - generic [ref=e295]: "18"
+                          - generic [ref=e297]: "19"
+                        - generic [ref=e298]:
+                          - generic [ref=e300]: "20"
+                          - generic [ref=e302]: "21"
+                          - generic [ref=e304]: "22"
+                          - generic [ref=e306]: "23"
+                          - generic [ref=e308]: "24"
+                          - generic [ref=e310]: "25"
+                          - generic [ref=e312]: "26"
+                        - generic [ref=e313]:
+                          - generic [ref=e315]: "27"
+                          - generic [ref=e317]: "28"
+                          - generic [ref=e319]: "29"
+                          - generic [ref=e321]: "30"
+                          - generic [ref=e323]: "31"
+                          - generic [ref=e325]: "1"
+                          - generic [ref=e327]: "2"
+                  - complementary [ref=e328]:
+                    - generic [ref=e329]:
+                      - generic [ref=e330]: POLICY DETAILS
+                      - paragraph [ref=e331]: Select a policy on the calendar to see its dates, status, and labels.
+                - generic [ref=e332]:
+                  - generic [ref=e333]: Active
+                  - generic [ref=e335]: Scheduled
+                  - generic [ref=e337]: Draft
+                  - generic [ref=e339]: "Off"
+                  - button "View policies" [ref=e341]
+            - generic [ref=e342]:
+              - generic [ref=e343]:
+                - generic [ref=e344]:
+                  - generic [ref=e345]:
+                    - generic [ref=e346]: Policy activity
+                    - generic [ref=e347]: Changes across your policy library
+                  - combobox "Policy activity date range" [ref=e348] [cursor=pointer]:
+                    - option "Last 7 days" [selected]
+                    - option "Last 30 days"
+                    - option "Last 90 days"
+                - generic [ref=e349]:
+                  - application "Policy activity by day. Use the left and right arrow keys to read each day." [ref=e353]:
+                    - generic [ref=e387]:
+                      - generic [ref=e389]: Sat
+                      - generic [ref=e391]: Sun
+                      - generic [ref=e393]: Mon
+                      - generic [ref=e395]: Tue
+                      - generic [ref=e397]: Wed
+                      - generic [ref=e399]: Thu
+                  - generic [ref=e400]:
+                    - generic [ref=e401]:
+                      - generic [ref=e402]:
+                        - text: Added
+                        - strong [ref=e404]: "1"
+                      - generic [ref=e405]:
+                        - text: Removed
+                        - strong [ref=e407]: "0"
+                      - generic [ref=e408]:
+                        - text: Draft
+                        - strong [ref=e410]: "0"
+                      - generic [ref=e411]:
+                        - text: Scheduled
+                        - strong [ref=e413]: "0"
+                      - generic [ref=e414]:
+                        - text: Total
+                        - strong [ref=e416]: "1"
+                    - generic [ref=e417]:
+                      - img [ref=e418]
+                      - text: 1 events
+              - generic [ref=e420]:
+                - generic [ref=e422]:
+                  - generic [ref=e423]: Current status
+                  - generic [ref=e424]: How your library is set up today
+                - generic [ref=e425]:
+                  - generic [ref=e426]:
+                    - img [ref=e430]
+                    - generic:
+                      - strong: "1"
+                      - generic: policies
+                  - generic [ref=e437]:
+                    - generic [ref=e438]:
+                      - generic [ref=e440]: Active
+                      - strong [ref=e441]: "1"
+                    - generic [ref=e442]:
+                      - generic [ref=e444]: Scheduled
+                      - strong [ref=e445]: "0"
+                    - generic [ref=e446]:
+                      - generic [ref=e448]: Inactive
+                      - strong [ref=e449]: "0"
+                    - generic [ref=e450]:
+                      - generic [ref=e452]: Draft
+                      - strong [ref=e453]: "0"
+                  - generic [ref=e454]:
+                    - generic [ref=e455]: Active policies currently in effect
+                    - strong [ref=e456]:
+                      - text: "1"
+                      - generic [ref=e457]: of 1
+    - region "Notifications alt+T"
+  - generic [ref=e458]: Fri
+  - generic [ref=e459]:
+    - strong [ref=e460]: Access control
+    - generic [ref=e461]: Dec 10, 2026 – Dec 10, 2026
+    - generic [ref=e462]: Active
+```

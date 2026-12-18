@@ -1,0 +1,46 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - main [ref=e4]:
+    - generic [ref=e5]:
+      - link "Zentra home" [ref=e6] [cursor=pointer]:
+        - /url: /
+        - img "Zentra" [ref=e7]:
+          - img [ref=e8]
+      - group [ref=e10]:
+        - generic "Open profile menu" [ref=e11] [cursor=pointer]:
+          - generic [ref=e12]: AA
+          - generic [ref=e13]:
+            - strong [ref=e14]: Alex Admin
+            - generic [ref=e15]: alex@example.com
+          - img [ref=e16]
+    - generic [ref=e18]:
+      - generic [ref=e19]:
+        - generic [ref=e20]:
+          - heading "Choose a workspace" [level=1] [ref=e21]
+          - paragraph [ref=e22]: Select a workspace to continue to your team’s policies and tools.
+        - generic [ref=e23]:
+          - button "Join with code" [ref=e24]:
+            - img
+            - text: Join with code
+          - button "Create workspace" [ref=e25]:
+            - img
+            - text: Create workspace
+      - status [ref=e26]
+      - button "E2E workspace You’re the owner Owner Default Your team’s policies, labels, and shared resources." [ref=e28] [cursor=pointer]:
+        - generic [ref=e36]:
+          - img [ref=e42]
+          - img [ref=e51]
+          - img [ref=e62]
+        - generic [ref=e68]:
+          - generic [ref=e69]:
+            - generic [ref=e70]: E2E workspace
+            - generic [ref=e71]: You’re the owner
+          - generic [ref=e72]:
+            - generic [ref=e73]: Owner
+            - generic [ref=e74]: Default
+            - img [ref=e75]
+        - paragraph [ref=e78]: Your team’s policies, labels, and shared resources.
+  - region "Notifications alt+T"
+```

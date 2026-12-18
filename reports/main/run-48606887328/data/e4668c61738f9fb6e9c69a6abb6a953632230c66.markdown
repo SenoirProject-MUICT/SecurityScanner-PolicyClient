@@ -1,0 +1,66 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - main [ref=e3]:
+    - generic [ref=e4]:
+      - link "Zentra home" [ref=e5] [cursor=pointer]:
+        - /url: /
+        - img "Zentra" [ref=e6]:
+          - img [ref=e7]
+      - generic [ref=e8]:
+        - paragraph [ref=e9]: Zentra · policy intelligence
+        - heading "Clear policies. Confident decisions" [level=1] [ref=e10]:
+          - text: Clear policies.
+          - generic "Confident decisions" [ref=e11]:
+            - generic [ref=e12]:
+              - generic [ref=e13]: Confident decisions.
+              - generic [ref=e14]: Better decisions.
+              - generic [ref=e15]: Clearer teamwork.
+        - paragraph [ref=e16]: One calm place to write, manage, and understand the policies that guide your team.
+        - generic [ref=e17]:
+          - generic [ref=e18]:
+            - img [ref=e19]
+            - text: Know what your policies cover
+          - generic [ref=e21]:
+            - img [ref=e22]
+            - text: Keep ownership and dates clear
+          - generic [ref=e24]:
+            - img [ref=e25]
+            - text: Draft a starting point in seconds
+      - generic [ref=e27]: A little more clarity, every day.
+    - generic [ref=e28]:
+      - generic [ref=e29]:
+        - img "Zentra" [ref=e30]:
+          - img [ref=e31]
+        - generic [ref=e32]:
+          - heading "Create your account" [level=2] [ref=e33]
+          - paragraph [ref=e34]: Set up an account to keep your team’s policies together.
+        - generic [ref=e35]:
+          - generic [ref=e36]:
+            - text: Your name
+            - textbox "Your name" [ref=e37]:
+              - /placeholder: e.g. Alex Morgan
+              - text: e2e-9b20959b@example.com
+          - generic [ref=e38]:
+            - text: Email address
+            - textbox "Email address Enter a valid email address." [active] [ref=e39]:
+              - /placeholder: you@company.com
+            - generic [ref=e40]: Enter a valid email address.
+          - generic [ref=e41]:
+            - text: Password
+            - textbox "Password" [ref=e42]:
+              - /placeholder: At least 8 characters
+              - text: verify-password-123
+          - button "Create account" [ref=e43]:
+            - text: Create account
+            - img
+        - generic [ref=e44]:
+          - text: Already have an account?
+          - button "Sign in" [ref=e45] [cursor=pointer]
+        - paragraph [ref=e46]:
+          - img [ref=e47]
+          - text: Authentication is securely handled by Zentra.
+      - generic [ref=e51]: By continuing, you agree to use generated policy drafts as a starting point for review.
+  - region "Notifications alt+T"
+```

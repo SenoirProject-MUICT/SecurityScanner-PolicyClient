@@ -1,0 +1,77 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - main [ref=e4]:
+    - complementary "Workspace navigation" [ref=e5]:
+      - link "Zentra home" [ref=e6] [cursor=pointer]:
+        - /url: /
+        - img "Zentra" [ref=e7]:
+          - img [ref=e8]
+      - generic [ref=e9]:
+        - img
+        - generic [ref=e10]: Search workspaces
+        - searchbox "Search workspaces" [ref=e11]
+        - generic: /
+      - navigation "Sections" [ref=e12]:
+        - link "Workspaces 1" [ref=e13] [cursor=pointer]:
+          - /url: "#wsl-workspaces"
+          - img [ref=e14]
+          - text: Workspaces
+          - generic [ref=e18]: "1"
+      - generic [ref=e19]:
+        - button "Account menu, Alex Admin" [ref=e20] [cursor=pointer]:
+          - generic [ref=e22]: AA
+          - generic [ref=e23]:
+            - strong [ref=e24]: Alex Admin
+            - generic "alex@example.com" [ref=e25]
+          - img [ref=e26]
+        - button "Quick settings" [ref=e30] [cursor=pointer]:
+          - img [ref=e31]
+    - generic [ref=e35]:
+      - generic [ref=e36]:
+        - generic [ref=e37]:
+          - heading "Workspaces" [level=1] [ref=e38]
+          - paragraph [ref=e39]: You’re in 1 workspace.
+        - button "Add workspace" [ref=e41]:
+          - img
+          - text: Add workspace
+          - img
+      - alert [ref=e42]:
+        - generic [ref=e43]: Your access to that workspace has ended, or the workspace is no longer available.
+      - status [ref=e44]
+      - generic [ref=e45]:
+        - group "Show" [ref=e46]:
+          - button "All" [pressed] [ref=e47] [cursor=pointer]
+          - button "Owned by me" [ref=e48] [cursor=pointer]
+          - button "Shared with me" [ref=e49] [cursor=pointer]
+        - generic [ref=e50]:
+          - 'button "Sort: Last activity" [ref=e51] [cursor=pointer]':
+            - img [ref=e52]
+            - text: Last activity
+            - img [ref=e55]
+          - group "Layout" [ref=e57]:
+            - button "Grid view" [pressed] [ref=e58] [cursor=pointer]:
+              - img [ref=e59]
+            - button "List view" [ref=e64] [cursor=pointer]:
+              - img [ref=e65]
+      - group "Your workspaces" [ref=e66]:
+        - list "Your workspaces" [ref=e67]:
+          - listitem [ref=e68]:
+            - generic [ref=e69]:
+              - generic [ref=e70]: RS
+              - button "More actions for Remaining Space" [ref=e72]:
+                - img
+            - generic [ref=e73]:
+              - heading "Remaining Space Default" [level=2] [ref=e74]:
+                - button "Remaining Space" [ref=e75] [cursor=pointer]
+                - generic [ref=e76]: Default
+              - paragraph [ref=e77]: Owner
+              - paragraph [ref=e78]:
+                - text: 1 member
+                - generic [ref=e79]: ·
+                - text: No policies
+                - generic [ref=e80]: ·
+                - time [ref=e81]: Active Just now
+  - region "Notifications alt+T"
+```

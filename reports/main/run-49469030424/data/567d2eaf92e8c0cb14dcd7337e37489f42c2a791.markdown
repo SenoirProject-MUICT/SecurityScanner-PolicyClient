@@ -1,0 +1,48 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - main [ref=e4]:
+    - generic [ref=e5]:
+      - link "Zentra home" [ref=e6] [cursor=pointer]:
+        - /url: /
+        - img "Zentra" [ref=e7]:
+          - img [ref=e8]
+      - group [ref=e10]:
+        - generic "Open profile menu" [ref=e11] [cursor=pointer]:
+          - generic [ref=e12]: AA
+          - generic [ref=e13]:
+            - strong [ref=e14]: Alex Admin
+            - generic [ref=e15]: alex@example.com
+          - img [ref=e16]
+    - generic [ref=e18]:
+      - generic [ref=e19]:
+        - generic [ref=e20]:
+          - heading "Choose a workspace" [level=1] [ref=e21]
+          - paragraph [ref=e22]: Select a workspace to continue to your team’s policies and tools.
+        - generic [ref=e23]:
+          - button "Join with code" [ref=e24]:
+            - img
+            - text: Join with code
+          - button "Create workspace" [ref=e25]:
+            - img
+            - text: Create workspace
+      - alert [ref=e26]:
+        - generic [ref=e27]: Your access to that workspace has ended, or the workspace is no longer available.
+      - status [ref=e28]
+      - button "Remaining Space You’re an admin Owner Default Your team’s policies, labels, and shared resources." [ref=e30] [cursor=pointer]:
+        - generic [ref=e38]:
+          - img [ref=e44]
+          - img [ref=e53]
+          - img [ref=e64]
+        - generic [ref=e70]:
+          - generic [ref=e71]:
+            - generic [ref=e72]: Remaining Space
+            - generic [ref=e73]: You’re an admin
+          - generic [ref=e74]:
+            - generic [ref=e75]: Owner
+            - generic [ref=e76]: Default
+            - img [ref=e77]
+        - paragraph [ref=e80]: Your team’s policies, labels, and shared resources.
+  - region "Notifications alt+T"
+```

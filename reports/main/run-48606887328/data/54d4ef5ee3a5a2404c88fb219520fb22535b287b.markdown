@@ -1,0 +1,131 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e5]:
+      - generic [ref=e8]:
+        - generic [ref=e9]:
+          - button "Workspace menu, currently Acme Security" [ref=e10]:
+            - generic [ref=e11]: AS
+            - generic [ref=e12]: Acme Security
+            - img [ref=e13]
+          - button "Search policies" [ref=e15]:
+            - img [ref=e16]
+          - button "Create a policy" [ref=e19]:
+            - img [ref=e20]
+        - navigation "Main" [ref=e24]:
+          - list [ref=e27]:
+            - listitem [ref=e28]:
+              - link "Overview" [ref=e29] [cursor=pointer]:
+                - /url: /2b1130be-dd1e-4b88-a11e-5609c0db16a4
+                - img [ref=e30]
+                - generic [ref=e35]: Overview
+          - generic [ref=e36]:
+            - button "Library" [expanded] [ref=e37] [cursor=pointer]:
+              - text: Library
+              - img [ref=e38]
+            - list "Library" [ref=e42]:
+              - listitem [ref=e43]:
+                - link "Policies" [ref=e44] [cursor=pointer]:
+                  - /url: /2b1130be-dd1e-4b88-a11e-5609c0db16a4/policies
+                  - img [ref=e45]
+                  - generic [ref=e48]: Policies
+              - listitem [ref=e49]:
+                - link "Labels" [ref=e50] [cursor=pointer]:
+                  - /url: /2b1130be-dd1e-4b88-a11e-5609c0db16a4/labels
+                  - img [ref=e51]
+                  - generic [ref=e55]: Labels
+              - listitem [ref=e56]:
+                - link "Draft with AI" [ref=e57] [cursor=pointer]:
+                  - /url: /2b1130be-dd1e-4b88-a11e-5609c0db16a4/assistant
+                  - img [ref=e58]
+                  - generic [ref=e61]: Draft with AI
+          - generic [ref=e62]:
+            - button "GitHub" [expanded] [ref=e63] [cursor=pointer]:
+              - text: GitHub
+              - img [ref=e64]
+            - list "GitHub" [ref=e68]:
+              - listitem [ref=e69]:
+                - link "Code review" [ref=e70] [cursor=pointer]:
+                  - /url: /2b1130be-dd1e-4b88-a11e-5609c0db16a4/repositories
+                  - img [ref=e71]
+                  - generic [ref=e75]: Code review
+          - generic [ref=e76]:
+            - button "Workspace" [expanded] [ref=e77] [cursor=pointer]:
+              - text: Workspace
+              - img [ref=e78]
+            - list "Workspace" [ref=e82]:
+              - listitem [ref=e83]:
+                - link "Team" [ref=e84] [cursor=pointer]:
+                  - /url: /2b1130be-dd1e-4b88-a11e-5609c0db16a4/team
+                  - img [ref=e85]
+                  - generic [ref=e89]: Team
+              - listitem [ref=e90]:
+                - link "Settings" [ref=e91] [cursor=pointer]:
+                  - /url: /2b1130be-dd1e-4b88-a11e-5609c0db16a4/workspace-management
+                  - img [ref=e92]
+                  - generic [ref=e95]: Settings
+        - button "Version dev (df24395). What’s new" [ref=e97]:
+          - generic [ref=e99]: Zentra dev (df24395)
+      - generic [ref=e100]:
+        - banner [ref=e101]:
+          - generic [ref=e102]:
+            - button "Toggle sidebar" [ref=e103]:
+              - img
+              - generic [ref=e104]: Toggle Sidebar
+            - navigation "breadcrumb" [ref=e105]:
+              - list [ref=e106]:
+                - listitem [ref=e107]:
+                  - link "Acme Security" [ref=e108] [cursor=pointer]:
+                    - /url: /2b1130be-dd1e-4b88-a11e-5609c0db16a4
+                - listitem [ref=e109]:
+                  - img [ref=e110]
+                - listitem [ref=e112]:
+                  - link "Overview" [disabled] [ref=e113]
+        - main [ref=e114]:
+          - region "Getting started" [ref=e116]:
+            - heading "Set up Acme Security" [level=1] [ref=e119]
+            - generic [ref=e125]: 1 of 3 done
+            - list [ref=e126]:
+              - listitem [ref=e127]:
+                - generic [ref=e128]:
+                  - img [ref=e130]
+                  - strong [ref=e132]:
+                    - text: Workspace created
+                    - generic [ref=e133]: ", done"
+              - listitem [ref=e134]:
+                - generic [ref=e135]:
+                  - heading "Add your first policy" [level=2] [ref=e137]
+                  - paragraph [ref=e138]: A rule your team agrees to follow.
+                  - button "Create policy" [ref=e139]:
+                    - img
+                    - text: Create policy
+                  - group [ref=e140]:
+                    - generic "Start from an example" [ref=e141] [cursor=pointer]:
+                      - generic [ref=e142]: Start from an example
+                      - img [ref=e143]
+                    - list [ref=e145]:
+                      - listitem [ref=e146]:
+                        - button "Secure code review" [ref=e147] [cursor=pointer]
+                      - listitem [ref=e148]:
+                        - button "Customer data handling" [ref=e149] [cursor=pointer]
+                      - listitem [ref=e150]:
+                        - button "Security incident reporting" [ref=e151] [cursor=pointer]
+                      - listitem [ref=e152]:
+                        - button "Draft from a description" [ref=e153] [cursor=pointer]
+              - listitem [ref=e154]:
+                - button "Invite your team" [active] [ref=e155] [cursor=pointer]:
+                  - generic [ref=e157]:
+                    - strong [ref=e158]: Invite your team
+                    - generic [ref=e159]: Only you so far
+                  - img [ref=e160]
+              - listitem [ref=e162]:
+                - button "Connect GitHub" [ref=e163] [cursor=pointer]:
+                  - generic [ref=e165]:
+                    - strong [ref=e166]: Connect GitHub
+                    - generic [ref=e167]: Optional · for code review
+                  - img [ref=e168]
+    - region "Notifications alt+T"
+  - generic [ref=e170]: Fri
+```

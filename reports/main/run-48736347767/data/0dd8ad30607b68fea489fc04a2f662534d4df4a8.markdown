@@ -1,0 +1,21 @@
+# Page snapshot
+
+```yaml
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - main [ref=e4]:
+      - link "Zentra home" [ref=e5] [cursor=pointer]:
+        - /url: /
+        - img "Zentra" [ref=e6]:
+          - img [ref=e7]
+      - generic [ref=e8]:
+        - heading "Access is disabled" [level=1] [ref=e9]
+        - paragraph [ref=e10]: A workspace admin needs to reactivate your membership. Once they do, check your access again.
+        - generic [ref=e11]:
+          - button "Check access" [ref=e12]
+          - button "Sign out" [ref=e13]:
+            - img
+            - text: Sign out
+    - region "Notifications alt+T"
+  - generic [ref=e14]: Sat
+```

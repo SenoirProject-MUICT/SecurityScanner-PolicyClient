@@ -1,0 +1,69 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - main [ref=e4]:
+    - generic [ref=e5]:
+      - link "Zentra home" [ref=e6] [cursor=pointer]:
+        - /url: /
+        - img "Zentra" [ref=e7]:
+          - img [ref=e8]
+      - generic [ref=e10]:
+        - button "Account menu, Sam Invitee" [ref=e11] [cursor=pointer]:
+          - generic [ref=e13]: SI
+        - button "Quick settings" [ref=e15] [cursor=pointer]:
+          - img [ref=e16]
+    - generic [ref=e20]:
+      - generic [ref=e21]:
+        - generic [ref=e22]:
+          - heading "Workspaces" [level=1] [ref=e23]
+          - paragraph [ref=e24]: You’re in 1 workspace.
+        - button "Add workspace" [ref=e26]:
+          - img
+          - text: Add workspace
+          - img
+      - generic [ref=e27]:
+        - img
+        - generic [ref=e28]: Search workspaces
+        - searchbox "Search workspaces" [ref=e29]
+      - generic [ref=e30]:
+        - status [ref=e31]
+        - region "Pending invitations" [ref=e32]:
+          - generic [ref=e33]:
+            - img [ref=e34]
+            - heading "Pending invitations" [level=2] [ref=e37]
+            - generic [ref=e38]: "1"
+          - list [ref=e39]:
+            - listitem [ref=e40]:
+              - generic [ref=e42]: I2
+              - generic [ref=e43]:
+                - strong [ref=e44]: Invited 206d40db
+                - paragraph [ref=e45]:
+                  - text: Invited by Invite Admin 4a68642a ·
+                  - time [ref=e46]: a few seconds ago
+              - generic [ref=e47]:
+                - button "Decline invitation to Invited 206d40db" [ref=e48]: Decline
+                - button "Accept invitation to Invited 206d40db" [ref=e49]: Accept
+      - generic [ref=e50]:
+        - group "Show" [ref=e51]:
+          - button "All" [pressed] [ref=e52] [cursor=pointer]
+          - button "Owned by me" [ref=e53] [cursor=pointer]
+          - button "Shared with me" [ref=e54] [cursor=pointer]
+        - 'button "Sort: Last activity" [ref=e56] [cursor=pointer]':
+          - img [ref=e57]
+          - text: Last activity
+          - img [ref=e60]
+      - list "Your workspaces" [ref=e62]:
+        - listitem "Sam Invitee home" [ref=e63]:
+          - button "Sam Invitee home Default Owner · 1 member · No policies Active Just now" [ref=e64] [cursor=pointer]:
+            - generic [ref=e66]: SI
+            - generic [ref=e67]:
+              - generic [ref=e68]:
+                - generic [ref=e69]: Sam Invitee home
+                - generic [ref=e70]: Default
+              - generic [ref=e71]: Owner · 1 member · No policies
+              - time [ref=e73]: Active Just now
+          - button "More actions for Sam Invitee home" [ref=e74]:
+            - img
+  - region "Notifications alt+T"
+```

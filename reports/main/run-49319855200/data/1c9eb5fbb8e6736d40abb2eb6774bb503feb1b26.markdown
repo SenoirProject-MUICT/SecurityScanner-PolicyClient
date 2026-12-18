@@ -1,0 +1,83 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e6]:
+      - banner [ref=e7]:
+        - generic [ref=e8]:
+          - button [ref=e9]:
+            - img
+            - generic [ref=e10]: Toggle Sidebar
+          - navigation [ref=e11]:
+            - list [ref=e12]:
+              - listitem [ref=e13]:
+                - link [ref=e14] [cursor=pointer]:
+                  - /url: /917af6e9-aad0-4336-83df-8c6402c2610e
+                  - text: E2E 7b5f4030
+              - listitem [ref=e15]:
+                - img [ref=e16]
+              - listitem [ref=e18]:
+                - link [disabled] [ref=e19]: Policies
+        - button [ref=e20]:
+          - img [ref=e21]
+      - main [ref=e24]:
+        - generic [ref=e26]:
+          - generic [ref=e27]:
+            - generic [ref=e28]:
+              - heading [level=1] [ref=e29]: All policies
+              - generic [ref=e30]:
+                - text: "1"
+                - generic [ref=e31]: policy
+            - button [ref=e32]:
+              - img
+              - text: New policy
+          - generic [ref=e33]:
+            - group [ref=e34]:
+              - button [pressed] [ref=e35]: All
+              - button [ref=e36]: Active
+              - button [ref=e37]: Scheduled
+              - button [ref=e38]: Inactive
+              - button [ref=e39]: Draft
+            - generic [ref=e40]:
+              - img [ref=e41]
+              - generic [ref=e44]: Filter this list
+              - textbox [ref=e45]:
+                - /placeholder: Filter this list
+            - button [ref=e46] [cursor=pointer]:
+              - img [ref=e47]
+            - group [ref=e50]:
+              - button [pressed] [ref=e51] [cursor=pointer]:
+                - img
+              - button [ref=e52] [cursor=pointer]:
+                - img
+          - generic [ref=e54]:
+            - link [ref=e55] [cursor=pointer]:
+              - strong [ref=e57]: Swipe policy
+              - generic [ref=e58]: A policy with no summary yet.
+              - generic [ref=e60]:
+                - img
+                - text: Draft
+              - generic [ref=e62]:
+                - generic [ref=e63]:
+                  - generic [ref=e64]: EA
+                  - generic [ref=e65]: E2E admin 403c34ab
+                - generic [ref=e66]: Updated Dec 14
+            - button [ref=e67] [cursor=pointer]:
+              - img [ref=e68]
+    - region "Notifications alt+T"
+  - dialog "Swipe policy" [active] [ref=e75]:
+    - generic [ref=e77]:
+      - heading "Swipe policy" [level=2] [ref=e78]
+      - generic [ref=e80]:
+        - img
+        - text: Draft
+    - generic [ref=e81]:
+      - button "Edit policy" [ref=e82] [cursor=pointer]:
+        - img [ref=e83]
+        - text: Edit policy
+      - button "Delete policy" [ref=e86] [cursor=pointer]:
+        - img [ref=e87]
+        - text: Delete policy
+    - button "Cancel" [ref=e91]
+```
