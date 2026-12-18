@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from tests.conftest import clear_caches
 from tests.integration.conftest import PASSWORD
 
 pytestmark = [pytest.mark.platform_row, pytest.mark.xdist_group("github-app-row")]
@@ -31,6 +32,19 @@ def request_transfer(owner, recipient):
     return owner.post(
         "/platform/owner/transfers", json={"email": recipient.email, "password": PASSWORD}
     )
+
+
+def test_only_the_platform_owner_can_read_update_info(owner, person, monkeypatch, tmp_path):
+    monkeypatch.setenv("POLICYDESK_UPDATE_DIR", str(tmp_path / "upd"))
+    monkeypatch.setenv("POLICYDESK_UPDATE_CHECK", "false")
+    clear_caches()
+    other = person("Workspace owner")
+    other.new_workspace()
+
+    assert owner.get("/updates").status_code == 200
+    forbidden = other.get("/updates")
+    assert forbidden.status_code == 403
+    assert forbidden.json()["detail"] == "Only the Platform owner can do this."
 
 
 def test_offer_is_private_and_only_recipient_can_accept(owner, person, db):
