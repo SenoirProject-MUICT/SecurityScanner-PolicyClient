@@ -12,6 +12,9 @@ test.describe('a notification arriving while the list is open', () => {
     await page.clock.install()
     await seedNotifications(page, seed)
     await openMockWorkspace(page)
+    await expect(bell(page)).toHaveAccessibleName('Notifications, 3 unread')
+    // Let the count cache age before the first fetch of the feed.
+    await page.clock.fastForward(20_000)
     await bell(page).click()
     await expect(panel(page).getByRole('link', { name: /needs review/ })).toBeVisible()
     // Measure only once the popover has finished opening, or its own animation looks like movement.
@@ -45,6 +48,21 @@ test.describe('a notification arriving while the list is open', () => {
     const rows = await storedRows(page)
     expect(rows.find((row) => row.id === 'late')?.readAt).toBeNull()
     expect(rows.filter((row) => row.readAt)).toHaveLength(3)
+  })
+
+  test('reopening shows an item counted while the panel was closed @regression', async ({ page }) => {
+    await page.keyboard.press('Escape')
+    await expect(panel(page)).toBeHidden()
+    await arrive(page, { title: 'Pull request #144 needs review', minutesAgo: 0 })
+
+    // The count is stale at 35 s, but the feed was fetched only 15 s ago.
+    await page.clock.fastForward(15_000)
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await expect(bell(page)).toHaveAccessibleName('Notifications, 4 unread')
+
+    await bell(page).click()
+    await expect(panel(page).getByRole('link').first()).toContainText('#144')
+    await expect(panel(page).getByRole('button', { name: /new notification/ })).toBeHidden()
   })
 
   test('closing and reopening shows the new item with no pill @regression', async ({ page }) => {

@@ -27,7 +27,7 @@ export function NotificationsPage() {
   const workspaceFilter = params.get('workspace') ?? undefined
   const filters = useMemo<FeedFilters>(() => ({ unread: unreadOnly || undefined, category, workspaceId: workspaceFilter }), [unreadOnly, category, workspaceFilter])
   const { items, query } = useNotificationFeed(filters, { enabled: true, pageSize: 30 })
-  const { visible, pending, revealPending } = useFeedSnapshot(items, true, JSON.stringify(filters))
+  const { visible, pending, revealPending } = useFeedSnapshot(items, { active: true, key: JSON.stringify(filters) })
   const count = useUnreadCount()
   const markRead = useMarkRead()
   const markAll = useMarkAllRead()

@@ -18,7 +18,7 @@ type NotificationPanelProps = {
 /** The body shared by the desktop popover and the phone sheet. */
 export function NotificationPanel({ open, onClose, workspaceId, density, headingRef }: NotificationPanelProps) {
   const { items, query } = useNotificationFeed({}, { enabled: open, pageSize: 20 })
-  const { visible, pending, revealPending } = useFeedSnapshot(items, open)
+  const { visible, pending, revealPending } = useFeedSnapshot(items, { active: open, isRefreshing: query.isFetching })
   const count = useUnreadCount()
   const markRead = useMarkRead()
   const markAll = useMarkAllRead()
