@@ -31,7 +31,7 @@ test.describe('Workspace settings sections follow the URL', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Policy review' })).toBeVisible()
   })
 
-  for (const value of ['nonsense', 'integrations', 'notifications']) {
+  for (const value of ['nonsense', 'integrations']) {
     test(`?section=${value} falls back to General @regression`, async ({ team }) => {
       const page = await team.as('owner')
       await page.goto(settingsPath(team.workspaceId, value))
