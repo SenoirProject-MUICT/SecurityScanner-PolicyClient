@@ -9,6 +9,10 @@ from policydesk_api.schemas.notifications import (
     MarkAllInput,
     MarkManyInput,
     MarkOneInput,
+    NotificationPreferences,
+    NotificationPreferencesInput,
+    NotificationRules,
+    NotificationRulesInput,
 )
 from policydesk_api.services import notifications as service
 
@@ -52,3 +56,31 @@ def mark_all_read(payload: MarkAllInput, user: CurrentUser) -> dict:
 @router.patch("/{notification_id}")
 def mark_one(notification_id: UUID, payload: MarkOneInput, user: CurrentUser) -> dict:
     return service.mark_one(user, str(notification_id), payload)
+
+
+workspace_router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["notifications"])
+
+
+@router.get("/preferences")
+def get_preferences(user: CurrentUser) -> NotificationPreferences:
+    return service.get_preferences(user)
+
+
+@router.put("/preferences")
+def put_preferences(
+    payload: NotificationPreferencesInput, user: CurrentUser
+) -> NotificationPreferences:
+    return service.put_preferences(user, payload)
+
+
+@workspace_router.get("/notification-rules", response_model=NotificationRules)
+def get_workspace_rules(workspace_id: UUID, user: CurrentUser) -> dict:
+    return service.get_workspace_rules(user, str(workspace_id))
+
+
+@workspace_router.put("/notification-rules", response_model=NotificationRules)
+def put_workspace_rules(
+    workspace_id: UUID, payload: NotificationRulesInput, user: CurrentUser
+) -> dict:
+    """Upsert the submitted event rules and return the full workspace configuration."""
+    return service.put_workspace_rules(user, str(workspace_id), payload)

@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 import pytest
 
 from policydesk_api.integrations import github
@@ -110,3 +112,51 @@ def test_mirror_repositories_cleans_up_stale_requests_outside_workspace(monkeypa
     repository_sync._mirror_repositories(object(), FakeApp(), connection)
 
     assert cleaned == [(["repo-uuid-1"], "ws-b")]
+
+
+@pytest.mark.parametrize("error", [github.GitHubNotFound("lost"), RuntimeError("unexpected")])
+def test_failed_repository_sync_notifies_with_a_daily_dedupe_key(monkeypatch, error):
+    update_status = Mock()
+    notify = Mock()
+    monkeypatch.setattr(repository_sync, "_set_sync_status", update_status)
+    monkeypatch.setattr(repository_sync, "_sync_pull_requests", Mock(side_effect=error))
+    monkeypatch.setattr(repository_sync.notifications, "notify_workspace", notify)
+    row = {"id": "repo", "full_name": "org/repo"}
+    connection = {"id": "connection", "workspace_id": "workspace"}
+
+    for _ in range(2):
+        repository_sync._sync_repository(None, None, connection, row)
+
+    assert update_status.call_args.args[2] == "failed"
+    assert notify.call_count == 2
+    assert notify.call_args == notify.call_args_list[0]
+    assert notify.call_args.args == ("workspace", "workspace.github_sync_failed")
+    assert notify.call_args.kwargs["data"] == {"repository": "org/repo"}
+    assert notify.call_args.kwargs["dedupe_key"].startswith("gh-sync-failed:repo:")
+
+
+@pytest.mark.parametrize(
+    ("error", "lost"),
+    [
+        (github.GitHubUnauthorized("lost"), True),
+        (github.GitHubAccessDenied("lost"), True),
+        (github.GitHubNotFound("lost"), True),
+        (github.GitHubRateLimited("retry later"), False),
+        (github.GitHubError("transient"), False),
+    ],
+)
+def test_connection_sync_notifies_only_when_access_is_lost(monkeypatch, error, lost):
+    notice = Mock()
+    monkeypatch.setattr(repository_sync, "get_admin_client", object)
+    monkeypatch.setattr(repository_sync, "get_github_app", object)
+    monkeypatch.setattr(repository_sync, "_mirror_repositories", Mock(side_effect=error))
+    monkeypatch.setattr(repository_sync.repository, "update_connection_sync", Mock())
+    monkeypatch.setattr(repository_sync, "notify_connection_lost", notice)
+    connection = {"id": "connection", "workspace_id": "workspace"}
+
+    with pytest.raises(type(error)):
+        repository_sync.sync_connection(connection)
+
+    assert notice.call_count == int(lost)
+    if lost:
+        notice.assert_called_once_with(connection)
