@@ -10,6 +10,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { InputNumber } from '@/components/ui/input-number'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { SettingsSection } from '@/components/settings/settings-section'
@@ -20,7 +21,7 @@ import {
   useResetPlatformRateLimits,
   useSavePlatformRateLimits,
 } from '@/libs/platform/hooks'
-import type { PlatformRateLimits, RateLimitKey, RateLimitValues } from '@/libs/platform/types'
+import type { PlatformRateLimits, RateLimitBound, RateLimitKey, RateLimitValues } from '@/libs/platform/types'
 import { PlainState } from '../../plain-state'
 import { SectionHeader } from '../../section-header'
 import { sectionById } from '../../sections'
@@ -74,23 +75,25 @@ const FIELDS: FieldConfig[] = [
   },
 ]
 
-function validateField(raw: string, min: number, max: number): string | null {
-  const trimmed = raw.trim()
-  if (!/^\d+$/.test(trimmed)) return `Enter a whole number from ${min} to ${max}.`
-  const value = Number(trimmed)
-  if (!Number.isSafeInteger(value) || value < min || value > max) {
-    return `Enter a whole number from ${min} to ${max}.`
+function validateField(raw: string, bound?: RateLimitBound): string | null {
+  const message = bound
+    ? `Enter a whole number from ${bound.min} to ${bound.max}.`
+    : 'Enter a whole number.'
+  if (!/^[0-9]+$/.test(raw)) return message
+  const value = Number(raw)
+  if (!Number.isSafeInteger(value) || (bound && (value < bound.min || value > bound.max))) {
+    return message
   }
   return null
 }
 
-function buildResetDescription(data: PlatformRateLimits): string {
+function buildResetDescription(data: PlatformRateLimits, hasPendingEdits: boolean): string {
   const changed = FIELDS.filter((field) => data.values[field.key] !== data.defaults[field.key])
-  if (changed.length === 0) {
-    return 'All limits are already at their defaults.'
-  }
   const list = changed.map((field) => `${field.label} goes back to ${data.defaults[field.key]}.`).join(' ')
-  return `${list} Anyone who is waiting now keeps waiting until their window ends.`
+  const result = changed.length === 0
+    ? 'The saved limits are already at their defaults.'
+    : `${list} Anyone who is waiting now keeps waiting until their window ends.`
+  return hasPendingEdits ? `${result} This will discard your unsaved edits.` : result
 }
 
 export default function AdminLimitsSection() {
@@ -163,14 +166,14 @@ function RateLimitsForm({
 
   for (const field of FIELDS) {
     const raw = getValueText(field.key)
-    const bound = data.bounds[field.key]
-    const clientError = bound ? validateField(raw, bound.min, bound.max) : null
+    const bound = data.bounds?.[field.key]
+    const clientError = validateField(raw, bound)
     const err = clientError ?? serverErrors[field.key] ?? null
     if (err) fieldErrors[field.key] = err
     const serverText = String(data.values[field.key])
-    if (raw.trim() !== serverText) {
+    if (raw !== serverText) {
       dirtyCount += 1
-      if (!clientError) changedValues[field.key] = Number(raw.trim())
+      if (!err) changedValues[field.key] = Number(raw)
     }
   }
 
@@ -179,6 +182,7 @@ function RateLimitsForm({
   }, [dirtyCount, reportDirty])
 
   const hasOverrides = FIELDS.some((field) => data.values[field.key] !== data.defaults[field.key])
+  const resetDisabled = !hasOverrides && dirtyCount === 0
 
   function handleFieldChange(key: RateLimitKey, nextValue: string) {
     setDrafts((current) => ({ ...current, [key]: nextValue }))
@@ -286,40 +290,57 @@ function RateLimitsForm({
       <SettingsSection id="adm-limits-signin" headingLevel="h3" title="Sign-in" description="">
         {FIELDS.map((field) => {
           const raw = getValueText(field.key)
-          const bound = data.bounds[field.key]
+          const bound = data.bounds?.[field.key]
           const err = fieldErrors[field.key]
-          const isChanged = raw.trim() !== String(data.values[field.key])
+          const isChanged = raw !== String(data.values[field.key])
+          const unitId = `${field.inputId}-unit`
           const metaId = `${field.inputId}-meta`
           const errId = `${field.inputId}-error`
+          const describedBy = `${unitId} ${metaId}`
           return (
             <SettingsRow key={field.key} rowId={field.rowId} label={field.label} help={field.help} htmlFor={field.inputId}>
               <div className="adm-col">
                 <div className="adm-num-row">
-                  <input
+                  <InputNumber
                     ref={(node) => { inputRefs.current[field.key] = node }}
                     id={field.inputId}
-                    type="number"
-                    inputMode="numeric"
-                    min={bound?.min}
-                    max={bound?.max}
-                    step={1}
                     className="adm-num-input"
                     value={raw}
                     aria-invalid={err ? true : undefined}
-                    aria-describedby={err ? `${errId} ${metaId}` : metaId}
-                    onChange={(event) => handleFieldChange(field.key, event.target.value)}
+                    aria-describedby={err ? `${errId} ${describedBy}` : describedBy}
+                    onValueChange={(next) => handleFieldChange(field.key, next)}
                   />
-                  <span className="adm-unit">{field.unit}</span>
+                  <span id={unitId} className="adm-unit">{field.unit}</span>
                   {isChanged && !err && <span className="adm-dirty-mark">Changed</span>}
                 </div>
                 {err && <span id={errId} className="adm-field-error" role="alert">{err}</span>}
                 <span id={metaId} className="adm-bounds">
-                  Default {data.defaults[field.key]} · {bound?.min} to {bound?.max}
+                  Default {data.defaults[field.key]}{bound && ` · ${bound.min} to ${bound.max}`}
                 </span>
               </div>
             </SettingsRow>
           )
         })}
+        <div className="adm-limits-reset">
+          <Button
+            ref={resetTriggerRef}
+            type="button"
+            variant="outline"
+            size="sm"
+            className="aria-disabled:opacity-50 max-md:h-11"
+            disabled={resetDisabled}
+            focusableWhenDisabled
+            aria-describedby={resetDisabled ? 'adm-limits-reset-reason' : undefined}
+            onClick={() => { setResetError(null); setResetOpen(true) }}
+          >
+            Reset to defaults…
+          </Button>
+          {resetDisabled && (
+            <p id="adm-limits-reset-reason" className="adm-limits-reset-note">
+              All editable limits are already at their defaults.
+            </p>
+          )}
+        </div>
       </SettingsSection>
 
       <SettingsSection id="adm-limits-setup" headingLevel="h3" title="Setup code" description="Fixed, because they protect the first-run claim.">
@@ -330,19 +351,6 @@ function RateLimitsForm({
           <span className="so-tabular">{data.locked.setupCodeFailuresTotal} attempts per 15 minutes</span>
         </SettingsRow>
       </SettingsSection>
-
-      <div className="adm-block">
-        <Button
-          ref={resetTriggerRef}
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!hasOverrides && dirtyCount === 0}
-          onClick={() => { setResetError(null); setResetOpen(true) }}
-        >
-          Reset to defaults…
-        </Button>
-      </div>
 
       <AdminSaveBar
         dirtyCount={dirtyCount}
@@ -359,8 +367,8 @@ function RateLimitsForm({
     <AlertDialog open={resetOpen} onOpenChange={(next) => { if (!resetMutation.isPending) setResetOpen(next) }}>
       <AlertDialogContent initialFocus={resetCancelRef} finalFocus={resetTriggerRef}>
         <AlertDialogHeader>
-          <AlertDialogTitle>Reset all limits to their defaults?</AlertDialogTitle>
-          <AlertDialogDescription>{buildResetDescription(data)}</AlertDialogDescription>
+          <AlertDialogTitle>Reset editable limits to their defaults?</AlertDialogTitle>
+          <AlertDialogDescription>{buildResetDescription(data, dirtyCount > 0)}</AlertDialogDescription>
         </AlertDialogHeader>
         {resetError && <p className="adm-field-error" role="alert">{resetError}</p>}
         <AlertDialogFooter>
