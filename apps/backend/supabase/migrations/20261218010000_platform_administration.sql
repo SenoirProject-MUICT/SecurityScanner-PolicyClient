@@ -1,7 +1,7 @@
 create table public.platform_audit_log (
   id bigint generated always as identity primary key,
   at timestamptz not null default now(),
-  actor_id uuid,
+  actor_id uuid references auth.users on delete set null,
   actor_name text not null check (char_length(actor_name) <= 120),
   area text not null check (area in ('update', 'github', 'limits', 'flags', 'maintenance', 'owner')),
   action text not null check (char_length(action) <= 64),
@@ -9,17 +9,26 @@ create table public.platform_audit_log (
   after jsonb,
   note text check (char_length(note) <= 280)
 );
--- The actor UUID and name are snapshots retained after account deletion.
 create index platform_audit_area_at_idx on public.platform_audit_log (area, at desc, id desc);
 
 create function public.prevent_platform_audit_changes() returns trigger
 language plpgsql set search_path = '' as $$
 begin
+  if tg_op = 'UPDATE' and pg_trigger_depth() > 1 then
+    -- Let the foreign key clear its reference when the account is deleted.
+    if old.actor_id is not null and new.actor_id is null
+      and to_jsonb(new) - 'actor_id' = to_jsonb(old) - 'actor_id' then
+      return new;
+    end if;
+  end if;
   raise exception 'Platform audit log is append-only';
 end;
 $$;
-create trigger platform_audit_append_only
-before update or delete or truncate on public.platform_audit_log
+create trigger platform_audit_prevent_update
+before update on public.platform_audit_log
+for each row execute function public.prevent_platform_audit_changes();
+create trigger platform_audit_prevent_removal
+before delete or truncate on public.platform_audit_log
 for each statement execute function public.prevent_platform_audit_changes();
 
 create table public.platform_settings (

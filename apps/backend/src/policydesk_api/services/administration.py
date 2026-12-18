@@ -88,12 +88,16 @@ def effective_limits() -> dict:
 
 
 def render_limits(row: dict) -> dict:
+    settings = get_settings()
     default = defaults()
     return {
         "values": default | row["value"],
         "defaults": default,
         "bounds": {key: {"min": low, "max": high} for key, (low, high) in BOUNDS.items()},
-        "locked": {"setupCodeFailuresPerAddress": 10, "setupCodeFailuresTotal": 100},
+        "locked": {
+            "setupCodeFailuresPerAddress": settings.setup_code_failures_per_address,
+            "setupCodeFailuresTotal": settings.setup_code_failures_total,
+        },
         "version": row["version"],
     }
 

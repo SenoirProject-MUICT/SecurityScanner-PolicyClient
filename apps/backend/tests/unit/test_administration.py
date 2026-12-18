@@ -140,3 +140,17 @@ def test_transfer_validation_never_echoes_the_submitted_password(owner_client):
     )
     assert response.status_code == 422
     assert "private-password" not in response.text
+
+
+def test_rate_limits_report_the_effective_locked_setup_configuration(
+    owner_client, settings_env, monkeypatch
+):
+    client, _ = owner_client
+    settings_env(setup_code_failures_per_address="7", setup_code_failures_total="70")
+    monkeypatch.setattr(
+        administration.repository, "rate_limits", lambda: {"value": {}, "version": 1}
+    )
+    assert client.get("/api/v1/platform/rate-limits").json()["locked"] == {
+        "setupCodeFailuresPerAddress": 7,
+        "setupCodeFailuresTotal": 70,
+    }
