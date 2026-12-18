@@ -4,11 +4,13 @@ import { PHONE_LAYOUT_QUERY } from '@/libs/hooks/use-mobile'
 import { useSettingsOverlayStore } from '@/stores/settings-overlay-store'
 import { DEFAULT_SECTION, isSectionId, type SectionId } from './sections'
 
-type HistoryState = { settingsOpenedInApp?: boolean; settingsDepth?: number } | null
+type HistoryState = { settingsOpenedInApp?: boolean; settingsDepth?: number; settingsListBelow?: boolean } | null
 
 /**
  * `?settings=<section>`: the single source of truth for whether Settings is open and where.
- * Entries pushed by the app carry `settingsDepth`, so closing can step back over all of them.
+ * Entries pushed over the page carry `settingsDepth`, so closing can step back over all of them.
+ * `settingsListBelow` is separate: it says the entry just below is the phone list, so Back can pop to it
+ * even when the overlay came from a direct link (depth 0).
  */
 export function useSettingsParam() {
   const { search, state } = useLocation()
@@ -17,6 +19,7 @@ export function useSettingsParam() {
   const section: SectionId | null = raw && isSectionId(raw) ? raw : null
   const current = state as HistoryState
   const depth = current?.settingsOpenedInApp ? current.settingsDepth ?? 1 : 0
+  const listBelow = current?.settingsListBelow === true
 
   const withParam = useCallback((value: string | null) => {
     const params = new URLSearchParams(window.location.search)
@@ -27,7 +30,7 @@ export function useSettingsParam() {
   }, [])
 
   // Only entries the app really pushed are counted: a direct link keeps depth 0 and closes by dropping the param.
-  const keep = depth > 0 ? { settingsOpenedInApp: true, settingsDepth: depth } : null
+  const keep = depth > 0 || listBelow ? { settingsOpenedInApp: depth > 0, settingsDepth: depth, settingsListBelow: listBelow } : null
 
   /** Pushes a history entry the first time (so Back closes it) and replaces while already open. */
   const openSettings = useCallback((target?: SectionId | '', opener?: HTMLElement | null) => {
@@ -38,23 +41,25 @@ export function useSettingsParam() {
     const alreadyOpen = new URLSearchParams(window.location.search).has('settings')
     navigate({ search: withParam(value) }, { replace: alreadyOpen, state: alreadyOpen ? keep : { settingsOpenedInApp: true, settingsDepth: 1 } })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigate, withParam, depth])
+  }, [navigate, withParam, depth, listBelow])
 
   /** Desktop switches replace; the phone list pushes so Back returns to the list. */
   const showSection = useCallback((target: SectionId, { push = false } = {}) => {
-    navigate({ search: withParam(target) }, push ? { state: { settingsOpenedInApp: true, settingsDepth: depth + 1 } } : { replace: true, state: keep })
+    // A direct link (depth 0) stays at 0 so Close drops the parameter; the list below is tracked on its own.
+    const pushed = { settingsOpenedInApp: depth > 0, settingsDepth: depth > 0 ? depth + 1 : 0, settingsListBelow: raw === '' }
+    navigate({ search: withParam(target) }, push ? { state: pushed } : { replace: true, state: keep })
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigate, withParam, depth])
+  }, [navigate, withParam, depth, listBelow, raw])
 
   const showList = useCallback(() => navigate({ search: withParam('') }, { replace: true, state: keep }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [navigate, withParam, depth])
+  [navigate, withParam, depth, listBelow])
 
   /** Phone back arrow: one step back when the list is the previous entry, else replace with the list. */
   const backToList = useCallback(() => {
-    if (depth > 1) navigate(-1)
+    if (listBelow) navigate(-1)
     else showList()
-  }, [depth, navigate, showList])
+  }, [listBelow, navigate, showList])
 
   const closeSettings = useCallback(() => {
     if (depth > 0) navigate(-depth)

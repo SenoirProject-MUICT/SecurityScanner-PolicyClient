@@ -36,4 +36,24 @@ test.describe('Settings overlay on a phone', () => {
     await dialog.getByRole('button', { name: 'Back to settings' }).click()
     await expect(dialog.getByRole('button', { name: 'Appearance' })).toBeVisible()
   })
+
+  test('from a direct link, Back pops the section and × then removes the settings parameter @mobile @regression', async ({ page }) => {
+    const { workspaceId } = await openMockWorkspace(page, { path: '?settings=', shell: false })
+    const dialog = settingsDialog(page)
+    await dialog.getByRole('button', { name: 'Appearance' }).click()
+    await expect(dialog.getByRole('heading', { level: 2, name: 'Appearance' })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Back to settings' }).click()
+    await expect(dialog.getByRole('button', { name: 'Appearance' })).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Close settings' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}$`))
+  })
+
+  test('an unknown section falls back to Account, not the list @mobile @regression', async ({ page }) => {
+    const { workspaceId } = await openMockWorkspace(page, { path: '?settings=bogus', shell: false })
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByRole('heading', { level: 2, name: 'Account' })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=account$`))
+  })
 })

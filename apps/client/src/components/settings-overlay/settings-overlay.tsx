@@ -35,10 +35,10 @@ export function SettingsOverlay() {
   const [pending, setPending] = useState<(() => void) | null>(null)
   const guard = useCallback((action: () => void) => { if (dirty) setPending(() => action); else action() }, [dirty])
 
-  // Unknown or empty values settle on a real section (desktop) or on the list (phone).
+  // Unknown values settle on Account; an empty value stays the phone list and becomes Account on desktop.
   useEffect(() => {
     if (!open) return
-    if (isMobile) { if (raw && !section) normalize('') }
+    if (isMobile) { if (raw && !section) normalize(DEFAULT_SECTION) }
     else if (!section) normalize(DEFAULT_SECTION)
   }, [open, isMobile, raw, section, normalize])
   useEffect(() => { if (section) setLastSection(section) }, [section, setLastSection])
