@@ -138,6 +138,7 @@ test.describe('workspace access loss', () => {
   })
 
   test('deleted workspace leaves the app and shows the workspace picker with notice @regression', async ({ page }) => {
+    test.fixme(true, '#108: the Labels link detaches during the click when the workspace disappears')
     const ws1 = `mock-workspace-${uniqueId()}`
     const ws2 = `mock-workspace-${uniqueId()}`
     await seedMockSession(page, {

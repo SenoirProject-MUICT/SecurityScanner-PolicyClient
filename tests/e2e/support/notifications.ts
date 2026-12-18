@@ -32,8 +32,8 @@ export function toRows(items: SeedNotification[], now = Date.now()) {
 }
 
 /** Call before the page loads. Seeds once per tab, so reloads keep what the test changed. */
-export async function seedNotifications(page: Page, items: SeedNotification[]) {
-  const rows = toRows(items)
+export async function seedNotifications(page: Page, items: SeedNotification[], now?: number) {
+  const rows = toRows(items, now)
   await page.addInitScript(({ key, value }) => {
     if (sessionStorage.getItem('e2e-notifications')) return
     localStorage.setItem(key, JSON.stringify(value))

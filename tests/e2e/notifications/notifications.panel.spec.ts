@@ -7,15 +7,19 @@ test.skip(({ mode }) => mode !== 'mock', 'The panel is exercised through the moc
 const items = [
   { title: 'Pull request #142 needs review', minutesAgo: 4 },
   { title: 'GitHub sync failed for acme/web', minutesAgo: 60 },
-  { title: 'Zentra 2.4.0 is available', minutesAgo: 60 * 30, category: 'app' as const, workspace: null, link: '/app-settings' },
+  { title: 'Zentra 2.4.0 is available', minutesAgo: 60 * 24, category: 'app' as const, workspace: null, link: '/app-settings' },
   { title: 'Your password was changed', minutesAgo: 60 * 24 * 5, category: 'account' as const, workspace: null, read: true, link: '/settings' },
 ]
 
 test.describe('notification panel', () => {
+  test.use({ timezoneId: 'UTC' })
+
   test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 1440, height: 900 }) })
 
   test('lists newest first under day headings, and opening marks nothing read @regression', async ({ page }) => {
-    await seedNotifications(page, items)
+    const now = new Date('2026-12-17T05:00:00Z')
+    await page.clock.setFixedTime(now)
+    await seedNotifications(page, items, now.getTime())
     await openMockWorkspace(page)
     await bell(page).click()
     await expect(panel(page).getByRole('heading', { level: 3 })).toHaveText(['Today', 'Yesterday', 'Earlier'])
