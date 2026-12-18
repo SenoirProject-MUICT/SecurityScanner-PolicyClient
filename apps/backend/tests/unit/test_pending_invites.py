@@ -169,12 +169,24 @@ def test_a_malformed_invitation_id_is_refused(value):
     assert refused.value.status_code == 400
 
 
-def test_declining_removes_the_pending_invitation():
-    table = MembershipTable(default_check=False, deleted=[{"id": INVITE_ID}])
+def test_declining_removes_the_pending_invitation(monkeypatch):
+    workspace_id = "22222222-2222-2222-2222-222222222222"
+    table = MembershipTable(
+        default_check=False, deleted=[{"id": INVITE_ID, "workspace_id": workspace_id}]
+    )
+    notified = []
+    monkeypatch.setattr(
+        members.notifications,
+        "notify_workspace",
+        lambda *args, **kwargs: notified.append((args, kwargs)),
+    )
 
     assert members._decline_invite(MembershipAdmin(table), make_user("u-1"), INVITE_ID) == {
         "success": True
     }
+    [(args, kwargs)] = notified
+    assert args == (workspace_id, "workspace.invitation_answered")
+    assert kwargs["data"]["answer"] == "declined"
 
 
 def test_declining_an_already_accepted_invitation_conflicts():

@@ -1,5 +1,9 @@
 """Webhook delivery deduplication, failed-delivery redelivery, and atomic file sync."""
 
+from unittest.mock import Mock
+
+import pytest
+
 from policydesk_api.repositories import repository_integrations
 from policydesk_api.services import github_webhooks
 
@@ -106,3 +110,19 @@ def test_replace_request_file_rows_uses_atomic_rpc():
             {"p_merge_request_id": "mr-1", "p_workspace_id": "ws-1", "p_files": files},
         )
     ]
+
+
+@pytest.mark.parametrize("action", ["deleted", "suspend", "unsuspend"])
+def test_installation_webhook_notifies_only_for_lost_connections(monkeypatch, action):
+    connection = {"id": "connection", "workspace_id": "workspace"}
+    notify = Mock()
+    monkeypatch.setattr(github_webhooks, "_connection_for", lambda admin, payload: connection)
+    monkeypatch.setattr(github_webhooks.repository, "delete_connection_row", Mock())
+    monkeypatch.setattr(github_webhooks.repository, "update_connection_status", Mock())
+    monkeypatch.setattr(github_webhooks.repository_sync, "notify_connection_lost", notify)
+
+    assert github_webhooks._handle_installation(None, {"action": action}) == "processed"
+    if action == "unsuspend":
+        notify.assert_not_called()
+    else:
+        notify.assert_called_once_with(connection)

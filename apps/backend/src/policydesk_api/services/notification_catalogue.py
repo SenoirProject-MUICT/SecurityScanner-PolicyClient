@@ -93,7 +93,7 @@ CATALOGUE: dict[str, NotificationType] = {
     "workspace.github_sync_failed": NotificationType(
         "workspace",
         "GitHub sync failed for {repository}",
-        "The GitHub App can no longer read this repository. Reconnect it in Repositories.",
+        "Check the sync status in Repositories.",
         "/{workspace_id}/repositories",
         EVERYONE,
         ADMINS,

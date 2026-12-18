@@ -83,6 +83,8 @@ def _handle_installation(admin: Any, payload: dict) -> Outcome:
             connection["workspace_id"],
             "suspended" if payload["action"] == "suspend" else "active",
         )
+    if payload["action"] in {"deleted", "suspend"}:
+        repository_sync.notify_connection_lost(connection)
     return "processed"
 
 

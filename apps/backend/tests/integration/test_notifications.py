@@ -421,7 +421,7 @@ def test_notify_dedupes_per_user_and_key(person, db, api):
     assert len(bob.get("/me/notifications").json()["items"]) == 1
 
 
-def test_notify_workspace_goes_to_default_roles_but_not_the_actor(person, api):
+def test_notify_workspace_goes_to_default_roles_but_not_the_actor(person, db):
     owner, admin, reviewer = person("Owner"), person("Admin"), person("Reviewer")
     workspace = owner.new_workspace("Acme")
     for member in (admin, reviewer):
@@ -434,16 +434,31 @@ def test_notify_workspace_goes_to_default_roles_but_not_the_actor(person, api):
         == 200
     )
 
-    service.notify_workspace(
-        workspace, "workspace.member_joined", actor_id=admin.id, data={"name": "Nok"}
+    delivery_key = "default-workspace-recipient-test"
+    assert (
+        service.notify_workspace(
+            workspace,
+            "workspace.member_joined",
+            actor_id=admin.id,
+            data={"name": "Nok"},
+            dedupe_key=delivery_key,
+        )
+        == 1
     )
-    service.notify_workspace(
-        workspace, "workspace.member_joined", actor_id=owner.id, data={"name": "Nok"}
+    assert (
+        service.notify_workspace(
+            workspace,
+            "workspace.member_joined",
+            actor_id=owner.id,
+            data={"name": "Nok"},
+            dedupe_key=delivery_key,
+        )
+        == 0
     )
 
-    assert len(owner.get("/me/notifications").json()["items"]) == 1  # the one the admin caused
-    assert admin.get("/me/notifications").json()["items"] == []  # default roles: Owner only
-    assert reviewer.get("/me/notifications").json()["items"] == []
+    assert [row["user_id"] for row in db.select("notifications", dedupe_key=delivery_key)] == [
+        owner.id
+    ]
 
 
 # --- removal cleanup --------------------------------------------------------------------------

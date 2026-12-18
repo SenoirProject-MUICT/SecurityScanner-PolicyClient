@@ -151,3 +151,39 @@ def delete_for_member(admin: Any, workspace_id: str, user_id: str) -> int:
 def purge_expired_batch(admin: Any, batch_size: int) -> int:
     response = admin.rpc("purge_expired_notifications", {"batch_size": batch_size}).execute()
     return int(response.data or 0)
+
+
+def list_preferences(client: Any, user_ids: list[str]) -> list[dict]:
+    rows = []
+    batch_size = 100  # Bound the URL length of PostgREST's IN filter.
+    for offset in range(0, len(user_ids), batch_size):
+        rows.extend(
+            client.table("user_notification_preferences")
+            .select("user_id,app_enabled,workspace_enabled")
+            .in_("user_id", user_ids[offset : offset + batch_size])
+            .execute()
+            .data
+            or []
+        )
+    return rows
+
+
+def upsert_preferences(admin: Any, row: dict) -> None:
+    admin.table("user_notification_preferences").upsert(row, on_conflict="user_id").execute()
+
+
+def list_rules(client: Any, workspace_id: str, event_type: str | None = None) -> list[dict]:
+    query = (
+        client.table("workspace_notification_rules")
+        .select("event_type,enabled,roles")
+        .eq("workspace_id", workspace_id)
+    )
+    if event_type is not None:
+        query = query.eq("event_type", event_type)
+    return query.execute().data or []
+
+
+def upsert_rules(admin: Any, rows: list[dict]) -> None:
+    admin.table("workspace_notification_rules").upsert(
+        rows, on_conflict="workspace_id,event_type"
+    ).execute()

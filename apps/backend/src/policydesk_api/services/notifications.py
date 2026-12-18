@@ -16,10 +16,18 @@ from uuid import UUID
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.permissions import OWNER, require_owner, require_reviewer_or_above
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import notifications as repo
-from policydesk_api.schemas.notifications import MarkAllInput, MarkManyInput, MarkOneInput
-from policydesk_api.services.notification_catalogue import CATALOGUE, render
+from policydesk_api.schemas.notifications import (
+    MarkAllInput,
+    MarkManyInput,
+    MarkOneInput,
+    NotificationPreferences,
+    NotificationPreferencesInput,
+    NotificationRulesInput,
+)
+from policydesk_api.services.notification_catalogue import CATALOGUE, NotificationType, render
 
 logger = logging.getLogger("policydesk.notifications")
 
@@ -91,6 +99,104 @@ def mark_all(user: AuthenticatedUser, payload: MarkAllInput) -> dict:
     return {"updated": updated}
 
 
+WORKSPACE_RULE_TYPES = {
+    event_type: kind
+    for event_type, kind in CATALOGUE.items()
+    if kind.category == "workspace" and not kind.personal
+}
+
+
+def get_preferences(user: AuthenticatedUser) -> NotificationPreferences:
+    rows = repo.list_preferences(user.supabase, [user.id])
+    row = rows[0] if rows else {}
+    return NotificationPreferences(
+        app=row.get("app_enabled", True), workspace=row.get("workspace_enabled", True)
+    )
+
+
+def put_preferences(
+    user: AuthenticatedUser, payload: NotificationPreferencesInput
+) -> NotificationPreferences:
+    repo.upsert_preferences(
+        get_admin_client(),
+        {
+            "user_id": user.id,
+            "app_enabled": payload.app,
+            "workspace_enabled": payload.workspace,
+            "updated_at": _now(),
+        },
+    )
+    return NotificationPreferences(app=payload.app, workspace=payload.workspace)
+
+
+def get_workspace_rules(user: AuthenticatedUser, workspace_id: str) -> dict:
+    member = require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    return _workspace_rules(user, workspace_id, can_manage=member["role"] == OWNER)
+
+
+def put_workspace_rules(
+    user: AuthenticatedUser, workspace_id: str, payload: NotificationRulesInput
+) -> dict:
+    require_owner(
+        user.supabase, workspace_id, user.id, "Only the workspace owner can manage rules."
+    )
+    rows = []
+    seen = set()
+    updated_at = _now()
+    for rule in payload.rules:
+        kind = WORKSPACE_RULE_TYPES.get(rule.type)
+        if kind is None:
+            raise HTTPException(422, "This notification type cannot be configured.")
+        if rule.type in seen:
+            raise HTTPException(422, "Each notification type may appear only once.")
+        if rule.enabled and not rule.roles:
+            raise HTTPException(422, "Choose at least one recipient role for an enabled rule.")
+        if not set(rule.roles).issubset(kind.allowed_roles):
+            raise HTTPException(
+                422, "A role is outside the allowed roles for this notification type."
+            )
+        seen.add(rule.type)
+        rows.append(
+            {
+                "workspace_id": workspace_id,
+                "event_type": rule.type,
+                "enabled": rule.enabled,
+                "roles": [role for role in kind.allowed_roles if role in rule.roles],
+                "updated_at": updated_at,
+                "updated_by": user.id,
+            }
+        )
+    if rows:
+        repo.upsert_rules(get_admin_client(), rows)
+    return _workspace_rules(user, workspace_id, can_manage=True)
+
+
+def _workspace_rules(user: AuthenticatedUser, workspace_id: str, *, can_manage: bool) -> dict:
+    saved = {row["event_type"]: row for row in repo.list_rules(user.supabase, workspace_id)}
+    rules = []
+    for event_type, kind in WORKSPACE_RULE_TYPES.items():
+        row = saved.get(event_type, {})
+        rules.append(
+            {
+                "type": event_type,
+                "enabled": row.get("enabled", bool(kind.default_roles)),
+                "roles": [
+                    role
+                    for role in kind.allowed_roles
+                    if role in row.get("roles", kind.default_roles)
+                ],
+                "allowed_roles": kind.allowed_roles,
+                "default_roles": kind.default_roles,
+            }
+        )
+    return {"can_manage": can_manage, "rules": rules}
+
+
+def _effective_roles(kind: NotificationType, row: dict) -> list[str]:
+    selected = row.get("roles") or kind.default_roles
+    return [role for role in kind.allowed_roles if role in selected]
+
+
 # --- producing ---
 
 
@@ -115,25 +221,33 @@ def notify_workspace(
     data: dict[str, Any] | None = None,
     *,
     dedupe_key: str | None = None,
+    exclude_user_ids: set[str] | None = None,
 ) -> int:
-    """Notify the active members whose role receives this event by default (the Owner's saved
-    rules arrive with N2), never the person who caused it. Returns how many rows were written."""
+    """Notify eligible active members, excluding the actor and any personal recipients."""
     try:
-        kind = CATALOGUE[type]
-        if kind.personal or not kind.default_roles:
+        kind = WORKSPACE_RULE_TYPES.get(type)
+        if kind is None:
+            return 0
+        admin = get_admin_client()
+        rules = repo.list_rules(admin, workspace_id, type)
+        rule = rules[0] if rules else {}
+        if not rule.get("enabled", bool(kind.default_roles)):
+            return 0
+        roles = _effective_roles(kind, rule)
+        if not roles:
             return 0
         members = (
-            get_admin_client()
-            .table("workspace_memberships")
+            admin.table("workspace_memberships")
             .select("user_id")
             .eq("workspace_id", workspace_id)
             .eq("status", "active")
-            .in_("role", list(set(kind.default_roles) & set(kind.allowed_roles)))
+            .in_("role", roles)
             .execute()
             .data
             or []
         )
-        recipients = [m["user_id"] for m in members if m["user_id"] and m["user_id"] != actor_id]
+        excluded = (exclude_user_ids or set()) | {actor_id, None}
+        recipients = [m["user_id"] for m in members if m["user_id"] not in excluded]
     except Exception:
         logger.exception(
             "Notification recipients failed type=%s workspace_id=%s", type, workspace_id
@@ -161,6 +275,11 @@ def member_removed(workspace_id: str, user_id: str, *, tell_them: bool = True) -
     purge_for_removed_member(workspace_id, user_id)
     if not tell_them:
         return
+    # Omit workspace_id so the notice survives membership cleanup.
+    notify(user_id, "workspace.you_were_removed", {"workspace_name": workspace_name(workspace_id)})
+
+
+def workspace_name(workspace_id: str) -> str:
     try:
         row = (
             get_admin_client()
@@ -170,12 +289,11 @@ def member_removed(workspace_id: str, user_id: str, *, tell_them: bool = True) -
             .maybe_single()
             .execute()
         )
-        name = ((row.data if row else None) or {}).get("name") or "the workspace"
+        name = ((row.data if row else None) or {}).get("name")
+        return name if isinstance(name, str) and name else "the workspace"
     except Exception:
         logger.exception("Workspace name lookup failed workspace_id=%s", workspace_id)
-        name = "the workspace"
-    # Not tied to the workspace row: it must survive the cleanup above.
-    notify(user_id, "workspace.you_were_removed", {"workspace_name": name})
+        return "the workspace"
 
 
 def purge_expired(batch_size: int = RETENTION_BATCH) -> int:
@@ -212,6 +330,15 @@ def _write(
         title, body, link = render(kind, {**data, "workspace_id": workspace or ""})
         if link is not None and not LINK_PATTERN.match(link):
             raise ValueError(f"link is not an app-relative path: {link!r}")
+        admin = get_admin_client()
+        if kind.category in ("app", "workspace"):
+            column = f"{kind.category}_enabled"
+            muted = {
+                row["user_id"] for row in repo.list_preferences(admin, users) if not row[column]
+            }
+            users = [user for user in users if user not in muted]
+        if not users:
+            return 0
         rows = [
             {
                 "user_id": user,
@@ -227,7 +354,7 @@ def _write(
             }
             for user in users
         ]
-        return repo.insert_rows(get_admin_client(), rows, dedupe=dedupe_key is not None)
+        return repo.insert_rows(admin, rows, dedupe=dedupe_key is not None)
     except Exception:
         logger.exception("Notification not written type=%s", type)
         return 0
