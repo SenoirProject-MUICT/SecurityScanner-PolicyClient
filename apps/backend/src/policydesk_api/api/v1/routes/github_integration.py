@@ -16,11 +16,13 @@ from policydesk_api.schemas.repository import (
 from policydesk_api.services import (
     github_accounts,
     github_app_setup,
+    github_health,
     github_webhooks,
     repository_connections,
     repository_sync,
 )
 
+health_router = APIRouter(prefix="/github", tags=["github integration"])
 router = APIRouter(prefix="/integrations/github", tags=["github integration"])
 
 
@@ -168,3 +170,8 @@ async def receive_webhook(
     if delivery:
         background_tasks.add_task(github_webhooks.process_delivery, delivery, payload)
     return {"status": status}
+
+
+@health_router.get("/app-health")
+def get_app_health(user: CurrentUser) -> github_health.AppHealth:
+    return github_health.public_health()

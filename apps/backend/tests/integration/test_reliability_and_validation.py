@@ -122,9 +122,11 @@ def test_throwaway_workspace_cannot_bypass_updates_gate(team, monkeypatch, tmp_p
     own_workspace = team.member.new_workspace("Throwaway")
     assert team.member.get("/updates", own_workspace).status_code == 403
 
+    # Only the Platform owner may manage updates: neither the workspace owner nor the old
+    # UPDATE_ADMIN_EMAILS list opens the gate any more.
     monkeypatch.setenv("POLICYDESK_UPDATE_ADMIN_EMAILS", f'["{team.admin.email}"]')
     clear_caches()
-    assert team.admin.get("/updates", team.workspace).status_code == 200
+    assert team.admin.get("/updates", team.workspace).status_code == 403
     assert team.member.get("/updates", own_workspace).status_code == 403
 
 

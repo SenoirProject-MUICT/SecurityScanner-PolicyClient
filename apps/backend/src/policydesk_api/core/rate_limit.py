@@ -40,6 +40,9 @@ class RateLimiter:
         self._clock = clock
         self._attempts: dict[str, deque[float]] = {}
 
+    def set_window(self, seconds: float) -> None:
+        self._window = seconds
+
     def retry_after(self, key: str, limit: int) -> int | None:
         """Seconds until the key may try again, or None while it is not limited."""
         attempts = self._live(key)

@@ -19,7 +19,7 @@ NOT_A_MEMBER = "You are not an active member of this workspace."
 WRITE_POLICIES = "Only a security admin or the owner can change policies."
 WRITE_LABELS = "Only a security admin or the owner can manage labels."
 WRITE_PULL_REQUESTS = "Only a security admin or the owner can change pull requests."
-WRITE_UPDATES = "Only a security admin or the owner can update Policy Desk."
+PLATFORM_OWNER = "Only the Platform owner can do this."
 WRITE_DECISIONS = (
     "Only a security admin or the owner can approve, reject, or turn policies on and off."
 )
@@ -349,25 +349,25 @@ def _rows():
                 STRANGER: (403, NOT_A_MEMBER),
             },
         ),
-        # --- updates: the workspace gate, then the server-level gate ---
+        # --- updates: Platform owner only; no workspace role counts (the owner's 200 is in test_administration) ---
         (
             "GET /updates",
             ("get", "/updates"),
             {
-                OWNER: (403, "instance admins"),
-                SECURITY_ADMIN: (403, "instance admins"),
-                REVIEWER: (403, WRITE_UPDATES),
-                STRANGER: (403, NOT_A_MEMBER),
+                OWNER: (403, PLATFORM_OWNER),
+                SECURITY_ADMIN: (403, PLATFORM_OWNER),
+                REVIEWER: (403, PLATFORM_OWNER),
+                STRANGER: (403, PLATFORM_OWNER),
             },
         ),
         (
             "POST /updates",
             ("post", "/updates", {"version": "v9.9.9"}),
             {
-                OWNER: (403, "instance admins"),
-                SECURITY_ADMIN: (403, "instance admins"),
-                REVIEWER: (403, WRITE_UPDATES),
-                STRANGER: (403, NOT_A_MEMBER),
+                OWNER: (403, PLATFORM_OWNER),
+                SECURITY_ADMIN: (403, PLATFORM_OWNER),
+                REVIEWER: (403, PLATFORM_OWNER),
+                STRANGER: (403, PLATFORM_OWNER),
             },
         ),
         # --- workspace management: owner only ---

@@ -48,10 +48,12 @@ class CompleteGithubLinkInput(BaseModel):
 
 
 class StartPlatformGithubAppInput(BaseModel):
-    """The first-run wizard has no workspace and never replaces an App, so neither can be sent."""
+    """A platform-wide App setup or explicitly confirmed replacement."""
 
     model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True, extra="forbid")
 
     target: Literal["personal", "organization"] = "personal"
     organization: str | None = Field(default=None, max_length=39)
     public: bool = False
+    replace: bool = False
+    confirm_slug: str | None = Field(default=None, max_length=100)

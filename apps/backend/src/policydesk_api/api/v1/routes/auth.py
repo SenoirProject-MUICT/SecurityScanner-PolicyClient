@@ -77,30 +77,56 @@ def _client_address(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+async def _rate_limit_overrides() -> dict:
+    from starlette.concurrency import run_in_threadpool
+
+    from policydesk_api.services.administration import effective_limits
+
+    return await run_in_threadpool(effective_limits)
+
+
+def _apply_window(limiter, values: dict, default: int) -> None:
+    window = values.get("windowMinutes")
+    limiter.set_window(window * 60 if window is not None else default)
+
+
 @router.post("/sign-in")
 async def sign_in(payload: SignInInput, request: Request) -> dict:
+    data = await verify_sign_in(payload.email, payload.password, request)
+    return await _session_with_avatar(data)
+
+
+async def verify_sign_in(email: str, password: str, request: Request) -> dict:
     settings = get_settings()
+    overrides = await _rate_limit_overrides()
     limiter = get_sign_in_limiter()
+    _apply_window(limiter, overrides, settings.rate_limit_window_seconds)
     # Case or surrounding space cannot multiply one account's attempts.
-    email = payload.email.strip().lower()
+    email_key = f"email:{email.strip().lower()}"
     address = _client_address(request)
     for key, limit in (
-        (f"email:{email}", settings.sign_in_failures_per_email),
-        (f"addr:{address}", settings.sign_in_failures_per_address),
+        (
+            email_key,
+            overrides.get("signInFailuresPerEmail", settings.sign_in_failures_per_email),
+        ),
+        (
+            f"addr:{address}",
+            overrides.get("signInFailuresPerAddress", settings.sign_in_failures_per_address),
+        ),
     ):
         wait = limiter.retry_after(key, limit)
         if wait is not None:
             raise too_many_attempts(wait)
     # Reserve both attempts now, before the upstream await, so a concurrent burst cannot all
     # pass the check above. Only a credential rejection keeps its reservation.
-    email_key, address_key = f"email:{email}", f"addr:{address}"
+    address_key = f"addr:{address}"
     email_stamp = limiter.record(email_key)
     address_stamp = limiter.record(address_key)
     try:
         data = await _auth_request(
             "POST",
             "/token?grant_type=password",
-            json={"email": payload.email, "password": payload.password},
+            json={"email": email, "password": password},
         )
     except HTTPException as error:
         # A wrong password and an unknown email get the same upstream answer, so neither the
@@ -116,7 +142,7 @@ async def sign_in(payload: SignInInput, request: Request) -> dict:
         raise
     limiter.clear(email_key)
     limiter.release(address_key, address_stamp)
-    return await _session_with_avatar(data)
+    return data
 
 
 @router.post("/sign-up")
@@ -184,9 +210,14 @@ async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -
     if payload.new_password == payload.current_password:
         raise HTTPException(status_code=400, detail="New password must be different.")
     settings = get_settings()
+    overrides = await _rate_limit_overrides()
     limiter = get_sign_in_limiter()
+    _apply_window(limiter, overrides, settings.rate_limit_window_seconds)
     key = f"user:{user.id}"
-    wait = limiter.retry_after(key, settings.password_change_failures_per_user)
+    wait = limiter.retry_after(
+        key,
+        overrides.get("passwordChangeFailuresPerUser", settings.password_change_failures_per_user),
+    )
     if wait is not None:
         raise too_many_attempts(wait)
     stamp = limiter.record(key)  # reserved before the await; see sign_in
@@ -212,6 +243,19 @@ async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -
     await _admin_auth_request(
         "PUT", f"/admin/users/{user.id}", json={"password": payload.new_password}
     )
+
+
+async def discard_session(data: dict) -> None:
+    """Revoke the session a password check minted when only the check was wanted.
+
+    Best effort: the token never leaves the server, so a failure here is logged, not surfaced."""
+    token = data.get("access_token")
+    if not token:
+        return
+    try:
+        await _auth_request("POST", "/logout?scope=local", access_token=token)
+    except HTTPException:
+        logger.warning("Could not revoke the session created by a password check")
 
 
 @router.post("/sign-out", status_code=204)
