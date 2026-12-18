@@ -31,7 +31,7 @@ test.describe('Workspace settings sections follow the URL', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Policy review' })).toBeVisible()
   })
 
-  for (const value of ['nonsense', 'integrations', 'notifications']) {
+  for (const value of ['nonsense', 'integrations']) {
     test(`?section=${value} falls back to General @regression`, async ({ team }) => {
       const page = await team.as('owner')
       await page.goto(settingsPath(team.workspaceId, value))
@@ -40,10 +40,10 @@ test.describe('Workspace settings sections follow the URL', () => {
     })
   }
 
-  test('Integrations and Notifications are disabled and say they are coming @a11y', async ({ team }) => {
+  test('Integrations is disabled and says it is coming @a11y', async ({ team }) => {
     const page = await team.as('owner')
     await page.goto(settingsPath(team.workspaceId))
-    for (const name of ['Integrations', 'Notifications']) {
+    for (const name of ['Integrations']) {
       const item = settingsNav(page).getByRole('link', { name: new RegExp(`^${name}`) })
       await expect(item).toHaveAttribute('aria-disabled', 'true')
       await expect(item).toHaveAccessibleDescription('Coming in a later update')

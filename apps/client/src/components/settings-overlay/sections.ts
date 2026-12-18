@@ -48,7 +48,11 @@ export const SECTIONS: SectionDef[] = [
     id: 'notifications', label: 'Notifications', group: 'You', Icon: Bell,
     description: 'What Zentra tells you about.',
     keywords: ['alerts', 'email'],
-    rows: [],
+    rows: [
+      { rowId: 'app', label: 'App notifications', keywords: ['updates', 'maintenance', 'releases'] },
+      { rowId: 'workspace', label: 'Workspace notifications', keywords: ['invitations', 'roles', 'members'] },
+      { rowId: 'account', label: 'Account & security', keywords: ['security', 'locked', 'always on'] },
+    ],
     Component: lazy(() => import('./sections/notifications-section')),
   },
   {

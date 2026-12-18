@@ -1,0 +1,29 @@
+import type { RuleRole } from './types'
+
+/** Plain-language wording for the nine configurable workspace events. The server only sends the type. */
+export const eventCopy: Record<string, { label: string; tip: string }> = {
+  'workspace.member_joined': { label: 'A member joins', tip: 'Someone accepts an invitation or uses a join code and becomes a member of this workspace.' },
+  'workspace.member_left': { label: 'A member leaves', tip: 'A member leaves the workspace, or the Owner removes them.' },
+  'workspace.invitation_answered': { label: 'An invitation is answered', tip: 'Someone accepts or declines an invitation the Owner sent. Only the Owner can receive this.' },
+  'workspace.member_role_changed': { label: 'A member’s role changes', tip: 'The Owner moves someone between Security admin and Reviewer.' },
+  'workspace.github_sync_failed': { label: 'GitHub sync fails', tip: 'Zentra could not read a connected repository, so its pull requests may be out of date.' },
+  'workspace.github_connection_lost': { label: 'GitHub connection is lost', tip: 'The GitHub App was disconnected or lost access. Only the Owner can reconnect it, so only the Owner can receive this.' },
+  'workspace.pr_needs_attention': { label: 'A pull request needs review', tip: 'The scanner found policy matches on a pull request that need a decision.' },
+  'workspace.pr_opened': { label: 'A pull request is opened', tip: 'A new pull request appears in a connected repository. This can be busy, so it is off by default.' },
+  'workspace.policy_changed': { label: 'A policy is changed', tip: 'Someone edits, publishes or deactivates a policy. This can be busy, so it is off by default.' },
+}
+
+export const roleCopy: Record<RuleRole, { label: string; tip: string }> = {
+  owner: { label: 'Owner', tip: 'The person who owns this workspace and manages its members, settings and GitHub connection.' },
+  security_admin: { label: 'Security admin', tip: 'Manages policies, labels and pull request decisions, but not members or workspace settings.' },
+  reviewer: { label: 'Reviewer', tip: 'Reads everything and changes nothing. Good for people who only need to stay informed.' },
+}
+export const roleOrder: RuleRole[] = ['owner', 'security_admin', 'reviewer']
+
+export const categoryCopy = {
+  app: { label: 'App notifications', help: 'Zentra updates, maintenance and new releases.', tip: 'Zentra itself: a new version is available, maintenance is scheduled, or release notes are published.' },
+  workspace: { label: 'Workspace notifications', help: 'Invitations, role changes and what happens in your workspaces.', tip: 'Everything about your workspaces: invitations, role changes, members joining or leaving, and the events your Owner chose to send you. Turning this off also stops those workspace events.' },
+  account: { label: 'Account & security', help: 'Password and sign-in changes.', tip: 'Security notices about your account. They stay on so you never miss a password or sign-in change.' },
+} as const
+
+export const eventFallback = (type: string) => ({ label: type.split('.').pop()?.replaceAll('_', ' ') ?? type, tip: '' })

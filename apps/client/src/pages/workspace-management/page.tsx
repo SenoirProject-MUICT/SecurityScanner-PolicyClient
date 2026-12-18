@@ -9,6 +9,7 @@ import { canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
 import { DangerSection } from './danger-section'
 import { GeneralSection } from './general-section'
 import { MembersSection } from './members/members-section'
+import { NotificationsSection } from './notifications-section'
 import { SettingsNav } from './settings-nav'
 import { SettingsPageHeader } from './settings-page-header'
 import { isOpenableSection, sectionTitles, type SectionId } from './sections'
@@ -81,6 +82,7 @@ export function WorkspaceManagementPage() {
         <SettingsPageHeader title={sectionTitles['policy-review'].title} description={sectionTitles['policy-review'].description} />
         <PolicyReviewSettings />
       </>}
+      {section === 'notifications' && <NotificationsSection key={workspace.id} workspaceId={workspace.id} />}
       {section === 'danger' && isAdmin && <>
         <SettingsPageHeader title={sectionTitles.danger.title} description={sectionTitles.danger.description} />
         <DangerSection workspace={workspace} />
