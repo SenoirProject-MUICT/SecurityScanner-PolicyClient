@@ -10,7 +10,7 @@ export type * from './types'
  * and local demos). When unseeded in mock mode, calls fall through to apiPlatformService so
  * Playwright `page.route` mocks (e.g. `fakePlatformAdmin`) intercept them directly.
  */
-export function useLocalMockPlatform(): boolean {
+export function isLocalMockPlatform(): boolean {
   if (useRuntimeModeStore.getState().isProd) return false
   try {
     return (
@@ -26,11 +26,11 @@ export function useLocalMockPlatform(): boolean {
 }
 
 export const platformService: PlatformService = {
-  getFlags: () => (useLocalMockPlatform() ? mockPlatformService : apiPlatformService).getFlags(),
-  setFlag: (key, enabled, note) => (useLocalMockPlatform() ? mockPlatformService : apiPlatformService).setFlag(key, enabled, note),
-  getFeatures: () => (useLocalMockPlatform() ? mockPlatformService : apiPlatformService).getFeatures(),
-  getPublicMaintenance: () => (useLocalMockPlatform() ? mockPlatformService : apiPlatformService).getPublicMaintenance(),
-  getMaintenance: () => (useLocalMockPlatform() ? mockPlatformService : apiPlatformService).getMaintenance(),
-  setMaintenance: (input) => (useLocalMockPlatform() ? mockPlatformService : apiPlatformService).setMaintenance(input),
-  getAudit: (area, limit, before) => (useLocalMockPlatform() ? mockPlatformService : apiPlatformService).getAudit(area, limit, before),
+  getFlags: () => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getFlags(),
+  setFlag: (key, enabled, note) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).setFlag(key, enabled, note),
+  getFeatures: () => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getFeatures(),
+  getPublicMaintenance: () => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getPublicMaintenance(),
+  getMaintenance: () => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getMaintenance(),
+  setMaintenance: (input) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).setMaintenance(input),
+  getAudit: (area, limit, before) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getAudit(area, limit, before),
 }

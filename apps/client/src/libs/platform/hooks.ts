@@ -21,7 +21,7 @@ import {
   startPlatformGithubManifest,
   startPlatformUpdate,
 } from './api'
-import { platformService, useLocalMockPlatform } from './index'
+import { isLocalMockPlatform, platformService } from './index'
 import type {
   AuditArea,
   FeatureKey,
@@ -102,7 +102,7 @@ export function usePlatformRole() {
   const { user } = useAuth()
   const query = useQuery({
     queryKey: platformQueryKeys.me(),
-    queryFn: () => (useLocalMockPlatform() ? mockSetupService.getMe() : getPlatformMe()),
+    queryFn: () => (isLocalMockPlatform() ? mockSetupService.getMe() : getPlatformMe()),
     enabled: Boolean(user),
     staleTime: ADMIN_STALE_MS,
     retry: false,
