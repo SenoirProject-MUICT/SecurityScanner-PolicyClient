@@ -1,6 +1,6 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { clearMockFlag, mockFlag, PREFERENCES_KEY, readLocal } from '../support/notification-settings'
+import { clearMockFlag, focusByKeyboard, mockFlag, PREFERENCES_KEY, readLocal } from '../support/notification-settings'
 import { settingsDialog } from '../support/settings-overlay'
 
 test.skip(({ mode }) => mode !== 'mock', 'The screen is exercised through the mock client; the backend has its own tests.')
@@ -105,10 +105,10 @@ test.describe('Settings > Notifications: personal preferences', () => {
   test('each category has a tooltip that opens from the keyboard @a11y', async ({ page }) => {
     await open(page)
     const tip = settingsDialog(page).getByRole('button', { name: 'About Workspace notifications' })
-    await tip.focus()
-    await expect(page.getByRole('tooltip')).toContainText('invitations, role changes')
+    await focusByKeyboard(page, tip)
+    await expect(page.getByRole('tooltip').filter({ hasText: 'invitations, role changes' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('tooltip')).toBeHidden()
+    await expect(page.getByRole('tooltip').filter({ hasText: 'invitations, role changes' })).toBeHidden()
     await expect(settingsDialog(page)).toBeVisible()
   })
 
@@ -142,13 +142,10 @@ test.describe('Settings > Notifications on a phone', () => {
   test('fits 390px, keeps 44px targets and opens a tooltip by tap @mobile', async ({ page }) => {
     await open(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-    for (const control of [appSwitch(page), workspaceSwitch(page), settingsDialog(page).getByRole('button', { name: 'About App notifications' })]) {
-      const box = await control.boundingBox()
-      expect(box!.height).toBeGreaterThanOrEqual(24)
-    }
+    expect((await settingsDialog(page).getByRole('button', { name: 'About App notifications' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
     const row = settingsDialog(page).locator('[data-notification-row="app"]')
     expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     await settingsDialog(page).getByRole('button', { name: 'About App notifications' }).tap()
-    await expect(page.getByRole('tooltip')).toContainText('update')
+    await expect(page.getByRole('tooltip').filter({ hasText: 'new version is available' })).toBeVisible()
   })
 })

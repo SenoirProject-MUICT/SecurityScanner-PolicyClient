@@ -59,6 +59,7 @@ export const ApiRoute = {
     whatsNew: '/me/whats-new',
     preferences: '/me/preferences',
     notifications: '/me/notifications',
+    notificationPreferences: '/me/notifications/preferences',
     notificationsCount: '/me/notifications/unread-count',
     notificationsMarkRead: '/me/notifications/mark-read',
     notificationsMarkAllRead: '/me/notifications/mark-all-read',
@@ -66,6 +67,7 @@ export const ApiRoute = {
   },
   workspaces: {
     banner: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/banner`,
+    notificationRules: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/notification-rules`,
   },
   updates: {
     collection: '/updates',

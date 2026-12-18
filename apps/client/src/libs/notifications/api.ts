@@ -1,7 +1,11 @@
 import { ApiRoute, HttpMethod, apiRequest, queryString } from '@/libs/api/client'
-import type { FeedPage, NotificationRepository, UnreadCount } from './types'
+import type { FeedPage, NotificationPreferences, NotificationRepository, UnreadCount, WorkspaceRules } from './types'
 
 export const apiNotificationRepository: NotificationRepository = {
+  getPreferences: () => apiRequest<NotificationPreferences>(ApiRoute.me.notificationPreferences),
+  putPreferences: ({ app, workspace }) => apiRequest<NotificationPreferences>(ApiRoute.me.notificationPreferences, { method: HttpMethod.Put, data: { app, workspace } }),
+  getRules: (workspaceId) => apiRequest<WorkspaceRules>(ApiRoute.workspaces.notificationRules(workspaceId)),
+  putRules: (workspaceId, rules) => apiRequest<WorkspaceRules>(ApiRoute.workspaces.notificationRules(workspaceId), { method: HttpMethod.Put, data: { rules } }),
   list(filters, limit, cursor) {
     const params: Record<string, string> = { limit: String(limit) }
     if (cursor) params.cursor = cursor

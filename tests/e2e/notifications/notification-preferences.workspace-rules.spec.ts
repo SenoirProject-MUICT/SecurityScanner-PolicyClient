@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { clearMockFlag, mockFlag, readLocal, RULES_KEY, ruleEvents } from '../support/notification-settings'
+import { clearMockFlag, focusByKeyboard, mockFlag, readLocal, RULES_KEY, ruleEvents } from '../support/notification-settings'
 import { sectionLink, settingsPath } from '../workspace-settings/support'
 
 test.skip(({ mode }) => mode !== 'mock', 'The screen is exercised through the mock client; the backend has its own tests.')
@@ -183,10 +183,10 @@ test.describe('Workspace settings > Notifications', () => {
 
   test('tooltips explain an event and a role column, from the keyboard @a11y', async ({ team }) => {
     const page = await open(team)
-    await group(page, 'GitHub sync fails').getByRole('button', { name: 'About GitHub sync fails' }).focus()
-    await expect(page.getByRole('tooltip')).toContainText('repository')
-    await page.getByRole('button', { name: 'About the Security admin role' }).focus()
-    await expect(page.getByRole('tooltip')).toContainText('policies')
+    await focusByKeyboard(page, group(page, 'GitHub sync fails').getByRole('button', { name: 'About GitHub sync fails' }))
+    await expect(page.getByRole('tooltip').filter({ hasText: 'connected repository' })).toBeVisible()
+    await focusByKeyboard(page, page.getByRole('button', { name: 'About the Security admin role' }))
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Manages policies' })).toBeVisible()
   })
 
   for (const theme of ['light', 'dark'] as const) {
@@ -220,6 +220,6 @@ test.describe('Workspace settings > Notifications on a phone', () => {
     const rows = await joins.locator('label').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height))
     for (const height of rows) expect(height).toBeGreaterThanOrEqual(44)
     await joins.getByRole('button', { name: 'About A member joins' }).tap()
-    await expect(page.getByRole('tooltip')).toBeVisible()
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Someone accepts an invitation' })).toBeVisible()
   })
 })

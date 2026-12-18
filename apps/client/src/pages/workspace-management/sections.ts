@@ -17,7 +17,7 @@ export const workspaceGroup: SectionDefinition[] = [
   { id: 'members', label: 'Members', icon: Users, subsections: [{ id: 'people', label: 'People' }, { id: 'join-codes', label: 'Join codes' }] },
   { id: 'policy-review', label: 'Policy review', icon: ClipboardCheck },
   { id: 'integrations', label: 'Integrations', icon: Blocks, soon: true },
-  { id: 'notifications', label: 'Notifications', icon: Bell, soon: true },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
 ]
 
 export const administrationGroup: SectionDefinition[] = [
@@ -33,9 +33,9 @@ export const sectionTitles: Record<SectionId, { title: string; description: stri
   danger: { title: 'Danger zone', description: 'Actions here can’t be undone.' },
 }
 
-/** Sections a person can open. Integrations and Notifications are listed but disabled. */
+/** Sections a person can open. Integrations is listed but disabled. */
 export function isOpenableSection(value: string | null, canAdminister: boolean): value is SectionId {
   if (!value) return false
   if (value === 'danger') return canAdminister
-  return ['general', 'members', 'policy-review'].includes(value)
+  return ['general', 'members', 'policy-review', 'notifications'].includes(value)
 }

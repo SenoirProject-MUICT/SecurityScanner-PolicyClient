@@ -24,3 +24,10 @@ export const clearMockFlag = (page: Page, name: string) => page.evaluate((key) =
 export const PREFERENCES_KEY = 'policy-desk.mock-notification-preferences.v1'
 export const RULES_KEY = 'policy-desk.mock-notification-rules.v1'
 export const readLocal = <T>(page: Page, key: string) => page.evaluate((name) => JSON.parse(localStorage.getItem(name) ?? 'null') as T, key)
+
+/** Base UI opens a tooltip for keyboard focus only, so arrive the way a keyboard user does: Tab past, then Shift+Tab back. */
+export async function focusByKeyboard(page: Page, control: import('@playwright/test').Locator) {
+  await control.focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+}

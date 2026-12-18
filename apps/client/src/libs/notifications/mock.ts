@@ -1,5 +1,7 @@
 import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
-import type { AppNotification, NotificationRepository } from './types'
+import { ApiError } from '@/libs/api/client'
+import { getMockWorkspaceAccess } from '@/libs/workspaces/mock'
+import type { AppNotification, NotificationPreferences, NotificationRepository, PreferencesInput, RuleInput, RuleRole, WorkspaceRule } from './types'
 
 /** Mock mode keeps one person's notifications in localStorage (a test can write it directly). */
 export const MOCK_NOTIFICATIONS_KEY = 'policy-desk.mock-notifications.v1'
@@ -38,7 +40,80 @@ function read(): AppNotification[] {
 function save(items: AppNotification[]) { window.localStorage.setItem(MOCK_NOTIFICATIONS_KEY, JSON.stringify(items)) }
 const newestFirst = (items: AppNotification[]) => [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
 
+export const MOCK_PREFERENCES_KEY = 'policy-desk.mock-notification-preferences.v1'
+export const MOCK_RULES_KEY = 'policy-desk.mock-notification-rules.v1'
+
+const EVERYONE: RuleRole[] = ['owner', 'security_admin', 'reviewer']
+const ADMINS: RuleRole[] = ['owner', 'security_admin']
+const OWNER: RuleRole[] = ['owner']
+/** Mirrors the server's catalogue for the configurable events (allowed and default roles). */
+const CATALOGUE: Array<Pick<WorkspaceRule, 'type' | 'allowedRoles' | 'defaultRoles'>> = [
+  { type: 'workspace.member_joined', allowedRoles: EVERYONE, defaultRoles: OWNER },
+  { type: 'workspace.member_left', allowedRoles: EVERYONE, defaultRoles: OWNER },
+  { type: 'workspace.invitation_answered', allowedRoles: OWNER, defaultRoles: OWNER },
+  { type: 'workspace.member_role_changed', allowedRoles: EVERYONE, defaultRoles: OWNER },
+  { type: 'workspace.github_sync_failed', allowedRoles: EVERYONE, defaultRoles: ADMINS },
+  { type: 'workspace.github_connection_lost', allowedRoles: OWNER, defaultRoles: OWNER },
+  { type: 'workspace.pr_needs_attention', allowedRoles: EVERYONE, defaultRoles: ADMINS },
+  { type: 'workspace.pr_opened', allowedRoles: EVERYONE, defaultRoles: [] },
+  { type: 'workspace.policy_changed', allowedRoles: EVERYONE, defaultRoles: [] },
+]
+
+/** A test can hold a named request back, fail it or forbid it in this tab only (sessionStorage `mock-<flag>:<name>`). */
+function flag(kind: 'forbidden' | 'empty', name: string) {
+  try { return Boolean(window.sessionStorage.getItem(`mock-${kind}:${name}`)) } catch { return false }
+}
+function readJson<T>(key: string, fallback: T): T {
+  try { return (JSON.parse(window.localStorage.getItem(key) ?? 'null') as T | null) ?? fallback } catch { return fallback }
+}
+function currentUserId() { return readJson<{ id?: string }>('policy-desk.mock-auth.v1', {}).id ?? 'mock-user' }
+const asPreferences = (value: PreferencesInput): NotificationPreferences => ({ ...value, account: true, lockedCategories: ['account'] })
+
+function resolveRules(workspaceId: string): WorkspaceRule[] {
+  const saved = readJson<Record<string, Record<string, { enabled: boolean; roles: RuleRole[] }>>>(MOCK_RULES_KEY, {})[workspaceId] ?? {}
+  return CATALOGUE.map((entry) => {
+    const override = saved[entry.type]
+    return { ...entry, enabled: override?.enabled ?? entry.defaultRoles.length > 0, roles: override?.roles ?? [...entry.defaultRoles] }
+  })
+}
+
 export const mockNotificationRepository: NotificationRepository = {
+  async getPreferences() {
+    await simulateMockLoading('notification-preferences')
+    failMockRequest('notification-preferences')
+    // A first-time user has both switches on.
+    return asPreferences(readJson<Record<string, PreferencesInput>>(MOCK_PREFERENCES_KEY, {})[currentUserId()] ?? { app: true, workspace: true })
+  },
+  async putPreferences(input) {
+    await simulateMockLoading('notification-preferences-save')
+    failMockRequest('notification-preferences-save')
+    const value = { app: input.app, workspace: input.workspace }
+    window.localStorage.setItem(MOCK_PREFERENCES_KEY, JSON.stringify({ ...readJson(MOCK_PREFERENCES_KEY, {}), [currentUserId()]: value }))
+    return asPreferences(value)
+  },
+  async getRules(workspaceId) {
+    await simulateMockLoading('notification-rules')
+    failMockRequest('notification-rules')
+    const { role } = getMockWorkspaceAccess(workspaceId)
+    if (!role || flag('forbidden', 'notification-rules')) throw new ApiError('You don’t have access to this workspace.', 403)
+    return { canManage: role === 'owner', rules: flag('empty', 'notification-rules') ? [] : resolveRules(workspaceId) }
+  },
+  async putRules(workspaceId, rules: RuleInput[]) {
+    await simulateMockLoading('notification-rules-save')
+    failMockRequest('notification-rules-save')
+    if (getMockWorkspaceAccess(workspaceId).role !== 'owner') throw new ApiError('Only the Owner can change notification rules.', 403)
+    const catalogue = new Map(CATALOGUE.map((entry) => [entry.type, entry]))
+    for (const rule of rules) {
+      const entry = catalogue.get(rule.type)
+      if (!entry) throw new ApiError(`Unknown event: ${rule.type}.`, 422)
+      if (rule.roles.some((role) => !entry.allowedRoles.includes(role))) throw new ApiError(`Roles: not allowed for ${rule.type}.`, 422)
+    }
+    const all = readJson<Record<string, Record<string, { enabled: boolean; roles: RuleRole[] }>>>(MOCK_RULES_KEY, {})
+    const next = { ...(all[workspaceId] ?? {}) }
+    for (const rule of rules) next[rule.type] = { enabled: rule.enabled, roles: rule.roles }
+    window.localStorage.setItem(MOCK_RULES_KEY, JSON.stringify({ ...all, [workspaceId]: next }))
+    return { canManage: true, rules: resolveRules(workspaceId) }
+  },
   async list(filters, limit, cursor) {
     await simulateMockLoading('notifications')
     failMockRequest('notifications')

@@ -18,8 +18,21 @@ export type FeedPage = { items: AppNotification[]; nextCursor: string | null }
 export type UnreadCount = { count: number; newestAt: string | null }
 export type MarkAllInput = { upTo: string; category?: NotificationCategory; workspaceId?: string }
 
+/** The two switches a person can change; Account & security is always on. */
+export type PreferencesInput = { app: boolean; workspace: boolean }
+export type NotificationPreferences = PreferencesInput & { account: true; lockedCategories: Array<'account'> }
+
+export type RuleRole = 'owner' | 'security_admin' | 'reviewer'
+export type RuleInput = { type: string; enabled: boolean; roles: RuleRole[] }
+export type WorkspaceRule = RuleInput & { allowedRoles: RuleRole[]; defaultRoles: RuleRole[] }
+export type WorkspaceRules = { canManage: boolean; rules: WorkspaceRule[] }
+
 /** What the screens use; the API and the mock mode both implement it. */
 export type NotificationRepository = {
+  getPreferences(): Promise<NotificationPreferences>
+  putPreferences(input: PreferencesInput): Promise<NotificationPreferences>
+  getRules(workspaceId: string): Promise<WorkspaceRules>
+  putRules(workspaceId: string, rules: RuleInput[]): Promise<WorkspaceRules>
   list(filters: FeedFilters, limit: number, cursor?: string): Promise<FeedPage>
   count(): Promise<UnreadCount>
   markOne(id: string, read: boolean): Promise<void>
