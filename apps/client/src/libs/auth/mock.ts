@@ -23,7 +23,7 @@ function rateLimitError(): Error {
 const avatarLimits = { maxBytes: 2 * 1024 * 1024 }
 
 export const mockAuthService: AuthService = {
-  async getCurrentUser() { await simulateMockLoading(); return readSession() },
+  async getCurrentUser() { await simulateMockLoading('auth-current-user'); return readSession() },
   async signIn(email, password) {
     const normalizedEmail = email.trim().toLocaleLowerCase()
     if ((failedSignInAttempts.get(normalizedEmail) ?? 0) >= MOCK_FAILURE_LIMIT) throw rateLimitError()

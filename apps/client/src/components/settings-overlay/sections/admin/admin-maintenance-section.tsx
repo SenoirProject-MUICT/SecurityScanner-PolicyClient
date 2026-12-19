@@ -21,6 +21,8 @@ import { SectionHeader } from '../../section-header'
 import { sectionById } from '../../sections'
 import { useReportDirty } from '../../settings-context'
 import { AdminLostAccess } from './admin-lost-access'
+import { MaintenanceReturnTime } from './maintenance-return-time'
+import { readReturnTime, resolveReturnTime, type ReturnTimeDraft } from './maintenance-return-time-value'
 import { RecentChanges } from './recent-changes'
 import './admin.css'
 
@@ -29,23 +31,8 @@ const MAX_MESSAGE = 280
 
 type DraftFields = {
   message?: string
-  backAtInput?: string
+  backAt?: ReturnTimeDraft
   note?: string
-}
-
-function isoToLocalInput(iso: string | null): string {
-  if (!iso) return ''
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-function localInputToIso(value: string): string | null {
-  const trimmed = value.trim()
-  if (!trimmed) return null
-  const date = new Date(trimmed)
-  return Number.isNaN(date.getTime()) ? null : date.toISOString()
 }
 
 function formatStartedSince(iso: string | null): string {
@@ -85,18 +72,20 @@ export default function AdminMaintenanceSection() {
   const noteId = useId()
   const cancelRef = useRef<HTMLButtonElement>(null)
   const messageRef = useRef<HTMLTextAreaElement>(null)
-  const backAtRef = useRef<HTMLInputElement>(null)
+  const backAtDateRef = useRef<HTMLButtonElement>(null)
+  const backAtTimeRef = useRef<HTMLInputElement>(null)
 
   const saved = query.data
-  const savedBackAtInput = isoToLocalInput(saved?.backAt ?? null)
   const message = draft.message ?? saved?.message ?? ''
-  const backAtInput = draft.backAtInput ?? savedBackAtInput
+  const backAt = draft.backAt ?? readReturnTime(saved?.backAt)
+  const { iso: backAtIso, error: backAtError } = resolveReturnTime(backAt, saved?.backAt)
   const note = draft.note ?? saved?.note ?? ''
 
   const dirty = Boolean(
     saved &&
       (message !== saved.message ||
-        backAtInput !== savedBackAtInput ||
+        backAtError ||
+        backAtIso !== saved.backAt ||
         note !== (saved.note ?? '')),
   )
 
@@ -143,8 +132,15 @@ export default function AdminMaintenanceSection() {
 
   const updateRunning = Boolean(updateJob)
 
+  function validateBackAt() {
+    if (!backAtError) return true
+    setFieldErrors((current) => ({ ...current, backAt: backAtError }))
+    backAtTimeRef.current?.focus()
+    return false
+  }
+
   function submitState(nextEnabled: boolean, announce: string) {
-    if (!saved || save.isPending) return
+    if (!saved || save.isPending || !validateBackAt()) return
     setFieldErrors({})
     setFormError('')
     setConflict(false)
@@ -152,7 +148,7 @@ export default function AdminMaintenanceSection() {
       {
         enabled: nextEnabled,
         message,
-        backAt: localInputToIso(backAtInput),
+        backAt: backAtIso,
         note: note.trim() || null,
         version: saved.version,
       },
@@ -177,7 +173,7 @@ export default function AdminMaintenanceSection() {
             if (cause.status === HttpStatus.UnprocessableEntity && cause.fields) {
               setFieldErrors(cause.fields)
               if (cause.fields.message) messageRef.current?.focus()
-              else if (cause.fields.backAt) backAtRef.current?.focus()
+              else if (cause.fields.backAt) backAtTimeRef.current?.focus()
               return
             }
           }
@@ -188,7 +184,7 @@ export default function AdminMaintenanceSection() {
   }
 
   function handleSwitchChange(checked: boolean) {
-    if (updateRunning || save.isPending) return
+    if (updateRunning || save.isPending || !validateBackAt()) return
     if (checked) {
       setConfirmOpen(true)
     } else {
@@ -196,11 +192,12 @@ export default function AdminMaintenanceSection() {
     }
   }
 
-  const backAtIso = localInputToIso(backAtInput)
   const backAroundText = formatBackAround(backAtIso)
-  const previewParams = new URLSearchParams({ preview: '1' })
-  if (message.trim()) previewParams.set('message', message.trim().slice(0, MAX_MESSAGE))
-  if (backAtIso) previewParams.set('backAt', backAtIso)
+  const previewParams = new URLSearchParams({
+    preview: '1',
+    message: message.trim().slice(0, MAX_MESSAGE),
+    backAt: backAtIso ?? '',
+  })
   const previewHref = `/maintenance?${previewParams.toString()}`
 
   return (
@@ -289,30 +286,21 @@ export default function AdminMaintenanceSection() {
           <SettingsRow
             rowId="maintenance-back-at"
             label="Back around"
-            help="Optional. Shown in each person’s own time."
+            help="Optional. Use 24-hour time. Visitors see it in their own time zone."
             htmlFor={backAtId}
             wide
           >
-            <div className="adm-field-stack">
-              <input
-                ref={backAtRef}
-                id={backAtId}
-                type="datetime-local"
-                className="adm-input adm-input-time"
-                value={backAtInput}
-                aria-invalid={Boolean(fieldErrors.backAt) || undefined}
-                aria-describedby={fieldErrors.backAt ? `${backAtId}-error` : undefined}
-                onChange={(event) => {
-                  setDraft((current) => ({ ...current, backAtInput: event.target.value }))
-                  if (fieldErrors.backAt) setFieldErrors((current) => ({ ...current, backAt: '' }))
-                }}
-              />
-              {fieldErrors.backAt && (
-                <p id={`${backAtId}-error`} className="adm-field-error" role="alert">
-                  {fieldErrors.backAt}
-                </p>
-              )}
-            </div>
+            <MaintenanceReturnTime
+              id={backAtId}
+              value={backAt}
+              error={fieldErrors.backAt}
+              dateRef={backAtDateRef}
+              timeRef={backAtTimeRef}
+              onChange={(value) => {
+                setDraft((current) => ({ ...current, backAt: value }))
+                if (fieldErrors.backAt) setFieldErrors((current) => ({ ...current, backAt: '' }))
+              }}
+            />
           </SettingsRow>
 
           <SettingsRow
@@ -352,15 +340,17 @@ export default function AdminMaintenanceSection() {
               {save.isPending ? 'Saving…' : 'Save page'}
             </Button>
           )}
-          <a
-            className="adm-preview-link"
-            href={previewHref}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Preview the maintenance page
-            <ExternalLink aria-hidden="true" strokeWidth={1.75} />
-          </a>
+          {backAtError ? (
+            <button type="button" className="adm-preview-link cursor-pointer" onClick={validateBackAt}>
+              Preview the maintenance page
+              <ExternalLink aria-hidden="true" strokeWidth={1.75} />
+            </button>
+          ) : (
+            <a className="adm-preview-link" href={previewHref} target="_blank" rel="noopener noreferrer">
+              Preview the maintenance page
+              <ExternalLink aria-hidden="true" strokeWidth={1.75} />
+            </a>
+          )}
         </div>
 
         {formError && (
