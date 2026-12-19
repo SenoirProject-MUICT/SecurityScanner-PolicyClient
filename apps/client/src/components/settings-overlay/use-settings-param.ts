@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { PHONE_LAYOUT_QUERY } from '@/libs/hooks/use-mobile'
+import { withoutGithubAppReturn } from '@/libs/repositories/callback'
 import { useSettingsOverlayStore } from '@/stores/settings-overlay-store'
 import { DEFAULT_SECTION, isSectionId, type SectionId } from './sections'
 
@@ -22,7 +23,13 @@ export function useSettingsParam() {
   const listBelow = current?.settingsListBelow === true
 
   const withParam = useCallback((value: string | null) => {
-    const params = new URLSearchParams(window.location.search)
+    const previous = new URLSearchParams(window.location.search)
+    const from = previous.get('settings')
+    // Clear a return message when leaving its section, but keep it during role-aware normalization.
+    const normalizingGithub = from === 'github' && (value === 'admin-github' || value === 'about')
+    const leaving = from !== value && !normalizingGithub
+    const params = leaving && previous.has('github_app') ? withoutGithubAppReturn(previous) : previous
+    if (leaving) params.delete('github-result')
     if (value === null) params.delete('settings')
     else params.set('settings', value)
     const text = params.toString()

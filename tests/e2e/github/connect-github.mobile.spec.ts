@@ -7,7 +7,7 @@ test.skip(({ mode }) => mode !== 'mock', 'The mock client holds the GitHub App s
 
 test.describe('Connect GitHub on a phone', () => {
   test('is a bottom sheet with Continue first and 44px targets @mobile', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
+    await openMockWorkspace(page, { path: '?settings=github', shell: false })
     await githubRegion(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
     const sheet = connectDialog(page)
     await expect(sheet).toBeVisible()
@@ -31,5 +31,10 @@ test.describe('Connect GitHub on a phone', () => {
     await sheet.getByRole('radio', { name: /An organization/ }).check()
     expect((await sheet.locator('.connect-github-input').boundingBox())!.height).toBeGreaterThanOrEqual(44)
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+    await sheet.getByRole('button', { name: 'Not now' }).click()
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    await settings.getByRole('button', { name: 'Back to settings' }).click()
+    await settings.getByRole('button', { name: 'Close settings' }).click()
+    await expect(settings).toBeHidden()
   })
 })

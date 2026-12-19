@@ -43,10 +43,15 @@ export function safeLink(link: string | null): string | null {
   return link
 }
 
-/** A path for the router: server links to a workspace already carry its id; the others get the current one. */
-export function resolveLink(link: string | null, workspaceId: string, withWorkspace: (path: string, id: string) => string): string | null {
-  const safe = safeLink(link)
+/** A path for the router, including the original destinations stored on older notifications. */
+export function resolveLink(item: AppNotification, workspaceId: string, withWorkspace: (path: string, id: string) => string): string | null {
+  let safe = safeLink(item.link)
   if (!safe) return null
+  if (safe === '/app-settings' || safe === '/app-settings?section=about') {
+    if (item.type === 'app.update_available') safe = '/?settings=admin-update'
+    else if (item.type === 'app.release_published') safe = '/?settings=whats-new'
+    else if (item.type === 'account.platform_owner_granted') safe = '/?settings=admin-owner'
+  }
   if (safe === '/') return safe // the workspace picker
   return WORKSPACE_PREFIX.test(safe) ? safe : withWorkspace(safe, workspaceId)
 }

@@ -26,9 +26,9 @@ test.describe('Code review naming', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Code review' })).toBeVisible()
   })
 
-  test('uses the same name on the App settings GitHub section @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
-    await expect(page.getByRole('region', { name: 'GitHub' })).toBeVisible()
+  test('uses the same name in GitHub connection settings @regression', async ({ page }) => {
+    await openMockWorkspace(page, { path: '?settings=github', shell: false })
+    await expect(page.getByRole('heading', { name: 'GitHub connection', exact: true })).toBeVisible()
     await connectGithubApp(page)
     await connectDialog(page).getByRole('button', { name: 'Done' }).click()
     await page.getByRole('link', { name: 'Open code review' }).click()

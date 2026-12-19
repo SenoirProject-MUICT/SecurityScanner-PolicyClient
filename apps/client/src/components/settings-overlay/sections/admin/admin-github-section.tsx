@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useLocation, useMatches, useSearchParams } from 'react-router'
 import { ExternalLink } from 'lucide-react'
 import {
   AlertDialog,
@@ -14,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConnectGithubDialog } from '@/components/github/connect-github-dialog'
+import { GithubReturnDialog } from '@/components/github/github-return-dialog'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { SettingsSection } from '@/components/settings/settings-section'
 import { postManifestToGithub } from '@/libs/repositories/github-manifest'
@@ -25,11 +27,13 @@ import {
   useStartPlatformGithubManifest,
 } from '@/libs/platform/hooks'
 import type { GithubProblemKind, GithubSyncProblem, PlatformGithubInfo } from '@/libs/platform/types'
+import { useWorkspaceStore } from '@/stores/workspace-store'
 import { PlainState } from '../../plain-state'
 import { SectionHeader } from '../../section-header'
 import { sectionById } from '../../sections'
 import { AdminLostAccess } from './admin-lost-access'
 import { RecentChanges } from './recent-changes'
+import { WorkspaceInstallation } from './workspace-installation'
 import './admin.css'
 
 const PROBLEM_COPY: Record<GithubProblemKind, { title: string; body: string; showAccessLink?: boolean }> = {
@@ -56,6 +60,11 @@ export default function AdminGithubSection() {
   const section = sectionById('admin-github')
   const query = usePlatformGithub()
   const manifestMutation = useStartPlatformGithubManifest()
+  const workspaceId = useWorkspaceStore((state) => state.enteredWorkspaceId)
+  const matches = useMatches()
+  const inWorkspace = Boolean(workspaceId && matches.some((match) => match.params.workspaceId === workspaceId))
+  const [params, setParams] = useSearchParams()
+  const { state } = useLocation()
   const [connectOpen, setConnectOpen] = useState(false)
   const [replaceOpen, setReplaceOpen] = useState(false)
   const [confirmSlug, setConfirmSlug] = useState('')
@@ -70,6 +79,12 @@ export default function AdminGithubSection() {
   const data = query.data
   const appSlug = data?.app?.slug ?? ''
   const slugMatched = Boolean(appSlug) && confirmSlug === appSlug
+  const result = params.get('github-result')
+  const resultText = result === 'connected' ? 'GitHub App connected.' : result === 'already_connected'
+    ? 'A GitHub App is already connected. Check the connection below.' : result === 'cancelled'
+      ? 'You cancelled on GitHub. Nothing was changed.' : result === 'expired'
+        ? 'The GitHub link expired. Start again from this section.' : result === 'github_error'
+          ? 'GitHub couldn’t finish connecting the app. Try again from this section.' : null
 
   function openReplaceDialog() {
     setConfirmSlug('')
@@ -107,6 +122,14 @@ export default function AdminGithubSection() {
 
   return <>
     <SectionHeader section={section} />
+    {resultText && <div className="adm-block adm-act">
+      <p role="status">{resultText}</p>
+      <div className="adm-act-btns"><Button type="button" variant="ghost" size="sm" onClick={() => setParams((current) => {
+        const next = new URLSearchParams(current)
+        next.delete('github-result')
+        return next
+      }, { replace: true, state })}>Dismiss</Button></div>
+    </div>}
 
     {query.isPending ? (
       <div className="adm-skeleton" aria-busy="true">
@@ -158,6 +181,7 @@ export default function AdminGithubSection() {
 
         <div className={data.checkError ? 'adm-block adm-dimmed' : 'adm-block'}>
           <ConnectionRows data={data} />
+          {inWorkspace && <WorkspaceInstallation workspaceId={workspaceId} />}
         </div>
 
         <SettingsSection
@@ -224,12 +248,13 @@ export default function AdminGithubSection() {
 
     <RecentChanges area="github" />
 
-    <ConnectGithubDialog
-      open={connectOpen}
+    {connectOpen && <ConnectGithubDialog
+      open
       onClose={() => setConnectOpen(false)}
       aboveSettings
       onStartManifest={(input) => manifestMutation.mutateAsync(input)}
-    />
+    />}
+    <GithubReturnDialog headingId="so-heading-admin-github" canRetry={data?.connected === false} onStartManifest={(input) => manifestMutation.mutateAsync(input)} />
 
     <AlertDialog open={replaceOpen} onOpenChange={(next) => { if (!manifestMutation.isPending) setReplaceOpen(next) }}>
       <AlertDialogContent
@@ -305,6 +330,8 @@ function ConnectionRows({ data }: { data: PlatformGithubInfo }) {
               </a>
             )}
           </>
+        ) : data.installation === null ? (
+          <span className="adm-status is-warn"><i aria-hidden="true" />App created · installation pending</span>
         ) : (
           <span className="adm-status is-ok"><i aria-hidden="true" />Connected</span>
         )}

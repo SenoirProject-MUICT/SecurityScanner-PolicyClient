@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, useLocation, useMatches, useNavigate, useParams, useRouteError } from 'react-router'
+import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, replace, useLocation, useMatches, useNavigate, useParams, useRouteError, type LoaderFunctionArgs } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
@@ -49,9 +49,10 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { path: 'notifications', lazy: async () => ({ Component: (await import('@/pages/notifications/page')).NotificationsPage }) },
       // The personal Account page moved into the Settings overlay; old links and bookmarks land on it.
       { path: 'settings', element: <RedirectToSettings section="account" /> },
-      { path: 'app-settings', lazy: async () => ({ Component: (await import('@/pages/app-settings/page')).AppSettingsPage }) },
+      { path: 'app-settings', loader: redirectAppSettings },
     ] },
   ] },
+  { path: '/app-settings', loader: redirectAppSettings },
   { path: '/setup/*', lazy: async () => ({ Component: (await import('@/pages/setup/setup-after-done')).SetupAfterDone }) },
   { path: '*', element: <Navigate to="/" replace /> },
 ] }])
@@ -60,6 +61,15 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
 function RedirectToSettings({ section }: { section: string }) {
   const { workspaceId = '' } = useParams()
   return <Navigate replace to={`${withWorkspaceId('/', workspaceId)}?settings=${section}`} />
+}
+
+/** Old bookmarks and stored notification links open Settings, never a standalone page. */
+function redirectAppSettings({ params: { workspaceId = '' }, request }: LoaderFunctionArgs) {
+  const { searchParams, hash } = new URL(request.url)
+  const about = searchParams.get('section') === 'about' && !searchParams.has('github_app')
+  searchParams.delete('section')
+  searchParams.set('settings', about ? 'about' : 'github')
+  return replace(`${withWorkspaceId('/', workspaceId)}?${searchParams}${hash}`)
 }
 
 export function AppRouter() { return <RouterProvider router={router} /> }
@@ -228,6 +238,6 @@ function ProtectedLayout() {
       {loaderVisible ? <WorkspaceLoading onSettled={handleLoaderSettled} hidden={loaderHidden} /> : accessDenied ? <WorkspaceAccessDeniedPage onRetry={refetch} /> : workspaceLoadError || !workspaces.length ? <WorkspaceSetupPage loadError={workspaceLoadError} accessNotice={accessNotice} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} onRetry={refetch} isMutating={isMutating} /> : workspaceState === 'workspace-picker' ? <WorkspacesPage workspaces={workspaces} accessNotice={accessNotice} enterWorkspace={(workspaceId) => { enterWorkspace(workspaceId); navigate(withWorkspaceId('/', workspaceId), { replace: true }) }} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} leaveWorkspace={leaveMembership} isMutating={isMutating} /> : <Outlet />}
     </motion.div>
   </AnimatePresence>
-  {user && <><SettingsOverlay /><WhatsNewHost /></>}
+  {user && <><SettingsOverlay hasWorkspace={workspaceState === 'workspace-ready'} restoringWorkspace={Boolean(routeWorkspaceId) && loading} /><WhatsNewHost /></>}
   </>
 }

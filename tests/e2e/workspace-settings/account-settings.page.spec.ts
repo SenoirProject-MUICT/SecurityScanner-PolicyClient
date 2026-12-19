@@ -17,7 +17,7 @@ test.describe('account settings', () => {
   test('keeps developer .env instructions out of a production build @regression', async ({ team, mode }) => {
     test.skip(mode !== 'mock' || Boolean(process.env.E2E_DEV_SERVER), 'The mock project serves a production build')
     const page = await team.as('admin')
-    for (const path of ['?settings=account', '/app-settings']) {
+    for (const path of ['?settings=account', '?settings=about']) {
       await page.goto(`/${team.workspaceId}${path}`)
       await expect(page.getByText(/apps\/client\/\.env/)).toHaveCount(0)
       await expect(page.getByText(/apps\/backend\/\.env/)).toHaveCount(0)

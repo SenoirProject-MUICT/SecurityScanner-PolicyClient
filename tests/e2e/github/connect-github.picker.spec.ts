@@ -6,7 +6,7 @@ test.skip(({ mode }) => mode !== 'mock', 'The mock client creates the GitHub App
 
 test.describe('Connect GitHub picker', () => {
   test('choosing an organization shows its field, focused @smoke', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
+    await openMockWorkspace(page, { path: '?settings=github', shell: false })
     await githubRegion(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
     const dialog = connectDialog(page)
     await expect(dialog.getByLabel('Organization name')).toHaveCount(0)
@@ -18,7 +18,7 @@ test.describe('Connect GitHub picker', () => {
   })
 
   test('checks the organization name when Continue is chosen @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
+    await openMockWorkspace(page, { path: '?settings=github', shell: false })
     await githubRegion(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
     const dialog = connectDialog(page)
     await dialog.getByRole('radio', { name: /An organization/ }).check()
@@ -38,7 +38,7 @@ test.describe('Connect GitHub picker', () => {
   })
 
   test('Enter in the field continues, and a personal account is connected @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
+    await openMockWorkspace(page, { path: '?settings=github', shell: false })
     await githubRegion(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
     const dialog = connectDialog(page)
     await dialog.getByRole('radio', { name: /An organization/ }).check()
@@ -59,7 +59,7 @@ test.describe('Connect GitHub picker', () => {
   })
 
   test('connects a personal account by default @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
+    await openMockWorkspace(page, { path: '?settings=github', shell: false })
     await connectGithubApp(page)
     await expect(connectDialog(page).getByText('Personal', { exact: true })).toBeVisible()
     await connectDialog(page).getByRole('link', { name: 'Link repositories' }).click()
@@ -68,7 +68,7 @@ test.describe('Connect GitHub picker', () => {
   })
 
   test('replacing the app asks first, then connects the new account @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
+    await openMockWorkspace(page, { path: '?settings=github', shell: false })
     await connectGithubApp(page)
     await connectDialog(page).getByRole('button', { name: 'Done' }).click()
 
@@ -94,7 +94,7 @@ test.describe('Connect GitHub picker', () => {
   })
 
   test('a server that cannot read the app is reported with a way to retry @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings', githubApp: 'unavailable' })
+    await openMockWorkspace(page, { path: '?settings=github', githubApp: 'unavailable', shell: false })
     const region = githubRegion(page)
     await expect(region.getByText('Can’t read the GitHub connection')).toBeVisible()
     await expect(region.getByText('The connected GitHub App could not be read right now. Try again in a moment.')).toBeVisible()

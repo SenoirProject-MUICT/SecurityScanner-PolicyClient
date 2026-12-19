@@ -147,7 +147,6 @@ def _record_update(user: AuthenticatedUser, action: str, version: str | None = N
 
 def platform_info(request: Request, *, force: bool = False) -> dict:
     info = get_info(request, force=force)
-    latest = info["latest"]
     settings = get_settings()
     directory = Path(settings.update_dir) if settings.update_dir else None
     job = None
@@ -165,21 +164,7 @@ def platform_info(request: Request, *, force: bool = False) -> dict:
                 "state": current.get("state") or "pending",
             }
     return {
-        **{
-            key: info[key]
-            for key in (
-                "currentVersion",
-                "updateAvailable",
-                "canUpdate",
-                "blockedReason",
-                "manualSteps",
-                "checkError",
-                "enabled",
-            )
-        },
-        "latest": {key: latest[key] for key in ("version", "tag", "publishedAt", "url")}
-        if latest
-        else None,
+        **info,
         "installedAt": installed_at,
         "releasesBehind": len(info["releases"]),
         "checkedAt": _cache.get("checked_at") if info["enabled"] else None,

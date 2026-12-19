@@ -1,16 +1,13 @@
-import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { connectDialog, connectGithubApp } from '../support/github'
+import { connectDialog, connectGithubApp, githubRegion as github } from '../support/github'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { toast } from '../support/settings'
 
 test.skip(({ mode }) => mode !== 'mock', 'The mock client provides the sample GitHub account.')
 
-const github = (page: Page) => page.getByRole('region', { name: 'GitHub' })
-
-test.describe('App settings GitHub connection states', () => {
+test.describe('Workspace GitHub connection states', () => {
   test('shows Not connected and connects through the dialog for an admin @smoke', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
+    await openMockWorkspace(page, { path: '?settings=github', shell: false })
     const region = github(page)
 
     await expect(region.getByText('Not connected', { exact: true })).toBeVisible()
@@ -24,7 +21,7 @@ test.describe('App settings GitHub connection states', () => {
     await expect(region.getByText('Organization', { exact: true })).toBeVisible()
     await expect(region.getByText('GitHub App', { exact: true })).toBeVisible()
     await expect(region.getByText('Zentra (acme-labs)', { exact: true })).toBeVisible()
-    await expect(region.getByText('This workspace', { exact: true })).toBeVisible()
+    await expect(region.getByText('Repositories', { exact: true })).toBeVisible()
     await expect(region.getByText('3 repositories linked', { exact: true })).toBeVisible()
 
     const codeReview = region.getByRole('link', { name: 'Open code review', exact: true })
@@ -38,7 +35,7 @@ test.describe('App settings GitHub connection states', () => {
 
   test('shows read-only status to a member who cannot connect GitHub @regression', async ({ page, team }) => {
     await team.as('member')
-    await page.goto(`/${team.workspaceId}/app-settings`)
+    await page.goto(`/${team.workspaceId}?settings=github`)
     const region = github(page)
 
     await expect(region.getByText('Not connected', { exact: true })).toBeVisible()
@@ -48,14 +45,14 @@ test.describe('App settings GitHub connection states', () => {
 
   test('hides Manage on GitHub from a member while showing the connection @regression', async ({ page, team }) => {
     await team.as('admin')
-    await page.goto(`/${team.workspaceId}/app-settings`)
+    await page.goto(`/${team.workspaceId}?settings=github`)
     await connectGithubApp(page)
     await connectDialog(page).getByRole('button', { name: 'Done' }).click()
     await expect(github(page).getByText('Connected', { exact: true })).toBeVisible()
 
-    await team.as('member')
-    await page.goto(`/${team.workspaceId}/app-settings`)
-    const region = github(page)
+    const member = await team.as('member')
+    await member.goto(`/${team.workspaceId}?settings=github`)
+    const region = github(member)
     await expect(region.getByText('Connected', { exact: true })).toBeVisible()
     await expect(region.getByRole('link', { name: 'Manage on GitHub, opens in a new tab' })).toHaveCount(0)
     await expect(region.getByRole('link', { name: 'Open code review', exact: true })).toBeVisible()
@@ -65,7 +62,7 @@ test.describe('App settings GitHub connection states', () => {
     await page.addInitScript(() => {
       localStorage.setItem('policy-desk.github-app.v1', JSON.stringify({ appName: 'Zentra (acme-labs)', appSlug: 'zentra-acme-labs', appUrl: 'https://github.com/apps/zentra-acme-labs', target: { type: 'organization', login: 'acme-labs' }, connectedAt: new Date().toISOString(), workspaceId: 'someone-elses' }))
     })
-    await openMockWorkspace(page, { path: '/app-settings' })
+    await openMockWorkspace(page, { path: '?settings=github', shell: false })
     const region = github(page)
 
     await expect(region.getByText('Setup not finished', { exact: true })).toBeVisible()

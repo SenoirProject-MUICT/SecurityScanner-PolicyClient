@@ -23,7 +23,7 @@ type NotificationRowProps = {
 
 export function NotificationRow({ item, density, now, workspaceId, selectable, selected, onToggle, onOpen, onSetRead }: NotificationRowProps) {
   const unread = !item.readAt
-  const href = resolveLink(item.link, workspaceId, withWorkspaceId)
+  const href = resolveLink(item, workspaceId, withWorkspaceId)
   const text = <span className="ntf-text">
     <span className="ntf-title" title={item.title}>{unread && <span className="sr-only">Unread: </span>}{item.title}</span>
     {density === 'page' && item.body && <span className="ntf-body">{item.body}</span>}

@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router'
+import { Navigate, useLocation, useSearchParams } from 'react-router'
 import { NoPermissionPage } from '@/components/no-permission-page'
 import { WorkspaceLoading } from '@/components/workspace-loading'
+import { usePlatformRole } from '@/libs/platform/hooks'
 import { clearFinishFlag, readFinishFlag } from '@/libs/setup/finish-flag'
 import { usePlatformMe } from '@/libs/setup/hooks'
 import { useAuth } from '@/stores/auth-store'
@@ -23,11 +24,16 @@ export function SetupAfterDone() {
   const returning = pathname.startsWith('/setup/github')
   const result = params.get('result')
   const eligible = Boolean(flag && user && flag.userId === user.id) && !dismissed && !(returning && result === 'not_owner')
+  const adminReturn = Boolean(returning && user && !eligible && !dismissed && RESULTS.some((item) => item === result))
   const me = usePlatformMe(eligible)
+  const platform = usePlatformRole(adminReturn)
 
-  if (isLoading || (eligible && me.isPending)) return <WorkspaceLoading />
+  if (isLoading || (eligible && me.isPending) || (adminReturn && !platform.isFetched)) return <WorkspaceLoading />
   if (eligible && flag && me.data?.isPlatformOwner) {
     return <SetupWizard finishing initialStep={flag.step} githubResult={RESULTS.find((item) => item === result) ?? null} onGone={() => { clearFinishFlag(); setDismissed(true) }} />
+  }
+  if (adminReturn && platform.isPlatformOwner) {
+    return <Navigate replace to={`/?settings=admin-github&github-result=${encodeURIComponent(result ?? '')}`} />
   }
   return <NoPermissionPage />
 }

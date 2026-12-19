@@ -20,8 +20,8 @@ test.describe('Settings overlay: deep links', () => {
     }
   })
 
-  test('the sections are Account, Appearance, Notifications, What’s new, About @regression', async ({ page }) => {
+  test('GitHub connection joins the personal and Zentra sections in a workspace @regression', async ({ page }) => {
     await openMockWorkspace(page, { path: '?settings=account', shell: false })
-    await expect(settingsTabs(page).getByRole('tab')).toHaveText(['Account', 'Appearance', 'Notifications', 'What’s new', 'About'])
+    await expect(settingsTabs(page).getByRole('tab')).toHaveText(['Account', 'Appearance', 'Notifications', 'What’s new', 'About', 'GitHub connection'])
   })
 })

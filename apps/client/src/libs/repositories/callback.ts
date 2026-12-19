@@ -68,7 +68,7 @@ export type GithubAppErrorReason =
 export const githubAppErrors: Record<GithubAppErrorReason, { title: string; message: string }> = {
   expired_state: { title: 'The link from GitHub expired.', message: 'GitHub’s setup link is valid for 10 minutes. Start again and finish it in one go.' },
   invalid_state: { title: 'We couldn’t verify this request.', message: 'For your security nothing was saved. Start again from Zentra.' },
-  not_admin: { title: 'Only workspace owners can connect GitHub.', message: 'Ask an owner to do it from App settings.' },
+  not_admin: { title: 'Only workspace owners can connect GitHub.', message: 'Ask an owner to open the GitHub connection in Settings.' },
   cancelled: { title: 'You cancelled on GitHub.', message: 'Nothing was connected. You can start again whenever you like.' },
   already_connected: { title: 'GitHub is already connected.', message: 'Someone connected it while you were away. Refresh to see it.' },
   owner_mismatch: { title: 'GitHub created the app under a different account.', message: 'The app must belong to the account or organization you chose. Start again and keep your choice on GitHub.' },

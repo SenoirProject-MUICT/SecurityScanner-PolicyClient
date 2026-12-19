@@ -69,7 +69,7 @@ def _callback_url(outcome: github_app_setup.SetupOutcome) -> str:
         query = urlencode({"state": outcome.install_state})
         return f"{get_github_app().web_url}/apps/{slug}/installations/new?{query}"
     reason = github_app_setup.REASONS.get(outcome.reason, "github_error")
-    query = urlencode({"github_app": "error", "reason": reason})
+    query = urlencode({"settings": "github", "github_app": "error", "reason": reason})
     workspace_id = outcome.workspace_id
     if workspace_id and github_app_setup.WORKSPACE_ID.fullmatch(workspace_id):
         return f"{home}/{quote(workspace_id, safe='')}/repositories?{query}"

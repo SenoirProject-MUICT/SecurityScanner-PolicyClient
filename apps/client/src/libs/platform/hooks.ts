@@ -98,12 +98,12 @@ function usePlatformQueryFn<T>(fn: () => Promise<T>) {
 }
 
 /** Whether the signed-in user is the platform owner. Failures resolve to false so regular views never break. */
-export function usePlatformRole() {
+export function usePlatformRole(enabled = true) {
   const { user } = useAuth()
   const query = useQuery({
     queryKey: platformQueryKeys.me(),
     queryFn: () => (isLocalMockPlatform() ? mockSetupService.getMe() : getPlatformMe()),
-    enabled: Boolean(user),
+    enabled: enabled && Boolean(user),
     staleTime: ADMIN_STALE_MS,
     retry: false,
     refetchOnMount: false,
@@ -127,12 +127,13 @@ export function useIsPlatformOwner() {
   }
 }
 
-export function usePlatformUpdate(enabled = true) {
+export function usePlatformUpdate(enabled = true, refetchInterval?: number) {
   const queryFn = usePlatformQueryFn(getPlatformUpdate)
   return useQuery({
     queryKey: platformQueryKeys.update(),
     queryFn,
     enabled,
+    refetchInterval,
     staleTime: ADMIN_STALE_MS,
     retry: false,
   })

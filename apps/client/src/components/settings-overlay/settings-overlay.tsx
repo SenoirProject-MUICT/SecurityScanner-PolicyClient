@@ -46,7 +46,7 @@ function useAdminNavTrailers(enabled: boolean): NavTrailers {
 }
 
 /** Settings, over whatever page is open. Mounted once; renders nothing unless ?settings is present. */
-export function SettingsOverlay() {
+export function SettingsOverlay({ hasWorkspace, restoringWorkspace }: { hasWorkspace: boolean; restoringWorkspace: boolean }) {
   const isMobile = useIsMobile()
   const param = useSettingsParam()
   const { open, raw, section } = param
@@ -75,7 +75,10 @@ export function SettingsOverlay() {
   const sectionIsOffer = section === 'ownership-offer'
   const checkingAdmin = sectionIsAdmin && !platformRole.isFetched
   const checkingOffer = sectionIsOffer && !offerQuery.isFetched
-  const waitingForAccess = checkingAdmin || checkingOffer
+  const githubDestination = section === 'github' && (isPlatformOwner || !hasWorkspace)
+    ? isPlatformOwner ? 'admin-github' : 'about'
+    : null
+  const waitingForAccess = checkingAdmin || checkingOffer || (section === 'github' && (!platformRole.isFetched || restoringWorkspace))
 
   const canStayOnAdmin = isPlatformOwner || retainedAdminSection === section
   const canStayOnOffer = hasOwnershipOffer || retainedOffer
@@ -103,11 +106,12 @@ export function SettingsOverlay() {
   // Unknown or unauthorized values settle on Account; an empty value stays the phone list and becomes Account on desktop.
   useEffect(() => {
     if (!open || waitingForAccess) return
+    if (githubDestination) { normalize(githubDestination); return }
     if (sectionIsAdmin && !canStayOnAdmin) { normalize(DEFAULT_SECTION); return }
     if (sectionIsOffer && !canStayOnOffer) { normalize(DEFAULT_SECTION); return }
     if (isMobile) { if (raw && !section) normalize(DEFAULT_SECTION) }
     else if (!section) normalize(DEFAULT_SECTION)
-  }, [open, waitingForAccess, sectionIsAdmin, canStayOnAdmin, sectionIsOffer, canStayOnOffer, isMobile, raw, section, normalize])
+  }, [open, waitingForAccess, githubDestination, sectionIsAdmin, canStayOnAdmin, sectionIsOffer, canStayOnOffer, isMobile, raw, section, normalize])
 
   useEffect(() => {
     if (section && !sectionIsOffer && (!sectionIsAdmin || isPlatformOwner)) setLastSection(section)
@@ -127,7 +131,7 @@ export function SettingsOverlay() {
 
   if (!open) return null
 
-  const visibleSections = getVisibleSections({ isPlatformOwner, hasOwnershipOffer })
+  const visibleSections = getVisibleSections({ isPlatformOwner, hasOwnershipOffer, hasWorkspace })
   const visibleGroups = getVisibleGroups(visibleSections)
   const lostOwnerMidSession = sectionIsAdmin && !isPlatformOwner && retainedAdminSection === section
   const choose = (target: SectionId) => guard(() => {
@@ -150,7 +154,7 @@ export function SettingsOverlay() {
         visibleSections={visibleSections}
         visibleGroups={visibleGroups}
         trailers={trailers}
-        waitingForAccess={waitingForAccess || unauthorizedSection}
+        waitingForAccess={waitingForAccess || unauthorizedSection || Boolean(githubDestination)}
         lostOwnerMidSession={lostOwnerMidSession}
         ignoreOutsideClose={pending !== null}
       />
@@ -162,7 +166,7 @@ export function SettingsOverlay() {
         visibleSections={visibleSections}
         visibleGroups={visibleGroups}
         trailers={trailers}
-        waitingForAccess={waitingForAccess || unauthorizedSection}
+        waitingForAccess={waitingForAccess || unauthorizedSection || Boolean(githubDestination)}
         lostOwnerMidSession={lostOwnerMidSession}
       />}
     {dirty && <DiscardSettingsDialog

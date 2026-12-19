@@ -36,7 +36,7 @@ function answer(route: Route, body: unknown, status = 200) {
 export async function fakeUpdates(page: Page, options: FakeUpdates = {}) {
   const updates: string[] = []
   const releases = options.releases ?? []
-  await page.route(/\/api\/v1\/updates(\/history)?\?/, async (route) => {
+  await page.route(/\/api\/v1\/(?:platform\/update$|updates\/history\?)/, async (route) => {
     const request = route.request()
     if (request.method() === 'POST') {
       const { version } = request.postDataJSON() as { version: string }
@@ -50,9 +50,15 @@ export async function fakeUpdates(page: Page, options: FakeUpdates = {}) {
       currentVersion: installed, enabled: true, latest: releases[0] ?? null, releases, releasesUrl,
       updateAvailable: releases.length > 0, canUpdate: releases.length > 0 && (options.canUpdate ?? true),
       blockedReason: options.blockedReason ?? null, manualSteps: options.manualSteps ?? [], checkError: options.checkError ?? null,
+      releasesBehind: releases.length, installedAt: null, checkedAt: null, job: null,
     })
   })
   return { updates }
+}
+
+/** Stack teams own a workspace, not the platform. Only these update UI cases stand in for its owner. */
+export async function fakeUpdateOwner(page: Page) {
+  await page.route('**/api/v1/platform/me', (route) => answer(route, { setupCompleted: true, isPlatformOwner: true }))
 }
 
 /** A local stand-in for the part of GitHub's releases API the updater reads. */
