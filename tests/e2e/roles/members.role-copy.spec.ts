@@ -8,8 +8,7 @@ test.describe('invites and join codes create Reviewers', () => {
     await page.getByRole('button', { name: 'Invite people' }).click()
     const dialog = page.getByRole('dialog', { name: 'Invite a member' })
 
-    await expect(dialog).toContainText('as a Reviewer once they accept it')
-    await expect(dialog).toContainText('They always join as a Reviewer; the workspace owner can promote them later')
+    await expect(dialog).toContainText('Only registered accounts can be invited by email—they join as a Reviewer once they accept. Share a join code for people without an account.')
     await expect(dialog.getByRole('combobox')).toHaveCount(0)
   })
 

@@ -83,7 +83,7 @@ test('inviting an unregistered email explains to share a join code @smoke', asyn
   await dialog.getByLabel('Email address').fill(email)
   await dialog.getByRole('button', { name: 'Send invitation' }).click()
   await expect(dialog.getByRole('alert')).toContainText(/join code/i)
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toBeHidden()
   await expect(memberRow(page, email)).toHaveCount(0)
 })
@@ -96,7 +96,7 @@ test('the invite form offers no role choice @smoke', async ({ team }) => {
   await expect(dialog).toContainText(/accept/i)
   await expect(dialog.getByRole('combobox')).toHaveCount(0)
 
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toBeHidden()
 })
 
