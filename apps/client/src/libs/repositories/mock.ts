@@ -265,11 +265,12 @@ export async function mockGetPlatformGithub(): Promise<PlatformGithubInfo> {
   const app = readApp()
   const checkedAt = new Date().toISOString()
   if (!app) return { connected: false, source: null, app: null, target: null, installation: null, manageUrl: null, canReplace: false, sync: null, checkError: null, checkedAt }
+  const hasInstallation = Object.keys(readStore()).length > 0
   return {
     connected: true, source: 'in_app',
     app: { name: app.appName, slug: app.appSlug, url: app.appUrl, createdAt: app.connectedAt },
     target: { login: app.target.login, type: app.target.type === 'organization' ? 'Organization' : 'User' },
-    installation: 'active', manageUrl: app.appUrl, canReplace: true, sync: null, checkError: null, checkedAt,
+    installation: hasInstallation ? 'active' : 'uninstalled', manageUrl: app.appUrl, canReplace: true, sync: null, checkError: null, checkedAt,
   }
 }
 
@@ -284,5 +285,6 @@ export async function mockStartPlatformGithub(input: PlatformGithubManifestInput
   if (app && input.confirmSlug !== app.appSlug) throw new ApiError('Type the app’s name to confirm replacing it.', 422)
   const login = input.target === 'organization' ? organization : 'alex-morgan'
   writeApp({ appName: `Zentra (${login})`, appSlug: `zentra-${login}`, appUrl: `https://github.com/apps/zentra-${login}`, target: { type: input.target, login }, connectedAt: new Date().toISOString(), workspaceId: '' })
+  if (input.replace) writeStore({})
   return { postUrl: '', manifest: null }
 }

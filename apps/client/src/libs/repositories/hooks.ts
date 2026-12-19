@@ -97,6 +97,7 @@ export function useRepositoryConnectionActions() {
     queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.githubAppStatus(workspaceId) }),
     queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.connections(workspaceId) }),
     queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.allReviewRequests(workspaceId) }),
+    queryClient.invalidateQueries({ queryKey: ['platform', 'github'] }),
   ])
   const connectMutation = useMutation({
     mutationKey: repositoryMutationKeys.connect(workspaceId),

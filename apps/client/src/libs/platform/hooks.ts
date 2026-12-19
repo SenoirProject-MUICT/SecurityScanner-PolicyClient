@@ -193,6 +193,8 @@ export function useStartPlatformGithubManifest() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.github() })
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('github') })
+      void queryClient.invalidateQueries({ queryKey: ['github-app-status'] })
+      void queryClient.invalidateQueries({ queryKey: ['repository-connections'] })
     },
     onError: onForbidden,
   })
