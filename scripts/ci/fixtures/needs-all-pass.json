@@ -15,12 +15,12 @@
     "result": "success",
     "outputs": {}
   },
-  "e2e": {
+  "playwright-gate": {
     "result": "success",
     "outputs": {}
   },
-  "visual": {
-    "result": "skipped",
+  "result": {
+    "result": "success",
     "outputs": {}
   }
 }
