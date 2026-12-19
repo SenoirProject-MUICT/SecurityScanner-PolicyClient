@@ -29,6 +29,13 @@ export function overall(needs, conclusion = '') {
   return overallStatus(needs, conclusion)
 }
 
+export function notifyEnabled({ rules, trigger, needs }) {
+  const mappedTrigger = EVENT_MAP[trigger]
+  const rule = mappedTrigger ? rules?.jobs?.notify?.[mappedTrigger] : 'no'
+  const planFailed = Boolean(needs?.plan?.result && needs.plan.result !== 'success')
+  return rule === 'yes' || (planFailed && trigger !== 'pull_request')
+}
+
 // "changes": only a failure, or the first success after a failure, is worth a message.
 export function shouldPost({ mode, status, previous }) {
   if (mode === 'never') return false
@@ -102,8 +109,15 @@ async function main() {
     needs = needsFromJobs(fetchedJobs)
   }
 
+  const rules = loadRules()
+  if (!notifyEnabled({ rules, trigger, needs })) {
+    const mappedTrigger = EVENT_MAP[trigger]
+    const rule = mappedTrigger ? rules.jobs?.notify?.[mappedTrigger] : 'no'
+    return console.log(`Not posting: notify job disabled for trigger "${trigger || 'unknown'}" (rule: ${rule ?? 'none'}).`)
+  }
+
   const status = overall(needs, env.WORKFLOW_CONCLUSION)
-  const mode = env.NOTIFY_MODE || (loadRules().notify[EVENT_MAP[trigger]] ?? 'never')
+  const mode = env.NOTIFY_MODE || (rules.notify[EVENT_MAP[trigger]] ?? 'never')
   const previous = dry || trigger !== 'schedule' ? env.PREVIOUS ?? '' : previousScheduled({ repo, workflow: 'ci.yml', runId: env.RUN_ID })
   if (!shouldPost({ mode, status, previous })) return console.log(`Not posting: ${status} run, notify mode "${mode}", previous "${previous || 'unknown'}".`)
   if (!dry && !env.DISCORD_WEBHOOK_URL) return console.log('DISCORD_WEBHOOK_URL is not set; no Discord message.')

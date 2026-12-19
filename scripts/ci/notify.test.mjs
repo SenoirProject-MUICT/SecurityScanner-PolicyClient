@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { LEGACY_TITLE, decide, failureBody, formatTimestamp, greenBody, issuesToClose, title } from './failure-issue.mjs'
 import { clean, failedTests, needsFromJobs } from './failures.mjs'
-import { buildPayload, jobLines, overall, shouldPost } from './notify-discord.mjs'
+import { buildPayload, jobLines, notifyEnabled, overall, shouldPost } from './notify-discord.mjs'
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'))
 const base = { trigger: 'schedule', branch: 'main', sha: 'abcdef1234567', subject: 'feat: x', runUrl: 'https://github.com/o/r/actions/runs/1', startedAt: '2026-12-15T00:00:00Z', now: Date.parse('2026-12-15T00:12:05Z') }
@@ -112,6 +112,21 @@ test('when to post', () => {
   assert.equal(shouldPost({ mode: 'changes', status: 'failed', previous: 'failure' }), true)
   assert.equal(shouldPost({ mode: 'changes', status: 'cancelled', previous: 'failure' }), false)
   assert.equal(shouldPost({ mode: 'never', status: 'failed', previous: '' }), false)
+})
+
+test('notifyEnabled honors jobs.notify trigger rule and preserves Plan-failure fallback', () => {
+  const rules = {
+    jobs: { notify: { pull_request: 'no', push: 'no', schedule: 'yes', manual: 'yes' } },
+    notify: { push: 'always', schedule: 'changes', manual: 'always' },
+  }
+  const okPlan = { plan: { result: 'success' } }
+  const failedPlan = { plan: { result: 'failure' } }
+
+  assert.equal(notifyEnabled({ rules, trigger: 'push', needs: okPlan }), false)
+  assert.equal(notifyEnabled({ rules, trigger: 'push', needs: failedPlan }), true)
+  assert.equal(notifyEnabled({ rules, trigger: 'pull_request', needs: failedPlan }), false)
+  assert.equal(notifyEnabled({ rules, trigger: 'schedule', needs: okPlan }), true)
+  assert.equal(notifyEnabled({ rules, trigger: 'workflow_dispatch', needs: okPlan }), true)
 })
 
 test('untrusted text is neutralised and cut to Discord limits', () => {
