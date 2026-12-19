@@ -1,0 +1,134 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+          - /url: /mock-workspace-8a90d9a9
+          - img "Zentra" [ref=e12]:
+            - img [ref=e13]
+        - button "Workspace menu, currently E2E workspace" [ref=e14] [cursor=pointer]:
+          - generic [ref=e16]: EW
+          - generic [ref=e17]:
+            - strong [ref=e18]: E2E workspace
+            - generic [ref=e19]: Owner · 3 members
+          - img [ref=e20]
+        - generic [ref=e23]:
+          - button "Search policies" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e28]: Search
+            - generic [ref=e29]: Ctrl K
+          - button "New policy" [ref=e30] [cursor=pointer]:
+            - img [ref=e31]
+      - navigation "Main" [ref=e35]:
+        - list [ref=e38]:
+          - listitem [ref=e39]:
+            - link "Overview" [ref=e40] [cursor=pointer]:
+              - /url: /mock-workspace-8a90d9a9
+              - img [ref=e41]
+              - generic [ref=e46]: Overview
+        - generic [ref=e47]:
+          - button "Library" [expanded] [ref=e48] [cursor=pointer]:
+            - text: Library
+            - img [ref=e49]
+          - list "Library" [ref=e53]:
+            - listitem [ref=e54]:
+              - link "Policies" [ref=e55] [cursor=pointer]:
+                - /url: /mock-workspace-8a90d9a9/policies
+                - img [ref=e56]
+                - generic [ref=e59]: Policies
+            - listitem [ref=e60]:
+              - link "Labels" [ref=e61] [cursor=pointer]:
+                - /url: /mock-workspace-8a90d9a9/labels
+                - img [ref=e62]
+                - generic [ref=e66]: Labels
+            - listitem [ref=e67]:
+              - link "Draft with AI" [ref=e68] [cursor=pointer]:
+                - /url: /mock-workspace-8a90d9a9/assistant
+                - img [ref=e69]
+                - generic [ref=e72]: Draft with AI
+        - generic [ref=e73]:
+          - button "GitHub" [expanded] [ref=e74] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e75]
+          - list "GitHub" [ref=e79]:
+            - listitem [ref=e80]:
+              - link "Code review" [ref=e81] [cursor=pointer]:
+                - /url: /mock-workspace-8a90d9a9/repositories
+                - img [ref=e82]
+                - generic [ref=e86]: Code review
+      - generic [ref=e88]:
+        - button "Account menu, Alex Admin" [ref=e89] [cursor=pointer]:
+          - generic [ref=e91]: AA
+          - generic [ref=e92]:
+            - strong [ref=e93]: Alex Admin
+            - generic "alex@example.com" [ref=e94]
+          - img [ref=e95]
+        - generic [ref=e98]:
+          - button "Notifications" [ref=e99] [cursor=pointer]:
+            - img [ref=e100]
+          - button "Quick settings" [ref=e103] [cursor=pointer]:
+            - img [ref=e104]
+    - generic [ref=e108]:
+      - banner [ref=e109]:
+        - generic [ref=e110]:
+          - button "Toggle sidebar" [ref=e111]:
+            - img
+            - generic [ref=e112]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e113]:
+            - list [ref=e114]:
+              - listitem [ref=e115]:
+                - link "E2E workspace" [ref=e116] [cursor=pointer]:
+                  - /url: /mock-workspace-8a90d9a9
+              - listitem [ref=e117]:
+                - img [ref=e118]
+              - listitem [ref=e120]:
+                - link "Policies" [disabled] [ref=e121]
+      - main [ref=e123]:
+        - generic [ref=e125]:
+          - generic [ref=e127]:
+            - heading "All policies" [level=1] [ref=e128]
+            - generic [ref=e129]:
+              - text: "1"
+              - generic [ref=e130]: policy
+          - generic [ref=e131]:
+            - group "Filter by status" [ref=e132]:
+              - button "All" [pressed] [ref=e133]
+              - button "Active" [ref=e134]
+              - button "Scheduled" [ref=e135]
+              - button "Inactive" [ref=e136]
+              - button "Draft" [ref=e137]
+            - generic [ref=e138]:
+              - img [ref=e139]
+              - generic [ref=e142]: Filter this list
+              - textbox "Filter this list Clear filter text" [active] [ref=e143]:
+                - /placeholder: Filter this list
+                - text: Still
+              - button "Clear filter text" [ref=e144] [cursor=pointer]: ×
+            - 'button "Filter by label: All labels" [ref=e145] [cursor=pointer]':
+              - img [ref=e146]
+            - generic [ref=e149]:
+              - radiogroup "Policy view" [ref=e150]:
+                - radio "List" [checked] [ref=e151] [cursor=pointer]
+                - radio "Calendar" [ref=e152] [cursor=pointer]
+              - group "Card layout" [ref=e153]:
+                - button "Grid view" [pressed] [ref=e154] [cursor=pointer]:
+                  - img
+                - button "List view" [ref=e155] [cursor=pointer]:
+                  - img
+          - link "Still drafting Draft A policy with no summary yet. Alex Admin Updated Dec 19" [ref=e157] [cursor=pointer]:
+            - generic [ref=e158]:
+              - strong [ref=e159]: Still drafting
+              - generic [ref=e160]:
+                - img
+                - text: Draft
+            - generic [ref=e161]: A policy with no summary yet.
+            - generic [ref=e163]:
+              - generic [ref=e164]:
+                - generic [ref=e166]: AA
+                - generic "Alex Admin" [ref=e167]
+              - generic [ref=e168]: Updated Dec 19
+  - region "Notifications alt+T"
+```
