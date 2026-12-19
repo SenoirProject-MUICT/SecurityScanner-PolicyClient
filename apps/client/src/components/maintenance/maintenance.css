@@ -41,16 +41,30 @@
   box-sizing: border-box;
 }
 .mp-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-weight: 700;
   font-size: 16px;
   letter-spacing: -0.015em;
   color: var(--text-primary);
 }
 .mp-preview-note {
-  margin-left: 10px;
-  font-size: 12px;
-  font-weight: 500;
+  padding: 3px 8px;
+  border: 1px solid var(--warning-border);
+  border-radius: 6px;
+  background: var(--warning-surface);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: normal;
   color: var(--warning-text);
+}
+.mp-preview-caption {
+  margin-top: 22px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--warning-border);
+  color: var(--text-secondary);
+  font-size: 13.5px;
 }
 .mp-main {
   flex: 1;
@@ -71,6 +85,7 @@
   color: var(--text-primary);
 }
 .mp-msg {
+  overflow-wrap: anywhere;
   font-size: 17px;
   line-height: 1.55;
   max-width: 46ch;

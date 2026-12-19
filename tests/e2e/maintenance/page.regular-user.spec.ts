@@ -48,4 +48,16 @@ test.describe('Maintenance page: regular users', () => {
     await page.goto('/login')
     await expect(page.getByText('Zentra is in maintenance. Only the platform owner can sign in.')).toBeVisible()
   })
+
+  test('a non-owner’s preview link shows live maintenance without draft content @regression', async ({ page }) => {
+    await seedPlatform(page, { owner: false, maintenance: { enabled: true, message: 'Live maintenance message.' } })
+    await openMockWorkspace(page, { shell: false })
+    await page.goto('/maintenance?preview=1&message=Owner%20draft&backAt=2027-01-22T08%3A30%3A00Z')
+
+    await expect(page.getByText('Live maintenance message.', { exact: true })).toBeVisible()
+    await expect(page.getByText('Owner draft', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('Preview', { exact: true })).toHaveCount(0)
+    await expect(page.getByText(/Expected back around/)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible()
+  })
 })
