@@ -39,13 +39,16 @@ function AlertDialogOverlay({
 function AlertDialogContent({
   className,
   size = "default",
+  nestedBackdrop = false,
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
   size?: "default" | "sm"
+  /** Dim and blur the parent modal behind this confirmation. */
+  nestedBackdrop?: boolean
 }) {
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay />
+      <AlertDialogOverlay forceRender={nestedBackdrop} className={nestedBackdrop ? "bg-black/30" : undefined} />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         data-size={size}

@@ -6,6 +6,29 @@ import { settingsDialog, settingsTabs } from '../support/settings-overlay'
 test.skip(({ mode }) => mode !== 'mock', 'Ownership transfer is tested against mocked platform endpoints.')
 
 test.describe('Administration: Platform owner transfer', () => {
+  for (const device of ['desktop', 'phone'] as const) {
+    test(`Escape closes only the transfer dialog and restores focus (${device}) @a11y${device === 'phone' ? ' @mobile' : ''}`, async ({ page }) => {
+      await fakePlatformAdmin(page)
+      await openMockWorkspace(page, { path: '?settings=admin-owner', shell: false })
+      const settings = settingsDialog(page)
+      const trigger = settings.getByRole('button', { name: 'Transfer ownership…' })
+      await trigger.focus()
+      await page.keyboard.press('Enter')
+
+      const transfer = page.getByRole('dialog', { name: 'Transfer platform ownership' })
+      await expect(transfer.getByRole('textbox', { name: 'New owner’s email' })).toBeFocused()
+      await expect(page.locator('[data-slot="dialog-overlay"][data-open]')).toBeVisible()
+      await page.keyboard.press('Escape')
+
+      await expect(transfer).toBeHidden()
+      await expect(settings.getByRole('heading', { name: 'Platform owner' })).toBeVisible()
+      await expect(trigger).toBeFocused()
+
+      await page.keyboard.press('Escape')
+      await expect(settings).toBeHidden()
+    })
+  }
+
   test('opens dialog focused on email, shows password/email errors, creates pending transfer, and cancels it @regression', async ({ page }) => {
     let attempt = 0
     const admin = await fakePlatformAdmin(page, {
