@@ -137,9 +137,20 @@ test('needsFromJobs maps Policy Platform jobs, ignores raw E2E shards, and prefe
     'playwright-gate': { result: 'success' },
     report: { result: 'success' },
     publish: { result: 'cancelled' },
-    result: { result: 'failure' },
   })
   assert.equal('e2e' in needs, false)
+  assert.equal('result' in needs, false)
+})
+
+test('cancelled run with always() CI result failure stays cancelled', () => {
+  const jobs = [
+    { name: 'Plan', conclusion: 'success' },
+    { name: 'Client / Lint and build', conclusion: 'cancelled' },
+    { name: 'Backend / Checks', conclusion: 'cancelled' },
+    { name: 'CI result', conclusion: 'failure' },
+  ]
+  assert.equal(overall(needsFromJobs(jobs)), 'cancelled')
+  assert.equal(overall({ plan: { result: 'success' }, client: { result: 'cancelled' }, result: { result: 'failure' } }), 'cancelled')
 })
 
 test('recovery after a failed scheduled run says back to green', () => {

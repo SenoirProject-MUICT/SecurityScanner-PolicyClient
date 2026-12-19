@@ -13,7 +13,6 @@ const JOB_NAME_MAP = {
   'Playwright gate': 'playwright-gate',
   'Test report': 'report',
   'Publish report': 'publish',
-  'CI result': 'result',
 }
 
 const RESULT_RANK = { skipped: 1, success: 2, cancelled: 3, failure: 4 }
@@ -57,13 +56,17 @@ export function hasLegacyJobRun(jobs, jobName) {
 
 export function overallStatus(needs, conclusion = '') {
   const hasGate = Boolean(needs && Object.hasOwn(needs, 'playwright-gate'))
-  const results = Object.entries(needs ?? {})
-    .filter(([key]) => !(hasGate && key === 'e2e'))
+  const jobResults = Object.entries(needs ?? {})
+    .filter(([key]) => key !== 'result' && !(hasGate && key === 'e2e'))
     .map(([, value]) => value?.result)
     .filter(Boolean)
-  if (results.includes('failure')) return 'failed'
-  if (results.includes('cancelled')) return 'cancelled'
-  if (results.length) return 'passed'
+  if (jobResults.includes('failure')) return 'failed'
+  if (jobResults.includes('cancelled')) return 'cancelled'
+
+  const resultVerdict = needs?.result?.result
+  if (resultVerdict === 'failure') return 'failed'
+  if (resultVerdict === 'cancelled') return 'cancelled'
+  if (jobResults.length || resultVerdict) return 'passed'
 
   const fallback = normalizeConclusion(conclusion)
   if (fallback === 'failure') return 'failed'
