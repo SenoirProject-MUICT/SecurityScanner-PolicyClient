@@ -10,7 +10,7 @@ test.describe('Administration: GitHub App health', () => {
     await fakePlatformAdmin(page, { github: { installation: null } })
     await openMockWorkspace(page, { path: '?settings=admin-github', shell: false })
     const dialog = settingsDialog(page)
-    await expect(dialog.getByText('App created · installation pending')).toBeVisible()
+    await expect(dialog.getByText('Installation status unavailable')).toBeVisible()
     await expect(dialog.getByText('This workspace', { exact: true })).toHaveCount(0)
     await expect(dialog.getByRole('button', { name: 'Continue on GitHub' })).toHaveCount(0)
     await expect(dialog.getByRole('link', { name: 'Open code review' })).toHaveCount(0)

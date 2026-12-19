@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, replace, useLocation, useMatches, useNavigate, useParams, useRouteError, type LoaderFunctionArgs } from 'react-router'
+import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, replace, useLocation, useMatches, useNavigate, useParams, useRouteError, useSearchParams, type LoaderFunctionArgs } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
@@ -120,12 +120,16 @@ function RoleRouteLayout({ allow, notice, toastId }: { allow: (role: WorkspaceRo
   const { workspaceId = '' } = useParams()
   const navigate = useNavigate()
   const { role, isLoading } = useWorkspaceRole()
+  const [params] = useSearchParams()
+  const returned = params.get('github_app') === 'error' ? params.get('reason') : null
 
   useEffect(() => {
     if (isLoading || allow(role)) return
     toast.info(notice, { id: toastId })
-    navigate(withWorkspaceId('/', workspaceId), { replace: true })
-  }, [isLoading, role, workspaceId, allow, notice, toastId, navigate])
+    // A GitHub return error must still be seen by someone who lost access while on GitHub: show it in About.
+    const query = returned ? `?${new URLSearchParams({ settings: 'about', github_app: 'error', reason: returned })}` : ''
+    navigate(`${withWorkspaceId('/', workspaceId)}${query}`, { replace: true })
+  }, [isLoading, role, workspaceId, allow, notice, toastId, navigate, returned])
 
   if (isLoading || !allow(role)) return null
   return <Outlet />

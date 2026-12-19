@@ -325,7 +325,7 @@ function ConnectionRows({ data }: { data: PlatformGithubInfo }) {
             )}
           </>
         ) : data.installation === null ? (
-          <span className="adm-status is-warn"><i aria-hidden="true" />App created · installation pending</span>
+          <span className="adm-status is-warn"><i aria-hidden="true" />Installation status unavailable</span>
         ) : (
           <span className="adm-status is-ok"><i aria-hidden="true" />Connected</span>
         )}

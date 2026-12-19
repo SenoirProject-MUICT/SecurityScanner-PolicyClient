@@ -58,4 +58,11 @@ test.describe('Workspace GitHub connection states', () => {
     await expect(member).toHaveURL(new RegExp(`/${team.workspaceId}/?$`))
     await expect(github(member)).toHaveCount(0)
   })
+
+  test('keeps a GitHub return error for someone who can no longer open Integrations @regression', async ({ team }) => {
+    const member = await team.as('member')
+    await member.goto(`/${team.workspaceId}/workspace-management?section=integrations&github_app=error&reason=not_admin`)
+    await expect(member).toHaveURL(/settings=about/)
+    await expect(member.getByRole('dialog').filter({ hasText: 'GitHub didn’t finish' })).toBeVisible()
+  })
 })
