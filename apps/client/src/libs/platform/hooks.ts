@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { mockGetPlatformGithub, mockStartPlatformGithub } from '@/libs/repositories/mock'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { mockSetupService } from '@/libs/setup/mock'
@@ -166,7 +167,7 @@ export function useStartPlatformUpdate() {
 }
 
 export function usePlatformGithub(enabled = true) {
-  const queryFn = usePlatformQueryFn(getPlatformGithub)
+  const queryFn = usePlatformQueryFn(isLocalMockPlatform() ? mockGetPlatformGithub : getPlatformGithub)
   return useQuery({
     queryKey: platformQueryKeys.github(),
     queryFn,
@@ -188,7 +189,7 @@ export function useStartPlatformGithubManifest() {
   const queryClient = useQueryClient()
   const onForbidden = useNotifyForbidden()
   return useMutation({
-    mutationFn: (input: PlatformGithubManifestInput) => startPlatformGithubManifest(input),
+    mutationFn: (input: PlatformGithubManifestInput) => (isLocalMockPlatform() ? mockStartPlatformGithub(input) : startPlatformGithubManifest(input)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.github() })
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('github') })

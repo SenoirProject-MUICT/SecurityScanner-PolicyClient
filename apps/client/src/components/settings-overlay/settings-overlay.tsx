@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { useBlocker } from 'react-router'
+import { useBlocker, useNavigate } from 'react-router'
 import { Dialog } from '@base-ui/react/dialog'
 import { Tabs } from '@base-ui/react/tabs'
 import { ArrowLeft, X } from 'lucide-react'
@@ -9,6 +9,10 @@ import { Avatar } from '@/components/ui/avatar'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { hasGithubProblem, useOwnershipOffer, usePlatformGithub, usePlatformMaintenance, usePlatformOwner, usePlatformRole, usePlatformUpdate } from '@/libs/platform/hooks'
 import { useAuth } from '@/stores/auth-store'
+import { useWorkspaceStore } from '@/stores/workspace-store'
+import { useWorkspaceRole } from '@/libs/workspaces/hooks'
+import { canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
+import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useSettingsOverlayStore } from '@/stores/settings-overlay-store'
 import { SettingsDirtyContext } from './settings-context'
 import { DEFAULT_SECTION, getVisibleGroups, getVisibleSections, isAdminSection, sectionById, type SectionDef, type SectionGroup, type SectionId } from './sections'
@@ -53,6 +57,9 @@ export function SettingsOverlay() {
   const { normalize, openSettings, closeSettings, showSection } = param
   const setLastSection = useSettingsOverlayStore((state) => state.setLastSection)
   const platformRole = usePlatformRole()
+  const navigate = useNavigate()
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const workspaceRole = useWorkspaceRole()
   const offerQuery = useOwnershipOffer()
   const isPlatformOwner = platformRole.isPlatformOwner
   const hasOwnershipOffer = Boolean(offerQuery.data) && !isPlatformOwner
@@ -103,11 +110,22 @@ export function SettingsOverlay() {
   // Unknown or unauthorized values settle on Account; an empty value stays the phone list and becomes Account on desktop.
   useEffect(() => {
     if (!open || waitingForAccess) return
+    // An old workspace GitHub link still reaches the workspace owner's Integrations page when they are not the platform owner.
+    if (section === 'admin-github' && !canStayOnAdmin && workspaceId) {
+      if (workspaceRole.isLoading) return
+      if (canViewWorkspaceSettings(workspaceRole.role)) {
+        const params = new URLSearchParams(window.location.search)
+        params.delete('settings')
+        params.set('section', 'integrations')
+        navigate(`${withWorkspaceId('/workspace-management', workspaceId)}?${params}`, { replace: true })
+        return
+      }
+    }
     if (sectionIsAdmin && !canStayOnAdmin) { normalize(DEFAULT_SECTION); return }
     if (sectionIsOffer && !canStayOnOffer) { normalize(DEFAULT_SECTION); return }
     if (isMobile) { if (raw && !section) normalize(DEFAULT_SECTION) }
     else if (!section) normalize(DEFAULT_SECTION)
-  }, [open, waitingForAccess, sectionIsAdmin, canStayOnAdmin, sectionIsOffer, canStayOnOffer, isMobile, raw, section, normalize])
+  }, [open, waitingForAccess, sectionIsAdmin, canStayOnAdmin, sectionIsOffer, canStayOnOffer, isMobile, raw, section, normalize, workspaceId, workspaceRole.isLoading, workspaceRole.role, navigate])
 
   useEffect(() => {
     if (section && !sectionIsOffer && (!sectionIsAdmin || isPlatformOwner)) setLastSection(section)
