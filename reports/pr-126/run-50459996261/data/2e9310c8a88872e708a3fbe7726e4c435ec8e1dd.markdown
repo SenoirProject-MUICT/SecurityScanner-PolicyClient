@@ -1,0 +1,164 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+          - /url: /mock-workspace-8e717104
+          - img "Zentra" [ref=e12]:
+            - img [ref=e13]
+        - button "Workspace menu, currently E2E workspace" [ref=e14] [cursor=pointer]:
+          - generic [ref=e16]: EW
+          - generic [ref=e17]:
+            - strong [ref=e18]: E2E workspace
+            - generic [ref=e19]: Owner · 3 members
+          - img [ref=e20]
+        - generic [ref=e23]:
+          - button "Search policies" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e28]: Search
+            - generic [ref=e29]: Ctrl K
+          - button "New policy" [ref=e30] [cursor=pointer]:
+            - img [ref=e31]
+      - navigation "Main" [ref=e35]:
+        - list [ref=e38]:
+          - listitem [ref=e39]:
+            - link "Overview" [ref=e40] [cursor=pointer]:
+              - /url: /mock-workspace-8e717104
+              - img [ref=e41]
+              - generic [ref=e46]: Overview
+        - generic [ref=e47]:
+          - button "Library" [expanded] [ref=e48] [cursor=pointer]:
+            - text: Library
+            - img [ref=e49]
+          - list "Library" [ref=e53]:
+            - listitem [ref=e54]:
+              - link "Policies" [ref=e55] [cursor=pointer]:
+                - /url: /mock-workspace-8e717104/policies
+                - img [ref=e56]
+                - generic [ref=e59]: Policies
+            - listitem [ref=e60]:
+              - link "Labels" [ref=e61] [cursor=pointer]:
+                - /url: /mock-workspace-8e717104/labels
+                - img [ref=e62]
+                - generic [ref=e66]: Labels
+            - listitem [ref=e67]:
+              - link "Draft with AI" [ref=e68] [cursor=pointer]:
+                - /url: /mock-workspace-8e717104/assistant
+                - img [ref=e69]
+                - generic [ref=e72]: Draft with AI
+        - generic [ref=e73]:
+          - button "GitHub" [expanded] [ref=e74] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e75]
+          - list "GitHub" [ref=e79]:
+            - listitem [ref=e80]:
+              - link "Code review" [ref=e81] [cursor=pointer]:
+                - /url: /mock-workspace-8e717104/repositories
+                - img [ref=e82]
+                - generic [ref=e86]: Code review
+      - generic [ref=e88]:
+        - button "Account menu, Alex Admin" [ref=e89] [cursor=pointer]:
+          - generic [ref=e91]: AA
+          - generic [ref=e92]:
+            - strong [ref=e93]: Alex Admin
+            - generic "alex@example.com" [ref=e94]
+          - img [ref=e95]
+        - generic [ref=e98]:
+          - button "Notifications" [ref=e99] [cursor=pointer]:
+            - img [ref=e100]
+          - button "Quick settings" [ref=e103] [cursor=pointer]:
+            - img [ref=e104]
+    - generic [ref=e108]:
+      - banner [ref=e109]:
+        - generic [ref=e110]:
+          - button "Toggle sidebar" [ref=e111]:
+            - img
+            - generic [ref=e112]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e113]:
+            - list [ref=e114]:
+              - listitem [ref=e115]:
+                - link "E2E workspace" [ref=e116] [cursor=pointer]:
+                  - /url: /mock-workspace-8e717104
+              - listitem [ref=e117]:
+                - img [ref=e118]
+              - listitem [ref=e120]:
+                - link "Policies" [ref=e121] [cursor=pointer]:
+                  - /url: /mock-workspace-8e717104/policies
+              - listitem [ref=e122]:
+                - img [ref=e123]
+              - listitem [ref=e125]:
+                - link "Skeleton" [disabled] [ref=e126]
+      - main [ref=e128]:
+        - generic [ref=e130]:
+          - generic [ref=e131]:
+            - generic [ref=e132]:
+              - heading "Skeleton" [level=1] [ref=e133]
+              - paragraph [ref=e134]:
+                - generic [ref=e135]:
+                  - img
+                  - text: Active
+                - generic [ref=e136]: ·
+                - generic [ref=e137]: Version 1
+                - generic [ref=e138]: ·
+                - generic [ref=e139]: Created by Alex Admin
+                - generic [ref=e140]: ·
+                - generic [ref=e141]:
+                  - text: Updated
+                  - time [ref=e142]: just now
+            - generic [ref=e143]:
+              - button "Edit" [ref=e144]:
+                - img
+                - text: Edit
+              - button "More actions" [ref=e145]:
+                - img
+          - region "Applies to AI checks" [ref=e146]:
+            - status [ref=e147]
+            - generic [ref=e148]:
+              - heading "Applies to AI checks" [level=2] [ref=e149]
+              - paragraph [ref=e150]: Version 1 is approved. It applies until someone turns it off.
+            - generic [ref=e151]:
+              - switch "Applies to AI checks" [checked] [ref=e152]
+              - checkbox [checked] [ref=e153]
+          - generic [ref=e154]:
+            - region "Policy" [ref=e155]:
+              - heading "Policy" [level=2] [ref=e156]
+              - paragraph [ref=e157]:
+                - text: No summary yet.
+                - button "Add a summary" [ref=e158]
+            - complementary "Policy details" [ref=e159]:
+              - region "Details" [ref=e160]:
+                - heading "Details" [level=2] [ref=e161]
+                - generic [ref=e162]:
+                  - generic [ref=e163]:
+                    - term [ref=e164]:
+                      - text: When it applies
+                      - button "What does When it applies mean?" [ref=e165]:
+                        - img [ref=e166]
+                    - definition [ref=e169]: From publishing, no end date
+                  - generic [ref=e170]:
+                    - term [ref=e171]: Created by
+                    - definition [ref=e172]: Alex Admin
+                  - generic [ref=e173]:
+                    - term [ref=e174]: Created
+                    - definition [ref=e175]:
+                      - time [ref=e176]: Dec 19, 2026
+                  - generic [ref=e177]:
+                    - term [ref=e178]: Last changed
+                    - definition [ref=e179]:
+                      - time [ref=e180]: Dec 19, 2026
+              - region "Labels" [ref=e181]:
+                - heading "Labels" [level=2] [ref=e182]
+                - paragraph [ref=e183]:
+                  - text: No labels
+                  - button "Add labels" [ref=e184]
+              - region "Shares a label with" [ref=e185]:
+                - heading "Shares a label with" [level=2] [ref=e186]
+                - paragraph [ref=e187]: No other policy shares these labels.
+            - region "History" [ref=e189]:
+              - heading "History" [level=2] [ref=e190]
+              - paragraph [ref=e191]: No history yet. Changes from now on appear here.
+  - region "Notifications alt+T"
+```
