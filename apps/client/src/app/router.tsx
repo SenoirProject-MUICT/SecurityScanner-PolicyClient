@@ -63,12 +63,16 @@ function RedirectToSettings({ section }: { section: string }) {
   return <Navigate replace to={`${withWorkspaceId('/', workspaceId)}?settings=${section}`} />
 }
 
-/** Old bookmarks and stored notification links open Settings, never a standalone page. */
+/** Old bookmarks and stored notification links open Settings or Workspace Integrations, never a standalone page. */
 function redirectAppSettings({ params: { workspaceId = '' }, request }: LoaderFunctionArgs) {
   const { searchParams, hash } = new URL(request.url)
   const about = searchParams.get('section') === 'about' && !searchParams.has('github_app')
   searchParams.delete('section')
-  searchParams.set('settings', about ? 'about' : 'github')
+  if (searchParams.has('github_app') && workspaceId) {
+    searchParams.set('section', 'integrations')
+    return replace(`${withWorkspaceId('/workspace-management', workspaceId)}?${searchParams}${hash}`)
+  }
+  searchParams.set('settings', about || searchParams.has('github_app') ? 'about' : 'admin-github')
   return replace(`${withWorkspaceId('/', workspaceId)}?${searchParams}${hash}`)
 }
 
@@ -238,6 +242,6 @@ function ProtectedLayout() {
       {loaderVisible ? <WorkspaceLoading onSettled={handleLoaderSettled} hidden={loaderHidden} /> : accessDenied ? <WorkspaceAccessDeniedPage onRetry={refetch} /> : workspaceLoadError || !workspaces.length ? <WorkspaceSetupPage loadError={workspaceLoadError} accessNotice={accessNotice} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} onRetry={refetch} isMutating={isMutating} /> : workspaceState === 'workspace-picker' ? <WorkspacesPage workspaces={workspaces} accessNotice={accessNotice} enterWorkspace={(workspaceId) => { enterWorkspace(workspaceId); navigate(withWorkspaceId('/', workspaceId), { replace: true }) }} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} leaveWorkspace={leaveMembership} isMutating={isMutating} /> : <Outlet />}
     </motion.div>
   </AnimatePresence>
-  {user && <><SettingsOverlay hasWorkspace={workspaceState === 'workspace-ready'} restoringWorkspace={Boolean(routeWorkspaceId) && loading} /><WhatsNewHost /></>}
+  {user && <><SettingsOverlay /><WhatsNewHost /></>}
   </>
 }

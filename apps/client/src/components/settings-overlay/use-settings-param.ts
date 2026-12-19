@@ -25,9 +25,7 @@ export function useSettingsParam() {
   const withParam = useCallback((value: string | null) => {
     const previous = new URLSearchParams(window.location.search)
     const from = previous.get('settings')
-    // Clear a return message when leaving its section, but keep it during role-aware normalization.
-    const normalizingGithub = from === 'github' && (value === 'admin-github' || value === 'about')
-    const leaving = from !== value && !normalizingGithub
+    const leaving = from !== value
     const params = leaving && previous.has('github_app') ? withoutGithubAppReturn(previous) : previous
     if (leaving) params.delete('github-result')
     if (value === null) params.delete('settings')

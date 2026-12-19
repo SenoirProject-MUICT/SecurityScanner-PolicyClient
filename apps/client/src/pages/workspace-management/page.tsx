@@ -8,6 +8,7 @@ import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
 import { DangerSection } from './danger-section'
 import { GeneralSection } from './general-section'
+import { IntegrationsSection } from './integrations-section'
 import { MembersSection } from './members/members-section'
 import { NotificationsSection } from './notifications-section'
 import { SettingsNav } from './settings-nav'
@@ -82,6 +83,7 @@ export function WorkspaceManagementPage() {
         <SettingsPageHeader title={sectionTitles['policy-review'].title} description={sectionTitles['policy-review'].description} />
         <PolicyReviewSettings />
       </>}
+      {section === 'integrations' && <IntegrationsSection key={workspace.id} />}
       {section === 'notifications' && <NotificationsSection key={workspace.id} workspaceId={workspace.id} />}
       {section === 'danger' && isAdmin && <>
         <SettingsPageHeader title={sectionTitles.danger.title} description={sectionTitles.danger.description} />

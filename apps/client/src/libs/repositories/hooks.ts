@@ -94,6 +94,7 @@ export function useRepositoryConnectionActions() {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const refresh = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.githubAppStatus(workspaceId) }),
     queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.connections(workspaceId) }),
     queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.allReviewRequests(workspaceId) }),
   ])

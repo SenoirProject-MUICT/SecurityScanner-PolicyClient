@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useLocation, useMatches, useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { ExternalLink } from 'lucide-react'
 import {
   AlertDialog,
@@ -27,24 +27,22 @@ import {
   useStartPlatformGithubManifest,
 } from '@/libs/platform/hooks'
 import type { GithubProblemKind, GithubSyncProblem, PlatformGithubInfo } from '@/libs/platform/types'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 import { PlainState } from '../../plain-state'
 import { SectionHeader } from '../../section-header'
 import { sectionById } from '../../sections'
 import { AdminLostAccess } from './admin-lost-access'
 import { RecentChanges } from './recent-changes'
-import { WorkspaceInstallation } from './workspace-installation'
 import './admin.css'
 
 const PROBLEM_COPY: Record<GithubProblemKind, { title: string; body: string; showAccessLink?: boolean }> = {
   lost_permission: {
     title: 'Lost permission',
-    body: 'GitHub answered 403: the app can no longer read them. Usually they were removed from the app’s repository access. Workspace owners see which ones on their Repositories page.',
+    body: 'GitHub answered 403: the app can no longer read them. Usually they were removed from the app’s repository access. Workspace owners see which ones in Code review.',
     showAccessLink: true,
   },
   not_found: {
     title: 'Not found',
-    body: 'GitHub answered 404: the repository was deleted, renamed, or moved out of reach. Workspace owners can see which ones on their Repositories page.',
+    body: 'GitHub answered 404: the repository was deleted, renamed, or moved out of reach. Workspace owners can see which ones in Code review.',
   },
   rate_limited: {
     title: 'Rate limited',
@@ -52,7 +50,7 @@ const PROBLEM_COPY: Record<GithubProblemKind, { title: string; body: string; sho
   },
   other: {
     title: 'Sync error',
-    body: 'Some repositories failed to sync on the last attempt. Workspace owners see the latest status on their Repositories page.',
+    body: 'Some repositories failed to sync on the last attempt. Workspace owners see the latest status in Code review.',
   },
 }
 
@@ -60,9 +58,6 @@ export default function AdminGithubSection() {
   const section = sectionById('admin-github')
   const query = usePlatformGithub()
   const manifestMutation = useStartPlatformGithubManifest()
-  const workspaceId = useWorkspaceStore((state) => state.enteredWorkspaceId)
-  const matches = useMatches()
-  const inWorkspace = Boolean(workspaceId && matches.some((match) => match.params.workspaceId === workspaceId))
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
   const [connectOpen, setConnectOpen] = useState(false)
@@ -181,7 +176,6 @@ export default function AdminGithubSection() {
 
         <div className={data.checkError ? 'adm-block adm-dimmed' : 'adm-block'}>
           <ConnectionRows data={data} />
-          {inWorkspace && <WorkspaceInstallation workspaceId={workspaceId} />}
         </div>
 
         <SettingsSection

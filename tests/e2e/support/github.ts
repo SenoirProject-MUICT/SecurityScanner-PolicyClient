@@ -4,16 +4,28 @@ import { expect } from '@playwright/test'
 /** The Connect GitHub dialog (a dialog on desktop, a bottom sheet on a phone). */
 export const connectDialog = (page: Page) => page.getByRole('dialog', { name: /^(Connect GitHub|GitHub didn’t finish|GitHub is connected|Replace the GitHub app)$/ })
 
-export const githubRegion = (page: Page) => page.getByRole('region', { name: 'This workspace', exact: true })
+export const githubRegion = (page: Page) => page.getByRole('region', { name: 'GitHub', exact: true })
 
-/** Opens the dialog from the workspace’s GitHub settings; the mock creates the App in place. */
-export async function connectGithubApp(page: Page, options: { organization?: string } = {}) {
-  await githubRegion(page).getByRole('button', { name: /^(Connect GitHub|Try again)$/ }).click()
-  const dialog = connectDialog(page)
-  if (options.organization) {
-    await dialog.getByRole('radio', { name: /An organization/ }).check()
-    await dialog.getByLabel('Organization name').fill(options.organization)
-  }
-  await dialog.getByRole('button', { name: 'Continue to GitHub' }).click()
-  await expect(dialog.getByRole('heading', { name: 'GitHub is connected' })).toBeVisible()
+/** Seeds an already-created platform GitHub App in mock storage so Workspace Settings → Integrations can install it. */
+export async function seedConfiguredGithubApp(page: Page, options: { login?: string; type?: 'organization' | 'personal'; appName?: string; appSlug?: string } = {}) {
+  const login = options.login ?? 'acme-labs'
+  const type = options.type ?? 'organization'
+  const appName = options.appName ?? `Zentra (${login})`
+  const appSlug = options.appSlug ?? `zentra-${login}`
+  await page.addInitScript((app) => {
+    localStorage.setItem('policy-desk.github-app.v1', JSON.stringify(app))
+  }, {
+    appName,
+    appSlug,
+    appUrl: `https://github.com/apps/${appSlug}`,
+    target: { type, login },
+    connectedAt: new Date().toISOString(),
+    workspaceId: 'platform-app',
+  })
+}
+
+/** Connects the workspace to an already-configured GitHub App from Workspace Settings → Integrations. */
+export async function connectWorkspaceGithub(page: Page) {
+  await githubRegion(page).getByRole('button', { name: /^(Continue on GitHub|Connect GitHub)$/ }).click()
+  await expect(githubRegion(page).getByText('Connected', { exact: true })).toBeVisible()
 }

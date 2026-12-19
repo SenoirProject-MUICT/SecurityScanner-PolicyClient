@@ -22,11 +22,12 @@ export function RepositoriesPage() {
     setSearchParams(withoutGithubCallback, { replace: true })
   }, [searchParams, setSearchParams])
 
-  // Older GitHub manifest callbacks returned here without a Settings destination.
-  if (searchParams.get('github_app') === 'error' && !searchParams.has('settings')) {
+  // Older GitHub manifest callbacks returned here without a destination.
+  if (searchParams.get('github_app') === 'error') {
     const next = new URLSearchParams(searchParams)
-    next.set('settings', 'github')
-    return <Navigate replace to={{ search: `?${next}` }} />
+    next.delete('settings')
+    next.set('section', 'integrations')
+    return <Navigate replace to={`../workspace-management?${next}`} />
   }
 
   return <RepositoryConnections isChoosingAccount={outcome?.kind === 'choose' || outcome?.kind === 'confirm'} focusConnect={focusConnect}>

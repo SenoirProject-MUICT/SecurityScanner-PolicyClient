@@ -105,8 +105,8 @@ test.describe('Installation settings without an active workspace', () => {
         } else {
           await expect(dialog.getByRole('tab', { name: /^(GitHub App|App update|Server)/ })).toHaveCount(0)
           await page.goto('/?settings=github')
-          await expect(page).toHaveURL(/\/\?settings=about$/)
-          await expect(dialog.getByRole('heading', { name: 'About', exact: true })).toBeVisible()
+          await expect(page).toHaveURL(/\/\?settings=account$/)
+          await expect(dialog.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
         }
         await workspaceReads.expectNone()
       })

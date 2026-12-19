@@ -1,14 +1,17 @@
 import { expect, test } from '../support/fixtures'
 import { horizontalOverflow } from '../support/app'
-import { connectDialog, githubRegion } from '../support/github'
+import { fakePlatformAdmin } from '../support/admin'
+import { connectDialog } from '../support/github'
 import { openMockWorkspace } from '../support/mock-workspace'
+import { settingsDialog } from '../support/settings-overlay'
 
 test.skip(({ mode }) => mode !== 'mock', 'The mock client holds the GitHub App state.')
 
 test.describe('Connect GitHub on a phone', () => {
   test('is a bottom sheet with Continue first and 44px targets @mobile', async ({ page }) => {
-    await openMockWorkspace(page, { path: '?settings=github', shell: false })
-    await githubRegion(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
+    await fakePlatformAdmin(page, { github: { connected: false, source: null, app: null, target: null, installation: null, manageUrl: null, canReplace: false, sync: null } })
+    await openMockWorkspace(page, { path: '?settings=admin-github', shell: false })
+    await settingsDialog(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
     const sheet = connectDialog(page)
     await expect(sheet).toBeVisible()
     await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0)

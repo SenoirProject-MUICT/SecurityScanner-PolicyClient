@@ -8,7 +8,6 @@ export type SectionId =
   | 'notifications'
   | 'whats-new'
   | 'about'
-  | 'github'
   | 'ownership-offer'
   | 'admin-update'
   | 'admin-github'
@@ -19,9 +18,9 @@ export type SectionId =
   | 'admin-owner'
 
 export type SectionGroup = 'You' | 'Zentra' | 'Administration'
-export type SectionVisibility = 'always' | 'platform-owner' | 'ownership-offer' | 'workspace-github'
+export type SectionVisibility = 'always' | 'platform-owner' | 'ownership-offer'
 
-export type SettingsRowEntry = { rowId: string; label: string; keywords: string[]; needsWorkspace?: boolean }
+export type SettingsRowEntry = { rowId: string; label: string; keywords: string[] }
 
 export type SectionDef = {
   id: SectionId
@@ -90,14 +89,6 @@ export const SECTIONS: SectionDef[] = [
     Component: lazy(() => import('./sections/about-section')),
   },
   {
-    id: 'github', label: 'GitHub connection', group: 'Zentra', Icon: GithubIcon,
-    visibility: 'workspace-github',
-    description: 'Connect GitHub to this workspace and review pull requests against your policies.',
-    keywords: ['github', 'app', 'install', 'connect', 'repositories'],
-    rows: [{ rowId: 'workspace-github', label: 'Connection', keywords: ['github', 'install', 'status'] }],
-    Component: lazy(() => import('./sections/workspace-github-section')),
-  },
-  {
     id: 'ownership-offer', label: 'Platform owner', group: 'Zentra', Icon: KeyRound,
     visibility: 'ownership-offer',
     description: 'Review a pending request to take over platform ownership.',
@@ -123,7 +114,6 @@ export const SECTIONS: SectionDef[] = [
     keywords: ['github', 'app', 'sync', 'connection', 'replace'],
     rows: [
       { rowId: 'github-connection', label: 'Connection', keywords: ['status', 'suspended', 'uninstalled'] },
-      { rowId: 'workspace-github', label: 'Workspace installation', keywords: ['install', 'connect', 'repositories'], needsWorkspace: true },
       { rowId: 'github-sync', label: 'Sync health', keywords: ['failing', 'repositories', 'permission'] },
       { rowId: 'github-replace', label: 'Replace the GitHub App', keywords: ['replace', 'recreate'] },
     ],
@@ -188,13 +178,12 @@ export const sectionById = (id: SectionId) => SECTIONS.find((section) => section
 export const isSectionId = (value: string): value is SectionId => SECTIONS.some((section) => section.id === value)
 export const isAdminSection = (id: SectionId | null): boolean => Boolean(id && id.startsWith('admin-'))
 
-export function getVisibleSections({ isPlatformOwner, hasOwnershipOffer, hasWorkspace }: { isPlatformOwner: boolean; hasOwnershipOffer: boolean; hasWorkspace: boolean }): SectionDef[] {
+export function getVisibleSections({ isPlatformOwner, hasOwnershipOffer }: { isPlatformOwner: boolean; hasOwnershipOffer: boolean }): SectionDef[] {
   return SECTIONS.filter((section) => {
     if (section.visibility === 'platform-owner') return isPlatformOwner
     if (section.visibility === 'ownership-offer') return hasOwnershipOffer && !isPlatformOwner
-    if (section.visibility === 'workspace-github') return hasWorkspace && !isPlatformOwner
     return true
-  }).map((section) => hasWorkspace ? section : { ...section, rows: section.rows.filter((row) => !row.needsWorkspace) })
+  })
 }
 
 export function getVisibleGroups(sections: SectionDef[]): SectionGroup[] {

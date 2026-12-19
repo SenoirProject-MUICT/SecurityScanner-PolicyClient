@@ -46,7 +46,7 @@ function useAdminNavTrailers(enabled: boolean): NavTrailers {
 }
 
 /** Settings, over whatever page is open. Mounted once; renders nothing unless ?settings is present. */
-export function SettingsOverlay({ hasWorkspace, restoringWorkspace }: { hasWorkspace: boolean; restoringWorkspace: boolean }) {
+export function SettingsOverlay() {
   const isMobile = useIsMobile()
   const param = useSettingsParam()
   const { open, raw, section } = param
@@ -75,10 +75,7 @@ export function SettingsOverlay({ hasWorkspace, restoringWorkspace }: { hasWorks
   const sectionIsOffer = section === 'ownership-offer'
   const checkingAdmin = sectionIsAdmin && !platformRole.isFetched
   const checkingOffer = sectionIsOffer && !offerQuery.isFetched
-  const githubDestination = section === 'github' && (isPlatformOwner || !hasWorkspace)
-    ? isPlatformOwner ? 'admin-github' : 'about'
-    : null
-  const waitingForAccess = checkingAdmin || checkingOffer || (section === 'github' && (!platformRole.isFetched || restoringWorkspace))
+  const waitingForAccess = checkingAdmin || checkingOffer
 
   const canStayOnAdmin = isPlatformOwner || retainedAdminSection === section
   const canStayOnOffer = hasOwnershipOffer || retainedOffer
@@ -106,12 +103,11 @@ export function SettingsOverlay({ hasWorkspace, restoringWorkspace }: { hasWorks
   // Unknown or unauthorized values settle on Account; an empty value stays the phone list and becomes Account on desktop.
   useEffect(() => {
     if (!open || waitingForAccess) return
-    if (githubDestination) { normalize(githubDestination); return }
     if (sectionIsAdmin && !canStayOnAdmin) { normalize(DEFAULT_SECTION); return }
     if (sectionIsOffer && !canStayOnOffer) { normalize(DEFAULT_SECTION); return }
     if (isMobile) { if (raw && !section) normalize(DEFAULT_SECTION) }
     else if (!section) normalize(DEFAULT_SECTION)
-  }, [open, waitingForAccess, githubDestination, sectionIsAdmin, canStayOnAdmin, sectionIsOffer, canStayOnOffer, isMobile, raw, section, normalize])
+  }, [open, waitingForAccess, sectionIsAdmin, canStayOnAdmin, sectionIsOffer, canStayOnOffer, isMobile, raw, section, normalize])
 
   useEffect(() => {
     if (section && !sectionIsOffer && (!sectionIsAdmin || isPlatformOwner)) setLastSection(section)
@@ -131,7 +127,7 @@ export function SettingsOverlay({ hasWorkspace, restoringWorkspace }: { hasWorks
 
   if (!open) return null
 
-  const visibleSections = getVisibleSections({ isPlatformOwner, hasOwnershipOffer, hasWorkspace })
+  const visibleSections = getVisibleSections({ isPlatformOwner, hasOwnershipOffer })
   const visibleGroups = getVisibleGroups(visibleSections)
   const lostOwnerMidSession = sectionIsAdmin && !isPlatformOwner && retainedAdminSection === section
   const choose = (target: SectionId) => guard(() => {
@@ -154,7 +150,7 @@ export function SettingsOverlay({ hasWorkspace, restoringWorkspace }: { hasWorks
         visibleSections={visibleSections}
         visibleGroups={visibleGroups}
         trailers={trailers}
-        waitingForAccess={waitingForAccess || unauthorizedSection || Boolean(githubDestination)}
+        waitingForAccess={waitingForAccess || unauthorizedSection}
         lostOwnerMidSession={lostOwnerMidSession}
         ignoreOutsideClose={pending !== null}
       />
@@ -166,7 +162,7 @@ export function SettingsOverlay({ hasWorkspace, restoringWorkspace }: { hasWorks
         visibleSections={visibleSections}
         visibleGroups={visibleGroups}
         trailers={trailers}
-        waitingForAccess={waitingForAccess || unauthorizedSection || Boolean(githubDestination)}
+        waitingForAccess={waitingForAccess || unauthorizedSection}
         lostOwnerMidSession={lostOwnerMidSession}
       />}
     {dirty && <DiscardSettingsDialog
@@ -304,9 +300,22 @@ function DesktopSettings({
 
   function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.key !== 'Tab' || !popup.current) return
-    const focusables = [...popup.current.querySelectorAll<HTMLElement>(
+    const matches = [...popup.current.querySelectorAll<HTMLElement>(
       'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
     )].filter((el) => el.offsetParent !== null && !el.closest('[inert], [aria-hidden="true"]'))
+    // A radio group is one Tab stop: its checked radio, or its first when none is checked.
+    const radios = new Map<string, HTMLInputElement[]>()
+    for (const el of matches) {
+      if (!(el instanceof HTMLInputElement) || el.type !== 'radio') continue
+      const group = radios.get(el.name) ?? []
+      group.push(el)
+      radios.set(el.name, group)
+    }
+    const focusables = matches.filter((el) => {
+      if (!(el instanceof HTMLInputElement) || el.type !== 'radio' || !el.name) return true
+      const group = radios.get(el.name) ?? [el]
+      return group.some((radio) => radio.checked) ? el.checked : el === group[0]
+    })
     if (focusables.length === 0) return
     const first = focusables[0]
     const last = focusables[focusables.length - 1]

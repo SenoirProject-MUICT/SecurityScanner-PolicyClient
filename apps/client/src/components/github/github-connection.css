@@ -41,4 +41,6 @@
 
 @media (max-width: 767px) {
   .app-settings-connect { width: 100%; }
+  /* Beside the 40px icon and 12px gap, a primary action still spans the whole row on a phone. */
+  .app-settings-github .app-settings-github-actions { width: calc(100% + 52px); margin-left: -52px; }
 }

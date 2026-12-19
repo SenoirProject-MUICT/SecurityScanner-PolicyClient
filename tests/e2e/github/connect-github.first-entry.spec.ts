@@ -1,6 +1,8 @@
 import { expect, test } from '../support/fixtures'
-import { connectDialog, githubRegion } from '../support/github'
+import { fakePlatformAdmin } from '../support/admin'
+import { connectDialog } from '../support/github'
 import { openMockWorkspace } from '../support/mock-workspace'
+import { settingsDialog } from '../support/settings-overlay'
 
 test.skip(({ mode }) => mode !== 'mock', 'The mock client holds the GitHub App state.')
 
@@ -55,10 +57,11 @@ test.describe('Connect GitHub on first entry', () => {
   }
 
   test('after dismissing, the same action lives in GitHub settings @regression', async ({ page }) => {
+    await fakePlatformAdmin(page, { github: { connected: false, source: null, app: null, target: null, installation: null, manageUrl: null, canReplace: false, sync: null } })
     const { workspaceId } = await openMockWorkspace(page, { githubPrompt: true, shell: false })
     await connectDialog(page).getByRole('button', { name: 'Not now' }).click()
-    await page.goto(`/${workspaceId}?settings=github`)
-    const connect = githubRegion(page).getByRole('button', { name: 'Connect GitHub', exact: true })
+    await page.goto(`/${workspaceId}?settings=admin-github`)
+    const connect = settingsDialog(page).getByRole('button', { name: 'Connect GitHub', exact: true })
     await expect(connect).toBeVisible()
     await expect(connectDialog(page)).toHaveCount(0)
     await connect.click()

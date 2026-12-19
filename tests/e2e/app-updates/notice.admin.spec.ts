@@ -53,7 +53,9 @@ test.describe('Announcing an update to admins', () => {
     await team.as('admin')
     const requests: string[] = []
     page.on('request', (request) => {
-      if (/\/api\/v1\/(?:platform\/update$|updates\?)/.test(request.url())) requests.push(new URL(request.url()).pathname)
+      if (request.method() !== 'OPTIONS' && /\/api\/v1\/(?:platform\/update$|updates\?)/.test(request.url())) {
+        requests.push(new URL(request.url()).pathname)
+      }
     })
     await page.goto(`/${team.workspaceId}?settings=admin-update`)
     const settings = settingsDialog(page)
