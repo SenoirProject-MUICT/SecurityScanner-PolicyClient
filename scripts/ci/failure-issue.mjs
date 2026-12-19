@@ -6,7 +6,7 @@
 // Needs only "issues: write" (plus actions: read to list the failed jobs).
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { clean, failedJobs, fetchJobs, githubUrl, needsFromJobs, overallStatus, readTests } from './failures.mjs'
+import { clean, failedJobs, fetchJobs, githubUrl, hasLegacyJobRun, needsFromJobs, overallStatus, readTests } from './failures.mjs'
 import { loadRules } from './rules.mjs'
 
 export const LABEL = 'ci-failure'
@@ -73,6 +73,9 @@ function main() {
     needs = JSON.parse(NEEDS)
   } else {
     fetchedJobs = fetchJobs({ repo: REPO, runId: RUN_ID, attempt: RUN_ATTEMPT })
+    if (hasLegacyJobRun(fetchedJobs, 'Pipeline issue')) {
+      return console.log('Issue tracking skipped: triggering run already ran Pipeline issue.')
+    }
     needs = needsFromJobs(fetchedJobs)
   }
 

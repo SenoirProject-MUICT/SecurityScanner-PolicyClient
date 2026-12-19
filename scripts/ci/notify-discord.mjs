@@ -10,7 +10,7 @@
 // Dry run needs no network: set RUN_STARTED_AT, PREVIOUS (success | failure) and optionally JOBS_JSON (a file) yourself.
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { clean, failedJobs, fetchJobs, githubUrl, needsFromJobs, overallStatus, previousScheduled, readTests, runStartedAt } from './failures.mjs'
+import { clean, failedJobs, fetchJobs, githubUrl, hasLegacyJobRun, needsFromJobs, overallStatus, previousScheduled, readTests, runStartedAt } from './failures.mjs'
 import { loadRules } from './rules.mjs'
 
 const EMOJI = { success: '✅', failure: '❌', cancelled: '⚠️', skipped: '⏭️' }
@@ -70,12 +70,14 @@ export function buildPayload({ needs, conclusion = '', trigger, branch, sha, sub
   const failedField = [...failedList.map((item) => `• ${item}`), ...(failedTestLines.length ? ['', '**Failing tests**', ...failedTestLines.map((name) => `• ${name}`)] : []),
     ...(tests.length > 8 ? [`…and ${tests.length - 8} more`] : [])].join('\n')
   const run = githubUrl(runUrl)
+  const jobsValue = lines.length ? cut(lines.map((line) => line.text).join('\n'), 1024) : '(job details unavailable; see the run)'
+  const shortSummary = lines.map((line) => line.short).join('  ')
   const fields = [
     { name: 'Trigger', value: TRIGGERS[trigger] ?? clean(trigger, 40), inline: true },
     { name: 'Branch', value: clean(branch, 100) || 'unknown', inline: true },
     { name: 'Duration', value: startedAt ? duration(now - Date.parse(startedAt)) : 'unknown', inline: true },
     { name: 'Commit', value: cut(`\`${clean(sha, 40).slice(0, 7)}\` ${clean(subject, 120)}`, 1024) },
-    { name: 'Jobs', value: cut(lines.map((line) => line.text).join('\n'), 1024) },
+    { name: 'Jobs', value: jobsValue },
   ]
   if (status === 'failed' && failedField) fields.push({ name: 'Failed', value: cut(failedField, 1024) })
   if (run) fields.push({ name: 'Run', value: `[Open run](${run})` })
@@ -85,7 +87,7 @@ export function buildPayload({ needs, conclusion = '', trigger, branch, sha, sub
     embeds: [{
       title: `${status === 'passed' ? '✅' : status === 'failed' ? '❌' : '⚠️'} Policy Platform: ${word}`,
       color: COLOR[status],
-      description: cut(lines.map((line) => line.short).join('  '), 4096),
+      ...(shortSummary ? { description: cut(shortSummary, 4096) } : {}),
       fields,
       ...(run ? { url: run } : {}),
       timestamp: new Date(now).toISOString(),
@@ -106,6 +108,9 @@ async function main() {
     needs = JSON.parse(env.NEEDS)
   } else {
     fetchedJobs = loadJobs()
+    if (hasLegacyJobRun(fetchedJobs, 'Discord message')) {
+      return console.log('Not posting: triggering run already ran Discord message.')
+    }
     needs = needsFromJobs(fetchedJobs)
   }
 

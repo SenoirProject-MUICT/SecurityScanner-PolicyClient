@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { LEGACY_TITLE, decide, failureBody, formatTimestamp, greenBody, issuesToClose, title } from './failure-issue.mjs'
-import { clean, failedTests, needsFromJobs } from './failures.mjs'
+import { clean, failedTests, hasLegacyJobRun, needsFromJobs } from './failures.mjs'
 import { buildPayload, jobLines, notifyEnabled, overall, shouldPost } from './notify-discord.mjs'
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'))
@@ -67,6 +67,48 @@ test('playwright-gate drives E2E status and overall verdict', () => {
   }
   assert.equal(overall(mutedFlakyPassed), 'passed')
   assert.ok(jobLines(mutedFlakyPassed).some((line) => line.text === '✅ E2E'))
+})
+
+test('overall preserves report and publish failures/cancellations even when CI result passed', () => {
+  const reportFailed = {
+    client: { result: 'success' },
+    backend: { result: 'success' },
+    database: { result: 'success' },
+    'playwright-gate': { result: 'success' },
+    report: { result: 'failure' },
+    publish: { result: 'skipped' },
+    result: { result: 'success' },
+  }
+  assert.equal(overall(reportFailed), 'failed')
+
+  const publishCancelled = {
+    client: { result: 'success' },
+    backend: { result: 'success' },
+    database: { result: 'success' },
+    'playwright-gate': { result: 'success' },
+    report: { result: 'success' },
+    publish: { result: 'cancelled' },
+    result: { result: 'success' },
+  }
+  assert.equal(overall(publishCancelled), 'cancelled')
+})
+
+test('hasLegacyJobRun detects completed legacy in-workflow jobs and ignores skipped ones', () => {
+  assert.equal(hasLegacyJobRun([{ name: 'Discord message', conclusion: 'success' }], 'Discord message'), true)
+  assert.equal(hasLegacyJobRun([{ name: 'Pipeline issue', conclusion: 'failure' }], 'Pipeline issue'), true)
+  assert.equal(hasLegacyJobRun([{ name: 'Discord message', conclusion: 'skipped' }], 'Discord message'), false)
+  assert.equal(hasLegacyJobRun([{ name: 'CI result', conclusion: 'success' }], 'Discord message'), false)
+})
+
+test('buildPayload produces a valid Discord embed when job details are unavailable', () => {
+  const payload = buildPayload({ ...base, needs: {}, conclusion: 'failure' })
+  const e = embed(payload)
+  assert.equal(e.title, '❌ Policy Platform: FAILED')
+  assert.equal(e.color, 0xe74c3c)
+  assert.ok(!('description' in e) || e.description.length > 0)
+  for (const field of e.fields) {
+    assert.ok(field.value.trim().length > 0, `field "${field.name}" must not be empty`)
+  }
 })
 
 test('needsFromJobs maps Policy Platform jobs, ignores raw E2E shards, and prefers worst status', () => {

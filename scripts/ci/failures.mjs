@@ -51,12 +51,11 @@ export function needsFromJobs(jobs) {
   return needs
 }
 
-export function overallStatus(needs, conclusion = '') {
-  const resultVerdict = needs?.result?.result
-  if (resultVerdict === 'success') return 'passed'
-  if (resultVerdict === 'failure') return 'failed'
-  if (resultVerdict === 'cancelled') return 'cancelled'
+export function hasLegacyJobRun(jobs, jobName) {
+  return (jobs ?? []).some((job) => job?.name === jobName && Boolean(job.conclusion) && job.conclusion !== 'skipped')
+}
 
+export function overallStatus(needs, conclusion = '') {
   const hasGate = Boolean(needs && Object.hasOwn(needs, 'playwright-gate'))
   const results = Object.entries(needs ?? {})
     .filter(([key]) => !(hasGate && key === 'e2e'))
