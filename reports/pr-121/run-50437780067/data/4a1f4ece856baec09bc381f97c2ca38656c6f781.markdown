@@ -1,0 +1,246 @@
+# Page snapshot
+
+```yaml
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e5]:
+      - generic [ref=e8]:
+        - generic [ref=e9]:
+          - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+            - /url: /mock-workspace-e20f5a5d
+            - img "Zentra" [ref=e12]:
+              - img [ref=e13]
+          - button "Workspace menu, currently Acme Security" [ref=e14] [cursor=pointer]:
+            - generic [ref=e16]: AS
+            - generic [ref=e17]:
+              - strong [ref=e18]: Acme Security
+              - generic [ref=e19]: Owner · 1 member
+            - img [ref=e20]
+          - generic [ref=e23]:
+            - button "Search policies" [ref=e24] [cursor=pointer]:
+              - img [ref=e25]
+              - generic [ref=e28]: Search
+              - generic [ref=e29]: Ctrl K
+            - button "New policy" [ref=e30] [cursor=pointer]:
+              - img [ref=e31]
+        - navigation "Main" [ref=e35]:
+          - list [ref=e38]:
+            - listitem [ref=e39]:
+              - link "Overview" [ref=e40] [cursor=pointer]:
+                - /url: /mock-workspace-e20f5a5d
+                - img [ref=e41]
+                - generic [ref=e46]: Overview
+          - generic [ref=e47]:
+            - button "Library" [expanded] [ref=e48] [cursor=pointer]:
+              - text: Library
+              - img [ref=e49]
+            - list "Library" [ref=e53]:
+              - listitem [ref=e54]:
+                - link "Policies" [ref=e55] [cursor=pointer]:
+                  - /url: /mock-workspace-e20f5a5d/policies
+                  - img [ref=e56]
+                  - generic [ref=e59]: Policies
+              - listitem [ref=e60]:
+                - link "Labels" [ref=e61] [cursor=pointer]:
+                  - /url: /mock-workspace-e20f5a5d/labels
+                  - img [ref=e62]
+                  - generic [ref=e66]: Labels
+              - listitem [ref=e67]:
+                - link "Draft with AI" [ref=e68] [cursor=pointer]:
+                  - /url: /mock-workspace-e20f5a5d/assistant
+                  - img [ref=e69]
+                  - generic [ref=e72]: Draft with AI
+          - generic [ref=e73]:
+            - button "GitHub" [expanded] [ref=e74] [cursor=pointer]:
+              - text: GitHub
+              - img [ref=e75]
+            - list "GitHub" [ref=e79]:
+              - listitem [ref=e80]:
+                - link "Code review" [ref=e81] [cursor=pointer]:
+                  - /url: /mock-workspace-e20f5a5d/repositories
+                  - img [ref=e82]
+                  - generic [ref=e86]: Code review
+        - generic [ref=e88]:
+          - button "Account menu, Jordan Rivera" [ref=e89] [cursor=pointer]:
+            - generic [ref=e91]: JR
+            - generic [ref=e92]:
+              - strong [ref=e93]: Jordan Rivera
+              - generic "e2e-c5fbbab8@example.com" [ref=e94]
+            - img [ref=e95]
+          - generic [ref=e98]:
+            - button "Notifications" [ref=e99] [cursor=pointer]:
+              - img [ref=e100]
+            - button "Quick settings" [ref=e103] [cursor=pointer]:
+              - img [ref=e104]
+      - generic [ref=e108]:
+        - banner [ref=e109]:
+          - generic [ref=e110]:
+            - button "Toggle sidebar" [ref=e111]:
+              - img
+              - generic [ref=e112]: Toggle Sidebar
+            - navigation "breadcrumb" [ref=e113]:
+              - list [ref=e114]:
+                - listitem [ref=e115]:
+                  - link "Acme Security" [ref=e116] [cursor=pointer]:
+                    - /url: /mock-workspace-e20f5a5d
+                - listitem [ref=e117]:
+                  - img [ref=e118]
+                - listitem [ref=e120]:
+                  - link "Overview" [disabled] [ref=e121]
+        - main [ref=e123]:
+          - generic [ref=e125]:
+            - generic [ref=e126]:
+              - generic [ref=e127]:
+                - heading "Good evening, Jordan." [level=1] [ref=e128]
+                - paragraph [ref=e129]: 1 policy in Acme Security. 1 applies to AI checks right now.
+              - generic [ref=e130]:
+                - radiogroup "Period" [ref=e131]:
+                  - radio "7 days" [checked] [ref=e132] [cursor=pointer]
+                  - radio "30 days" [ref=e133] [cursor=pointer]
+                  - radio "90 days" [ref=e134] [cursor=pointer]
+                - button "Create policy" [ref=e136]:
+                  - img
+                  - generic [ref=e137]: Create policy
+            - generic [ref=e138]:
+              - generic [ref=e139]:
+                - region "Workspace numbers" [ref=e140]:
+                  - link "Applying now 1 of 1 policy" [ref=e141] [cursor=pointer]:
+                    - /url: /mock-workspace-e20f5a5d/policies?status=active
+                    - generic [ref=e142]: Applying now
+                    - strong [ref=e143]: "1"
+                    - generic [ref=e144]: of 1 policy
+                  - link "Drafts 0 No drafts" [ref=e145] [cursor=pointer]:
+                    - /url: /mock-workspace-e20f5a5d/policies?status=draft
+                    - generic [ref=e146]: Drafts
+                    - strong [ref=e147]: "0"
+                    - generic [ref=e148]: No drafts
+                  - link "Changes, last 7 days 1 +1 vs the 7 days before" [ref=e149] [cursor=pointer]:
+                    - /url: /mock-workspace-e20f5a5d/policies
+                    - generic [ref=e150]: Changes, last 7 days
+                    - strong [ref=e151]: "1"
+                    - generic [ref=e152]:
+                      - generic [ref=e153]: "+1"
+                      - text: vs the 7 days before
+                - region "Policy changes" [ref=e154]:
+                  - generic [ref=e155]:
+                    - generic [ref=e156]:
+                      - heading "Policy changes" [level=2] [ref=e157]
+                      - paragraph [ref=e158]: Policies added, removed, saved as draft or scheduled, per day
+                    - paragraph [ref=e159]:
+                      - text: "Busiest day:"
+                      - strong [ref=e160]: Sat 19 Dec, 1 change
+                  - list "Change totals for the last 7 days" [ref=e161]:
+                    - listitem [ref=e162]:
+                      - generic [ref=e164]: Active
+                      - strong [ref=e165]: "1"
+                    - listitem [ref=e166]:
+                      - generic [ref=e168]: Draft
+                      - strong [ref=e169]: "0"
+                    - listitem [ref=e170]:
+                      - generic [ref=e172]: Scheduled
+                      - strong [ref=e173]: "0"
+                    - listitem [ref=e174]:
+                      - generic [ref=e176]: Inactive
+                      - strong [ref=e177]: "0"
+                  - generic [ref=e178]:
+                    - application [ref=e182]:
+                      - generic [ref=e194]:
+                        - generic [ref=e195]:
+                          - generic [ref=e197]: Sun
+                          - generic [ref=e199]: Mon
+                          - generic [ref=e201]: Tue
+                          - generic [ref=e203]: Wed
+                          - generic [ref=e205]: Thu
+                          - generic [ref=e207]: Fri
+                          - generic [ref=e209]: Sat
+                        - generic [ref=e210]:
+                          - generic [ref=e212]: "0"
+                          - generic [ref=e214]: "1"
+                          - generic [ref=e216]: "2"
+                    - group "Policy changes per day, last 7 days. Use the arrow keys to move between days." [ref=e218]:
+                      - 'button "Sun 13 Dec: 0 changes" [ref=e219] [cursor=pointer]'
+                      - 'button "Mon 14 Dec: 0 changes" [ref=e220] [cursor=pointer]'
+                      - 'button "Tue 15 Dec: 0 changes" [ref=e221] [cursor=pointer]'
+                      - 'button "Wed 16 Dec: 0 changes" [ref=e222] [cursor=pointer]'
+                      - 'button "Thu 17 Dec: 0 changes" [ref=e223] [cursor=pointer]'
+                      - 'button "Fri 18 Dec: 0 changes" [ref=e224] [cursor=pointer]'
+                      - 'button "Sat 19 Dec: 1 change: 1 active" [ref=e225] [cursor=pointer]'
+                  - button "View as table" [ref=e226] [cursor=pointer]
+                - region "Where your policies stand" [ref=e227]:
+                  - generic [ref=e229]:
+                    - heading "Where your policies stand" [level=2] [ref=e230]
+                    - paragraph [ref=e231]: All 1 policy, today
+                  - list [ref=e232]:
+                    - listitem [ref=e233]:
+                      - 'link "Active : 1 of 1" [ref=e234] [cursor=pointer]':
+                        - /url: /mock-workspace-e20f5a5d/policies?status=active
+                        - generic [ref=e235]:
+                          - img [ref=e236]
+                          - generic [ref=e239]:
+                            - text: Active
+                            - generic [ref=e240]: ": 1 of 1"
+                        - generic [ref=e243]: "1"
+                    - listitem [ref=e244]:
+                      - 'link "Draft : 0 of 1" [ref=e245] [cursor=pointer]':
+                        - /url: /mock-workspace-e20f5a5d/policies?status=draft
+                        - generic [ref=e246]:
+                          - img [ref=e247]
+                          - generic [ref=e256]:
+                            - text: Draft
+                            - generic [ref=e257]: ": 0 of 1"
+                        - generic [ref=e259]: "0"
+                    - listitem [ref=e260]:
+                      - 'link "Inactive : 0 of 1" [ref=e261] [cursor=pointer]':
+                        - /url: /mock-workspace-e20f5a5d/policies?status=inactive
+                        - generic [ref=e262]:
+                          - img [ref=e263]
+                          - generic [ref=e265]:
+                            - text: Inactive
+                            - generic [ref=e266]: ": 0 of 1"
+                        - generic [ref=e268]: "0"
+                    - listitem [ref=e269]:
+                      - 'link "Scheduled : 0 of 1" [ref=e270] [cursor=pointer]':
+                        - /url: /mock-workspace-e20f5a5d/policies?status=scheduled
+                        - generic [ref=e271]:
+                          - img [ref=e272]
+                          - generic [ref=e276]:
+                            - text: Scheduled
+                            - generic [ref=e277]: ": 0 of 1"
+                        - generic [ref=e279]: "0"
+                - region "Recently updated" [ref=e280]:
+                  - generic [ref=e281]:
+                    - heading "Recently updated" [level=2] [ref=e282]
+                    - link "All policies" [ref=e283] [cursor=pointer]:
+                      - /url: /mock-workspace-e20f5a5d/policies
+                  - list [ref=e284]:
+                    - listitem [ref=e285]:
+                      - link "Secrets handling Jordan Rivera · Today Active" [ref=e286] [cursor=pointer]:
+                        - /url: /mock-workspace-e20f5a5d/policies/4bbe0514-6f1d-4f0f-aafa-f48f39cb462e
+                        - generic [ref=e287]:
+                          - strong [ref=e288]: Secrets handling
+                          - generic [ref=e289]: Jordan Rivera · Today
+                        - generic [ref=e290]:
+                          - img
+                          - text: Active
+              - generic [ref=e291]:
+                - region "Needs attention" [ref=e292]:
+                  - heading "Needs attention" [level=2] [ref=e295]
+                  - paragraph [ref=e296]: Nothing needs you right now.
+                - region "Coming up" [ref=e297]:
+                  - generic [ref=e299]:
+                    - heading "Coming up" [level=2] [ref=e300]
+                    - paragraph [ref=e301]: Start and end dates in the next 30 days
+                  - paragraph [ref=e302]: No start or end dates in the next 30 days.
+                  - link "Open the calendar" [ref=e303] [cursor=pointer]:
+                    - /url: /mock-workspace-e20f5a5d/policies?view=calendar
+                - region "Code review" [ref=e304]:
+                  - generic [ref=e306]:
+                    - heading "Code review" [level=2] [ref=e307]
+                    - paragraph [ref=e308]: Open pull requests in connected repositories
+                  - generic [ref=e309]:
+                    - paragraph [ref=e310]: Connect GitHub to see pull requests here.
+                    - link "Connect GitHub" [ref=e311] [cursor=pointer]:
+                      - /url: /mock-workspace-e20f5a5d/repositories
+    - region "Notifications alt+T"
+  - generic [ref=e312]: "0"
+```
