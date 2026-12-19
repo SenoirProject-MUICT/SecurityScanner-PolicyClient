@@ -1,5 +1,5 @@
-import { useState, type MouseEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { useId, useState, type MouseEvent } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -12,13 +12,18 @@ import type { WorkspaceOption } from '@/libs/workspaces'
 import { TransferOwnershipDialog } from './transfer-ownership-dialog'
 import { displayWorkspaceName } from '@/libs/workspaces'
 
-/** Transfer ownership and delete: one bordered group, two rows. Behaviour is unchanged. */
+/** Transfer ownership and delete: one bordered group, two rows. */
 export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
   const navigate = useNavigate()
   const { selectedWorkspaceId, deleteWorkspace, isMutating } = useWorkspaces()
-  const { members, transferOwnership, isMutating: isMemberMutating } = useWorkspaceMembers()
+  const { members, canManage, isLoading, error: membersError, transferOwnership, isMutating: isMemberMutating } = useWorkspaceMembers()
   // Ownership can only move to an active Security admin; without one there is nothing to hand over.
-  const securityAdmins = members.filter((member) => member.role === 'security_admin' && member.status === 'active')
+  const hasSecurityAdmin = members.some((member) => member.role === 'security_admin' && member.status === 'active')
+  const transferHintId = useId()
+  const transferHint = isLoading ? 'Checking who can receive ownership…'
+    : membersError ? 'Couldn’t check who can receive ownership.'
+    : !hasSecurityAdmin ? 'No active Security admin can receive ownership. Promote someone in Members first.'
+    : undefined
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [deleteNameConfirmation, setDeleteNameConfirmation] = useState('')
@@ -51,9 +56,22 @@ export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
         <div>
           <strong>Transfer ownership</strong>
           <p>Hand {displayWorkspaceName(workspace.name)} to one of its active Security admins. They become the Owner; you become a Security admin.</p>
-          {securityAdmins.length === 0 && <p>There is no active Security admin to receive it. Promote someone in Members first.</p>}
         </div>
-        <Button type="button" variant="outline" className="workspace-danger-button" disabled={securityAdmins.length === 0} onClick={() => setTransferOpen(true)}>Transfer ownership</Button>
+        <div className="ws-danger-control">
+          <Button
+            type="button"
+            variant="outline"
+            className="workspace-danger-button"
+            focusableWhenDisabled
+            disabled={Boolean(transferHint)}
+            aria-describedby={transferHint ? transferHintId : undefined}
+            onClick={() => { if (!transferHint) setTransferOpen(true) }}
+          >
+            Transfer ownership
+          </Button>
+          {transferHint && <p id={transferHintId}>{transferHint}</p>}
+          {!isLoading && !membersError && !hasSecurityAdmin && canManage && <Link to={{ search: '?section=members' }} className="ws-danger-members">Go to Members</Link>}
+        </div>
       </div>
       <div className="ws-danger-row">
         <div><strong>Delete this workspace</strong><p>Permanently deletes {workspace.name}, its policies, labels, join codes and member access.</p></div>

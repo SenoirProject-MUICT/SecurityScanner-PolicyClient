@@ -250,8 +250,8 @@ export default function AdminOwnerSection() {
 
     <Dialog open={dialogOpen} onOpenChange={(next) => { if (!next) closeTransferDialog() }}>
       <DialogContent
-        overlayClassName="z-(--z-alert)"
-        className="z-(--z-alert) sm:max-w-md"
+        layer="nested"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain sm:max-w-md"
         showCloseButton={!createMutation.isPending}
         initialFocus={emailInputRef}
         finalFocus={triggerRef}

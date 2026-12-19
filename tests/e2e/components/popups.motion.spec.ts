@@ -57,8 +57,8 @@ const popups: Popup[] = [
     ...animated,
   },
   {
-    name: 'Popover (join codes)',
-    selector: '[data-slot="popover-content"]',
+    name: 'Join codes dialog',
+    selector: '.team-codes-dialog',
     async setup(page) {
       await openMockWorkspace(page, { path: '/workspace-management?section=members' })
       return { open: () => page.getByRole('button', { name: /^Join codes/ }).click(), close: escape(page) }
@@ -260,7 +260,7 @@ test.describe('Inline disclosures', () => {
   test('the expired and revoked join codes open and close @regression', async ({ page }) => {
     await openMockWorkspace(page, { path: '/workspace-management?section=members' })
     await page.getByRole('button', { name: /^Join codes/ }).click()
-    const panel = page.locator('[data-slot="popover-content"]')
+    const panel = page.getByRole('dialog', { name: 'Join codes' })
     await panel.getByRole('button', { name: 'Create join code' }).click()
     await panel.getByRole('button', { name: 'Revoke' }).first().click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke code' }).click()

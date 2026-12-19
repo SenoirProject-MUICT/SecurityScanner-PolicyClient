@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { CopyButton } from '@/components/ui/copy-button'
-import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
@@ -17,7 +17,7 @@ import type { WorkspaceJoinCode } from '@/libs/workspaces'
 const expiryNames: Record<string, string> = { '1': '1 day', '7': '7 days', '30': '30 days' }
 const SUMMARY = 'Anyone with an active code can join as a Reviewer until it expires.'
 
-/** The toolbar button and the surface it opens: a popover, or a bottom sheet on a phone. */
+/** The toolbar button opens a desktop dialog or a bottom sheet on a phone. */
 export function JoinCodes() {
   const query = useWorkspaceJoinCodes()
   const isMobile = useIsMobile()
@@ -32,6 +32,7 @@ export function JoinCodes() {
   const [actionError, setActionError] = useState('')
   const [revokeTarget, setRevokeTarget] = useState<WorkspaceJoinCode | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const createRef = useRef<HTMLButtonElement>(null)
   const revokeFocusRef = useRef<HTMLElement | null>(null)
 
@@ -122,7 +123,7 @@ export function JoinCodes() {
     </li>
   }
 
-  const trigger = <Button variant="outline" className="team-codes-button"><KeyRound data-icon="inline-start" /> Join codes <span className="team-codes-count">{countLabel}</span><ChevronDown data-icon="inline-end" /></Button>
+  const trigger = <Button variant="outline" className="team-codes-button"><KeyRound data-icon="inline-start" /> Join codes <span className="team-codes-count">{countLabel}</span>{isMobile && <ChevronDown data-icon="inline-end" />}</Button>
   const error = actionError || query.error
 
   const body = <>
@@ -147,9 +148,9 @@ export function JoinCodes() {
       </Select>
       <Button ref={createRef} className="primary-action" focusableWhenDisabled disabled={creating} onClick={() => void create()}>{creating ? 'Creating…' : <><Plus data-icon="inline-start" /> Create join code</>}</Button>
     </div>
-    {/* Rendered inside the popover or sheet so that it nests, and does not dismiss it. */}
+    {/* Keep the confirmation inside the dialog or sheet so Base UI can manage the modal stack. */}
     <AlertDialog open={Boolean(revokeTarget)} onOpenChange={(next) => { if (!next && !revoking) setRevokeTarget(null) }}>
-      <AlertDialogContent finalFocus={() => revokeFocusRef.current ?? true}>
+      <AlertDialogContent nestedBackdrop finalFocus={() => revokeFocusRef.current ?? true}>
         <AlertDialogHeader><AlertDialogTitle>Revoke this join code?</AlertDialogTitle><AlertDialogDescription>Anyone who hasn’t used this code will no longer be able to join with it.</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={revoking}>Cancel</AlertDialogCancel>
@@ -167,13 +168,13 @@ export function JoinCodes() {
     </SheetContent>
   </Sheet>
 
-  return <Popover open={open} onOpenChange={changeOpen}>
-    <PopoverTrigger render={trigger} />
-    <PopoverContent align="end" sideOffset={6} className="team-codes-popover">
-      <div className="team-codes-head"><PopoverTitle>Join codes</PopoverTitle><PopoverDescription>{SUMMARY}</PopoverDescription></div>
+  return <Dialog open={open} onOpenChange={changeOpen}>
+    <DialogTrigger render={trigger} />
+    <DialogContent className="team-codes-dialog" initialFocus={titleRef}>
+      <div className="team-codes-head"><DialogTitle ref={titleRef} tabIndex={-1}>Join codes</DialogTitle><DialogDescription>{SUMMARY}</DialogDescription></div>
       {body}
-    </PopoverContent>
-  </Popover>
+    </DialogContent>
+  </Dialog>
 }
 
 function dateTime(value: string, withTime = true) {
