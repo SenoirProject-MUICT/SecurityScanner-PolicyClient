@@ -1,0 +1,86 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - status "Loading Zentra" [ref=e4]:
+      - img [ref=e6]
+    - region "Notifications alt+T"
+  - dialog "Settings" [ref=e12]:
+    - heading "Settings" [level=2] [ref=e13]
+    - generic [ref=e14]:
+      - generic [ref=e15]:
+        - generic [ref=e16]:
+          - button "Alex Admin alex@example.com" [active] [ref=e17] [cursor=pointer]:
+            - generic [ref=e19]: AA
+            - generic [ref=e20]:
+              - strong [ref=e21]: Alex Admin
+              - generic [ref=e22]: alex@example.com
+          - generic [ref=e23]:
+            - img [ref=e24]
+            - combobox "Search settings" [ref=e27]
+          - status [ref=e28]
+        - tablist "Settings sections" [ref=e30]:
+          - generic [ref=e31]: You
+          - tab "Account" [ref=e32] [cursor=pointer]:
+            - img [ref=e33]
+            - text: Account
+          - tab "Appearance" [selected] [ref=e36] [cursor=pointer]:
+            - img [ref=e37]
+            - text: Appearance
+          - tab "Notifications" [ref=e38] [cursor=pointer]:
+            - img [ref=e39]
+            - text: Notifications
+          - generic [ref=e42]: Zentra
+          - tab "What’s new" [ref=e43] [cursor=pointer]:
+            - img [ref=e44]
+            - text: What’s new
+          - tab "About" [ref=e48] [cursor=pointer]:
+            - img [ref=e49]
+            - text: About
+      - generic [ref=e51]:
+        - button "Close settings" [ref=e52] [cursor=pointer]:
+          - img [ref=e53]
+        - generic [ref=e56]: esc
+        - tabpanel "Appearance" [ref=e57]:
+          - generic [ref=e59]:
+            - banner [ref=e60]:
+              - heading "Appearance" [level=2] [ref=e61]
+              - paragraph [ref=e62]: How Zentra looks and what it calls things. Saved to your account.
+            - region "Display" [ref=e63]:
+              - heading "Display" [level=3] [ref=e64]
+              - paragraph [ref=e65]: Pick how Zentra looks on this device.
+              - generic [ref=e67]:
+                - generic [ref=e68]:
+                  - generic [ref=e69]: Theme
+                  - generic [ref=e70]: System follows your device.
+                - radiogroup "Theme" [ref=e72]:
+                  - generic [ref=e73] [cursor=pointer]:
+                    - radio "Light" [ref=e74]
+                    - img [ref=e75]
+                    - text: Light
+                  - generic [ref=e81] [cursor=pointer]:
+                    - radio "Dark" [ref=e82]
+                    - img [ref=e83]
+                    - text: Dark
+                  - generic [ref=e85] [cursor=pointer]:
+                    - radio "System" [checked] [ref=e86]
+                    - img [ref=e87]
+                    - text: System
+            - region "Naming" [ref=e89]:
+              - heading "Naming" [level=3] [ref=e90]
+              - paragraph [ref=e91]: Follows you to every device you sign in on.
+              - generic [ref=e93]:
+                - generic [ref=e94]:
+                  - generic [ref=e95]: Name for pull request checks
+                  - generic [ref=e96]: Used for the checks section of a pull request.
+                - generic [ref=e97]:
+                  - radiogroup "Name for pull request checks" [ref=e98]:
+                    - generic [ref=e99] [cursor=pointer]:
+                      - radio "Checks" [checked] [ref=e100]
+                      - text: Checks
+                    - generic [ref=e101] [cursor=pointer]:
+                      - radio "Pipeline" [ref=e102]
+                      - text: Pipeline
+                  - paragraph [ref=e103]: Checks · 4 passed
+```
