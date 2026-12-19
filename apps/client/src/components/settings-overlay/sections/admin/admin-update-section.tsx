@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Check, ExternalLink, LoaderCircle, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -14,7 +14,7 @@ import {
   useStartPlatformUpdate,
 } from '@/libs/platform/hooks'
 import type { PlatformUpdateInfo } from '@/libs/platform/types'
-import { getUpdateProgress, type UpdateInfo, type UpdateJob, type UpdateProgress } from '@/libs/updates/api'
+import { getUpdateProgress, type UpdateJob, type UpdateProgress } from '@/libs/updates/api'
 import { useUpdateStore } from '@/stores/update-store'
 import { PlainState } from '../../plain-state'
 import { SectionHeader } from '../../section-header'
@@ -24,31 +24,6 @@ import { RecentChanges } from './recent-changes'
 import './admin.css'
 
 const POLL_MS = 1500
-
-function toDialogInfo(info: PlatformUpdateInfo): UpdateInfo {
-  return {
-    currentVersion: info.currentVersion,
-    enabled: info.enabled,
-    latest: info.latest
-      ? {
-        tag: info.latest.tag,
-        version: info.latest.version,
-        notes: '',
-        url: info.latest.url,
-        publishedAt: info.latest.publishedAt,
-        hasMigrations: false,
-        breaking: false,
-      }
-      : null,
-    releases: [],
-    releasesUrl: info.latest?.url ?? '',
-    updateAvailable: info.updateAvailable,
-    canUpdate: info.canUpdate,
-    blockedReason: info.blockedReason,
-    manualSteps: info.manualSteps,
-    checkError: info.checkError,
-  }
-}
 
 export default function AdminUpdateSection() {
   const section = sectionById('admin-update')
@@ -65,11 +40,13 @@ export default function AdminUpdateSection() {
   const [checkErrorInline, setCheckErrorInline] = useState<string | null>(null)
 
   const data = query.data
-  const activeJob: UpdateJob | null = startedJob ?? (
-    data?.job
-      ? { token: data.job.token, from: data.currentVersion, to: data.job.to }
+  const recordedJob = data?.job
+  const recordedVersion = data?.currentVersion
+  const activeJob: UpdateJob | null = useMemo(() => startedJob ?? (
+    recordedJob && recordedVersion
+      ? { token: recordedJob.token, from: recordedVersion, to: recordedJob.to }
       : null
-  )
+  ), [startedJob, recordedJob, recordedVersion])
   const isFinished = progress?.state === 'succeeded' || progress?.state === 'failed' || progress?.state === 'rollback-failed'
 
   useEffect(() => {
@@ -201,7 +178,7 @@ export default function AdminUpdateSection() {
 
         {data.latest && (
           <UpdateDialog
-            info={toDialogInfo(data)}
+            info={data}
             open={dialogOpen}
             onOpenChange={setDialogOpen}
             releasesBehind={data.releasesBehind}
@@ -343,6 +320,7 @@ function UpdateStatusBlock({
             ))}
           </ol>
         )}
+        {data.latest && <div className="adm-act-btns"><Button type="button" variant="outline" size="sm" onClick={onOpenDialog}>Review changes</Button></div>}
       </div>
     )
   }

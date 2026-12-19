@@ -1,14 +1,23 @@
 import { expect, test } from '../support/fixtures'
-import { connectDialog, connectGithubApp, githubRegion } from '../support/github'
+import { fakePlatformAdmin } from '../support/admin'
+import { connectDialog } from '../support/github'
 import { openMockWorkspace } from '../support/mock-workspace'
+import { settingsDialog } from '../support/settings-overlay'
 
 test.skip(({ mode }) => mode !== 'mock', 'The mock client creates the GitHub App in place.')
 
+const noPlatformGithub = { github: { connected: false, source: null, app: null, target: null, installation: null, manageUrl: null, canReplace: false, sync: null } } as const
+
+async function openPicker(page: import('@playwright/test').Page) {
+  await settingsDialog(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
+  return connectDialog(page)
+}
+
 test.describe('Connect GitHub picker', () => {
   test('choosing an organization shows its field, focused @smoke', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
-    await githubRegion(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
-    const dialog = connectDialog(page)
+    await fakePlatformAdmin(page, noPlatformGithub)
+    await openMockWorkspace(page, { path: '?settings=admin-github', shell: false })
+    const dialog = await openPicker(page)
     await expect(dialog.getByLabel('Organization name')).toHaveCount(0)
 
     await dialog.getByRole('radio', { name: /An organization/ }).check()
@@ -18,9 +27,9 @@ test.describe('Connect GitHub picker', () => {
   })
 
   test('checks the organization name when Continue is chosen @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
-    await githubRegion(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
-    const dialog = connectDialog(page)
+    await fakePlatformAdmin(page, noPlatformGithub)
+    await openMockWorkspace(page, { path: '?settings=admin-github', shell: false })
+    const dialog = await openPicker(page)
     await dialog.getByRole('radio', { name: /An organization/ }).check()
     const field = dialog.getByLabel('Organization name')
 
@@ -37,65 +46,31 @@ test.describe('Connect GitHub picker', () => {
     await expect(dialog).toBeVisible()
   })
 
-  test('Enter in the field continues, and a personal account is connected @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
-    await githubRegion(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
-    const dialog = connectDialog(page)
+  test('Enter in the field continues and submits the organization manifest @regression', async ({ page }) => {
+    const { calls } = await fakePlatformAdmin(page, { ...noPlatformGithub, githubManifest: () => ({ status: 200, body: { postUrl: '', manifest: {} } }) })
+    await openMockWorkspace(page, { path: '?settings=admin-github', shell: false })
+    const dialog = await openPicker(page)
     await dialog.getByRole('radio', { name: /An organization/ }).check()
     await dialog.getByLabel('Organization name').fill('acme-security')
     await dialog.getByLabel('Organization name').press('Enter')
 
-    await expect(dialog.getByRole('heading', { name: 'GitHub is connected' })).toBeVisible()
-    await expect(dialog.getByText('acme-security', { exact: true })).toBeVisible()
-    await expect(dialog.getByText('Organization', { exact: true })).toBeVisible()
-    await expect(dialog.getByRole('link', { name: 'Link repositories' })).toBeFocused()
-
-    await dialog.getByRole('button', { name: 'Done' }).click()
-    const region = githubRegion(page)
-    await expect(region.getByText('Connected', { exact: true })).toBeVisible()
-    await expect(region.getByText('acme-security', { exact: true })).toBeVisible()
-    await expect(region.getByText('Zentra (acme-security)', { exact: true })).toBeVisible()
-    await expect(region.getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0)
+    await expect.poll(() => calls.githubManifests).toEqual([{ target: 'organization', organization: 'acme-security' }])
+    await expect(dialog).toHaveCount(0)
   })
 
-  test('connects a personal account by default @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
-    await connectGithubApp(page)
-    await expect(connectDialog(page).getByText('Personal', { exact: true })).toBeVisible()
-    await connectDialog(page).getByRole('link', { name: 'Link repositories' }).click()
-    await expect(page).toHaveURL(/\/repositories$/)
-    await expect(page.getByRole('link').filter({ hasText: 'payments-api' })).toBeVisible()
-  })
-
-  test('replacing the app asks first, then connects the new account @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
-    await connectGithubApp(page)
-    await connectDialog(page).getByRole('button', { name: 'Done' }).click()
-
-    const region = githubRegion(page)
-    await region.getByRole('button', { name: 'Replace GitHub App' }).click()
-    const confirm = page.getByRole('alertdialog')
-    await expect(confirm.getByRole('heading', { name: 'Replace the GitHub app?' })).toBeVisible()
-    await confirm.getByRole('button', { name: 'Cancel' }).click()
-    await expect(confirm).toHaveCount(0)
-    await expect(region.getByText('Personal', { exact: true })).toBeVisible()
-
-    await region.getByRole('button', { name: 'Replace GitHub App' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Replace', exact: true }).click()
-    const dialog = connectDialog(page)
-    await expect(dialog.getByRole('heading', { name: 'Replace the GitHub app' })).toBeVisible()
-    await dialog.getByRole('radio', { name: /An organization/ }).check()
-    await dialog.getByLabel('Organization name').fill('acme-security')
+  test('submits a personal account by default @regression', async ({ page }) => {
+    const { calls } = await fakePlatformAdmin(page, { ...noPlatformGithub, githubManifest: () => ({ status: 200, body: { postUrl: '', manifest: {} } }) })
+    await openMockWorkspace(page, { path: '?settings=admin-github', shell: false })
+    const dialog = await openPicker(page)
     await dialog.getByRole('button', { name: 'Continue to GitHub' }).click()
-    await expect(dialog.getByRole('heading', { name: 'GitHub is connected' })).toBeVisible()
-    await dialog.getByRole('button', { name: 'Done' }).click()
-    await expect(region.getByText('acme-security', { exact: true })).toBeVisible()
-    await expect(region.getByText('Organization', { exact: true })).toBeVisible()
+
+    await expect.poll(() => calls.githubManifests).toEqual([{ target: 'personal' }])
+    await expect(dialog).toHaveCount(0)
   })
 
   test('a server that cannot read the app is reported with a way to retry @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings', githubApp: 'unavailable' })
-    const region = githubRegion(page)
+    await openMockWorkspace(page, { path: '/workspace-management?section=integrations', githubApp: 'unavailable', shell: false })
+    const region = page.getByRole('region', { name: 'GitHub', exact: true })
     await expect(region.getByText('Can’t read the GitHub connection')).toBeVisible()
     await expect(region.getByText('The connected GitHub App could not be read right now. Try again in a moment.')).toBeVisible()
     await expect(region.getByRole('button', { name: 'Try again' })).toBeVisible()

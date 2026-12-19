@@ -30,16 +30,32 @@ type ConnectGithubDialogProps = {
   restoreFocus?: () => void
   /** Override manifest start (e.g. POST /platform/github/app/manifest in Administration). */
   onStartManifest?: (input: { target: GithubAppTarget; organization?: string }) => Promise<{ postUrl: string; manifest: unknown }>
-  /** Lift z-index above the Settings overlay when opened from Administration. */
+  /** Lift the picker above the Settings overlay. */
   aboveSettings?: boolean
+  /** Explain a callback without offering a retry to someone who cannot connect GitHub. */
+  readOnly?: boolean
 }
 
 type Step = 'picker' | 'error' | 'result'
 
-export function ConnectGithubDialog({ open, onClose, onContinue, returnError = null, confirmReplace = false, initialTarget = 'personal', restoreFocus, onStartManifest, aboveSettings = false }: ConnectGithubDialogProps) {
-  const isMobile = useIsMobile()
+type GithubPickerProps = ConnectGithubDialogProps & {
+  workspaceId?: string
+  workspaceStart?: ReturnType<typeof useStartGithubApp>
+}
+
+export function ConnectGithubDialog(props: ConnectGithubDialogProps) {
+  if (props.onStartManifest || props.readOnly) return <GithubPicker {...props} />
+  return <WorkspaceGithubPicker {...props} />
+}
+
+function WorkspaceGithubPicker(props: ConnectGithubDialogProps) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const { start, isStarting } = useStartGithubApp()
+  const workspaceStart = useStartGithubApp()
+  return <GithubPicker {...props} workspaceId={workspaceId} workspaceStart={workspaceStart} />
+}
+
+function GithubPicker({ open, onClose, onContinue, returnError = null, confirmReplace = false, initialTarget = 'personal', restoreFocus, onStartManifest, aboveSettings = false, readOnly = false, workspaceId = '', workspaceStart }: GithubPickerProps) {
+  const isMobile = useIsMobile()
   const [step, setStep] = useState<Step>(returnError ? 'error' : 'picker')
   const [target, setTarget] = useState<GithubAppTarget>(initialTarget)
   const [organization, setOrganization] = useState('')
@@ -51,7 +67,7 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
   const organizationRef = useRef<HTMLInputElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const primaryRef = useRef<HTMLButtonElement & HTMLAnchorElement>(null)
-  const busy = isStarting || isLeaving
+  const busy = Boolean(workspaceStart?.isStarting) || isLeaving
 
   // Coming back with the browser's Back button can restore this page as it was left.
   useEffect(() => {
@@ -88,7 +104,8 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
         }
         return
       }
-      const result = await start({ target, organization: target === 'organization' ? organization.trim() : undefined, confirmReplace })
+      if (!workspaceStart) return
+      const result = await workspaceStart.start({ target, organization: target === 'organization' ? organization.trim() : undefined, confirmReplace })
       if (result.kind === 'form') {
         setIsLeaving(true)
         postManifestToGithub(result.postUrl, result.manifest)
@@ -114,7 +131,7 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
       ? 'Nothing was saved, so you can try again.'
       : confirmReplace
         ? 'Zentra will create a new GitHub app and use it instead of the current one. Repositories linked through the old app stop syncing until they are connected again.'
-        : 'Zentra can review pull requests against your policies. This is optional, and you can do it later in App settings.'
+        : 'Zentra can review pull requests against your policies. This is optional, and you can do it later in Settings.'
 
   const content: ReactNode = step === 'picker'
     ? <>
@@ -164,8 +181,8 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
     </>
     : step === 'error'
       ? <>
-        <Button ref={primaryRef} type="button" className="connect-github-primary" onClick={tryAgain}>Try again</Button>
-        <Button type="button" variant="ghost" className="connect-github-secondary" onClick={() => close('dismissed')}>Close</Button>
+        {!readOnly && <Button ref={primaryRef} type="button" className="connect-github-primary" onClick={tryAgain}>Try again</Button>}
+        <Button ref={readOnly ? primaryRef : undefined} type="button" variant={readOnly ? 'default' : 'ghost'} className={readOnly ? 'connect-github-primary' : 'connect-github-secondary'} onClick={() => close('dismissed')}>Close</Button>
       </>
       : <>
         <Button ref={primaryRef} className="connect-github-primary" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />} onClick={() => onClose('done')}>Link repositories</Button>
@@ -183,7 +200,7 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
 
   if (isMobile) {
     return <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent side="bottom" showCloseButton={false} initialFocus={initialFocus} className="connect-github-sheet">
+      <SheetContent side="bottom" layer={aboveSettings ? 'dialog' : 'sheet'} showCloseButton={false} initialFocus={initialFocus} className="connect-github-sheet">
         <span className="connect-github-handle" aria-hidden="true" />
         {heading}
         <div className="connect-github-body">{content}</div>

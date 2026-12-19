@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { connectDialog, connectGithubApp } from '../support/github'
+import { connectWorkspaceGithub, seedConfiguredGithubApp } from '../support/github'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { navLink } from '../support/sidebar'
 
@@ -26,11 +26,11 @@ test.describe('Code review naming', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Code review' })).toBeVisible()
   })
 
-  test('uses the same name on the App settings GitHub section @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
-    await expect(page.getByRole('region', { name: 'GitHub' })).toBeVisible()
-    await connectGithubApp(page)
-    await connectDialog(page).getByRole('button', { name: 'Done' }).click()
+  test('uses the same name in Workspace Settings → Integrations @regression', async ({ page }) => {
+    await seedConfiguredGithubApp(page)
+    await openMockWorkspace(page, { path: '/workspace-management?section=integrations' })
+    await expect(page.getByRole('heading', { level: 1, name: 'Integrations', exact: true })).toBeVisible()
+    await connectWorkspaceGithub(page)
     await page.getByRole('link', { name: 'Open code review' }).click()
     await expect(page).toHaveURL(/\/repositories$/)
   })

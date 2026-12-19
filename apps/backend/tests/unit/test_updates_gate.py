@@ -20,6 +20,31 @@ def test_legacy_update_routes_require_platform_ownership(monkeypatch, settings_e
     assert client.get(path).json()["enabled"] is False
 
 
+def test_platform_update_supplies_changelog_without_the_legacy_endpoint(monkeypatch, settings_env):
+    from policydesk_api.services import updates
+
+    settings_env(update_check="true")
+    release = {
+        "version": "99.0.0",
+        "tag": "v99.0.0",
+        "publishedAt": None,
+        "url": "https://github.com/example/zentra/releases/tag/v99.0.0",
+        "notes": "Some breaking changes.",
+        "breaking": True,
+        "hasMigrations": True,
+    }
+    monkeypatch.setattr(updates, "_releases", lambda: ([release], None))
+    monkeypatch.setattr(updates, "_enabled", lambda: True)
+    monkeypatch.setattr(platform_setup, "is_platform_owner", lambda _: True)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: make_user("owner"))
+
+    info = TestClient(app).get("/api/v1/platform/update").json()
+
+    assert info["latest"] == release
+    assert info["releases"] == [release]
+    assert info["releasesBehind"] == 1
+
+
 def test_platform_update_checks_preflight_and_preserves_supervisor_protocol(
     monkeypatch, settings_env, tmp_path
 ):

@@ -25,6 +25,8 @@ test.describe('Settings overlay: keyboard and accessibility', () => {
   test('Tab never leaves the dialog @a11y', async ({ page }) => {
     await openMockWorkspace(page, { path: '?settings=appearance', shell: false })
     const dialog = settingsDialog(page)
+    await expect(dialog.getByRole('heading', { name: 'Appearance', exact: true })).toBeVisible()
+    await expect(settingsTab(page, 'Appearance')).toBeFocused()
     for (let step = 0; step < 14; step++) {
       await page.keyboard.press('Tab')
       expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true)

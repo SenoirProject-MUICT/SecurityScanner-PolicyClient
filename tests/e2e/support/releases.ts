@@ -27,17 +27,31 @@ export type FakeUpdates = {
   checkError?: string | null
 }
 
-function answer(route: Route, body: unknown, status = 200) {
+function corsHeaders(route: Route) {
   const origin = route.request().headers().origin ?? '*'
-  return route.fulfill({ status, json: body, headers: { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' } })
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-credentials': 'true',
+    'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'access-control-allow-headers': 'authorization, content-type, x-update-token',
+  }
+}
+
+function answer(route: Route, body: unknown, status = 200) {
+  return route.fulfill({ status, json: body, headers: corsHeaders(route) })
+}
+
+function answerEmpty(route: Route, status = 204) {
+  return route.fulfill({ status, body: '', headers: corsHeaders(route) })
 }
 
 /** Answers the app's update requests on this page. `updates` records each version asked for. */
 export async function fakeUpdates(page: Page, options: FakeUpdates = {}) {
   const updates: string[] = []
   const releases = options.releases ?? []
-  await page.route(/\/api\/v1\/updates(\/history)?\?/, async (route) => {
+  await page.route(/\/api\/v1\/(?:platform\/update$|updates\/history\?)/, async (route) => {
     const request = route.request()
+    if (request.method() === 'OPTIONS') return answerEmpty(route, 204)
     if (request.method() === 'POST') {
       const { version } = request.postDataJSON() as { version: string }
       updates.push(version)
@@ -50,9 +64,62 @@ export async function fakeUpdates(page: Page, options: FakeUpdates = {}) {
       currentVersion: installed, enabled: true, latest: releases[0] ?? null, releases, releasesUrl,
       updateAvailable: releases.length > 0, canUpdate: releases.length > 0 && (options.canUpdate ?? true),
       blockedReason: options.blockedReason ?? null, manualSteps: options.manualSteps ?? [], checkError: options.checkError ?? null,
+      releasesBehind: releases.length, installedAt: null, checkedAt: null, job: null,
     })
   })
   return { updates }
+}
+
+/**
+ * Stack teams own a workspace, not the platform. Only these update UI cases stand in for its owner.
+ * Mocks every non-update /platform/* endpoint read by SettingsOverlay trailers and RecentChanges so
+ * real-backend 403s cannot trigger useNotifyForbidden() and wipe the update query cache.
+ * Falls back on /platform/update* so call order relative to fakeUpdates() never matters.
+ */
+export async function fakeUpdateOwner(page: Page) {
+  await page.route('**/api/v1/platform/**', async (route) => {
+    const request = route.request()
+    const method = request.method()
+    const { pathname } = new URL(request.url())
+    if (method === 'OPTIONS') return answerEmpty(route, 204)
+    if (pathname === '/api/v1/platform/me' && method === 'GET') {
+      return answer(route, { setupCompleted: true, isPlatformOwner: true })
+    }
+    if (pathname === '/api/v1/platform/github' && method === 'GET') {
+      return answer(route, {
+        connected: false,
+        source: null,
+        app: null,
+        target: null,
+        installation: null,
+        manageUrl: null,
+        sync: null,
+        canReplace: false,
+        checkError: null,
+        checkedAt: '2026-12-18T09:12:00Z',
+      })
+    }
+    if (pathname === '/api/v1/platform/maintenance' && method === 'GET') {
+      return answer(route, {
+        enabled: false,
+        message: '',
+        backAt: null,
+        note: null,
+        startedAt: null,
+        version: 1,
+      })
+    }
+    if (pathname === '/api/v1/platform/owner' && method === 'GET') {
+      return answer(route, {
+        owner: { name: 'Platform owner', since: null },
+        pendingTransfer: null,
+      })
+    }
+    if (pathname === '/api/v1/platform/audit' && method === 'GET') {
+      return answer(route, { items: [], nextBefore: null })
+    }
+    return route.fallback()
+  })
 }
 
 /** A local stand-in for the part of GitHub's releases API the updater reads. */

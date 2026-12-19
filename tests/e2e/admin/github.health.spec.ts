@@ -6,6 +6,29 @@ import { settingsDialog, settingsTabs } from '../support/settings-overlay'
 test.skip(({ mode }) => mode !== 'mock', 'GitHub App health states are tested against mocked platform endpoints.')
 
 test.describe('Administration: GitHub App health', () => {
+  test('stays platform-scoped inside a workspace and never renders workspace installation actions @regression', async ({ page }) => {
+    await fakePlatformAdmin(page, { github: { installation: null } })
+    await openMockWorkspace(page, { path: '?settings=admin-github', shell: false })
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByText('Installation status unavailable')).toBeVisible()
+    await expect(dialog.getByText('This workspace', { exact: true })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Continue on GitHub' })).toHaveCount(0)
+    await expect(dialog.getByRole('link', { name: 'Open code review' })).toHaveCount(0)
+  })
+
+  test('a platform callback returns to GitHub App settings without needing a workspace @regression', async ({ page }) => {
+    await fakePlatformAdmin(page)
+    await openMockWorkspace(page)
+    await page.goto('/setup/github?result=cancelled')
+    await expect(page).toHaveURL(/\/\?settings=admin-github&github-result=cancelled$/)
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByRole('status').filter({ hasText: 'You cancelled on GitHub.' })).toBeVisible()
+    await expect(dialog.getByText('This workspace', { exact: true })).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Dismiss' }).click()
+    await expect(page).toHaveURL(/\/\?settings=admin-github$/)
+    await expect(dialog.getByRole('heading', { name: 'GitHub App', exact: true })).toBeVisible()
+  })
+
   test('connected with problems shows failing count, problem heading, external link, and Problem in nav @regression', async ({ page }) => {
     await fakePlatformAdmin(page)
     await openMockWorkspace(page, { path: '?settings=admin-github', shell: false })

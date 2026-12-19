@@ -12,7 +12,7 @@ test.describe('Settings overlay: deep links', () => {
   })
 
   test('an unknown or hidden section falls back to Account and never shows Administration @regression', async ({ page }) => {
-    for (const value of ['bogus', 'admin-flags']) {
+    for (const value of ['bogus', 'github', 'admin-flags']) {
       const { workspaceId } = await openMockWorkspace(page, { path: `?settings=${value}`, shell: false })
       await expect(settingsTab(page, 'Account')).toHaveAttribute('aria-selected', 'true')
       await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=account$`))
@@ -20,7 +20,7 @@ test.describe('Settings overlay: deep links', () => {
     }
   })
 
-  test('the sections are Account, Appearance, Notifications, What’s new, About @regression', async ({ page }) => {
+  test('shows only personal and Zentra sections without workspace GitHub @regression', async ({ page }) => {
     await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await expect(settingsTabs(page).getByRole('tab')).toHaveText(['Account', 'Appearance', 'Notifications', 'What’s new', 'About'])
   })

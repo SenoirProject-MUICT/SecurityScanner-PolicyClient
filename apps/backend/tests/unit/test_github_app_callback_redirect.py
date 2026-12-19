@@ -68,18 +68,22 @@ def test_an_installation_goes_to_github_with_the_state(monkeypatch):
 
 
 @pytest.mark.parametrize("reason", sorted(REASONS))
-def test_each_failure_reason_goes_to_the_workspace_repositories(monkeypatch, reason):
+def test_each_failure_reason_goes_to_the_workspace_integrations(monkeypatch, reason):
     location = call(monkeypatch, SetupOutcome("error", workspace_id="ws-1", reason=reason))
 
     parts = urlsplit(location)
-    assert f"{parts.scheme}://{parts.netloc}{parts.path}" == f"{APP}/ws-1/repositories"
-    assert parse_qs(parts.query) == {"github_app": ["error"], "reason": [reason]}
+    assert f"{parts.scheme}://{parts.netloc}{parts.path}" == f"{APP}/ws-1/workspace-management"
+    assert parse_qs(parts.query) == {
+        "section": ["integrations"],
+        "github_app": ["error"],
+        "reason": [reason],
+    }
 
 
 def test_a_failure_without_a_workspace_goes_to_the_app_home(monkeypatch):
     location = call(monkeypatch, SetupOutcome("error", reason="invalid_state"))
 
-    assert location.startswith(f"{APP}/?github_app=error&reason=")
+    assert location == f"{APP}/?settings=about&github_app=error&reason=invalid_state"
 
 
 @pytest.mark.parametrize("hostile", HOSTILE)
@@ -110,7 +114,8 @@ def test_a_forged_slug_or_state_stays_on_github(monkeypatch, hostile):
 
 def test_an_install_outcome_missing_its_parts_falls_back_to_the_app_home(monkeypatch):
     assert (
-        call(monkeypatch, SetupOutcome("install")) == f"{APP}/?github_app=error&reason=github_error"
+        call(monkeypatch, SetupOutcome("install"))
+        == f"{APP}/?settings=about&github_app=error&reason=github_error"
     )
 
 
@@ -127,4 +132,4 @@ def test_hostile_request_parameters_end_on_the_app_home(hostile):
     assert response.status_code == 302
     location = response.headers["location"]
     assert_trusted(location)
-    assert location.startswith(f"{APP}/?github_app=error&reason=")
+    assert location.startswith(f"{APP}/?settings=about&github_app=error&reason=")

@@ -1,5 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent, type SVGProps } from 'react'
-import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, SlidersHorizontal, ToggleRight, UserRound, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, Server, SlidersHorizontal, ToggleRight, UserRound, Wrench } from 'lucide-react'
 import { GithubIcon } from '@/components/github-icon'
 
 export type SectionId =
@@ -11,6 +11,7 @@ export type SectionId =
   | 'ownership-offer'
   | 'admin-update'
   | 'admin-github'
+  | 'admin-server'
   | 'admin-limits'
   | 'admin-flags'
   | 'admin-maintenance'
@@ -83,6 +84,7 @@ export const SECTIONS: SectionDef[] = [
     rows: [
       { rowId: 'version', label: 'Version', keywords: ['build', 'release'] },
       { rowId: 'server', label: 'Server status', keywords: ['connection', 'api', 'health'] },
+      { rowId: 'release-notes', label: 'Release notes', keywords: ['changelog', 'history'] },
     ],
     Component: lazy(() => import('./sections/about-section')),
   },
@@ -116,6 +118,14 @@ export const SECTIONS: SectionDef[] = [
       { rowId: 'github-replace', label: 'Replace the GitHub App', keywords: ['replace', 'recreate'] },
     ],
     Component: lazy(() => import('./sections/admin/admin-github-section')),
+  },
+  {
+    id: 'admin-server', label: 'Server', group: 'Administration', Icon: Server,
+    visibility: 'platform-owner',
+    description: 'Connection details for the server that stores Zentra’s policies and accounts.',
+    keywords: ['server', 'api', 'backend', 'health', 'endpoint'],
+    rows: [{ rowId: 'api-address', label: 'API address', keywords: ['endpoint', 'url'] }],
+    Component: lazy(() => import('./sections/admin/admin-server-section')),
   },
   {
     id: 'admin-limits', label: 'Rate limits', group: 'Administration', Icon: Gauge,

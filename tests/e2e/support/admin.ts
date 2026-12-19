@@ -11,7 +11,9 @@ export type FakeAuditItem = {
 export type FakeUpdateData = {
   currentVersion: string
   installedAt: string | null
-  latest: { version: string; tag: string; publishedAt: string | null; url: string } | null
+  latest: { version: string; tag: string; publishedAt: string | null; url: string; notes?: string; breaking?: boolean; hasMigrations?: boolean } | null
+  releases: NonNullable<FakeUpdateData['latest']>[]
+  releasesUrl: string
   releasesBehind: number
   updateAvailable: boolean
   canUpdate: boolean
@@ -98,7 +100,12 @@ export const defaultUpdateData = (): FakeUpdateData => ({
     tag: 'v1.9.0',
     publishedAt: '2026-12-16T08:00:00Z',
     url: 'https://github.com/example/zentra/releases/tag/v1.9.0',
+    notes: '',
+    breaking: false,
+    hasMigrations: false,
   },
+  releases: [],
+  releasesUrl: 'https://github.com/example/zentra/releases',
   releasesBehind: 2,
   updateAvailable: true,
   canUpdate: true,

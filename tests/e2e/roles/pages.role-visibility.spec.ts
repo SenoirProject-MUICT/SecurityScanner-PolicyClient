@@ -1,7 +1,4 @@
-import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-
-const githubRegion = (page: Page) => page.getByRole('region', { name: 'GitHub' })
 
 /** Exactly which write controls each role sees on the main pages. */
 test.describe('Overview', () => {
@@ -114,17 +111,22 @@ test.describe('Labels', () => {
   })
 })
 
-test.describe('Code review and App settings', () => {
+test.describe('Code review and Workspace GitHub settings', () => {
   for (const persona of ['security_admin', 'reviewer'] as const) {
-    test(`${persona} is told the owner connects GitHub, in both places @regression`, async ({ team }) => {
+    test(`${persona} is told the owner connects GitHub and cannot open Workspace Integrations or Admin GitHub @regression`, async ({ team }) => {
       const page = await team.as(persona)
+      const adminReads: string[] = []
+      page.on('request', (request) => { if (new URL(request.url()).pathname === '/api/v1/platform/github') adminReads.push(request.url()) })
       await page.goto(`/${team.workspaceId}/repositories`)
       await expect(page.getByText('Ask the workspace owner to connect GitHub.')).toBeVisible()
       await expect(page.getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0)
 
-      await page.goto(`/${team.workspaceId}/app-settings`)
-      await expect(githubRegion(page).getByText('Ask the workspace owner to connect GitHub. Your policies work without it.')).toBeVisible()
-      await expect(githubRegion(page).getByRole('button', { name: /Connect GitHub|Try again/ })).toHaveCount(0)
+      await page.goto(`/${team.workspaceId}/workspace-management?section=integrations`)
+      await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/?$`))
+
+      await page.goto(`/${team.workspaceId}?settings=admin-github`)
+      await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
+      expect(adminReads).toEqual([])
     })
   }
 

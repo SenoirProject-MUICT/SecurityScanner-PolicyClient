@@ -20,10 +20,10 @@ function demoData(): AppNotification[] {
     make(1, 4 * MINUTE, { category: 'workspace', type: 'workspace.pr_needs_attention', title: 'Pull request #142 in acme/payments-api needs review', body: 'Scanner verdict: 2 policy matches need a decision.', link: '/repositories', workspace: acme }),
     make(2, HOUR, { category: 'workspace', type: 'workspace.github_sync_failed', title: 'GitHub sync failed for acme/web', body: 'The GitHub App can no longer read this repository. Reconnect it in Repositories.', link: '/repositories', workspace: acme }),
     make(3, 2 * HOUR, { category: 'workspace', type: 'workspace.invitation_received', title: 'Pim invited you to Northwind Platform as Reviewer', link: '/' }),
-    make(4, 26 * HOUR, { category: 'app', type: 'app.update_available', title: 'Zentra 2.4.0 is available', body: 'Start the update from App settings > About.', link: '/app-settings' }),
+    make(4, 26 * HOUR, { category: 'app', type: 'app.update_available', title: 'Zentra 2.4.0 is available', body: 'Start the update from Settings > Administration > App update.', link: '/?settings=admin-update' }),
     make(5, 27 * HOUR, { category: 'workspace', type: 'workspace.member_joined', title: 'Nok joined the workspace', link: '/workspace-management?section=members', workspace: acme, readAt: new Date(now - 20 * HOUR).toISOString() }),
     make(6, 4 * DAY, { category: 'account', type: 'account.password_changed', title: 'Your password was changed', body: "If this wasn't you, reset your password now.", link: '/settings', readAt: new Date(now - 4 * DAY).toISOString() }),
-    make(7, 9 * DAY, { category: 'app', type: 'app.release_published', title: "What's new in Zentra 2.3", link: '/app-settings', readAt: new Date(now - 8 * DAY).toISOString() }),
+    make(7, 9 * DAY, { category: 'app', type: 'app.release_published', title: "What's new in Zentra 2.3", link: '/?settings=whats-new', readAt: new Date(now - 8 * DAY).toISOString() }),
     make(8, 12 * DAY, { category: 'workspace', type: 'workspace.member_role_changed', title: 'Mali made Arun a Reviewer', link: '/workspace-management?section=members', workspace: acme, readAt: new Date(now - 11 * DAY).toISOString() }),
   ]
 }

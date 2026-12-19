@@ -1,6 +1,8 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { settleLayout } from '../support/settings'
+import { fakePlatformAdmin } from '../support/admin'
+import { settingsDialog } from '../support/settings-overlay'
 
 test.skip(({ mode }) => mode !== 'mock', 'The settings pages are drawn by the mock client.')
 
@@ -12,53 +14,25 @@ const combinations = [
 ]
 
 for (const view of combinations) {
-  test(`scrolls to the bottom of the App settings page with the last row fully visible and normal padding at ${view.name} @regression`, async ({ page }) => {
+  test(`scrolls to the bottom of GitHub App settings with the last item visible and normal padding at ${view.name} @regression`, async ({ page }) => {
     await page.setViewportSize({ width: view.width, height: view.height })
-    const { workspaceId } = await openMockWorkspace(page, { path: '/app-settings', theme: view.theme })
+    await fakePlatformAdmin(page, { audit: { github: Array.from({ length: 5 }, (_, i) => ({
+      id: i + 1, at: '2026-12-18T09:00:00Z', actorName: 'Alex Admin', summary: `Reviewed GitHub connection ${i + 1}.`, note: null,
+    })) } })
+    await openMockWorkspace(page, { path: '?settings=admin-github', theme: view.theme, shell: false })
     if (view.theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/)
+    const dialog = settingsDialog(page)
+    const lastItem = dialog.getByRole('region', { name: 'Recent changes' }).getByRole('listitem').last()
+    await expect(lastItem).toContainText('Reviewed GitHub connection 5.')
     await settleLayout(page)
 
-    async function expectBottom(route: string, lastRowText: string, expectedPadding: number) {
-      await page.goto(`/${workspaceId}/${route}`)
-      await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
-      if (view.theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/)
-      await settleLayout(page)
-
-      // The panel's own scroll area moves; the document stays still.
-      await page.evaluate(() => { const area = document.querySelector<HTMLElement>('.app-panel-scroll')!; area.scrollTop = area.scrollHeight })
-      await expect.poll(() => page.evaluate(() => {
-        const area = document.querySelector<HTMLElement>('.app-panel-scroll')!
-        return Math.abs(area.clientHeight + area.scrollTop - area.scrollHeight)
-      })).toBeLessThanOrEqual(1)
-
-      const metrics = await page.evaluate(() => {
-        const settingsPage = document.querySelector<HTMLElement>('.settings-page')!
-        const sections = settingsPage.querySelectorAll('.settings-section')
-        const rows = sections[sections.length - 1].querySelectorAll<HTMLElement>('.settings-row')
-        const lastRow = rows[rows.length - 1]
-        const rowRect = lastRow.getBoundingClientRect()
-        const pageRect = settingsPage.getBoundingClientRect()
-        return {
-          rowText: lastRow.textContent ?? '',
-          rowTop: rowRect.top,
-          rowBottom: rowRect.bottom,
-          viewportBottom: window.innerHeight,
-          bottomPadding: pageRect.bottom - rowRect.bottom,
-          cssPaddingBottom: Number.parseFloat(getComputedStyle(settingsPage).paddingBottom),
-          scrollable: (() => { const area = document.querySelector<HTMLElement>('.app-panel-scroll')!; return area.scrollHeight > area.clientHeight })(),
-        }
-      })
-
-      expect(metrics.rowText).toContain(lastRowText)
-      expect(metrics.rowTop).toBeGreaterThanOrEqual(0)
-      // The panel is inset 8px from the viewport edge on desktop and fills it on a phone.
-      expect(metrics.rowBottom).toBeLessThanOrEqual(metrics.viewportBottom - (view.width < 768 ? 0 : 8))
-      expect(metrics.cssPaddingBottom).toBe(expectedPadding)
-      expect(metrics.bottomPadding).toBeGreaterThanOrEqual(expectedPadding - 1)
-      expect(metrics.bottomPadding).toBeLessThanOrEqual(expectedPadding + 1)
-      return metrics
-    }
-
-    await expectBottom('app-settings', 'No release has been published yet.', view.width < 768 ? 40 : 48)
+    const scroll = dialog.locator('.so-content-viewport, .so-phone-viewport')
+    await scroll.evaluate((area) => { area.scrollTop = area.scrollHeight })
+    await expect.poll(() => scroll.evaluate((area) => Math.abs(area.clientHeight + area.scrollTop - area.scrollHeight))).toBeLessThanOrEqual(1)
+    await expect(lastItem).toBeInViewport({ ratio: 1 })
+    const bottomPadding = await lastItem.evaluate((row) => (
+      row.closest('.so-content-inner')!.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom
+    ))
+    expect(bottomPadding).toBeGreaterThanOrEqual(view.width < 768 ? 39 : 63)
   })
 }

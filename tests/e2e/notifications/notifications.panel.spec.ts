@@ -1,13 +1,15 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { bell, panel, seedNotifications, storedRows } from '../support/notifications'
+import { fakePlatformAdmin } from '../support/admin'
+import { settingsDialog } from '../support/settings-overlay'
 
 test.skip(({ mode }) => mode !== 'mock', 'The panel is exercised through the mock client; the backend has its own tests.')
 
 const items = [
   { title: 'Pull request #142 needs review', minutesAgo: 4 },
   { title: 'GitHub sync failed for acme/web', minutesAgo: 60 },
-  { title: 'Zentra 2.4.0 is available', minutesAgo: 60 * 24, category: 'app' as const, workspace: null, link: '/app-settings' },
+  { title: 'Zentra 2.4.0 is available', minutesAgo: 60 * 24, category: 'app' as const, workspace: null, link: '/?settings=admin-update' },
   { title: 'Your password was changed', minutesAgo: 60 * 24 * 5, category: 'account' as const, workspace: null, read: true, link: '/settings' },
 ]
 
@@ -30,15 +32,28 @@ test.describe('notification panel', () => {
     expect((await storedRows(page)).filter((row) => row.readAt).length).toBe(1)
   })
 
-  test('clicking a row marks it read, closes the panel and goes to its page @regression', async ({ page }) => {
+  test('clicking an update notification marks it read, closes the panel and opens Administration @regression', async ({ page }) => {
+    await fakePlatformAdmin(page)
     await seedNotifications(page, items)
     const { workspaceId } = await openMockWorkspace(page)
     await bell(page).click()
     await panel(page).getByRole('link', { name: /Zentra 2.4.0/ }).click()
-    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/app-settings`))
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=admin-update$`))
+    await expect(settingsDialog(page).getByRole('heading', { name: 'App update' })).toBeVisible()
     await expect(panel(page)).toBeHidden()
+    await settingsDialog(page).getByRole('button', { name: 'Close settings' }).click()
     await expect(bell(page)).toHaveAccessibleName('Notifications, 2 unread')
     expect((await storedRows(page)).find((row) => row.id === 'n3')?.readAt).toBeTruthy()
+  })
+
+  test('a stored legacy update notification opens App update, not the removed page @regression', async ({ page }) => {
+    await fakePlatformAdmin(page)
+    await seedNotifications(page, [{ ...items[2], type: 'app.update_available', link: '/app-settings?section=about' }])
+    await openMockWorkspace(page)
+    await bell(page).click()
+    await panel(page).getByRole('link', { name: /Zentra 2.4.0/ }).click()
+    await expect(page).toHaveURL(/\?settings=admin-update$/)
+    await expect(settingsDialog(page).getByRole('heading', { name: 'App update' })).toBeVisible()
   })
 
   test('the menu marks an item unread again, and Mark all read clears every dot @regression', async ({ page }) => {

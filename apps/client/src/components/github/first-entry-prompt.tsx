@@ -22,7 +22,7 @@ const isAnotherModalOpen = () => document.querySelector('[role="dialog"][data-op
 
 /**
  * Offers to connect the GitHub App once, to someone who may do it, when it is not connected yet.
- * Declining is remembered per person, and the same action stays in App settings.
+ * Declining is remembered per person. The connection is still available from Settings.
  */
 export function GithubFirstEntryPrompt() {
   const { user } = useAuth()

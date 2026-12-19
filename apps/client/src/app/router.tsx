@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, useLocation, useMatches, useNavigate, useParams, useRouteError } from 'react-router'
+import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, replace, useLocation, useMatches, useNavigate, useParams, useRouteError, useSearchParams, type LoaderFunctionArgs } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
@@ -49,9 +49,10 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { path: 'notifications', lazy: async () => ({ Component: (await import('@/pages/notifications/page')).NotificationsPage }) },
       // The personal Account page moved into the Settings overlay; old links and bookmarks land on it.
       { path: 'settings', element: <RedirectToSettings section="account" /> },
-      { path: 'app-settings', lazy: async () => ({ Component: (await import('@/pages/app-settings/page')).AppSettingsPage }) },
+      { path: 'app-settings', loader: redirectAppSettings },
     ] },
   ] },
+  { path: '/app-settings', loader: redirectAppSettings },
   { path: '/setup/*', lazy: async () => ({ Component: (await import('@/pages/setup/setup-after-done')).SetupAfterDone }) },
   { path: '*', element: <Navigate to="/" replace /> },
 ] }])
@@ -60,6 +61,19 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
 function RedirectToSettings({ section }: { section: string }) {
   const { workspaceId = '' } = useParams()
   return <Navigate replace to={`${withWorkspaceId('/', workspaceId)}?settings=${section}`} />
+}
+
+/** Old bookmarks and stored notification links open Settings or Workspace Integrations, never a standalone page. */
+function redirectAppSettings({ params: { workspaceId = '' }, request }: LoaderFunctionArgs) {
+  const { searchParams, hash } = new URL(request.url)
+  const about = searchParams.get('section') === 'about' && !searchParams.has('github_app')
+  searchParams.delete('section')
+  if (searchParams.has('github_app') && workspaceId) {
+    searchParams.set('section', 'integrations')
+    return replace(`${withWorkspaceId('/workspace-management', workspaceId)}?${searchParams}${hash}`)
+  }
+  searchParams.set('settings', about || searchParams.has('github_app') ? 'about' : 'admin-github')
+  return replace(`${withWorkspaceId('/', workspaceId)}?${searchParams}${hash}`)
 }
 
 export function AppRouter() { return <RouterProvider router={router} /> }
@@ -106,12 +120,16 @@ function RoleRouteLayout({ allow, notice, toastId }: { allow: (role: WorkspaceRo
   const { workspaceId = '' } = useParams()
   const navigate = useNavigate()
   const { role, isLoading } = useWorkspaceRole()
+  const [params] = useSearchParams()
+  const returned = params.get('github_app') === 'error' ? params.get('reason') : null
 
   useEffect(() => {
     if (isLoading || allow(role)) return
     toast.info(notice, { id: toastId })
-    navigate(withWorkspaceId('/', workspaceId), { replace: true })
-  }, [isLoading, role, workspaceId, allow, notice, toastId, navigate])
+    // A GitHub return error must still be seen by someone who lost access while on GitHub: show it in About.
+    const query = returned ? `?${new URLSearchParams({ settings: 'about', github_app: 'error', reason: returned })}` : ''
+    navigate(`${withWorkspaceId('/', workspaceId)}${query}`, { replace: true })
+  }, [isLoading, role, workspaceId, allow, notice, toastId, navigate, returned])
 
   if (isLoading || !allow(role)) return null
   return <Outlet />

@@ -1,5 +1,6 @@
 import { expect, test } from '../support/fixtures'
-import { fakeUpdates, installed, release } from '../support/releases'
+import { fakeUpdateOwner, fakeUpdates, installed, release } from '../support/releases'
+import { settingsDialog } from '../support/settings-overlay'
 import { horizontalOverflow } from '../support/app'
 import { sidebarToggle, workspaceMenuButton } from '../support/sidebar'
 import type { Page } from '@playwright/test'
@@ -12,6 +13,8 @@ const toast = (page: Page) => page.getByRole('region', { name: /Notifications/ }
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Update to v99.0.0' })
 
 test.describe('Announcing an update to admins', () => {
+  test.beforeEach(async ({ page }) => { await fakeUpdateOwner(page) })
+
   test('marks the version in the profile menu and opens the changelog from it @smoke @a11y', async ({ page, team }) => {
     await fakeUpdates(page, { releases })
     await team.as('admin')
@@ -45,12 +48,20 @@ test.describe('Announcing an update to admins', () => {
     await expect(toast(page)).toHaveCount(0)
   })
 
-  test('also appears in App settings → About @regression', async ({ page, team }) => {
+  test('appears in Administration > App update without a separate update query @regression', async ({ page, team }) => {
     await fakeUpdates(page, { releases })
     await team.as('admin')
-    await page.goto(`/${team.workspaceId}/app-settings`)
-    await expect(page.getByText('v99.0.0 is available.')).toBeVisible()
-    await page.getByRole('button', { name: 'View update' }).first().click()
+    const requests: string[] = []
+    page.on('request', (request) => {
+      if (request.method() !== 'OPTIONS' && /\/api\/v1\/(?:platform\/update$|updates\?)/.test(request.url())) {
+        requests.push(new URL(request.url()).pathname)
+      }
+    })
+    await page.goto(`/${team.workspaceId}?settings=admin-update`)
+    const settings = settingsDialog(page)
+    await expect(settings.getByText('v99.0.0 is ready to install')).toBeVisible()
+    expect(requests).toEqual(['/api/v1/platform/update'])
+    await settings.getByRole('button', { name: 'Update to v99.0.0…' }).click()
     await expect(dialog(page)).toBeVisible()
   })
 
@@ -74,7 +85,7 @@ test.describe('Members', () => {
     const page = await team.as('member')
     const { updates } = await fakeUpdates(page, { releases })
     const checks: string[] = []
-    page.on('request', (request) => { if (/\/api\/v1\/updates\?/.test(request.url())) checks.push(request.url()) })
+    page.on('request', (request) => { if (/\/api\/v1\/(?:platform\/update$|updates\?)/.test(request.url())) checks.push(request.url()) })
     await page.goto(`/${team.workspaceId}`)
     await workspaceMenuButton(page).click()
     await expect(whatsNew(page)).toBeVisible()

@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { useBlocker } from 'react-router'
+import { useBlocker, useMatches, useNavigate } from 'react-router'
 import { Dialog } from '@base-ui/react/dialog'
 import { Tabs } from '@base-ui/react/tabs'
 import { ArrowLeft, X } from 'lucide-react'
@@ -9,6 +9,9 @@ import { Avatar } from '@/components/ui/avatar'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { hasGithubProblem, useOwnershipOffer, usePlatformGithub, usePlatformMaintenance, usePlatformOwner, usePlatformRole, usePlatformUpdate } from '@/libs/platform/hooks'
 import { useAuth } from '@/stores/auth-store'
+import { useWorkspaces } from '@/libs/workspaces/hooks'
+import { canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
+import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useSettingsOverlayStore } from '@/stores/settings-overlay-store'
 import { SettingsDirtyContext } from './settings-context'
 import { DEFAULT_SECTION, getVisibleGroups, getVisibleSections, isAdminSection, sectionById, type SectionDef, type SectionGroup, type SectionId } from './sections'
@@ -53,6 +56,12 @@ export function SettingsOverlay() {
   const { normalize, openSettings, closeSettings, showSection } = param
   const setLastSection = useSettingsOverlayStore((state) => state.setLastSection)
   const platformRole = usePlatformRole()
+  const navigate = useNavigate()
+  const routeWorkspaceId = useMatches().map((match) => match.params.workspaceId).find(Boolean) ?? ''
+  const { workspaces, isLoading: isWorkspacesLoading } = useWorkspaces()
+  const routeWorkspaceRole = routeWorkspaceId
+    ? workspaces.find((workspace) => workspace.id === routeWorkspaceId)?.role
+    : undefined
   const offerQuery = useOwnershipOffer()
   const isPlatformOwner = platformRole.isPlatformOwner
   const hasOwnershipOffer = Boolean(offerQuery.data) && !isPlatformOwner
@@ -103,11 +112,22 @@ export function SettingsOverlay() {
   // Unknown or unauthorized values settle on Account; an empty value stays the phone list and becomes Account on desktop.
   useEffect(() => {
     if (!open || waitingForAccess) return
+    // An old workspace-scoped GitHub link still reaches the workspace owner's Integrations page when they are not the platform owner.
+    if (section === 'admin-github' && !canStayOnAdmin && routeWorkspaceId) {
+      if (isWorkspacesLoading) return
+      if (canViewWorkspaceSettings(routeWorkspaceRole)) {
+        const params = new URLSearchParams(window.location.search)
+        params.delete('settings')
+        params.set('section', 'integrations')
+        navigate(`${withWorkspaceId('/workspace-management', routeWorkspaceId)}?${params}`, { replace: true })
+        return
+      }
+    }
     if (sectionIsAdmin && !canStayOnAdmin) { normalize(DEFAULT_SECTION); return }
     if (sectionIsOffer && !canStayOnOffer) { normalize(DEFAULT_SECTION); return }
     if (isMobile) { if (raw && !section) normalize(DEFAULT_SECTION) }
     else if (!section) normalize(DEFAULT_SECTION)
-  }, [open, waitingForAccess, sectionIsAdmin, canStayOnAdmin, sectionIsOffer, canStayOnOffer, isMobile, raw, section, normalize])
+  }, [open, waitingForAccess, sectionIsAdmin, canStayOnAdmin, sectionIsOffer, canStayOnOffer, isMobile, raw, section, normalize, routeWorkspaceId, isWorkspacesLoading, routeWorkspaceRole, navigate])
 
   useEffect(() => {
     if (section && !sectionIsOffer && (!sectionIsAdmin || isPlatformOwner)) setLastSection(section)
@@ -300,9 +320,22 @@ function DesktopSettings({
 
   function handleDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.key !== 'Tab' || !popup.current) return
-    const focusables = [...popup.current.querySelectorAll<HTMLElement>(
+    const matches = [...popup.current.querySelectorAll<HTMLElement>(
       'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
     )].filter((el) => el.offsetParent !== null && !el.closest('[inert], [aria-hidden="true"]'))
+    // A radio group is one Tab stop: its checked radio, or its first when none is checked.
+    const radios = new Map<string, HTMLInputElement[]>()
+    for (const el of matches) {
+      if (!(el instanceof HTMLInputElement) || el.type !== 'radio') continue
+      const group = radios.get(el.name) ?? []
+      group.push(el)
+      radios.set(el.name, group)
+    }
+    const focusables = matches.filter((el) => {
+      if (!(el instanceof HTMLInputElement) || el.type !== 'radio' || !el.name) return true
+      const group = radios.get(el.name) ?? [el]
+      return group.some((radio) => radio.checked) ? el.checked : el === group[0]
+    })
     if (focusables.length === 0) return
     const first = focusables[0]
     const last = focusables[focusables.length - 1]

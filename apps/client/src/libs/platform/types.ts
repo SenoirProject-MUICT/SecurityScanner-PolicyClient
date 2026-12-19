@@ -39,31 +39,16 @@ export type PlatformMeInfo = {
   setupCompleted: boolean
 }
 
-export type PlatformUpdateLatest = {
-  version: string
-  tag: string
-  publishedAt: string | null
-  url: string
-}
-
 export type PlatformUpdateJobSummary = {
   token: string
   to: string
   state: string
 }
 
-export type PlatformUpdateInfo = {
-  currentVersion: string
+export type PlatformUpdateInfo = import('@/libs/updates/api').UpdateInfo & {
   installedAt: string | null
-  latest: PlatformUpdateLatest | null
   releasesBehind: number
-  updateAvailable: boolean
-  canUpdate: boolean
-  blockedReason: string | null
-  manualSteps: string[]
   checkedAt: string | null
-  checkError: string | null
-  enabled: boolean
   job: PlatformUpdateJobSummary | null
 }
 
