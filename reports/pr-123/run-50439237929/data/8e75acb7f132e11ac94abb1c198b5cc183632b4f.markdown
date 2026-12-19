@@ -1,0 +1,139 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e7]:
+    - banner [ref=e8]:
+      - generic [ref=e9]:
+        - button "Toggle sidebar" [ref=e10]:
+          - img
+          - generic [ref=e11]: Toggle Sidebar
+        - navigation "breadcrumb" [ref=e12]:
+          - list [ref=e13]:
+            - listitem [ref=e14]:
+              - link "E2E workspace" [ref=e15] [cursor=pointer]:
+                - /url: /mock-workspace-efeb7c6d
+            - listitem [ref=e16]:
+              - img [ref=e17]
+            - listitem [ref=e19]:
+              - link "Policies" [disabled] [ref=e20]
+      - button "Notifications" [ref=e22] [cursor=pointer]:
+        - img [ref=e23]
+      - button "Search policies" [ref=e26]:
+        - img [ref=e27]
+    - main [ref=e31]:
+      - generic [ref=e33]:
+        - generic [ref=e34]:
+          - generic [ref=e35]:
+            - heading "All policies" [level=1] [ref=e36]
+            - generic [ref=e37]:
+              - text: "3"
+              - generic [ref=e38]: policies
+          - button "New policy" [ref=e39]:
+            - img
+            - text: New policy
+        - generic [ref=e40]:
+          - group "Filter by status" [ref=e41]:
+            - button "All" [pressed] [ref=e42]
+            - button "Active" [ref=e43]
+            - button "Scheduled" [ref=e44]
+            - button "Inactive" [ref=e45]
+            - button "Draft" [ref=e46]
+          - generic [ref=e47]:
+            - img [ref=e48]
+            - generic [ref=e51]: Filter this list
+            - textbox "Filter this list" [ref=e52]
+          - 'button "Filter by label: All labels" [ref=e53] [cursor=pointer]':
+            - img [ref=e54]
+          - radiogroup "Policy view" [ref=e58]:
+            - radio "List" [ref=e59] [cursor=pointer]
+            - radio "Calendar" [checked] [active] [ref=e60] [cursor=pointer]
+        - generic [ref=e61]:
+          - generic [ref=e62]:
+            - generic [ref=e63]:
+              - generic [ref=e64]: Policy schedule
+              - generic [ref=e65]: Browse policy date ranges month by month.
+            - generic [ref=e66]:
+              - button "Previous month" [ref=e67] [cursor=pointer]:
+                - img [ref=e68]
+              - combobox "Schedule month" [ref=e70] [cursor=pointer]:
+                - generic [ref=e71]: December
+                - img [ref=e73]
+              - textbox [ref=e75]: "11"
+              - combobox "Schedule year" [ref=e76] [cursor=pointer]:
+                - generic [ref=e77]: "2026"
+                - img [ref=e79]
+              - textbox [ref=e81]: "2026"
+              - button "Next month" [ref=e82] [cursor=pointer]:
+                - img [ref=e83]
+          - generic [ref=e85]:
+            - generic [ref=e86]:
+              - region "Policy calendar for December 2026" [ref=e87]:
+                - generic [ref=e88]:
+                  - generic [ref=e89]:
+                    - generic [ref=e90]: Sun
+                    - generic [ref=e91]: Mon
+                    - generic [ref=e92]: Tue
+                    - generic [ref=e93]: Wed
+                    - generic [ref=e94]: Thu
+                    - generic [ref=e95]: Fri
+                    - generic [ref=e96]: Sat
+                  - generic [ref=e97]:
+                    - generic [ref=e98]:
+                      - generic [ref=e100]: "29"
+                      - generic [ref=e102]: "30"
+                      - generic [ref=e104]: "1"
+                      - generic [ref=e106]: "2"
+                      - generic [ref=e108]: "3"
+                      - generic [ref=e110]: "4"
+                      - generic [ref=e112]: "5"
+                    - generic [ref=e113]:
+                      - generic [ref=e115]: "6"
+                      - generic [ref=e117]: "7"
+                      - generic [ref=e119]: "8"
+                      - generic [ref=e121]: "9"
+                      - generic [ref=e123]: "10"
+                      - generic [ref=e125]: "11"
+                      - generic [ref=e127]: "12"
+                    - generic [ref=e128]:
+                      - generic [ref=e130]: "13"
+                      - generic [ref=e132]: "14"
+                      - generic [ref=e134]: "15"
+                      - generic [ref=e136]: "16"
+                      - generic [ref=e138]: "17"
+                      - generic [ref=e140]: "18"
+                      - generic [ref=e142]: "19"
+                      - button "Phone active, active, Dec 18, 2026 – Dec 20, 2026. Show schedule details" [ref=e143] [cursor=pointer]
+                      - button "Phone draft, draft, Dec 18, 2026 – Dec 20, 2026. Show schedule details" [ref=e144] [cursor=pointer]
+                      - button "Phone second, active, Dec 18, 2026 – Dec 20, 2026. Show schedule details" [ref=e145] [cursor=pointer]
+                    - generic [ref=e146]:
+                      - generic [ref=e148]: "20"
+                      - generic [ref=e150]: "21"
+                      - generic [ref=e152]: "22"
+                      - generic [ref=e154]: "23"
+                      - generic [ref=e156]: "24"
+                      - generic [ref=e158]: "25"
+                      - generic [ref=e160]: "26"
+                      - button "Phone active, active, Dec 18, 2026 – Dec 20, 2026. Show schedule details" [ref=e161] [cursor=pointer]
+                      - button "Phone draft, draft, Dec 18, 2026 – Dec 20, 2026. Show schedule details" [ref=e162] [cursor=pointer]
+                      - button "Phone second, active, Dec 18, 2026 – Dec 20, 2026. Show schedule details" [ref=e163] [cursor=pointer]
+                    - generic [ref=e164]:
+                      - generic [ref=e166]: "27"
+                      - generic [ref=e168]: "28"
+                      - generic [ref=e170]: "29"
+                      - generic [ref=e172]: "30"
+                      - generic [ref=e174]: "31"
+                      - generic [ref=e176]: "1"
+                      - generic [ref=e178]: "2"
+              - complementary [ref=e179]:
+                - generic [ref=e180]:
+                  - generic [ref=e181]: POLICY DETAILS
+                  - paragraph [ref=e182]: Select a policy on the calendar to see its dates, status, and labels.
+            - generic [ref=e183]:
+              - generic [ref=e184]: Active
+              - generic [ref=e186]: Scheduled
+              - generic [ref=e188]: Draft
+              - generic [ref=e190]: "Off"
+              - button "View policies" [ref=e192]
+  - region "Notifications alt+T"
+```

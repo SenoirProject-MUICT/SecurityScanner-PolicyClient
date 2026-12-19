@@ -1,0 +1,205 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e5]:
+      - generic [ref=e8]:
+        - generic [ref=e9]:
+          - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+            - /url: /mock-workspace-d205ebb5
+            - img "Zentra" [ref=e12]:
+              - img [ref=e13]
+          - button "Workspace menu, currently E2E workspace" [ref=e14] [cursor=pointer]:
+            - generic [ref=e16]: EW
+            - generic [ref=e17]:
+              - strong [ref=e18]: E2E workspace
+              - generic [ref=e19]: Owner · 1 member
+            - img [ref=e20]
+          - generic [ref=e23]:
+            - button "Search policies" [ref=e24] [cursor=pointer]:
+              - img [ref=e25]
+              - generic [ref=e28]: Search
+              - generic [ref=e29]: Ctrl K
+            - button "New policy" [ref=e30] [cursor=pointer]:
+              - img [ref=e31]
+        - navigation "Main" [ref=e35]:
+          - list [ref=e38]:
+            - listitem [ref=e39]:
+              - link "Overview" [ref=e40] [cursor=pointer]:
+                - /url: /mock-workspace-d205ebb5
+                - img [ref=e41]
+                - generic [ref=e46]: Overview
+          - generic [ref=e47]:
+            - button "Library" [expanded] [ref=e48] [cursor=pointer]:
+              - text: Library
+              - img [ref=e49]
+            - list "Library" [ref=e53]:
+              - listitem [ref=e54]:
+                - link "Policies" [ref=e55] [cursor=pointer]:
+                  - /url: /mock-workspace-d205ebb5/policies
+                  - img [ref=e56]
+                  - generic [ref=e59]: Policies
+              - listitem [ref=e60]:
+                - link "Labels" [ref=e61] [cursor=pointer]:
+                  - /url: /mock-workspace-d205ebb5/labels
+                  - img [ref=e62]
+                  - generic [ref=e66]: Labels
+              - listitem [ref=e67]:
+                - link "Draft with AI" [ref=e68] [cursor=pointer]:
+                  - /url: /mock-workspace-d205ebb5/assistant
+                  - img [ref=e69]
+                  - generic [ref=e72]: Draft with AI
+          - generic [ref=e73]:
+            - button "GitHub" [expanded] [ref=e74] [cursor=pointer]:
+              - text: GitHub
+              - img [ref=e75]
+            - list "GitHub" [ref=e79]:
+              - listitem [ref=e80]:
+                - link "Code review" [ref=e81] [cursor=pointer]:
+                  - /url: /mock-workspace-d205ebb5/repositories
+                  - img [ref=e82]
+                  - generic [ref=e86]: Code review
+        - generic [ref=e88]:
+          - button "Account menu, Alex Admin" [ref=e89] [cursor=pointer]:
+            - generic [ref=e91]: AA
+            - generic [ref=e92]:
+              - strong [ref=e93]: Alex Admin
+              - generic "alex@example.com" [ref=e94]
+            - img [ref=e95]
+          - generic [ref=e98]:
+            - button "Notifications" [ref=e99] [cursor=pointer]:
+              - img [ref=e100]
+            - button "Quick settings" [ref=e103] [cursor=pointer]:
+              - img [ref=e104]
+      - generic [ref=e108]:
+        - banner [ref=e109]:
+          - generic [ref=e110]:
+            - button "Toggle sidebar" [ref=e111]:
+              - img
+              - generic [ref=e112]: Toggle Sidebar
+            - navigation "breadcrumb" [ref=e113]:
+              - list [ref=e114]:
+                - listitem [ref=e115]:
+                  - link "E2E workspace" [ref=e116] [cursor=pointer]:
+                    - /url: /mock-workspace-d205ebb5
+                - listitem [ref=e117]:
+                  - img [ref=e118]
+                - listitem [ref=e120]:
+                  - link "Overview" [disabled] [ref=e121]
+        - main [ref=e123]:
+          - region "Getting started" [ref=e125]:
+            - heading "Set up E2E workspace" [level=1] [ref=e128]
+            - generic [ref=e134]: 1 of 3 done
+            - list [ref=e135]:
+              - listitem [ref=e136]:
+                - generic [ref=e137]:
+                  - img [ref=e139]
+                  - strong [ref=e141]:
+                    - text: Workspace created
+                    - generic [ref=e142]: ", done"
+              - listitem [ref=e143]:
+                - generic [ref=e144]:
+                  - heading "Add your first policy" [level=2] [ref=e146]
+                  - paragraph [ref=e147]: A rule your team agrees to follow.
+                  - button "Create policy" [ref=e148]:
+                    - img
+                    - text: Create policy
+                  - group [ref=e149]:
+                    - generic "Start from an example" [ref=e150] [cursor=pointer]:
+                      - generic [ref=e151]: Start from an example
+                      - img [ref=e152]
+              - listitem [ref=e154]:
+                - button "Invite your team" [ref=e155] [cursor=pointer]:
+                  - generic [ref=e157]:
+                    - strong [ref=e158]: Invite your team
+                    - generic [ref=e159]: Only you so far
+                  - img [ref=e160]
+              - listitem [ref=e162]:
+                - button "Connect GitHub" [ref=e163] [cursor=pointer]:
+                  - generic [ref=e165]:
+                    - strong [ref=e166]: Connect GitHub
+                    - generic [ref=e167]: Optional · for code review
+                  - img [ref=e168]
+    - region "Notifications alt+T"
+  - dialog "Settings" [ref=e175]:
+    - heading "Settings" [level=2] [ref=e176]
+    - generic [ref=e177]:
+      - generic [ref=e178]:
+        - generic [ref=e179]:
+          - button "Alex Admin alex@example.com" [active] [ref=e180] [cursor=pointer]:
+            - generic [ref=e182]: AA
+            - generic [ref=e183]:
+              - strong [ref=e184]: Alex Admin
+              - generic [ref=e185]: alex@example.com
+          - generic [ref=e186]:
+            - img [ref=e187]
+            - combobox "Search settings" [ref=e190]
+          - status [ref=e191]
+        - tablist "Settings sections" [ref=e193]:
+          - generic [ref=e194]: You
+          - tab "Account" [ref=e195] [cursor=pointer]:
+            - img [ref=e196]
+            - text: Account
+          - tab "Appearance" [selected] [ref=e199] [cursor=pointer]:
+            - img [ref=e200]
+            - text: Appearance
+          - tab "Notifications" [ref=e201] [cursor=pointer]:
+            - img [ref=e202]
+            - text: Notifications
+          - generic [ref=e205]: Zentra
+          - tab "What’s new" [ref=e206] [cursor=pointer]:
+            - img [ref=e207]
+            - text: What’s new
+          - tab "About" [ref=e211] [cursor=pointer]:
+            - img [ref=e212]
+            - text: About
+          - tab "GitHub connection" [ref=e214] [cursor=pointer]:
+            - img [ref=e215]
+            - text: GitHub connection
+      - generic [ref=e217]:
+        - button "Close settings" [ref=e218] [cursor=pointer]:
+          - img [ref=e219]
+        - generic [ref=e222]: esc
+        - tabpanel "Appearance" [ref=e223]:
+          - generic [ref=e225]:
+            - banner [ref=e226]:
+              - heading "Appearance" [level=2] [ref=e227]
+              - paragraph [ref=e228]: How Zentra looks and what it calls things. Saved to your account.
+            - region "Display" [ref=e229]:
+              - heading "Display" [level=3] [ref=e230]
+              - paragraph [ref=e231]: Pick how Zentra looks on this device.
+              - generic [ref=e233]:
+                - generic [ref=e234]:
+                  - generic [ref=e235]: Theme
+                  - generic [ref=e236]: System follows your device.
+                - radiogroup "Theme" [ref=e238]:
+                  - generic [ref=e239] [cursor=pointer]:
+                    - radio "Light" [ref=e240]
+                    - img [ref=e241]
+                    - text: Light
+                  - generic [ref=e247] [cursor=pointer]:
+                    - radio "Dark" [ref=e248]
+                    - img [ref=e249]
+                    - text: Dark
+                  - generic [ref=e251] [cursor=pointer]:
+                    - radio "System" [checked] [ref=e252]
+                    - img [ref=e253]
+                    - text: System
+            - region "Naming" [ref=e255]:
+              - heading "Naming" [level=3] [ref=e256]
+              - paragraph [ref=e257]: Follows you to every device you sign in on.
+              - generic [ref=e259]:
+                - generic [ref=e260]:
+                  - generic [ref=e261]: Name for pull request checks
+                  - generic [ref=e262]: Used for the checks section of a pull request.
+                - generic [ref=e263]:
+                  - radiogroup "Name for pull request checks" [ref=e264]:
+                    - generic [ref=e265] [cursor=pointer]:
+                      - radio "Checks" [checked] [ref=e266]
+                      - text: Checks
+                    - generic [ref=e267] [cursor=pointer]:
+                      - radio "Pipeline" [ref=e268]
+                      - text: Pipeline
+                  - paragraph [ref=e269]: Checks · 4 passed
+```
