@@ -204,25 +204,8 @@
 }
 .adm-num-input {
   width: 88px;
-  height: 34px;
-  padding: 0 10px;
-  color: var(--text-primary);
-  background: var(--surface-input);
-  border: 1px solid var(--border-strong);
-  border-radius: 9px;
-  font: inherit;
-  font-size: 14px;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  outline: none;
-}
-.adm-num-input:focus-visible {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 22%, transparent);
-}
-.adm-num-input[aria-invalid="true"] {
-  border-color: var(--danger-text);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger-text) 16%, transparent);
 }
 .adm-unit {
   color: var(--text-muted);
@@ -246,6 +229,21 @@
   color: var(--danger-text);
   font-size: 12.5px;
   font-weight: 600;
+}
+
+.adm-limits-reset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+.adm-limits-reset-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 
 /* Sticky save bar */
