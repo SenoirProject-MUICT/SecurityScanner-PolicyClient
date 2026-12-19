@@ -28,10 +28,8 @@ test('forks and Dependabot: no label job, no publish, tests still run', () => {
   assert.deepEqual(on(jobs), ['client', 'e2e', 'e2e_mock', 'report', 'workflows'])
 })
 
-test('visual is skipped on every trigger, even with ci:full', () => {
-  for (const event of ['pull_request', 'push', 'schedule', 'workflow_dispatch']) {
-    assert.equal(run({ event, affected: ['visual'], labels: ['ci:full'] }).visual, false, event)
-  }
+test('visual is not scheduled in ci-rules.yml (paused)', () => {
+  assert.equal('visual' in rules.jobs, false)
 })
 
 test('ci:full runs every affected-only job on a pull request, but not notify or issue', () => {

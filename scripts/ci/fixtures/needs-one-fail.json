@@ -15,12 +15,8 @@
     "result": "success",
     "outputs": {}
   },
-  "e2e": {
+  "playwright-gate": {
     "result": "failure",
-    "outputs": {}
-  },
-  "visual": {
-    "result": "skipped",
     "outputs": {}
   },
   "report": {
@@ -29,6 +25,10 @@
   },
   "publish": {
     "result": "success",
+    "outputs": {}
+  },
+  "result": {
+    "result": "failure",
     "outputs": {}
   }
 }
