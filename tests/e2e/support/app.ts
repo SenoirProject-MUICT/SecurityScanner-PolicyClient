@@ -79,19 +79,43 @@ export async function chooseDateRange(page: Page, dialog: Locator, from: string,
   await pickCalendarDate(page, until)
 }
 
-/** Day numbers in the current month whose range includes today, so a published policy is active. */
-export function currentMonthActiveDays() {
-  const now = new Date()
+/**
+ * Day numbers in the given month whose range includes `now` (so a published policy is active)
+ * and stays inside a single Sunday–Saturday calendar week row (so PolicySchedule renders one bar).
+ */
+export function currentMonthActiveDays(now = new Date()): readonly [number, number] {
+  const today = now.getDate()
+  const weekday = now.getDay() // PolicySchedule week rows run Sunday (0) through Saturday (6).
   const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-  return [Math.max(1, now.getDate() - 1), Math.min(lastDay, now.getDate() + 1)] as const
+  const weekStart = Math.max(1, today - weekday)
+  const weekEnd = Math.min(lastDay, today + (6 - weekday))
+  return [Math.max(weekStart, today - 1), Math.min(weekEnd, today + 1)] as const
+}
+
+/**
+ * A 3-day range inside a single Sunday–Saturday week row of the given month, so a scheduled
+ * policy always renders as one bar in PolicySchedule regardless of which weekday the month starts on.
+ */
+export function currentMonthSingleWeekDays(now = new Date()): readonly [number, number] {
+  const firstWeekday = new Date(now.getFullYear(), now.getMonth(), 1).getDay()
+  const secondSunday = (firstWeekday === 0 ? 1 : 8 - firstWeekday) + 7
+  return [secondSunday, secondSunday + 2] as const
 }
 
 /** Create a policy through the editor with a range inside the current month, so the default calendar month shows it. */
-export async function createScheduledPolicy(page: Page, team: Team, name: string, fromDay = 10, untilDay = 12, save: 'publish' | 'draft' = 'publish') {
+export async function createScheduledPolicy(
+  page: Page,
+  team: Team,
+  name: string,
+  fromDay?: number,
+  untilDay?: number,
+  save: 'publish' | 'draft' = 'publish',
+) {
   const now = new Date()
+  const [defaultFrom, defaultUntil] = currentMonthSingleWeekDays(now)
   const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-  const from = localDateKey(new Date(now.getFullYear(), now.getMonth(), Math.min(fromDay, lastDay)))
-  const until = localDateKey(new Date(now.getFullYear(), now.getMonth(), Math.min(untilDay, lastDay)))
+  const from = localDateKey(new Date(now.getFullYear(), now.getMonth(), Math.min(fromDay ?? defaultFrom, lastDay)))
+  const until = localDateKey(new Date(now.getFullYear(), now.getMonth(), Math.min(untilDay ?? defaultUntil, lastDay)))
   const dialog = await openNewPolicy(page, team, name)
   await chooseDateRange(page, dialog, from, until)
   // The phone date picker is a bottom sheet that waits for Done; desktop closes after the end date.
