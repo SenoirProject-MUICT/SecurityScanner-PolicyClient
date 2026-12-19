@@ -153,6 +153,39 @@ test('cancelled run with always() CI result failure stays cancelled', () => {
   assert.equal(overall({ plan: { result: 'success' }, client: { result: 'cancelled' }, result: { result: 'failure' } }), 'cancelled')
 })
 
+test('run cancelled during E2E shards or unmapped jobs stays cancelled and does not close issues or post recovery', () => {
+  const e2eCancelledJobs = [
+    { name: 'Plan', conclusion: 'success' },
+    { name: 'Client / Lint and build', conclusion: 'success' },
+    { name: 'E2E / mock (1/2)', conclusion: 'cancelled' },
+    { name: 'Playwright gate', conclusion: 'skipped' },
+    { name: 'CI result', conclusion: 'failure' },
+  ]
+  const e2eNeeds = needsFromJobs(e2eCancelledJobs)
+  const e2eStatus = overall(e2eNeeds, 'cancelled')
+  assert.equal(e2eStatus, 'cancelled')
+  assert.equal(overall(e2eNeeds), 'cancelled')
+  assert.deepEqual(
+    issuesToClose({
+      openIssues: [{ number: 124, title: 'Pipeline failing: Policy Platform' }, { number: 130, title: 'Scheduled pipeline failing: Policy Platform' }],
+      workflow: 'Policy Platform',
+      trigger: 'schedule',
+      failed: e2eStatus === 'failed',
+      cancelled: e2eStatus === 'cancelled',
+    }),
+    [],
+  )
+  assert.equal(shouldPost({ mode: 'changes', status: e2eStatus, previous: 'failure' }), false)
+
+  // Unmapped job cancelled while all mapped jobs succeeded/skipped: conclusion 'cancelled' must still win over 'passed'
+  const unmappedCancelledNeeds = needsFromJobs([
+    { name: 'Plan', conclusion: 'success' },
+    { name: 'Client / Lint and build', conclusion: 'success' },
+    { name: 'Playwright gate', conclusion: 'skipped' },
+  ])
+  assert.equal(overall(unmappedCancelledNeeds, 'cancelled'), 'cancelled')
+})
+
 test('recovery after a failed scheduled run says back to green', () => {
   const payload = buildPayload({ ...base, needs: fixture('needs-all-pass'), previous: 'failure' })
   assert.match(embed(payload).title, /back to green/)

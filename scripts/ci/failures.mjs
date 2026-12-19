@@ -36,14 +36,15 @@ export function normalizeConclusion(conclusion) {
 }
 
 // Maps Policy Platform job objects from the Actions API into a `needs`-shaped object.
-// Raw E2E shards are ignored because Playwright gate is the single E2E verdict.
+// Raw E2E shard pass/fail outcomes are ignored because Playwright gate is the single E2E verdict,
+// except a cancelled E2E shard is recorded on playwright-gate when the gate itself was skipped.
 export function needsFromJobs(jobs) {
   const needs = {}
   for (const job of jobs ?? []) {
-    const key = JOB_NAME_MAP[job?.name]
-    if (!key) continue
-    const result = normalizeConclusion(job.conclusion)
+    const result = normalizeConclusion(job?.conclusion)
     if (!result) continue
+    const key = JOB_NAME_MAP[job?.name] ?? (result === 'cancelled' && /^E2E \/ /.test(job?.name ?? '') ? 'playwright-gate' : null)
+    if (!key) continue
     const prev = needs[key]?.result
     if (!prev || RESULT_RANK[result] > RESULT_RANK[prev]) needs[key] = { result }
   }
@@ -61,7 +62,7 @@ export function overallStatus(needs, conclusion = '') {
     .map(([, value]) => value?.result)
     .filter(Boolean)
   if (jobResults.includes('failure')) return 'failed'
-  if (jobResults.includes('cancelled')) return 'cancelled'
+  if (jobResults.includes('cancelled') || normalizeConclusion(conclusion) === 'cancelled') return 'cancelled'
 
   const resultVerdict = needs?.result?.result
   if (resultVerdict === 'failure') return 'failed'
