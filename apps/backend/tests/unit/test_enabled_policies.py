@@ -273,7 +273,7 @@ def test_openapi_documents_external_route_separately_and_leaves_client_routes_un
     operation = schema["paths"]["/api/v1/workspaces/{workspace_id}/policies"]["get"]
     assert operation["tags"] == ["external"]
     assert operation["summary"]
-    assert "to be finalised" in operation["description"].lower()
+    assert "api keys coming; see follow-up" in operation["description"].lower()
     for code in ("400", "401", "403"):
         assert code in operation["responses"]
         err_ref = operation["responses"][code]["content"]["application/json"]["schema"]["$ref"]

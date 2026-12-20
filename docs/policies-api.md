@@ -16,9 +16,9 @@ Pass **`status=active`** to return only **enabled** policies (excluding `draft`,
 
 > **Date windows:** Only the stored `status` column is filtered server-side. If your consumer also enforces effective date windows (`effectiveFrom` / `effectiveUntil`), evaluate them in your own time zone.
 
-### Authentication (to be finalised)
+### Authentication (API keys coming; see follow-up)
 
-> **Status: to be finalised.** How external tools will authenticate (e.g., API keys vs. service tokens) is pending a product decision. Do not build against a separate token flow yet.
+> **API keys coming; see follow-up.** Workspace API keys for external tools are being built separately in a follow-up PR. The route isolates auth behind the `ExternalPoliciesCaller` dependency in `apps/backend/src/policydesk_api/api/v1/routes/external_policies.py` so it can be swapped cleanly.
 
 For now, the endpoint reuses the existing session authentication (`Authorization: Bearer <access_token>`), issued by `POST /api/v1/auth/sign-in` (Supabase Auth JWT).
 
