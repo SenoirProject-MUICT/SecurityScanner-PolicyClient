@@ -9,6 +9,7 @@ const JOB_NAME_MAP = {
   'Workflow checks / Checks': 'workflows',
   'Client / Lint and build': 'client',
   'Backend / Checks': 'backend',
+  'Backend / Integration': 'backend',
   'Database / Migrations': 'database',
   'Playwright gate': 'playwright-gate',
   'Test report': 'report',

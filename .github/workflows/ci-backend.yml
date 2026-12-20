@@ -3,6 +3,11 @@ name: Backend
 
 on:
   workflow_call:
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -27,3 +32,37 @@ jobs:
           python -m pip install --quiet --upgrade 'pip>=25.1'
           python -m pip install --quiet -e apps/backend --group apps/backend/pyproject.toml:dev
       - run: pnpm nx run-many -t lint typecheck test -p backend
+
+  integration:
+    name: Integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: apps/backend/pyproject.toml
+      - uses: ./.github/actions/docker-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Start Supabase and apply all migrations
+        env:
+          FRESH_SUPABASE_PORT_PREFIX: '153'
+        run: scripts/ci/fresh-supabase.sh
+      - name: Run backend integration tests
+        env:
+          # Maintenance tests update settings that affect every request on this stack.
+          PD_TEST_WORKERS: '0'
+          # Keep the temporary migration databases outside Linux's ephemeral port range.
+          PD_ROLE_MIGRATION_PORT_BASE: '15620'
+          PD_SETUP_STATE_MIGRATION_PORT_BASE: '15720'
+          PD_SETUP_MIGRATION_PORT_BASE: '15820'
+        run: |
+          : "${VERIFY_SUPABASE_WORKDIR:?Fresh Supabase workdir was not exported}"
+          pnpm test:backend:integration

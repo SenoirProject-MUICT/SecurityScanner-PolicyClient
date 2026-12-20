@@ -56,6 +56,11 @@ def _rows():
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
         ),
         (
+            "GET /workspaces/{workspace}/policies",
+            ("get", "/workspaces/{workspace}/policies", None, {"status": "active"}),
+            {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
+        ),
+        (
             "GET /policies/activity",
             ("get", "/policies/activity"),
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
@@ -642,7 +647,9 @@ def world(person, github):
         "connection": connection["id"],
         "code": join_code["id"],
         "invitee": invitee.email,
+        "invitee_person": invitee,
         "extra": extra_row,
+        "extra_person": extra,
         "owner_row": owner_row,
         "api_key": owner.post("/api-keys", workspace, json={"name": "Matrix"}).json()["id"],
     }
@@ -811,3 +818,23 @@ def test_the_database_refuses_direct_writes_against_the_owner(world, db):
         assert "Transfer ownership first" in response.text
     row = db.select("workspace_memberships", id=owner_row)[0]
     assert (row["role"], row["status"]) == ("owner", "active")
+
+
+def test_external_policies_refuses_invited_and_disabled_members(world, db):
+    owner = world["owner"]
+    workspace = world["workspace"]
+    extra_row = world["extra"]
+    extra_person = world["extra_person"]
+    invitee_person = world["invitee_person"]
+
+    assert db.update("workspace_memberships", {"status": "disabled"}, id=extra_row).status_code in (
+        200,
+        204,
+    )
+    invite = owner.members("invite", workspace, email=invitee_person.email)
+    assert invite.status_code == 200, invite.text
+
+    for actor in (extra_person, invitee_person):
+        response = actor.get(f"/workspaces/{workspace}/policies", workspace)
+        assert response.status_code == 403, response.text
+        assert NOT_A_MEMBER in response.json()["detail"]

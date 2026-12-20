@@ -13,12 +13,13 @@ from policydesk_api.core.permissions import (
 )
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import policies as repository
+from policydesk_api.schemas.policy import PolicyEditableFields
 from policydesk_api.services.avatars import add_avatar_urls
 
 logger = logging.getLogger("policydesk.api.policies")
 
 # Changing any of these after review invalidates the approval decision.
-MATERIAL_FIELDS = ("name", "description", "labels", "effective_from", "effective_until")
+MATERIAL_FIELDS = tuple(PolicyEditableFields.model_fields)
 APPROVED_STATUSES = ("active", "inactive")
 REVIEW_OFF = "Policy review is turned off for this workspace."
 CONFLICT_DETAIL = (
@@ -35,6 +36,29 @@ def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
     return add_avatar_urls(
         get_admin_client(), policies, id_key="ownerId", out_key="createdByAvatarUrl"
     )
+
+
+def list_policy_page(
+    client: Any,
+    workspace_id: str,
+    *,
+    status: str = "active",
+    as_of: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> dict:
+    """Return a paginated list of policies using an already-authorized DB client."""
+    effective_date = (as_of or _utc_today()) if status == "active" else None
+    rows, total = repository.list_policy_page(
+        client, workspace_id, status=status, as_of=effective_date, limit=limit, offset=offset
+    )
+    items = add_avatar_urls(
+        get_admin_client(),
+        [_map_policy(row) for row in rows],
+        id_key="ownerId",
+        out_key="createdByAvatarUrl",
+    )
+    return {"items": items, "limit": limit, "offset": offset, "total": total}
 
 
 def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> dict:
@@ -435,6 +459,7 @@ def _now() -> str:
 
 
 def _map_policy(row: dict) -> dict:
+    # Kept lenient for existing client routes so unexpected DB values never turn into 500s.
     return {
         "id": row["id"],
         "workspaceId": row["workspace_id"],
