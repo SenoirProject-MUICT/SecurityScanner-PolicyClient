@@ -141,9 +141,9 @@ describe('describeApiKey', () => {
     assert.deepEqual(resolveCreatorName(null, members), { name: 'Unavailable', unavailable: true })
   })
 
-  it('builds a quick-start curl snippet with $POLICY_DESK_API_KEY and no plaintext secret', () => {
+  it('builds a quick-start curl snippet with $POLICYDESK_ACCESS_TOKEN and no plaintext secret', () => {
     const snippet = buildQuickStartCurl('https://api.example.com/api/v1', 'ws_8f2c')
-    assert.match(snippet, /\$POLICY_DESK_API_KEY/)
+    assert.match(snippet, /Authorization: Bearer \$POLICYDESK_ACCESS_TOKEN/)
     assert.match(snippet, /https:\/\/api\.example\.com\/api\/v1\/workspaces\/ws_8f2c\/policies\?status=active/)
     assert.doesNotMatch(snippet, /pdk_live_/)
   })

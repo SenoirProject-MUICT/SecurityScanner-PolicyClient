@@ -261,7 +261,7 @@ export function ApiKeyCreateDialog({
       : 'Create API key'
 
   const headerSubtitle = revealed ? (
-    `${revealed.metadata.name} · Read active policies · Expires ${formatShortDate(revealed.metadata.expiresAt)}`
+    `${revealed.metadata.name} · policies:read · Expires ${formatShortDate(revealed.metadata.expiresAt)}`
   ) : replacingKey ? (
     <>
       For <strong>{workspaceName}</strong>. The old key (
@@ -314,10 +314,10 @@ export function ApiKeyCreateDialog({
       <div className="api-key-field">
         <span className="api-key-label">Access</span>
         <p className="api-key-scope-line">
-          <strong>Read active policies</strong>
+          <strong>Read policies</strong>
           <code>{API_KEY_DEFAULT_SCOPE}</code>
         </p>
-        <p className="api-key-help">The key can’t change policies, see members or open settings.</p>
+        <p className="api-key-help">The policies endpoint currently requires a signed-in user’s access token.</p>
       </div>
 
       <div className="api-key-field">
@@ -350,7 +350,9 @@ export function ApiKeyCreateDialog({
               value={customDays}
               aria-invalid={Boolean(expiryError) || undefined}
               onValueChange={(draft) => {
-                setCustomDays(draft)
+                const days = draft.trim()
+                if (!/^[0-9]{0,3}$/.test(days)) return
+                setCustomDays(days)
                 if (expiryError) setExpiryError('')
               }}
             />
@@ -412,8 +414,9 @@ export function ApiKeyCreateDialog({
       <details className="api-key-quickstart">
         <summary>
           <ChevronRight aria-hidden="true" />
-          <span>Test it with curl</span>
+          <span>Fetch policies with curl</span>
         </summary>
+        <p className="api-key-help">Use your session access token for this request. Workspace API keys cannot fetch policies yet.</p>
         <div className="api-key-code-wrap">
           <div className="api-key-code-head">
             <span>curl</span>

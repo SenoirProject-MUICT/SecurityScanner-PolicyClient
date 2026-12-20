@@ -86,7 +86,7 @@ export function ApiKeyEntry({
         </p>
         <p className="api-key-id-line">
           <code className="api-key-prefix">{apiKey.prefix}</code>
-          <span>Read active policies</span>
+          <span>Read policies scope</span>
         </p>
       </div>
 

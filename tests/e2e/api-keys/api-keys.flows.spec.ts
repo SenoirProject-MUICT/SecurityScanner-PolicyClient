@@ -110,7 +110,17 @@ test.describe('Workspace API keys', () => {
     // Validation keeps typed values in place.
     await dialog.getByLabel('Tool name').fill('x'.repeat(84))
     await dialog.getByRole('button', { name: 'Custom' }).click()
-    await dialog.getByLabel('Custom expiry in days').fill('900')
+    const expiry = dialog.getByLabel('Custom expiry in days')
+    await expiry.press('End')
+    await expiry.pressSequentially('e+-abc. ')
+    await expect(expiry).toHaveValue('180')
+    await expiry.fill('1.5')
+    await expect(expiry).toHaveValue('180')
+    await expiry.fill('9999')
+    await expect(expiry).toHaveValue('180')
+    await expiry.fill('30 ')
+    await expect(expiry).toHaveValue('30')
+    await expiry.fill('900')
     await dialog.getByRole('button', { name: 'Create key' }).click()
     await expect(dialog.getByText('Use 80 characters or fewer.')).toBeVisible()
     await expect(dialog.getByText('Choose 1 to 730 days.')).toBeVisible()
@@ -140,9 +150,9 @@ test.describe('Workspace API keys', () => {
     }, secretText)
     expect(leaked).toBe(false)
 
-    // Curl quick start uses $POLICY_DESK_API_KEY, never the secret.
-    await reveal.getByText('Test it with curl').click()
-    await expect(reveal.locator('pre')).toContainText('$POLICY_DESK_API_KEY')
+    // Policies curl uses a session token placeholder.
+    await reveal.getByText('Fetch policies with curl').click()
+    await expect(reveal.locator('pre')).toContainText('$POLICYDESK_ACCESS_TOKEN')
     await expect(reveal.locator('pre')).not.toContainText(secretText)
 
     // Done and Escape trigger the in-place close guard instead of closing immediately.
@@ -370,3 +380,43 @@ test.describe('Workspace API keys', () => {
     await expect(page.getByText('Dark mode tool')).toHaveCount(0)
   })
 })
+
+for (const { colorScheme, width, height, tags } of [
+  { colorScheme: 'light', width: 1440, height: 900, tags: '@regression' },
+  { colorScheme: 'dark', width: 1440, height: 900, tags: '@regression' },
+  { colorScheme: 'light', width: 390, height: 844, tags: '@regression @mobile' },
+  { colorScheme: 'dark', width: 390, height: 844, tags: '@regression @mobile' },
+] as const) {
+  test.describe(`Policy API examples at ${width}px in ${colorScheme} mode`, () => {
+    test.use({ colorScheme })
+
+    test(`copies working curl and Postman requests ${tags}`, async ({ team }) => {
+      const page = await team.as('owner')
+      await page.setViewportSize({ width, height })
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+      await page.goto(`/${team.workspaceId}/api-keys`)
+      await page.getByRole('button', { name: 'How to use a key' }).click()
+
+      const guide = page.getByRole('dialog', { name: 'How to use a key' })
+      await expect(guide.getByText(/no API endpoint currently accepts workspace API keys/i)).toBeVisible()
+      await expect(guide.getByText(/short-lived token carries all your account permissions/i)).toBeVisible()
+      await guide.getByText('Get a session access token', { exact: true }).click()
+      await expect(guide.getByText(/session\.accessToken/)).toBeVisible()
+      const curl = guide.getByRole('tabpanel', { name: 'curl' })
+      await curl.getByRole('button', { name: 'Copy curl example' }).click()
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toContain('Authorization: Bearer $POLICYDESK_ACCESS_TOKEN')
+
+      await guide.getByRole('tab', { name: 'Postman' }).click()
+      const postman = guide.getByRole('tabpanel', { name: 'Postman' })
+      await expect(postman.getByText('Bearer Token', { exact: true })).toBeVisible()
+      await postman.getByRole('button', { name: 'Copy Postman URL' }).click()
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toContain(`/api/v1/workspaces/${team.workspaceId}/policies?status=active`)
+      await expect(guide.getByText('200 OK', { exact: true })).toBeVisible()
+      for (const code of ['401', '403', '404']) {
+        await expect(guide.getByText(code, { exact: true })).toBeVisible()
+      }
+    })
+  })
+}
