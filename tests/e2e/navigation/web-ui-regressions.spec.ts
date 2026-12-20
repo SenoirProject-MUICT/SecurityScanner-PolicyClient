@@ -201,6 +201,12 @@ test.describe('policies library and search', () => {
     const now = new Date().toISOString()
     await seedMockSession(page, {
       workspaces: [{ id: workspaceId, name: 'Filter Space' }],
+      policies: [{
+        id: 'lbl-policy', workspaceId, name: 'Labeled policy', description: 'Sample.',
+        labels: ['Security'], status: 'draft', effectiveFrom: null, effectiveUntil: null,
+        ownerId: 'mock-e2e-admin', createdBy: 'Alex Admin', createdAt: now, updatedAt: now,
+        version: 1, submittedBy: null, submittedAt: null,
+      }],
       labels: [
         { id: 'lbl-all', workspaceId, name: 'All labels', ownerId: 'mock-e2e-admin', createdBy: 'Alex Admin', createdAt: now },
         { id: 'lbl-sec', workspaceId, name: 'Security', ownerId: 'mock-e2e-admin', createdBy: 'Alex Admin', createdAt: now },

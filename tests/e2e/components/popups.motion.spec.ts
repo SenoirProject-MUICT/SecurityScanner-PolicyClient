@@ -81,7 +81,19 @@ const popups: Popup[] = [
     name: 'Filter sheet',
     selector: '.policy-filter-sheet',
     async setup(page) {
-      await openMockWorkspace(page, { path: '/policies' })
+      const { workspaceId } = await openMockWorkspace(page, { path: '/policies' })
+      await page.evaluate((wsId) => {
+        const now = new Date().toISOString()
+        const key = 'policy-desk.policies.v2'
+        const items = [{
+          id: 'motion-policy', workspaceId: wsId, name: 'Motion sample', description: 'Sample policy.',
+          labels: [], status: 'draft', effectiveFrom: null, effectiveUntil: null,
+          ownerId: 'mock-e2e-admin', createdBy: 'Alex Admin', createdAt: now, updatedAt: now,
+          version: 1, submittedBy: null, submittedAt: null,
+        }]
+        localStorage.setItem(key, JSON.stringify(items))
+      }, workspaceId)
+      await page.reload()
       return { open: () => page.getByRole('button', { name: /^Filter/ }).click(), close: escape(page) }
     },
     ...animated,

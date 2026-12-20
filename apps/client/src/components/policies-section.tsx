@@ -242,8 +242,8 @@ export function PoliciesSection({
   const stateLabel = selectedStatus
     ? POLICY_STATE_OPTIONS.find((option) => option.value === selectedStatus)?.label ?? selectedStatus
     : ''
-  const isEmptyLibrary = !isLoading && !loadError && policies.length === 0
-  const showAppliedLine = !isLoading && !loadError && policies.length > 0 && (isFiltered || sort !== 'updated-desc')
+  const isEmptyLibrary = !isLoading && !loadError && policies.length === 0 && !isFiltered
+  const showAppliedLine = !isLoading && !loadError && (isFiltered || sort !== 'updated-desc')
   const countWord = filtered.length === 1 ? 'policy' : 'policies'
   const headerCount = isLoading || loadError ? '—' : filtered.length
 
