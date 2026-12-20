@@ -25,9 +25,9 @@ curl -X POST "$API/api/v1/api-keys?workspace_id=$WORKSPACE" \
   -d '{"name": "CI scanner", "scopes": ["policies:read"], "expiresInDays": 90}'
 ```
 
-`name` is 1–80 characters. `scopes` defaults to `["policies:read"]`. `expiresInDays` (1–730) is optional; leave it out for a key that never expires. A workspace can hold 25 active keys.
+`name` is 1–80 characters. `scopes` defaults to `["policies:read"]`. `expiresInDays` (1–730) is optional; leave it out for a key that never expires. A workspace can hold 25 active (not revoked, not expired) keys; the database enforces this, so simultaneous creates cannot exceed it (`409` when full).
 
-The `201` response contains the key in `key`. Store it in your secret manager now:
+The `201` response contains the key in `key` (and is sent with `Cache-Control: no-store`). Store it in your secret manager now:
 
 ```json
 { "id": "…", "workspaceId": "…", "name": "CI scanner", "prefix": "pdk_live_Qk3v",
@@ -74,6 +74,6 @@ The key stops working on the very next request, with no cache to wait out. Revok
 
 ## Operations notes
 
-- `POLICYDESK_API_KEY_FAILURES_PER_ADDRESS` (default 60) is the number of invalid keys one client address may send in the rate-limit window (`POLICYDESK_RATE_LIMIT_WINDOW_SECONDS`, 15 minutes). Like the sign-in limits, the counters live in the API process's memory.
+- `POLICYDESK_API_KEY_FAILURES_PER_KEY` (default 60) is how many times the same rejected key may be sent from one client address in the rate-limit window (`POLICYDESK_RATE_LIMIT_WINDOW_SECONDS`, 15 minutes) before it gets `429`. A valid key is never counted. Like the sign-in limits, the counters live in the API process's memory.
 - The table `public.api_keys` has row level security on, no policies, and no privileges for `anon` or `authenticated`: only the API's service role can read it, so `key_hash` is never reachable from a browser or the data API.
 - Not done yet (follow-ups): a per-key request rate limit for valid keys, a settings screen for managing keys, and an audit-log entry per key event.

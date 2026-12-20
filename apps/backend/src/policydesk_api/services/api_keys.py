@@ -9,6 +9,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
+from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core import api_keys as keys
@@ -20,7 +21,10 @@ from policydesk_api.repositories import api_keys as repository
 logger = logging.getLogger("policydesk.api.api_keys")
 
 MANAGE_KEYS = "Only a security admin or the owner can manage API keys."
+# Must match the trigger in the migration, which is what enforces it.
 MAX_ACTIVE_KEYS = 25
+# PostgREST turns SQLSTATE PT409 into HTTP 409; the API maps it to its own message.
+LIMIT_ERROR_CODE = "PT409"
 MAX_NAME_LENGTH = 80
 MAX_EXPIRY_DAYS = 730
 
@@ -46,7 +50,9 @@ def _clean_name(raw: str) -> str:
     try:
         reject_nul_bytes(name)
     except ValueError as error:
-        raise HTTPException(status_code=422, detail="Name contains an unsupported character.") from error
+        raise HTTPException(
+            status_code=422, detail="Name contains an unsupported character."
+        ) from error
     if not 1 <= len(name) <= MAX_NAME_LENGTH:
         raise HTTPException(
             status_code=422, detail=f"Name must be 1 to {MAX_NAME_LENGTH} characters."
@@ -82,31 +88,33 @@ def create_key(
     clean_name = _clean_name(name)
     clean_scopes = _clean_scopes(scopes)
     if expires_in_days is not None and not 1 <= expires_in_days <= MAX_EXPIRY_DAYS:
-        raise HTTPException(
-            status_code=422, detail=f"Expiry must be 1 to {MAX_EXPIRY_DAYS} days."
-        )
+        raise HTTPException(status_code=422, detail=f"Expiry must be 1 to {MAX_EXPIRY_DAYS} days.")
     now = datetime.now(UTC)
     admin = get_admin_client()
-    if repository.count_active(admin, workspace_id, now.isoformat()) >= MAX_ACTIVE_KEYS:
-        raise HTTPException(
-            status_code=409,
-            detail=f"A workspace can hold {MAX_ACTIVE_KEYS} active API keys. Revoke one first.",
-        )
     generated = keys.generate_key()
-    row = repository.insert_key(
-        admin,
-        {
-            "workspace_id": workspace_id,
-            "name": clean_name,
-            "prefix": generated.prefix,
-            "key_hash": generated.key_hash,
-            "scopes": clean_scopes,
-            "created_by": user.id,
-            "expires_at": (now + timedelta(days=expires_in_days)).isoformat()
-            if expires_in_days
-            else None,
-        },
-    )
+    expires_at = (now + timedelta(days=expires_in_days)).isoformat() if expires_in_days else None
+    try:
+        row = repository.insert_key(
+            admin,
+            {
+                "workspace_id": workspace_id,
+                "name": clean_name,
+                "prefix": generated.prefix,
+                "key_hash": generated.key_hash,
+                "scopes": clean_scopes,
+                "created_by": user.id,
+                "expires_at": expires_at,
+            },
+        )
+    except APIError as error:
+        # The cap is enforced by the `api_keys_limit` trigger, under a per-workspace lock, so two
+        # simultaneous creates cannot both take the last slot.
+        if error.code == LIMIT_ERROR_CODE:
+            raise HTTPException(
+                status_code=409,
+                detail=f"A workspace can hold {MAX_ACTIVE_KEYS} active API keys. Revoke one first.",
+            ) from error
+        raise
     logger.info(
         "API key created workspace_id=%s key_id=%s actor_id=%s scopes=%s",
         workspace_id,

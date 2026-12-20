@@ -34,9 +34,10 @@ class Settings(BaseSettings):
     # First-run setup code: failed attempts per client address and in total, in the same window.
     setup_code_failures_per_address: int = 10
     setup_code_failures_total: int = 100
-    # External API keys: bad or unknown keys per client address in the same window. Good keys
-    # are not counted.
-    api_key_failures_per_address: int = 60
+    # External API keys: failed attempts with the same key from the same client address in the
+    # window. Only a key that keeps failing (revoked, expired, unknown) is slowed down; a valid
+    # key is never counted or blocked.
+    api_key_failures_per_key: int = 60
     rate_limit_window_seconds: int = 15 * 60
     rate_limit_max_tracked_keys: int = 10_000
     # In-app updates. See README.md "Update".

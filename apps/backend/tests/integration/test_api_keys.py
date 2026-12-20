@@ -161,3 +161,42 @@ def test_a_key_of_another_workspace_cannot_be_revoked_through_this_one(team, per
 def test_a_reviewer_cannot_list_keys(team):
     make_key(team.admin, team.workspace)
     assert team.member.get("/api-keys", team.workspace).status_code == 403
+
+
+def test_the_database_caps_active_keys_at_25_and_a_revoke_frees_a_slot(team, db):
+    first = make_key(team.admin, team.workspace)
+    for _ in range(24):
+        make_key(team.admin, team.workspace)
+
+    refused = team.admin.post("/api-keys", team.workspace, json={"name": "one too many"})
+    assert refused.status_code == 409
+    assert "25 active API keys" in refused.json()["detail"]
+    assert len(db.select("api_keys", workspace_id=team.workspace)) == 25
+
+    assert team.admin.post(f"/api-keys/{first['id']}/revoke", team.workspace).status_code == 200
+    assert (
+        team.admin.post("/api-keys", team.workspace, json={"name": "fits now"}).status_code == 201
+    )
+
+
+def test_the_cap_holds_when_creates_race(team, db):
+    from concurrent.futures import ThreadPoolExecutor
+
+    for _ in range(23):
+        make_key(team.admin, team.workspace)
+
+    def create(index: int) -> int:
+        return team.admin.post(
+            "/api-keys", team.workspace, json={"name": f"race {index}"}
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        statuses = sorted(pool.map(create, range(6)))
+
+    assert statuses == [201, 201, 409, 409, 409, 409]
+    assert len(db.select("api_keys", workspace_id=team.workspace)) == 25
+
+
+def test_the_response_that_returns_the_key_is_not_cacheable(team):
+    response = team.admin.post("/api-keys", team.workspace, json={"name": "CI"})
+    assert response.headers["cache-control"] == "no-store"

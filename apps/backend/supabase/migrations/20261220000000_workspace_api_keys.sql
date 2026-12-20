@@ -26,3 +26,34 @@ create index api_keys_workspace_idx on public.api_keys (workspace_id, created_at
 alter table public.api_keys enable row level security;
 
 revoke all on public.api_keys from anon, authenticated;
+
+-- At most 25 active (not revoked, not expired) keys per workspace. Enforced here, not in the API,
+-- so two simultaneous creates cannot both take the last slot: inserts for one workspace queue on
+-- an advisory lock until the earlier one commits, and each then counts the committed rows. The
+-- custom SQLSTATE PT409 makes PostgREST answer 409; the API turns it into its own message.
+-- Keep the 25 in step with MAX_ACTIVE_KEYS in services/api_keys.py.
+create function public.enforce_api_key_limit()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('api_keys:' || new.workspace_id::text, 0));
+  if (
+    select count(*)
+    from public.api_keys k
+    where k.workspace_id = new.workspace_id
+      and k.revoked_at is null
+      and (k.expires_at is null or k.expires_at > now())
+  ) >= 25 then
+    raise exception 'A workspace can hold 25 active API keys.' using errcode = 'PT409';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.enforce_api_key_limit() from public, anon, authenticated;
+
+create trigger api_keys_limit
+  before insert on public.api_keys
+  for each row execute function public.enforce_api_key_limit();

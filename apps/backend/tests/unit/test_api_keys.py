@@ -8,6 +8,7 @@ import base64
 import hashlib
 import json
 import logging
+import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ import pytest
 import time_machine
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from postgrest.exceptions import APIError
 
 from policydesk_api.api import api_key_auth
 from policydesk_api.api.api_key_auth import ApiKeyPrincipal, require_api_key
@@ -42,6 +44,16 @@ class FakeTable:
         self.touches = 0
 
     def insert_key(self, client, row: dict) -> dict:
+        # The database trigger `api_keys_limit` refuses the 26th active key atomically.
+        active = sum(
+            1
+            for r in self.rows
+            if r["workspace_id"] == row["workspace_id"]
+            and r["revoked_at"] is None
+            and (r["expires_at"] is None or r["expires_at"] > datetime.now(UTC).isoformat())
+        )
+        if active >= 25:
+            raise APIError({"code": "PT409", "message": "A workspace can hold 25 active API keys."})
         stored = {
             "id": str(uuid.uuid4()),
             "created_at": datetime.now(UTC).isoformat(),
@@ -55,15 +67,6 @@ class FakeTable:
 
     def list_keys(self, client, workspace_id: str) -> list[dict]:
         return [dict(r) for r in self.rows if r["workspace_id"] == workspace_id]
-
-    def count_active(self, client, workspace_id: str, now_iso: str) -> int:
-        return sum(
-            1
-            for r in self.rows
-            if r["workspace_id"] == workspace_id
-            and r["revoked_at"] is None
-            and (r["expires_at"] is None or r["expires_at"] > now_iso)
-        )
 
     def get_by_hash(self, client, key_hash: str) -> dict | None:
         found = [r for r in self.rows if r["key_hash"] == key_hash]
@@ -93,7 +96,6 @@ def table(monkeypatch) -> FakeTable:
     for name in (
         "insert_key",
         "list_keys",
-        "count_active",
         "get_by_hash",
         "get_in_workspace",
         "revoke",
@@ -161,8 +163,17 @@ def test_only_a_sha256_of_the_key_is_kept_and_the_display_prefix_is_short():
 
 @pytest.mark.parametrize(
     "value",
-    ["", "pdk_live_", "pdk_live_short", "eyJhbGciOi.jwt.token", "pdk_test_" + "A" * 43,
-     "pdk_live_" + "A" * 42, "pdk_live_" + "A" * 44, "pdk_live_" + "A" * 42 + "!", " pdk_live_" + "A" * 43],
+    [
+        "",
+        "pdk_live_",
+        "pdk_live_short",
+        "eyJhbGciOi.jwt.token",
+        "pdk_test_" + "A" * 43,
+        "pdk_live_" + "A" * 42,
+        "pdk_live_" + "A" * 44,
+        "pdk_live_" + "A" * 42 + "!",
+        " pdk_live_" + "A" * 43,
+    ],
 )
 def test_strings_that_are_not_keys_are_recognised_without_a_lookup(value):
     assert not keys.looks_like_key(value)
@@ -287,7 +298,7 @@ def test_a_key_can_expire(table, roles):
     assert created["expiresAt"] == (NOW + timedelta(days=30)).isoformat()
 
 
-def test_a_workspace_cannot_hold_more_than_25_active_keys(table, roles):
+def test_the_databases_cap_of_25_active_keys_becomes_a_409(table, roles):
     for _ in range(service.MAX_ACTIVE_KEYS):
         create(table, roles)
     with pytest.raises(HTTPException) as refused:
@@ -296,6 +307,15 @@ def test_a_workspace_cannot_hold_more_than_25_active_keys(table, roles):
     # Revoking one frees a slot.
     service.revoke_key(user("owner"), WS, table.rows[0]["id"])
     create(table, roles)
+
+
+def test_other_database_errors_are_not_mistaken_for_the_cap(table, roles, monkeypatch):
+    def broken(client, row):
+        raise APIError({"code": "23514", "message": "check violated"})
+
+    monkeypatch.setattr(repository, "insert_key", broken)
+    with pytest.raises(APIError):
+        create(table, roles)
 
 
 # ---- the external-route auth dependency ------------------------------------------------------------
@@ -308,11 +328,15 @@ def external(table, roles, monkeypatch):
     app = FastAPI()
 
     @app.get("/ext/workspaces/{workspace_id}/policies")
-    def read(principal: Annotated[ApiKeyPrincipal, Depends(require_api_key("policies:read"))]) -> dict:
+    def read(
+        principal: Annotated[ApiKeyPrincipal, Depends(require_api_key("policies:read"))],
+    ) -> dict:
         return {"workspace": principal.workspace_id, "key": principal.key_id}
 
     @app.get("/ext/workspaces/{workspace_id}/admin")
-    def admin(principal: Annotated[ApiKeyPrincipal, Depends(require_api_key("policies:write"))]) -> dict:
+    def admin(
+        principal: Annotated[ApiKeyPrincipal, Depends(require_api_key("policies:write"))],
+    ) -> dict:
         return {}
 
     return SimpleNamespace(client=TestClient(app), table=table)
@@ -438,22 +462,103 @@ def test_a_failure_to_record_last_used_does_not_fail_the_request(external, roles
     assert get(external, key).status_code == 200
 
 
-def test_repeated_bad_keys_from_one_address_are_slowed_down(external, roles, settings_env):
-    settings_env(api_key_failures_per_address="3")
+def test_the_same_bad_key_from_one_address_is_slowed_down(external, roles, settings_env):
+    settings_env(api_key_failures_per_key="3")
+    revoked = keys.generate_key().plaintext
     for _ in range(3):
-        assert get(external, keys.generate_key().plaintext).status_code == 401
+        assert get(external, revoked).status_code == 401
 
-    blocked = get(external, keys.generate_key().plaintext)
+    blocked = get(external, revoked)
 
     assert blocked.status_code == 429
     assert int(blocked.headers["retry-after"]) >= 1
 
 
+def test_guessing_different_keys_is_not_blocked_by_the_limit_but_each_guess_fails(
+    external, roles, settings_env
+):
+    settings_env(api_key_failures_per_key="2")
+    for _ in range(10):
+        assert get(external, keys.generate_key().plaintext).status_code == 401
+
+
+def test_a_valid_key_is_never_blocked_by_other_keys_failing_from_its_address(
+    external, roles, settings_env
+):
+    settings_env(api_key_failures_per_key="2")
+    old = create(external.table, roles)
+    service.revoke_key(user("owner"), WS, old["id"])
+    # A revoked key still polling after rotation, from the same address as the new one.
+    for _ in range(5):
+        get(external, old["key"])
+    assert get(external, old["key"]).status_code == 429
+
+    new_key = create(external.table, roles)["key"]
+
+    for _ in range(10):
+        assert get(external, new_key).status_code == 200
+
+
 def test_a_good_key_is_not_counted_against_the_limit(external, roles, settings_env):
-    settings_env(api_key_failures_per_address="2")
+    settings_env(api_key_failures_per_key="2")
     key = create(external.table, roles)["key"]
     for _ in range(10):
         assert get(external, key).status_code == 200
+
+
+def test_the_limiter_is_only_touched_on_the_event_loop_not_in_worker_threads(
+    external, roles, monkeypatch
+):
+    """The limiter's dict has no lock. Its calls must all happen on one thread (the event loop)
+    while the database lookup runs in a worker thread, so parallel requests cannot interleave
+    inside it."""
+    from policydesk_api.core.rate_limit import RateLimiter
+
+    limiter_threads: set[int] = set()
+    lookup_threads: set[int] = set()
+
+    class Recording(RateLimiter):
+        def retry_after(self, key, limit):
+            limiter_threads.add(threading.get_ident())
+            return super().retry_after(key, limit)
+
+        def record(self, key):
+            limiter_threads.add(threading.get_ident())
+            return super().record(key)
+
+    recording = Recording(900, 100)
+    monkeypatch.setattr(api_key_auth, "get_api_key_limiter", lambda: recording)
+    real_lookup = repository.get_by_hash
+
+    def lookup(client, key_hash):
+        lookup_threads.add(threading.get_ident())
+        return real_lookup(client, key_hash)
+
+    monkeypatch.setattr(repository, "get_by_hash", lookup)
+
+    get(external, keys.generate_key().plaintext)
+
+    assert len(limiter_threads) == 1
+    assert lookup_threads and lookup_threads.isdisjoint(limiter_threads)
+
+
+@pytest.mark.parametrize("failure", ["wrong scope", "wrong workspace"])
+def test_use_is_not_recorded_when_the_scope_or_workspace_check_fails(external, roles, failure):
+    key = create(external.table, roles)["key"]
+    if failure == "wrong scope":
+        response = get(external, key, path="admin")
+    else:
+        response = get(external, key, workspace=OTHER_WS)
+    assert response.status_code == 403
+    assert external.table.touches == 0
+    assert external.table.rows[0]["last_used_at"] is None
+
+
+def test_use_is_not_recorded_for_a_revoked_key(external, roles):
+    created = create(external.table, roles)
+    service.revoke_key(user("owner"), WS, created["id"])
+    assert get(external, created["key"]).status_code == 401
+    assert external.table.touches == 0
 
 
 def test_the_key_itself_is_not_logged_when_rejected(external, caplog):
@@ -499,6 +604,13 @@ def test_create_list_and_revoke_over_http(web):
     revoked = web.post(f"/api/v1/api-keys/{body['id']}/revoke", params={"workspace_id": WS})
     assert revoked.status_code == 200
     assert revoked.json()["revokedAt"]
+
+
+def test_the_response_that_carries_the_key_is_never_cached(web):
+    created = web.post("/api/v1/api-keys", params={"workspace_id": WS}, json={"name": "CI"})
+    assert created.status_code == 201
+    assert created.headers["cache-control"] == "no-store"
+    assert created.headers["pragma"] == "no-cache"
 
 
 def test_the_scopes_default_to_read_only_policies(web):
