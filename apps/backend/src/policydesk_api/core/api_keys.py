@@ -19,6 +19,11 @@ SECRET_LENGTH = 43
 # What the person sees in lists to tell keys apart: the fixed prefix and 4 secret characters.
 DISPLAY_PREFIX_LENGTH = len(KEY_PREFIX) + 4
 
+# Every key expires. Left out, the API uses the default; the database refuses a key without an
+# expiry or one further out than the maximum (see the api_keys migrations).
+DEFAULT_EXPIRY_DAYS = 90
+MAX_EXPIRY_DAYS = 730
+
 SCOPE_POLICIES_READ = "policies:read"
 ALLOWED_SCOPES = (SCOPE_POLICIES_READ,)
 DEFAULT_SCOPES = [SCOPE_POLICIES_READ]

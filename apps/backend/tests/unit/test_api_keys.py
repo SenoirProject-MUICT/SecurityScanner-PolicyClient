@@ -50,7 +50,7 @@ class FakeTable:
             for r in self.rows
             if r["workspace_id"] == row["workspace_id"]
             and r["revoked_at"] is None
-            and (r["expires_at"] is None or r["expires_at"] > datetime.now(UTC).isoformat())
+            and r["expires_at"] > datetime.now(UTC).isoformat()
         )
         if active >= 25:
             raise APIError({"code": "PT409", "message": "A workspace can hold 25 active API keys."})
@@ -59,9 +59,10 @@ class FakeTable:
             "created_at": datetime.now(UTC).isoformat(),
             "last_used_at": None,
             "revoked_at": None,
-            "expires_at": None,
             **row,
         }
+        if stored.get("expires_at") is None:
+            raise APIError({"code": "23502", "message": "null value in column expires_at"})
         self.rows.append(stored)
         return dict(stored)
 
@@ -128,7 +129,7 @@ def user(user_id: str) -> SimpleNamespace:
 
 
 def create(table, roles, who="owner", **overrides) -> dict:
-    values = {"name": "CI scanner", "scopes": None, "expires_in_days": None, **overrides}
+    values = {"name": "CI scanner", "scopes": None, "expires_in_days": 90, **overrides}
     return service.create_key(
         user(who), WS, values["name"], values["scopes"], values["expires_in_days"]
     )
@@ -248,7 +249,7 @@ def test_a_reviewer_cannot_revoke(table, roles):
 
 def test_a_key_of_another_workspace_cannot_be_revoked_through_this_one(table, roles):
     roles[(OTHER_WS, "owner")] = "owner"
-    foreign = service.create_key(user("outsider"), OTHER_WS, "theirs", None, None)
+    foreign = service.create_key(user("outsider"), OTHER_WS, "theirs", None, 90)
 
     with pytest.raises(HTTPException) as missing:
         service.revoke_key(user("owner"), WS, foreign["id"])
@@ -285,11 +286,24 @@ def test_unknown_scopes_are_refused(table, roles):
         create(table, roles, scopes=[])
 
 
-@pytest.mark.parametrize("days", [0, -1, 731])
-def test_expiry_must_be_between_1_and_730_days(table, roles, days):
+@pytest.mark.parametrize("days", [None, 0, -1, 731, 100000])
+def test_expiry_is_required_and_must_be_between_1_and_730_days(table, roles, days):
     with pytest.raises(HTTPException) as refused:
         create(table, roles, expires_in_days=days)
     assert refused.value.status_code == 422
+
+
+@pytest.mark.parametrize("days", [1, 90, 730])
+def test_the_edges_of_the_expiry_range_are_accepted(table, roles, days):
+    with time_machine.travel(NOW, tick=False):
+        created = create(table, roles, expires_in_days=days)
+    assert created["expiresAt"] == (NOW + timedelta(days=days)).isoformat()
+
+
+def test_every_listed_key_has_an_expiry(table, roles):
+    create(table, roles)
+    create(table, roles, expires_in_days=730)
+    assert all(item["expiresAt"] for item in service.list_keys(user("owner"), WS))
 
 
 def test_a_key_can_expire(table, roles):
@@ -404,6 +418,13 @@ def test_an_expired_key_is_401(external, roles):
         assert get(external, key).status_code == 200
     with time_machine.travel(NOW + timedelta(days=1, seconds=1), tick=False):
         assert get(external, key).status_code == 401
+
+
+def test_a_key_row_without_an_expiry_is_refused_not_trusted(external, roles):
+    """The database forbids it; if such a row ever existed it must not mean "never expires"."""
+    key = create(external.table, roles)["key"]
+    external.table.rows[0]["expires_at"] = None
+    assert get(external, key).status_code == 401
 
 
 def test_a_key_without_the_needed_scope_is_403(external, roles):
@@ -611,6 +632,24 @@ def test_the_response_that_carries_the_key_is_never_cached(web):
     assert created.status_code == 201
     assert created.headers["cache-control"] == "no-store"
     assert created.headers["pragma"] == "no-cache"
+
+
+def test_the_expiry_defaults_to_90_days_when_left_out(web):
+    with time_machine.travel(NOW, tick=False):
+        created = web.post("/api/v1/api-keys", params={"workspace_id": WS}, json={"name": "CI"})
+    assert created.status_code == 201
+    assert created.json()["expiresAt"] == (NOW + timedelta(days=90)).isoformat()
+
+
+@pytest.mark.parametrize("expires", [None, 0, 731, "soon", 1.5])
+def test_a_missing_or_bad_expiry_is_422_never_a_key_that_lives_forever(web, table, expires):
+    created = web.post(
+        "/api/v1/api-keys",
+        params={"workspace_id": WS},
+        json={"name": "CI", "expiresInDays": expires},
+    )
+    assert created.status_code == 422
+    assert table.rows == []
 
 
 def test_the_scopes_default_to_read_only_policies(web):

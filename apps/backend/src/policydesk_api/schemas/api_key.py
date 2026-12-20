@@ -1,5 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from policydesk_api.core.api_keys import DEFAULT_EXPIRY_DAYS, MAX_EXPIRY_DAYS
 from policydesk_api.core.validation import reject_nul_bytes
 
 
@@ -13,7 +14,8 @@ class ApiKeyInput(BaseModel):
 
     name: str = Field(min_length=1, max_length=200)
     scopes: list[str] | None = Field(default=None, max_length=10)
-    expires_in_days: int | None = None
+    # Every key expires: left out means the default, and null or a number outside the range is a 422.
+    expires_in_days: int = Field(default=DEFAULT_EXPIRY_DAYS, ge=1, le=MAX_EXPIRY_DAYS)
 
     @field_validator("name")
     @classmethod

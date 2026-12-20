@@ -25,7 +25,7 @@ curl -X POST "$API/api/v1/api-keys?workspace_id=$WORKSPACE" \
   -d '{"name": "CI scanner", "scopes": ["policies:read"], "expiresInDays": 90}'
 ```
 
-`name` is 1–80 characters. `scopes` defaults to `["policies:read"]`. `expiresInDays` (1–730) is optional; leave it out for a key that never expires. A workspace can hold 25 active (not revoked, not expired) keys; the database enforces this, so simultaneous creates cannot exceed it (`409` when full).
+`name` is 1–80 characters. `scopes` defaults to `["policies:read"]`. **Every key expires**: `expiresInDays` is 1–730 and defaults to **90** when you leave it out. `null`, `0`, a number above 730 or a non-number is a `422`; there are no keys that never expire. The database enforces the same rule (the column is `NOT NULL` and cannot be more than 731 days after creation), so no other code path can create one. A workspace can hold 25 active (not revoked, not expired) keys; the database enforces this, so simultaneous creates cannot exceed it (`409` when full).
 
 The `201` response contains the key in `key` (and is sent with `Cache-Control: no-store`). Store it in your secret manager now:
 
@@ -47,7 +47,7 @@ curl -H "Authorization: Bearer $POLICY_DESK_API_KEY" "$API/<external route for t
 | --- | --- |
 | `401` | No key, a malformed key, or a key that is unknown, revoked or expired (one identical message, on purpose). Carries `WWW-Authenticate: Bearer`. |
 | `403` | The key is valid but lacks the scope the route needs, or belongs to a different workspace than the one in the URL. |
-| `429` | Too many invalid keys from your address recently. Wait for `Retry-After` seconds. Valid keys are never counted. |
+| `429` | This exact key was rejected too many times from your address recently (for example a revoked or expired key that is still being sent). Wait for `Retry-After` seconds. Failures are counted per address **and** key, so a valid key is never slowed, even behind a shared proxy. |
 
 `lastUsedAt` is updated at most once every 5 minutes per key.
 
@@ -57,7 +57,7 @@ curl -H "Authorization: Bearer $POLICY_DESK_API_KEY" "$API/<external route for t
 
 ## Rotate a key
 
-There is no "edit the secret" step, by design. Rotate with an overlap so nothing breaks:
+There is no "edit the secret" step, by design. Because every key expires, plan rotation before the date in `expiresAt` (default: every 90 days). Rotate with an overlap so nothing breaks:
 
 1. Create a new key with the same scopes.
 2. Deploy the new key to the tool, and check that it works (its `lastUsedAt` fills in).

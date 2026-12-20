@@ -26,7 +26,6 @@ MAX_ACTIVE_KEYS = 25
 # PostgREST turns SQLSTATE PT409 into HTTP 409; the API maps it to its own message.
 LIMIT_ERROR_CODE = "PT409"
 MAX_NAME_LENGTH = 80
-MAX_EXPIRY_DAYS = 730
 
 
 def _public(row: dict) -> dict:
@@ -82,17 +81,20 @@ def create_key(
     workspace_id: str,
     name: str,
     scopes: list[str] | None,
-    expires_in_days: int | None,
+    expires_in_days: int,
 ) -> dict:
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, MANAGE_KEYS)
     clean_name = _clean_name(name)
     clean_scopes = _clean_scopes(scopes)
-    if expires_in_days is not None and not 1 <= expires_in_days <= MAX_EXPIRY_DAYS:
-        raise HTTPException(status_code=422, detail=f"Expiry must be 1 to {MAX_EXPIRY_DAYS} days.")
+    if type(expires_in_days) is not int or not 1 <= expires_in_days <= keys.MAX_EXPIRY_DAYS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Expiry is required and must be 1 to {keys.MAX_EXPIRY_DAYS} days.",
+        )
     now = datetime.now(UTC)
     admin = get_admin_client()
     generated = keys.generate_key()
-    expires_at = (now + timedelta(days=expires_in_days)).isoformat() if expires_in_days else None
+    expires_at = (now + timedelta(days=expires_in_days)).isoformat()
     try:
         row = repository.insert_key(
             admin,

@@ -14,6 +14,10 @@ from fastapi.testclient import TestClient
 from policydesk_api.api.api_key_auth import ApiKeyPrincipal, require_api_key
 
 
+def in_days(days: int) -> str:
+    return (datetime.now(UTC) + timedelta(days=days)).isoformat()
+
+
 def make_key(person, workspace, **body) -> dict:
     response = person.post("/api-keys", workspace, json={"name": "CI scanner", **body})
     assert response.status_code == 201, response.text
@@ -62,6 +66,7 @@ def test_nobody_can_reach_the_table_through_the_data_api(team, db, anon):
         "name": "sneaky",
         "prefix": "pdk_live_abcd",
         "key_hash": "0" * 64,
+        "expires_at": in_days(30),
     }
 
     for who in (team.admin.rest, team.member.rest, anon):
@@ -83,6 +88,9 @@ def test_nobody_can_reach_the_table_through_the_data_api(team, db, anon):
         {"name": "   "},
         {"scopes": []},
         {"scopes": ["policies:write"]},
+        {"expires_at": None},
+        {"expires_at": "9999-01-01T00:00:00Z"},
+        {"expires_at": "2030-01-01"},
     ],
 )
 def test_the_database_refuses_malformed_rows(team, db, bad):
@@ -91,9 +99,35 @@ def test_the_database_refuses_malformed_rows(team, db, bad):
         "name": "ok",
         "prefix": "pdk_live_abcd",
         "key_hash": "a" * 64,
+        "expires_at": in_days(30),
         **bad,
     }
     assert not db.insert("api_keys", row).is_success
+
+
+def test_a_key_without_an_expiry_cannot_be_inserted_even_with_the_service_role(team, db):
+    row = {
+        "workspace_id": team.workspace,
+        "name": "forever",
+        "prefix": "pdk_live_abcd",
+        "key_hash": "c" * 64,
+    }
+    assert db.insert("api_keys", row).status_code == 400
+    assert db.select("api_keys", workspace_id=team.workspace) == []
+
+
+def test_the_api_defaults_to_90_days_and_refuses_no_expiry(team, db):
+    created = make_key(team.admin, team.workspace)
+    row = db.select("api_keys", id=created["id"])[0]
+    stored = datetime.fromisoformat(row["expires_at"])
+    created_at = datetime.fromisoformat(row["created_at"])
+    assert timedelta(days=89, hours=23) < stored - created_at <= timedelta(days=90, minutes=1)
+
+    for bad in (None, 0, 731):
+        response = team.admin.post(
+            "/api-keys", team.workspace, json={"name": "x", "expiresInDays": bad}
+        )
+        assert response.status_code == 422
 
 
 def test_a_hash_can_only_belong_to_one_key(team, db):
@@ -102,6 +136,7 @@ def test_a_hash_can_only_belong_to_one_key(team, db):
         "name": "ok",
         "prefix": "pdk_live_abcd",
         "key_hash": "b" * 64,
+        "expires_at": in_days(30),
     }
     assert db.insert("api_keys", row).is_success
     assert db.insert("api_keys", row).status_code == 409

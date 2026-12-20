@@ -150,6 +150,8 @@ def _find_valid_key(presented: str) -> dict | None:
         return None
     now = datetime.now(UTC)
     expires_at = _parse_time(row["expires_at"])
-    if row["revoked_at"] is not None or (expires_at is not None and expires_at <= now):
+    # A key without an expiry cannot exist (NOT NULL), and if one ever did it is refused, not
+    # trusted forever.
+    if row["revoked_at"] is not None or expires_at is None or expires_at <= now:
         return None
     return row
