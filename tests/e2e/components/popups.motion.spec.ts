@@ -78,11 +78,11 @@ const popups: Popup[] = [
     ...animated,
   },
   {
-    name: 'Label filter',
-    selector: '.catalog-label-popover',
+    name: 'Filter sheet',
+    selector: '.policy-filter-sheet',
     async setup(page) {
       await openMockWorkspace(page, { path: '/policies' })
-      return { open: () => page.getByRole('button', { name: /^Filter by label/ }).click(), close: escape(page) }
+      return { open: () => page.getByRole('button', { name: /^Filter/ }).click(), close: escape(page) }
     },
     ...animated,
   },

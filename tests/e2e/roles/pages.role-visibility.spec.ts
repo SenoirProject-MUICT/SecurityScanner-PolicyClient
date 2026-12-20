@@ -26,14 +26,15 @@ test.describe('Policies', () => {
     const admin = await team.as('security_admin')
     await admin.goto(`/${team.workspaceId}/policies`)
     // Scoped to the page: the sidebar keeps its own New policy tool for writers.
-    await expect(admin.getByRole('main').getByRole('button', { name: 'New policy' })).toBeVisible()
-    await expect(admin.getByRole('main').getByRole('button', { name: 'Create first policy' })).toBeVisible()
+    await expect(admin.locator('.library-header').getByRole('button', { name: 'New policy' })).toBeVisible()
+    await expect(admin.locator('[data-slot="state-view"]').getByRole('button', { name: 'New policy' })).toBeVisible()
+    await expect(admin.getByRole('main').getByRole('button', { name: 'Use a starter policy' })).toBeVisible()
 
     const reviewer = await team.as('reviewer')
     await reviewer.goto(`/${team.workspaceId}/policies`)
-    await expect(reviewer.getByText('Policies that this workspace’s security admins and owner add will appear here.')).toBeVisible()
+    await expect(reviewer.getByText('Security admins and the owner add policies. You’ll see them here as soon as they do.')).toBeVisible()
     await expect(reviewer.getByRole('main').getByRole('button', { name: 'New policy' })).toHaveCount(0)
-    await expect(reviewer.getByRole('main').getByRole('button', { name: 'Create first policy' })).toHaveCount(0)
+    await expect(reviewer.getByRole('main').getByRole('button', { name: 'Use a starter policy' })).toHaveCount(0)
     await expect(reviewer.getByRole('link', { name: 'Draft with AI' })).toHaveCount(0)
   })
 

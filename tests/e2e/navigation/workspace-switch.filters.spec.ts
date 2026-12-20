@@ -36,7 +36,7 @@ test.describe('switching workspaces from a filtered policy list', () => {
 
     // The first workspace is filtered by a label, a search, a status and a page that only apply to it.
     await page.goto(`/${first.workspaceId}/policies?label=source-only-label&q=needle&status=draft&page=2`)
-    await expect(page.getByRole('button', { name: 'Filter by label: source-only-label' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Remove label filter source-only-label' })).toBeVisible()
 
     await workspaceMenuButton(page).click()
     await page.getByRole('menuitemradio', { name: 'Second team' }).click()
@@ -45,6 +45,6 @@ test.describe('switching workspaces from a filtered policy list', () => {
     await expect(page).toHaveURL(new RegExp(`/${secondId}/policies$`))
     expect(new URL(page.url()).search).toBe('')
     await expect(page.getByText('Target workspace policy', { exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Filter by label: All labels' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Remove label filter/ })).toHaveCount(0)
   })
 })
