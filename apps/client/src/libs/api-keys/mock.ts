@@ -59,13 +59,12 @@ function writeAll(rows: ApiKey[]) {
   }
 }
 
-function generateMockSecret(): { plaintext: string; prefix: string } {
-  const bytes = crypto.getRandomValues(new Uint8Array(32))
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  const token = btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
-  const plaintext = `pdk_live_${token}`
-  return { plaintext, prefix: plaintext.slice(0, 13) }
+function randomUrlSafeChars(length: number): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+  const bytes = crypto.getRandomValues(new Uint8Array(length))
+  let result = ''
+  for (const byte of bytes) result += alphabet[byte & 63]
+  return result
 }
 
 function countActive(rows: ApiKey[], workspaceId: string, nowMs: number): number {
@@ -125,14 +124,15 @@ export const mockApiKeyRepository: ApiKeyRepository = {
       )
     }
 
-    const generated = generateMockSecret()
+    const prefix = `pdk_live_${randomUrlSafeChars(4)}`
+    const oneTimeValue = `${prefix}${randomUrlSafeChars(39)}`
     const createdAt = new Date(nowMs).toISOString()
     const expiresAt = new Date(nowMs + input.expiresInDays * 86_400_000).toISOString()
     const metadata: ApiKey = {
       id: `mock-key-${crypto.randomUUID()}`,
       workspaceId,
       name: cleanName,
-      prefix: generated.prefix,
+      prefix,
       scopes,
       createdBy: user.id,
       createdAt,
@@ -140,9 +140,9 @@ export const mockApiKeyRepository: ApiKeyRepository = {
       expiresAt,
       revokedAt: null,
     }
-    // Persist metadata only; the plaintext secret is returned once and never stored.
+    // Persist metadata only; the one-time value is returned once and never stored.
     writeAll([metadata, ...rows])
-    return { ...metadata, key: generated.plaintext } satisfies CreatedApiKey
+    return { ...metadata, key: oneTimeValue } satisfies CreatedApiKey
   },
 
   async revoke(workspaceId, keyId) {
