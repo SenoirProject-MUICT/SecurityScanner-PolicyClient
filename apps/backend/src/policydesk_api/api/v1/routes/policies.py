@@ -117,7 +117,7 @@ def list_policy_versions(
 @router.get("/{policy_id}/versions/{version}", response_model=PolicyVersionResponse)
 def get_policy_version(
     policy_id: str,
-    version: Annotated[int, Path(ge=1)],
+    version: Annotated[int, Path(ge=1, le=2_147_483_647)],
     user: CurrentUser,
     workspace_id: Annotated[str, Query(min_length=1)],
 ) -> dict:

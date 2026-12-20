@@ -43,7 +43,7 @@ create table if not exists public.policy_versions (
   status text not null check (status in ('draft', 'pending', 'active', 'inactive', 'rejected')),
   created_by uuid references auth.users(id) on delete set null,
   created_by_name text not null default 'Unknown member',
-  created_at timestamptz not null default now(),
+  created_at timestamptz default now(),
   constraint policy_versions_policy_version_unique unique (policy_id, version),
   constraint policy_versions_policy_workspace_fkey
     foreign key (policy_id, workspace_id)
@@ -75,6 +75,10 @@ create policy "Workspace members can read policy versions" on public.policy_vers
   );
 
 -- Backfill each existing workspace policy's current version as its first stored snapshot.
+-- Version 1 always comes from the policy creator and policies.created_at (never updated_at,
+-- which approvals or status toggles overwrite). Higher versions use the earliest
+-- reopened/submitted/published event for that version when present; otherwise attribution and
+-- creation time are recorded explicitly as unknown (null / 'Unknown member' / null).
 insert into public.policy_versions (
   workspace_id,
   policy_id,
@@ -99,10 +103,30 @@ select
   p.effective_from,
   p.effective_until,
   p.status,
-  p.owner_id,
-  coalesce(nullif(btrim(p.created_by), ''), 'Unknown member'),
-  coalesce(p.updated_at, p.created_at, now())
+  case
+    when greatest(coalesce(p.version, 1), 1) = 1 then p.owner_id
+    else ev.actor_id
+  end,
+  case
+    when greatest(coalesce(p.version, 1), 1) = 1
+      then coalesce(nullif(btrim(p.created_by), ''), 'Unknown member')
+    else coalesce(nullif(btrim(ev.actor_name), ''), 'Unknown member')
+  end,
+  case
+    when greatest(coalesce(p.version, 1), 1) = 1 then p.created_at
+    else ev.occurred_at
+  end
 from public.policies p
+left join lateral (
+  select e.actor_id, e.actor_name, e.occurred_at
+  from public.policy_approval_events e
+  where e.workspace_id = p.workspace_id
+    and e.policy_id = p.id
+    and e.policy_version = greatest(coalesce(p.version, 1), 1)
+    and e.action in ('reopened', 'submitted', 'published')
+  order by e.occurred_at asc, e.id asc
+  limit 1
+) ev on true
 where p.workspace_id is not null
 on conflict (policy_id, version) do nothing;
 

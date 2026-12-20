@@ -409,6 +409,30 @@ def test_policy_version_response_schema_validates_and_aliases():
             created_at="2026-12-20T05:00:00+00:00",
         )
 
+    with pytest.raises(ValidationError):
+        PolicyVersionResponse(
+            id="ver-1",
+            workspace_id=WORKSPACE,
+            policy_id="policy-1",
+            version=2_147_483_648,
+            name="Rule",
+            status="active",
+            created_at="2026-12-20T05:00:00+00:00",
+        )
+
+    legacy = PolicyVersionResponse(
+        id="ver-legacy",
+        workspace_id=WORKSPACE,
+        policy_id="policy-1",
+        version=2,
+        name="Legacy v2",
+        status="active",
+        created_by=None,
+        created_by_name="Unknown member",
+        created_at=None,
+    )
+    assert legacy.model_dump(by_alias=True)["createdAt"] is None
+
 
 def test_version_routes_return_camelcase_and_enforce_validation_and_permissions(repo, monkeypatch):
     row = repo.add_policy(version=2, status="active", description="Applies now")
@@ -433,6 +457,18 @@ def test_version_routes_return_camelcase_and_enforce_validation_and_permissions(
                 f"/api/v1/policies/{row['id']}/versions/0?workspace_id={WORKSPACE}"
             ).status_code
             == 422
+        )
+        assert (
+            client.get(
+                f"/api/v1/policies/{row['id']}/versions/2147483648?workspace_id={WORKSPACE}"
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                f"/api/v1/policies/{row['id']}/versions/2147483647?workspace_id={WORKSPACE}"
+            ).status_code
+            == 404
         )
         assert client.get(f"/api/v1/policies/{row['id']}/versions?workspace_id=").status_code == 422
 
@@ -465,6 +501,12 @@ def test_migration_matches_material_fields_and_locks_down_writes():
     assert "revoke all on table public.policy_versions from anon, authenticated;" in sql
     assert "grant select on table public.policy_versions to authenticated;" in sql
     assert "insert into public.policy_versions" in sql
+    assert "created_at timestamptz default now()" in sql
+    assert "from public.policy_approval_events e" in sql
+    assert "e.action in ('reopened', 'submitted', 'published')" in sql
+    assert "order by e.occurred_at asc, e.id asc" in sql
+    assert "when greatest(coalesce(p.version, 1), 1) = 1 then p.owner_id" in sql
+    assert "when greatest(coalesce(p.version, 1), 1) = 1 then p.created_at" in sql
     assert "policydesk.label_rename" in sql
     for field in policies.MATERIAL_FIELDS:
         if field == "labels":

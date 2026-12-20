@@ -87,42 +87,82 @@ def test_migration_backfills_current_version_of_each_existing_policy():
         url, service = values["API_URL"], values["SERVICE_ROLE_KEY"]
 
         headers = {"apikey": service, "Authorization": f"Bearer {service}"}
-        created = httpx.post(
+        created_ada = httpx.post(
             f"{url}/auth/v1/admin/users",
             headers=headers,
             timeout=20,
             json={
-                "email": f"owner-{uuid.uuid4().hex[:8]}@example.com",
+                "email": f"ada-{uuid.uuid4().hex[:8]}@example.com",
                 "password": PASSWORD,
                 "email_confirm": True,
             },
         )
-        assert created.is_success, created.text
-        user_id = created.json()["id"]
+        created_ben = httpx.post(
+            f"{url}/auth/v1/admin/users",
+            headers=headers,
+            timeout=20,
+            json={
+                "email": f"ben-{uuid.uuid4().hex[:8]}@example.com",
+                "password": PASSWORD,
+                "email_confirm": True,
+            },
+        )
+        created_cara = httpx.post(
+            f"{url}/auth/v1/admin/users",
+            headers=headers,
+            timeout=20,
+            json={
+                "email": f"cara-{uuid.uuid4().hex[:8]}@example.com",
+                "password": PASSWORD,
+                "email_confirm": True,
+            },
+        )
+        assert created_ada.is_success and created_ben.is_success and created_cara.is_success
+        ada_id = created_ada.json()["id"]
+        ben_id = created_ben.json()["id"]
+        cara_id = created_cara.json()["id"]
 
         rest = _Rest(url, service, service)
-        ws = rest.insert("workspaces", {"name": "Backfill WS", "created_by": user_id})
+        ws = rest.insert("workspaces", {"name": "Backfill WS", "created_by": ada_id})
         assert ws.is_success, ws.text
         workspace_id = ws.json()[0]["id"]
 
+        draft_created_at = "2026-05-01T08:00:00+00:00"
         draft = rest.insert(
             "policies",
             {
                 "workspace_id": workspace_id,
-                "owner_id": user_id,
+                "owner_id": ada_id,
                 "created_by": "Ada",
                 "name": "Draft rule",
                 "description": "Draft body",
                 "labels": ["a"],
                 "status": "draft",
                 "version": 1,
+                "created_at": draft_created_at,
+                "updated_at": "2026-05-10T12:00:00+00:00",
             },
         )
-        active = rest.insert(
+        edited_v2 = rest.insert(
             "policies",
             {
                 "workspace_id": workspace_id,
-                "owner_id": user_id,
+                "owner_id": ada_id,
+                "created_by": "Ada",
+                "name": "Edited v2",
+                "description": "Ben revision",
+                "labels": ["sec"],
+                "status": "active",
+                "version": 2,
+                "created_at": "2026-05-01T09:00:00+00:00",
+                "updated_at": "2026-06-15T15:00:00+00:00",
+            },
+        )
+        active_v3 = rest.insert(
+            "policies",
+            {
+                "workspace_id": workspace_id,
+                "owner_id": ada_id,
                 "created_by": "Ada",
                 "name": "Active v3",
                 "description": "Third revision",
@@ -131,11 +171,58 @@ def test_migration_backfills_current_version_of_each_existing_policy():
                 "effective_from": "2026-01-01",
                 "effective_until": "2027-12-31",
                 "version": 3,
+                "created_at": "2026-05-01T10:00:00+00:00",
+                "updated_at": "2026-07-01T12:00:00+00:00",
             },
         )
-        assert draft.is_success and active.is_success
+        assert draft.is_success and edited_v2.is_success and active_v3.is_success
         draft_id = draft.json()[0]["id"]
-        active_id = active.json()[0]["id"]
+        edited_v2_id = edited_v2.json()[0]["id"]
+        active_v3_id = active_v3.json()[0]["id"]
+
+        # Seed approval history for v2: Ben reopened v2 at T2, Cara approved at T3,
+        # Dan resubmitted v2 later (should still keep Ben's initial edit attribution).
+        v2_reopened_at = "2026-06-01T10:00:00+00:00"
+        ev_reopened = rest.insert(
+            "policy_approval_events",
+            {
+                "workspace_id": workspace_id,
+                "policy_id": edited_v2_id,
+                "policy_name": "Edited v2",
+                "policy_version": 2,
+                "action": "reopened",
+                "actor_id": ben_id,
+                "actor_name": "Ben",
+                "occurred_at": v2_reopened_at,
+            },
+        )
+        ev_approved = rest.insert(
+            "policy_approval_events",
+            {
+                "workspace_id": workspace_id,
+                "policy_id": edited_v2_id,
+                "policy_name": "Edited v2",
+                "policy_version": 2,
+                "action": "approved",
+                "actor_id": cara_id,
+                "actor_name": "Cara",
+                "occurred_at": "2026-06-02T12:00:00+00:00",
+            },
+        )
+        ev_resubmitted = rest.insert(
+            "policy_approval_events",
+            {
+                "workspace_id": workspace_id,
+                "policy_id": edited_v2_id,
+                "policy_name": "Edited v2",
+                "policy_version": 2,
+                "action": "submitted",
+                "actor_id": cara_id,
+                "actor_name": "Cara",
+                "occurred_at": "2026-06-03T12:00:00+00:00",
+            },
+        )
+        assert ev_reopened.is_success and ev_approved.is_success and ev_resubmitted.is_success
 
         applied = subprocess.run(
             ["docker", "exec", "-i", f"supabase_db_{project}", "psql", "-U", "postgres", "-f", "-"],
@@ -145,6 +232,7 @@ def test_migration_backfills_current_version_of_each_existing_policy():
         )
         assert applied.returncode == 0, applied.stdout + applied.stderr
 
+        # v1 uses owner_id, created_by, and policies.created_at (not updated_at).
         draft_versions = rest.select("policy_versions", policy_id=draft_id)
         assert len(draft_versions) == 1
         assert draft_versions[0]["version"] == 1
@@ -152,10 +240,23 @@ def test_migration_backfills_current_version_of_each_existing_policy():
         assert draft_versions[0]["description"] == "Draft body"
         assert draft_versions[0]["labels"] == ["a"]
         assert draft_versions[0]["status"] == "draft"
-        assert draft_versions[0]["created_by"] == user_id
+        assert draft_versions[0]["created_by"] == ada_id
         assert draft_versions[0]["created_by_name"] == "Ada"
+        assert draft_versions[0]["created_at"].startswith("2026-05-01T08:00:00")
 
-        active_versions = rest.select("policy_versions", policy_id=active_id)
+        # v2 uses the earliest reopened/submitted/published event (Ben, not Ada/Cara/updated_at).
+        v2_versions = rest.select("policy_versions", policy_id=edited_v2_id)
+        assert len(v2_versions) == 1
+        assert v2_versions[0]["version"] == 2
+        assert v2_versions[0]["name"] == "Edited v2"
+        assert v2_versions[0]["description"] == "Ben revision"
+        assert v2_versions[0]["status"] == "active"
+        assert v2_versions[0]["created_by"] == ben_id
+        assert v2_versions[0]["created_by_name"] == "Ben"
+        assert v2_versions[0]["created_at"].startswith("2026-06-01T10:00:00")
+
+        # v3 without matching approval history records unknown metadata explicitly.
+        active_versions = rest.select("policy_versions", policy_id=active_v3_id)
         assert len(active_versions) == 1
         assert active_versions[0]["version"] == 3
         assert active_versions[0]["name"] == "Active v3"
@@ -164,6 +265,9 @@ def test_migration_backfills_current_version_of_each_existing_policy():
         assert active_versions[0]["status"] == "active"
         assert active_versions[0]["effective_from"] == "2026-01-01"
         assert active_versions[0]["effective_until"] == "2027-12-31"
+        assert active_versions[0]["created_by"] is None
+        assert active_versions[0]["created_by_name"] == "Unknown member"
+        assert active_versions[0]["created_at"] is None
     finally:
         if rest is not None:
             rest.close()

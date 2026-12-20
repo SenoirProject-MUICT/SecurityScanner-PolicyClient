@@ -197,7 +197,7 @@ class PolicyVersionResponse(BaseModel):
     id: str
     workspace_id: str
     policy_id: str
-    version: int = Field(ge=1)
+    version: int = Field(ge=1, le=2_147_483_647)
     name: str
     description: str = ""
     labels: list[str] = Field(default_factory=list)
@@ -206,4 +206,4 @@ class PolicyVersionResponse(BaseModel):
     status: Literal["draft", "pending", "active", "inactive", "rejected"]
     created_by: str | None = None
     created_by_name: str = ""
-    created_at: str
+    created_at: str | None = None
