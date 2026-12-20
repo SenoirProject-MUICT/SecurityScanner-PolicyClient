@@ -65,6 +65,17 @@ test.describe('policy detail layout', () => {
     expect(copy.x - body.x).toBeLessThanOrEqual(12)
   })
 
+  test('the desktop breadcrumb shows the same capitalised name as the heading @regression', async ({ team, page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const id = await team.createPolicy('admin', 'lowercase crumb', 'draft')
+    await team.as('admin')
+    await openPolicy(page, team, id)
+    await expect(page.getByRole('heading', { level: 1, name: 'Lowercase crumb' })).toBeVisible()
+    const title = page.locator('.policy-topbar-title')
+    await expect(title).toHaveText('Lowercase crumb')
+    await expect(title).toHaveAttribute('title', 'Lowercase crumb')
+  })
+
   test('on a phone the More actions sheet heading lines up with its rows @mobile @regression', async ({ team, page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     const id = await team.createPolicy('admin', 'Sheet spacing', 'draft')

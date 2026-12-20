@@ -12,6 +12,7 @@ import { PolicyDocument } from '@/components/policy-document'
 import { PolicySpine } from '@/components/policy-spine'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import type { Policy, PolicyApprovalEvent } from '@/libs/policies'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import type { PolicyStatusView } from '@/libs/policies/status-view'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import type { WorkspaceMember } from '@/libs/workspaces/types'
@@ -49,6 +50,7 @@ export type PolicyDetailProps = {
 
 export function PolicyDetail(props: PolicyDetailProps) {
   const { policy, policies, members, view, events, historyLoading, historyError, currentUserId, initialExpanded, canEdit, canDelete, offline } = props
+  const displayName = formatPolicyDisplayName(policy.name)
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const isPhone = useIsMobile()
   const disabled = offline || props.isBusy
@@ -101,7 +103,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
             <>
               <Link to={withWorkspaceId('/policies', workspaceId)}>Policies</Link>
               <ChevronRight className="policy-topbar-sep" aria-hidden="true" />
-              <span className="policy-topbar-title" title={policy.name}>{policy.name}</span>
+              <span className="policy-topbar-title" title={displayName}>{displayName}</span>
             </>
           )}
         </div>
