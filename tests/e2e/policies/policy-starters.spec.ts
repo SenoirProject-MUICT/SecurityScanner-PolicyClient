@@ -51,7 +51,7 @@ test.describe('starter policies in empty library', () => {
     await expect(editor).toHaveCount(0)
 
     await expect(page.getByRole('heading', { name: 'AI skills command rules (draft)' })).toBeVisible()
-    await expect(page.getByText('Draft', { exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Draft: not published' })).toBeVisible()
   })
 
   test('cancelling a starter leaves the library empty and normal New policy stays blank @regression', async ({ team }) => {

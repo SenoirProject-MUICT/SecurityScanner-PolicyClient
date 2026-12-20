@@ -14,7 +14,9 @@ test.describe('policy detail layout', () => {
     await expect(page.locator('.section-eyebrow')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(1)
     const order = await page.getByRole('heading', { level: 2 }).allTextContents()
-    expect(order.map((text) => text.replace(/\d+ events?$/, '')).filter((text) => ['Policy', 'Details', 'Labels', 'Shares a label with', 'History'].includes(text))).toEqual(['Policy', 'Details', 'Labels', 'Shares a label with', 'History'])
+    expect(order.some((text) => /^Draft: not (submitted|published)$/.test(text))).toBe(true)
+    await expect(page.getByRole('complementary', { name: 'Lifecycle' })).toBeVisible()
+    await expect(page.locator('.policy-docu')).toBeVisible()
   })
 
   test('on a phone the long name wraps, the page does not scroll sideways and targets are 44px @mobile @regression', async ({ team, page }) => {
@@ -27,7 +29,7 @@ test.describe('policy detail layout', () => {
     await expect(title).toContainText('Customer data must never leave')
     expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
-    for (const locator of [page.getByRole('button', { name: 'Edit', exact: true }), page.getByRole('button', { name: 'More actions' }), page.locator('#policy-status .policy-status-control'), page.getByRole('button', { name: 'What does When it applies mean?' })]) {
+    for (const locator of [page.getByRole('button', { name: 'Edit', exact: true }), page.getByRole('button', { name: 'More actions' }), page.getByRole('button', { name: 'What does When it applies mean?' })]) {
       const box = (await locator.boundingBox())!
       expect(box.height).toBeGreaterThanOrEqual(43.9)
       expect(box.width).toBeGreaterThanOrEqual(36)
@@ -57,7 +59,8 @@ test.describe('policy detail layout', () => {
       await page.reload()
       const related = page.getByRole('region', { name: 'Shares a label with' })
       await expect(related.getByRole('listitem')).toHaveCount(4)
-      await expect(related.getByRole('listitem').first()).toContainText('Draft')
+      await expect(related.getByRole('listitem').first()).toContainText('Security')
+      await expect(related.getByRole('listitem').first().locator('.policy-status-mark.status-draft')).toHaveCount(1)
       await expect(related.getByRole('link', { name: 'See all policies labelled Security' })).toHaveAttribute('href', /\/policies\?label=Security/)
     })
   })

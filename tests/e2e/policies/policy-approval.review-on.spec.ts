@@ -42,7 +42,7 @@ test.describe('submit and decide', () => {
 
     const member = await team.as('member')
     await openPolicy(member, team, id)
-    await expect(member.locator('#policy-status')).toContainText('Needs an owner.')
+    await expect(member.getByRole('complementary', { name: 'Lifecycle' })).toContainText('Needs an owner.')
     await expect(member.getByRole('button', { name: 'Resubmit' })).toBeVisible()
   })
 })
