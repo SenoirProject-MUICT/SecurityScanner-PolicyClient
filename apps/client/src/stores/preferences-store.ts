@@ -17,12 +17,12 @@ let changes = 0
 
 /** "Checks" or "Pipeline": the person's naming for pull request checks, kept per user on the backend. */
 export const usePreferencesStore = create<PreferencesState>()(persist((set, get) => ({
-  checksLabel: 'checks',
+  checksLabel: 'pipeline',
   ownerId: null,
   setChecksLabel: (checksLabel) => { changes += 1; set({ checksLabel }); void putChecksLabel(checksLabel).catch(() => undefined) },
   load: async (userId) => {
     // Someone else's saved choice is not this person's: start from the default until the server answers.
-    if (get().ownerId !== userId) set({ ownerId: userId, checksLabel: 'checks' })
+    if (get().ownerId !== userId) set({ ownerId: userId, checksLabel: 'pipeline' })
     const started = changes
     try {
       const saved = (await getPreferences()).checksLabel

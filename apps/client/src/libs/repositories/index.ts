@@ -1,7 +1,7 @@
 import { mockRepositoryIntegration } from './mock'
 import { apiRepositoryIntegration } from './api'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
-import type { GithubAppStatus, StartGithubAppInput, StartGithubAppResult, ConnectOptions, ConnectResult, MergeInput, PendingInstallation, PullRequestStatus, RepositoryConnection, ReviewRequest, ReviewRequestDetail, ReviewRequestFilters } from './types'
+import type { ChangedFile, GithubAppStatus, StartGithubAppInput, StartGithubAppResult, ConnectOptions, ConnectResult, MergeInput, PendingInstallation, PullRequestStatus, RepositoryConnection, ReviewRequest, ReviewRequestDetail, ReviewRequestFilters } from './types'
 
 export type * from './types'
 
@@ -19,7 +19,8 @@ export const syncRepositoryConnection = (connectionId: string, workspaceId: stri
 export const setLinkedRepositories = (connectionId: string, workspaceId: string, repositoryIds: string[]): Promise<RepositoryConnection> => repository.setLinkedRepositories(connectionId, workspaceId, repositoryIds)
 export const disconnectRepositoryConnection = (connectionId: string, workspaceId: string): Promise<void> => repository.disconnect(connectionId, workspaceId)
 export const listReviewRequests = (workspaceId: string, filters: ReviewRequestFilters): Promise<ReviewRequest[]> => repository.listReviewRequests(workspaceId, filters)
-export const getReviewRequest = (id: string, workspaceId: string): Promise<ReviewRequestDetail> => repository.getReviewRequest(id, workspaceId)
+export const getReviewRequest = (id: string, workspaceId: string, options?: { includeFiles?: boolean }): Promise<ReviewRequestDetail> => repository.getReviewRequest(id, workspaceId, options)
+export const listReviewRequestFiles = (id: string, workspaceId: string): Promise<ChangedFile[]> => repository.listReviewRequestFiles(id, workspaceId)
 export const getPullRequestStatus = (id: string, workspaceId: string): Promise<PullRequestStatus> => repository.getPullRequestStatus(id, workspaceId)
 export const mergePullRequest = (id: string, workspaceId: string, input: MergeInput): Promise<PullRequestStatus> => repository.mergePullRequest(id, workspaceId, input)
 export const closePullRequest = (id: string, workspaceId: string): Promise<PullRequestStatus> => repository.closePullRequest(id, workspaceId)

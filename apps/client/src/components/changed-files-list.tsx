@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight, Columns2, ExternalLink, Rows2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { CopyButton } from '@/components/ui/copy-button'
+import { FileTree, FileTreeActions, FileTreeFile, FileTreeFolder } from '@/components/ai-elements/file-tree'
 import { DiffTable } from '@/components/diff/diff-table'
 import { cn } from '@/libs/utils'
 import { changedFileStatusMeta } from '@/libs/repositories/files'
+import { buildFileTree, collectFolderPaths, type FileTreeNode } from '@/libs/repositories/file-tree'
 import { countPatchLines } from '@/libs/repositories/diff'
 import { useDiffView, type DiffView } from '@/libs/repositories/use-diff-view'
 import type { ChangedFile, ChangedFileSummary } from '@/libs/repositories'
@@ -26,35 +28,105 @@ function initialOpen(files: ChangedFile[], summary: ChangedFileSummary) {
 export function ChangedFilesList({ files, summary, requestUrl }: ChangedFilesListProps) {
   const { view, choose, canChoose } = useDiffView()
   const [open, setOpen] = useState<Record<string, boolean>>(() => initialOpen(files, summary))
+  const [selectedPath, setSelectedPath] = useState<string | undefined>(() => files[0]?.path)
+  const tree = useMemo(() => buildFileTree(files), [files])
+  const defaultExpanded = useMemo(() => collectFolderPaths(tree), [tree])
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(defaultExpanded))
+
+  useEffect(() => {
+    setOpen((current) => {
+      const defaults = initialOpen(files, summary)
+      let changed = false
+      const next = { ...current }
+      for (const file of files) {
+        if (!(file.id in next)) {
+          next[file.id] = defaults[file.id]
+          changed = true
+        }
+      }
+      return changed ? next : current
+    })
+  }, [files, summary])
+
+  useEffect(() => {
+    setExpanded((current) => {
+      const next = new Set(current)
+      let changed = false
+      for (const path of defaultExpanded) {
+        if (!next.has(path)) {
+          next.add(path)
+          changed = true
+        }
+      }
+      return changed ? next : current
+    })
+  }, [defaultExpanded])
+
+  useEffect(() => {
+    if (files.length === 0) return
+    setSelectedPath((current) => (current && files.some((file) => file.path === current) ? current : files[0].path))
+  }, [files])
+
   const allOpen = files.length > 0 && files.every((file) => open[file.id])
   const setAll = (value: boolean) => setOpen(Object.fromEntries(files.map((file) => [file.id, value])))
-  function jump(id: string) {
-    if (!id) return
-    setOpen((current) => ({ ...current, [id]: true }))
-    window.requestAnimationFrame(() => document.getElementById(`file-${id}`)?.scrollIntoView({ block: 'start' }))
+
+  function selectFile(path: string) {
+    setSelectedPath(path)
+    const file = files.find((item) => item.path === path)
+    if (!file) return
+    setOpen((current) => ({ ...current, [file.id]: true }))
+    window.requestAnimationFrame(() => document.getElementById(`file-${file.id}`)?.scrollIntoView({ block: 'nearest' }))
   }
 
   return <section aria-labelledby="changed-files-heading" className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <h2 id="changed-files-heading" className="text-lg font-medium">Changed files</h2>
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm text-muted-foreground tabular-nums">
         {summary.total} {summary.total === 1 ? 'file' : 'files'}{' · '}
         <span className="font-mono font-medium text-[var(--success-text)]">+{summary.additions}</span> <span className="font-mono font-medium text-[var(--danger-text)]">−{summary.deletions}</span>
       </p>
       {files.length > 0 && <div className="ml-auto flex flex-wrap items-center gap-2">
-        {files.length > 5 && <select aria-label="Jump to file" value="" onChange={(event) => jump(event.target.value)} className="h-8 max-w-48 rounded-md border bg-background px-2 text-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none">
-          <option value="">Jump to file</option>
-          {files.map((file) => <option key={file.id} value={file.id}>{file.path}</option>)}
-        </select>}
         <Button variant="ghost" size="sm" onClick={() => setAll(!allOpen)}>{allOpen ? 'Collapse all' : 'Expand all'}</Button>
         {canChoose && <DiffViewToggle view={view} onChange={choose} />}
       </div>}
     </div>
     {files.length === 0 && <p className="text-sm text-muted-foreground">No changed files were imported for this pull request.</p>}
-    <ul className="-mx-5 flex flex-col gap-3 sm:mx-0">{files.map((file) => <li key={file.id} id={`file-${file.id}`} className="scroll-mt-4">
-      <ChangedFileBox file={file} view={view} requestUrl={requestUrl} open={Boolean(open[file.id])} onToggle={() => setOpen((current) => ({ ...current, [file.id]: !current[file.id] }))} />
-    </li>)}</ul>
+    {files.length > 0 && <div className="flex flex-col gap-4 xl:grid xl:grid-cols-[minmax(240px,280px)_minmax(0,1fr)] xl:items-start xl:gap-5">
+      <FileTree
+        aria-label="Changed files tree"
+        expanded={expanded}
+        onExpandedChange={setExpanded}
+        selectedPath={selectedPath}
+        onSelect={selectFile}
+        className="max-h-[420px] overflow-y-auto xl:sticky xl:top-4 xl:max-h-[calc(100dvh-6rem)]"
+      >
+        <FileTreeNodes nodes={tree} />
+      </FileTree>
+      <ul className="-mx-5 flex min-w-0 flex-col gap-3 sm:mx-0">{files.map((file) => <li key={file.id} id={`file-${file.id}`} className="scroll-mt-4">
+        <ChangedFileBox file={file} view={view} requestUrl={requestUrl} open={Boolean(open[file.id])} onToggle={() => setOpen((current) => ({ ...current, [file.id]: !current[file.id] }))} />
+      </li>)}</ul>
+    </div>}
   </section>
+}
+
+function FileTreeNodes({ nodes }: { nodes: FileTreeNode[] }) {
+  return <>
+    {nodes.map((node) => node.kind === 'folder'
+      ? <FileTreeFolder key={node.path} path={node.path} name={node.name}>
+        <FileTreeNodes nodes={node.children} />
+      </FileTreeFolder>
+      : <FileTreeFile
+        key={node.path}
+        path={node.path}
+        name={node.name}
+        title={node.file.previousPath ? `${node.file.previousPath} → ${node.file.path}` : node.file.path}
+      >
+        <FileTreeActions className="tabular-nums">
+          <span className="text-[var(--success-text)]">+{node.file.additions}</span>
+          <span className="text-[var(--danger-text)]">−{node.file.deletions}</span>
+        </FileTreeActions>
+      </FileTreeFile>)}
+  </>
 }
 
 function DiffViewToggle({ view, onChange }: { view: DiffView; onChange: (view: DiffView) => void }) {

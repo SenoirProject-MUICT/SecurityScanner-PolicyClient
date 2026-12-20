@@ -14,7 +14,7 @@ const themes = [
   { value: 'system', label: 'System', Icon: Monitor },
 ] as const
 
-const names: Array<{ value: ChecksLabel; label: string }> = [{ value: 'checks', label: 'Checks' }, { value: 'pipeline', label: 'Pipeline' }]
+const names: Array<{ value: ChecksLabel; label: string }> = [{ value: 'pipeline', label: 'Pipeline' }, { value: 'checks', label: 'Checks' }]
 
 export default function AppearanceSection() {
   const { theme, setTheme } = useTheme()
