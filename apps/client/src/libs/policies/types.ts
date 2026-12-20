@@ -25,6 +25,24 @@ export type Policy = {
   submittedAt: string | null
 }
 
+/** A stored snapshot of one policy version, newest first from the versions endpoint. */
+export type PolicyVersion = {
+  id: string
+  workspaceId: string
+  policyId: string
+  version: number
+  name: string
+  description: string
+  labels: string[]
+  effectiveFrom: string | null
+  effectiveUntil: string | null
+  status: PolicyStatus
+  createdBy: string | null
+  createdByName: string
+  /** Null only for snapshots saved before version history recorded when the version was made. */
+  createdAt: string | null
+}
+
 export type PolicyStatus = 'draft' | 'pending' | 'active' | 'inactive' | 'rejected'
 /** Authors keep a draft or save it. With review on, saving submits it; with review off, it publishes. */
 export type PolicySubmitStatus = Extract<PolicyStatus, 'draft' | 'pending' | 'active'>
@@ -65,4 +83,6 @@ export type PolicyRepository = {
   reject(id: string, workspaceId: string, note: string, expectedVersion: number): Promise<Policy>
   listHistory(id: string, workspaceId: string): Promise<PolicyApprovalEvent[]>
   listActivity(workspaceId: string): Promise<PolicyActivity[]>
+  listVersions(id: string, workspaceId: string): Promise<PolicyVersion[]>
+  getVersion(id: string, version: number, workspaceId: string): Promise<PolicyVersion>
 }
