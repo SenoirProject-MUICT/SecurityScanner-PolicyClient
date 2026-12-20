@@ -270,11 +270,11 @@ function repositoryStore(workspaceId: string, options: { longDescription?: strin
   const connectionId = 'mock-connection-shared'
   const now = new Date().toISOString()
   const repos = [
-    { name: 'policydesk-web', isPrivate: true, isLinked: true },
-    { name: 'payments-api', isPrivate: true, isLinked: true },
-    { name: 'infra-config', isPrivate: false, isLinked: true },
-    { name: 'docs-site', isPrivate: false, isLinked: false },
-    { name: 'mobile-app', isPrivate: true, isLinked: false },
+    { name: 'policydesk-web', isPrivate: true, isLinked: true, description: 'Security policy client web application', language: 'TypeScript', starsCount: 48, forksCount: 9 },
+    { name: 'payments-api', isPrivate: true, isLinked: true, description: 'Payment processing service and rate limiter', language: 'Python', starsCount: 31, forksCount: 6 },
+    { name: 'infra-config', isPrivate: false, isLinked: true, description: 'Terraform modules and deployment manifests', language: 'HCL', starsCount: 14, forksCount: 4 },
+    { name: 'docs-site', isPrivate: false, isLinked: false, description: 'Documentation site and policy guides', language: 'MDX', starsCount: 7, forksCount: 2 },
+    { name: 'mobile-app', isPrivate: true, isLinked: false, description: 'Companion mobile app for approvals', language: 'TypeScript', starsCount: 19, forksCount: 3 },
   ]
   const repositories = repos.map((repo, index) => ({
     id: `${connectionId}-repo-${index + 1}`,
@@ -286,6 +286,12 @@ function repositoryStore(workspaceId: string, options: { longDescription?: strin
     url: `https://github.com/acme-labs/${repo.name}`,
     defaultBranch: 'main',
     isPrivate: repo.isPrivate,
+    description: repo.description,
+    language: repo.language,
+    starsCount: repo.starsCount,
+    forksCount: repo.forksCount,
+    visibility: repo.isPrivate ? ('private' as const) : ('public' as const),
+    updatedAt: now,
     isLinked: repo.isLinked,
     syncStatus: repo.isLinked ? ('succeeded' as const) : ('idle' as const),
     syncError: null,

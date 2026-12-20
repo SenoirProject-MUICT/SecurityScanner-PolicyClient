@@ -20,6 +20,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 FileStatus = Literal["added", "modified", "removed", "renamed"]
 RequestState = Literal["open", "closed", "merged"]
+RepositoryVisibility = Literal["public", "private", "internal"]
 
 # GitHub's list-files endpoint stops at 3000 files per pull request.
 MAX_PULL_REQUEST_FILES = 3000
@@ -89,6 +90,12 @@ class Repository:
     html_url: str
     default_branch: str
     is_private: bool
+    description: str | None = None
+    language: str | None = None
+    stargazers_count: int = 0
+    forks_count: int = 0
+    visibility: RepositoryVisibility = "public"
+    updated_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -136,6 +143,17 @@ def parse_installation(data: dict) -> Installation:
 
 
 def parse_repository(data: dict) -> Repository:
+    is_private = bool(data.get("private"))
+    raw_visibility = str(data.get("visibility") or "").strip().lower()
+    visibility: RepositoryVisibility = (
+        raw_visibility
+        if raw_visibility in ("public", "private", "internal")
+        else ("private" if is_private else "public")
+    )
+    description = data.get("description") if isinstance(data.get("description"), str) else None
+    language = data.get("language") if isinstance(data.get("language"), str) else None
+    raw_updated = data.get("updated_at") or data.get("pushed_at")
+    updated_at = raw_updated if isinstance(raw_updated, str) else None
     return Repository(
         id=int(data["id"]),
         owner=(data.get("owner") or {}).get("login") or "",
@@ -143,7 +161,13 @@ def parse_repository(data: dict) -> Repository:
         full_name=data["full_name"],
         html_url=data["html_url"],
         default_branch=data.get("default_branch") or "",
-        is_private=bool(data.get("private")),
+        is_private=is_private,
+        description=description,
+        language=language,
+        stargazers_count=max(0, int(data.get("stargazers_count") or 0)),
+        forks_count=max(0, int(data.get("forks_count") or 0)),
+        visibility=visibility,
+        updated_at=updated_at,
     )
 
 

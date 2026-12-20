@@ -501,6 +501,13 @@ def _map_connection(row: dict, repositories: list[dict], open_counts: Counter) -
                 "url": repo["html_url"],
                 "defaultBranch": repo["default_branch"],
                 "isPrivate": repo["is_private"],
+                "description": repo.get("description"),
+                "language": repo.get("language"),
+                "starsCount": int(repo.get("stargazers_count") or 0),
+                "forksCount": int(repo.get("forks_count") or 0),
+                "visibility": repo.get("visibility")
+                or ("private" if repo["is_private"] else "public"),
+                "updatedAt": repo.get("provider_updated_at"),
                 "isLinked": repo["is_linked"],
                 "syncStatus": repo["sync_status"],
                 "syncError": repo.get("sync_error"),

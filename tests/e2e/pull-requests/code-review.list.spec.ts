@@ -84,7 +84,7 @@ test.describe('Code review list', () => {
     await expect(notice(page)).toContainText(keyError)
     await expect(page.getByText(/5 open pull requests as of /)).toBeVisible()
     await expect(row(page, 'payments-api')).toHaveAccessibleName(/2 open pull requests, as of/)
-    await expect(row(page, 'policydesk-web')).not.toHaveAccessibleName(/failing/)
+    await expect(row(page, 'policydesk-web')).toHaveAccessibleName(/2 open pull requests, as of .+, 2 with failing checks/)
 
     await notice(page).getByRole('button', { name: 'Try again' }).click()
 
