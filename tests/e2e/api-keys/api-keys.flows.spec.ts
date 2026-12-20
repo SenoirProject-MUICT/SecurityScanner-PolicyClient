@@ -3,7 +3,7 @@ import { expect, test } from '../support/fixtures'
 
 test.skip(({ mode }) => mode !== 'mock', 'API keys UI flows run against the mock client with seeded state.')
 
-const API_KEYS_STORAGE_KEY = 'policy-desk.api-keys.v1'
+const API_KEYS_STORAGE_KEY = 'policy-desk.integration-metadata.v1'
 
 type SeedKey = {
   id: string

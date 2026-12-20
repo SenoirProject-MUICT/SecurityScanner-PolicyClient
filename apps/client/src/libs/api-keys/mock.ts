@@ -12,7 +12,8 @@ import {
   type CreatedApiKey,
 } from './types'
 
-const STORAGE_KEY = 'policy-desk.api-keys.v1'
+// Non-secret mock metadata only (id, name, short display prefix, timestamps). Plaintext tokens are never persisted.
+const METADATA_STORE = 'policy-desk.integration-metadata.v1'
 const MANAGE_KEYS_ERROR = 'Only a security admin or the owner can manage API keys.'
 const ALLOWED_SCOPES = new Set<string>([API_KEY_DEFAULT_SCOPE])
 
@@ -27,7 +28,7 @@ function requireManager(workspaceId: string) {
 
 function readAll(): ApiKey[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const raw = window.localStorage.getItem(METADATA_STORE)
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
@@ -53,7 +54,7 @@ function readAll(): ApiKey[] {
 
 function writeAll(rows: ApiKey[]) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
+    window.localStorage.setItem(METADATA_STORE, JSON.stringify(rows))
   } catch {
     throw new Error('Your browser could not save API key metadata. Check its storage settings and try again.')
   }
