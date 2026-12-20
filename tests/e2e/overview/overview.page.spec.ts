@@ -60,7 +60,7 @@ test.describe('Overview page', () => {
 
     await rows.first().click()
     await expect(page).toHaveURL(new RegExp(`/${WORKSPACE_ID}/policies\\?status=pending$`))
-    await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
   })
 
   test('needs attention shows an all-clear when nothing is waiting', async ({ page }) => {
@@ -119,7 +119,7 @@ test.describe('Overview page', () => {
     }
     await status.locator('.ov-status-row[data-status="active"]').click()
     await expect(page).toHaveURL(new RegExp(`/${WORKSPACE_ID}/policies\\?status=active$`))
-    await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
   })
 
   test('coming up lists the next 30 days of start and end dates @regression', async ({ page }) => {
@@ -145,7 +145,7 @@ test.describe('Overview page', () => {
 
     await link.click()
     await expect(page).toHaveURL(new RegExp(`/${WORKSPACE_ID}/policies\\?view=calendar$`))
-    await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
     const calendarOption = page.getByRole('radiogroup', { name: 'Policy view' }).getByRole('radio', { name: 'Calendar', exact: true })
     await expect(calendarOption).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByRole('region', { name: /^Policy calendar for / })).toBeVisible()

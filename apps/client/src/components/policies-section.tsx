@@ -341,29 +341,27 @@ export function PoliciesSection({
           </Button>
 
           {!isMobile && (
-            <>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button type="button" variant="ghost" size="sm" className="library-sort-button" />
-                  }
-                >
-                  <ArrowDownUp aria-hidden="true" />
-                  <span>{sortOption.label}</span>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {POLICY_SORT_OPTIONS.map((option) => (
-                    <DropdownMenuItem key={option.value} onClick={() => updateSort(option.value)}>
-                      <span className="library-sort-item-label">{option.label}</span>
-                      {sort === option.value && <Check className="ml-auto size-4" aria-hidden="true" />}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-
-              <PolicyViewSwitch value={displayView} onChange={updateDisplayView} />
-            </>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button type="button" variant="ghost" size="sm" className="library-sort-button" />
+                }
+              >
+                <ArrowDownUp aria-hidden="true" />
+                <span>{sortOption.label}</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {POLICY_SORT_OPTIONS.map((option) => (
+                  <DropdownMenuItem key={option.value} onClick={() => updateSort(option.value)}>
+                    <span className="library-sort-item-label">{option.label}</span>
+                    {sort === option.value && <Check className="ml-auto size-4" aria-hidden="true" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
+
+          <PolicyViewSwitch value={displayView} onChange={updateDisplayView} />
         </div>
       </div>
 

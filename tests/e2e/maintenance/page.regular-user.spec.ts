@@ -36,7 +36,7 @@ test.describe('Maintenance page: regular users', () => {
     })
     await page.clock.fastForward(30_000)
 
-    await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}/policies$`))
   })
 
