@@ -1,6 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import { useSearchParams } from 'react-router'
-import { AlertCircle, ArrowRight, ArrowUpRight, Check, Ellipsis, FileText, LayoutGrid, List, Pencil, Plus, Search, ShieldCheck, Tag, Trash2 } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check, Ellipsis, LayoutGrid, List, Pencil, Plus, Search, ShieldCheck, Tag, Trash2 } from 'lucide-react'
 import { Command } from 'cmdk'
 import { Popover } from '@base-ui/react/popover'
 import { popupMotion } from '@/libs/popup-motion'
@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { PolicyActionsSheet } from '@/components/policy-actions-sheet'
 import { PolicySchedule } from '@/components/policy-schedule'
+import { StateView } from '@/components/state-view/state-view'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Avatar } from '@/components/ui/avatar'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -48,13 +49,14 @@ const statusOptions = [
   { value: 'draft', label: 'Draft' },
 ] as const
 
-export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpenPolicy, onCreate, canCreate, canEdit, canDelete, onEdit, onDelete }: {
+export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpenPolicy, onCreate, onOpenStarters, canCreate, canEdit, canDelete, onEdit, onDelete }: {
   policies: Policy[]
   isLoading: boolean
   loadError: string
   onRetry?: () => void
   onOpenPolicy: (policy: Policy) => void
   onCreate: () => void
+  onOpenStarters?: () => void
   /** A reviewer never creates: no header button, no empty-state CTA. */
   canCreate: boolean
   canEdit: boolean
@@ -179,14 +181,18 @@ export function PoliciesSection({ policies, isLoading, loadError, onRetry, onOpe
       </div>
     </div>
     {isLoading && displayView === 'list' ? <LoadingStatus className={layout === 'grid' ? 'library-grid' : 'library-list'} label="Loading policies">{[0, 1, 2, 3, 4, 5].map((index) => <Skeleton className={layout === 'grid' ? 'library-card-skeleton' : 'library-row-skeleton'} key={index} />)}</LoadingStatus>
-      : loadError && !policies.length ? <div className="empty-library" role="alert"><span className="empty-library-icon"><AlertCircle size={21} /></span><h2>Could not load policies</h2><p>{loadError}</p>{onRetry && <Button variant="outline" onClick={onRetry}>Try again</Button>}</div>
+      : loadError && !policies.length ? <StateView kind="error" size="page" title="We couldn’t load your policies" description={loadError || 'The server didn’t answer. Check your connection, then try again.'} action={onRetry ? { label: 'Try again', onClick: onRetry } : undefined} />
       : displayView === 'calendar' ? <PolicySchedule isLoading={isLoading} variant="page" policies={filtered} onViewPolicies={() => updateDisplayView('list')} />
       : visible.length ? layout === 'grid' ? <div className="library-grid">{visible.map((policy) => <PolicyCard policy={policy} onOpen={onOpenPolicy} canEdit={canEdit} canDelete={canDelete} isMobile={isMobile} onMore={setActionsPolicy} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}</div>
         : <div className="library-list">
           <div className="library-row library-row-head" aria-hidden="true"><span>Status</span><span>Policy</span><span className="library-labels">Labels</span><span>Created by</span><span className="library-date">Updated</span></div>
           {visible.map((policy) => <PolicyRow policy={policy} onOpen={onOpenPolicy} canEdit={canEdit} canDelete={canDelete} onEdit={onEdit} onDelete={onDelete} key={policy.id} />)}
         </div>
-      : <div className="empty-library"><span className="empty-library-icon"><FileText size={21} /></span><h2>{isFiltered ? 'No policies found' : 'Your library is ready'}</h2><p>{isFiltered ? 'Try another search or filter, or clear the filters.' : canCreate ? 'Create your first policy to start building your library.' : 'Policies that this workspace’s security admins and owner add will appear here.'}</p>{isFiltered ? <Button variant="outline" onClick={clearFilters}>Clear filters</Button> : canCreate && <Button className="primary-action" onClick={onCreate}><Plus size={15} /> Create first policy</Button>}</div>}
+      : isFiltered
+        ? <StateView kind="no-results" size="page" title={query ? `No policies match “${query}”` : 'No policies match these filters'} description="Try another search or filter, or clear the filters." action={{ label: 'Clear filters', onClick: clearFilters }} />
+        : canCreate
+          ? <StateView kind="empty" size="page" title="Write your first policy" description="A policy is a rule in plain words. Once it’s on, every pull request in this workspace is checked against it." action={{ label: 'New policy', icon: Plus, onClick: onCreate }} secondaryAction={onOpenStarters ? { label: 'Use a starter policy', onClick: onOpenStarters } : undefined} />
+          : <StateView kind="empty" size="page" title="No policies yet" description="Security admins and the owner add policies. You’ll see them here as soon as they do." />}
     {displayView === 'list' && !isLoading && !loadError && filtered.length > PAGE_SIZE && <div className="pagination"><span>Showing {safePageIndex * PAGE_SIZE + 1}–{Math.min((safePageIndex + 1) * PAGE_SIZE, filtered.length)} of {filtered.length}</span><div><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex === 0} onClick={() => updatePage(safePageIndex - 1)}>Previous</Button><span className="pagination-page">{safePageIndex + 1} / {pageCount}</span><Button variant="outline" size="sm" focusableWhenDisabled disabled={safePageIndex >= pageCount - 1} onClick={() => updatePage(safePageIndex + 1)}>Next <ArrowRight size={13} /></Button></div></div>}
     <PolicyActionsSheet policy={actionsPolicy} canEdit={canEdit} canDelete={canDelete} onOpenChange={(open) => { if (!open) setActionsPolicy(null) }} onEdit={onEdit} onDelete={onDelete} />
   </div>
