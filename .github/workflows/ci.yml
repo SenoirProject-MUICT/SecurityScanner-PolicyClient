@@ -129,6 +129,9 @@ jobs:
     needs: plan
     if: needs.plan.outputs.backend == 'true'
     uses: ./.github/workflows/ci-backend.yml
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   database:
     name: Database

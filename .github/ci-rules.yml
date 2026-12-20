@@ -29,8 +29,8 @@ jobs:
     manual: yes
     choice: client
   backend:
-    title: Backend checks
-    pull_request: affected:backend
+    title: Backend checks and integration tests
+    pull_request: affected:backend,database
     push: yes
     schedule: yes
     manual: yes
