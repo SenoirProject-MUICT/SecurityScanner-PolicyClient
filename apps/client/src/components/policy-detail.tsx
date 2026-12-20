@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
-import { ArrowLeft, Check, ChevronRight, Ellipsis, Fingerprint, Link2, Pencil, Send, Trash2, Upload, WifiOff } from 'lucide-react'
+import { ArrowLeft, Check, Ellipsis, Fingerprint, Link2, Pencil, Send, Trash2, Upload, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { LoadingStatus } from '@/components/ui/loading-status'
@@ -92,17 +92,11 @@ export function PolicyDetail(props: PolicyDetailProps) {
 
       <header className="policy-topbar">
         <div className="policy-topbar-crumb">
-          {isPhone ? (
+          {isPhone && (
             <Link to={withWorkspaceId('/policies', workspaceId)} className="policy-topbar-back" aria-label="Back to policies">
               <ArrowLeft aria-hidden="true" />
               <span>Policies</span>
             </Link>
-          ) : (
-            <>
-              <Link to={withWorkspaceId('/policies', workspaceId)}>Policies</Link>
-              <ChevronRight className="policy-topbar-sep" aria-hidden="true" />
-              <span className="policy-topbar-title">{policy.name}</span>
-            </>
           )}
         </div>
         <div className="policy-topbar-actions">
@@ -144,7 +138,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
               <PolicySpine
                 {...spineProps}
                 id="policy-timeline"
-                showNow
+                showNow={view.control.kind === 'switch' || view.control.kind === 'retry'}
                 showNodeActions={false}
                 showFacts
               />
