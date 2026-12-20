@@ -290,6 +290,29 @@ def list_policy_activity(user: AuthenticatedUser, workspace_id: str) -> list[dic
     ]
 
 
+def list_policy_versions(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> list[dict]:
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    _get_policy(user, workspace_id, policy_id)
+    return [
+        _map_policy_version(row)
+        for row in repository.list_policy_version_rows(user.supabase, workspace_id, policy_id)
+    ]
+
+
+def get_policy_version(
+    user: AuthenticatedUser, workspace_id: str, policy_id: str, version: int
+) -> dict:
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    _get_policy(user, workspace_id, policy_id)
+    row = repository.get_policy_version_row(user.supabase, workspace_id, policy_id, version)
+    if not row:
+        raise HTTPException(
+            status_code=404,
+            detail="This policy version could not be found. Refresh the page and try again.",
+        )
+    return _map_policy_version(row)
+
+
 def _get_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> dict:
     policy = repository.get_policy_row(user.supabase, policy_id, workspace_id)
     if not policy:
@@ -316,6 +339,8 @@ def _transition(
             from_statuses,
             version,
             values,
+            actor_id=user.id,
+            actor_name=user.name,
         )
     )
     if not policy:
@@ -451,4 +476,22 @@ def _map_policy(row: dict) -> dict:
         "version": row.get("version") or 1,
         "submittedBy": row.get("submitted_by"),
         "submittedAt": row.get("submitted_at"),
+    }
+
+
+def _map_policy_version(row: dict) -> dict:
+    return {
+        "id": row["id"],
+        "workspaceId": row["workspace_id"],
+        "policyId": row["policy_id"],
+        "version": row["version"],
+        "name": row["name"],
+        "description": row.get("description") or "",
+        "labels": row.get("labels") or [],
+        "effectiveFrom": row.get("effective_from"),
+        "effectiveUntil": row.get("effective_until"),
+        "status": row["status"],
+        "createdBy": row.get("created_by"),
+        "createdByName": row.get("created_by_name") or "",
+        "createdAt": row["created_at"],
     }
