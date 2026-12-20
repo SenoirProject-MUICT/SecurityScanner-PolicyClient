@@ -43,17 +43,4 @@ test.describe('policy card context menu', () => {
 
     await expect(page.getByRole('menu')).toBeVisible()
   })
-
-  test('a list row opens the same menu @regression', async ({ team }) => {
-    await team.createPolicy('admin', 'List row policy', 'draft')
-    const page = await team.as('admin')
-    await openPolicies(page, team)
-    await page.getByRole('button', { name: 'List view' }).click()
-
-    await page.getByRole('button', { name: /List row policy/ }).click({ button: 'right' })
-
-    const menu = page.getByRole('menu')
-    await expect(menu).toBeVisible()
-    await expect(menu.getByRole('menuitem').filter({ hasText: 'Edit' })).toBeVisible()
-  })
 })

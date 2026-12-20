@@ -13,7 +13,7 @@ test('on a phone, New policy stays in the library header once the workspace has 
   for (const viewport of phones) {
     await page.setViewportSize(viewport)
     await page.goto(`/${team.workspaceId}/policies`)
-    await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
     await expect(page.getByRole('link').filter({ hasText: 'Existing policy' })).toBeVisible()
 
     const newPolicy = page.getByRole('main').getByRole('button', { name: 'New policy' })

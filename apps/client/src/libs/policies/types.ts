@@ -1,3 +1,5 @@
+import type { WorkspaceRole } from '@/libs/workspaces/types'
+
 export type Policy = {
   id: string
   workspaceId: string
@@ -9,6 +11,10 @@ export type Policy = {
   effectiveUntil: string | null
   ownerId: string
   createdBy: string
+  /** Current display name from profiles when the creator is an active member. */
+  createdByName?: string
+  /** Current workspace role when active; null means former member. */
+  createdByRole?: WorkspaceRole | null
   /** The creator's profile picture, when they uploaded one. */
   createdByAvatarUrl?: string | null
   createdAt: string

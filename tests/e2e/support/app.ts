@@ -7,10 +7,10 @@ export const reviewSwitch = (page: Page) => page.getByRole('switch', { name: 'Re
 export const turnOffDialog = (page: Page) => page.getByRole('alertdialog', { name: 'Turn off policy review?' })
 export const openPolicy = (page: Page, team: Team, policyId: string) => page.goto(`/${team.workspaceId}/policies/${policyId}`)
 
-/** The "All policies" library, once its heading and cards have rendered. */
+/** The Policies library, once its heading has rendered. */
 export async function openPolicies(page: Page, team: Team) {
   await page.goto(`/${team.workspaceId}/policies`)
-  await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
 }
 
 export const policyCard = (page: Page, name: string) => page.getByRole('link').filter({ hasText: name })

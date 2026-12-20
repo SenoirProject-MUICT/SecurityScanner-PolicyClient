@@ -9,7 +9,7 @@ test.describe('policy editor dialog', () => {
     await page.goto(`/${team.workspaceId}`)
     await expect(page.getByRole('link', { name: 'Policies', exact: true })).toBeVisible()
     await page.getByRole('link', { name: 'Policies', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
 
     // Closing an untouched editor does not ask for confirmation.
     await page.getByRole('main').locator('[data-slot="state-view"]').getByRole('button', { name: 'New policy' }).click()

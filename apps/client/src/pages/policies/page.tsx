@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
-import { canCreatePolicy, canDeletePolicies, canWritePolicies } from '@/libs/workspaces/permissions'
+import { canChangePolicyStatus, canCreatePolicy, canDeletePolicies, canWritePolicies } from '@/libs/workspaces/permissions'
 import { toast } from 'sonner'
 import { PoliciesSection } from '@/components/policies-section'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
@@ -19,6 +19,7 @@ export function PoliciesPage() {
   const canEdit = canWritePolicies(role)
   const canDelete = canDeletePolicies(role)
   const canCreate = canCreatePolicy(role)
+  const canReview = canChangePolicyStatus(role)
   const [openedHere, setEditorOpen] = useState(false)
   const [starterPickerOpen, setStarterPickerOpen] = useState(false)
   const [starter, setStarter] = useState<PolicyStarter | undefined>()
@@ -121,7 +122,7 @@ export function PoliciesPage() {
   }
 
   return <>
-    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={openBlankEditor} onOpenStarters={canCreate ? () => setStarterPickerOpen(true) : undefined} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} onEdit={setEditing} onDelete={requestDelete} />
+    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={openBlankEditor} onOpenStarters={canCreate ? () => setStarterPickerOpen(true) : undefined} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} canReview={canReview} onEdit={setEditing} onDelete={requestDelete} />
     <StarterPolicyPicker open={canCreate && starterPickerOpen} onOpenChange={setStarterPickerOpen} onSelect={selectStarter} />
     {/* One editor at a time: each one registers a router blocker for unsaved changes. */}
     {editing
