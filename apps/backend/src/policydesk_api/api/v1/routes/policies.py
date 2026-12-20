@@ -1,5 +1,3 @@
-from typing import Annotated
-
 from fastapi import APIRouter, Query
 
 from policydesk_api.api.dependencies import CurrentUser
@@ -7,7 +5,6 @@ from policydesk_api.schemas.policy import (
     ApprovalDecisionInput,
     PolicyInput,
     PolicyPublishInput,
-    PolicyResponse,
     PolicyStatusInput,
     PolicyUpdateInput,
     ReviewDecisionInput,
@@ -17,47 +14,19 @@ from policydesk_api.services import policies as service
 router = APIRouter(prefix="/policies", tags=["policies"])
 
 
-@router.get("", response_model=list[PolicyResponse])
-def list_policies(
-    user: CurrentUser,
-    workspace_id: Annotated[str, Query(min_length=1)],
-) -> list[dict]:
+@router.get("")
+def list_policies(user: CurrentUser, workspace_id: str = Query(min_length=1)) -> list[dict]:
     return service.list_policies(user, workspace_id)
 
 
-@router.get(
-    "/enabled",
-    response_model=list[PolicyResponse],
-    summary="List enabled policies",
-    description=(
-        "Return every enabled (`status == 'active'`) policy in the caller's workspace, "
-        "ordered by most recently updated first. Excludes `draft`, `pending`, `rejected`, "
-        "and `inactive` policies. Requires an active workspace membership (Owner, Security "
-        "admin, or Reviewer). Consumers enforcing date windows should also check "
-        "`effectiveFrom` and `effectiveUntil` in their own time zone."
-    ),
-    responses={
-        401: {"description": "Missing, invalid, or expired Bearer token."},
-        403: {"description": "Caller is not an active member of the requested workspace."},
-    },
-)
-def list_enabled_policies(
-    user: CurrentUser,
-    workspace_id: Annotated[
-        str, Query(min_length=1, description="Workspace ID to list enabled policies for.")
-    ],
-) -> list[dict]:
-    return service.list_enabled_policies(user, workspace_id)
-
-
-@router.post("", status_code=201, response_model=PolicyResponse)
+@router.post("", status_code=201)
 def create_policy(
     payload: PolicyInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
 ) -> dict:
     return service.create_policy(user, workspace_id, payload)
 
 
-@router.put("/{policy_id}", response_model=PolicyResponse)
+@router.put("/{policy_id}")
 def update_policy(
     policy_id: str,
     payload: PolicyUpdateInput,
@@ -67,7 +36,7 @@ def update_policy(
     return service.update_policy(user, workspace_id, policy_id, payload)
 
 
-@router.patch("/{policy_id}/status", response_model=PolicyResponse)
+@router.patch("/{policy_id}/status")
 def set_policy_status(
     policy_id: str,
     payload: PolicyStatusInput,
@@ -79,7 +48,7 @@ def set_policy_status(
     )
 
 
-@router.post("/{policy_id}/publish", response_model=PolicyResponse)
+@router.post("/{policy_id}/publish")
 def publish_policy(
     policy_id: str,
     user: CurrentUser,
@@ -90,7 +59,7 @@ def publish_policy(
     return service.publish_policy(user, workspace_id, policy_id, local_date)
 
 
-@router.post("/{policy_id}/submit", response_model=PolicyResponse)
+@router.post("/{policy_id}/submit")
 def submit_policy(
     policy_id: str,
     payload: ApprovalDecisionInput,
@@ -102,7 +71,7 @@ def submit_policy(
     )
 
 
-@router.post("/{policy_id}/approve", response_model=PolicyResponse)
+@router.post("/{policy_id}/approve")
 def approve_policy(
     policy_id: str,
     payload: ReviewDecisionInput,
@@ -114,7 +83,7 @@ def approve_policy(
     )
 
 
-@router.post("/{policy_id}/reject", response_model=PolicyResponse)
+@router.post("/{policy_id}/reject")
 def reject_policy(
     policy_id: str,
     payload: ReviewDecisionInput,

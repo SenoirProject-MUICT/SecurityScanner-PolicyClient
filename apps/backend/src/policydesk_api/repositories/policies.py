@@ -16,17 +16,24 @@ def list_policy_rows(client: Any, workspace_id: str) -> list[dict]:
     )
 
 
-def list_enabled_policy_rows(client: Any, workspace_id: str) -> list[dict]:
-    return fetch_all_rows(
-        lambda: (
-            client.table("policies")
-            .select("*")
-            .eq("workspace_id", workspace_id)
-            .eq("status", "active")
-            .order("updated_at", desc=True)
-            .order("id")
-        )
+def list_policy_page(
+    client: Any,
+    workspace_id: str,
+    *,
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[dict], int]:
+    """Return one page of workspace policies and the total matching row count."""
+    query = client.table("policies").select("*", count="exact").eq("workspace_id", workspace_id)
+    if status is not None:
+        query = query.eq("status", status)
+    response = (
+        query.order("updated_at", desc=True).order("id").range(offset, offset + limit - 1).execute()
     )
+    rows = response.data or []
+    total = response.count if response.count is not None else len(rows)
+    return rows, total
 
 
 def get_policy_row(client: Any, policy_id: str, workspace_id: str) -> dict | None:

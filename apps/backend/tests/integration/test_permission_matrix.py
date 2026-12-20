@@ -55,8 +55,8 @@ def _rows():
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
         ),
         (
-            "GET /policies/enabled",
-            ("get", "/policies/enabled"),
+            "GET /workspaces/{workspace}/policies",
+            ("get", "/workspaces/{workspace}/policies", None, {"status": "active"}),
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
         ),
         (

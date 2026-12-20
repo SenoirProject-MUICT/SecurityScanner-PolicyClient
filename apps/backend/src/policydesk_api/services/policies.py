@@ -38,14 +38,25 @@ def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
     )
 
 
-def list_enabled_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
+def list_policy_page(
+    user: AuthenticatedUser,
+    workspace_id: str,
+    *,
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> dict:
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
-    policies = [
-        _map_policy(row) for row in repository.list_enabled_policy_rows(user.supabase, workspace_id)
-    ]
-    return add_avatar_urls(
-        get_admin_client(), policies, id_key="ownerId", out_key="createdByAvatarUrl"
+    rows, total = repository.list_policy_page(
+        user.supabase, workspace_id, status=status, limit=limit, offset=offset
     )
+    items = add_avatar_urls(
+        get_admin_client(),
+        [_map_policy(row) for row in rows],
+        id_key="ownerId",
+        out_key="createdByAvatarUrl",
+    )
+    return {"items": items, "limit": limit, "offset": offset, "total": total}
 
 
 def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> dict:

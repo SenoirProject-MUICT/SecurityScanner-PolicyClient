@@ -228,6 +228,23 @@ class PolicyResponse(PolicyEditableFields):
         return normalized
 
 
+class PolicyPageResponse(BaseModel):
+    """Paginated policy collection returned by the external policies endpoint."""
+
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+    items: list[PolicyResponse] = Field(description="Policies matching the requested filters.")
+    limit: int = Field(ge=1, description="Maximum number of policies requested for this page.")
+    offset: int = Field(ge=0, description="Zero-based index of the first returned policy.")
+    total: int = Field(ge=0, description="Total number of matching policies in the workspace.")
+
+
+class ErrorResponse(BaseModel):
+    """Standard error payload returned by the API."""
+
+    detail: str = Field(description="Human-readable explanation of the error.")
+
+
 class PolicyStatusInput(BaseModel):
     model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
 

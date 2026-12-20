@@ -1,20 +1,26 @@
-# Policies API
+# Policies API (External Consumers)
 
-Consumer reference for reading enabled policies from the Policy Desk API.
+Consumer reference for external tools reading workspace policies from the Policy Desk API.
 
-The interactive OpenAPI specification is served by the running API at `/docs` and `/openapi.json`. The canonical response schema is `PolicyResponse`.
+The interactive OpenAPI specification is served by the running API at `/docs` and `/openapi.json` under the **`external`** tag. The canonical schemas are `PolicyPageResponse`, `PolicyResponse`, and `ErrorResponse`.
 
-## `GET /api/v1/policies/enabled`
+> **Isolation from web client routes:** This endpoint lives in its own router (`apps/backend/src/policydesk_api/api/v1/routes/external_policies.py`) and does not change any existing `/api/v1/policies` client endpoints.
 
-Returns every **enabled** (`status == "active"`) policy in the specified workspace, ordered by most recently updated first (`updatedAt DESC, id ASC`).
+## `GET /api/v1/workspaces/{workspace_id}/policies`
 
-Policies in `draft`, `pending`, `rejected`, or `inactive` status are excluded. Like `GET /api/v1/policies`, this endpoint returns all matching policies without pagination (internally fetching all PostgREST pages).
+Returns a paginated list of policies for a workspace, ordered by most recently updated first (`updatedAt DESC, id ASC`).
+
+Pass **`status=active`** to return only **enabled** policies (excluding `draft`, `pending`, `rejected`, and `inactive`).
+
+> **Why this URL:** It uses plural nouns, lowercase kebab-case, the `/api/v1` version prefix, workspace scoping in the path (matching `/api/v1/workspaces/{workspace_id}/banner` and `/api/v1/workspaces/{workspace_id}/notification-rules`), and a query filter (`?status=active`) instead of a state-specific path segment like `/policies/enabled`.
 
 > **Date windows:** Only the stored `status` column is filtered server-side. If your consumer also enforces effective date windows (`effectiveFrom` / `effectiveUntil`), evaluate them in your own time zone.
 
-### Authentication
+### Authentication (to be finalised)
 
-Uses the existing session authentication (`Authorization: Bearer <access_token>`), issued by `POST /api/v1/auth/sign-in` (Supabase Auth JWT). No separate API key or webhook token is used.
+> **Status: to be finalised.** How external tools will authenticate (e.g., API keys vs. service tokens) is pending a product decision. Do not build against a separate token flow yet.
+
+For now, the endpoint reuses the existing session authentication (`Authorization: Bearer <access_token>`), issued by `POST /api/v1/auth/sign-in` (Supabase Auth JWT).
 
 ### Authorization
 
@@ -27,13 +33,25 @@ Requires an **active** membership in the requested workspace:
 
 ### Request
 
-| Parameter | In | Type | Required | Description |
-| --- | --- | --- | --- | --- |
-| `workspace_id` | query | `string` (min length 1) | Yes | UUID of the workspace to query. |
+| Parameter | In | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- | --- |
+| `workspace_id` | path | `string` (min length 1) | Yes | — | UUID of the workspace to query. |
+| `status` | query | `"draft" \| "pending" \| "active" \| "inactive" \| "rejected"` | No | `null` (all) | Filter by workflow status. Use `active` for enabled policies only. |
+| `limit` | query | `integer` (`1..200`) | No | `50` | Maximum number of policies to return. |
+| `offset` | query | `integer` (`>= 0`) | No | `0` | Zero-based index of the first policy to return. |
 
 ### Response (`200 OK`)
 
-Returns a JSON array of `PolicyResponse` objects. Returns `[]` when the workspace has no enabled policies.
+Returns a `PolicyPageResponse` object. When no policies match, `items` is `[]` and `total` is `0`.
+
+| Field | Type | Nullable | Description |
+| --- | --- | --- | --- |
+| `items` | `PolicyResponse[]` | No | Policies matching the requested filters. |
+| `limit` | `integer` | No | Maximum number of policies requested for this page. |
+| `offset` | `integer` | No | Zero-based index of the first returned policy. |
+| `total` | `integer` | No | Total number of matching policies in the workspace. |
+
+Each item in `items` is a `PolicyResponse`:
 
 | Field | Type | Nullable | Description |
 | --- | --- | --- | --- |
@@ -42,7 +60,7 @@ Returns a JSON array of `PolicyResponse` objects. Returns `[]` when the workspac
 | `name` | `string` | No | Human-readable policy name. |
 | `description` | `string` | No | Policy summary and rule details. |
 | `labels` | `string[]` | No | Workspace label names attached to the policy. |
-| `status` | `string` | No | Workflow status. Always `"active"` on this endpoint. |
+| `status` | `string` | No | Workflow status (`"active"` when enabled). |
 | `effectiveFrom` | `string` | Yes | Optional ISO date (`YYYY-MM-DD`) when the policy starts applying. |
 | `effectiveUntil` | `string` | Yes | Optional ISO date (`YYYY-MM-DD`) when the policy stops applying. |
 | `ownerId` | `string` | No | User ID of the policy creator (UUID), or `""` if unavailable. |
@@ -57,40 +75,54 @@ Returns a JSON array of `PolicyResponse` objects. Returns `[]` when the workspac
 #### Example response
 
 ```json
-[
-  {
-    "id": "9f6b4b2a-8c3d-4c8a-9b7d-2f1e5a6c7d8e",
-    "workspaceId": "00000000-0000-0000-0000-000000000001",
-    "name": "Require MFA for production deploys",
-    "description": "All production deployments must be approved by an account with MFA enabled.",
-    "labels": ["security", "compliance"],
-    "status": "active",
-    "effectiveFrom": "2026-01-01",
-    "effectiveUntil": null,
-    "ownerId": "3a1f2b4c-5d6e-7f80-9a1b-2c3d4e5f6a7b",
-    "createdBy": "Ada Lovelace",
-    "createdByAvatarUrl": null,
-    "createdAt": "2026-01-01T00:00:00+00:00",
-    "updatedAt": "2026-01-02T12:30:00+00:00",
-    "version": 1,
-    "submittedBy": null,
-    "submittedAt": null
-  }
-]
+{
+  "items": [
+    {
+      "id": "9f6b4b2a-8c3d-4c8a-9b7d-2f1e5a6c7d8e",
+      "workspaceId": "00000000-0000-0000-0000-000000000001",
+      "name": "Require MFA for production deploys",
+      "description": "All production deployments must be approved by an account with MFA enabled.",
+      "labels": ["security", "compliance"],
+      "status": "active",
+      "effectiveFrom": "2026-01-01",
+      "effectiveUntil": null,
+      "ownerId": "3a1f2b4c-5d6e-7f80-9a1b-2c3d4e5f6a7b",
+      "createdBy": "Ada Lovelace",
+      "createdByAvatarUrl": null,
+      "createdAt": "2026-01-01T00:00:00+00:00",
+      "updatedAt": "2026-01-02T12:30:00+00:00",
+      "version": 1,
+      "submittedBy": null,
+      "submittedAt": null
+    }
+  ],
+  "limit": 50,
+  "offset": 0,
+  "total": 1
+}
 ```
 
 ### Error codes
 
+Standard error responses use `ErrorResponse`:
+
+```json
+{
+  "detail": "You are not an active member of this workspace."
+}
+```
+
 | Status | Meaning |
 | --- | --- |
+| `400 Bad Request` | Invalid `workspace_id` format. |
 | `401 Unauthorized` | Missing, invalid, or expired Bearer access token. |
 | `403 Forbidden` | Caller is not an active member of `workspace_id`. |
-| `422 Unprocessable Entity` | `workspace_id` query parameter is missing or empty. |
+| `422 Unprocessable Entity` | Invalid `status`, `limit`, or `offset` query parameter (FastAPI standard validation error body). |
 
 ### `curl` example
 
 ```sh
 curl -sS \
   -H "Authorization: Bearer $POLICYDESK_ACCESS_TOKEN" \
-  "http://127.0.0.1:8000/api/v1/policies/enabled?workspace_id=$WORKSPACE_ID"
+  "http://127.0.0.1:8000/api/v1/workspaces/$WORKSPACE_ID/policies?status=active&limit=50&offset=0"
 ```
