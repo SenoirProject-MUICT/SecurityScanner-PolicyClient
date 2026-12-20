@@ -19,6 +19,11 @@ test('pull request: e2e runs the parts that are affected, then the report follow
   assert.equal(jobs.e2e_mock, false)
 })
 
+test('pull request: migration changes run the backend workflow and database checks', () => {
+  assert.deepEqual(on(run({ event: 'pull_request', affected: ['database'] })),
+    ['backend', 'database', 'label', 'workflows'])
+})
+
 test('pull request with nothing affected runs only the workflow checks and labelling', () => {
   assert.deepEqual(on(run({ event: 'pull_request' })), ['label', 'workflows'])
 })

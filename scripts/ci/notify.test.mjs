@@ -40,6 +40,18 @@ test('cancelled: grey and a warning sign', () => {
   assert.match(embed(payload).description, /⚠️ Backend/)
 })
 
+test('without NEEDS, an integration-only failure marks Backend and the notification failed', () => {
+  const jobs = [
+    { name: 'Backend / Checks', conclusion: 'success' },
+    { name: 'Backend / Integration', conclusion: 'failure', html_url: 'https://github.com/o/r/actions/runs/1/job/9' },
+  ]
+  const needs = needsFromJobs(jobs)
+  assert.equal(overall(needs, 'failure'), 'failed')
+  const notification = embed(buildPayload({ ...base, needs, jobs, conclusion: 'failure' }))
+  assert.equal(notification.title, '❌ Policy Platform: FAILED')
+  assert.match(notification.description, /❌ Backend/)
+})
+
 test('push to main: skipped optional jobs stay out of the line', () => {
   const lines = jobLines(fixture('needs-main-push')).map((line) => line.text)
   assert.deepEqual(lines, ['✅ Client', '✅ Backend', '✅ Database', '⏭️ E2E', '✅ Workflow checks'])
