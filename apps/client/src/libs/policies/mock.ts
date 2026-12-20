@@ -1,4 +1,4 @@
-import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyStatus } from './types'
+import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { simulateMockLoading } from '@/libs/mock-delay'
 import { getMockWorkspaceAccess, getMockWorkspaceId } from '@/libs/workspaces/mock'
@@ -8,6 +8,7 @@ const conflictMessage = 'This policy changed while you were working on it. Refre
 const storageKey = 'policy-desk.policies.v2'
 const activityStorageKey = 'policy-desk.activity.v1'
 const historyStorageKey = 'policy-desk.approval-history.v1'
+const versionsStorageKey = 'policy-desk.policy-versions.v1'
 const demoUser = { id: 'mock-demo-user', name: 'Alex Morgan' }
 const approvedStatuses: PolicyStatus[] = ['active', 'inactive']
 const policyStatuses: PolicyStatus[] = ['draft', 'pending', 'active', 'inactive', 'rejected']
@@ -55,6 +56,7 @@ export const mockPolicyRepository: PolicyRepository = {
     const pending = status === 'pending'
     const policy: Policy = { ...input, status, id: crypto.randomUUID(), createdAt: now, updatedAt: now, version: 1, submittedBy: pending ? input.ownerId : null, submittedAt: pending ? now : null }
     writeLocalPolicies([policy, ...readLocalPolicies()])
+    recordVersionSnapshot(policy, { id: input.ownerId, name: input.createdBy }, policy.createdAt)
     recordActivityRow(policy, 'added')
     for (const type of activityEntriesFor(policy, input.localDate)) recordActivityRow(policy, type)
     if (pending) recordEvent(policy, 'submitted')
@@ -82,6 +84,8 @@ export const mockPolicyRepository: PolicyRepository = {
       submittedAt: isNewSubmission ? now : status === 'draft' ? null : existing.submittedAt,
     }
     writeLocalPolicies(current.map((item) => item.id === id ? policy : item))
+    if (material) recordVersionSnapshot(policy, { id: currentUser().id, name: currentUser().name }, now)
+    else syncCurrentVersionStatus(policy)
     for (const type of activityEntriesFor(policy, input.localDate)) recordActivityRow(policy, type)
     if (reviewEnabled && material && wasApproved) recordEvent(policy, 'reopened', 'Edited after approval; the policy no longer applies until it is approved again.')
     if (isNewSubmission) recordEvent(policy, 'submitted')
@@ -91,6 +95,7 @@ export const mockPolicyRepository: PolicyRepository = {
   async delete(id, workspaceId) {
     const existing = findPolicy(readLocalPolicies(), id, workspaceId)
     writeLocalPolicies(readLocalPolicies().filter((policy) => policy.id !== id || policy.workspaceId !== workspaceId))
+    writeVersions(readVersions().filter((version) => version.policyId !== id || version.workspaceId !== workspaceId))
     recordActivityRow(existing, 'removed')
   },
   async setStatus(id, status, workspaceId, localDate) {
@@ -149,6 +154,26 @@ export const mockPolicyRepository: PolicyRepository = {
   },
   async listHistory(id, workspaceId) { countMockCall('policy-history'); await simulateMockLoading('policy-history'); return readHistory().filter((event) => event.policyId === id && event.workspaceId === workspaceId) },
   async listActivity(workspaceId) { return readActivity().filter((activity) => activity.workspaceId === workspaceId) },
+  async listVersions(id, workspaceId) {
+    return fetchMockVersions(id, workspaceId)
+  },
+  async getVersion(id, version, workspaceId) {
+    const versions = await fetchMockVersions(id, workspaceId)
+    const found = versions.find((item) => item.version === version)
+    if (!found) throw new ApiError('This policy version could not be found. Refresh the page and try again.', HttpStatus.NotFound)
+    return found
+  },
+}
+
+async function fetchMockVersions(id: string, workspaceId: string): Promise<PolicyVersion[]> {
+  countMockCall('policy-versions')
+  await simulateMockLoading('policy-versions')
+  // Lets a test see the load-error state; read from this tab's sessionStorage only.
+  if (window.sessionStorage.getItem('mock-fail:policy-versions')) throw new Error('The server didn’t respond. Check your connection and try again.')
+  const access = getMockWorkspaceAccess(workspaceId)
+  if (!access.user || !access.role) throw new Error('You are not an active member of this workspace.')
+  const policy = findPolicy(readLocalPolicies(), id, workspaceId)
+  return ensureVersionsForPolicy(policy).sort((a, b) => b.version - a.version)
 }
 
 export function countMockUnapprovedPolicies(workspaceId: string) {
@@ -185,6 +210,7 @@ function findPolicy(policies: Policy[], id: string, workspaceId: string) {
 function transition(existing: Policy, changes: Partial<Policy>) {
   const updated: Policy = { ...existing, ...changes, updatedAt: new Date().toISOString() }
   writeLocalPolicies(readLocalPolicies().map((policy) => policy.id === existing.id ? updated : policy))
+  syncCurrentVersionStatus(updated)
   return updated
 }
 function requireAdmin(workspaceId: string) {
@@ -202,6 +228,57 @@ function recordEvent(policy: Policy, action: PolicyApprovalAction, note = '', se
   const event: PolicyApprovalEvent = { id: crypto.randomUUID(), workspaceId: policy.workspaceId, policyId: policy.id, policyName: policy.name, policyVersion: policy.version, action, actorId: actor.id, actorName: actor.name, note: note.trim(), selfApproved, occurredAt: new Date().toISOString() }
   try { window.localStorage.setItem(historyStorageKey, JSON.stringify([event, ...readHistory()])) }
   catch { throw new Error('Your browser could not save approval history.') }
+}
+
+function ensureVersionsForPolicy(policy: Policy): PolicyVersion[] {
+  const all = readVersions()
+  const forPolicy = all.filter((version) => version.policyId === policy.id && version.workspaceId === policy.workspaceId)
+  if (forPolicy.some((version) => version.version === policy.version)) return forPolicy
+  const snapshot = snapshotOfPolicy(policy, policy.version, { id: policy.ownerId, name: policy.createdBy }, policy.createdAt)
+  writeVersions([...all, snapshot])
+  return [...forPolicy, snapshot]
+}
+
+function recordVersionSnapshot(policy: Policy, actor: { id: string; name: string }, createdAt: string) {
+  const versions = readVersions().filter((version) => !(version.policyId === policy.id && version.workspaceId === policy.workspaceId && version.version === policy.version))
+  writeVersions([...versions, snapshotOfPolicy(policy, policy.version, actor, createdAt)])
+}
+
+function syncCurrentVersionStatus(policy: Policy) {
+  const versions = readVersions()
+  const hasCurrent = versions.some((version) => version.policyId === policy.id && version.workspaceId === policy.workspaceId && version.version === policy.version)
+  if (!hasCurrent) return
+  writeVersions(versions.map((version) => version.policyId === policy.id && version.workspaceId === policy.workspaceId && version.version === policy.version ? { ...version, status: policy.status } : version))
+}
+
+function snapshotOfPolicy(policy: Policy, version: number, actor: { id: string | null; name: string }, createdAt: string | null): PolicyVersion {
+  return {
+    id: crypto.randomUUID(),
+    workspaceId: policy.workspaceId,
+    policyId: policy.id,
+    version,
+    name: policy.name,
+    description: policy.description ?? '',
+    labels: [...(policy.labels ?? [])],
+    effectiveFrom: policy.effectiveFrom ?? null,
+    effectiveUntil: policy.effectiveUntil ?? null,
+    status: policy.status,
+    createdBy: actor.id,
+    createdByName: actor.name.trim() || 'Unknown member',
+    createdAt,
+  }
+}
+
+function readVersions(): PolicyVersion[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(versionsStorageKey) ?? '[]')
+    return Array.isArray(parsed) ? parsed as PolicyVersion[] : []
+  } catch { return [] }
+}
+
+function writeVersions(versions: PolicyVersion[]) {
+  try { window.localStorage.setItem(versionsStorageKey, JSON.stringify(versions)) }
+  catch { throw new Error('Your browser could not save policy versions.') }
 }
 
 function readHistory(): PolicyApprovalEvent[] {
