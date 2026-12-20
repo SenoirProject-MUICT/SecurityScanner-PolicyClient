@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { ArrowLeft, Check, ChevronRight, Ellipsis, Fingerprint, Link2, Pencil, Send, Trash2, Upload, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -152,7 +153,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
         />
       </div>
 
-      {isPhone && hasDockAction && (
+      {isPhone && hasDockAction && createPortal(
         <div className="policy-phone-dock" role="region" aria-label="Policy actions">
           {view.control.kind === 'decide' && (
             <>
@@ -188,7 +189,8 @@ export function PolicyDetail(props: PolicyDetailProps) {
               Edit dates
             </Button>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

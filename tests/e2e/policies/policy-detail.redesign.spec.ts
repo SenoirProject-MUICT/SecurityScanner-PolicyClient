@@ -66,7 +66,13 @@ test.describe('policy detail redesign', () => {
       await openPolicy(page, team, id)
       const spine = page.getByRole('complementary', { name: 'Lifecycle' })
       await expect(spine.getByRole('heading', { level: 2, name: 'Waiting for your approval' })).toBeVisible()
-      await spine.getByRole('button', { name: 'Approve v1' }).click()
+      const rejectBtn = spine.getByRole('button', { name: 'Reject…' })
+      const approveBtn = spine.getByRole('button', { name: 'Approve v1' })
+      const rejectBox = (await rejectBtn.boundingBox())!
+      const approveBox = (await approveBtn.boundingBox())!
+      expect(Math.abs(rejectBox.height - approveBox.height)).toBeLessThanOrEqual(1)
+      expect(Math.abs(rejectBox.y - approveBox.y)).toBeLessThanOrEqual(1)
+      await approveBtn.click()
       await page.getByRole('dialog', { name: 'Approve this policy' }).getByRole('button', { name: 'Approve', exact: true }).click()
       await expect(spine.getByRole('heading', { level: 2, name: 'Applies to AI checks' })).toBeVisible()
       await expect(spine.getByRole('switch', { name: 'Applies to AI checks' })).toBeChecked()
@@ -188,9 +194,12 @@ test.describe('policy detail redesign', () => {
       await expect(page.locator('.policy-phone-now')).toContainText('Waiting for your approval')
       expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
 
-      // Bottom dock holds Reject and Approve v1
+      // Bottom dock holds Reject and Approve v1 pinned inside the phone viewport
       const dock = page.getByRole('region', { name: 'Policy actions' })
       await expect(dock).toBeVisible()
+      const dockBox = (await dock.boundingBox())!
+      expect(dockBox.y + dockBox.height).toBeLessThanOrEqual(844)
+      expect(dockBox.y + dockBox.height).toBeGreaterThanOrEqual(840)
       await expect(dock.getByRole('button', { name: 'Reject…' })).toBeVisible()
       await dock.getByRole('button', { name: 'Approve v1' }).click()
       await page.getByRole('dialog', { name: 'Approve this policy' }).getByRole('button', { name: 'Approve', exact: true }).click()
