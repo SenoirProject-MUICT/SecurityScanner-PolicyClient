@@ -165,6 +165,7 @@ test.describe('policies calendar view', () => {
   })
 
   test('the view switch is a radio group with arrow keys, visible focus and the right checked state @a11y', async ({ team }) => {
+    await team.createPolicy('admin', 'Switch policy', 'draft')
     const page = await team.as('admin')
     await openPolicies(page, team)
 

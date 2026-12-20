@@ -26,7 +26,7 @@ test.describe('Policies', () => {
     const admin = await team.as('security_admin')
     await admin.goto(`/${team.workspaceId}/policies`)
     // Scoped to the page: the sidebar keeps its own New policy tool for writers.
-    await expect(admin.locator('.library-header').getByRole('button', { name: 'New policy' })).toBeVisible()
+    // Empty library shows one New policy button inside StateView (plus starter picker).
     await expect(admin.locator('[data-slot="state-view"]').getByRole('button', { name: 'New policy' })).toBeVisible()
     await expect(admin.getByRole('main').getByRole('button', { name: 'Use a starter policy' })).toBeVisible()
 

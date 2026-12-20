@@ -242,7 +242,8 @@ export function PoliciesSection({
   const stateLabel = selectedStatus
     ? POLICY_STATE_OPTIONS.find((option) => option.value === selectedStatus)?.label ?? selectedStatus
     : ''
-  const showAppliedLine = !isLoading && !loadError && (isFiltered || sort !== 'updated-desc')
+  const isEmptyLibrary = !isLoading && !loadError && policies.length === 0
+  const showAppliedLine = !isLoading && !loadError && policies.length > 0 && (isFiltered || sort !== 'updated-desc')
   const countWord = filtered.length === 1 ? 'policy' : 'policies'
   const headerCount = isLoading || loadError ? '—' : filtered.length
 
@@ -256,7 +257,7 @@ export function PoliciesSection({
             {!isLoading && !loadError && <span className="sr-only"> {countWord}</span>}
           </span>
         </div>
-        {!isLoading && !loadError && canCreate && (
+        {!isLoading && !loadError && canCreate && !isEmptyLibrary && (
           <Button
             className="primary-action library-new"
             size={isMobile ? 'icon' : 'default'}
@@ -277,32 +278,36 @@ export function PoliciesSection({
         />
       )}
 
+      {!isEmptyLibrary && (
       <div className="library-toolbar">
-        <nav className="library-lens-tabs" aria-label="Views">
-          <button
-            type="button"
-            className={`library-lens-tab${tab === 'all' ? ' is-active' : ''}`}
-            aria-current={tab === 'all' ? 'page' : undefined}
-            onClick={() => updateTab('all')}
-          >
-            All policies
-          </button>
-          {canReview && (
+        <div className="library-tabs-row">
+          <nav className="library-lens-tabs" aria-label="Views">
             <button
               type="button"
-              className={`library-lens-tab is-turn${tab === 'turn' ? ' is-active' : ''}`}
-              aria-current={tab === 'turn' ? 'page' : undefined}
-              onClick={() => updateTab('turn')}
+              className={`library-lens-tab${tab === 'all' ? ' is-active' : ''}`}
+              aria-current={tab === 'all' ? 'page' : undefined}
+              onClick={() => updateTab('all')}
             >
-              Your turn
-              {!isLoading && !loadError && yourTurnCount > 0 && (
-                <span className="library-lens-count" aria-label={`${yourTurnCount} need action`}>
-                  {yourTurnCount}
-                </span>
-              )}
+              All policies
             </button>
-          )}
-        </nav>
+            {canReview && (
+              <button
+                type="button"
+                className={`library-lens-tab is-turn${tab === 'turn' ? ' is-active' : ''}`}
+                aria-current={tab === 'turn' ? 'page' : undefined}
+                onClick={() => updateTab('turn')}
+              >
+                Your turn
+                {!isLoading && !loadError && yourTurnCount > 0 && (
+                  <span className="library-lens-count" aria-label={`${yourTurnCount} need action`}>
+                    {yourTurnCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </nav>
+          {isMobile && <PolicyViewSwitch value={displayView} onChange={updateDisplayView} />}
+        </div>
 
         <div className="library-toolbar-controls">
           <label className="library-search">
@@ -341,29 +346,32 @@ export function PoliciesSection({
           </Button>
 
           {!isMobile && (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button type="button" variant="ghost" size="sm" className="library-sort-button" />
-                }
-              >
-                <ArrowDownUp aria-hidden="true" />
-                <span>{sortOption.label}</span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {POLICY_SORT_OPTIONS.map((option) => (
-                  <DropdownMenuItem key={option.value} onClick={() => updateSort(option.value)}>
-                    <span className="library-sort-item-label">{option.label}</span>
-                    {sort === option.value && <Check className="ml-auto size-4" aria-hidden="true" />}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+            <>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button type="button" variant="ghost" size="sm" className="library-sort-button" />
+                  }
+                >
+                  <ArrowDownUp aria-hidden="true" />
+                  <span>{sortOption.label}</span>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {POLICY_SORT_OPTIONS.map((option) => (
+                    <DropdownMenuItem key={option.value} onClick={() => updateSort(option.value)}>
+                      <span className="library-sort-item-label">{option.label}</span>
+                      {sort === option.value && <Check className="ml-auto size-4" aria-hidden="true" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
 
-          <PolicyViewSwitch value={displayView} onChange={updateDisplayView} />
+              <PolicyViewSwitch value={displayView} onChange={updateDisplayView} />
+            </>
+          )}
         </div>
       </div>
+      )}
 
       {showAppliedLine && (
         <div className="library-applied" role="status" aria-live="polite">

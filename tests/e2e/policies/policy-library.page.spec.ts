@@ -78,6 +78,7 @@ test.describe('policy library', () => {
 
   for (const theme of ['light', 'dark']) {
     test(`the search box paints one background in ${theme} theme @regression`, async ({ team }) => {
+      await team.createPolicy('security_admin', 'Searchable policy', 'draft')
       const page = await team.as('admin')
       await page.addInitScript((value) => localStorage.setItem('zentra-theme', value), theme)
       await openLibrary(page, team)
