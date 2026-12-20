@@ -1,4 +1,4 @@
-import { horizontalOverflow, openPolicy } from '../support/app'
+import { horizontalOverflow, openPolicies, openPolicy } from '../support/app'
 import { expect, test } from '../support/fixtures'
 import { setMockPolicy } from '../support/policy-detail'
 
@@ -84,6 +84,32 @@ test.describe('policy detail layout', () => {
     expect(titleLeft - sheet.x).toBeGreaterThanOrEqual(16)
     expect(Math.abs(titleLeft - iconBox.x)).toBeLessThanOrEqual(1)
     expect(rowBox.height).toBeGreaterThanOrEqual(44)
+  })
+
+  test('the detail actions sheet styles do not leak into the list card sheet after visiting a detail @mobile @regression', async ({ team, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const id = await team.createPolicy('admin', 'Leak check', 'draft')
+    await team.as('admin')
+    const listSheet = async () => {
+      await page.getByRole('button', { name: 'More actions for Leak check' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Leak check' })
+      await expect(dialog).toBeVisible()
+      const styles = await dialog.evaluate((el) => [getComputedStyle(el).paddingBottom, getComputedStyle(el.querySelector('.policy-actions-rows')!).paddingLeft])
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      return styles
+    }
+    await openPolicies(page, team)
+    const before = await listSheet()
+    await openPolicy(page, team, id)
+    await page.getByRole('button', { name: 'More actions' }).click()
+    const detailSheet = page.getByRole('dialog')
+    await expect(detailSheet.getByRole('button', { name: 'Copy link' })).toBeVisible()
+    await expect(detailSheet).toHaveClass(/policy-detail-sheet/)
+    await expect(detailSheet).not.toHaveClass(/policy-actions-sheet/)
+    await page.keyboard.press('Escape')
+    await page.getByRole('link', { name: 'Back to policies' }).click()
+    expect(await listSheet()).toEqual(before)
   })
 
   test('on a phone More opens a bottom sheet with 48px rows @mobile @regression', async ({ team, page }) => {
