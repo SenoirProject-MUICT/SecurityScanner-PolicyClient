@@ -10,6 +10,7 @@ import { StarterPolicyPicker } from '@/components/starter-policy-picker'
 import type { PolicyStarter } from '@/constants/policy-starters'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { usePolicies } from '@/libs/policies/hooks'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import type { Policy, PolicyDraftInput } from '@/libs/policies'
 
 export function PoliciesPage() {
@@ -66,7 +67,7 @@ export function PoliciesPage() {
       }
       setEditorOpen(false)
       setStarter(undefined)
-      toast.success(savedLabel(created), { description: created.name })
+      toast.success(savedLabel(created), { description: formatPolicyDisplayName(created.name) })
       // Replace the ?new=1 entry, so Back does not open the editor again.
       navigate(`/policies/${created.id}`, { replace: requested })
       return created
@@ -81,11 +82,11 @@ export function PoliciesPage() {
     try {
       const saved = await update(editing.id, input, expectedVersion ?? editing.version)
       if (signal?.aborted) {
-        toast.success('Policy updated before you cancelled', { description: saved.name })
+        toast.success('Policy updated before you cancelled', { description: formatPolicyDisplayName(saved.name) })
         return saved
       }
       setEditing(null)
-      toast.success('Policy updated', { description: saved.name })
+      toast.success('Policy updated', { description: formatPolicyDisplayName(saved.name) })
       return saved
     } catch (cause) {
       if (!signal?.aborted) toast.error('Could not update policy', { description: getMessage(cause) })
@@ -112,7 +113,7 @@ export function PoliciesPage() {
     setDeleteError('')
     try {
       await remove(deleteTarget.id)
-      toast.success('Policy deleted', { description: deleteTarget.name })
+      toast.success('Policy deleted', { description: formatPolicyDisplayName(deleteTarget.name) })
       setDeleteTarget(null)
     } catch (cause) {
       setDeleteError(getMessage(cause))

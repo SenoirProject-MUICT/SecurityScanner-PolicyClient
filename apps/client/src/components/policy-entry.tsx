@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { PolicyLabelDot } from '@/components/policy-label-badge'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { getPolicyLifecycle, type Policy } from '@/libs/policies'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import {
   formatEditedDate,
   formatLifecycleDetail,
@@ -44,6 +45,7 @@ export function PolicyEntry({
   onMore: (policy: Policy) => void
   now: Date
 }) {
+  const displayName = formatPolicyDisplayName(policy.name)
   const lifecycle = getPolicyLifecycle(policy, now)
   const lifecycleLabel = getLifecycleEntryLabel(policy, lifecycle)
   const lifecycleDetail = formatLifecycleDetail(policy, lifecycle, now)
@@ -100,7 +102,7 @@ export function PolicyEntry({
       className={`policy-entry${lifecycle === 'draft' ? ' is-draft' : ''}${yourTurn ? ' is-turn' : ''}${isMobile ? ' is-mobile' : ''}`}
       role="link"
       tabIndex={0}
-      aria-label={policy.name}
+      aria-label={displayName}
       onClick={open}
       onKeyDown={handleKeyDown}
     >
@@ -110,7 +112,7 @@ export function PolicyEntry({
         </span>
       )}
       <div className="policy-entry-main">
-        <span className="policy-entry-title" title={policy.name}>{policy.name}</span>
+        <span className="policy-entry-title" title={displayName}>{displayName}</span>
         {!isMobile && (
           <p className={`policy-entry-excerpt${excerpt ? '' : ' is-empty'}`}>
             {excerpt || NO_TEXT}
@@ -167,7 +169,7 @@ export function PolicyEntry({
             <button
               type="button"
               className="policy-entry-more"
-              aria-label={`More actions for ${policy.name}`}
+              aria-label={`More actions for ${displayName}`}
               aria-haspopup="dialog"
               onClick={() => onMore(policy)}
             >
@@ -186,7 +188,7 @@ export function PolicyEntry({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`Edit ${policy.name}`}
+                  aria-label={`Edit ${displayName}`}
                   title="Edit"
                   onClick={() => onEdit(policy)}
                 >
@@ -202,7 +204,7 @@ export function PolicyEntry({
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={`More actions for ${policy.name}`}
+                      aria-label={`More actions for ${displayName}`}
                       title="More actions"
                     />
                   }
