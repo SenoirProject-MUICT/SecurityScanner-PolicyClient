@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import uuid
 from pathlib import Path
 
@@ -123,7 +124,10 @@ def test_migration_backfills_current_version_of_each_existing_policy():
         cara_id = created_cara.json()["id"]
 
         rest = _Rest(url, service, service)
-        ws = rest.insert("workspaces", {"name": "Backfill WS", "created_by": ada_id})
+        ws = rest.insert(
+            "workspaces",
+            {"name": "Backfill WS", "created_by": ada_id, "policy_review_enabled": True},
+        )
         assert ws.is_success, ws.text
         workspace_id = ws.json()[0]["id"]
 
@@ -207,13 +211,14 @@ def test_migration_backfills_current_version_of_each_existing_policy():
                 "updated_at": "2026-07-01T12:00:00+00:00",
             },
         )
-        assert (
-            draft.is_success
-            and edited_v2.is_success
-            and draft_submitted_v2.is_success
-            and draft_published_v2.is_success
-            and active_v3.is_success
-        )
+        for label, resp in (
+            ("draft", draft),
+            ("edited_v2", edited_v2),
+            ("draft_submitted_v2", draft_submitted_v2),
+            ("draft_published_v2", draft_published_v2),
+            ("active_v3", active_v3),
+        ):
+            assert resp.is_success, f"{label}: {resp.status_code} {resp.text}"
         draft_id = draft.json()[0]["id"]
         edited_v2_id = edited_v2.json()[0]["id"]
         draft_submitted_v2_id = draft_submitted_v2.json()[0]["id"]
@@ -303,6 +308,21 @@ def test_migration_backfills_current_version_of_each_existing_policy():
             text=True,
         )
         assert applied.returncode == 0, applied.stdout + applied.stderr
+
+        # Wait for PostgREST to reload the schema after applying SQL via psql.
+        subprocess.run(
+            ["docker", "exec", "-i", f"supabase_db_{project}", "psql", "-U", "postgres", "-f", "-"],
+            input="notify pgrst, 'reload schema';",
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        for _ in range(100):
+            if rest.http.get("policy_versions", params={"select": "id"}).is_success:
+                break
+            time.sleep(0.2)
+        else:
+            pytest.fail("PostgREST did not load policy_versions schema cache in time.")
 
         # v1 uses owner_id, created_by, and policies.created_at (not updated_at).
         draft_versions = rest.select("policy_versions", policy_id=draft_id)
