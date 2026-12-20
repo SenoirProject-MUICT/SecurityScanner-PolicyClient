@@ -153,8 +153,7 @@ def test_policy_input_validation_rejects_invalid_values(team, body):
     assert response.status_code == 422, response.text
 
 
-@pytest.mark.skip(reason="#132: concurrent workspace creation has timing-dependent outcomes")
-def test_concurrent_join_and_create_workspace_never_return_500(person):
+def test_concurrent_join_and_create_workspace_never_return_500(person, db):
     admin = person("RaceAdmin")
     workspace = admin.new_workspace("Race")
     code = admin.join_code(workspace)["code"]
@@ -163,14 +162,31 @@ def test_concurrent_join_and_create_workspace_never_return_500(person):
     with ThreadPoolExecutor(2) as pool:
         join_results = list(pool.map(lambda _: joiner.join(code), range(2)))
     assert sorted(r.status_code for r in join_results) == [200, 409]
+    assert len(db.select("workspace_memberships", workspace_id=workspace, user_id=joiner.id)) == 1
 
     creator = person("RaceCreator")
     with ThreadPoolExecutor(2) as pool:
         create_results = list(
             pool.map(lambda _: creator.members("create-workspace", name="First"), range(2))
         )
-    assert sorted(r.status_code for r in create_results) == [200, 409]
-    assert len(creator.members("list-workspaces").json()["workspaces"]) == 1
+    # Both creates may succeed if the second sees the first workspace as the default.
+    assert all(response.status_code in {200, 409} for response in create_results)
+    created_ids = [
+        response.json()["workspace"]["workspaceId"]
+        for response in create_results
+        if response.status_code == 200
+    ]
+    assert created_ids
+    workspaces = db.select("workspaces", created_by=creator.id)
+    assert sorted(row["id"] for row in workspaces) == sorted(created_ids)
+
+    memberships = db.select("workspace_memberships", user_id=creator.id)
+    assert sorted(row["workspace_id"] for row in memberships) == sorted(created_ids)
+    assert all(row["role"] == "owner" and row["status"] == "active" for row in memberships)
+    assert sum(row["is_default"] for row in memberships) == 1
+
+    listed = creator.members("list-workspaces").json()["workspaces"]
+    assert sorted(row["workspaceId"] for row in listed) == sorted(created_ids)
 
 
 def test_nul_bytes_in_pr_body_do_not_abort_repository_sync(team, github):
