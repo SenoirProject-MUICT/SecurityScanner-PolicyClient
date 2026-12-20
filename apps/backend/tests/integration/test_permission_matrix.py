@@ -178,6 +178,16 @@ def _rows():
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
         ),
         (
+            "GET /policies/{approve}/versions",
+            ("get", "/policies/{approve}/versions"),
+            {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
+        ),
+        (
+            "GET /policies/{approve}/versions/1",
+            ("get", "/policies/{approve}/versions/1"),
+            {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
+        ),
+        (
             "DELETE /policies/{delete}",
             ("delete", "/policies/{delete}"),
             {

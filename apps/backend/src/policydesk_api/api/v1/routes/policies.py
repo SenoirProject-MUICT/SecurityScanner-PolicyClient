@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Query
+from typing import Annotated
+
+from fastapi import APIRouter, Path, Query
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.schemas.policy import (
@@ -7,6 +9,7 @@ from policydesk_api.schemas.policy import (
     PolicyPublishInput,
     PolicyStatusInput,
     PolicyUpdateInput,
+    PolicyVersionResponse,
     ReviewDecisionInput,
 )
 from policydesk_api.services import policies as service
@@ -100,6 +103,25 @@ def list_policy_history(
     policy_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)
 ) -> list[dict]:
     return service.list_policy_history(user, workspace_id, policy_id)
+
+
+@router.get("/{policy_id}/versions", response_model=list[PolicyVersionResponse])
+def list_policy_versions(
+    policy_id: str,
+    user: CurrentUser,
+    workspace_id: Annotated[str, Query(min_length=1)],
+) -> list[dict]:
+    return service.list_policy_versions(user, workspace_id, policy_id)
+
+
+@router.get("/{policy_id}/versions/{version}", response_model=PolicyVersionResponse)
+def get_policy_version(
+    policy_id: str,
+    version: Annotated[int, Path(ge=1, le=2_147_483_647)],
+    user: CurrentUser,
+    workspace_id: Annotated[str, Query(min_length=1)],
+) -> dict:
+    return service.get_policy_version(user, workspace_id, policy_id, version)
 
 
 @router.delete("/{policy_id}", status_code=204)

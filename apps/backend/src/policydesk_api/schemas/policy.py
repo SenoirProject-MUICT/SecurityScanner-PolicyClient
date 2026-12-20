@@ -304,3 +304,21 @@ class ReviewDecisionInput(BaseModel):
     @classmethod
     def _valid_local_date(cls, value: str | None) -> str | None:
         return _validate_local_date(value)
+
+
+class PolicyVersionResponse(BaseModel):
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+    id: str
+    workspace_id: str
+    policy_id: str
+    version: int = Field(ge=1, le=2_147_483_647)
+    name: str
+    description: str = ""
+    labels: list[str] = Field(default_factory=list)
+    effective_from: str | None = None
+    effective_until: str | None = None
+    status: Literal["draft", "pending", "active", "inactive", "rejected"]
+    created_by: str | None = None
+    created_by_name: str = ""
+    created_at: str | None = None

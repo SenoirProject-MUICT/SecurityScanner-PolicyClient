@@ -161,6 +161,7 @@ TABLES = [
     "policy_labels",
     "policy_activity",
     "policy_approval_events",
+    "policy_versions",
     "repository_connections",
     "repositories",
     "merge_requests",

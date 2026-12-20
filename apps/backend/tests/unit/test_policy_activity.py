@@ -62,7 +62,16 @@ class FakePolicyRepository:
         return dict(self.add(**values))
 
     def transition_policy_row(
-        self, client, policy_id, workspace_id, from_statuses, version, values
+        self,
+        client,
+        policy_id,
+        workspace_id,
+        from_statuses,
+        version,
+        values,
+        *,
+        actor_id=None,
+        actor_name=None,
     ):
         row = self.rows[policy_id]
         if self.conflict or row["status"] not in from_statuses or row["version"] != version:
