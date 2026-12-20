@@ -147,7 +147,7 @@ On the backend, editable policy fields live in `PolicyEditableFields` (`apps/bac
 What still needs manual edits on the backend:
 - `PolicyInput` re-declares `name`, `description`, and `labels` to add input length constraints (shared descriptions are kept in constants) so `PolicyResponse` stays lenient for historical rows.
 - `PolicyResponse._coerce_nullable_defaults` explicitly lists which nullable DB columns coerce to `""`, `[]`, or `1`.
-- `services.policies._map_policy` stays lenient for existing client routes so unexpected DB values cannot turn into `500` responses.
+- `services.policies._map_policy` is used by **both** existing client routes and the external route (`list_policy_page`), and stays lenient so unexpected DB values cannot turn into `500` responses. Any new field returned by the API (including the external route) must be added to `_map_policy`.
 - The repository uses `.select("*")` and does not list column names.
 
 To add a new policy field:

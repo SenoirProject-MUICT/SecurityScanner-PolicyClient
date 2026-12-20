@@ -615,7 +615,9 @@ def world(person, github):
         "connection": connection["id"],
         "code": join_code["id"],
         "invitee": invitee.email,
+        "invitee_person": invitee,
         "extra": extra_row,
+        "extra_person": extra,
         "owner_row": owner_row,
     }
 
@@ -786,18 +788,20 @@ def test_the_database_refuses_direct_writes_against_the_owner(world, db):
 
 
 def test_external_policies_refuses_invited_and_disabled_members(world, db):
-    owner, extra, invitee = world["owner"], world["extra"], world["invitee"]
+    owner = world["owner"]
     workspace = world["workspace"]
+    extra_row = world["extra"]
+    extra_person = world["extra_person"]
+    invitee_person = world["invitee_person"]
 
-    extra_row = owner.membership_in(workspace, extra)["id"]
     assert db.update("workspace_memberships", {"status": "disabled"}, id=extra_row).status_code in (
         200,
         204,
     )
-    invite = owner.members("invite", workspace, email=invitee.email)
+    invite = owner.members("invite", workspace, email=invitee_person.email)
     assert invite.status_code == 200, invite.text
 
-    for actor in (extra, invitee):
+    for actor in (extra_person, invitee_person):
         response = actor.get(f"/workspaces/{workspace}/policies", workspace)
         assert response.status_code == 403, response.text
         assert NOT_A_MEMBER in response.json()["detail"]

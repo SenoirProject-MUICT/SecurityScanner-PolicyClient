@@ -20,6 +20,8 @@ Returns a paginated list of policies for a workspace, ordered by most recently u
 
 By default `on` is **UTC today**; pass `on=YYYY-MM-DD` to evaluate against another calendar date.
 
+> **Note on `status=inactive`:** Other `status` values (`draft`, `pending`, `rejected`, `inactive`) filter by the stored `status` column only. `status=inactive` does **not** include expired policies whose stored `status` is still `"active"`.
+
 > **Why this URL:** It uses plural nouns, lowercase kebab-case, the `/api/v1` version prefix, workspace scoping in the path (matching `/api/v1/workspaces/{workspace_id}/banner` and `/api/v1/workspaces/{workspace_id}/notification-rules`), and a query filter (`?status=active`) instead of a state-specific path segment like `/policies/enabled`.
 
 ### Authentication (API keys coming; see follow-up)
