@@ -10,15 +10,21 @@ The interactive OpenAPI specification is served by the running API at `/docs` an
 
 Returns a paginated list of policies for a workspace, ordered by most recently updated first (`updatedAt DESC, id ASC`).
 
-Pass **`status=active`** to return only **enabled** policies (excluding `draft`, `pending`, `rejected`, and `inactive`).
+`status` **defaults to `active`**, returning only **enabled and currently effective** policies (matching the web client's `getPolicyLifecycle()` rules):
+
+- Excludes `draft`, `pending`, `rejected`, and `inactive` policies.
+- Excludes **scheduled** policies (`effectiveFrom > on`).
+- Excludes **expired** policies (`effectiveUntil < on`).
+- Date bounds are **inclusive** on both ends (`effectiveFrom == on` and `effectiveUntil == on` are included).
+- Policies with `null` `effectiveFrom` / `effectiveUntil` are unbounded on that side.
+
+By default `on` is **UTC today**; pass `on=YYYY-MM-DD` to evaluate against another calendar date.
 
 > **Why this URL:** It uses plural nouns, lowercase kebab-case, the `/api/v1` version prefix, workspace scoping in the path (matching `/api/v1/workspaces/{workspace_id}/banner` and `/api/v1/workspaces/{workspace_id}/notification-rules`), and a query filter (`?status=active`) instead of a state-specific path segment like `/policies/enabled`.
 
-> **Date windows:** Only the stored `status` column is filtered server-side. If your consumer also enforces effective date windows (`effectiveFrom` / `effectiveUntil`), evaluate them in your own time zone.
-
 ### Authentication (API keys coming; see follow-up)
 
-> **API keys coming; see follow-up.** Workspace API keys for external tools are being built separately in a follow-up PR. The route isolates auth behind the `ExternalPoliciesCaller` dependency in `apps/backend/src/policydesk_api/api/v1/routes/external_policies.py` so it can be swapped cleanly.
+> **API keys coming; see follow-up.** Workspace API keys for external tools are being built separately in a follow-up PR. The route isolates auth behind the `ExternalPoliciesClient` dependency in `apps/backend/src/policydesk_api/api/v1/routes/external_policies.py` so it can be swapped without changing the service layer.
 
 For now, the endpoint reuses the existing session authentication (`Authorization: Bearer <access_token>`), issued by `POST /api/v1/auth/sign-in` (Supabase Auth JWT).
 
@@ -36,13 +42,14 @@ Requires an **active** membership in the requested workspace:
 | Parameter | In | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- | --- |
 | `workspace_id` | path | `string` (min length 1) | Yes | — | UUID of the workspace to query. |
-| `status` | query | `"draft" \| "pending" \| "active" \| "inactive" \| "rejected"` | No | `null` (all) | Filter by workflow status. Use `active` for enabled policies only. |
+| `status` | query | `"draft" \| "pending" \| "active" \| "inactive" \| "rejected"` | No | `"active"` | Filter by workflow status. Defaults to `active` so drafts/pending/rejected are never returned unless explicitly requested. |
+| `on` | query | `string` (`YYYY-MM-DD`) | No | UTC today | Calendar date used to evaluate `effectiveFrom` and `effectiveUntil` inclusively when `status=active`. |
 | `limit` | query | `integer` (`1..200`) | No | `50` | Maximum number of policies to return. |
-| `offset` | query | `integer` (`>= 0`) | No | `0` | Zero-based index of the first policy to return. |
+| `offset` | query | `integer` (`>= 0`) | No | `0` | Zero-based index of the first policy to return. Offsets past the end return `200 OK` with `items: []` and the real `total`. |
 
 ### Response (`200 OK`)
 
-Returns a `PolicyPageResponse` object. When no policies match, `items` is `[]` and `total` is `0`.
+Returns a `PolicyPageResponse` object. When no policies match (or `offset >= total`), `items` is `[]` and `total` reflects the total matching count.
 
 | Field | Type | Nullable | Description |
 | --- | --- | --- | --- |
@@ -117,7 +124,7 @@ Standard error responses use `ErrorResponse`:
 | `400 Bad Request` | Invalid `workspace_id` format. |
 | `401 Unauthorized` | Missing, invalid, or expired Bearer access token. |
 | `403 Forbidden` | Caller is not an active member of `workspace_id`. |
-| `422 Unprocessable Entity` | Invalid `status`, `limit`, or `offset` query parameter (FastAPI standard validation error body). |
+| `422 Unprocessable Entity` | Invalid `status`, `on`, `limit`, or `offset` query parameter (FastAPI standard validation error body). |
 
 ### `curl` example
 

@@ -1,5 +1,5 @@
 from datetime import UTC, date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -53,20 +53,26 @@ def _validate_effective_date(value: str | None) -> str | None:
     return parsed
 
 
+_NAME_DESCRIPTION = "Human-readable policy name."
+_DESCRIPTION_HELP = "Policy summary and rule details."
+_LABELS_DESCRIPTION = "Workspace label names attached to the policy."
+
+
 class PolicyEditableFields(BaseModel):
-    """Single source of truth for user-editable policy fields.
+    """Shared base for user-editable policy fields.
 
     Both ``PolicyInput`` and ``PolicyResponse`` inherit from this model, and
-    ``services.policies.MATERIAL_FIELDS`` is derived from its field names so
-    adding a policy field stays centralized.
+    ``services.policies.MATERIAL_FIELDS`` is derived from its field names.
+    Any field added here is therefore treated as material (editing it on an
+    approved policy reopens review when policy review is enabled).
     """
 
     model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
 
-    name: str = Field(description="Human-readable policy name.")
-    description: str = Field(default="", description="Policy summary and rule details.")
-    labels: list[str] = Field(
-        default_factory=list, description="Workspace label names attached to the policy."
+    name: Annotated[str, Field(description=_NAME_DESCRIPTION)]
+    description: Annotated[str, Field(description=_DESCRIPTION_HELP)] = ""
+    labels: Annotated[list[str], Field(description=_LABELS_DESCRIPTION)] = Field(
+        default_factory=list
     )
     effective_from: str | None = Field(
         default=None, description="Optional ISO date (YYYY-MM-DD) when the policy starts applying."
@@ -77,21 +83,18 @@ class PolicyEditableFields(BaseModel):
 
 
 class PolicyInput(PolicyEditableFields):
-    name: str = Field(
-        min_length=1,
-        max_length=MAX_POLICY_NAME_LENGTH,
-        description="Human-readable policy name.",
-    )
-    description: str = Field(
-        default="",
-        max_length=10000,
-        description="Policy summary and rule details.",
-    )
-    labels: list[str] = Field(
-        default_factory=list,
-        max_length=MAX_POLICY_LABELS,
-        description="Workspace label names attached to the policy.",
-    )
+    name: Annotated[
+        str,
+        Field(min_length=1, max_length=MAX_POLICY_NAME_LENGTH, description=_NAME_DESCRIPTION),
+    ]
+    description: Annotated[
+        str,
+        Field(max_length=10000, description=_DESCRIPTION_HELP),
+    ] = ""
+    labels: Annotated[
+        list[str],
+        Field(max_length=MAX_POLICY_LABELS, description=_LABELS_DESCRIPTION),
+    ] = Field(default_factory=list)
     # Authors keep a draft or save the policy. Anything but "draft" means "save it";
     # the workspace's review setting decides whether that submits or publishes.
     status: Literal["draft", "pending", "active"] = Field(

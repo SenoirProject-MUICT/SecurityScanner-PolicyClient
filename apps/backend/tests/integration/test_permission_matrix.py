@@ -783,3 +783,21 @@ def test_the_database_refuses_direct_writes_against_the_owner(world, db):
         assert "Transfer ownership first" in response.text
     row = db.select("workspace_memberships", id=owner_row)[0]
     assert (row["role"], row["status"]) == ("owner", "active")
+
+
+def test_external_policies_refuses_invited_and_disabled_members(world, db):
+    owner, extra, invitee = world["owner"], world["extra"], world["invitee"]
+    workspace = world["workspace"]
+
+    extra_row = owner.membership_in(workspace, extra)["id"]
+    assert db.update("workspace_memberships", {"status": "disabled"}, id=extra_row).status_code in (
+        200,
+        204,
+    )
+    invite = owner.members("invite", workspace, email=invitee.email)
+    assert invite.status_code == 200, invite.text
+
+    for actor in (extra, invitee):
+        response = actor.get(f"/workspaces/{workspace}/policies", workspace)
+        assert response.status_code == 403, response.text
+        assert NOT_A_MEMBER in response.json()["detail"]

@@ -13,7 +13,7 @@ from policydesk_api.core.permissions import (
 )
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import policies as repository
-from policydesk_api.schemas.policy import PolicyEditableFields, PolicyResponse
+from policydesk_api.schemas.policy import PolicyEditableFields
 from policydesk_api.services.avatars import add_avatar_urls
 
 logger = logging.getLogger("policydesk.api.policies")
@@ -39,16 +39,18 @@ def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
 
 
 def list_policy_page(
-    user: AuthenticatedUser,
+    client: Any,
     workspace_id: str,
     *,
-    status: str | None = None,
+    status: str = "active",
+    as_of: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> dict:
-    require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    """Return a paginated list of policies using an already-authorized DB client."""
+    effective_date = (as_of or _utc_today()) if status == "active" else None
     rows, total = repository.list_policy_page(
-        user.supabase, workspace_id, status=status, limit=limit, offset=offset
+        client, workspace_id, status=status, as_of=effective_date, limit=limit, offset=offset
     )
     items = add_avatar_urls(
         get_admin_client(),
@@ -457,6 +459,21 @@ def _now() -> str:
 
 
 def _map_policy(row: dict) -> dict:
-    return PolicyResponse.model_validate(row).model_dump(
-        by_alias=True, exclude={"created_by_avatar_url"}
-    )
+    # Kept lenient for existing client routes so unexpected DB values never turn into 500s.
+    return {
+        "id": row["id"],
+        "workspaceId": row["workspace_id"],
+        "name": row["name"],
+        "description": row.get("description") or "",
+        "labels": row.get("labels") or [],
+        "status": row["status"],
+        "effectiveFrom": row.get("effective_from"),
+        "effectiveUntil": row.get("effective_until"),
+        "ownerId": row.get("owner_id") or "",
+        "createdBy": row.get("created_by") or "",
+        "createdAt": row["created_at"],
+        "updatedAt": row["updated_at"],
+        "version": row.get("version") or 1,
+        "submittedBy": row.get("submitted_by"),
+        "submittedAt": row.get("submitted_at"),
+    }

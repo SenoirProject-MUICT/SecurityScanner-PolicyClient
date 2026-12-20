@@ -142,12 +142,18 @@ Check every changed image before committing it. [`docs/visual-testing.md`](docs/
 
 ### How to add a policy field
 
-On the backend, policy fields are defined once in `apps/backend/src/policydesk_api/schemas/policy.py` (`PolicyEditableFields` for user-editable fields, `PolicyResponse` for read-only/system fields). `PolicyInput`, `PolicyResponse`, `services.policies.MATERIAL_FIELDS`, `_map_policy`, and the FastAPI OpenAPI schema all derive from those models. The repository uses `.select("*")` and does not list column names.
+On the backend, editable policy fields live in `PolicyEditableFields` (`apps/backend/src/policydesk_api/schemas/policy.py`), which `PolicyInput` and `PolicyResponse` both inherit from. `services.policies.MATERIAL_FIELDS` is derived from `PolicyEditableFields.model_fields` — **any field added to `PolicyEditableFields` automatically becomes material**, meaning editing it on an approved policy increments `version` and reopens review when policy review is enabled. If a new editable field should *not* reopen review, exclude it from `MATERIAL_FIELDS` explicitly.
+
+What still needs manual edits on the backend:
+- `PolicyInput` re-declares `name`, `description`, and `labels` to add input length constraints (shared descriptions are kept in constants) so `PolicyResponse` stays lenient for historical rows.
+- `PolicyResponse._coerce_nullable_defaults` explicitly lists which nullable DB columns coerce to `""`, `[]`, or `1`.
+- `services.policies._map_policy` stays lenient for existing client routes so unexpected DB values cannot turn into `500` responses.
+- The repository uses `.select("*")` and does not list column names.
 
 To add a new policy field:
 
 1. **Database migration** — add a timestamped SQL file in `apps/backend/supabase/migrations/` adding the column to `public.policies`, and update `apps/backend/supabase/schema.sql` to match.
-2. **Backend schema** — add the field (with type, default, and `Field(description=...)`) to `PolicyEditableFields` (if user-editable; this also updates `PolicyInput`, `PolicyResponse`, and `MATERIAL_FIELDS`) or to `PolicyResponse` (if system-managed). Add any validation constraints/validators on `PolicyInput`.
+2. **Backend schema & serializer** — add the field to `PolicyEditableFields` (if user-editable; note the `MATERIAL_FIELDS` effect above) or `PolicyResponse` (if system-managed). Add input validation constraints on `PolicyInput` and update `_coerce_nullable_defaults` / `services.policies._map_policy` if the column can be `null` or is returned by existing client routes.
 3. **Frontend types & API client** (until OpenAPI TypeScript generation is added) — update `Policy` (and `PolicyFields` / `toPolicyPayload` if editable) in `apps/client/src/libs/policies/types.ts` and `apps/client/src/libs/policies/api.ts`.
 4. **Frontend UI & mocks** (if displayed or edited) — update `apps/client/src/components/policy-editor-dialog.tsx`, `apps/client/src/constants/policy.ts`, `apps/client/src/libs/policies/mock.ts`, and `apps/client/src/libs/policy-assistant/mock.ts`.
 5. **Tests & docs** — update fake row fixtures in `apps/backend/tests/unit/test_policy_status_rules.py`, `apps/backend/tests/unit/test_policy_activity.py`, and `apps/backend/tests/unit/test_enabled_policies.py`, plus `docs/policies-api.md` if consumer-visible.
