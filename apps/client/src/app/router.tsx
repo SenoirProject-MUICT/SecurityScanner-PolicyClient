@@ -54,6 +54,10 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
   ] },
   { path: '/app-settings', loader: redirectAppSettings },
   { path: '/setup/*', lazy: async () => ({ Component: (await import('@/pages/setup/setup-after-done')).SetupAfterDone }) },
+  ...(import.meta.env.VITE_DATA_MODE === 'mock' ? [{
+    path: '/__state-view',
+    lazy: async () => ({ Component: (await import('@/visual/stories/state-view')).StateViewStoryPage }),
+  }] : []),
   { path: '*', element: <Navigate to="/" replace /> },
 ] }])
 

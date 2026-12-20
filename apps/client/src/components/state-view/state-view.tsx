@@ -1,0 +1,208 @@
+import type { ComponentType, ReactNode } from 'react'
+import { AlertCircle, Info, WifiOff } from 'lucide-react'
+import { cn } from '@/libs/utils'
+import { Button } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia } from '@/components/ui/empty'
+import { WriteIllustration } from '@/components/illustrations/write-illustration'
+import { SearchIllustration } from '@/components/illustrations/search-illustration'
+import { UnpluggedIllustration } from '@/components/illustrations/unplugged-illustration'
+import { LostPageIllustration } from '@/components/illustrations/lost-page-illustration'
+import { LockedIllustration } from '@/components/illustrations/locked-illustration'
+import { CaughtUpIllustration } from '@/components/illustrations/caught-up-illustration'
+import { OfflineIllustration } from '@/components/illustrations/offline-illustration'
+
+export type StateViewKind =
+  | 'empty'
+  | 'no-results'
+  | 'error'
+  | 'not-found'
+  | 'no-access'
+  | 'done'
+  | 'offline'
+
+export type StateViewSize = 'page' | 'section' | 'inline'
+
+export interface StateViewAction {
+  label: string
+  icon?: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
+  onClick?: () => void
+  href?: string
+  disabled?: boolean
+}
+
+export interface StateViewProps {
+  kind: StateViewKind
+  size?: StateViewSize
+  illustration?: ReactNode
+  title: string
+  description?: string
+  action?: StateViewAction
+  secondaryAction?: StateViewAction
+  headingLevel?: 1 | 2 | 3 | 4 | 5 | 6
+  className?: string
+  'data-testid'?: string
+}
+
+function defaultIllustration(kind: StateViewKind): ReactNode {
+  switch (kind) {
+    case 'empty':
+      return <WriteIllustration />
+    case 'no-results':
+      return <SearchIllustration />
+    case 'error':
+      return <UnpluggedIllustration />
+    case 'not-found':
+      return <LostPageIllustration />
+    case 'no-access':
+      return <LockedIllustration />
+    case 'done':
+      return <CaughtUpIllustration />
+    case 'offline':
+      return <OfflineIllustration />
+  }
+}
+
+function renderActionLink(action: StateViewAction, className?: string) {
+  const Icon = action.icon
+  const content = (
+    <>
+      {Icon && <Icon className="size-4 shrink-0" aria-hidden />}
+      <span>{action.label}</span>
+    </>
+  )
+  if (action.href && !action.disabled) {
+    return (
+      <a href={action.href} className={cn('state-view-link', className)}>
+        {content}
+      </a>
+    )
+  }
+  return (
+    <button
+      type="button"
+      onClick={action.onClick}
+      disabled={action.disabled}
+      className={cn('state-view-link', className)}
+    >
+      {content}
+    </button>
+  )
+}
+
+function renderPrimaryAction(action: StateViewAction) {
+  const Icon = action.icon
+  const content = (
+    <>
+      {Icon && <Icon className="size-4 shrink-0" aria-hidden />}
+      <span>{action.label}</span>
+    </>
+  )
+  if (action.href && !action.disabled) {
+    return (
+      <Button nativeButton={false} render={<a href={action.href} />}>
+        {content}
+      </Button>
+    )
+  }
+  return (
+    <Button type="button" onClick={action.onClick} disabled={action.disabled}>
+      {content}
+    </Button>
+  )
+}
+
+export function StateView({
+  kind,
+  size = 'page',
+  illustration,
+  title,
+  description,
+  action,
+  secondaryAction,
+  headingLevel = 2,
+  className,
+  'data-testid': testId,
+}: StateViewProps) {
+  const role = kind === 'error' ? 'alert' : 'status'
+
+  if (size === 'inline') {
+    return (
+      <div
+        role={role}
+        data-slot="state-view"
+        data-kind={kind}
+        data-size="inline"
+        data-testid={testId}
+        className={cn('state-view-inline', className)}
+      >
+        <span>{title}</span>
+        {description && <span>{description}</span>}
+        {action && renderActionLink(action)}
+        {!action && secondaryAction && renderActionLink(secondaryAction)}
+      </div>
+    )
+  }
+
+  const Heading = `h${headingLevel}` as const
+  const hasActions = Boolean(action || secondaryAction)
+
+  return (
+    <Empty
+      role={role}
+      data-slot="state-view"
+      data-kind={kind}
+      data-size={size}
+      data-testid={testId}
+      className={cn('state-view', `state-view--${size}`, className)}
+    >
+      <EmptyMedia variant="illustration" className="state-view-media">
+        {illustration ?? defaultIllustration(kind)}
+      </EmptyMedia>
+      <EmptyHeader className="state-view-header">
+        <Heading className="state-view-title">{title}</Heading>
+        {description && <p className="state-view-description">{description}</p>}
+      </EmptyHeader>
+      {hasActions && (
+        <EmptyContent className="state-view-actions">
+          {action && renderPrimaryAction(action)}
+          {secondaryAction && renderActionLink(secondaryAction)}
+        </EmptyContent>
+      )}
+    </Empty>
+  )
+}
+
+export interface StateNoticeProps {
+  kind?: 'error' | 'offline' | 'info'
+  message: string
+  action?: StateViewAction
+  className?: string
+  'data-testid'?: string
+}
+
+export function StateNotice({
+  kind = 'info',
+  message,
+  action,
+  className,
+  'data-testid': testId,
+}: StateNoticeProps) {
+  const role = kind === 'error' ? 'alert' : 'status'
+  const Icon = kind === 'offline' ? WifiOff : kind === 'error' ? AlertCircle : Info
+
+  return (
+    <div
+      role={role}
+      data-slot="state-notice"
+      data-kind={kind}
+      data-testid={testId}
+      className={cn('state-notice', `state-notice--${kind}`, className)}
+    >
+      <Icon className="state-notice-icon" aria-hidden />
+      <span className="state-notice-body">
+        <span>{message}</span>
+        {action && renderActionLink(action, 'state-notice-action')}
+      </span>
+    </div>
+  )
+}
