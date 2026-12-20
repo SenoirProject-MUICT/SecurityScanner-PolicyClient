@@ -140,6 +140,22 @@ Check every changed image before committing it. [`docs/visual-testing.md`](docs/
 - The API is the only writer of protected tables. Keep row-level security and grants that way.
 - Tick the database box in the pull request template.
 
+### How to add a policy field
+
+On the backend, policy fields are defined once in `apps/backend/src/policydesk_api/schemas/policy.py` (`PolicyEditableFields` for user-editable fields, `PolicyResponse` for read-only/system fields). `PolicyInput`, `PolicyResponse`, `services.policies.MATERIAL_FIELDS`, `_map_policy`, and the FastAPI OpenAPI schema all derive from those models. The repository uses `.select("*")` and does not list column names.
+
+To add a new policy field:
+
+1. **Database migration** — add a timestamped SQL file in `apps/backend/supabase/migrations/` adding the column to `public.policies`, and update `apps/backend/supabase/schema.sql` to match.
+2. **Backend schema** — add the field (with type, default, and `Field(description=...)`) to `PolicyEditableFields` (if user-editable; this also updates `PolicyInput`, `PolicyResponse`, and `MATERIAL_FIELDS`) or to `PolicyResponse` (if system-managed). Add any validation constraints/validators on `PolicyInput`.
+3. **Frontend types & API client** (until OpenAPI TypeScript generation is added) — update `Policy` (and `PolicyFields` / `toPolicyPayload` if editable) in `apps/client/src/libs/policies/types.ts` and `apps/client/src/libs/policies/api.ts`.
+4. **Frontend UI & mocks** (if displayed or edited) — update `apps/client/src/components/policy-editor-dialog.tsx`, `apps/client/src/constants/policy.ts`, `apps/client/src/libs/policies/mock.ts`, and `apps/client/src/libs/policy-assistant/mock.ts`.
+5. **Tests & docs** — update fake row fixtures in `apps/backend/tests/unit/test_policy_status_rules.py`, `apps/backend/tests/unit/test_policy_activity.py`, and `apps/backend/tests/unit/test_enabled_policies.py`, plus `docs/policies-api.md` if consumer-visible.
+
+> **Known follow-ups for full single source of truth:**
+> - Generate `apps/client` TypeScript policy types directly from FastAPI's `/openapi.json` (e.g. with `openapi-typescript`).
+> - Align frontend/backend length limits (`POLICY_NAME_MAX_LENGTH` is `80` in `apps/client/src/constants/policy.ts` vs `160` in `schemas/policy.py`; `POLICY_SUMMARY_MAX_LENGTH` is `500` vs `10000`).
+
 ## CI, for maintainers
 
 - `.github/workflows/ci.yml` (**Policy Platform**) runs on pull requests, pushes to `main`, every 3 hours and by hand. A `plan` job decides which jobs run from `.github/ci-rules.yml`; see `.github/workflows/README.md` for the table, the `ci:full` and `ci:skip-e2e` labels and the Discord setup. Each group of jobs lives in its own `ci-*.yml`, so checks read `Policy Platform / Client / Lint and build`, `Policy Platform / E2E / stack (1/3)` and so on. Post-run issue tracking and Discord notifications run in `ci-notify.yml` (**Policy Platform follow-up**) via `workflow_run`.

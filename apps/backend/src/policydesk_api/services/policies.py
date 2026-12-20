@@ -13,12 +13,13 @@ from policydesk_api.core.permissions import (
 )
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import policies as repository
+from policydesk_api.schemas.policy import PolicyEditableFields, PolicyResponse
 from policydesk_api.services.avatars import add_avatar_urls
 
 logger = logging.getLogger("policydesk.api.policies")
 
 # Changing any of these after review invalidates the approval decision.
-MATERIAL_FIELDS = ("name", "description", "labels", "effective_from", "effective_until")
+MATERIAL_FIELDS = tuple(PolicyEditableFields.model_fields)
 APPROVED_STATUSES = ("active", "inactive")
 REVIEW_OFF = "Policy review is turned off for this workspace."
 CONFLICT_DETAIL = (
@@ -31,6 +32,16 @@ def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
     policies = [
         _map_policy(row) for row in repository.list_policy_rows(user.supabase, workspace_id)
+    ]
+    return add_avatar_urls(
+        get_admin_client(), policies, id_key="ownerId", out_key="createdByAvatarUrl"
+    )
+
+
+def list_enabled_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    policies = [
+        _map_policy(row) for row in repository.list_enabled_policy_rows(user.supabase, workspace_id)
     ]
     return add_avatar_urls(
         get_admin_client(), policies, id_key="ownerId", out_key="createdByAvatarUrl"
@@ -435,20 +446,6 @@ def _now() -> str:
 
 
 def _map_policy(row: dict) -> dict:
-    return {
-        "id": row["id"],
-        "workspaceId": row["workspace_id"],
-        "name": row["name"],
-        "description": row.get("description") or "",
-        "labels": row.get("labels") or [],
-        "status": row["status"],
-        "effectiveFrom": row.get("effective_from"),
-        "effectiveUntil": row.get("effective_until"),
-        "ownerId": row.get("owner_id") or "",
-        "createdBy": row.get("created_by") or "",
-        "createdAt": row["created_at"],
-        "updatedAt": row["updated_at"],
-        "version": row.get("version") or 1,
-        "submittedBy": row.get("submitted_by"),
-        "submittedAt": row.get("submitted_at"),
-    }
+    return PolicyResponse.model_validate(row).model_dump(
+        by_alias=True, exclude={"created_by_avatar_url"}
+    )

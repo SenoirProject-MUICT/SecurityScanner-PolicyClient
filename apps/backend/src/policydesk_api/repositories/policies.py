@@ -16,6 +16,19 @@ def list_policy_rows(client: Any, workspace_id: str) -> list[dict]:
     )
 
 
+def list_enabled_policy_rows(client: Any, workspace_id: str) -> list[dict]:
+    return fetch_all_rows(
+        lambda: (
+            client.table("policies")
+            .select("*")
+            .eq("workspace_id", workspace_id)
+            .eq("status", "active")
+            .order("updated_at", desc=True)
+            .order("id")
+        )
+    )
+
+
 def get_policy_row(client: Any, policy_id: str, workspace_id: str) -> dict | None:
     return _maybe_data(
         client.table("policies")

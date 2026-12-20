@@ -53,20 +53,57 @@ def _validate_effective_date(value: str | None) -> str | None:
     return parsed
 
 
-class PolicyInput(BaseModel):
+class PolicyEditableFields(BaseModel):
+    """Single source of truth for user-editable policy fields.
+
+    Both ``PolicyInput`` and ``PolicyResponse`` inherit from this model, and
+    ``services.policies.MATERIAL_FIELDS`` is derived from its field names so
+    adding a policy field stays centralized.
+    """
+
     model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
 
-    name: str = Field(min_length=1, max_length=MAX_POLICY_NAME_LENGTH)
-    description: str = Field(default="", max_length=10000)
-    labels: list[str] = Field(default_factory=list, max_length=MAX_POLICY_LABELS)
+    name: str = Field(description="Human-readable policy name.")
+    description: str = Field(default="", description="Policy summary and rule details.")
+    labels: list[str] = Field(
+        default_factory=list, description="Workspace label names attached to the policy."
+    )
+    effective_from: str | None = Field(
+        default=None, description="Optional ISO date (YYYY-MM-DD) when the policy starts applying."
+    )
+    effective_until: str | None = Field(
+        default=None, description="Optional ISO date (YYYY-MM-DD) when the policy stops applying."
+    )
+
+
+class PolicyInput(PolicyEditableFields):
+    name: str = Field(
+        min_length=1,
+        max_length=MAX_POLICY_NAME_LENGTH,
+        description="Human-readable policy name.",
+    )
+    description: str = Field(
+        default="",
+        max_length=10000,
+        description="Policy summary and rule details.",
+    )
+    labels: list[str] = Field(
+        default_factory=list,
+        max_length=MAX_POLICY_LABELS,
+        description="Workspace label names attached to the policy.",
+    )
     # Authors keep a draft or save the policy. Anything but "draft" means "save it";
     # the workspace's review setting decides whether that submits or publishes.
-    status: Literal["draft", "pending", "active"] = "draft"
-    effective_from: str | None = None
-    effective_until: str | None = None
+    status: Literal["draft", "pending", "active"] = Field(
+        default="draft",
+        description="Requested workflow state on save. The workspace review setting decides the resulting status.",
+    )
     # The acting user's calendar date, used to record "scheduled" activity consistently
     # with the status badge the client renders. Optional: the server falls back to UTC.
-    local_date: str | None = None
+    local_date: str | None = Field(
+        default=None,
+        description="Optional caller local ISO date (YYYY-MM-DD) used for activity logging.",
+    )
 
     @field_validator("name")
     @classmethod
@@ -131,6 +168,64 @@ class PolicyInput(BaseModel):
 
 class PolicyUpdateInput(PolicyInput):
     expected_version: int = Field(ge=1)
+
+
+PolicyStatus = Literal["draft", "pending", "active", "inactive", "rejected"]
+
+
+class PolicyResponse(PolicyEditableFields):
+    """Canonical API representation of a policy record (single source of truth for OpenAPI)."""
+
+    id: str = Field(description="Unique policy identifier (UUID).")
+    workspace_id: str = Field(description="Workspace that owns this policy (UUID).")
+    status: PolicyStatus = Field(
+        description="Workflow status of the policy. Only 'active' policies are enabled."
+    )
+    owner_id: str = Field(
+        default="",
+        description="User ID of the policy creator (UUID), or empty string if unavailable.",
+    )
+    created_by: str = Field(
+        default="",
+        description="Display name of the member who created the policy.",
+    )
+    created_by_avatar_url: str | None = Field(
+        default=None,
+        description="Public avatar URL of the creator when uploaded.",
+    )
+    created_at: str = Field(description="ISO 8601 timestamp when the policy was created.")
+    updated_at: str = Field(description="ISO 8601 timestamp when the policy was last updated.")
+    version: int = Field(
+        default=1,
+        ge=1,
+        description="Content version incremented on every material edit.",
+    )
+    submitted_by: str | None = Field(
+        default=None,
+        description="User ID of the member who last submitted the policy for review.",
+    )
+    submitted_at: str | None = Field(
+        default=None,
+        description="ISO 8601 timestamp of the last review submission.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_nullable_defaults(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        normalized = dict(data)
+        if normalized.get("description") is None:
+            normalized["description"] = ""
+        if normalized.get("labels") is None:
+            normalized["labels"] = []
+        if normalized.get("owner_id") is None:
+            normalized["owner_id"] = ""
+        if normalized.get("created_by") is None:
+            normalized["created_by"] = ""
+        if not normalized.get("version"):
+            normalized["version"] = 1
+        return normalized
 
 
 class PolicyStatusInput(BaseModel):
