@@ -113,9 +113,18 @@ test.describe('StateView kinds', () => {
   })
 
   test('renders cleanly on phone viewport without horizontal overflow @mobile @a11y', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 })
     await page.goto('/__state-view?view=all')
     await expect(page.locator('[data-testid="state-view-empty"]')).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
     expect(overflow).toBe(false)
+  })
+
+  test('disables navigation actions instead of rendering live links @regression @a11y', async ({ page }) => {
+    await page.goto('/__state-view?view=disabled')
+    const state = page.locator('[data-testid="state-view-disabled"]')
+    await expect(state.getByRole('link')).toHaveCount(0)
+    await expect(state.getByRole('button', { name: 'Back to policies' })).toBeDisabled()
+    await expect(state.getByRole('button', { name: 'View help' })).toBeDisabled()
   })
 })

@@ -70,7 +70,7 @@ function renderActionLink(action: StateViewAction, className?: string) {
       <span>{action.label}</span>
     </>
   )
-  if (action.href) {
+  if (action.href && !action.disabled) {
     return (
       <a href={action.href} className={cn('state-view-link', className)}>
         {content}
@@ -97,7 +97,7 @@ function renderPrimaryAction(action: StateViewAction) {
       <span>{action.label}</span>
     </>
   )
-  if (action.href) {
+  if (action.href && !action.disabled) {
     return (
       <Button nativeButton={false} render={<a href={action.href} />}>
         {content}

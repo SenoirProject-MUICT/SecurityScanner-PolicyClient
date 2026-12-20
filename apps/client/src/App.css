@@ -2367,6 +2367,11 @@ select:disabled,
   outline-offset: 3px;
   border-radius: 4px;
 }
+.state-view-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  text-decoration-color: var(--border-default);
+}
 .state-view-inline {
   display: flex;
   flex-wrap: wrap;

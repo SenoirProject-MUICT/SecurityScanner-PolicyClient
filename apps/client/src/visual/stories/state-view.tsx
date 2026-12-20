@@ -146,8 +146,23 @@ function StateViewShowcase() {
     )
   }
 
+  if (view === 'disabled') {
+    return (
+      <main style={{ minHeight: '100svh', display: 'grid', placeItems: 'center', padding: 24, background: 'var(--surface-canvas)' }}>
+        <StateView
+          data-testid="state-view-disabled"
+          kind="not-found"
+          title="We can’t find this policy"
+          description="It may have been removed."
+          action={{ label: 'Back to policies', href: '/policies', disabled: true }}
+          secondaryAction={{ label: 'View help', href: '/help', disabled: true }}
+        />
+      </main>
+    )
+  }
+
   return (
-    <main style={{ minHeight: '100svh', padding: '32px 24px', background: 'var(--surface-canvas)', display: 'grid', gap: 28, maxWidth: 1180, marginInline: 'auto' }}>
+    <main style={{ minHeight: '100svh', padding: '32px 24px', background: 'var(--surface-canvas)', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 28, maxWidth: 1180, marginInline: 'auto' }}>
       <header>
         <h1 style={{ fontSize: 20, fontWeight: 600, margin: 0, color: 'var(--text-primary)' }}>StateView</h1>
         <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--text-secondary)' }}>Page, section, inline and notice states.</p>
@@ -167,7 +182,7 @@ function StateViewShowcase() {
         />
       </section>
 
-      <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20 }}>
+      <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 20, minWidth: 0 }}>
         {ALL_KINDS.map((kind) => {
           const example = KIND_EXAMPLES[kind]
           return (
@@ -195,7 +210,7 @@ function StateViewShowcase() {
         </div>
       </section>
 
-      <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20 }}>
+      <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 20, minWidth: 0 }}>
         <div style={{ background: 'var(--surface-panel)', border: '1px solid var(--border-default)', borderRadius: 12 }}>
           <StateView
             data-testid="state-view-section"
