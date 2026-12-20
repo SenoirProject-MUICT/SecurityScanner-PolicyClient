@@ -17,7 +17,7 @@ test.describe('next steps in an empty workspace', () => {
     await expect(region.locator('[aria-current="step"]')).toContainText('Add your first policy')
     await expect(region.locator('[aria-current="step"]')).toHaveCount(1)
     await expect(region.locator('.primary-action')).toHaveText('Create policy')
-    await expect(region.getByRole('button', { name: 'Secure code review' })).toBeHidden()
+    await expect(region.getByRole('button', { name: 'AI skills must not contain dangerous commands' })).toBeHidden()
     await expect(region.getByRole('button', { name: 'Draft from a description' })).toBeHidden()
   })
 
@@ -33,9 +33,9 @@ test.describe('next steps in an empty workspace', () => {
   test('an example fills the editor, and Create policy still starts blank @regression', async ({ page }) => {
     const dialog = page.getByRole('dialog', { name: 'Create a policy' })
     await openExamples(page)
-    await gettingStarted(page).getByRole('button', { name: 'Customer data handling' }).click()
-    await expect(dialog.getByLabel('Policy name')).toHaveValue('Customer data handling')
-    await expect(dialog.getByLabel(/Summary/)).toHaveValue(/approved systems/)
+    await gettingStarted(page).getByRole('button', { name: 'AI skills must not read or send secrets' }).click()
+    await expect(dialog.getByLabel('Policy name')).toHaveValue('AI skills must not read or send secrets')
+    await expect(dialog.getByLabel(/Summary/)).toHaveValue(/credential or private-data locations/)
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog).toBeHidden()
     // Nothing is saved by looking at an example.
@@ -84,13 +84,13 @@ test.describe('next steps in an empty workspace', () => {
     await expect(toggle).toBeFocused()
     await expect(toggle).toHaveCSS('outline-style', 'solid')
     await page.keyboard.press('Enter')
-    const example = region.getByRole('button', { name: 'Secure code review' })
+    const example = region.getByRole('button', { name: 'AI skills must not contain dangerous commands' })
     await page.keyboard.press('Tab')
     await expect(example).toBeFocused()
     await expect(example).toHaveCSS('outline-style', 'solid')
     await page.keyboard.press('Enter')
     const dialog = page.getByRole('dialog', { name: 'Create a policy' })
-    await expect(dialog.getByLabel('Policy name')).toHaveValue('Secure code review')
+    await expect(dialog.getByLabel('Policy name')).toHaveValue('AI skills must not contain dangerous commands')
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await expect(example).toBeFocused()
@@ -119,7 +119,7 @@ test.describe('next steps in an empty workspace', () => {
     await expect(create).toBeInViewport({ ratio: 1 })
     // Everything tappable is at least 44px tall.
     await openExamples(page)
-    for (const target of [create, region.locator('summary'), region.getByRole('button', { name: 'Secure code review' }), region.getByRole('button', { name: 'Invite your team' })]) {
+    for (const target of [create, region.locator('summary'), region.getByRole('button', { name: 'AI skills must not contain dangerous commands' }), region.getByRole('button', { name: 'Invite your team' })]) {
       expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)

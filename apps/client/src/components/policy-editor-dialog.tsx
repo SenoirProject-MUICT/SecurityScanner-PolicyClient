@@ -82,7 +82,7 @@ function HelpTip({ label, children }: { label: string; children: ReactNode }) {
   </Popover>
 }
 
-export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave, onReloadLatest }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'>; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number) => Promise<Policy>; onReloadLatest?: () => Promise<Policy | undefined> }) {
+export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave, onReloadLatest }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'> & { labels?: string[] }; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number) => Promise<Policy>; onReloadLatest?: () => Promise<Policy | undefined> }) {
   const { labels } = useLabels()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const navigate = useWorkspaceNavigate()
@@ -138,7 +138,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     wasOpenRef.current = true
     setBaseVersion(policy?.version ?? null)
     setConflictMessage('')
-    form.reset(policy ? toFormValues(policy) : { ...emptyValues, ...starter })
+    form.reset(policy ? toFormValues(policy) : { ...emptyValues, ...starter, labels: starter?.labels ? [...starter.labels] : [] })
   }, [open, policy, starter, form])
 
   useEffect(() => () => { submitControllerRef.current?.abort() }, [])
@@ -283,8 +283,9 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     form.setValue('labels', selected ? currentLabels.filter((item) => item !== label) : [...currentLabels, label], { shouldDirty: true, shouldValidate: true })
   }
 
+  const isStarterDraft = !policy && Boolean(starter)
   const isPublished = Boolean(policy && isPolicyApproved(policy))
-  const saveStatus: PolicySubmitStatus = reviewEnabled ? 'pending' : 'active'
+  const saveStatus: PolicySubmitStatus = isStarterDraft ? 'draft' : reviewEnabled ? 'pending' : 'active'
   const notice = reviewEnabled
     ? isPublished ? 'This policy is approved. Changing its name, summary, labels, or dates sends it back for admin approval, and it stops applying until an admin approves it again.' : policy?.status === 'pending' ? 'This policy is waiting for approval. Saving it as a draft withdraws it from review.' : ''
     : reviewEnabled === false && policy?.status === 'inactive' ? 'This policy is turned off. Saving keeps it off until an admin turns it on.' : ''
@@ -320,7 +321,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     <span className="policy-dialog-handle" aria-hidden="true" />
     <DialogHeader className="policy-dialog-header">
       <DialogTitle>{policy ? 'Update policy' : 'Create a policy'}</DialogTitle>
-      <DialogDescription>Define the policy and when it applies.{intro}</DialogDescription>
+      <DialogDescription>{isStarterDraft ? 'Review and edit this starter draft before saving. It starts as a draft so you can approve or publish it later.' : `Define the policy and when it applies.${intro}`}</DialogDescription>
     </DialogHeader>
     <form ref={formRef} className="policy-dialog-form" onSubmit={(event) => void form.handleSubmit((values) => submit(values, saveStatus), focusFirstInvalid)(event)} noValidate>
       <ScrollArea className="policy-dialog-scroll" viewportClassName="policy-dialog-body" viewportRef={bodyRef} viewportProps={{ onScroll: (event) => setBodyScrolled(event.currentTarget.scrollTop > 0) }}>
@@ -423,12 +424,16 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
           </Field>
         </FieldGroup>
         {conflictMessage && <div className="policy-approval-notice items-center mt-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{conflictMessage} Your typed changes are still here.</span>{policy && onReloadLatest && <Button type="button" variant="outline" size="sm" disabled={isReloading} onClick={() => void loadLatest()}>{isReloading ? 'Loading…' : 'Load latest'}</Button>}</div>}
-        {reviewStatus === 'unavailable' && <SettingsUnavailableNotice id="policy-settings-unavailable" className="mt-4" message={unavailableMessage} onRetry={() => void refetchSettings()} />}
+        {!isStarterDraft && reviewStatus === 'unavailable' && <SettingsUnavailableNotice id="policy-settings-unavailable" className="mt-4" message={unavailableMessage} onRetry={() => void refetchSettings()} />}
       </ScrollArea>
       <DialogFooter className="policy-dialog-footer">
         <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>Cancel</Button>
-        {canSaveDraft && <Button type="button" variant="outline" disabled={savingAs !== null} onClick={(event) => void form.handleSubmit((values) => submit(values, 'draft'), focusFirstInvalid)(event)}>{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : 'Save as draft'}</Button>}
-        <Button type="submit" disabled={savingAs !== null || reviewStatus !== 'ready'} aria-describedby={reviewStatus === 'unavailable' ? 'policy-settings-unavailable' : undefined} className="dialog-submit">{savingAs !== null && savingAs !== 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {primaryBusyLabel}</> : reviewStatus === 'loading' ? <><LoaderCircle className="spin-icon" size={15} /> Checking settings…</> : primaryContent}</Button>
+        {isStarterDraft
+          ? <Button type="submit" disabled={savingAs !== null} className="dialog-submit">{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : 'Save as draft'}</Button>
+          : <>
+              {canSaveDraft && <Button type="button" variant="outline" disabled={savingAs !== null} onClick={(event) => void form.handleSubmit((values) => submit(values, 'draft'), focusFirstInvalid)(event)}>{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : 'Save as draft'}</Button>}
+              <Button type="submit" disabled={savingAs !== null || reviewStatus !== 'ready'} aria-describedby={reviewStatus === 'unavailable' ? 'policy-settings-unavailable' : undefined} className="dialog-submit">{savingAs !== null && savingAs !== 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> {primaryBusyLabel}</> : reviewStatus === 'loading' ? <><LoaderCircle className="spin-icon" size={15} /> Checking settings…</> : primaryContent}</Button>
+            </>}
       </DialogFooter>
     </form>
   </DialogContent></Dialog>

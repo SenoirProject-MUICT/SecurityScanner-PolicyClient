@@ -38,7 +38,7 @@ test('from an admin invitation through acceptance to workspace access @smoke', a
     await expect(inviteePage).toHaveURL(new RegExp(`/${team.workspaceId}$`))
     // Access means the new reviewer can read the workspace's policies; the Team page is the owner's.
     await inviteePage.goto(`/${team.workspaceId}/policies`)
-    await expect(inviteePage.getByRole('heading', { name: 'All policies' })).toBeVisible()
+    await expect(inviteePage.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
   } finally {
     await context.close()
   }

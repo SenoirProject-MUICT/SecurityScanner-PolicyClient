@@ -80,7 +80,7 @@ test.describe('Profile pictures instead of initials', () => {
     await seedPicture(page, picture)
     await page.goto(`/${workspaceId}/policies`)
 
-    const creator = page.locator('.library-creator', { hasText: 'Alex Admin' }).first()
+    const creator = page.locator('.policy-entry-person', { hasText: 'Alex Admin' }).first()
     await expect(creator.locator('.ui-avatar img')).toHaveAttribute('src', picture)
   })
 
@@ -89,7 +89,7 @@ test.describe('Profile pictures instead of initials', () => {
     await seedPicture(page, null)
     await page.goto(`/${workspaceId}/policies`)
 
-    await expect(page.locator('.library-creator', { hasText: 'Alex Admin' }).first().locator('.ui-avatar')).toHaveText('AA')
+    await expect(page.locator('.policy-entry-person', { hasText: 'Alex Admin' }).first().locator('.ui-avatar')).toHaveText('AA')
   })
 
   test('team member rows show the picture, and the initials when a picture is broken @smoke', async ({ page }) => {

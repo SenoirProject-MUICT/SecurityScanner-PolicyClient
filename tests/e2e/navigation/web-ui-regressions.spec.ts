@@ -201,6 +201,12 @@ test.describe('policies library and search', () => {
     const now = new Date().toISOString()
     await seedMockSession(page, {
       workspaces: [{ id: workspaceId, name: 'Filter Space' }],
+      policies: [{
+        id: 'lbl-policy', workspaceId, name: 'Labeled policy', description: 'Sample.',
+        labels: ['Security'], status: 'draft', effectiveFrom: null, effectiveUntil: null,
+        ownerId: 'mock-e2e-admin', createdBy: 'Alex Admin', createdAt: now, updatedAt: now,
+        version: 1, submittedBy: null, submittedAt: null,
+      }],
       labels: [
         { id: 'lbl-all', workspaceId, name: 'All labels', ownerId: 'mock-e2e-admin', createdBy: 'Alex Admin', createdAt: now },
         { id: 'lbl-sec', workspaceId, name: 'Security', ownerId: 'mock-e2e-admin', createdBy: 'Alex Admin', createdAt: now },
@@ -208,22 +214,19 @@ test.describe('policies library and search', () => {
       path: `/${workspaceId}/policies`,
     })
 
-    await page.getByRole('button', { name: /Filter by label/ }).click()
-    const options = page.locator('[cmdk-item]')
-    await expect(options).toHaveCount(3)
-
-    const selectedValues: string[] = []
-    for (let i = 0; i < 4; i++) {
-      const selected = await page.locator('[cmdk-item][data-selected="true"]').allInnerTexts()
-      selectedValues.push(selected.join('|'))
-      await page.keyboard.press('ArrowDown')
-    }
-    expect(selectedValues.some((text) => text.includes('Security'))).toBe(true)
-    // At no point should two items be simultaneously highlighted.
-    for (const entry of selectedValues) expect(entry.includes('|')).toBe(false)
+    await page.getByRole('button', { name: /^Filter/ }).click()
+    const sheet = page.getByRole('dialog', { name: 'Filter' })
+    const allOption = sheet.getByRole('checkbox', { name: /All labels/ })
+    const secOption = sheet.getByRole('checkbox', { name: /Security/ })
+    await expect(allOption).toBeVisible()
+    await expect(secOption).toBeVisible()
+    await secOption.focus()
+    await page.keyboard.press('Enter')
+    await expect(secOption).toHaveAttribute('aria-checked', 'true')
+    await expect(allOption).toHaveAttribute('aria-checked', 'false')
   })
 
-  test('policy list preserves page number and view mode after opening a policy and going back @regression', async ({ page }) => {
+  test('policy list preserves sort and filter after opening a policy and going back @regression', async ({ page }) => {
     const workspaceId = `mock-workspace-${uniqueId()}`
     const now = Date.now()
     const policies = Array.from({ length: 10 }, (_, index) => ({
@@ -246,26 +249,18 @@ test.describe('policies library and search', () => {
     await seedMockSession(page, {
       workspaces: [{ id: workspaceId, name: 'Paged Space' }],
       policies,
-      path: `/${workspaceId}/policies`,
+      path: `/${workspaceId}/policies?sort=name-asc`,
     })
 
-    await page.getByRole('button', { name: 'List view' }).click()
-    await page.getByRole('button', { name: 'Next' }).click()
-    await expect(page.locator('.pagination-page')).toHaveText('2 / 2')
+    await expect(page.getByRole('link', { name: 'Policy item 09' })).toBeVisible()
+    await expect(page).toHaveURL(/sort=name-asc/)
 
-    // Open a policy on page 2, then use the "Policies" breadcrumb.
-    await page.getByRole('button', { name: /Policy item 09/ }).click()
-    await expect(page).toHaveURL(/\/policies\/pol-9$/)
-    await page.getByRole('navigation', { name: 'breadcrumb' }).getByRole('link', { name: 'Policies', exact: true }).click()
-    await expect(page.locator('.pagination-page')).toHaveText('2 / 2')
-    await expect(page.getByRole('button', { name: 'List view' })).toHaveAttribute('aria-pressed', 'true')
-
-    // Also verify browser Back preserves page 2 and List view.
-    await page.getByRole('button', { name: /Policy item 09/ }).click()
+    // Open a policy, then verify browser Back preserves sort state.
+    await page.getByRole('link', { name: 'Policy item 09' }).click()
     await expect(page).toHaveURL(/\/policies\/pol-9$/)
     await page.goBack()
-    await expect(page.locator('.pagination-page')).toHaveText('2 / 2')
-    await expect(page.getByRole('button', { name: 'List view' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page).toHaveURL(/sort=name-asc/)
+    await expect(page.getByRole('button', { name: /Name A–Z/ })).toBeVisible()
   })
 
   test('closing command search with Cmd/Ctrl+K clears the query @regression', async ({ page }) => {
