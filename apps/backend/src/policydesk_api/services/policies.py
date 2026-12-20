@@ -15,6 +15,7 @@ from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import policies as repository
 from policydesk_api.schemas.policy import PolicyEditableFields
 from policydesk_api.services.avatars import add_avatar_urls
+from policydesk_api.services.creators import add_creator_details
 
 logger = logging.getLogger("policydesk.api.policies")
 
@@ -29,13 +30,19 @@ WRITE_POLICIES = "Only a security admin or the owner can change policies."
 
 
 def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
+    """List workspace policies enriched with creator avatar URL, current role, and display name.
+
+    ``createdByRole`` comes from active membership in ``workspace_id`` (``None`` for former
+    authors). ``createdByName`` uses ``profiles.display_name`` for active members and falls
+    back to the stored ``createdBy`` snapshot for former authors or missing profile names.
+    """
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    admin = get_admin_client()
     policies = [
         _map_policy(row) for row in repository.list_policy_rows(user.supabase, workspace_id)
     ]
-    return add_avatar_urls(
-        get_admin_client(), policies, id_key="ownerId", out_key="createdByAvatarUrl"
-    )
+    add_avatar_urls(admin, policies, id_key="ownerId", out_key="createdByAvatarUrl")
+    return add_creator_details(admin, workspace_id, policies)
 
 
 def list_policy_page(
