@@ -48,7 +48,7 @@ async function publishWithDateRange(page: Page, team: Team, name: string, from: 
   await chooseDateRange(page, dialog, from, until)
   await dialog.getByRole('button', { name: 'Publish policy' }).click()
   await expect(heading(page, name)).toBeVisible()
-  return page.locator('#policy-status')
+  return page.locator('#policy-status h2')
 }
 
 async function recordedActivity(mode: Mode, team: Team, page: Page, policyName: string): Promise<string[]> {
@@ -78,7 +78,7 @@ test.describe('policy history follows the user who acted, not the server clock',
 
       const badge = await publishWithDateRange(page, team, 'Starts local today', localToday, dayAfter(localToday))
 
-      await expect(badge).toHaveText('Active')
+      await expect(badge).toHaveText('Applies to AI checks')
       expect(await recordedActivity(mode, team, page, 'Starts local today')).toEqual(['added'])
     } finally {
       await close()
@@ -92,7 +92,7 @@ test.describe('policy history follows the user who acted, not the server clock',
       const starts = dayAfter(localToday)
       const badge = await publishWithDateRange(page, team, 'Starts local tomorrow', starts, dayAfter(starts))
 
-      await expect(badge).toHaveText('Scheduled')
+      await expect(badge).toContainText('Scheduled to start on')
       expect((await recordedActivity(mode, team, page, 'Starts local tomorrow')).sort()).toEqual(['added', 'scheduled'])
     } finally {
       await close()
