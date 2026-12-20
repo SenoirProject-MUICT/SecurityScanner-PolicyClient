@@ -247,7 +247,12 @@ function DiffLine({ line }: { line: TextDiffLine }) {
     <span className={`version-compare-marker version-compare-marker--${line.kind}`} aria-hidden="true">{marker || '\u00A0'}</span>
     <span className="version-compare-number" aria-hidden="true">{lineNumber ?? ''}</span>
     <span className="version-compare-text">
-      {line.segments.map((segment, index) => <VersionSegment key={index} segment={segment} />)}
+      {line.segments.map((segment, index) => {
+        const previous = line.segments[index - 1]
+        // A replaced phrase keeps its old and new text apart instead of running them together.
+        const separate = Boolean(previous && previous.kind !== 'equal' && segment.kind !== 'equal')
+        return <Fragment key={index}>{separate && ' '}<VersionSegment segment={segment} /></Fragment>
+      })}
     </span>
   </div>
 }

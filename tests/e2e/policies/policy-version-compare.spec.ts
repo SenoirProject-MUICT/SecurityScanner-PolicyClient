@@ -98,6 +98,12 @@ test.describe('policy version compare', () => {
       await expect(changed.locator('.version-compare-marker')).toHaveText('±')
       await expect(changed.locator('del')).toContainText('Removed: Report incidents within a day.')
       await expect(changed.locator('ins')).toContainText('Added: Keep audit logs for one year.')
+      const separator = await changed.locator('.version-compare-text').evaluate((element) => {
+        const nodes = Array.from(element.childNodes)
+        const removedIndex = nodes.findIndex((node) => node.nodeName === 'DEL')
+        return removedIndex >= 0 ? nodes[removedIndex + 1]?.textContent ?? null : null
+      })
+      expect(separator).toBe(' ')
 
       const equal = view.locator('.version-compare-line--equal')
       await expect(equal).toHaveCount(3)
