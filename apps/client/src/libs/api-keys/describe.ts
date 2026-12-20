@@ -226,12 +226,15 @@ export function formatExpiryPreview(days: number, now: Date = new Date()): strin
   return dateFormatter.format(new Date(now.getTime() + days * DAY_MS))
 }
 
-export function buildQuickStartCurl(baseUrl: string, workspaceId: string): string {
+export function getActivePoliciesUrl(baseUrl: string, workspaceId: string): string {
   const cleanBase = baseUrl.replace(/\/$/, '')
-  const url = `${cleanBase}/workspaces/${encodeURIComponent(workspaceId)}/policies?status=active`
+  return `${cleanBase}/workspaces/${encodeURIComponent(workspaceId)}/policies?status=active`
+}
+
+export function buildQuickStartCurl(baseUrl: string, workspaceId: string): string {
   return [
-    '# Set POLICY_DESK_API_KEY in your secrets, then:',
-    'curl -H "Authorization: Bearer $POLICY_DESK_API_KEY" \\',
-    `  "${url}"`,
+    'curl --request GET \\',
+    '  --header "Authorization: Bearer $POLICYDESK_ACCESS_TOKEN" \\',
+    `  "${getActivePoliciesUrl(baseUrl, workspaceId)}"`,
   ].join('\n')
 }

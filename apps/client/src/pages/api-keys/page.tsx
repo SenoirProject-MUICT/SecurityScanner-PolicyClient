@@ -15,7 +15,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { StateNotice, StateView } from '@/components/state-view/state-view'
 import { KeyIllustration } from '@/components/illustrations/key-illustration'
 import { KeyHistoryIllustration } from '@/components/illustrations/key-history-illustration'
-import { BRAND } from '@/constants/brand'
 import {
   filterApiKeys,
   formatClockTime,
@@ -187,8 +186,7 @@ export function ApiKeysPage() {
         <div className="api-keys-heading">
           <h1>API keys</h1>
           <p>
-            Keys let tools outside {BRAND.name} read this workspace’s active policies. Each key is{' '}
-            <span className="whitespace-nowrap">read-only.</span>{' '}
+            Manage read-only keys for this workspace. Policy requests currently require a user session.{' '}
             <button type="button" className="api-keys-link whitespace-nowrap" onClick={() => setQuickStartOpen(true)}>
               How to use a key
             </button>
@@ -260,7 +258,7 @@ export function ApiKeysPage() {
           kind="empty"
           illustration={<KeyIllustration />}
           title="No API keys yet"
-          description={`A key lets a tool outside ${BRAND.name}, like a CI job, read this workspace’s active policies. It can’t change anything.`}
+          description="Create a workspace key with the policies:read scope."
           action={{ label: 'Create API key', icon: Plus, onClick: () => openCreate(null) }}
           secondaryAction={{ label: 'How keys work', onClick: () => setQuickStartOpen(true) }}
         />
@@ -375,7 +373,7 @@ export function ApiKeysPage() {
               size="section"
               illustration={<KeyIllustration />}
               title="No active API keys"
-              description="All previous keys are revoked or expired. Create a new key if a tool needs read-only access."
+              description="All previous keys are revoked or expired. You can create a replacement key at any time."
               action={{ label: 'Create API key', icon: Plus, onClick: () => openCreate(null) }}
             />
           ) : (
