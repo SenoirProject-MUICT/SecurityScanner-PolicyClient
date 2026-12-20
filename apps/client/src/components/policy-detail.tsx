@@ -203,7 +203,7 @@ function MoreMenu({ policy, canDelete, offline, onCopy, onDelete }: { policy: Po
   if (isPhone) return <>
     {trigger}
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetContent side="bottom" showCloseButton={false} className="policy-actions-sheet">
+      <SheetContent side="bottom" showCloseButton={false} className="policy-detail-sheet">
         <div className="policy-actions-handle" aria-hidden="true" />
         <SheetTitle className="policy-actions-title">More actions</SheetTitle>
         <SheetDescription className="sr-only">Actions for {policy.name}</SheetDescription>
