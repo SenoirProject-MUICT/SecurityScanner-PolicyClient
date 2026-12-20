@@ -99,6 +99,11 @@ const CREDENTIAL_PATHS = new Set<string>([
   ApiRoute.platform.ownerTransfers,
 ])
 
+function isCredentialPath(path: string): boolean {
+  const pathname = path.split('?', 1)[0] ?? path
+  return CREDENTIAL_PATHS.has(pathname) || pathname === ApiRoute.apiKeys.collection || pathname.startsWith(`${ApiRoute.apiKeys.collection}/`)
+}
+
 function toApiError(error: unknown, redactCause = false): unknown {
   if (axios.isAxiosError<ErrorBody>(error)) {
     // Without a response the transport words ("Network Error", "timeout of 10000ms exceeded") tell
@@ -162,7 +167,7 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
             return (await http.request<T>({ url: path, ...retryConfig })).data
           } catch (retryError) {
             if (isUnauthorizedResponse(retryError, authenticate, path)) expireSession()
-            const mappedRetry = toApiError(retryError, CREDENTIAL_PATHS.has(path))
+            const mappedRetry = toApiError(retryError, isCredentialPath(path))
             if (mappedRetry instanceof ApiError && mappedRetry.status === HttpStatus.Forbidden && path.startsWith('/platform/') && path !== ApiRoute.platform.me) {
               clearPlatformOwnerCache()
             }
@@ -173,7 +178,7 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
       expireSession()
     }
 
-    const mapped = toApiError(error, CREDENTIAL_PATHS.has(path))
+    const mapped = toApiError(error, isCredentialPath(path))
     if (mapped instanceof ApiError && mapped.status === HttpStatus.Forbidden && path.startsWith('/platform/') && path !== ApiRoute.platform.me) {
       clearPlatformOwnerCache()
     }

@@ -103,6 +103,8 @@ test.describe('Workspace menu: it looks and behaves clickable', () => {
     await page.keyboard.press('ArrowDown')
     await expect(page.getByRole('menuitemradio', { name: 'E2E workspace' })).toBeFocused()
     await page.keyboard.press('ArrowDown')
+    await expect(menuItem(page, 'API keys')).toBeFocused()
+    await page.keyboard.press('ArrowDown')
     await expect(menuItem(page, 'All workspaces')).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)

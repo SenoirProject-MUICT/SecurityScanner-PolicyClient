@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router'
-import { Check, ChevronsUpDown, History, LayoutGrid, Mail, Settings, UserPlus } from 'lucide-react'
+import { Check, ChevronsUpDown, History, KeyRound, LayoutGrid, Mail, Settings, UserPlus } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { SheetGrab } from '@/components/shell/sheet-grab'
 import {
@@ -20,7 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useSidebar } from '@/components/ui/sidebar'
 import { InviteDialog } from '@/components/workspace/invite-dialog'
 import { useWorkspaceInvites, useWorkspaceMembers } from '@/libs/workspaces/hooks'
-import { canManageMembers, roleLabels } from '@/libs/workspaces/permissions'
+import { canManageApiKeys, canManageMembers, roleLabels } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWhatsNew } from '@/libs/releases/hooks'
 import { WhatsNewStatus } from '@/components/whats-new/whats-new-status'
@@ -55,6 +55,7 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
   const inviteCount = invites.length
   // Inviting and opening settings belong to the owner; nobody else sees either entry.
   const canInvite = canManageMembers(current?.role)
+  const canAccessApiKeys = canManageApiKeys(current?.role)
   const rail = state === 'collapsed' && !isMobile
   const { info, canManageUpdates } = useUpdateInfo()
   const showUpdateUi = useUpdateUiStore((store) => store.show)
@@ -99,7 +100,7 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
   const triggerLabel = `Workspace menu, currently ${workspaceName}${inviteCount ? `, ${inviteCount} pending ${inviteCount === 1 ? 'invitation' : 'invitations'}` : ''}`
 
   const shared = {
-    workspaceId, workspaceName, current, meta, workspaces, query, setQuery, inviteCount, canInvite,
+    workspaceId, workspaceName, current, meta, workspaces, query, setQuery, inviteCount, canInvite, canAccessApiKeys,
     selectWorkspace, startInvite, closeDrawer, openWhatsNew, available, unread,
   }
 
@@ -156,6 +157,9 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
           <Mail aria-hidden="true" strokeWidth={1.75} />Invitations<span className="shell-menu-end" aria-hidden="true">{inviteCount}</span>
         </DropdownMenuLinkItem>}
         <DropdownMenuSeparator />
+        {canAccessApiKeys && <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to={withWorkspaceId('/api-keys', workspaceId)} onClick={closeDrawer} />}>
+          <KeyRound aria-hidden="true" strokeWidth={1.75} />API keys
+        </DropdownMenuLinkItem>}
         <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to="/" onClick={closeDrawer} />}>
           <LayoutGrid aria-hidden="true" strokeWidth={1.75} />All workspaces
         </DropdownMenuLinkItem>
@@ -175,6 +179,7 @@ type SharedProps = {
   setQuery: (value: string) => void
   inviteCount: number
   canInvite: boolean
+  canAccessApiKeys: boolean
   selectWorkspace: (workspaceId: string) => void
   startInvite: () => void
   closeDrawer: () => void
@@ -213,7 +218,7 @@ function WorkspaceFilter({ many, query, setQuery, onPickFirst }: { many: boolean
   />
 }
 
-function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, workspaces, query, setQuery, inviteCount, canInvite, selectWorkspace, startInvite, closeDrawer, openWhatsNew, available, unread }: SharedProps) {
+function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, workspaces, query, setQuery, inviteCount, canInvite, canAccessApiKeys, selectWorkspace, startInvite, closeDrawer, openWhatsNew, available, unread }: SharedProps) {
   const rows = filter(workspaces, query)
   return <div className="shell-sheet-body">
     <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current?.bannerUrl} action={canInvite && <button type="button" className="shell-menu-icon-action" aria-label="Invite people" onClick={startInvite}><UserPlus aria-hidden="true" strokeWidth={1.75} /></button>} />
@@ -242,6 +247,9 @@ function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, worksp
       <Mail aria-hidden="true" strokeWidth={1.75} />Invitations<span className="shell-menu-end" aria-hidden="true">{inviteCount}</span>
     </NavLink>}
     <div className="shell-menu-divider" />
+    {canAccessApiKeys && <NavLink className="shell-sheet-row" to={withWorkspaceId('/api-keys', workspaceId)} onClick={closeDrawer}>
+      <KeyRound aria-hidden="true" strokeWidth={1.75} />API keys
+    </NavLink>}
     <NavLink className="shell-sheet-row" to="/" onClick={closeDrawer}>
       <LayoutGrid aria-hidden="true" strokeWidth={1.75} />All workspaces
     </NavLink>
