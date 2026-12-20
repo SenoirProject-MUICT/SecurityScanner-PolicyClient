@@ -202,17 +202,19 @@ function AuthorByline({
         </PopoverContent>
       </Popover>
 
-      <span className="policy-byline-sep" aria-hidden="true" />
-      <span className="policy-byline-version">
-        {lifecycle === 'active'
-          ? `Showing version ${policy.version}, the one that applies`
-          : `Version ${policy.version}`}
-      </span>
-      <PolicyVersionCompareTrigger policy={policy} className="policy-byline-compare" />
-      <span className="policy-byline-sep" aria-hidden="true" />
-      <span className="policy-byline-updated">
-        Updated <time dateTime={policy.updatedAt} title={formatDay(policy.updatedAt)}>{formatDay(policy.updatedAt)}</time>
-      </span>
+      <div className="policy-byline-facts">
+        <span className="policy-byline-version">
+          {lifecycle === 'active'
+            ? `Showing version ${policy.version}, the one that applies`
+            : `Version ${policy.version}`}
+        </span>
+        <span className="policy-byline-sep" aria-hidden="true" />
+        <span className="policy-byline-updated">
+          Updated <time dateTime={policy.updatedAt} title={formatDay(policy.updatedAt)}>{formatDay(policy.updatedAt)}</time>
+        </span>
+        <span className="policy-byline-sep" aria-hidden="true" />
+        <PolicyVersionCompareTrigger policy={policy} className="policy-byline-compare" />
+      </div>
     </div>
   )
 }

@@ -96,7 +96,8 @@
 .policy-docu h1 { max-width: 34ch; margin: 0; color: var(--text-primary); font-size: 28px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.22; text-wrap: balance; overflow-wrap: anywhere; }
 
 /* ---------- Author byline + hover card ---------- */
-.policy-byline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 16px 0 28px; color: var(--text-muted); font-size: 13.5px; }
+.policy-byline { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 16px 0 28px; color: var(--text-muted); font-size: 13.5px; }
+.policy-byline-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; color: var(--text-muted); }
 .policy-byline-who { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; padding: 2px 4px; margin: -2px -4px; border: 0; border-radius: var(--radius-item); background: transparent; text-align: left; cursor: pointer; }
 .policy-byline-who:hover .policy-byline-name { text-decoration: underline; text-underline-offset: 3px; }
 .policy-byline-who:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -185,7 +186,8 @@
   .policy-docu { min-width: 0; max-width: 100%; padding: 14px 18px 40px; }
   .policy-page.has-phone-dock .policy-docu { padding-bottom: 104px; }
   .policy-docu h1 { font-size: 22px; line-height: 1.26; letter-spacing: -0.01em; max-width: none; }
-  .policy-byline { margin: 12px 0 16px; gap: 6px 8px; }
+  .policy-byline { margin: 12px 0 12px; gap: 2px 8px; }
+  .policy-byline-facts { gap: 4px 8px; }
   .policy-byline-sep, .policy-byline-updated, .policy-byline-version { display: none; }
 
   .policy-phone-now { display: flex; align-items: center; gap: 10px; margin: 0 0 18px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface-subtle); }
