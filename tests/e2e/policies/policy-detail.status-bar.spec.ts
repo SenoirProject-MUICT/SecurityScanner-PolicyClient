@@ -32,8 +32,9 @@ test.describe('policy detail status bar', () => {
     await setMockPolicy(page, id, { status: 'active', effectiveFrom: null, effectiveUntil: '2000-01-02' })
     await openPolicy(page, team, id)
     await expect(page.getByRole('heading', { level: 2, name: 'Ended on Jan 2, 2000' })).toBeVisible()
-    await expect(statusBar(page).getByRole('button', { name: 'Edit dates' })).toBeVisible()
-    await expect(statusBar(page).getByRole('switch')).toHaveCount(0)
+    const spine = page.getByRole('complementary', { name: 'Lifecycle' })
+    await expect(spine.getByRole('button', { name: 'Edit dates' })).toBeVisible()
+    await expect(spine.getByRole('switch')).toHaveCount(0)
   })
 
   test('turning a policy off and on updates the bar and keeps focus on the switch @regression', async ({ team }) => {
@@ -57,7 +58,8 @@ test.describe('policy detail status bar', () => {
     const page = await team.as('admin')
     await openPolicy(page, team, id)
     await expect(page.getByRole('heading', { level: 2, name: 'Draft: not submitted' })).toBeVisible()
-    await expect(statusBar(page).getByRole('button')).toHaveText(['Submit for approval'])
+    const spine = page.getByRole('complementary', { name: 'Lifecycle' })
+    await expect(spine.getByRole('button', { name: 'Submit for approval' })).toBeVisible()
   })
 
   test('a pending policy asks the other admin to Approve or Reject @regression', async ({ team }) => {
@@ -66,7 +68,9 @@ test.describe('policy detail status bar', () => {
     const page = await team.as('admin')
     await openPolicy(page, team, id)
     await expect(page.getByRole('heading', { level: 2, name: 'Waiting for your approval' })).toBeVisible()
-    await expect(statusBar(page).getByRole('button')).toHaveText(['Reject…', 'Approve…'])
+    const spine = page.getByRole('complementary', { name: 'Lifecycle' })
+    await expect(spine.getByRole('button', { name: 'Reject…' })).toBeVisible()
+    await expect(spine.getByRole('button', { name: 'Approve v1' })).toBeVisible()
   })
 
   test('a rejected policy shows the reviewer’s note once and offers Resubmit @regression', async ({ team }) => {
@@ -76,8 +80,9 @@ test.describe('policy detail status bar', () => {
     const page = await team.as('security_admin')
     await openPolicy(page, team, id)
     await expect(page.getByRole('heading', { level: 2, name: 'Changes requested' })).toBeVisible()
-    await expect(statusBar(page).getByRole('button')).toHaveText(['Resubmit…'])
+    const spine = page.getByRole('complementary', { name: 'Lifecycle' })
+    await expect(spine.getByRole('button', { name: 'Resubmit…' })).toBeVisible()
     await expect(page.getByText('Needs an owner.')).toHaveCount(1)
-    await expect(statusBar(page)).toContainText('Needs an owner.')
+    await expect(spine).toContainText('Needs an owner.')
   })
 })

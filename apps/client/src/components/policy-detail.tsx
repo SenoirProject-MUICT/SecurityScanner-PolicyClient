@@ -1,30 +1,33 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { CircleHelp, Ellipsis, Link2, Pencil, Send, Check, Trash2, Upload, Fingerprint, WifiOff } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, Ellipsis, Fingerprint, Link2, Pencil, Send, Trash2, Upload, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { LoadingStatus } from '@/components/ui/loading-status'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { LoadingStatus } from '@/components/ui/loading-status'
 import { Switch } from '@/components/ui/switch'
-import { PolicyStatusBadge } from '@/components/policy-status-badge'
-import { PolicyLabelBadge } from '@/components/policy-label-badge'
+import { PolicyDocument } from '@/components/policy-document'
+import { PolicySpine } from '@/components/policy-spine'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
-import { formatAppliesWhen, formatDay, formatRelative, type PolicyStatusView } from '@/libs/policies/status-view'
-import { getPolicyLifecycle, policyLifecycleLabels, type Policy } from '@/libs/policies'
+import type { Policy, PolicyApprovalEvent } from '@/libs/policies'
+import type { PolicyStatusView } from '@/libs/policies/status-view'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
+import type { WorkspaceMember } from '@/libs/workspaces/types'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import './policy-detail.css'
-
-const MAX_LABELS = 12
 
 export type PolicyStatusBarProps = Pick<PolicyDetailProps, 'policy' | 'view' | 'offline' | 'isStatusUpdating' | 'isBusy' | 'announcement' | 'onEdit' | 'onToggle' | 'onPublish' | 'onSubmit' | 'onApprove' | 'onReject' | 'onRetrySettings'>
 export type PolicyDetailProps = {
   policy: Policy
   policies: Policy[]
+  members: WorkspaceMember[]
   view: PolicyStatusView
-  history: ReactNode
+  events: PolicyApprovalEvent[]
+  historyLoading: boolean
+  historyError: string
+  currentUserId: string
+  initialExpanded?: boolean
   canEdit: boolean
   canDelete: boolean
   offline: boolean
@@ -39,86 +42,162 @@ export type PolicyDetailProps = {
   onApprove: () => void
   onReject: () => void
   onRetrySettings: () => void
+  onRetryHistory: () => void
   onCopy: (kind: 'link' | 'id') => void
 }
 
 export function PolicyDetail(props: PolicyDetailProps) {
-  const { policy, policies, history, canEdit, canDelete, offline } = props
+  const { policy, policies, members, view, events, historyLoading, historyError, currentUserId, initialExpanded, canEdit, canDelete, offline } = props
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const shared = (candidate: Policy) => candidate.labels.filter((label) => policy.labels.some((tag) => tag.toLocaleLowerCase() === label.toLocaleLowerCase()))
-  const related = policies.filter((candidate) => candidate.id !== policy.id && shared(candidate).length > 0)
-  const firstShared = shared(related[0] ?? policy)[0] ?? policy.labels[0]
-  return <div className="policy-page">
-    {offline && <div className="policy-offline" role="status"><WifiOff aria-hidden="true" />You’re offline. This is the last version we loaded. Changes are paused until you reconnect.</div>}
-    <header className="policy-head">
-      <div className="policy-head-main">
-        <h1>{policy.name}</h1>
-        <p className="policy-meta">
-          <PolicyStatusBadge policy={policy} icon />
-          <span aria-hidden="true">·</span><span className="policy-meta-version">Version <b>{policy.version}</b></span>
-          <span aria-hidden="true" className="policy-meta-wide">·</span><span className="policy-meta-wide">Created by {policy.createdBy}</span>
-          <span aria-hidden="true">·</span><span>Updated <time dateTime={policy.updatedAt} title={formatDay(policy.updatedAt)}>{formatRelative(policy.updatedAt)}</time></span>
-        </p>
+  const isPhone = useIsMobile()
+  const disabled = offline || props.isBusy
+  const hasDockAction =
+    view.control.kind === 'decide' ||
+    view.control.kind === 'submit' ||
+    view.control.kind === 'publish' ||
+    view.control.kind === 'edit-dates'
+
+  const spineProps = {
+    policy,
+    view,
+    events,
+    historyLoading,
+    historyError,
+    currentUserId,
+    canEdit,
+    offline,
+    isStatusUpdating: props.isStatusUpdating,
+    isBusy: props.isBusy,
+    announcement: props.announcement,
+    onEdit: props.onEdit,
+    onToggle: props.onToggle,
+    onPublish: props.onPublish,
+    onSubmit: props.onSubmit,
+    onApprove: props.onApprove,
+    onReject: props.onReject,
+    onRetrySettings: props.onRetrySettings,
+    onRetryHistory: props.onRetryHistory,
+    onCopy: props.onCopy,
+  }
+
+  return (
+    <div className={`policy-page${hasDockAction ? ' has-phone-dock' : ''}`}>
+      {offline && (
+        <div className="policy-offline" role="status">
+          <WifiOff aria-hidden="true" />
+          You’re offline. This is the last version we loaded. Changes are paused until you reconnect.
+        </div>
+      )}
+
+      <header className="policy-topbar">
+        <div className="policy-topbar-crumb">
+          {isPhone ? (
+            <Link to={withWorkspaceId('/policies', workspaceId)} className="policy-topbar-back" aria-label="Back to policies">
+              <ArrowLeft aria-hidden="true" />
+              <span>Policies</span>
+            </Link>
+          ) : (
+            <>
+              <Link to={withWorkspaceId('/policies', workspaceId)}>Policies</Link>
+              <ChevronRight className="policy-topbar-sep" aria-hidden="true" />
+              <span className="policy-topbar-title">{policy.name}</span>
+            </>
+          )}
+        </div>
+        <div className="policy-topbar-actions">
+          {canEdit && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="policy-edit"
+              disabled={offline}
+              onClick={props.onEdit}
+              aria-label={isPhone ? 'Edit' : undefined}
+            >
+              <Pencil data-icon={isPhone ? undefined : 'inline-start'} aria-hidden="true" />
+              {!isPhone && 'Edit'}
+            </Button>
+          )}
+          <MoreMenu canDelete={canDelete} offline={offline} policy={policy} onCopy={props.onCopy} onDelete={props.onDelete} />
+        </div>
+      </header>
+
+      <div className="policy-dgrid">
+        {!isPhone && (
+          <aside className="policy-spine-col" aria-label="Lifecycle">
+            <PolicySpine {...spineProps} showNow showNodeActions showFacts />
+          </aside>
+        )}
+
+        <PolicyDocument
+          policy={policy}
+          policies={policies}
+          members={members}
+          view={view}
+          canEdit={canEdit}
+          offline={offline}
+          initialExpanded={initialExpanded}
+          onEdit={props.onEdit}
+          mobileTimeline={
+            isPhone ? (
+              <PolicySpine
+                {...spineProps}
+                id="policy-timeline"
+                showNow
+                showNodeActions={false}
+                showFacts
+              />
+            ) : undefined
+          }
+        />
       </div>
-      <div className="policy-head-actions">
-        {canEdit && <Button variant="outline" className="policy-edit" disabled={offline} onClick={props.onEdit}><Pencil data-icon="inline-start" /> Edit</Button>}
-        <MoreMenu canDelete={canDelete} offline={offline} policy={policy} onCopy={props.onCopy} onDelete={props.onDelete} />
-      </div>
-    </header>
-    <PolicyStatusBar {...props} />
-    <div className="policy-body">
-      <section className="policy-text" aria-labelledby="policy-text-title">
-        <h2 id="policy-text-title">Policy</h2>
-        {policy.description ? <p className="policy-text-body">{policy.description}</p>
-          : <p className="policy-text-empty">No summary yet.{canEdit && <> <Button type="button" variant="ghost" size="sm" disabled={offline} onClick={props.onEdit}>Add a summary</Button></>}</p>}
-      </section>
-      <aside className="policy-rail" aria-label="Policy details">
-        <section className="policy-rail-group policy-details" aria-labelledby="policy-details-title">
-          <h2 id="policy-details-title">Details</h2>
-          <dl>
-            <div><dt>When it applies <AppliesHelp /></dt><dd>{formatAppliesWhen(policy)}</dd></div>
-            <div><dt>Created by</dt><dd>{policy.createdBy}</dd></div>
-            <div><dt>Created</dt><dd><time dateTime={policy.createdAt}>{formatDay(policy.createdAt)}</time></dd></div>
-            <div><dt>Last changed</dt><dd><time dateTime={policy.updatedAt}>{formatDay(policy.updatedAt)}</time></dd></div>
-          </dl>
-        </section>
-        <section className="policy-rail-group policy-labels" aria-labelledby="policy-labels-title">
-          <h2 id="policy-labels-title">Labels</h2>
-          <Labels labels={policy.labels} canEdit={canEdit && !offline} onEdit={props.onEdit} />
-        </section>
-        <section className="policy-rail-group policy-related" aria-labelledby="policy-related-title">
-          <h2 id="policy-related-title">Shares a label with</h2>
-          {related.length ? <>
-            <ul>{related.slice(0, 4).map((item) => <li key={item.id}>
-              <Link to={withWorkspaceId(`/policies/${item.id}`, workspaceId)} title={item.name}><span>{item.name}</span><small className={`policy-dot status-${getPolicyLifecycle(item)}`}><i aria-hidden="true" />{policyLifecycleLabels[getPolicyLifecycle(item)]}</small></Link>
-            </li>)}</ul>
-            {related.length > 4 && <Link className="policy-related-all" to={withWorkspaceId(`/policies?label=${encodeURIComponent(firstShared)}`, workspaceId)}>See all policies labelled {firstShared}</Link>}
-          </> : <p className="muted-copy">No other policy shares these labels.</p>}
-        </section>
-      </aside>
-      <div className="policy-history-slot">{history}</div>
+
+      {isPhone && hasDockAction && (
+        <div className="policy-phone-dock" role="region" aria-label="Policy actions">
+          {view.control.kind === 'decide' && (
+            <>
+              <Button variant="outline" className="approval-reject" disabled={disabled} onClick={props.onReject}>
+                Reject…
+              </Button>
+              <Button
+                className="primary-action"
+                disabled={disabled}
+                aria-disabled={!view.control.canApprove || undefined}
+                aria-describedby={view.control.canApprove ? undefined : 'policy-status-description'}
+                onClick={view.control.canApprove ? props.onApprove : undefined}
+              >
+                <Check data-icon="inline-start" aria-hidden="true" />
+                Approve v{policy.version}
+              </Button>
+            </>
+          )}
+          {view.control.kind === 'submit' && (
+            <Button className="primary-action" disabled={disabled} onClick={props.onSubmit}>
+              {view.state === 'rejected' ? <Pencil data-icon="inline-start" aria-hidden="true" /> : <Send data-icon="inline-start" aria-hidden="true" />}
+              {view.control.label}
+            </Button>
+          )}
+          {view.control.kind === 'publish' && (
+            <Button className="primary-action" disabled={disabled} onClick={props.onPublish}>
+              <Upload data-icon="inline-start" aria-hidden="true" />
+              Publish
+            </Button>
+          )}
+          {view.control.kind === 'edit-dates' && (
+            <Button variant="outline" disabled={disabled} onClick={props.onEdit}>
+              Edit dates
+            </Button>
+          )}
+        </div>
+      )}
     </div>
-  </div>
-}
-
-function Labels({ labels, canEdit, onEdit }: { labels: string[]; canEdit: boolean; onEdit: () => void }) {
-  const [all, setAll] = useState(false)
-  if (!labels.length) return <p className="muted-copy">No labels{canEdit && <> <Button type="button" variant="ghost" size="sm" onClick={onEdit}>Add labels</Button></>}</p>
-  const shown = all ? labels : labels.slice(0, MAX_LABELS)
-  return <div className="policy-label-list">{shown.map((label) => <PolicyLabelBadge label={label} key={label} />)}{labels.length > MAX_LABELS && !all && <Button type="button" variant="ghost" size="sm" onClick={() => setAll(true)}>Show {labels.length - MAX_LABELS} more</Button>}</div>
-}
-
-function AppliesHelp() {
-  return <Popover>
-    <PopoverTrigger openOnHover delay={150} className="policy-help" aria-label="What does When it applies mean?"><CircleHelp aria-hidden="true" /></PopoverTrigger>
-    <PopoverContent className="policy-help-content" side="top" align="start">Choose whether this policy applies from the moment it’s published, or only between two dates. Before its start date it shows as Scheduled; after its end date it shows as Inactive.</PopoverContent>
-  </Popover>
+  )
 }
 
 function MoreMenu({ policy, canDelete, offline, onCopy, onDelete }: { policy: Policy; canDelete: boolean; offline: boolean; onCopy: (kind: 'link' | 'id') => void; onDelete: () => void }) {
   const isPhone = useIsMobile()
   const [open, setOpen] = useState(false)
-  const trigger = <Button variant="outline" size="icon" className="policy-more" aria-label="More actions" title="More actions" onClick={isPhone ? () => setOpen(true) : undefined}><Ellipsis /></Button>
+  const trigger = <Button variant="outline" size="icon-sm" className="policy-more" aria-label="More actions" title="More actions" onClick={isPhone ? () => setOpen(true) : undefined}><Ellipsis /></Button>
   if (isPhone) return <>
     {trigger}
     <Sheet open={open} onOpenChange={setOpen}>
@@ -144,6 +223,7 @@ function MoreMenu({ policy, canDelete, offline, onCopy, onDelete }: { policy: Po
   </DropdownMenu>
 }
 
+/** Kept for visual story coverage (`visual/stories/composites.tsx`). */
 export function PolicyStatusBar({ policy, view, offline, isStatusUpdating, isBusy, announcement, onEdit, onToggle, onPublish, onSubmit, onApprove, onReject, onRetrySettings }: PolicyStatusBarProps) {
   const { control } = view
   const disabled = offline || isBusy
@@ -174,15 +254,50 @@ export function PolicyStatusBar({ policy, view, offline, isStatusUpdating, isBus
   </section>
 }
 
-/** The same shapes as the loaded page, so nothing jumps when the data arrives. */
+/** Skeleton matching the spine-left, document-right layout so nothing jumps when data arrives. */
 export function PolicyDetailSkeleton() {
-  return <div className="policy-page" aria-busy="true">
-    <LoadingStatus className="policy-page-skeleton" label="Loading policy">
-      <div className="policy-head"><div className="policy-head-main"><Skeleton className="h-8 w-80 max-w-full" /><Skeleton className="mt-2 h-6 w-96 max-w-full" /></div><div className="policy-head-actions"><Skeleton className="h-9 w-[76px]" /><Skeleton className="size-9" /></div></div>
-      <div className="policy-bar"><div className="policy-status-copy"><Skeleton className="h-5 w-40" /><Skeleton className="mt-0.5 h-5 w-[420px] max-w-full" /></div><Skeleton className="h-5 w-9 rounded-full" /></div>
-      <div className="policy-body"><section className="policy-text"><Skeleton className="h-4 w-full max-w-[520px]" /><Skeleton className="mt-3 h-4 w-full max-w-[480px]" /><Skeleton className="mt-3 h-4 w-3/5" /></section>
-        <div className="policy-rail"><Skeleton className="h-3 w-24" /><Skeleton className="mt-4 h-3 w-40" /><Skeleton className="mt-4 h-3 w-32" /></div>
-        <div className="policy-history-slot">{[0, 1, 2].map((item) => <div key={item} className="policy-skeleton-row"><Skeleton className="size-6 rounded-full" /><div><Skeleton className="h-3.5 w-3/5" /><Skeleton className="mt-2 h-3 w-[30%]" /></div></div>)}</div></div>
-    </LoadingStatus>
-  </div>
+  return (
+    <div className="policy-page" aria-busy="true">
+      <LoadingStatus className="policy-page-skeleton" label="Loading policy">
+        <div className="policy-topbar">
+          <div className="policy-topbar-crumb"><Skeleton className="h-4 w-56 max-w-full" /></div>
+          <div className="policy-topbar-actions"><Skeleton className="h-8 w-[68px]" /><Skeleton className="size-8" /></div>
+        </div>
+        <div className="policy-dgrid">
+          <aside className="policy-spine-col policy-spine-col-skeleton" aria-hidden="true">
+            <Skeleton className="h-5 w-44" />
+            <Skeleton className="mt-2 h-4 w-full max-w-[240px]" />
+            <div className="mt-6 grid gap-4">
+              {[0, 1, 2].map((item) => (
+                <div key={item} className="policy-spine-skeleton-row">
+                  <Skeleton className="size-2.5 rounded-full" />
+                  <div className="grid gap-1.5">
+                    <Skeleton className="h-3.5 w-4/5" />
+                    <Skeleton className="h-3 w-2/5" />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-8 grid gap-2">
+              <Skeleton className="h-3 w-16" />
+              <div className="flex gap-1.5"><Skeleton className="h-5 w-16 rounded-full" /><Skeleton className="h-5 w-20 rounded-full" /></div>
+            </div>
+          </aside>
+          <div className="policy-docu">
+            <Skeleton className="h-8 w-4/5 max-w-[560px]" />
+            <div className="mt-5 flex items-center gap-2.5">
+              <Skeleton className="size-9 rounded-full" />
+              <div className="grid gap-1.5"><Skeleton className="h-3.5 w-40" /><Skeleton className="h-3 w-52" /></div>
+            </div>
+            <div className="mt-8 grid gap-3">
+              <Skeleton className="h-4 w-full max-w-[600px]" />
+              <Skeleton className="h-4 w-full max-w-[560px]" />
+              <Skeleton className="h-4 w-full max-w-[580px]" />
+              <Skeleton className="h-4 w-3/5" />
+            </div>
+          </div>
+        </div>
+      </LoadingStatus>
+    </div>
+  )
 }
