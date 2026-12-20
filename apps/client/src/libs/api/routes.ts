@@ -49,6 +49,10 @@ export const ApiRoute = {
     collection: '/labels',
     item: (id: string) => `/labels/${encodeURIComponent(id)}`,
   },
+  apiKeys: {
+    collection: '/api-keys',
+    revoke: (id: string) => `/api-keys/${encodeURIComponent(id)}/revoke`,
+  },
   integrations: {
     githubStatus: '/integrations/github/status',
     githubAppStatus: '/integrations/github/app/status',
