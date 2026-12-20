@@ -415,14 +415,17 @@ export function ApiKeyCreateDialog({
           <span>Test it with curl</span>
         </summary>
         <div className="api-key-code-wrap">
+          <div className="api-key-code-head">
+            <span>curl</span>
+            <CopyButton
+              content={curlSnippet}
+              variant="ghost"
+              size="icon-sm"
+              className="api-key-code-copy"
+              aria-label="Copy curl command"
+            />
+          </div>
           <pre className="api-key-code">{curlSnippet}</pre>
-          <CopyButton
-            content={curlSnippet}
-            variant="ghost"
-            size="icon-sm"
-            className="api-key-code-copy"
-            aria-label="Copy curl command"
-          />
         </div>
       </details>
     </div>
@@ -430,7 +433,7 @@ export function ApiKeyCreateDialog({
 
   const footerContent = revealed ? (
     confirmingClose ? (
-      <div className="api-key-guard-footer w-full">
+      <div className="api-key-guard-footer">
         <p className="api-key-guard-question">
           Have you saved this key?
           <small>Once this closes, no one can see it again.</small>

@@ -39,14 +39,17 @@ export function ApiKeyQuickStartSheet({ open, onOpenChange, workspaceId }: ApiKe
           <section className="grid gap-2">
             <h3 className="m-0 text-sm font-semibold text-(--text-primary)">Try it</h3>
             <div className="api-key-code-wrap">
+              <div className="api-key-code-head">
+                <span>curl</span>
+                <CopyButton
+                  content={snippet}
+                  variant="ghost"
+                  size="icon-sm"
+                  className="api-key-code-copy"
+                  aria-label="Copy curl example"
+                />
+              </div>
               <pre className="api-key-code">{snippet}</pre>
-              <CopyButton
-                content={snippet}
-                variant="ghost"
-                size="icon-sm"
-                className="api-key-code-copy"
-                aria-label="Copy curl example"
-              />
             </div>
             <p className="api-key-help">
               Send keys over HTTPS only (localhost is allowed for local testing or a same-machine TLS proxy).

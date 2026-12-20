@@ -84,6 +84,7 @@ export function ApiKeysPage() {
   const [revokingKey, setRevokingKey] = useState<ApiKey | null>(null)
   const [quickStartOpen, setQuickStartOpen] = useState(false)
   const [newKeyIds, setNewKeyIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [pendingCreatedToast, setPendingCreatedToast] = useState<string | null>(null)
   const [initialNowMs] = useState(() => Date.now())
   const now = useMemo(() => new Date(dataUpdatedAt > 0 ? dataUpdatedAt : initialNowMs), [dataUpdatedAt, initialNowMs])
 
@@ -125,15 +126,25 @@ export function ApiKeysPage() {
     setCreateOpen(false)
     setReplacingKey(null)
     setRevokingKey(null)
+    setPendingCreatedToast(null)
   }
 
   function handleCreatedMetadata(key: ApiKey, replaced: ApiKey | null) {
     setNewKeyIds((prev) => new Set(prev).add(key.id))
-    toast.success(
+    setPendingCreatedToast(
       replaced
         ? `Created ‘${key.name}’. Revoke the old one when your tool uses the new key.`
         : `Created ‘${key.name}’.`,
     )
+  }
+
+  function handleCreateDialogClose() {
+    setCreateOpen(false)
+    setReplacingKey(null)
+    if (pendingCreatedToast) {
+      toast.success(pendingCreatedToast)
+      setPendingCreatedToast(null)
+    }
   }
 
   async function handleRefreshKeys() {
@@ -176,8 +187,9 @@ export function ApiKeysPage() {
         <div className="api-keys-heading">
           <h1>API keys</h1>
           <p>
-            Keys let tools outside {BRAND.name} read this workspace’s active policies. Each key is read-only.{' '}
-            <button type="button" className="api-keys-link" onClick={() => setQuickStartOpen(true)}>
+            Keys let tools outside {BRAND.name} read this workspace’s active policies. Each key is{' '}
+            <span className="whitespace-nowrap">read-only.</span>{' '}
+            <button type="button" className="api-keys-link whitespace-nowrap" onClick={() => setQuickStartOpen(true)}>
               How to use a key
             </button>
           </p>
@@ -204,12 +216,15 @@ export function ApiKeysPage() {
           <Clock aria-hidden="true" />
           <span>
             This workspace holds the most active keys it can. Revoke a key you no longer use, or wait for one to expire, before creating or replacing one.
+            {counts.stale > 0 && (
+              <>
+                {' '}
+                <button type="button" className="api-keys-link whitespace-nowrap" onClick={() => handleTabChange('stale')}>
+                  Show the {counts.stale} not used in 90 days
+                </button>
+              </>
+            )}
           </span>
-          {counts.stale > 0 && (
-            <button type="button" className="api-keys-link" onClick={() => handleTabChange('stale')}>
-              Show the {counts.stale} not used in 90 days
-            </button>
-          )}
         </p>
       )}
 
@@ -391,10 +406,7 @@ export function ApiKeysPage() {
           activeCount={counts.active}
           replacingKey={replacingKey}
           sessionScopeKey={sessionScopeKey}
-          onClose={() => {
-            setCreateOpen(false)
-            setReplacingKey(null)
-          }}
+          onClose={handleCreateDialogClose}
           onCreate={createRequest}
           onRefreshKeys={handleRefreshKeys}
           onCreatedMetadata={handleCreatedMetadata}

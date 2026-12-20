@@ -230,7 +230,7 @@ export function buildQuickStartCurl(baseUrl: string, workspaceId: string): strin
   const cleanBase = baseUrl.replace(/\/$/, '')
   const url = `${cleanBase}/workspaces/${encodeURIComponent(workspaceId)}/policies?status=active`
   return [
-    '# Put the key in your tool’s secrets as POLICY_DESK_API_KEY, then:',
+    '# Set POLICY_DESK_API_KEY in your secrets, then:',
     'curl -H "Authorization: Bearer $POLICY_DESK_API_KEY" \\',
     `  "${url}"`,
   ].join('\n')

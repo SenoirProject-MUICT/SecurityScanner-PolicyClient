@@ -27,11 +27,12 @@
 }
 
 .api-keys-heading p {
-  max-width: 62ch;
+  max-width: 68ch;
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--type-base);
   line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .api-keys-header-actions {
@@ -84,18 +85,19 @@
 
 .api-keys-limit-line {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 8px;
+  align-items: flex-start;
+  gap: 8px;
   margin: 16px 0 0;
   color: var(--text-secondary);
   font-size: var(--type-base);
+  line-height: 1.5;
 }
 
 .api-keys-limit-line svg {
   width: 15px;
   height: 15px;
   flex: none;
+  margin-top: 3px;
   color: var(--warning-text);
 }
 
@@ -587,18 +589,31 @@
 }
 
 .api-key-code-wrap {
-  position: relative;
   margin-top: 10px;
+  overflow: hidden;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+}
+
+.api-key-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
 }
 
 .api-key-code {
   margin: 0;
-  padding: 12px 44px 12px 14px;
+  padding: 12px 14px;
   overflow-x: auto;
   color: var(--text-primary);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-default);
-  border-radius: 10px;
+  background: transparent;
+  border: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12.5px;
   line-height: 1.55;
@@ -606,9 +621,7 @@
 }
 
 .api-key-code-copy {
-  position: absolute;
-  top: 6px;
-  right: 6px;
+  flex: none;
 }
 
 .api-key-guard-footer {
@@ -617,8 +630,11 @@
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  padding-top: 14px;
+  margin: 0 -24px -24px;
+  padding: 14px 24px;
+  background: var(--surface-subtle);
   border-top: 1px solid var(--border-default);
+  border-radius: 0 0 12px 12px;
 }
 
 .api-key-guard-question {
@@ -710,16 +726,21 @@
 
   .api-keys-bar {
     margin-top: 20px;
+    border-bottom: 0;
+    gap: 10px;
   }
 
   .api-keys-tabs {
     width: 100%;
     gap: 18px;
+    border-bottom: 1px solid var(--border-default);
   }
 
   .api-keys-tools {
     width: 100%;
     justify-content: space-between;
+    padding-top: 2px;
+    padding-bottom: 4px;
   }
 
   .api-keys-search {
@@ -745,6 +766,16 @@
   .api-key-meta,
   .api-key-nudge {
     grid-column: 1 / -1;
+  }
+
+  .api-key-meta {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .api-key-meta > span:not(:last-child)::after {
+    content: none;
+    margin: 0;
   }
 
   .api-key-expiry-group {
@@ -776,6 +807,10 @@
   .api-key-guard-footer {
     flex-direction: column-reverse;
     align-items: stretch;
+    width: auto;
+    margin: 0 -20px -24px;
+    padding: 14px 20px 20px;
+    border-radius: 0;
   }
 
   .api-key-guard-question {
