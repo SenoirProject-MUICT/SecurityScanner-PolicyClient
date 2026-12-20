@@ -34,7 +34,7 @@ def external(api):
     ) -> dict:
         return {"workspace": principal.workspace_id}
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         yield client
 
 
@@ -59,6 +59,12 @@ def test_the_database_holds_only_the_hash_of_the_key(team, db):
     assert "keyHash" not in listed[0] and "key_hash" not in listed[0]
 
 
+def assert_denied(response, what: str) -> None:
+    """Permission denied by Postgres itself (SQLSTATE 42501), not a timeout or an outage."""
+    assert response.status_code in (401, 403), f"{what}: {response.status_code} {response.text}"
+    assert response.json()["code"] == "42501", f"{what}: {response.text}"
+
+
 def test_nobody_can_reach_the_table_through_the_data_api(team, db, anon):
     created = make_key(team.admin, team.workspace)
     row = {
@@ -69,31 +75,72 @@ def test_nobody_can_reach_the_table_through_the_data_api(team, db, anon):
         "expires_at": in_days(30),
     }
 
-    for who in (team.admin.rest, team.member.rest, anon):
-        assert not who.http.get("api_keys", params={"select": "*"}).is_success
-        assert not who.insert("api_keys", row).is_success
+    for name, who in (("owner", team.admin.rest), ("reviewer", team.member.rest), ("anon", anon)):
+        assert_denied(who.http.get("api_keys", params={"select": "*"}), f"{name} select")
+        assert_denied(who.insert("api_keys", row), f"{name} insert")
         patched = who.update("api_keys", {"revoked_at": None}, id=created["id"])
-        assert not patched.is_success
-        assert not who.delete("api_keys", id=created["id"]).is_success
+        assert_denied(patched, f"{name} update")
+        assert_denied(who.delete("api_keys", id=created["id"]), f"{name} delete")
+        digest = {"p_key_hash": "0" * 64}
+        assert_denied(who.rpc("find_api_key", digest), f"{name} find_api_key")
+        assert_denied(who.rpc("touch_api_key", {"p_key_id": created["id"]}), f"{name} touch")
 
     assert len(db.select("api_keys", workspace_id=team.workspace)) == 1
 
 
+def test_the_service_role_has_exactly_the_grants_the_api_needs(team, db):
+    created = make_key(team.admin, team.workspace)
+
+    assert db.select("api_keys", id=created["id"])  # select
+    assert db.update("api_keys", {"name": "renamed"}, id=created["id"]).is_success  # update
+    # Never delete: revoked keys stay as history.
+    assert_denied(db.delete("api_keys", id=created["id"]), "service role delete")
+    found = db.rpc(
+        "find_api_key", {"p_key_hash": hashlib.sha256(created["key"].encode()).hexdigest()}
+    )
+    assert found.status_code == 200 and found.json()[0]["id"] == created["id"]
+
+
+def test_last_used_only_moves_forward_and_at_most_every_five_minutes(team, db):
+    key_id = make_key(team.admin, team.workspace)["id"]
+
+    def last_used() -> str | None:
+        return db.select("api_keys", id=key_id)[0]["last_used_at"]
+
+    assert db.rpc("touch_api_key", {"p_key_id": key_id}).is_success
+    first = last_used()
+    assert first is not None
+    assert db.rpc("touch_api_key", {"p_key_id": key_id}).is_success
+    assert last_used() == first  # used a moment ago: not written again
+
+    ahead = (datetime.now(UTC) + timedelta(minutes=30)).isoformat()
+    assert db.update("api_keys", {"last_used_at": ahead}, id=key_id).is_success
+    assert db.rpc("touch_api_key", {"p_key_id": key_id}).is_success
+    assert datetime.fromisoformat(last_used()) == datetime.fromisoformat(ahead)  # never backwards
+
+    stale = (datetime.now(UTC) - timedelta(minutes=10)).isoformat()
+    assert db.update("api_keys", {"last_used_at": stale}, id=key_id).is_success
+    assert db.rpc("touch_api_key", {"p_key_id": key_id}).is_success
+    assert datetime.fromisoformat(last_used()) > datetime.fromisoformat(stale)
+
+
+CHECK_VIOLATION, NOT_NULL_VIOLATION = "23514", "23502"
+
+
 @pytest.mark.parametrize(
-    "bad",
+    ("bad", "sqlstate"),
     [
-        {"key_hash": "not-a-hash"},
-        {"key_hash": "A" * 64},
-        {"prefix": "sk_live_abcd"},
-        {"name": "   "},
-        {"scopes": []},
-        {"scopes": ["policies:write"]},
-        {"expires_at": None},
-        {"expires_at": "9999-01-01T00:00:00Z"},
-        {"expires_at": "2030-01-01"},
+        ({"key_hash": "not-a-hash"}, CHECK_VIOLATION),
+        ({"key_hash": "A" * 64}, CHECK_VIOLATION),
+        ({"prefix": "sk_live_abcd"}, CHECK_VIOLATION),
+        ({"name": "   "}, CHECK_VIOLATION),
+        ({"scopes": []}, CHECK_VIOLATION),
+        ({"scopes": ["policies:write"]}, CHECK_VIOLATION),
+        ({"expires_at": None}, NOT_NULL_VIOLATION),
+        ({"expires_at": "FAR_FUTURE"}, CHECK_VIOLATION),
     ],
 )
-def test_the_database_refuses_malformed_rows(team, db, bad):
+def test_the_database_refuses_malformed_rows(team, db, bad, sqlstate):
     row = {
         "workspace_id": team.workspace,
         "name": "ok",
@@ -102,7 +149,14 @@ def test_the_database_refuses_malformed_rows(team, db, bad):
         "expires_at": in_days(30),
         **bad,
     }
-    assert not db.insert("api_keys", row).is_success
+    if row["expires_at"] == "FAR_FUTURE":
+        row["expires_at"] = in_days(800)  # past the 731-day limit, whatever today's date is
+
+    response = db.insert("api_keys", row)
+
+    assert response.status_code == 400, response.text
+    assert response.json()["code"] == sqlstate, response.text
+    assert db.select("api_keys", workspace_id=team.workspace) == []
 
 
 def test_a_key_without_an_expiry_cannot_be_inserted_even_with_the_service_role(team, db):
@@ -112,7 +166,8 @@ def test_a_key_without_an_expiry_cannot_be_inserted_even_with_the_service_role(t
         "prefix": "pdk_live_abcd",
         "key_hash": "c" * 64,
     }
-    assert db.insert("api_keys", row).status_code == 400
+    response = db.insert("api_keys", row)
+    assert response.status_code == 400 and response.json()["code"] == NOT_NULL_VIOLATION
     assert db.select("api_keys", workspace_id=team.workspace) == []
 
 
@@ -139,7 +194,8 @@ def test_a_hash_can_only_belong_to_one_key(team, db):
         "expires_at": in_days(30),
     }
     assert db.insert("api_keys", row).is_success
-    assert db.insert("api_keys", row).status_code == 409
+    duplicate = db.insert("api_keys", row)
+    assert duplicate.status_code == 409 and duplicate.json()["code"] == "23505"
 
 
 def test_a_key_reads_its_workspace_and_records_when_it_was_used(team, db, external):
@@ -214,21 +270,33 @@ def test_the_database_caps_active_keys_at_25_and_a_revoke_frees_a_slot(team, db)
     )
 
 
-def test_the_cap_holds_when_creates_race(team, db):
+def test_the_cap_holds_when_inserts_race(team, db):
+    """Eight inserts released together by a barrier compete for the last two slots. They go
+    straight to the table so only the trigger's lock decides, not the API's pace."""
     from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
 
     for _ in range(23):
         make_key(team.admin, team.workspace)
+    racers = 8
+    start = Barrier(racers)
 
-    def create(index: int) -> int:
-        return team.admin.post(
-            "/api-keys", team.workspace, json={"name": f"race {index}"}
-        ).status_code
+    def insert(index: int):
+        row = {
+            "workspace_id": team.workspace,
+            "name": f"race {index}",
+            "prefix": "pdk_live_abcd",
+            "key_hash": f"{index:064x}",
+            "expires_at": in_days(30),
+        }
+        start.wait(timeout=30)
+        return db.insert("api_keys", row)
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        statuses = sorted(pool.map(create, range(6)))
+    with ThreadPoolExecutor(max_workers=racers) as pool:
+        responses = list(pool.map(insert, range(racers)))
 
-    assert statuses == [201, 201, 409, 409, 409, 409]
+    outcomes = sorted((r.status_code, "" if r.is_success else r.json()["code"]) for r in responses)
+    assert outcomes == [(201, "")] * 2 + [(409, "PT409")] * 6
     assert len(db.select("api_keys", workspace_id=team.workspace)) == 25
 
 

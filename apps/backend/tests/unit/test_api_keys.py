@@ -8,7 +8,9 @@ import base64
 import hashlib
 import json
 import logging
+import socket
 import threading
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -31,6 +33,22 @@ from policydesk_api.services import api_keys as service
 WS = str(uuid.uuid4())
 OTHER_WS = str(uuid.uuid4())
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _no_network_attempts_hide_behind_401s(monkeypatch):
+    """get_current_user turns any error from the auth call, a refused socket included, into a 401.
+    Fail the test if anything here tried to open a connection, so a 401 always means the code
+    refused the credential."""
+    attempts: list[object] = []
+
+    def record(self, *args):
+        attempts.append(args)
+        raise OSError("blocked")
+
+    monkeypatch.setattr(socket.socket, "connect", record)
+    yield
+    assert attempts == [], f"unexpected network use: {attempts}"
 
 
 # ---- fakes -------------------------------------------------------------------------------------
@@ -66,8 +84,9 @@ class FakeTable:
         self.rows.append(stored)
         return dict(stored)
 
-    def list_keys(self, client, workspace_id: str) -> list[dict]:
-        return [dict(r) for r in self.rows if r["workspace_id"] == workspace_id]
+    def list_keys(self, client, workspace_id: str, limit: int, offset: int) -> list[dict]:
+        rows = [dict(r) for r in self.rows if r["workspace_id"] == workspace_id]
+        return rows[offset : offset + limit]
 
     def get_by_hash(self, client, key_hash: str) -> dict | None:
         found = [r for r in self.rows if r["key_hash"] == key_hash]
@@ -84,11 +103,16 @@ class FakeTable:
                 return dict(row)
         return None
 
-    def touch_last_used(self, client, key_id: str, now_iso: str) -> None:
+    def touch_last_used(self, client, key_id: str) -> None:
+        """What the `touch_api_key` function does: set it only when it is empty or 5 minutes old."""
         self.touches += 1
+        now = datetime.now(UTC)
         for row in self.rows:
-            if row["id"] == key_id:
-                row["last_used_at"] = now_iso
+            if row["id"] == key_id and (
+                row["last_used_at"] is None
+                or datetime.fromisoformat(row["last_used_at"]) <= now - timedelta(minutes=5)
+            ):
+                row["last_used_at"] = now.isoformat()
 
 
 @pytest.fixture
@@ -353,7 +377,9 @@ def external(table, roles, monkeypatch):
     ) -> dict:
         return {}
 
-    return SimpleNamespace(client=TestClient(app), table=table)
+    return SimpleNamespace(
+        client=TestClient(app, base_url="https://testserver"), table=table, app=app
+    )
 
 
 def get(external, key: str | None, workspace: str = WS, path: str = "policies"):
@@ -393,8 +419,17 @@ def test_the_scheme_name_is_case_insensitive(external, roles):
     assert response.status_code == 200
 
 
-def test_a_user_session_token_is_not_an_api_key(external):
-    assert get(external, "eyJhbGciOiJIUzI1NiJ9.e30.signature").status_code == 401
+def session_token(user_id: str = "owner") -> str:
+    """A signed, JWT-shaped session token like the ones Supabase issues."""
+    import jwt
+
+    return jwt.encode({"sub": user_id, "role": "authenticated"}, "x" * 32, algorithm="HS256")
+
+
+def test_a_user_session_token_is_not_an_api_key(external, roles):
+    key = create(external.table, roles)["key"]
+    assert get(external, key).status_code == 200  # control: the same route accepts a key
+    assert get(external, session_token()).status_code == 401
 
 
 def test_an_unknown_key_is_401(external):
@@ -679,15 +714,293 @@ def test_bad_bodies_are_422(web):
     assert web.post(url, params=params, json={"name": "x\u0000y"}).status_code == 422
 
 
-def test_management_routes_are_not_reachable_with_an_api_key(web, table, roles):
-    key = create(table, roles)["key"]
-    web.act_as("owner")
-    # An API key is not a user session: the management routes still ask for a signed-in user.
-    from policydesk_api.api.dependencies import get_current_user
+def test_management_routes_take_a_session_and_refuse_an_api_key(table, roles, monkeypatch):
+    """Real get_current_user, with only Supabase's token check faked: a session works (control),
+    an API key is refused by that check, and nothing falls through to a network error."""
+    from policydesk_api.api import dependencies
     from policydesk_api.main import app
 
-    app.dependency_overrides.pop(get_current_user, None)
-    response = TestClient(app).get(
+    good = session_token("owner")
+    seen: list[str] = []
+
+    class FakeAuth:
+        def get_user(self, token):
+            seen.append(token)
+            if token != good:
+                raise ValueError("invalid JWT")
+            meta = {"full_name": "Owner"}
+            return SimpleNamespace(
+                user=SimpleNamespace(
+                    id="owner", email="o@example.com", user_metadata=meta, created_at=None
+                )
+            )
+
+    monkeypatch.setattr(
+        dependencies,
+        "create_user_client",
+        lambda token: SimpleNamespace(auth=FakeAuth(), postgrest=MagicMock()),
+    )
+    monkeypatch.setattr(service, "get_admin_client", MagicMock())
+    client = TestClient(app)
+    key = create(table, roles)["key"]
+
+    session = client.get(
+        "/api/v1/api-keys", params={"workspace_id": WS}, headers={"Authorization": f"Bearer {good}"}
+    )
+    with_key = client.get(
         "/api/v1/api-keys", params={"workspace_id": WS}, headers={"Authorization": f"Bearer {key}"}
     )
-    assert response.status_code == 401
+
+    assert session.status_code == 200
+    assert with_key.status_code == 401
+    assert seen == [good, key]  # the key really reached the session check and failed there
+
+
+# ---- concurrency: lookups really overlap -----------------------------------------------------------
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+def slow_lookups(monkeypatch, seconds: float = 0.15):
+    """Replace the database lookup with one that takes a while, counting calls and overlap."""
+    stats = SimpleNamespace(calls=0, running=0, peak=0, lock=threading.Lock())
+
+    def lookup(client, key_hash):
+        with stats.lock:
+            stats.calls += 1
+            stats.running += 1
+            stats.peak = max(stats.peak, stats.running)
+        time.sleep(seconds)
+        with stats.lock:
+            stats.running -= 1
+        return None
+
+    monkeypatch.setattr(repository, "get_by_hash", lookup)
+    return stats
+
+
+async def burst(external, keys_to_send: list[str]) -> list:
+    import anyio
+    import httpx
+
+    transport = httpx.ASGITransport(app=external.app)
+    results: list = [None] * len(keys_to_send)
+
+    async with httpx.AsyncClient(transport=transport, base_url="https://testserver") as client:
+
+        async def one(index: int, key: str) -> None:
+            results[index] = await client.get(
+                f"/ext/workspaces/{WS}/policies", headers={"Authorization": f"Bearer {key}"}
+            )
+
+        async with anyio.create_task_group() as group:
+            for index, key in enumerate(keys_to_send):
+                group.start_soon(one, index, key)
+    return results
+
+
+@pytest.mark.anyio
+async def test_parallel_requests_with_the_same_bad_key_share_one_lookup(
+    external, monkeypatch, settings_env
+):
+    settings_env(api_key_failures_per_key="3")
+    stats = slow_lookups(monkeypatch)
+    bad = keys.generate_key().plaintext
+
+    first = await burst(external, [bad] * 8)
+
+    assert stats.calls == 1  # not eight database lookups
+    assert [r.status_code for r in first] == [401] * 8
+    # Every one of the eight failures was counted, so the next attempt is already limited.
+    assert (await burst(external, [bad]))[0].status_code == 429
+    assert stats.calls == 1
+
+
+@pytest.mark.anyio
+async def test_the_number_of_lookups_running_at_once_is_bounded(
+    external, monkeypatch, settings_env
+):
+    settings_env(api_key_max_concurrent_lookups="3")
+    stats = slow_lookups(monkeypatch)
+
+    results = await burst(external, [keys.generate_key().plaintext for _ in range(12)])
+
+    codes = [r.status_code for r in results]
+    assert stats.peak <= 3
+    assert codes.count(401) == stats.calls <= 3
+    assert codes.count(429) == 12 - stats.calls
+    assert all(r.headers["retry-after"] == "1" for r in results if r.status_code == 429)
+
+
+@pytest.mark.anyio
+async def test_a_valid_key_still_works_in_a_burst_of_its_own_requests(external, roles):
+    key = create(external.table, roles)["key"]
+
+    results = await burst(external, [key] * 20)
+
+    assert [r.status_code for r in results] == [200] * 20
+
+
+def test_when_the_limiter_is_full_the_oldest_entry_is_evicted_and_new_failures_are_tracked():
+    from policydesk_api.core.rate_limit import BoundedRateLimiter
+
+    now = [0.0]
+    limiter = BoundedRateLimiter(900, 3, clock=lambda: now[0])
+    for index in range(3):
+        limiter.record(f"flood-{index}")
+        now[0] += 1
+
+    limiter.record("revoked-key")  # at capacity: the oldest bucket makes room
+
+    assert len(limiter._attempts) == 3
+    assert "flood-0" not in limiter._attempts
+    for _ in range(2):
+        limiter.record("revoked-key")
+    assert limiter.retry_after("revoked-key", 3) is not None
+
+
+def test_a_full_limiter_does_not_rescan_its_entries_on_every_new_failure():
+    from policydesk_api.core.rate_limit import BoundedRateLimiter
+
+    class Counting(BoundedRateLimiter):
+        scans = 0
+
+        def _sweep(self, now):
+            type(self).scans += 1
+            return super()._sweep(now)
+
+    limiter = Counting(900, 50)
+    for index in range(500):
+        limiter.record(f"k{index}")
+    assert Counting.scans == 0
+    assert len(limiter._attempts) == 50
+
+
+# ---- transport, forwarded headers, input strictness, paging --------------------------------------
+
+
+def test_a_key_sent_over_plain_http_from_another_machine_is_refused_before_any_lookup(
+    external, roles, monkeypatch
+):
+    key = create(external.table, roles)["key"]
+    lookups = MagicMock()
+    monkeypatch.setattr(repository, "get_by_hash", lookups)
+    plain = TestClient(external.app, base_url="http://testserver")  # peer "testclient": not local
+
+    refused = plain.get(
+        f"/ext/workspaces/{WS}/policies", headers={"Authorization": f"Bearer {key}"}
+    )
+
+    assert refused.status_code == 400
+    assert "HTTPS" in refused.json()["detail"]
+    lookups.assert_not_called()
+
+
+@pytest.mark.parametrize("peer", ["127.0.0.1", "::1"])
+def test_plain_http_is_fine_from_this_machine_for_example_a_tls_proxy_beside_the_api(
+    external, roles, peer
+):
+    key = create(external.table, roles)["key"]
+    local = TestClient(external.app, base_url="http://testserver", client=(peer, 50000))
+
+    response = local.get(
+        f"/ext/workspaces/{WS}/policies", headers={"Authorization": f"Bearer {key}"}
+    )
+
+    assert response.status_code == 200
+
+
+def test_the_tls_requirement_can_be_switched_off_for_a_trusted_network(
+    external, roles, settings_env
+):
+    settings_env(api_key_require_tls="false")
+    key = create(external.table, roles)["key"]
+    plain = TestClient(external.app, base_url="http://testserver")
+
+    assert (
+        plain.get(
+            f"/ext/workspaces/{WS}/policies", headers={"Authorization": f"Bearer {key}"}
+        ).status_code
+        == 200
+    )
+
+
+def test_forwarded_headers_do_not_change_the_address_failures_are_counted_for(
+    external, settings_env
+):
+    """The limiter keys on the socket peer; a caller cannot dodge it by naming another address."""
+    settings_env(api_key_failures_per_key="2")
+    bad = keys.generate_key().plaintext
+    codes = [
+        external.client.get(
+            f"/ext/workspaces/{WS}/policies",
+            headers={"Authorization": f"Bearer {bad}", "X-Forwarded-For": f"203.0.113.{index}"},
+        ).status_code
+        for index in range(4)
+    ]
+    assert codes == [401, 401, 429, 429]
+
+
+@pytest.mark.parametrize("expires", [True, False, "90", "1", 90.0])
+def test_the_expiry_must_be_a_real_integer_not_a_bool_or_a_numeric_string(web, table, expires):
+    created = web.post(
+        "/api/v1/api-keys",
+        params={"workspace_id": WS},
+        json={"name": "CI", "expiresInDays": expires},
+    )
+    assert created.status_code == 422
+    assert table.rows == []
+
+
+def test_the_listing_is_bounded_and_can_be_paged(web, table, roles):
+    for index in range(7):
+        create(table, roles, name=f"key {index}")
+
+    first = web.get("/api/v1/api-keys", params={"workspace_id": WS, "limit": 3}).json()
+    rest = web.get("/api/v1/api-keys", params={"workspace_id": WS, "limit": 3, "offset": 3}).json()
+    default = web.get("/api/v1/api-keys", params={"workspace_id": WS}).json()
+
+    assert [k["name"] for k in first] == ["key 0", "key 1", "key 2"]
+    assert [k["name"] for k in rest] == ["key 3", "key 4", "key 5"]
+    assert len(default) == 7
+    for bad in ({"limit": 0}, {"limit": 201}, {"offset": -1}):
+        response = web.get("/api/v1/api-keys", params={"workspace_id": WS, **bad})
+        assert response.status_code == 422
+
+
+def test_the_key_digest_travels_in_a_post_body_not_in_a_url():
+    client = MagicMock()
+    client.rpc.return_value.execute.return_value.data = [{"id": "k1", "key_hash": "h" * 64}]
+
+    row = repository.get_by_hash(client, "h" * 64)
+
+    assert row == {"id": "k1", "key_hash": "h" * 64}
+    client.rpc.assert_called_once_with("find_api_key", {"p_key_hash": "h" * 64})
+    client.table.assert_not_called()  # the table builder is what puts filters in the URL
+
+
+def test_an_unknown_digest_is_none():
+    client = MagicMock()
+    client.rpc.return_value.execute.return_value.data = []
+    assert repository.get_by_hash(client, "0" * 64) is None
+
+
+def test_last_used_is_written_by_one_database_function_that_only_moves_it_forward():
+    client = MagicMock()
+
+    repository.touch_last_used(client, "key-1")
+
+    client.rpc.assert_called_once_with("touch_api_key", {"p_key_id": "key-1"})
+    client.table.assert_not_called()
+
+
+def test_a_stale_write_cannot_move_last_used_backwards(table, roles):
+    created = create(table, roles)
+    row = table.rows[0]
+    row["last_used_at"] = (NOW + timedelta(minutes=1)).isoformat()
+    with time_machine.travel(NOW, tick=False):
+        table.touch_last_used(None, created["id"])
+    assert row["last_used_at"] == (NOW + timedelta(minutes=1)).isoformat()

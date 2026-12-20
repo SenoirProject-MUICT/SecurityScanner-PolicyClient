@@ -106,10 +106,32 @@ def get_sign_in_limiter() -> RateLimiter:
     return RateLimiter(settings.rate_limit_window_seconds, settings.rate_limit_max_tracked_keys)
 
 
+class BoundedRateLimiter(RateLimiter):
+    """A limiter that still tracks new failures when it is full.
+
+    The base class sweeps every key when it fills up and then stops tracking, so a flood of
+    invented keys makes each new failure rescan all of them and leaves later failures uncounted.
+    Here a full limiter evicts its oldest key instead: constant work, and the key being limited
+    right now is always tracked.
+    """
+
+    def record(self, key: str) -> float | None:
+        now = self._clock()
+        attempts = self._live(key, now)
+        if attempts is None:
+            if len(self._attempts) >= self._max_tracked:
+                del self._attempts[next(iter(self._attempts))]
+            attempts = self._attempts[key] = deque()
+        attempts.append(now)
+        return now
+
+
 @lru_cache
-def get_api_key_limiter() -> RateLimiter:
+def get_api_key_limiter() -> BoundedRateLimiter:
     settings = get_settings()
-    return RateLimiter(settings.rate_limit_window_seconds, settings.rate_limit_max_tracked_keys)
+    return BoundedRateLimiter(
+        settings.rate_limit_window_seconds, settings.rate_limit_max_tracked_keys
+    )
 
 
 def too_many_attempts(wait_seconds: int) -> HTTPException:

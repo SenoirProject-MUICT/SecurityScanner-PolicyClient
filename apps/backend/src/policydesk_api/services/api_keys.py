@@ -71,9 +71,20 @@ def _clean_scopes(scopes: list[str] | None) -> list[str]:
     return unique
 
 
-def list_keys(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
+DEFAULT_LIST_LIMIT = 100
+MAX_LIST_LIMIT = 200
+
+
+def list_keys(
+    user: AuthenticatedUser,
+    workspace_id: str,
+    limit: int = DEFAULT_LIST_LIMIT,
+    offset: int = 0,
+) -> list[dict]:
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, MANAGE_KEYS)
-    return [_public(row) for row in repository.list_keys(get_admin_client(), workspace_id)]
+    limit = max(1, min(limit, MAX_LIST_LIMIT))
+    rows = repository.list_keys(get_admin_client(), workspace_id, limit, max(0, offset))
+    return [_public(row) for row in rows]
 
 
 def create_key(

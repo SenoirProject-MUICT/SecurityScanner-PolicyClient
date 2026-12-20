@@ -8,9 +8,15 @@ router = APIRouter(prefix="/api-keys", tags=["api keys"])
 
 
 @router.get("")
-def list_api_keys(user: CurrentUser, workspace_id: str = Query(min_length=1)) -> list[dict]:
-    """The workspace's keys (never the secret or its hash). Owners and security admins only."""
-    return service.list_keys(user, workspace_id)
+def list_api_keys(
+    user: CurrentUser,
+    workspace_id: str = Query(min_length=1),
+    limit: int = Query(service.DEFAULT_LIST_LIMIT, ge=1, le=service.MAX_LIST_LIMIT),
+    offset: int = Query(0, ge=0, le=100_000),
+) -> list[dict]:
+    """One page of the workspace's keys, newest first (never the secret or its hash). Owners
+    and security admins only. A page shorter than `limit` is the last one."""
+    return service.list_keys(user, workspace_id, limit, offset)
 
 
 @router.post("", status_code=201)

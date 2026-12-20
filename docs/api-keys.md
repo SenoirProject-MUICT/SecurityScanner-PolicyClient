@@ -35,6 +35,18 @@ The `201` response contains the key in `key` (and is sent with `Cache-Control: n
   "revokedAt": null, "createdBy": "…", "key": "pdk_live_Qk3v…" }
 ```
 
+## Transport security: HTTPS only
+
+A key is a bearer secret: anyone who can read one request can replay it. The API therefore **refuses a key sent over plain HTTP** (`400`, "API keys must be sent over HTTPS.") unless the connection comes from this computer itself (`127.0.0.1` or `::1`, for example a TLS proxy running beside the API). Nothing is looked up for a refused request.
+
+- Put a TLS-terminating reverse proxy (or your platform's HTTPS endpoint) in front of the API and call it with `https://`. A proxy on the same machine as the API works as is.
+- `pnpm start` with the network option serves the API over plain HTTP on your LAN, so keys are refused there (it prints a warning). Use a TLS proxy for external tools, or run them on the same computer.
+- `POLICYDESK_API_KEY_REQUIRE_TLS=false` switches the check off. Do that only on a network you fully trust, or when TLS is terminated by a proxy on *another* machine; the API cannot see that and will otherwise refuse the proxy's plain-HTTP hop.
+
+## Client address and proxy headers
+
+Limits and logs use the address of the socket peer. `pnpm start` and `pnpm backend` run uvicorn with `--no-proxy-headers`, so a caller cannot choose its own address with `X-Forwarded-For`. If you run uvicorn another way, do not enable proxy headers for traffic that reaches the API directly; trust forwarded headers only from a proxy you operate that overwrites them (`--forwarded-allow-ips` set to that proxy's address, never `*`).
+
 ## Use a key
 
 Send it as a bearer token to an external route of the workspace it belongs to:
@@ -46,14 +58,16 @@ curl -H "Authorization: Bearer $POLICY_DESK_API_KEY" "$API/<external route for t
 | Answer | Meaning |
 | --- | --- |
 | `401` | No key, a malformed key, or a key that is unknown, revoked or expired (one identical message, on purpose). Carries `WWW-Authenticate: Bearer`. |
+| `400` | The key was sent over plain HTTP from another machine (see above). |
 | `403` | The key is valid but lacks the scope the route needs, or belongs to a different workspace than the one in the URL. |
-| `429` | This exact key was rejected too many times from your address recently (for example a revoked or expired key that is still being sent). Wait for `Retry-After` seconds. Failures are counted per address **and** key, so a valid key is never slowed, even behind a shared proxy. |
+| `429` | This exact key was rejected too many times from your address recently (for example a revoked or expired key that is still being sent). Wait for `Retry-After` seconds. Failures are counted per address **and** key, so a valid key is never slowed, even behind a shared proxy. Requests that arrive together with the same key share one lookup, and every failure among them counts. |
+| `429`, `Retry-After: 1`, "The API is busy" | More key lookups than `POLICYDESK_API_KEY_MAX_CONCURRENT_LOOKUPS` (default 16) were running at once. Retry in a moment. This bounds what a flood of invented keys can cost the database; during such a flood it can also turn a valid key away for a second. |
 
 `lastUsedAt` is updated at most once every 5 minutes per key.
 
 ## List keys
 
-`GET /api/v1/api-keys?workspace_id=…` returns the workspace's keys (newest first) with `prefix`, `scopes`, `createdAt`, `lastUsedAt`, `expiresAt` and `revokedAt`. It never returns the key or its hash.
+`GET /api/v1/api-keys?workspace_id=…` returns one page of the workspace's keys (newest first; `limit` 1–200, default 100, and `offset`; a page shorter than `limit` is the last) with `prefix`, `scopes`, `createdAt`, `lastUsedAt`, `expiresAt` and `revokedAt`. It never returns the key or its hash.
 
 ## Rotate a key
 

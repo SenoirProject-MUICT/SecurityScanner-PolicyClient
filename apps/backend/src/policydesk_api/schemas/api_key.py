@@ -14,8 +14,9 @@ class ApiKeyInput(BaseModel):
 
     name: str = Field(min_length=1, max_length=200)
     scopes: list[str] | None = Field(default=None, max_length=10)
-    # Every key expires: left out means the default, and null or a number outside the range is a 422.
-    expires_in_days: int = Field(default=DEFAULT_EXPIRY_DAYS, ge=1, le=MAX_EXPIRY_DAYS)
+    # Every key expires: left out means the default; null, a number outside the range, `true` (which
+    # would be 1 day) and numeric strings are a 422. Strict, so nothing is coerced into a day count.
+    expires_in_days: int = Field(default=DEFAULT_EXPIRY_DAYS, ge=1, le=MAX_EXPIRY_DAYS, strict=True)
 
     @field_validator("name")
     @classmethod
