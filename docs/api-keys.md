@@ -1,0 +1,93 @@
+# Workspace API keys
+
+API keys let an external tool (a script, a CI job, a scanner) call the read-only external API of one workspace. The web client does not use them and its sign-in is unchanged: a key is **not** a user session, and a user session token is **not** accepted on external routes.
+
+- A key belongs to one workspace and can only read that workspace.
+- A key has scopes. Today there is one: `policies:read`.
+- The full key is shown **once**, when it is created. Only its SHA-256 is stored, so it cannot be shown again; lose it and you create a new one.
+- Only the workspace **owner** and **security admins** can create, list and revoke keys. Reviewers cannot.
+
+## Key format
+
+```text
+pdk_live_<43 characters of URL-safe base64>     e.g. pdk_live_Qk3v...  (32 random bytes)
+```
+
+The fixed `pdk_live_` prefix makes a leaked key easy to find with secret scanners (for example a GitHub secret-scanning custom pattern `pdk_live_[A-Za-z0-9_-]{43}`). Lists show only the prefix plus 4 characters of the secret (`pdk_live_Qk3v`) so you can tell keys apart.
+
+## Create a key
+
+You need a signed-in session (the same token the web client uses).
+
+```sh
+curl -X POST "$API/api/v1/api-keys?workspace_id=$WORKSPACE" \
+  -H "Authorization: Bearer $SESSION_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "CI scanner", "scopes": ["policies:read"], "expiresInDays": 90}'
+```
+
+`name` is 1–80 characters. `scopes` defaults to `["policies:read"]`. **Every key expires**: `expiresInDays` is 1–730 and defaults to **90** when you leave it out. `null`, `0`, a number above 730 or a non-number is a `422`; there are no keys that never expire. The database enforces the same rule (the column is `NOT NULL` and cannot be more than 731 days after creation), so no other code path can create one. A workspace can hold 25 active (not revoked, not expired) keys; the database enforces this, so simultaneous creates cannot exceed it (`409` when full).
+
+The `201` response contains the key in `key` (and is sent with `Cache-Control: no-store`). Store it in your secret manager now:
+
+```json
+{ "id": "…", "workspaceId": "…", "name": "CI scanner", "prefix": "pdk_live_Qk3v",
+  "scopes": ["policies:read"], "createdAt": "…", "expiresAt": "…", "lastUsedAt": null,
+  "revokedAt": null, "createdBy": "…", "key": "pdk_live_Qk3v…" }
+```
+
+## Transport security: HTTPS only
+
+A key is a bearer secret: anyone who can read one request can replay it. The API therefore **refuses a key sent over plain HTTP** (`400`, "API keys must be sent over HTTPS.") unless the connection comes from this computer itself (`127.0.0.1` or `::1`, for example a TLS proxy running beside the API). Nothing is looked up for a refused request.
+
+- Put a TLS-terminating reverse proxy (or your platform's HTTPS endpoint) in front of the API and call it with `https://`. A proxy on the same machine as the API works as is.
+- `pnpm start` with the network option serves the API over plain HTTP on your LAN, so keys are refused there (it prints a warning). Use a TLS proxy for external tools, or run them on the same computer.
+- `POLICYDESK_API_KEY_REQUIRE_TLS=false` switches the check off. Do that only on a network you fully trust, or when TLS is terminated by a proxy on *another* machine; the API cannot see that and will otherwise refuse the proxy's plain-HTTP hop.
+
+## Client address and proxy headers
+
+Limits and logs use the address of the socket peer. `pnpm start` and `pnpm backend` run uvicorn with `--no-proxy-headers`, so a caller cannot choose its own address with `X-Forwarded-For`. If you run uvicorn another way, do not enable proxy headers for traffic that reaches the API directly; trust forwarded headers only from a proxy you operate that overwrites them (`--forwarded-allow-ips` set to that proxy's address, never `*`).
+
+## Use a key
+
+Send it as a bearer token to an external route of the workspace it belongs to:
+
+```sh
+curl -H "Authorization: Bearer $POLICY_DESK_API_KEY" "$API/<external route for the workspace>"
+```
+
+| Answer | Meaning |
+| --- | --- |
+| `401` | No key, a malformed key, or a key that is unknown, revoked or expired (one identical message, on purpose). Carries `WWW-Authenticate: Bearer`. |
+| `400` | The key was sent over plain HTTP from another machine (see above). |
+| `403` | The key is valid but lacks the scope the route needs, or belongs to a different workspace than the one in the URL. |
+| `429` | This exact key was rejected too many times from your address recently (for example a revoked or expired key that is still being sent). Wait for `Retry-After` seconds. Failures are counted per address **and** key, so a valid key is never slowed, even behind a shared proxy. Requests that arrive together with the same key share one lookup, and every failure among them counts. |
+| `429`, `Retry-After: 1`, "The API is busy" | More key lookups than `POLICYDESK_API_KEY_MAX_CONCURRENT_LOOKUPS` (default 16) were running at once. Retry in a moment. This bounds what a flood of invented keys can cost the database; during such a flood it can also turn a valid key away for a second. |
+
+`lastUsedAt` is updated at most once every 5 minutes per key.
+
+## List keys
+
+`GET /api/v1/api-keys?workspace_id=…` returns one page of the workspace's keys (newest first; `limit` 1–200, default 100, and `offset`; a page shorter than `limit` is the last) with `prefix`, `scopes`, `createdAt`, `lastUsedAt`, `expiresAt` and `revokedAt`. It never returns the key or its hash.
+
+## Rotate a key
+
+There is no "edit the secret" step, by design. Because every key expires, plan rotation before the date in `expiresAt` (default: every 90 days). Rotate with an overlap so nothing breaks:
+
+1. Create a new key with the same scopes.
+2. Deploy the new key to the tool, and check that it works (its `lastUsedAt` fills in).
+3. Revoke the old key.
+
+## Revoke a key
+
+```sh
+curl -X POST "$API/api/v1/api-keys/$KEY_ID/revoke?workspace_id=$WORKSPACE" \
+  -H "Authorization: Bearer $SESSION_TOKEN"
+```
+
+The key stops working on the very next request, with no cache to wait out. Revoking again changes nothing, and the revoked row stays in the list as an audit trail. Revoke a key at once if it may have leaked.
+
+## Operations notes
+
+- `POLICYDESK_API_KEY_FAILURES_PER_KEY` (default 60) is how many times the same rejected key may be sent from one client address in the rate-limit window (`POLICYDESK_RATE_LIMIT_WINDOW_SECONDS`, 15 minutes) before it gets `429`. A valid key is never counted. Like the sign-in limits, the counters live in the API process's memory.
+- The table `public.api_keys` has row level security on, no policies, and no privileges for `anon` or `authenticated`: only the API's service role can read it, so `key_hash` is never reachable from a browser or the data API.
+- Not done yet (follow-ups): a per-key request rate limit for valid keys, a settings screen for managing keys, and an audit-log entry per key event.
