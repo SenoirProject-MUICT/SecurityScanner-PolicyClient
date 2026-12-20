@@ -14,6 +14,7 @@ import { canChangePolicyStatus, canCreatePolicy, canManageMembers } from '@/libs
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { usePolicies } from '@/libs/policies/hooks'
 import { wasWorkspaceEmpty } from '@/libs/policies/empty-workspace'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { readOverviewSectionCounts, rememberOverviewSectionCounts } from '@/libs/policies/overview-cards'
 import { useAuth } from '@/stores/auth-store'
 import { getPolicyLifecycle, type Policy, type PolicyActivity, type PolicyActivityType, type PolicyDraftInput } from '@/libs/policies'
@@ -161,13 +162,13 @@ export function OverviewPage() {
       if (signal?.aborted) {
         // Cancel closed the dialog, but the server already applied the change. Say so instead of hiding it.
         toast.success(`${outcome} before you cancelled`, {
-          description: policy.name,
+          description: formatPolicyDisplayName(policy.name),
           action: { label: 'Open policy', onClick: () => navigate(`/policies/${policy.id}`) },
         })
         return policy
       }
       setEditorOpen(false)
-      toast.success(outcome, { description: policy.name })
+      toast.success(outcome, { description: formatPolicyDisplayName(policy.name) })
       navigate(`/policies/${policy.id}`)
       return policy
     } catch (cause) { toast.error('Could not create policy', { description: getMessage(cause) }); throw cause }
@@ -311,7 +312,7 @@ export function OverviewPage() {
               : <ul className="ov-policy-list">
               {recent.map((policy) => <li key={policy.id}>
                 <Link className="ov-policy-row" to={withWorkspaceId(`/policies/${policy.id}`, workspaceId)}>
-                  <span className="ov-policy-main"><strong>{policy.name}</strong><span className="ov-policy-meta">{policy.createdBy} · {formatRelative(policy.updatedAt)}</span></span>
+                  <span className="ov-policy-main"><strong>{formatPolicyDisplayName(policy.name)}</strong><span className="ov-policy-meta">{policy.createdBy} · {formatRelative(policy.updatedAt)}</span></span>
                   <PolicyStatusBadge policy={policy} icon />
                 </Link>
               </li>)}
@@ -359,7 +360,7 @@ export function OverviewPage() {
               : <ul className="ov-coming-list">
                 {comingUp.map((event) => <li key={event.key} className="ov-coming-row">
                   <span className="ov-date">{event.dateLabel}</span>
-                  <span className="ov-policy-main"><strong>{event.name}</strong><span className="ov-policy-meta">{event.detail}</span></span>
+                  <span className="ov-policy-main"><strong>{formatPolicyDisplayName(event.name)}</strong><span className="ov-policy-meta">{event.detail}</span></span>
                 </li>)}
               </ul>}
           {!isLoading && <Link className="ov-link ov-section-link" to={withWorkspaceId('/policies?view=calendar', workspaceId)}>Open the calendar</Link>}

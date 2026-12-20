@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { PolicyVersionCompareTrigger } from '@/components/policy-version-compare'
 import { getPolicyLifecycle, type Policy } from '@/libs/policies'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { getAuthorDisplayName, getAuthorRoleLabel } from '@/libs/policies/library'
 import { formatDay, type PolicyStatusView } from '@/libs/policies/status-view'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
@@ -62,7 +63,7 @@ export function PolicyDocument({
 
   return (
     <article className="policy-docu">
-      <h1>{policy.name}</h1>
+      <h1>{formatPolicyDisplayName(policy.name)}</h1>
 
       <AuthorByline policy={policy} policies={policies} members={members} workspaceId={workspaceId} />
 
@@ -107,11 +108,12 @@ export function PolicyDocument({
             {related.slice(0, 4).map((item) => {
               const itemLifecycle = getPolicyLifecycle(item)
               const matchedLabel = shared(item)[0]
+              const displayName = formatPolicyDisplayName(item.name)
               return (
                 <li key={item.id}>
                   <PolicyStatusMark status={itemLifecycle} />
-                  <Link to={withWorkspaceId(`/policies/${item.id}`, workspaceId)} title={item.name}>
-                    {item.name}
+                  <Link to={withWorkspaceId(`/policies/${item.id}`, workspaceId)} title={displayName}>
+                    {displayName}
                   </Link>
                   {matchedLabel && <span>{matchedLabel}</span>}
                 </li>

@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { getPolicyLifecycle, policyLifecycleLabels, toDateKey, type Policy } from '@/libs/policies'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { Select } from '@base-ui/react/select'
 import { popupMotion } from '@/libs/popup-motion'
 
@@ -64,10 +65,15 @@ export function PolicySchedule({ isLoading = false, announceLoading = true, vari
             const trackCount = Math.max(segments.length ? Math.max(...segments.map((segment) => segment.track)) + 1 : 0, 1)
             return <div className="calendar-week" key={toDateKey(week[0])} style={{ '--schedule-tracks': trackCount } as CSSProperties}>
               {week.map((day, index) => <div className={`calendar-day ${index === 6 ? 'is-last-day' : ''} ${day.getMonth() === monthStart.getMonth() ? '' : 'is-outside'} ${toDateKey(day) === todayKey ? 'is-today' : ''}`} key={toDateKey(day)} style={{ gridColumn: index + 1, gridRow: `1 / ${trackCount + 2}` }}><span>{day.getDate()}</span></div>)}
-              {segments.map(({ policy, start, end, track }) => <Tooltip key={`${policy.id}-${toDateKey(week[0])}`}>
-                <TooltipTrigger render={<button type="button" className={`schedule-bar is-${getPolicyLifecycle(policy)} ${selectedPolicyId === policy.id ? 'is-selected' : ''}`} style={{ gridColumn: `${start + 1} / ${end + 1}`, gridRow: track + 2 }} aria-label={`${policy.name}, ${getPolicyLifecycle(policy)}, ${formatDateRange(policy.effectiveFrom, policy.effectiveUntil)}. Show schedule details`} onClick={() => setSelectedPolicyId(policy.id)} />}><span>{policy.name}</span></TooltipTrigger>
-                <TooltipContent className="schedule-tooltip"><strong>{policy.name}</strong><span>{formatDateRange(policy.effectiveFrom, policy.effectiveUntil)}</span><span className="schedule-tooltip-status">{policyLifecycleLabels[getPolicyLifecycle(policy)]}</span></TooltipContent>
-              </Tooltip>)}
+              {segments.map(({ policy, start, end, track }) => {
+                const displayName = formatPolicyDisplayName(policy.name)
+                const lifecycle = getPolicyLifecycle(policy)
+                const dates = formatDateRange(policy.effectiveFrom, policy.effectiveUntil)
+                return <Tooltip key={`${policy.id}-${toDateKey(week[0])}`}>
+                  <TooltipTrigger render={<button type="button" className={`schedule-bar is-${lifecycle} ${selectedPolicyId === policy.id ? 'is-selected' : ''}`} style={{ gridColumn: `${start + 1} / ${end + 1}`, gridRow: track + 2 }} aria-label={`${displayName}, ${lifecycle}, ${dates}. Show schedule details`} onClick={() => setSelectedPolicyId(policy.id)} />}><span>{displayName}</span></TooltipTrigger>
+                  <TooltipContent className="schedule-tooltip"><strong>{displayName}</strong><span>{dates}</span><span className="schedule-tooltip-status">{policyLifecycleLabels[lifecycle]}</span></TooltipContent>
+                </Tooltip>
+              })}
             </div>
           })}</div>
         </div>
@@ -78,7 +84,7 @@ export function PolicySchedule({ isLoading = false, announceLoading = true, vari
       <aside className="schedule-detail-panel" aria-live="polite">
         {isLoading ? <LoadingStatus className="schedule-detail-loading" label="Loading policy details" announce={announceLoading}><Skeleton className="loading-detail-label" /><Skeleton className="loading-detail-title" /><Skeleton className="loading-detail-copy" /><Skeleton className="loading-detail-copy short" /></LoadingStatus> : selectedPolicy ? <>
           <div className="schedule-detail-topline"><span>POLICY DETAILS</span><button type="button" aria-label="Clear selected policy" onClick={() => { (document.querySelector<HTMLElement>('.schedule-bar.is-selected') ?? document.querySelector<HTMLElement>('.schedule-scroll'))?.focus(); setSelectedPolicyId(null) }}>×</button></div>
-          <h3>{selectedPolicy.name}</h3>
+          <h3>{formatPolicyDisplayName(selectedPolicy.name)}</h3>
           <PolicyStatusBadge policy={selectedPolicy} />
           <p className="schedule-detail-description">{selectedPolicy.description || 'No summary provided.'}</p>
           <dl className="schedule-detail-facts"><div><dt>Effective</dt><dd>{formatDateRange(selectedPolicy.effectiveFrom, selectedPolicy.effectiveUntil)}</dd></div><div><dt>Owner</dt><dd>{selectedPolicy.createdBy}</dd></div></dl>

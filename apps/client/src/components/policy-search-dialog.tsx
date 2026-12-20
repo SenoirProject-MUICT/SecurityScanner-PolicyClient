@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { Search, ArrowUp, ArrowDown, CornerDownLeft, FileText } from 'lucide-react'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { usePolicies } from '@/libs/policies/hooks'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 
@@ -65,7 +66,7 @@ export function PolicySearchDialog({ open, onOpenChange, returnFocusRef }: { ope
               {policies.map((policy) => <Command.Item key={policy.id} value={policy.id} keywords={[policy.name, policy.description, policy.labels.join(' '), policy.createdBy]} onSelect={() => openPolicy(policy.id)} className="policy-command-item">
                 {activePolicyId === policy.id && (shouldReduceMotion ? <span className="policy-command-selection" aria-hidden="true" /> : <motion.span layoutId="policy-search-selection" className="policy-command-selection" transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }} aria-hidden="true" />)}
                 <span className="policy-command-icon"><FileText aria-hidden="true" /></span>
-                <span className="policy-command-copy"><strong>{policy.name}</strong><small>{policy.description || policy.labels.join(' · ') || 'No summary yet'}</small></span>
+                <span className="policy-command-copy"><strong>{formatPolicyDisplayName(policy.name)}</strong><small>{policy.description || policy.labels.join(' · ') || 'No summary yet'}</small></span>
                 <PolicyStatusBadge policy={policy} />
               </Command.Item>)}
             </Command.Group>
