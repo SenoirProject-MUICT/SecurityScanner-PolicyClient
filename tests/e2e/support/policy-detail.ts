@@ -11,3 +11,49 @@ export async function setMockPolicy(page: Page, id: string, changes: object) {
 
 /** The page's status bar, where the policy's state and its one action live. */
 export const statusBar = (page: Page) => page.locator('#policy-status')
+
+export type MockVersionSeed = {
+  version: number
+  description: string
+  status?: 'draft' | 'pending' | 'active' | 'inactive' | 'rejected'
+  /** `null` marks a legacy snapshot saved before text history recorded a date. */
+  createdAt?: string | null
+  createdByName?: string
+  name?: string
+}
+
+/** Replaces a mock policy's stored version snapshots, for compare states the UI cannot build quickly. */
+export async function seedMockVersions(page: Page, policyId: string, versions: MockVersionSeed[]) {
+  await page.evaluate(([versionsKey, policiesKey, id, rows]) => {
+    const policies = JSON.parse(localStorage.getItem(policiesKey) ?? '[]') as {
+      id: string
+      workspaceId: string
+      name: string
+      labels?: string[]
+      effectiveFrom?: string | null
+      effectiveUntil?: string | null
+      status?: 'draft' | 'pending' | 'active' | 'inactive' | 'rejected'
+      createdBy?: string
+      ownerId?: string
+    }[]
+    const policy = policies.find((item) => item.id === id)
+    if (!policy) throw new Error(`Policy ${id} is not stored`)
+    const existing = JSON.parse(localStorage.getItem(versionsKey) ?? '[]') as { policyId: string }[]
+    const seeded = rows.map((row) => ({
+      id: `seed-${id}-${row.version}`,
+      workspaceId: policy.workspaceId,
+      policyId: id,
+      version: row.version,
+      name: row.name ?? policy.name,
+      description: row.description,
+      labels: policy.labels ?? [],
+      effectiveFrom: policy.effectiveFrom ?? null,
+      effectiveUntil: policy.effectiveUntil ?? null,
+      status: row.status ?? policy.status ?? 'active',
+      createdBy: row.createdAt === null ? null : policy.ownerId ?? 'mock-e2e-admin',
+      createdByName: row.createdByName ?? policy.createdBy ?? 'Alex Admin',
+      createdAt: row.createdAt === undefined ? new Date(Date.UTC(2026, 11, 10 + row.version)).toISOString() : row.createdAt,
+    }))
+    localStorage.setItem(versionsKey, JSON.stringify([...existing.filter((version) => version.policyId !== id), ...seeded]))
+  }, [mockKeys.versions, mockKeys.policies, policyId, versions] as const)
+}

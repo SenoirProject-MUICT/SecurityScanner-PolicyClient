@@ -6,6 +6,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
+import { PolicyVersionCompareTrigger } from '@/components/policy-version-compare'
 import { getPolicyLifecycle, type Policy } from '@/libs/policies'
 import { getAuthorDisplayName, getAuthorRoleLabel } from '@/libs/policies/library'
 import { formatDay, type PolicyStatusView } from '@/libs/policies/status-view'
@@ -207,6 +208,7 @@ function AuthorByline({
           ? `Showing version ${policy.version}, the one that applies`
           : `Version ${policy.version}`}
       </span>
+      <PolicyVersionCompareTrigger policy={policy} className="policy-byline-compare" />
       <span className="policy-byline-sep" aria-hidden="true" />
       <span className="policy-byline-updated">
         Updated <time dateTime={policy.updatedAt} title={formatDay(policy.updatedAt)}>{formatDay(policy.updatedAt)}</time>
