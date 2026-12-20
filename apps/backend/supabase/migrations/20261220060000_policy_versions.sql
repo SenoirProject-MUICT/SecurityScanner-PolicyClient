@@ -76,9 +76,10 @@ create policy "Workspace members can read policy versions" on public.policy_vers
 
 -- Backfill each existing workspace policy's current version as its first stored snapshot.
 -- Version 1 always comes from the policy creator and policies.created_at (never updated_at,
--- which approvals or status toggles overwrite). Higher versions use the earliest
--- reopened/submitted/published event for that version when present; otherwise attribution and
--- creation time are recorded explicitly as unknown (null / 'Unknown member' / null).
+-- which approvals or status toggles overwrite). Higher versions only use the earliest
+-- reopened event for that version, which is written on a material edit of an approved policy;
+-- submitted and published events can happen later on an already-saved draft without changing
+-- the version, so any v > 1 without a reopened event records unknown metadata explicitly.
 insert into public.policy_versions (
   workspace_id,
   policy_id,
@@ -123,7 +124,7 @@ left join lateral (
   where e.workspace_id = p.workspace_id
     and e.policy_id = p.id
     and e.policy_version = greatest(coalesce(p.version, 1), 1)
-    and e.action in ('reopened', 'submitted', 'published')
+    and e.action = 'reopened'
   order by e.occurred_at asc, e.id asc
   limit 1
 ) ev on true

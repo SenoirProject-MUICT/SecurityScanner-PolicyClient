@@ -158,6 +158,38 @@ def test_migration_backfills_current_version_of_each_existing_policy():
                 "updated_at": "2026-06-15T15:00:00+00:00",
             },
         )
+        # Draft edited to v2 and later submitted by Cara (submitted does not establish author/time).
+        draft_submitted_v2 = rest.insert(
+            "policies",
+            {
+                "workspace_id": workspace_id,
+                "owner_id": ada_id,
+                "created_by": "Ada",
+                "name": "Draft submitted v2",
+                "description": "Ben draft then Cara submit",
+                "labels": ["sec"],
+                "status": "pending",
+                "version": 2,
+                "created_at": "2026-05-02T09:00:00+00:00",
+                "updated_at": "2026-06-20T15:00:00+00:00",
+            },
+        )
+        # Draft edited to v2 and later published by Cara (published does not establish author/time).
+        draft_published_v2 = rest.insert(
+            "policies",
+            {
+                "workspace_id": workspace_id,
+                "owner_id": ada_id,
+                "created_by": "Ada",
+                "name": "Draft published v2",
+                "description": "Ben draft then Cara publish",
+                "labels": ["sec"],
+                "status": "active",
+                "version": 2,
+                "created_at": "2026-05-03T09:00:00+00:00",
+                "updated_at": "2026-06-21T15:00:00+00:00",
+            },
+        )
         active_v3 = rest.insert(
             "policies",
             {
@@ -175,13 +207,21 @@ def test_migration_backfills_current_version_of_each_existing_policy():
                 "updated_at": "2026-07-01T12:00:00+00:00",
             },
         )
-        assert draft.is_success and edited_v2.is_success and active_v3.is_success
+        assert (
+            draft.is_success
+            and edited_v2.is_success
+            and draft_submitted_v2.is_success
+            and draft_published_v2.is_success
+            and active_v3.is_success
+        )
         draft_id = draft.json()[0]["id"]
         edited_v2_id = edited_v2.json()[0]["id"]
+        draft_submitted_v2_id = draft_submitted_v2.json()[0]["id"]
+        draft_published_v2_id = draft_published_v2.json()[0]["id"]
         active_v3_id = active_v3.json()[0]["id"]
 
         # Seed approval history for v2: Ben reopened v2 at T2, Cara approved at T3,
-        # Dan resubmitted v2 later (should still keep Ben's initial edit attribution).
+        # Cara resubmitted v2 later (should still keep Ben's initial edit attribution).
         v2_reopened_at = "2026-06-01T10:00:00+00:00"
         ev_reopened = rest.insert(
             "policy_approval_events",
@@ -222,7 +262,39 @@ def test_migration_backfills_current_version_of_each_existing_policy():
                 "occurred_at": "2026-06-03T12:00:00+00:00",
             },
         )
-        assert ev_reopened.is_success and ev_approved.is_success and ev_resubmitted.is_success
+        ev_draft_submitted = rest.insert(
+            "policy_approval_events",
+            {
+                "workspace_id": workspace_id,
+                "policy_id": draft_submitted_v2_id,
+                "policy_name": "Draft submitted v2",
+                "policy_version": 2,
+                "action": "submitted",
+                "actor_id": cara_id,
+                "actor_name": "Cara",
+                "occurred_at": "2026-06-20T15:00:00+00:00",
+            },
+        )
+        ev_draft_published = rest.insert(
+            "policy_approval_events",
+            {
+                "workspace_id": workspace_id,
+                "policy_id": draft_published_v2_id,
+                "policy_name": "Draft published v2",
+                "policy_version": 2,
+                "action": "published",
+                "actor_id": cara_id,
+                "actor_name": "Cara",
+                "occurred_at": "2026-06-21T15:00:00+00:00",
+            },
+        )
+        assert (
+            ev_reopened.is_success
+            and ev_approved.is_success
+            and ev_resubmitted.is_success
+            and ev_draft_submitted.is_success
+            and ev_draft_published.is_success
+        )
 
         applied = subprocess.run(
             ["docker", "exec", "-i", f"supabase_db_{project}", "psql", "-U", "postgres", "-f", "-"],
@@ -244,7 +316,7 @@ def test_migration_backfills_current_version_of_each_existing_policy():
         assert draft_versions[0]["created_by_name"] == "Ada"
         assert draft_versions[0]["created_at"].startswith("2026-05-01T08:00:00")
 
-        # v2 uses the earliest reopened/submitted/published event (Ben, not Ada/Cara/updated_at).
+        # v2 uses the earliest reopened event (Ben, not Ada/Cara/updated_at).
         v2_versions = rest.select("policy_versions", policy_id=edited_v2_id)
         assert len(v2_versions) == 1
         assert v2_versions[0]["version"] == 2
@@ -254,6 +326,15 @@ def test_migration_backfills_current_version_of_each_existing_policy():
         assert v2_versions[0]["created_by"] == ben_id
         assert v2_versions[0]["created_by_name"] == "Ben"
         assert v2_versions[0]["created_at"].startswith("2026-06-01T10:00:00")
+
+        # Draft edited to v2 then submitted/published by Cara records unknown metadata explicitly.
+        for pid in (draft_submitted_v2_id, draft_published_v2_id):
+            rows = rest.select("policy_versions", policy_id=pid)
+            assert len(rows) == 1
+            assert rows[0]["version"] == 2
+            assert rows[0]["created_by"] is None
+            assert rows[0]["created_by_name"] == "Unknown member"
+            assert rows[0]["created_at"] is None
 
         # v3 without matching approval history records unknown metadata explicitly.
         active_versions = rest.select("policy_versions", policy_id=active_v3_id)

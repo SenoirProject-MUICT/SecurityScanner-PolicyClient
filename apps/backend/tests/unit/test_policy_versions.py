@@ -503,7 +503,8 @@ def test_migration_matches_material_fields_and_locks_down_writes():
     assert "insert into public.policy_versions" in sql
     assert "created_at timestamptz default now()" in sql
     assert "from public.policy_approval_events e" in sql
-    assert "e.action in ('reopened', 'submitted', 'published')" in sql
+    assert "e.action = 'reopened'" in sql
+    assert "e.action in ('reopened', 'submitted', 'published')" not in sql
     assert "order by e.occurred_at asc, e.id asc" in sql
     assert "when greatest(coalesce(p.version, 1), 1) = 1 then p.owner_id" in sql
     assert "when greatest(coalesce(p.version, 1), 1) = 1 then p.created_at" in sql
