@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
-import { ArrowLeft, Check, Ellipsis, Fingerprint, Link2, Pencil, Send, Trash2, Upload, WifiOff } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, Ellipsis, Fingerprint, Link2, Pencil, Send, Trash2, Upload, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { LoadingStatus } from '@/components/ui/loading-status'
@@ -12,6 +12,7 @@ import { PolicyDocument } from '@/components/policy-document'
 import { PolicySpine } from '@/components/policy-spine'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import type { Policy, PolicyApprovalEvent } from '@/libs/policies'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import type { PolicyStatusView } from '@/libs/policies/status-view'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import type { WorkspaceMember } from '@/libs/workspaces/types'
@@ -49,6 +50,7 @@ export type PolicyDetailProps = {
 
 export function PolicyDetail(props: PolicyDetailProps) {
   const { policy, policies, members, view, events, historyLoading, historyError, currentUserId, initialExpanded, canEdit, canDelete, offline } = props
+  const displayName = formatPolicyDisplayName(policy.name)
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const isPhone = useIsMobile()
   const disabled = offline || props.isBusy
@@ -92,11 +94,17 @@ export function PolicyDetail(props: PolicyDetailProps) {
 
       <header className="policy-topbar">
         <div className="policy-topbar-crumb">
-          {isPhone && (
+          {isPhone ? (
             <Link to={withWorkspaceId('/policies', workspaceId)} className="policy-topbar-back" aria-label="Back to policies">
               <ArrowLeft aria-hidden="true" />
               <span>Policies</span>
             </Link>
+          ) : (
+            <>
+              <Link to={withWorkspaceId('/policies', workspaceId)}>Policies</Link>
+              <ChevronRight className="policy-topbar-sep" aria-hidden="true" />
+              <span className="policy-topbar-title" title={displayName}>{displayName}</span>
+            </>
           )}
         </div>
         <div className="policy-topbar-actions">
@@ -197,7 +205,7 @@ function MoreMenu({ policy, canDelete, offline, onCopy, onDelete }: { policy: Po
   if (isPhone) return <>
     {trigger}
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetContent side="bottom" showCloseButton={false} className="policy-actions-sheet">
+      <SheetContent side="bottom" showCloseButton={false} className="policy-detail-sheet">
         <div className="policy-actions-handle" aria-hidden="true" />
         <SheetTitle className="policy-actions-title">More actions</SheetTitle>
         <SheetDescription className="sr-only">Actions for {policy.name}</SheetDescription>

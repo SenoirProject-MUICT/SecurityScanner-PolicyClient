@@ -1,5 +1,5 @@
 /* Policy detail page: slim sticky top bar, lifecycle spine on the left, document on the right. */
-.policy-page { display: grid; grid-template-rows: auto 1fr; min-height: 100%; min-width: 0; max-width: 100%; background: var(--surface-panel); }
+.policy-page { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100%; min-width: 0; max-width: 100%; background: var(--surface-panel); }
 .policy-page-skeleton { display: contents; }
 .policy-page .page-empty-actions, .page-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
@@ -124,7 +124,7 @@
 .policy-text-fold { position: relative; max-height: 17.2em; overflow: hidden; }
 .policy-text-fold::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 5em; pointer-events: none; background: linear-gradient(to bottom, transparent, var(--surface-panel)); }
 .policy-fold-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; max-width: 58ch; color: var(--text-muted); font-size: 13px; }
-.policy-fold-acts .grow { flex: 1; }
+.policy-fold-acts > .policy-copy-text:first-child { margin-left: -8px; }
 .policy-fold-meta { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .policy-text-empty, .policy-history-empty { margin: 0; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
 
@@ -161,11 +161,16 @@
 .policy-status-skeleton { display: grid; gap: 8px; width: 100%; }
 @keyframes policy-fade { from { opacity: 0; } to { opacity: 1; } }
 
-/* ---------- Phone actions sheet ---------- */
-.policy-sheet-row { display: flex; width: 100%; min-height: 48px; align-items: center; gap: 12px; padding: 0 20px; color: var(--text-primary); background: transparent; border: 0; font-size: var(--type-md); text-align: left; }
-.policy-sheet-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.policy-sheet-row svg { width: 18px; height: 18px; color: var(--text-muted); }
-.policy-sheet-row.is-danger, .policy-sheet-row.is-danger svg { color: var(--danger-text); }
+/* ---------- Phone actions sheet (scoped: the policies list has its own .policy-actions-sheet) ---------- */
+.policy-detail-sheet { gap: 0; padding: 0 0 calc(12px + env(safe-area-inset-bottom)); }
+.policy-detail-sheet .policy-actions-handle { display: grid; width: 100%; height: 20px; flex: none; place-items: center; margin-top: 4px; }
+.policy-detail-sheet .policy-actions-handle::after { content: ""; width: 36px; height: 4px; background: var(--border-strong); border-radius: 999px; }
+.policy-detail-sheet > .policy-actions-title { padding: 8px 20px 12px; color: var(--text-primary); font-size: 16px; font-weight: 600; line-height: 1.4; }
+.policy-detail-sheet .policy-actions-rows { display: flex; flex-direction: column; padding: 4px 0 0; }
+.policy-detail-sheet .policy-sheet-row { display: flex; width: 100%; min-height: 48px; align-items: center; gap: 12px; padding: 0 20px; color: var(--text-primary); background: transparent; border: 0; font-size: var(--type-md); text-align: left; }
+.policy-detail-sheet .policy-sheet-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.policy-detail-sheet .policy-sheet-row svg { width: 18px; height: 18px; color: var(--text-muted); }
+.policy-detail-sheet .policy-sheet-row.is-danger, .policy-detail-sheet .policy-sheet-row.is-danger svg { color: var(--danger-text); }
 
 /* ---------- Responsive: tablet ---------- */
 @media (max-width: 1023px) {
