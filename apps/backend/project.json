@@ -5,6 +5,13 @@
   "implicitDependencies": [
     "database"
   ],
+  "namedInputs": {
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
+      "{workspaceRoot}/scripts/test-backend.mjs"
+    ]
+  },
   "targets": {
     "lint": {
       "command": "node apps/backend/check.mjs lint",

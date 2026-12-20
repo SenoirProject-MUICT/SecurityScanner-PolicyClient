@@ -15,6 +15,7 @@ def test_a_join_code_makes_a_reviewer(person, db):
     assert joiner.join(code["code"].lower()).json() == {"success": True, "workspaceId": workspace}
 
     listed = joiner.members("list-workspaces").json()["workspaces"]
+    membership = db.select("workspace_memberships", workspace_id=workspace, user_id=joiner.id)[0]
     assert listed == [
         {
             "workspaceId": workspace,
@@ -22,6 +23,10 @@ def test_a_join_code_makes_a_reviewer(person, db):
             "bannerUrl": None,
             "role": "reviewer",
             "isDefault": True,
+            "canLeave": True,
+            "memberCount": 2,
+            "policyCount": 0,
+            "lastActivityAt": membership["created_at"],
         }
     ]
     assert joiner.join(code["code"]).status_code == 409
@@ -241,7 +246,7 @@ def test_an_invite_waits_for_the_invited_person_to_accept_it(team, person, db):
     assert next(row for row in listed if row["user_id"] == friend.id)["status"] == "invited"
 
 
-def test_the_invited_person_lists_and_accepts_their_invitation(team, person):
+def test_the_invited_person_lists_and_accepts_their_invitation(team, person, db):
     friend = person("Friend")
     team.admin.members("invite", team.workspace, email=friend.email)
 
@@ -255,6 +260,9 @@ def test_the_invited_person_lists_and_accepts_their_invitation(team, person):
 
     assert accepted.json() == {"success": True, "workspaceId": team.workspace}
     assert friend.members("list-invites").json()["invites"] == []
+    membership = db.select(
+        "workspace_memberships", workspace_id=team.workspace, user_id=friend.id
+    )[0]
     assert friend.members("list-workspaces").json()["workspaces"] == [
         {
             "workspaceId": team.workspace,
@@ -262,6 +270,10 @@ def test_the_invited_person_lists_and_accepts_their_invitation(team, person):
             "bannerUrl": None,
             "role": "reviewer",
             "isDefault": True,
+            "canLeave": True,
+            "memberCount": 3,
+            "policyCount": 0,
+            "lastActivityAt": membership["created_at"],
         }
     ]
     assert friend.get("/policies", team.workspace).status_code == 200

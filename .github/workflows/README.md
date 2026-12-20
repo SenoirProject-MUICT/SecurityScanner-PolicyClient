@@ -17,7 +17,7 @@ Files: `ci.yml` (entry) · `ci-client|backend|database|e2e|workflows.yml` (the w
 | --- | --- | --- | --- | --- | --- | --- |
 | `workflows` | Workflow checks (actionlint, CI script tests, README table) | yes | yes | no | no | |
 | `client` | Client lint and build | if `client` changed | yes | yes | yes | |
-| `backend` | Backend checks | if `backend` changed | yes | yes | yes | |
+| `backend` | Backend checks and integration tests | if `backend` or `database` changed | yes | yes | yes | |
 | `database` | Database migrations | if `database` changed | yes | yes | yes | |
 | `e2e_mock` | E2E mock (no database) | if `e2e` changed | no | yes | yes | Slow, so not on every push to main; the schedule covers it. |
 | `e2e_stack` | E2E stack (real Supabase) | if `e2e-stack` changed | no | yes | yes | Slow, so not on every push to main; the schedule covers it. |
