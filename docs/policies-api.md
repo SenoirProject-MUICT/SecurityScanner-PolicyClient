@@ -47,7 +47,7 @@ Requires an **active** membership in the requested workspace:
 | `status` | query | `"draft" \| "pending" \| "active" \| "inactive" \| "rejected"` | No | `"active"` | Filter by workflow status. Defaults to `active` so drafts/pending/rejected are never returned unless explicitly requested. |
 | `on` | query | `string` (`YYYY-MM-DD`) | No | UTC today | Calendar date used to evaluate `effectiveFrom` and `effectiveUntil` inclusively when `status=active`. |
 | `limit` | query | `integer` (`1..200`) | No | `50` | Maximum number of policies to return. |
-| `offset` | query | `integer` (`>= 0`) | No | `0` | Zero-based index of the first policy to return. Offsets past the end return `200 OK` with `items: []` and the real `total`. |
+| `offset` | query | `integer` (`0..9223372036854775807`) | No | `0` | Zero-based index of the first policy to return. Offsets past the end return `200 OK` with `items: []` and the real `total`. |
 
 ### Response (`200 OK`)
 

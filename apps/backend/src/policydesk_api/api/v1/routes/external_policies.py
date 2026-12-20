@@ -8,6 +8,8 @@ from policydesk_api.core.permissions import require_reviewer_or_above
 from policydesk_api.schemas.policy import ErrorResponse, PolicyPageResponse, PolicyStatus
 from policydesk_api.services import policies as service
 
+MAX_OFFSET = 2**63 - 1
+
 router = APIRouter(prefix="/workspaces/{workspace_id}/policies", tags=["external"])
 
 
@@ -78,7 +80,12 @@ def list_workspace_policies(
         int, Query(ge=1, le=200, description="Maximum number of policies to return (1–200).")
     ] = 50,
     offset: Annotated[
-        int, Query(ge=0, description="Zero-based index of the first policy to return.")
+        int,
+        Query(
+            ge=0,
+            le=MAX_OFFSET,
+            description="Zero-based index of the first policy to return (0 to 9223372036854775807).",
+        ),
     ] = 0,
 ) -> dict:
     return service.list_policy_page(

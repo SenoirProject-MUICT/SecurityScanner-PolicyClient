@@ -254,6 +254,7 @@ def test_external_policies_route_validates_query_params():
         assert client.get(base, params={"limit": 0}).status_code == 422
         assert client.get(base, params={"limit": 201}).status_code == 422
         assert client.get(base, params={"offset": -1}).status_code == 422
+        assert client.get(base, params={"offset": 2**63}).status_code == 422
     finally:
         app.dependency_overrides.pop(external_routes.get_external_policies_reader, None)
 
