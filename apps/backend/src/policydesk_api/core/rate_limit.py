@@ -106,6 +106,12 @@ def get_sign_in_limiter() -> RateLimiter:
     return RateLimiter(settings.rate_limit_window_seconds, settings.rate_limit_max_tracked_keys)
 
 
+@lru_cache
+def get_api_key_limiter() -> RateLimiter:
+    settings = get_settings()
+    return RateLimiter(settings.rate_limit_window_seconds, settings.rate_limit_max_tracked_keys)
+
+
 def too_many_attempts(wait_seconds: int) -> HTTPException:
     """The only answer a limited client gets: 429, nothing about any account, and a wait."""
     return HTTPException(

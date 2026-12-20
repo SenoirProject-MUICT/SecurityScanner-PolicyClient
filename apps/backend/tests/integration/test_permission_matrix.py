@@ -28,6 +28,7 @@ OWNER_SETTINGS = "Only the workspace owner can change policy review."
 OWNER_GITHUB = (
     "Only an owner of a workspace who belongs to it can connect GitHub or manage its repositories."
 )
+MANAGE_KEYS = "Only a security admin or the owner can manage API keys."
 OWNER_REQUIRED = "The workspace owner cannot be removed or demoted. Transfer ownership first."
 
 (
@@ -499,6 +500,37 @@ def _rows():
                 STRANGER: (403, NOT_A_MEMBER),
             },
         ),
+        # --- workspace API keys: owners and security admins only (they open an external API) ---
+        (
+            "GET /api-keys",
+            ("get", "/api-keys"),
+            {
+                OWNER: 200,
+                SECURITY_ADMIN: 200,
+                REVIEWER: (403, MANAGE_KEYS),
+                STRANGER: (403, NOT_A_MEMBER),
+            },
+        ),
+        (
+            "POST /api-keys",
+            ("post", "/api-keys", {"name": "Matrix key"}),
+            {
+                OWNER: 201,
+                SECURITY_ADMIN: 201,
+                REVIEWER: (403, MANAGE_KEYS),
+                STRANGER: (403, NOT_A_MEMBER),
+            },
+        ),
+        (
+            "POST /api-keys/{api_key}/revoke",
+            ("post", "/api-keys/{api_key}/revoke"),
+            {
+                OWNER: 200,
+                SECURITY_ADMIN: 200,
+                REVIEWER: (403, MANAGE_KEYS),
+                STRANGER: (403, NOT_A_MEMBER),
+            },
+        ),
     ]
 
 
@@ -612,6 +644,7 @@ def world(person, github):
         "invitee": invitee.email,
         "extra": extra_row,
         "owner_row": owner_row,
+        "api_key": owner.post("/api-keys", workspace, json={"name": "Matrix"}).json()["id"],
     }
 
 

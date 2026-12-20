@@ -1,0 +1,163 @@
+"""Workspace API keys against a real database: what is stored, who can reach it, and the
+external-route auth end to end."""
+
+import hashlib
+import json
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
+import pytest
+from fastapi import Depends, FastAPI
+from fastapi.testclient import TestClient
+
+from policydesk_api.api.api_key_auth import ApiKeyPrincipal, require_api_key
+
+
+def make_key(person, workspace, **body) -> dict:
+    response = person.post("/api-keys", workspace, json={"name": "CI scanner", **body})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+@pytest.fixture
+def external(api):
+    app = FastAPI()
+
+    @app.get("/ext/workspaces/{workspace_id}/policies")
+    def read(
+        principal: Annotated[ApiKeyPrincipal, Depends(require_api_key("policies:read"))],
+    ) -> dict:
+        return {"workspace": principal.workspace_id}
+
+    with TestClient(app) as client:
+        yield client
+
+
+def read_with(external, key: str, workspace: str):
+    return external.get(
+        f"/ext/workspaces/{workspace}/policies", headers={"Authorization": f"Bearer {key}"}
+    )
+
+
+def test_the_database_holds_only_the_hash_of_the_key(team, db):
+    created = make_key(team.admin, team.workspace)
+
+    rows = db.select("api_keys", workspace_id=team.workspace)
+
+    assert len(rows) == 1
+    assert rows[0]["key_hash"] == hashlib.sha256(created["key"].encode()).hexdigest()
+    assert created["key"] not in json.dumps(rows)
+    assert rows[0]["created_by"] == team.admin.id
+    assert rows[0]["scopes"] == ["policies:read"]
+    listed = team.admin.get("/api-keys", team.workspace).json()
+    assert created["key"] not in json.dumps(listed)
+    assert "keyHash" not in listed[0] and "key_hash" not in listed[0]
+
+
+def test_nobody_can_reach_the_table_through_the_data_api(team, db, anon):
+    created = make_key(team.admin, team.workspace)
+    row = {
+        "workspace_id": team.workspace,
+        "name": "sneaky",
+        "prefix": "pdk_live_abcd",
+        "key_hash": "0" * 64,
+    }
+
+    for who in (team.admin.rest, team.member.rest, anon):
+        assert not who.http.get("api_keys", params={"select": "*"}).is_success
+        assert not who.insert("api_keys", row).is_success
+        patched = who.update("api_keys", {"revoked_at": None}, id=created["id"])
+        assert not patched.is_success
+        assert not who.delete("api_keys", id=created["id"]).is_success
+
+    assert len(db.select("api_keys", workspace_id=team.workspace)) == 1
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"key_hash": "not-a-hash"},
+        {"key_hash": "A" * 64},
+        {"prefix": "sk_live_abcd"},
+        {"name": "   "},
+        {"scopes": []},
+        {"scopes": ["policies:write"]},
+    ],
+)
+def test_the_database_refuses_malformed_rows(team, db, bad):
+    row = {
+        "workspace_id": team.workspace,
+        "name": "ok",
+        "prefix": "pdk_live_abcd",
+        "key_hash": "a" * 64,
+        **bad,
+    }
+    assert not db.insert("api_keys", row).is_success
+
+
+def test_a_hash_can_only_belong_to_one_key(team, db):
+    row = {
+        "workspace_id": team.workspace,
+        "name": "ok",
+        "prefix": "pdk_live_abcd",
+        "key_hash": "b" * 64,
+    }
+    assert db.insert("api_keys", row).is_success
+    assert db.insert("api_keys", row).status_code == 409
+
+
+def test_a_key_reads_its_workspace_and_records_when_it_was_used(team, db, external):
+    created = make_key(team.admin, team.workspace)
+
+    response = read_with(external, created["key"], team.workspace)
+
+    assert response.status_code == 200
+    assert response.json() == {"workspace": team.workspace}
+    row = db.select("api_keys", id=created["id"])[0]
+    assert row["last_used_at"] is not None
+
+
+def test_revoking_cuts_a_key_off_immediately(team, external):
+    created = make_key(team.admin, team.workspace)
+    assert read_with(external, created["key"], team.workspace).status_code == 200
+
+    revoked = team.admin.post(f"/api-keys/{created['id']}/revoke", team.workspace)
+    assert revoked.status_code == 200 and revoked.json()["revokedAt"]
+
+    assert read_with(external, created["key"], team.workspace).status_code == 401
+
+
+def test_an_expired_key_is_refused(team, db, external):
+    created = make_key(team.admin, team.workspace, expiresInDays=1)
+    assert read_with(external, created["key"], team.workspace).status_code == 200
+
+    past = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    assert db.update("api_keys", {"expires_at": past}, id=created["id"]).is_success
+
+    assert read_with(external, created["key"], team.workspace).status_code == 401
+
+
+def test_a_key_cannot_read_another_workspace(team, person, external):
+    created = make_key(team.admin, team.workspace)
+    stranger = person("Other")
+    other_workspace = stranger.new_workspace("Other team")
+
+    assert read_with(external, created["key"], other_workspace).status_code == 403
+    assert read_with(external, created["key"], str(uuid.uuid4())).status_code == 403
+
+
+def test_a_key_of_another_workspace_cannot_be_revoked_through_this_one(team, person):
+    other = person("Other")
+    other_workspace = other.new_workspace("Other team")
+    theirs = make_key(other, other_workspace)
+
+    response = team.admin.post(f"/api-keys/{theirs['id']}/revoke", team.workspace)
+
+    assert response.status_code == 404
+    assert other.get("/api-keys", other_workspace).json()[0]["revokedAt"] is None
+
+
+def test_a_reviewer_cannot_list_keys(team):
+    make_key(team.admin, team.workspace)
+    assert team.member.get("/api-keys", team.workspace).status_code == 403
