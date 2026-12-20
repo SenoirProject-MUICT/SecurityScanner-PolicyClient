@@ -271,8 +271,7 @@ function ExpandableText({ text, initialExpanded }: { text: string; initialExpand
             )}
           </>
         )}
-        <span className="grow" />
-        <Button type="button" variant="ghost" size="sm" onClick={() => void copyText()}>
+        <Button type="button" variant="ghost" size="sm" className="policy-copy-text" onClick={() => void copyText()}>
           <Copy data-icon="inline-start" aria-hidden="true" />
           Copy text
         </Button>

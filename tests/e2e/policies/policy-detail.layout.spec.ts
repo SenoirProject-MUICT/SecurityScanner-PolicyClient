@@ -36,6 +36,56 @@ test.describe('policy detail layout', () => {
     }
   })
 
+  test('on desktop the top bar shows a Policies > name breadcrumb on the left @smoke @regression', async ({ team, page }) => {
+    await page.setViewportSize({ width: 800, height: 900 })
+    const id = await team.createPolicy('admin', longName, 'draft')
+    await team.as('admin')
+    await openPolicy(page, team, id)
+    const crumb = page.locator('.policy-topbar-crumb')
+    const link = crumb.getByRole('link', { name: 'Policies' })
+    await expect(link).toBeVisible()
+    await expect(crumb).toContainText('Customer data must never leave')
+    const edit = (await page.getByRole('button', { name: 'Edit', exact: true }).boundingBox())!
+    const crumbBox = (await crumb.boundingBox())!
+    expect(crumbBox.x + crumbBox.width).toBeLessThanOrEqual(edit.x)
+    expect(await crumb.locator('.policy-topbar-title').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+    await link.click()
+    await expect(page).toHaveURL(/\/policies(\?|$)/)
+  })
+
+  test('Copy text sits under the left edge of a short policy body @regression', async ({ team, page, mode }) => {
+    test.skip(mode !== 'mock', 'Seeds the policy text in the mock client')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const id = await team.createPolicy('admin', 'Short body', 'draft')
+    await team.as('admin')
+    await setMockPolicy(page, id, { description: 'hello bro' })
+    await openPolicy(page, team, id)
+    const body = (await page.locator('.policy-text-body').boundingBox())!
+    const copy = (await page.getByRole('button', { name: 'Copy text' }).boundingBox())!
+    expect(copy.x - body.x).toBeLessThanOrEqual(12)
+  })
+
+  test('on a phone the More actions sheet heading lines up with its rows @mobile @regression', async ({ team, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const id = await team.createPolicy('admin', 'Sheet spacing', 'draft')
+    await team.as('admin')
+    await openPolicy(page, team, id)
+    await page.getByRole('button', { name: 'More actions' }).click()
+    const dialog = page.getByRole('dialog')
+    const titleLeft = await dialog.getByText('More actions', { exact: true }).evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getBoundingClientRect().left
+    })
+    const row = dialog.getByRole('button', { name: 'Copy link' })
+    const rowBox = (await row.boundingBox())!
+    const iconBox = (await row.locator('svg').boundingBox())!
+    const sheet = (await dialog.boundingBox())!
+    expect(titleLeft - sheet.x).toBeGreaterThanOrEqual(16)
+    expect(Math.abs(titleLeft - iconBox.x)).toBeLessThanOrEqual(1)
+    expect(rowBox.height).toBeGreaterThanOrEqual(44)
+  })
+
   test('on a phone More opens a bottom sheet with 48px rows @mobile @regression', async ({ team, page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     const id = await team.createPolicy('admin', 'Sheet', 'draft')
