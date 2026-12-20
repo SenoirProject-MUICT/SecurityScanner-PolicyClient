@@ -21,9 +21,33 @@ immutable
 set search_path = ''
 as $$
   select coalesce(
-    nullif(btrim(p_raw_user_meta_data ->> 'full_name'), ''),
-    nullif(btrim(p_raw_user_meta_data ->> 'name'), ''),
-    nullif(btrim(split_part(coalesce(p_email, ''), '@', 1)), '')
+    nullif(
+      regexp_replace(
+        coalesce(p_raw_user_meta_data ->> 'full_name', ''),
+        '^[[:space:]]+|[[:space:]]+$',
+        '',
+        'g'
+      ),
+      ''
+    ),
+    nullif(
+      regexp_replace(
+        coalesce(p_raw_user_meta_data ->> 'name', ''),
+        '^[[:space:]]+|[[:space:]]+$',
+        '',
+        'g'
+      ),
+      ''
+    ),
+    nullif(
+      regexp_replace(
+        split_part(coalesce(p_email, ''), '@', 1),
+        '^[[:space:]]+|[[:space:]]+$',
+        '',
+        'g'
+      ),
+      ''
+    )
   );
 $$;
 

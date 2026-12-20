@@ -1,12 +1,17 @@
 """Profile display_name sync, RLS, and policy creator enrichment against real Supabase."""
 
 import base64
+import uuid
 
 import httpx
 
 PNG_1PX = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 )
+
+
+def _email(prefix: str) -> str:
+    return f"{prefix}-{uuid.uuid4().hex[:12]}@example.com"
 
 
 def _auth_admin_update(stack, user_id: str, metadata: dict) -> None:
@@ -23,8 +28,8 @@ def _auth_admin_update(stack, user_id: str, metadata: dict) -> None:
 
 
 def test_signup_and_rename_sync_profile_display_name_and_preserve_avatar(person, stack, db):
-    user = person("Initial Name")
-    other = person("Bystander")
+    user = person("Initial Name", email=_email("initial"))
+    other = person("Bystander", email=_email("bystander"))
 
     # Signup synced the profile row even with no avatar uploaded.
     [row] = db.select("profiles", id=user.id)
@@ -51,9 +56,12 @@ def test_signup_and_rename_sync_profile_display_name_and_preserve_avatar(person,
     assert after_avatar["display_name"] == "Updated Name"
     assert after_avatar["avatar_url"] == reuploaded.json()["avatarUrl"]
 
-    # Clearing full_name falls back to name, then email prefix, matching auth.py.
-    _auth_admin_update(stack, user.id, {"full_name": "   ", "name": "Fallback Meta"})
+    # Clearing or whitespace-only full_name (incl. tabs/newlines) falls back to name, then email.
+    _auth_admin_update(stack, user.id, {"full_name": "\t\n ", "name": "Fallback Meta"})
     assert db.select("profiles", id=user.id)[0]["display_name"] == "Fallback Meta"
+
+    _auth_admin_update(stack, user.id, {"full_name": "   ", "name": "Space Fallback"})
+    assert db.select("profiles", id=user.id)[0]["display_name"] == "Space Fallback"
 
     _auth_admin_update(stack, user.id, {"full_name": "", "name": ""})
     assert db.select("profiles", id=user.id)[0]["display_name"] == user.email.split("@")[0]
@@ -66,11 +74,11 @@ def test_signup_and_rename_sync_profile_display_name_and_preserve_avatar(person,
 def test_policies_list_exposes_creator_role_and_name_with_former_and_missing_profile_fallbacks(
     person, db
 ):
-    owner = person("Owner Original")
-    sec_admin = person("Admin Original")
-    reviewer = person("Reviewer Original")
-    former = person("Former Original")
-    outsider = person("Outsider Original")
+    owner = person("Owner Original", email=_email("owner"))
+    sec_admin = person("Admin Original", email=_email("admin"))
+    reviewer = person("Reviewer Original", email=_email("reviewer"))
+    former = person("Former Original", email=_email("former"))
+    outsider = person("Outsider Original", email=_email("outsider"))
 
     workspace = owner.new_workspace("Creators WS")
     other_ws = outsider.new_workspace("Other WS")

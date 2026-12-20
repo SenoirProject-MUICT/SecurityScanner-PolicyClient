@@ -329,3 +329,30 @@ def test_list_policies_enriches_avatar_role_and_name_without_changing_map_policy
         "eq": [],
         "in": [("id", ["u1"])],
     }
+
+
+def test_chunks_large_creator_id_lists_into_bounded_batches():
+    from policydesk_api.services import creators
+
+    user_ids = [f"u-{index:04d}" for index in range(205)]
+    admin = FakeAdmin(
+        memberships=[
+            {"user_id": uid, "workspace_id": "ws-1", "status": "active", "role": "reviewer"}
+            for uid in user_ids
+        ],
+        profiles=[{"id": uid, "display_name": f"Name {uid}"} for uid in user_ids],
+    )
+    rows = [_policy(f"p-{index:04d}", uid, f"Old {uid}") for index, uid in enumerate(user_ids)]
+
+    creators.add_creator_details(admin, "ws-1", rows)
+
+    membership_batches = [
+        q["in"][0][1] for q in admin.queries if q["table"] == "workspace_memberships"
+    ]
+    profile_batches = [q["in"][0][1] for q in admin.queries if q["table"] == "profiles"]
+    assert [len(batch) for batch in membership_batches] == [100, 100, 5]
+    assert [len(batch) for batch in profile_batches] == [100, 100, 5]
+    assert [uid for batch in membership_batches for uid in batch] == user_ids
+    assert [uid for batch in profile_batches for uid in batch] == user_ids
+    assert all(row["createdByRole"] == "reviewer" for row in rows)
+    assert [row["createdByName"] for row in rows] == [f"Name {uid}" for uid in user_ids]
