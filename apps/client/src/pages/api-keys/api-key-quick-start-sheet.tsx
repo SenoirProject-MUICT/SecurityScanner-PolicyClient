@@ -1,4 +1,5 @@
 import { Tabs } from '@base-ui/react/tabs'
+import { ChevronRight } from 'lucide-react'
 import {
   Sheet,
   SheetContent,
@@ -35,13 +36,13 @@ export function ApiKeyQuickStartSheet({ open, onOpenChange, workspaceId }: ApiKe
         <SheetHeader className="px-6 pt-6">
           <SheetTitle>How to use a key</SheetTitle>
           <SheetDescription>
-            Workspace API keys cannot fetch policies yet. The endpoint currently requires a signed-in user’s access token and active membership in this workspace.
+            No API endpoint currently accepts workspace API keys. To fetch policies, use a signed-in user’s access token with active membership in this workspace.
           </SheetDescription>
         </SheetHeader>
 
         <div className="grid min-w-0 gap-5 px-6 pb-8">
           <p className="api-key-help">
-            For routes that support workspace keys, store the key as a secret and send{' '}
+            Store any workspace key you create as a secret. When endpoint support is added, send{' '}
             <code className="break-words">Authorization: Bearer $POLICYDESK_API_KEY</code> over HTTPS.
             Creating, listing, and revoking keys requires an owner or security admin’s session.
           </p>
@@ -49,9 +50,23 @@ export function ApiKeyQuickStartSheet({ open, onOpenChange, workspaceId }: ApiKe
           <section className="grid min-w-0 gap-2">
             <h3 className="m-0 text-sm font-semibold text-(--text-primary)">Fetch active policies</h3>
             <p className="api-key-help">
-              Use <code>session.accessToken</code> from <code>POST /api/v1/auth/sign-in</code>.
-              Active policies include only those effective on the current UTC date.
+              The short-lived token carries all your account permissions. Keep it private. Use it for interactive requests and keep it out of CI.
+              Sign in again after the time in <code>session.expiresAt</code>.
             </p>
+            <details className="api-key-quickstart">
+              <summary><ChevronRight aria-hidden="true" />Get a session access token</summary>
+              <p className="api-key-help">
+                Send a <strong>POST</strong> request to the sign-in URL below with <code>Content-Type: application/json</code>.
+                In Postman, use <strong>Body → raw → JSON</strong> and replace the placeholders with your sign-in details.
+                Copy <code>session.accessToken</code> from the response.
+              </p>
+              <div className="api-key-code-wrap">
+                <pre className="api-key-code">{`${apiBaseUrl}/auth/sign-in
+
+{"email":"you@example.com","password":"<your password>"}`}</pre>
+              </div>
+            </details>
+            <p className="api-key-help">Active policies include only those effective on the current UTC date.</p>
             <Tabs.Root defaultValue="curl" className="min-w-0">
               <Tabs.List className="api-keys-tabs border-b border-(--border-default)" aria-label="Request examples">
                 <Tabs.Tab className="api-keys-tab" value="curl">curl</Tabs.Tab>

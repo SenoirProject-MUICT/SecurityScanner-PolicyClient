@@ -350,8 +350,9 @@ export function ApiKeyCreateDialog({
               value={customDays}
               aria-invalid={Boolean(expiryError) || undefined}
               onValueChange={(draft) => {
-                if (!/^[0-9]*$/.test(draft)) return
-                setCustomDays(draft)
+                const days = draft.trim()
+                if (!/^[0-9]{0,3}$/.test(days)) return
+                setCustomDays(days)
                 if (expiryError) setExpiryError('')
               }}
             />
