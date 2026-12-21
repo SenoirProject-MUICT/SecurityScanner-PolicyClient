@@ -183,10 +183,25 @@ def test_errors_become_messages_safe_to_show(app, fake, status, headers, error, 
 def test_a_rate_limit_says_when_to_retry(app, fake):
     with time_machine.travel("2026-01-01T00:00:00Z", tick=False):
         reset = str(int(time.time()) + 300)
-        fake.get(f"{API}/app/installations/1").respond(429, headers={"x-ratelimit-reset": reset})
+        fake.get(f"{API}/app/installations/1").respond(
+            429, headers={"x-ratelimit-remaining": "0", "x-ratelimit-reset": reset}
+        )
 
         with pytest.raises(github.GitHubRateLimited, match="in about 5 minutes"):
             app.get_installation(1)
+
+
+def test_a_secondary_rate_limit_waits_at_least_a_minute_even_if_the_quota_resets_sooner(app, fake):
+    with time_machine.travel("2026-01-01T00:00:00Z", tick=False):
+        reset = str(int(time.time()) + 10)
+        fake.get(f"{API}/app/installations/1").respond(
+            429, headers={"x-ratelimit-remaining": "4000", "x-ratelimit-reset": reset}
+        )
+
+        with pytest.raises(github.GitHubRateLimited) as limited:
+            app.get_installation(1)
+
+    assert limited.value.retry_after >= 60
 
 
 def test_server_errors_are_retried(app, fake):

@@ -214,6 +214,11 @@ def _shared_read(
 ) -> PullRequestChecks:
     """Read the checks once for all requests that ask for this pull request at the same time."""
     with reads.lock:
+        # A leader may have cached its snapshot and left since this request saw a cache miss.
+        cached = reads.checks.get(key)
+        if cached and cached[0] > time.monotonic():
+            reads.checks.move_to_end(key)
+            return cached[1]
         flight = reads.flights.get(key)
         leader = flight is None
         if flight is None:
@@ -339,18 +344,20 @@ def get_job_log(
     target = get_target(user, workspace_id, request_id)
     actions = _actions(target)
     with _read(actions) as reads:
-        head_sha = _head_sha(actions, target)
-        job = actions.get(f"/actions/jobs/{job_id}")
-        if job["head_sha"] != head_sha:
-            raise HTTPException(
-                status_code=404, detail="This job was not found on the pull request head."
-            )
-        if job["status"] != "completed":
-            raise HTTPException(
-                status_code=409,
-                detail="The job log is not available yet. Wait for the job to finish.",
-            )
-        url = _job_url(actions, int(job["run_id"]), job_id)
-        with _log_threads.take(LOG_GLOBAL_LIMIT, LOG_RETRY_AFTER), _log_slot(reads, user.id):
-            text, truncated = actions.job_log(job_id)
-        return text, truncated, url
+        # Held from before the first GitHub call, so the slow metadata reads are bounded too.
+        with _log_threads.take(LOG_GLOBAL_LIMIT, LOG_RETRY_AFTER):
+            head_sha = _head_sha(actions, target)
+            job = actions.get(f"/actions/jobs/{job_id}")
+            if job["head_sha"] != head_sha:
+                raise HTTPException(
+                    status_code=404, detail="This job was not found on the pull request head."
+                )
+            if job["status"] != "completed":
+                raise HTTPException(
+                    status_code=409,
+                    detail="The job log is not available yet. Wait for the job to finish.",
+                )
+            url = _job_url(actions, int(job["run_id"]), job_id)
+            with _log_slot(reads, user.id):
+                text, truncated = actions.job_log(job_id)
+            return text, truncated, url

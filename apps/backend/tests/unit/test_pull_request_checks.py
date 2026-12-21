@@ -744,3 +744,47 @@ def test_a_secondary_rate_limit_in_a_streamed_log_error_backs_off(checks_client)
     count = len(calls)
     assert client.get(ROOT, params=PARAMS).status_code == 429
     assert len(calls) == count
+
+
+def test_a_late_request_uses_the_snapshot_the_leader_just_cached():
+    reads = pull_request_checks.InstallationReads()
+    key = ("workspace", "pr", "head", None, None)
+    snapshot = pull_request_checks.PullRequestChecks(head_sha="head-sha", runs=[])
+    reads.checks[key] = (time.monotonic() + 100, snapshot)
+    # No flight is left and the cache is fresh, so there is nothing to read from GitHub: the
+    # actions and target are never touched.
+    result = pull_request_checks._shared_read(reads, key, None, None, None, None)  # type: ignore[arg-type]
+    assert result is snapshot
+    assert not reads.flights
+
+
+def test_the_global_log_slot_is_held_before_the_github_metadata_reads(checks_client, monkeypatch):
+    client, github, _, _ = checks_client
+    monkeypatch.setattr(pull_request_checks, "LOG_GLOBAL_LIMIT", 1)
+    release, entered = threading.Event(), threading.Semaphore(0)
+    gate = Gate()
+    gate.release.set()
+    normal = _log_upstream(gate)
+    pulls = []
+
+    def upstream(request):
+        if request.url.path.removeprefix(GH_REPO) == "/pulls/1":
+            pulls.append(1)
+            if len(pulls) == 1:
+                entered.release()
+                release.wait(10)
+        return normal(request)
+
+    github.http = _client(upstream)
+    results = []
+    thread = _download_in_thread(client, results)
+    try:
+        # The first request is still reading the pull request: no download has started yet.
+        assert entered.acquire(timeout=5)
+        refused = client.get(f"{ROOT}/jobs/23/log", params=PARAMS)
+        assert refused.status_code == 429
+        assert len(pulls) == 1
+    finally:
+        release.set()
+        thread.join(10)
+    assert results[0].status_code == 200

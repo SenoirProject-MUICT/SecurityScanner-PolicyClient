@@ -546,7 +546,8 @@ def _raise_for_status(response: httpx.Response) -> httpx.Response:
         reset = response.headers.get("x-ratelimit-reset", "")
         if retry.isdecimal():
             seconds = int(retry)
-        elif (exhausted or status == 429) and reset.isdecimal():
+        elif exhausted and reset.isdecimal():
+            # Only the primary limit resets at this time; a secondary limit asks for at least a minute.
             seconds = int(reset) - int(time.time())
         else:
             seconds = 60
