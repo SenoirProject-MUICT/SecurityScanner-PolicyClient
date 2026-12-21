@@ -92,11 +92,41 @@ def existing_install():
         )
         applied = psql(project, (MIGRATIONS / NEW_MIGRATION).read_text())
         assert applied.returncode == 0, applied.stdout + applied.stderr
-        psql(project, "notify pgrst, 'reload schema';")
-        for _ in range(50):
-            if rest.http.get(TABLE, params={"select": "origin"}).is_success:
+        reload_requested = psql(project, "notify pgrst, 'reload schema';")
+        assert reload_requested.returncode == 0, (
+            "Could not request PostgREST schema reload for github_app_setup_states: "
+            f"{reload_requested.stdout}{reload_requested.stderr}"
+        )
+        probe_nonce = f"schema-reload-{uuid.uuid4().hex}"
+        for _ in range(150):
+            schema_check = rest.http.post(
+                TABLE,
+                json={
+                    "nonce": probe_nonce,
+                    "user_id": str(uuid.uuid4()),
+                    "origin": "setup",
+                    "expires_at": EXPIRES,
+                },
+            )
+            if schema_check.is_success:
                 break
+            if schema_check.json().get("code") != "PGRST204":
+                pytest.fail(
+                    "Could not verify github_app_setup_states.origin after the schema reload: "
+                    f"{schema_check.status_code}: {schema_check.text}"
+                )
             time.sleep(0.2)
+        else:
+            pytest.fail(
+                "PostgREST did not expose github_app_setup_states.origin for inserts after the "
+                f"schema reload within 30 seconds; last response was {schema_check.status_code}: "
+                f"{schema_check.text}"
+            )
+        removed_probe = rest.http.delete(TABLE, params={"nonce": f"eq.{probe_nonce}"})
+        assert removed_probe.is_success, (
+            "Could not remove the temporary PostgREST schema reload probe: "
+            f"{removed_probe.status_code}: {removed_probe.text}"
+        )
         yield rest, project, seeded
         rest.http.close()
     finally:
