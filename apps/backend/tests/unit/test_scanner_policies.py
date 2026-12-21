@@ -27,7 +27,7 @@ from policydesk_api.core.rate_limit import get_api_key_usage_limiter
 from policydesk_api.main import app
 from policydesk_api.repositories import api_keys as key_repository
 from policydesk_api.repositories import policies as policy_repository
-from policydesk_api.repositories.pagination import TooManyRowsError
+from policydesk_api.repositories.pagination import ResponseTooLargeError, TooManyRowsError
 from policydesk_api.services import policies as policies_service
 from policydesk_api.services import scanner_policies as scanner_service
 
@@ -93,6 +93,8 @@ class PolicyTable:
         self.scanner_calls: list[tuple[str, int]] = []
         self.page_calls: list[dict] = []
         self.clients: list[object] = []
+        self.byte_limits: list[int | None] = []
+        self.too_large = False
 
     def add(self, policy_id: str, status: str = "active", workspace: str = WS, **overrides) -> dict:
         row = {
@@ -116,10 +118,15 @@ class PolicyTable:
         self.rows.append(row)
         return row
 
-    def list_scanner_policy_rows(self, client, workspace_id: str, max_rows: int) -> list[dict]:
+    def list_scanner_policy_rows(
+        self, client, workspace_id: str, max_rows: int, max_bytes: int | None = None
+    ) -> list[dict]:
         """Deliberately sloppy: it returns every row of every workspace and status, so the tests
         prove the service does not trust its repository for isolation or status rules."""
         self.scanner_calls.append((workspace_id, max_rows))
+        self.byte_limits.append(max_bytes)
+        if self.too_large:
+            raise ResponseTooLargeError(max_bytes or 0)
         self.clients.append(client)
         if len(self.rows) > max_rows:
             raise TooManyRowsError(max_rows)
@@ -279,6 +286,30 @@ def test_the_repository_is_asked_for_the_keys_own_workspace_with_the_row_limit(
 
     assert table.scanner_calls == [(WS, scanner_service.MAX_POLICIES)]
     assert table.clients == [table.admin]  # type: ignore[attr-defined]
+
+
+def test_the_repository_is_given_the_byte_limit_so_it_can_stop_reading_early(
+    web, table, scanner_key, monkeypatch
+):
+    web.get(B, params={"on": TODAY}, headers=bearer(scanner_key))
+    monkeypatch.setattr(scanner_service, "MAX_RESPONSE_BYTES", 12345)
+    web.get(B, params={"on": TODAY}, headers=bearer(scanner_key))
+
+    assert table.byte_limits == [1_572_864, 12345]
+
+
+def test_a_snapshot_the_repository_refuses_as_too_large_is_a_413_in_mebibytes(
+    web, table, scanner_key
+):
+    table.too_large = True
+
+    response = web.get(B, params={"on": TODAY}, headers=bearer(scanner_key))
+
+    assert response.status_code == 413
+    assert response.json() == {
+        "detail": "This workspace has more policies than one response can hold "
+        "(limit 1.5 MiB). Use the paginated endpoint."
+    }
 
 
 def test_the_limits_are_the_agreed_ones():

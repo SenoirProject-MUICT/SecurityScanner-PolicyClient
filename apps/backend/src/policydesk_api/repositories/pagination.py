@@ -14,6 +14,15 @@ class TooManyRowsError(Exception):
         self.limit = limit
 
 
+class ResponseTooLargeError(Exception):
+    """The rows read so far already hold more text than the response may carry, so reading the
+    rest cannot help."""
+
+    def __init__(self, limit: int) -> None:
+        super().__init__(f"More than {limit} bytes of text.")
+        self.limit = limit
+
+
 def fetch_all_rows(build_query: Callable[[], Any], page_size: int = PAGE_SIZE) -> list[dict]:
     """Read every matching row across PostgREST pages."""
     rows: list[dict] = []

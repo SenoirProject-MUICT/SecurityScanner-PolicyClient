@@ -3,7 +3,12 @@ from typing import Any
 
 from postgrest.exceptions import APIError
 
-from policydesk_api.repositories.pagination import PAGE_SIZE, TooManyRowsError, fetch_all_rows
+from policydesk_api.repositories.pagination import (
+    PAGE_SIZE,
+    ResponseTooLargeError,
+    TooManyRowsError,
+    fetch_all_rows,
+)
 
 
 def _apply_policy_filters(
@@ -44,14 +49,27 @@ SCANNER_STATUSES = ("active", "inactive")
 SCANNER_PAGE_SIZE = PAGE_SIZE
 
 
-def list_scanner_policy_rows(client: Any, workspace_id: str, max_rows: int) -> list[dict]:
+def _text_bytes(row: dict) -> int:
+    """UTF-8 bytes of the free text of one row. JSON encoding never makes text shorter, so the
+    sum over rows is a lower bound of the response size."""
+    return sum(len((row.get(key) or "").encode("utf-8")) for key in ("name", "description"))
+
+
+def list_scanner_policy_rows(
+    client: Any, workspace_id: str, max_rows: int, max_bytes: int | None = None
+) -> list[dict]:
     """Every active and inactive policy of one workspace, ordered by id.
 
     Reads in keyset pages (``id > last id``), so a policy added or removed between two pages
-    cannot make the next page skip a row, and pages until an empty one. More than ``max_rows`` raises ``TooManyRowsError``:
-    the caller must never be handed a silently partial set.
+    cannot make the next page skip a row, and pages until an empty one. More than ``max_rows``
+    raises ``TooManyRowsError``: the caller must never be handed a silently partial set.
+
+    With ``max_bytes`` it also stops as soon as the name and description text read so far cannot
+    fit, raising ``ResponseTooLargeError`` instead of reading and encoding the rest. That is a
+    lower bound, so it never refuses a snapshot that fits; the exact size is checked on the body.
     """
     rows: list[dict] = []
+    text_bytes = 0
     last_id: str | None = None
     while True:
         query = (
@@ -67,6 +85,10 @@ def list_scanner_policy_rows(client: Any, workspace_id: str, max_rows: int) -> l
         rows.extend(batch)
         if len(rows) > max_rows:
             raise TooManyRowsError(max_rows)
+        if max_bytes is not None:
+            text_bytes += sum(_text_bytes(row) for row in batch)
+            if text_bytes > max_bytes:
+                raise ResponseTooLargeError(max_bytes)
         # Only an empty page proves the end: a server configured with a lower max-rows than
         # SCANNER_PAGE_SIZE returns a short page that is not the last one.
         if not batch:

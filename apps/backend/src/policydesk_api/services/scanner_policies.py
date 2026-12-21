@@ -16,7 +16,7 @@ from fastapi import HTTPException
 
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import policies as repository
-from policydesk_api.repositories.pagination import TooManyRowsError
+from policydesk_api.repositories.pagination import ResponseTooLargeError, TooManyRowsError
 from policydesk_api.schemas.scanner_policy import ScannerPoliciesResponse, ScannerPolicy
 
 MAX_POLICIES = 5000
@@ -38,6 +38,10 @@ class PolicySet:
         """A weak validator: two full responses for the same policy set differ in `generatedAt`,
         and gzip changes the bytes, so the tag promises equivalence, not identical bytes."""
         return f'W/"{self.content_hash}"'
+
+
+def _mebibytes(size: int) -> str:
+    return f"{size / 1_048_576:g} MiB"
 
 
 def _too_big(limit: str) -> HTTPException:
@@ -81,9 +85,13 @@ def today() -> str:
 
 def load_policy_set(workspace_id: str, as_of: str) -> PolicySet:
     try:
-        rows = repository.list_scanner_policy_rows(get_admin_client(), workspace_id, MAX_POLICIES)
+        rows = repository.list_scanner_policy_rows(
+            get_admin_client(), workspace_id, MAX_POLICIES, MAX_RESPONSE_BYTES
+        )
     except TooManyRowsError as error:
         raise _too_big(f"{error.limit}") from error
+    except ResponseTooLargeError as error:
+        raise _too_big(_mebibytes(error.limit)) from error
     # Defence in depth: the query already filters, but a key request runs without row level
     # security, so a row of another workspace or an unreviewed status is dropped here too.
     kept = [
@@ -114,7 +122,7 @@ def render_body(policy_set: PolicySet) -> bytes:
         payload.model_dump(by_alias=True), ensure_ascii=False, separators=(",", ":")
     ).encode("utf-8")
     if len(body) > MAX_RESPONSE_BYTES:
-        raise _too_big(f"{MAX_RESPONSE_BYTES / 1_048_576:g} MiB")
+        raise _too_big(_mebibytes(MAX_RESPONSE_BYTES))
     return body
 
 

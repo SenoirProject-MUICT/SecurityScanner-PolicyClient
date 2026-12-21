@@ -4,7 +4,7 @@ row guard that fails instead of truncating."""
 import pytest
 
 from policydesk_api.repositories import policies as repository
-from policydesk_api.repositories.pagination import TooManyRowsError
+from policydesk_api.repositories.pagination import ResponseTooLargeError, TooManyRowsError
 
 
 class FakeQuery:
@@ -173,3 +173,55 @@ def test_it_stops_reading_once_the_limit_is_passed(monkeypatch):
 
 def test_the_real_page_size_is_not_above_what_postgrest_returns():
     assert repository.SCANNER_PAGE_SIZE == 1000
+
+
+# ---- stopping early when the snapshot cannot fit ------------------------------------------------
+
+
+def big_rows(count: int, description_bytes: int, character: str = "x") -> list[dict]:
+    rows = make_rows(count)
+    for row in rows:
+        row["description"] = character * description_bytes
+    return rows
+
+
+def test_it_stops_reading_once_the_text_read_so_far_cannot_fit_in_the_byte_limit(monkeypatch):
+    """5,000 policies of 10,000 characters would be 50 MB. The first page already proves the
+    snapshot is over 1.5 MiB, so no further page is read."""
+    monkeypatch.setattr(repository, "SCANNER_PAGE_SIZE", 10)
+    client = FakeClient(big_rows(500, 10_000))
+
+    with pytest.raises(ResponseTooLargeError) as refused:
+        repository.list_scanner_policy_rows(client, "ws", 5000, max_bytes=50_000)
+
+    assert refused.value.limit == 50_000
+    assert len(client.queries) == 1  # 10 rows x 10,000 bytes is already past 50,000
+
+
+def test_the_byte_check_counts_utf8_bytes_not_characters(monkeypatch):
+    monkeypatch.setattr(repository, "SCANNER_PAGE_SIZE", 10)
+    thai = big_rows(100, 1_000, "ก")  # 3 bytes each: 3,000 bytes a row, 30,000 a page
+
+    with pytest.raises(ResponseTooLargeError):
+        repository.list_scanner_policy_rows(FakeClient(thai), "ws", 5000, max_bytes=25_000)
+    assert (
+        len(repository.list_scanner_policy_rows(FakeClient(thai[:5]), "ws", 5000, max_bytes=25_000))
+        == 5
+    )
+
+
+def test_text_that_fits_is_never_refused_by_the_early_check(monkeypatch):
+    """The early check is a lower bound, so it never refuses a snapshot that would fit; the exact
+    size is checked on the finished body."""
+    monkeypatch.setattr(repository, "SCANNER_PAGE_SIZE", 10)
+    rows = big_rows(25, 100)
+
+    result = repository.list_scanner_policy_rows(FakeClient(rows), "ws", 5000, max_bytes=2_600)
+
+    assert len(result) == 25  # 25 x (100 + a few bytes of name) is under 2,600
+
+
+def test_no_byte_limit_means_no_byte_check():
+    assert (
+        len(repository.list_scanner_policy_rows(FakeClient(big_rows(30, 5_000)), "ws", 5000)) == 30
+    )
