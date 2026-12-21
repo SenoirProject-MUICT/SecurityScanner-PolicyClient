@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { AlertCircle, ArrowUpRight, Lock, LoaderCircle } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -7,6 +7,8 @@ import { LoadingStatus } from '@/components/ui/loading-status'
 import { GithubIcon } from '@/components/github-icon'
 import { PageHeading } from '@/components/page-heading'
 import { ReviewQueue } from '@/components/review-queue'
+import { ScannerPanel } from '@/components/scanner/scanner-panel'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { formatRelative } from '@/libs/repositories/format'
 import { useRepositoryConnections } from '@/libs/repositories/hooks'
@@ -15,6 +17,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 
 export function RepositoryPage() {
   const { repositoryId } = useParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { connections, isLoading, error, refetch } = useRepositoryConnections()
   const repository = connections.flatMap((connection) => connection.repositories).find((item) => item.id === repositoryId && item.isLinked)
@@ -54,6 +57,17 @@ export function RepositoryPage() {
       {repository.syncStatus === 'failed' ? <><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="[overflow-wrap:anywhere]">Sync failed. {repository.syncError}</span></>
         : repository.syncStatus === 'syncing' ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />Syncing with GitHub…</> : 'Not synced yet.'}
     </p>}
-    <ReviewQueue key={repository.id} repositoryId={repository.id} defaultBranch={repository.defaultBranch} openCount={repository.openRequestCount} isImporting={repository.syncStatus === 'syncing'} lastSyncedAt={repository.lastSyncedAt} />
+    <Tabs value={searchParams.get('tab') === 'scanner' ? 'scanner' : 'pull-requests'} onValueChange={(next) => setSearchParams((current) => {
+      const nextParams = new URLSearchParams(current)
+      if (next === 'scanner') nextParams.set('tab', 'scanner'); else nextParams.delete('tab')
+      return nextParams
+    }, { replace: true })}>
+      <TabsList variant="line" className="mb-4 w-full justify-start border-b">
+        <TabsTrigger value="pull-requests">Pull requests</TabsTrigger>
+        <TabsTrigger value="scanner">Scanner</TabsTrigger>
+      </TabsList>
+      <TabsContent value="pull-requests"><ReviewQueue key={repository.id} repositoryId={repository.id} defaultBranch={repository.defaultBranch} openCount={repository.openRequestCount} isImporting={repository.syncStatus === 'syncing'} lastSyncedAt={repository.lastSyncedAt} /></TabsContent>
+      <TabsContent value="scanner"><ScannerPanel key={repository.id} repository={{ id: repository.id, name: repository.name }} /></TabsContent>
+    </Tabs>
   </div>
 }
