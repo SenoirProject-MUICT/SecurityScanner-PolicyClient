@@ -1,7 +1,7 @@
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
 
 from policydesk_api.api.dependencies import CurrentUser
@@ -9,6 +9,7 @@ from policydesk_api.schemas.policy import ErrorResponse
 from policydesk_api.schemas.scan_reviews import (
     ReviewAssigneeInput,
     ReviewDecisionInput,
+    ReviewFile,
     ReviewStatus,
     RiskTypeCatalogue,
     RiskTypeInput,
@@ -16,6 +17,7 @@ from policydesk_api.schemas.scan_reviews import (
     ScanReview,
     ScanReviewEvent,
 )
+from policydesk_api.services import review_files
 from policydesk_api.services import scan_reviews as service
 
 
@@ -91,6 +93,39 @@ def list_scan_review_events(
         ScanReviewEvent.model_validate(row)
         for row in service.list_events(user, str(workspace_id), str(review_id), offset, limit)
     ]
+
+
+@router.get(
+    "/scan-reviews/{review_id}/file",
+    responses={
+        **_NOT_FOUND,
+        429: {
+            "model": ErrorResponse,
+            "description": "GitHub is rate limiting this repository. See the Retry-After header.",
+        },
+        502: {"model": ErrorResponse, "description": "GitHub could not be reached."},
+    },
+)
+def read_scan_review_file(
+    workspace_id: UUID,
+    review_id: UUID,
+    user: CurrentUser,
+    response: Response,
+    path: str = Query(
+        min_length=1,
+        max_length=4096,
+        description="A file path recorded by the review's scan, as listed by the scan's files.",
+    ),
+) -> ReviewFile:
+    """Read a scanned file at the scan's commit, with the scanner's findings for it.
+
+    The text is fetched from GitHub for this request and never stored. It is returned only when
+    its SHA-256 matches the scan's record; otherwise `status` says why there is no text.
+    """
+    response.headers["Cache-Control"] = "no-store"
+    return ReviewFile.model_validate(
+        review_files.read_review_file(user, str(workspace_id), str(review_id), path)
+    )
 
 
 @router.post("/scan-reviews/{review_id}/take", responses=_REVIEW_WRITE_ERRORS)

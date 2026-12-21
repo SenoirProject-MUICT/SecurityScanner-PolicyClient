@@ -88,3 +88,47 @@ class RiskType(RiskTypeInput):
 class RiskTypeCatalogue(BaseModel):
     version: int
     types: list[RiskType]
+
+
+ReviewFileStatus = Literal["verified", "changed", "missing", "too_large", "not_text", "unavailable"]
+
+
+class ReviewFileFinding(BaseModel):
+    line_start: int
+    line_end: int
+    rule_id: str
+    severity: Severity
+    message: str
+
+
+class ReviewFile(BaseModel):
+    """One scanned file of a review, read from GitHub for this request and never stored."""
+
+    path: str
+    scan_run_id: UUID
+    head_sha: str = Field(
+        description="The commit the scan ran on; the text is read at this commit."
+    )
+    sha256: str = Field(description="The hash the scanner recorded for this file.")
+    status: ReviewFileStatus = Field(
+        description=(
+            "verified: the text matches the recorded hash. changed: the file at this commit no "
+            "longer matches the scan, so no text is returned. missing, too_large, not_text and "
+            "unavailable: no text could be shown."
+        )
+    )
+    content: str | None = Field(
+        description=(
+            "The file text, only when status is verified. Invisible characters (zero-width, "
+            "bidirectional controls, Unicode tag characters and the like) are replaced by their "
+            "code point, for example ⟨U+200B⟩, so people can see them; line breaks are kept, so "
+            "line numbers match the findings. The hash covers the original bytes."
+        )
+    )
+    invisible_count: int = Field(description="How many characters in content were made visible.")
+    hidden_text: str | None = Field(
+        description="Text hidden in Unicode tag characters, decoded, if there was any."
+    )
+    findings: list[ReviewFileFinding] = Field(
+        description="What the scanner found in this file, for marking lines."
+    )
