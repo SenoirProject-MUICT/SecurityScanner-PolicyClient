@@ -636,12 +636,12 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dashboard-policy-main > span svg { width: 12px; height: 12px; }
 .dashboard-policy-main i { width: 3px; height: 3px; flex: 0 0 auto; background: #b0b9b2; border-radius: 50%; }
 .dashboard-policy-tags { display: flex; gap: 5px; overflow: hidden; }
-.policy-status { display: inline-flex; width: fit-content; min-width: 69px; height: 24px; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px; font-size: 10px; font-weight: 500; }
+.policy-status { background: var(--policy-status-surface, transparent); display: inline-flex; width: fit-content; min-width: 69px; height: 24px; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px; font-size: 10px; font-weight: 500; }
 .policy-status > span { width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
-.status-active { color: var(--success-text); background: var(--success-surface); border-color: var(--success-border); }
-.status-inactive { color: var(--text-muted); background: var(--surface-hover); border-color: var(--border-default); }
-.status-scheduled { color: var(--info-text); background: var(--info-surface); border-color: var(--info-border); }
-.status-draft { color: var(--warning-text); background: var(--warning-surface); border-color: var(--warning-border); }
+.status-active { color: var(--success-text); --policy-status-surface: var(--success-surface); border-color: var(--success-border); }
+.status-inactive { color: var(--text-muted); --policy-status-surface: var(--surface-hover); border-color: var(--border-default); }
+.status-scheduled { color: var(--info-text); --policy-status-surface: var(--info-surface); border-color: var(--info-border); }
+.status-draft { color: var(--warning-text); --policy-status-surface: var(--warning-surface); border-color: var(--warning-border); }
 .dashboard-row-arrow { width: 14px; height: 14px; color: var(--text-muted); }
 .dashboard-empty { display: grid; min-height: 180px; place-items: center; align-content: center; gap: 7px; color: var(--text-muted); text-align: center; font-size: 11px; }
 .dashboard-empty svg { width: 20px; height: 20px; color: var(--text-muted); }
@@ -1712,10 +1712,10 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .dark .dashboard-policy-row:hover { background: var(--surface-raised); }
 .dark .dashboard-row-arrow { color: var(--text-muted); }
 .dark .dashboard-policy-row:hover .dashboard-row-arrow { color: var(--action-hover-text); }
-.dark .recent-card .status-active { color: var(--success-text); background: var(--success-surface); border-color: var(--success-border); }
-.dark .recent-card .status-inactive { color: var(--label-neutral-text); background: var(--label-neutral-surface); border-color: var(--label-neutral-border); }
-.dark .recent-card .status-scheduled { color: var(--info-text); background: var(--info-surface); border-color: var(--info-border); }
-.dark .recent-card .status-draft { color: var(--warning-text); background: var(--warning-surface); border-color: var(--warning-border); }
+.dark .recent-card .status-active { color: var(--success-text); --policy-status-surface: var(--success-surface); border-color: var(--success-border); }
+.dark .recent-card .status-inactive { color: var(--label-neutral-text); --policy-status-surface: var(--label-neutral-surface); border-color: var(--label-neutral-border); }
+.dark .recent-card .status-scheduled { color: var(--info-text); --policy-status-surface: var(--info-surface); border-color: var(--info-border); }
+.dark .recent-card .status-draft { color: var(--warning-text); --policy-status-surface: var(--warning-surface); border-color: var(--warning-border); }
 .dark .label-tone-sage { color: var(--label-sage-text); background: var(--label-sage-surface); border-color: var(--label-sage-border); }
 .dark .label-tone-blue { color: var(--label-blue-text); background: var(--label-blue-surface); border-color: var(--label-blue-border); }
 .dark .label-tone-violet { color: var(--label-violet-text); background: var(--label-violet-surface); border-color: var(--label-violet-border); }
@@ -2024,15 +2024,15 @@ select:disabled,
 .dark .login-divider::before,
 .dark .login-divider::after { background: var(--border); }
 
-.dark .label-tone-sage,
-.dark .status-active { color: var(--success-text); background: var(--success-surface); border-color: var(--success-border); }
-.dark .label-tone-blue,
-.dark .status-scheduled { color: var(--info-text); background: var(--info-surface); border-color: var(--info-border); }
+.dark .label-tone-sage { color: var(--success-text); background: var(--success-surface); border-color: var(--success-border); }
+.dark .status-active { color: var(--success-text); --policy-status-surface: var(--success-surface); border-color: var(--success-border); }
+.dark .label-tone-blue { color: var(--info-text); background: var(--info-surface); border-color: var(--info-border); }
+.dark .status-scheduled { color: var(--info-text); --policy-status-surface: var(--info-surface); border-color: var(--info-border); }
 .dark .label-tone-violet { color: var(--label-violet-text); background: var(--label-violet-surface); border-color: var(--label-violet-border); }
-.dark .label-tone-amber,
-.dark .status-draft { color: var(--warning-text); background: var(--warning-surface); border-color: var(--warning-border); }
-.dark .label-tone-rose,
-.dark .status-inactive { color: var(--label-neutral-text); background: var(--label-neutral-surface); border-color: var(--label-neutral-border); }
+.dark .label-tone-amber { color: var(--warning-text); background: var(--warning-surface); border-color: var(--warning-border); }
+.dark .status-draft { color: var(--warning-text); --policy-status-surface: var(--warning-surface); border-color: var(--warning-border); }
+.dark .label-tone-rose { color: var(--label-neutral-text); background: var(--label-neutral-surface); border-color: var(--label-neutral-border); }
+.dark .status-inactive { color: var(--label-neutral-text); --policy-status-surface: var(--label-neutral-surface); border-color: var(--label-neutral-border); }
 .dark .label-tone-teal { color: var(--label-teal-text); background: var(--label-teal-surface); border-color: var(--label-teal-border); }
 
 .dark .policy-dialog-header [data-slot="dialog-title"],
@@ -2130,10 +2130,10 @@ select:disabled,
 
 
 /* Policy approval workflow */
-.status-pending { color: var(--label-violet-text); background: var(--label-violet-surface); border-color: var(--label-violet-border); }
-.status-rejected { color: var(--danger-text); background: var(--danger-surface); border-color: var(--danger-border); }
-.dark .status-pending, .dark .recent-card .status-pending { color: var(--label-violet-text); background: var(--label-violet-surface); border-color: var(--label-violet-border); }
-.dark .status-rejected, .dark .recent-card .status-rejected { color: var(--danger-text); background: var(--danger-surface); border-color: var(--danger-border); }
+.status-pending { color: var(--label-violet-text); --policy-status-surface: var(--label-violet-surface); border-color: var(--label-violet-border); }
+.status-rejected { color: var(--danger-text); --policy-status-surface: var(--danger-surface); border-color: var(--danger-border); }
+.dark .status-pending, .dark .recent-card .status-pending { color: var(--label-violet-text); --policy-status-surface: var(--label-violet-surface); border-color: var(--label-violet-border); }
+.dark .status-rejected, .dark .recent-card .status-rejected { color: var(--danger-text); --policy-status-surface: var(--danger-surface); border-color: var(--danger-border); }
 .legend-pending { background: var(--label-violet-text); }
 .legend-rejected { background: var(--danger-text); }
 .schedule-bar.is-pending { color: var(--label-violet-text); background: var(--label-violet-surface); border-color: var(--label-violet-border); }
