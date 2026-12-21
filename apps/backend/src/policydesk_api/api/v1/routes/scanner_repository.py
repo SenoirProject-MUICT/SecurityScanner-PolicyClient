@@ -1,3 +1,4 @@
+from functools import partial
 from typing import cast
 from uuid import UUID
 
@@ -137,4 +138,5 @@ def test_scanner_connection(
     require_reviewer_or_above(user.supabase, workspace, user.id)
     repo = _linked_repo(user, workspace, repository_id)
     config = scan_import.scanner_settings(user.supabase, repo)
-    return scanner_connection.test_connection(_connection(user, repo), repo, config)
+    is_trusted = partial(scanner_status.is_current_trusted_attempt, user.supabase, repo)
+    return scanner_connection.test_connection(_connection(user, repo), repo, config, is_trusted)

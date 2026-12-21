@@ -129,7 +129,8 @@ def test_workflow_job_override_can_match_a_later_file_on_the_same_commit():
     client.job_file.assert_called_once_with(commit)
 
 
-def test_connection_probe_reads_only_latest_attempt_and_reuses_cached_result(monkeypatch):
+@pytest.mark.parametrize("trusted", [True, False])
+def test_connection_probe_reads_latest_attempt_and_checks_trust_for_intent(monkeypatch, trusted):
     from unittest.mock import Mock
 
     from policydesk_api.integrations.github_actions import Actions
@@ -137,7 +138,13 @@ def test_connection_probe_reads_only_latest_attempt_and_reuses_cached_result(mon
 
     github = Mock()
     connected = {"id": "connection", "installation_id": 1, "status": "active"}
-    repo = {"id": "repo", "workspace_id": "workspace", "provider_repository_id": 45}
+    repo = {
+        "id": "repo",
+        "workspace_id": "workspace",
+        "provider_repository_id": 45,
+        "owner": "org",
+        "name": "repo",
+    }
     actions = Actions(Mock(), 1, "org/repo")
     monkeypatch.setattr(scanner_connection, "actions_for", lambda *_: actions)
     monkeypatch.setattr(scanner_connection.scan_import, "github_scans", lambda *_: github)
@@ -174,14 +181,19 @@ def test_connection_probe_reads_only_latest_attempt_and_reuses_cached_result(mon
         ),
     )
 
-    result = scanner_connection.test_connection(connected, repo, {})
+    is_trusted = Mock(return_value=trusted)
+    result = scanner_connection.test_connection(connected, repo, {}, is_trusted)
     assert {step.key for step in result.steps if step.state == "passed"} == set(
         scanner_connection.STEPS
     )
-    intent = result.steps[-1].problem
-    assert intent is not None and intent.code == "intent_key_missing"
-    assert intent.links["typesafe"] == "https://typesafe.ai/"
-    assert scanner_connection.test_connection(connected, repo, {}) == result
+    intent = next((step.problem for step in result.steps if step.key == "intent_analysis"), None)
+    if trusted:
+        assert intent is not None and intent.code == "intent_key_missing"
+        assert intent.links["typesafe"] == "https://typesafe.ai/"
+    else:
+        assert intent is None
+    assert scanner_connection.test_connection(connected, repo, {}, is_trusted) == result
+    is_trusted.assert_called_once_with(10, 2)
     github.latest_workflow_run.assert_called_once_with(path)
     github.jobs.assert_called_once_with(10, 2, limit=100)
     github.annotations.assert_called_once_with(21, 1)
@@ -219,13 +231,21 @@ def test_connection_probe_honors_shared_installation_rate_limit(monkeypatch):
     actions = Actions(Mock(), 20, "org/repo")
     monkeypatch.setattr(scanner_connection, "actions_for", lambda *_: actions)
     monkeypatch.setattr(scanner_connection.scan_import, "github_scans", lambda *_: github)
-    github.default_branch.side_effect = GitHubRateLimited("GitHub rate limit reached.", retry_after=30)
+    github.default_branch.side_effect = GitHubRateLimited(
+        "GitHub rate limit reached.", retry_after=30
+    )
     connection = {"id": "connection", "installation_id": 20, "status": "active"}
-    repo = {"id": "repo", "workspace_id": "workspace", "provider_repository_id": 45}
+    repo = {
+        "id": "repo",
+        "workspace_id": "workspace",
+        "provider_repository_id": 45,
+        "owner": "org",
+        "name": "repo",
+    }
 
     for _ in range(2):
         with pytest.raises(HTTPException) as error:
-            scanner_connection.test_connection(connection, repo, {})
+            scanner_connection.test_connection(connection, repo, {}, Mock())
         assert error.value.status_code == 429
         assert error.value.headers == {"Retry-After": "30"}
     github.default_branch.assert_called_once_with(45)

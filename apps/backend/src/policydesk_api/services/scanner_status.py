@@ -230,7 +230,9 @@ def repository_status(
     if not history.data:
         return result
     row = history.data[0]
-    result.last_run, problems, readable_record = scan_health(row, trust_enabled=trust_enabled)
+    result.last_run, problems, readable_record = scan_health(
+        row, trust_enabled=trust_enabled, repo=repo
+    )
     if readable_record and _has_unscanned_skill(user_db, row["id"]):
         problems.append(
             ScannerProblem(
@@ -238,13 +240,6 @@ def repository_status(
                 fix="Add the folder identified by finding SC-006 to the skill paths in job.yml.",
             )
         )
-    for problem in problems:
-        if problem.code == "intent_key_missing":
-            owner = quote(repo["owner"], safe="")
-            name = quote(repo["name"], safe="")
-            problem.links["actions_secrets"] = (
-                f"https://github.com/{owner}/{name}/settings/secrets/actions"
-            )
     result.problems.extend(problems)
     if result.problems:
         result.status = "needs_attention"
@@ -289,7 +284,7 @@ def _has_unscanned_skill(db, scan_id: str) -> bool:
 
 
 def scan_health(
-    run: dict, *, trust_enabled: bool
+    run: dict, *, trust_enabled: bool, repo: dict | None = None
 ) -> tuple[ScannerRunSummary, list[ScannerProblem], bool]:
     current = trust_enabled and run["is_current_trusted"]
     verdict = run["verdict"] if current else None
@@ -298,13 +293,7 @@ def scan_health(
     analyzers = run.get("analyzers") or []
     problems = []
     if current and missing_intent_key(analyzers):
-        problems.append(
-            ScannerProblem(
-                code="intent_key_missing",
-                fix="Buy a TypeSafe key for Jev (a paid service) and add it as the TYPESAFE_API_KEY Actions secret.",
-                links={"typesafe": "https://typesafe.ai/"},
-            )
-        )
+        problems.append(intent_key_problem(repo))
     if verdict == "error":
         reasons = " ".join(run.get("reasons") or []).lower()
         if "unable to resolve action" in reasons:
@@ -344,4 +333,33 @@ def missing_intent_key(analyzers: list[dict]) -> bool:
         and entry.get("state") != "ok"
         and "TYPESAFE_API_KEY" in (entry.get("reason") or "")
         for entry in analyzers
+    )
+
+
+def intent_key_problem(repo: dict | None = None) -> ScannerProblem:
+    links = {"typesafe": "https://typesafe.ai/"}
+    if repo is not None:
+        owner = quote(repo["owner"], safe="")
+        name = quote(repo["name"], safe="")
+        links["actions_secrets"] = f"https://github.com/{owner}/{name}/settings/secrets/actions"
+    return ScannerProblem(
+        code="intent_key_missing",
+        fix="Buy a TypeSafe key for Jev (a paid service) and add it as the TYPESAFE_API_KEY Actions secret.",
+        links=links,
+    )
+
+
+def is_current_trusted_attempt(db, repo: dict, run_id: int, attempt: int) -> bool:
+    return bool(
+        db.table("scan_runs")
+        .select("id")
+        .eq("repository_id", repo["id"])
+        .eq("workspace_id", repo["workspace_id"])
+        .eq("provider_run_id", run_id)
+        .eq("run_attempt", attempt)
+        .eq("authority", "trusted")
+        .eq("is_current_trusted", True)
+        .limit(1)
+        .execute()
+        .data
     )

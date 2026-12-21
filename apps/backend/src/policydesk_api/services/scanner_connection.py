@@ -1,6 +1,7 @@
 """On-demand GitHub connection diagnostics for a linked repository."""
 
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from policydesk_api.integrations.github import GitHubError, GitHubNotFound, GitHubRateLimited
@@ -16,6 +17,7 @@ from policydesk_api.services.scanner_status import (
     WORKFLOW_MISSING,
     actions_for,
     detect,
+    intent_key_problem,
     missing_intent_key,
 )
 
@@ -41,7 +43,12 @@ ANNOTATIONS_UNAVAILABLE = ScannerProblem(
 )
 
 
-def test_connection(connection: dict | None, repo: dict, settings: dict) -> ScannerConnectionResult:
+def test_connection(
+    connection: dict | None,
+    repo: dict,
+    settings: dict,
+    is_trusted: Callable[[int, int], bool],
+) -> ScannerConnectionResult:
     if not connection or connection["status"] != "active":
         return _result({"app_access": _failed("app_access", APP_ACCESS)})
     actions = actions_for(connection, repo)
@@ -52,6 +59,7 @@ def test_connection(connection: dict | None, repo: dict, settings: dict) -> Scan
         settings.get("workflow_path_override"),
         settings.get("check_name"),
         settings.get("artifact_name"),
+        settings.get("trust_default_branch_only", True),
     )
     with scanner_read(actions, ("connection", repo["id"])) as reads:
         with reads.lock:
@@ -59,7 +67,7 @@ def test_connection(connection: dict | None, repo: dict, settings: dict) -> Scan
             if cached and cached[0] > time.monotonic():
                 reads.scanner_connections.move_to_end(key)
                 return cached[1]
-        result = _probe(connection, repo, settings)
+        result = _probe(connection, repo, settings, is_trusted)
         with reads.lock:
             reads.scanner_connections[key] = (time.monotonic() + IDLE_TTL, result)
             reads.scanner_connections.move_to_end(key)
@@ -68,7 +76,9 @@ def test_connection(connection: dict | None, repo: dict, settings: dict) -> Scan
         return result
 
 
-def _probe(connection: dict, repo: dict, settings: dict) -> ScannerConnectionResult:
+def _probe(
+    connection: dict, repo: dict, settings: dict, is_trusted: Callable[[int, int], bool]
+) -> ScannerConnectionResult:
     try:
         client = scan_import.github_scans(connection, repo)
         branch = client.default_branch(repo["provider_repository_id"])
@@ -174,15 +184,12 @@ def _probe(connection: dict, repo: dict, settings: dict) -> ScannerConnectionRes
         record, error = None, True
     if record:
         steps["record"] = _passed("record", "The scanner record is readable.")
-        if missing_intent_key(record.get("analyzers") or []):
-            steps["intent_analysis"] = _failed(
-                "intent_analysis",
-                ScannerProblem(
-                    code="intent_key_missing",
-                    fix="Buy a TypeSafe key for Jev (a paid service) and add it as the TYPESAFE_API_KEY Actions secret.",
-                    links={"typesafe": "https://typesafe.ai/"},
-                ),
-            )
+        if (
+            settings.get("trust_default_branch_only", True)
+            and missing_intent_key(record.get("analyzers") or [])
+            and is_trusted(run_id, attempt)
+        ):
+            steps["intent_analysis"] = _failed("intent_analysis", intent_key_problem(repo))
     elif (
         not error
         and job_succeeded
