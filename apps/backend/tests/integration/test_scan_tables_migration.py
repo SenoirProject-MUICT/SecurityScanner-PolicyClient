@@ -235,3 +235,121 @@ def test_repository_transfer_discards_previous_workspace_scanner_data(db, scanne
     assert db.select("repository_scanner_settings", order="repository_id", repository_id=repo) == []
     settings = insert(outsider.rest, "repository_scanner_settings", {"repository_id": repo})
     assert settings["trust_default_branch_only"]
+
+
+def test_scan_attempts_and_workspace_read_api(db, scanner_workspace):
+    _, reviewer, _, outsider, workspace, other_workspace, repo, other_repo = scanner_workspace
+    repo_row = db.select("repositories", id=repo)[0]
+    assert db.update("repositories", {"is_linked": True}, id=repo).is_success
+    pr = insert(
+        db,
+        "merge_requests",
+        {
+            "workspace_id": workspace,
+            "repository_id": repo,
+            "provider": "github",
+            "provider_request_id": 123,
+            "number": 7,
+            "title": "Scanner test",
+            "state": "open",
+            "html_url": "https://github.com/scanner-test/repo/pull/7",
+            "head_sha": "a" * 40,
+            "provider_created_at": "2026-12-21T02:00:00Z",
+            "provider_updated_at": "2026-12-21T02:00:00Z",
+        },
+    )
+    payload = {
+        "workspace_id": workspace,
+        "repository_id": repo,
+        "provider_run_id": 77,
+        "run_attempt": 1,
+        "pr_number": 7,
+        "head_sha": "a" * 40,
+        "event_name": "pull_request",
+        "workflow_path": ".github/workflows/skillscan.yml",
+        "source": "webhook",
+        "authority": "trusted",
+        "status": "pending",
+    }
+
+    def store(values, *, with_findings=False):
+        args = {
+            "p_run": {**payload, **values},
+            "p_connection_id": repo_row["connection_id"],
+            "p_files": [{"path": "SKILL.md", "sha256": "c" * 64}] if with_findings else [],
+            "p_findings": [
+                {
+                    "path": "SKILL.md",
+                    "line_start": 1,
+                    "line_end": 2,
+                    "rule_id": "PI-011",
+                    "severity": "high",
+                    "message": "<b>plain text</b>",
+                    "truncated": False,
+                }
+            ]
+            if with_findings
+            else [],
+        }
+        response = db.http.post("rpc/store_scan_attempt", json=args)
+        assert response.is_success, response.text
+        assert (
+            reviewer.rest.http.post("rpc/store_scan_attempt", json=args).json()["code"] == "42501"
+        )
+
+    store({})
+    pr_path = f"/review-requests/{pr['id']}/scans"
+    repo_path = f"/repositories/{repo}/scans"
+    assert reviewer.get(pr_path, workspace).json()[0]["status"] == "scanning"
+    store({"status": "completed", "verdict": "allow", "completed_at": "2026-12-21T02:30:00Z"})
+    completed = {
+        "status": "completed",
+        "verdict": "review",
+        "run_attempt": 2,
+        "completed_at": "2026-12-21T02:34:00Z",
+        "record": {"verdict": "review"},
+    }
+    store(completed, with_findings=True)
+    store(completed, with_findings=True)
+    store({"run_attempt": 2})
+    rows = {row["run_attempt"]: row for row in reviewer.get(repo_path, workspace).json()}
+    assert len(rows) == 2
+    assert rows[1]["superseded_at"] and rows[2]["superseded_at"] is None
+    scan_id = rows[2]["id"]
+    assert rows[2]["verdict"] == "review"
+    assert (
+        reviewer.get(f"/scans/{scan_id}/findings", workspace).json()[0]["message"]
+        == "<b>plain text</b>"
+    )
+    assert len(reviewer.get(f"/scans/{scan_id}/findings", workspace).json()) == 1
+    assert reviewer.get(f"/scans/{scan_id}/files", workspace).json() == [
+        {"path": "SKILL.md", "sha256": "c" * 64}
+    ]
+    assert outsider.get(pr_path, workspace).status_code == 403
+    assert outsider.get(repo_path, workspace).status_code == 403
+    assert outsider.get(f"/scans/{scan_id}/findings", other_workspace).status_code == 404
+    assert reviewer.get(f"/repositories/{other_repo}/scans", workspace).status_code == 404
+
+    assert db.update("merge_requests", {"head_sha": "b" * 40}, id=pr["id"]).is_success
+    assert all(row["superseded_at"] for row in reviewer.get(pr_path, workspace).json())
+    store(
+        {
+            "provider_run_id": 78,
+            "head_sha": "b" * 40,
+            "status": "completed",
+            "verdict": "block",
+            "completed_at": "2026-12-21T02:35:00Z",
+        }
+    )
+    store(
+        {
+            "provider_run_id": 79,
+            "status": "completed",
+            "verdict": "allow",
+            "completed_at": "2026-12-21T02:36:00Z",
+        }
+    )
+    current = [
+        row for row in reviewer.get(pr_path, workspace).json() if row["superseded_at"] is None
+    ]
+    assert [row["provider_run_id"] for row in current] == [78]

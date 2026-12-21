@@ -239,3 +239,13 @@ Then set these backend settings:
 - `POLICYDESK_GITHUB_WEBHOOK_SECRET` is the webhook secret from step 4.
 - `POLICYDESK_APP_BASE_URL` is the web app address users return to.
 - `POLICYDESK_GITHUB_API_URL` defaults to `https://api.github.com`. Change it only for GitHub Enterprise Server.
+
+### Scanner reconciliation
+
+Schedule the scanner reconciliation job nightly in the API environment. It repairs
+recent workflow deliveries across active linked repositories. Opening a pull request
+also reconciles completed attempts for its current head in the background.
+
+```cron
+20 2 * * * cd /path/to/apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.reconcile_scans
+```

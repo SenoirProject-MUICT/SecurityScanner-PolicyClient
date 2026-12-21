@@ -1,0 +1,128 @@
+from typing import cast
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Query
+
+from policydesk_api.api.dependencies import CurrentUser
+from policydesk_api.core.permissions import require_reviewer_or_above
+from policydesk_api.repositories import repository_integrations as repository
+from policydesk_api.schemas.scan import ScanFile, ScanFinding, ScanRun
+
+router = APIRouter(tags=["scans"])
+_RUN_FIELDS = ",".join(ScanRun.model_fields)
+
+
+def _scan_history(
+    user: CurrentUser, workspace_id: str, repo_id: str, number: int | None, offset: int, limit: int
+) -> list[ScanRun]:
+    query = (
+        user.supabase.table("scan_runs")
+        .select(_RUN_FIELDS)
+        .eq("workspace_id", workspace_id)
+        .eq("repository_id", repo_id)
+    )
+    if number is not None:
+        query = query.eq("pr_number", number)
+    rows = (
+        query.order("created_at", desc=True)
+        .order("id", desc=True)
+        .range(offset, offset + limit - 1)
+        .execute()
+        .data
+    )
+    return [
+        ScanRun.model_validate(
+            {**row, "status": "scanning" if row["status"] == "pending" else row["status"]}
+        )
+        for row in cast(list[dict], rows)
+    ]
+
+
+@router.get("/repositories/{repository_id}/scans")
+def repository_scans(
+    repository_id: UUID,
+    user: CurrentUser,
+    workspace_id: UUID,
+    offset: int = Query(0, ge=0, le=100_000),
+    limit: int = Query(25, ge=1, le=100),
+) -> list[ScanRun]:
+    workspace, repo_id = str(workspace_id), str(repository_id)
+    require_reviewer_or_above(user.supabase, workspace, user.id)
+    if not repository.get_repository_row(user.supabase, repo_id, workspace):
+        raise HTTPException(status_code=404, detail="Repository not found.")
+    return _scan_history(user, workspace, repo_id, None, offset, limit)
+
+
+@router.get("/review-requests/{request_id}/scans")
+def pull_request_scans(
+    request_id: UUID,
+    user: CurrentUser,
+    workspace_id: UUID,
+    offset: int = Query(0, ge=0, le=100_000),
+    limit: int = Query(25, ge=1, le=100),
+) -> list[ScanRun]:
+    workspace = str(workspace_id)
+    require_reviewer_or_above(user.supabase, workspace, user.id)
+    row = repository.get_review_request_row(user.supabase, str(request_id), workspace)
+    if not row:
+        raise HTTPException(status_code=404, detail="Pull request not found.")
+    return _scan_history(user, workspace, row["repository_id"], row["number"], offset, limit)
+
+
+def _require_scan(user: CurrentUser, workspace_id: UUID, scan_id: UUID) -> None:
+    workspace = str(workspace_id)
+    require_reviewer_or_above(user.supabase, workspace, user.id)
+    scan = (
+        user.supabase.table("scan_runs")
+        .select("id")
+        .eq("workspace_id", workspace)
+        .eq("id", str(scan_id))
+        .maybe_single()
+        .execute()
+    )
+    if not scan or not scan.data:
+        raise HTTPException(status_code=404, detail="Scan not found.")
+
+
+@router.get("/scans/{scan_id}/findings")
+def scan_findings(
+    scan_id: UUID,
+    user: CurrentUser,
+    workspace_id: UUID,
+    offset: int = Query(0, ge=0, le=2000),
+    limit: int = Query(100, ge=1, le=100),
+) -> list[ScanFinding]:
+    _require_scan(user, workspace_id, scan_id)
+    rows = (
+        user.supabase.table("scan_findings")
+        .select(",".join(ScanFinding.model_fields))
+        .eq("scan_run_id", str(scan_id))
+        .order("path")
+        .order("line_start")
+        .order("id")
+        .range(offset, offset + limit - 1)
+        .execute()
+        .data
+    )
+    return [ScanFinding.model_validate(row) for row in rows]
+
+
+@router.get("/scans/{scan_id}/files")
+def scan_files(
+    scan_id: UUID,
+    user: CurrentUser,
+    workspace_id: UUID,
+    offset: int = Query(0, ge=0, le=100_000),
+    limit: int = Query(100, ge=1, le=100),
+) -> list[ScanFile]:
+    _require_scan(user, workspace_id, scan_id)
+    rows = (
+        user.supabase.table("scan_files")
+        .select(",".join(ScanFile.model_fields))
+        .eq("scan_run_id", str(scan_id))
+        .order("path")
+        .range(offset, offset + limit - 1)
+        .execute()
+        .data
+    )
+    return [ScanFile.model_validate(row) for row in rows]
