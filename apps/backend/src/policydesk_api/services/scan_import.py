@@ -322,7 +322,10 @@ def import_run(
             client, run, settings.get("artifact_name") or "skillscan-record"
         )
         annotations = client.annotations(check_id, MAX_FINDINGS + 100) if check_id else []
-        conclusion = job.get("conclusion") if job else run.get("conclusion")
+        if record is None and error is None and not job:
+            # The workflow's own conclusion says nothing about the scanner: never turn it into "nothing to scan".
+            error = "The scanner check was not found, or matched more than one job, in the workflow run."
+        conclusion = job.get("conclusion") if job else None
         outcome = scan_outcome(record, annotations, conclusion, error)
         findings = outcome.pop("findings")
         values.update(outcome, ingested_at=datetime.now(UTC).isoformat())

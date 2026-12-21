@@ -44,14 +44,23 @@ def test_force_push_refresh_keeps_the_mirror_on_the_installation_token(monkeypat
     admin = Mock()
     admin.rpc.return_value.execute.return_value.data = True
     app = Mock()
+    app.list_pull_request_files.return_value = []
     app.installation_token.return_value = "installation-token"
     client = Mock(token="scanner-token", app=app)
     client.pull_request.return_value = {"head": {"sha": head}}
-    repo = {"id": "repo", "connection_id": "c", "is_linked": True, "owner": "o", "name": "n",
-            "workspace_id": "workspace", "full_name": "o/n"}
+    repo = {
+        "id": "repo",
+        "connection_id": "c",
+        "is_linked": True,
+        "owner": "o",
+        "name": "n",
+        "workspace_id": "workspace",
+        "full_name": "o/n",
+    }
     connection = {"id": "c", "status": "active", "installation_id": 1}
     checks = Mock(return_value="success")
-    upsert = Mock()
+    reconcile = Mock()
+    upsert = Mock(return_value={"id": "row"})
     monkeypatch.setattr(scan_reconciliation, "get_admin_client", lambda: admin)
     monkeypatch.setattr(repository_sync, "get_admin_client", lambda: admin)
     monkeypatch.setattr(scan_reconciliation.repository, "get_repository_row", lambda *_: repo)
@@ -62,9 +71,11 @@ def test_force_push_refresh_keeps_the_mirror_on_the_installation_token(monkeypat
     monkeypatch.setattr(repository_sync, "request_values", Mock())
     monkeypatch.setattr(repository_sync.repository, "upsert_request_row", upsert)
     monkeypatch.setattr(repository_sync.repository, "replace_request_file_rows", Mock())
-    monkeypatch.setattr(scan_reconciliation, "_has_trusted_scan", lambda *_: True)
+    monkeypatch.setattr(scan_reconciliation, "reconcile_repository", reconcile)
 
     scan_reconciliation.reconcile_pr("workspace", "repo", 5, "a" * 40)
 
     assert checks.call_args.args[1] == "installation-token"
     assert "token" not in app.list_pull_request_files.call_args.kwargs
+    # A rerun on the same head can finish without a webhook, so the head lookup always runs.
+    assert reconcile.call_args.args[2] == head

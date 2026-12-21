@@ -181,3 +181,58 @@ def test_workflow_inspection_rejects_aliases_and_oversized_job_lists():
         True,
         True,
     )
+
+
+def _run_import(monkeypatch, jobs):
+    from unittest.mock import Mock
+
+    from policydesk_api.services import scan_import
+
+    admin, client = Mock(), Mock()
+    client.jobs.return_value = jobs
+    client.annotations.return_value = []
+    client.workflow.return_value = {"sha": "c" * 40}
+    client.default_branch.return_value = "main"
+    run = {
+        "id": 10,
+        "run_attempt": 1,
+        "head_sha": "a" * 40,
+        "path": ".github/workflows/scan.yml",
+        "event": "pull_request",
+        "status": "completed",
+        "conclusion": "success",
+        "updated_at": "2026-12-21T01:00:00Z",
+        "repository": {"id": 1},
+        "head_repository": {"id": 1},
+    }
+    repo = {"id": "r", "workspace_id": "w", "provider_repository_id": 1, "connection_id": "c"}
+    monkeypatch.setattr(scan_import, "workflow_traits", lambda _: (True, False))
+    monkeypatch.setattr(scan_import, "authority_for", lambda *_: None)
+    monkeypatch.setattr(scan_import, "_pull_request", lambda *_: {})
+    monkeypatch.setattr(scan_import, "_read_record", lambda *_: (None, None))
+    settings = {"detected_workflow_path": run["path"]}
+    scan_import.import_run(admin, client, repo, settings, run, source="reconciliation")
+    return admin.rpc.call_args.args[1]["p_run"]
+
+
+@pytest.mark.parametrize(
+    "jobs",
+    [
+        [{"id": 1, "name": "unit-tests", "conclusion": "success"}],
+        [
+            {"id": 1, "name": "skillscan", "conclusion": "success"},
+            {"id": 2, "name": "skillscan", "conclusion": "success"},
+        ],
+    ],
+)
+def test_a_green_workflow_without_one_scanner_job_is_an_error_not_nothing_to_scan(
+    monkeypatch, jobs
+):
+    stored = _run_import(monkeypatch, jobs)
+    assert stored["verdict"] == "error"
+    assert "scanner check" in stored["reasons"][0]
+
+
+def test_the_single_scanner_job_still_decides_nothing_to_scan(monkeypatch):
+    stored = _run_import(monkeypatch, [{"id": 1, "name": "skillscan", "conclusion": "success"}])
+    assert stored["verdict"] == "nothing_to_scan"

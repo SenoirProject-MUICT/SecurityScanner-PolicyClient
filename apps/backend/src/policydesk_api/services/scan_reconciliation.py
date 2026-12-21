@@ -72,22 +72,6 @@ def _claim_head(admin, workspace_id: str, repo_id: str, head_sha: str) -> bool:
     return bool(claim.data)
 
 
-def _has_trusted_scan(admin, workspace_id: str, repo_id: str, head_sha: str) -> bool:
-    now = datetime.now(UTC).isoformat()
-    response = (
-        admin.table("scan_runs")
-        .select("id")
-        .eq("workspace_id", workspace_id)
-        .eq("repository_id", repo_id)
-        .eq("head_sha", head_sha)
-        .eq("is_current_trusted", True)
-        .or_(f'record_retry_until.is.null,record_retry_until.lte."{now}"')
-        .limit(1)
-        .execute()
-    )
-    return bool(response.data)
-
-
 def reconcile_pr(workspace_id: str, repo_id: str, number: int, mirrored_head: str) -> None:
     if not scan_import.valid_head_sha(mirrored_head):
         return
@@ -113,8 +97,8 @@ def reconcile_pr(workspace_id: str, repo_id: str, number: int, mirrored_head: st
             if not _claim_head(admin, workspace_id, repo_id, head_sha):
                 return
             repository_sync.refresh_scanner_pull_request(connection, repo, client.app, pull)
-        if not _has_trusted_scan(admin, workspace_id, repo_id, head_sha):
-            reconcile_repository(connection, repo, head_sha, client=client)
+        # Always look: a rerun on this head may have finished without a webhook. Known final attempts are skipped.
+        reconcile_repository(connection, repo, head_sha, client=client)
     except Exception as error:
         logger.warning(
             "PR scan reconciliation failed repository_id=%s error_type=%s",
