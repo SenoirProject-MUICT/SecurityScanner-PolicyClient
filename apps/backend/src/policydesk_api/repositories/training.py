@@ -41,7 +41,12 @@ def claim_jobs(admin: Any, limit: int, lease_seconds: int, workspace_id: str | N
 
 
 def finish_job(
-    admin: Any, sample_id: str, lease_token: str, retry_seconds: int | None, error: str | None
+    admin: Any,
+    sample_id: str,
+    lease_token: str,
+    retry_seconds: int | None,
+    error: str | None,
+    refund: bool = False,
 ) -> None:
     _rpc(
         admin,
@@ -51,6 +56,7 @@ def finish_job(
             "p_lease_token": lease_token,
             "p_retry_seconds": retry_seconds,
             "p_error": error,
+            "p_refund": refund,
         },
     )
 

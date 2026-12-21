@@ -201,3 +201,45 @@ def test_training_routes_publish_a_typed_openapi_contract():
     exclusion = paths[f"{BASE}/training-samples/{{sample_id}}/exclusion"]["put"]
     assert exclusion["requestBody"]["required"]
     assert {"403", "404"} <= exclusion["responses"].keys()
+
+
+class _Reads:
+    """A stand-in installation for the checks read, with no GitHub behind it."""
+
+    app = object()
+    installation_id = 99
+
+
+def test_checks_reads_wait_for_a_cooldown_another_process_recorded(monkeypatch):
+    from fastapi import HTTPException
+
+    from policydesk_api.services import github_cooldown, pull_request_checks
+
+    monkeypatch.setattr(github_cooldown, "remaining", lambda installation_id: 37)
+
+    with pytest.raises(HTTPException) as refused, pull_request_checks._read(_Reads()):
+        pytest.fail("GitHub must not be called during a shared cooldown")
+    assert refused.value.status_code == 429
+    assert refused.value.headers["Retry-After"] == "37"
+
+
+def test_a_rate_limit_seen_by_checks_reads_is_recorded_for_other_processes(monkeypatch):
+    from fastapi import HTTPException
+
+    from policydesk_api.services import github_cooldown, pull_request_checks
+
+    recorded = []
+    monkeypatch.setattr(github_cooldown, "remaining", lambda installation_id: 0)
+    monkeypatch.setattr(github_cooldown, "start", lambda *args: recorded.append(args))
+
+    with pytest.raises(HTTPException), pull_request_checks._read(_Reads()):
+        raise github.GitHubRateLimited("slow down", retry_after=120)
+    assert recorded == [(99, 120)]
+
+
+def test_a_failing_cooldown_store_never_blocks_a_read():
+    from policydesk_api.services import github_cooldown
+
+    # No Supabase is configured in unit tests, so the lookup fails; the answer is "no cooldown".
+    assert github_cooldown.remaining(5) == 0
+    github_cooldown.start(5, 30)

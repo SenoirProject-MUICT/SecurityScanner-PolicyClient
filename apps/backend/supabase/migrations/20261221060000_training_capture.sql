@@ -333,9 +333,10 @@ begin
 
   insert into public.training_sample_files (sample_id, workspace_id, path, sha256, status)
   select sample.id, sample.workspace_id, file.path, file.sha256,
-    case when file.ordinal <= 200 then 'pending' else 'skipped_limit' end
+    -- A scan with more than 200 files is too big to capture: no file of it gets text.
+    case when file.total <= 200 then 'pending' else 'skipped_limit' end
   from (
-    select path, sha256, row_number() over (order by path) as ordinal
+    select path, sha256, count(*) over () as total
     from public.scan_files where scan_run_id = run.id
   ) as file;
 
@@ -413,8 +414,10 @@ end;
 $$;
 
 -- Releases a claimed job: p_retry_seconds null finishes it, otherwise it is retried later.
+-- p_refund gives the attempt back, for a pause that was not the job's failure.
 create function public.finish_training_capture_job(
-  p_sample_id uuid, p_lease_token uuid, p_retry_seconds integer, p_error text
+  p_sample_id uuid, p_lease_token uuid, p_retry_seconds integer, p_error text,
+  p_refund boolean default false
 )
 returns boolean
 language plpgsql security definer
@@ -426,7 +429,8 @@ begin
     where sample_id = p_sample_id and lease_token = p_lease_token;
   else
     update public.training_capture_jobs set
-      next_attempt_at = now() + make_interval(secs => greatest(1, least(p_retry_seconds, 86400))),
+      attempts = case when p_refund then greatest(0, attempts - 1) else attempts end,
+      next_attempt_at = now() + make_interval(secs => greatest(0, least(p_retry_seconds, 86400))),
       lease_until = null, lease_token = null, last_error = left(p_error, 200)
     where sample_id = p_sample_id and lease_token = p_lease_token;
   end if;
@@ -550,6 +554,43 @@ begin
 end;
 $$;
 
+-- Rate-limit cooldowns per GitHub installation, shared by the API and the cron jobs, which run in
+-- separate processes.
+create table public.github_installation_cooldowns (
+  installation_id bigint primary key,
+  retry_at timestamptz not null
+);
+alter table public.github_installation_cooldowns enable row level security;
+revoke all on public.github_installation_cooldowns from public, anon, authenticated, service_role;
+grant select, insert, update, delete on public.github_installation_cooldowns to service_role;
+
+create function public.start_github_cooldown(p_installation_id bigint, p_seconds integer)
+returns void
+language sql security definer
+set search_path = ''
+as $$
+  insert into public.github_installation_cooldowns (installation_id, retry_at)
+  values (p_installation_id, now() + make_interval(secs => greatest(1, least(p_seconds, 86400))))
+  on conflict (installation_id) do update
+    set retry_at = greatest(public.github_installation_cooldowns.retry_at, excluded.retry_at);
+$$;
+
+create function public.github_cooldown_remaining(p_installation_id bigint)
+returns integer
+language sql stable security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select greatest(0, ceil(extract(epoch from retry_at - now()))::integer)
+    from public.github_installation_cooldowns where installation_id = p_installation_id
+  ), 0);
+$$;
+
+revoke execute on function public.start_github_cooldown(bigint, integer),
+  public.github_cooldown_remaining(bigint) from public, anon, authenticated;
+grant execute on function public.start_github_cooldown(bigint, integer),
+  public.github_cooldown_remaining(bigint) to service_role;
+
 create function public.set_training_retention(p_workspace_id uuid, p_retention_days integer)
 returns jsonb
 language plpgsql security definer
@@ -640,7 +681,7 @@ revoke execute on function
   public.capture_training_sample(bigint),
   public.capture_training_sample_from_review_event(),
   public.claim_training_capture_jobs(integer, integer, uuid),
-  public.finish_training_capture_job(uuid, uuid, integer, text),
+  public.finish_training_capture_job(uuid, uuid, integer, text, boolean),
   public.store_training_sample_file(uuid, uuid, text, text, text, text),
   public.abandon_training_capture(uuid, uuid, text),
   public.purge_expired_training_text(integer),
@@ -650,7 +691,7 @@ revoke execute on function
 grant execute on function
   public.capture_training_sample(bigint),
   public.claim_training_capture_jobs(integer, integer, uuid),
-  public.finish_training_capture_job(uuid, uuid, integer, text),
+  public.finish_training_capture_job(uuid, uuid, integer, text, boolean),
   public.store_training_sample_file(uuid, uuid, text, text, text, text),
   public.abandon_training_capture(uuid, uuid, text),
   public.purge_expired_training_text(integer)

@@ -6,14 +6,12 @@ Nothing here logs file paths, text, or exception messages.
 
 import hashlib
 import logging
-import math
 import time
 from collections.abc import Callable
 
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import (
     GitHubAccessDenied,
-    GitHubApp,
     GitHubError,
     GitHubRateLimited,
     get_github_app,
@@ -21,7 +19,7 @@ from policydesk_api.integrations.github import (
 from policydesk_api.integrations.github_contents import MAX_FILE_BYTES, FileTooLarge, GitHubContents
 from policydesk_api.repositories import repository_integrations
 from policydesk_api.repositories import training as repository
-from policydesk_api.services.pull_request_checks import _installation_reads
+from policydesk_api.services import github_cooldown
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +33,9 @@ PURGE_BATCH = 1000
 MAX_PURGE_BATCHES = 100
 
 ContentsFor = Callable[[dict, dict], GitHubContents]
+
+# The run budget is measured with this clock (replaced in tests).
+_clock = time.monotonic
 
 
 def verify_file(content: bytes | None, expected_sha256: str) -> tuple[str, str | None]:
@@ -66,28 +67,23 @@ class _Unavailable(Exception):
 
 
 class _Retry(Exception):
-    def __init__(self, seconds: int, reason: str) -> None:
-        self.seconds, self.reason = seconds, reason
+    """Try again later. `refund` gives the attempt back when the job itself did nothing wrong."""
+
+    def __init__(self, seconds: int, reason: str, refund: bool = False) -> None:
+        self.seconds, self.reason, self.refund = seconds, reason, refund
+
+
+class _Paused(Exception):
+    """The run budget is used up; the job continues in the next run."""
 
 
 def _backoff(attempts: int) -> int:
     return min(RETRY_MAX_SECONDS, RETRY_BASE_SECONDS * 2 ** max(0, attempts - 1))
 
 
-def _cooldown_remaining(app: GitHubApp, installation_id: int) -> int:
-    # The cooldown is shared with the pull request checks reads of the same installation.
-    reads = _installation_reads(app, installation_id)
-    with reads.lock:
-        return math.ceil(reads.retry_at - time.monotonic())
-
-
-def _start_cooldown(app: GitHubApp, installation_id: int, seconds: int) -> None:
-    reads = _installation_reads(app, installation_id)
-    with reads.lock:
-        reads.retry_at = max(reads.retry_at, time.monotonic() + seconds)
-
-
-def _capture_files(admin, job: dict, target: dict, contents_for: ContentsFor | None) -> None:
+def _capture_files(
+    admin, job: dict, target: dict, contents_for: ContentsFor | None, deadline: float
+) -> None:
     repo = repository_integrations.get_repository_row(
         admin, target["repository_id"], target["workspace_id"]
     )
@@ -101,20 +97,22 @@ def _capture_files(admin, job: dict, target: dict, contents_for: ContentsFor | N
     if connection["status"] != "active":
         raise _Retry(_backoff(job["attempts"]), "connection_inactive")
 
-    app = get_github_app()
     installation_id = connection["installation_id"]
-    remaining = _cooldown_remaining(app, installation_id)
+    # Recorded by any process: the API's checks reads or an earlier run of this job.
+    remaining = github_cooldown.remaining(installation_id)
     if remaining > 0:
-        raise _Retry(remaining, "rate_limited")
+        raise _Retry(remaining, "rate_limited", refund=True)
     try:
         client = (contents_for or github_contents)(connection, repo)
         for file in repository.list_pending_files(admin, job["sample_id"]):
+            if _clock() >= deadline:
+                raise _Paused
             status, text, detail = _read_file(client, file, target["head_sha"])
             repository.store_file(
                 admin, job["sample_id"], job["lease_token"], file["path"], status, text, detail
             )
     except GitHubRateLimited as error:
-        _start_cooldown(app, installation_id, error.retry_after)
+        github_cooldown.start(installation_id, error.retry_after)
         raise _Retry(max(error.retry_after, _backoff(job["attempts"])), "rate_limited") from None
     except GitHubError:
         raise _Retry(_backoff(job["attempts"]), "github_error") from None
@@ -131,31 +129,46 @@ def _read_file(client, file: dict, ref: str) -> tuple[str, str | None, str | Non
     return status, text, None
 
 
-def _run_job(admin, job: dict, contents_for: ContentsFor | None) -> None:
+def _run_job(admin, job: dict, contents_for: ContentsFor | None, deadline: float) -> bool:
+    """Run one job. Returns False if the run budget paused it before it finished."""
     sample_id, token = job["sample_id"], job["lease_token"]
     target = repository.get_sample_target(admin, sample_id)
     try:
         if not target:
             raise _Unavailable("sample_removed")
-        _capture_files(admin, job, target, contents_for)
+        _capture_files(admin, job, target, contents_for, deadline)
     except _Unavailable as unavailable:
         repository.abandon_job(admin, sample_id, token, unavailable.reason)
-        return
+        return True
+    except _Paused:
+        _release(admin, job)
+        return False
     except _Retry as retry:
-        _retry_or_abandon(admin, job, retry.seconds, retry.reason)
-        return
+        _retry_or_abandon(admin, job, retry.seconds, retry.reason, retry.refund)
+        return True
     except Exception as error:
         # The message is not logged: it could contain file text.
         logger.warning(
             "Training capture failed sample_id=%s error_type=%s", sample_id, type(error).__name__
         )
-        _retry_or_abandon(admin, job, _backoff(job["attempts"]), "unexpected_error")
-        return
+        _retry_or_abandon(admin, job, _backoff(job["attempts"]), "unexpected_error", False)
+        return True
     repository.finish_job(admin, sample_id, token, None, None)
+    return True
 
 
-def _retry_or_abandon(admin, job: dict, seconds: int, reason: str) -> None:
-    if job["attempts"] >= MAX_ATTEMPTS:
+def _release(admin, job: dict) -> None:
+    """Hand a claimed job back, due at once, without counting an attempt."""
+    repository.finish_job(admin, job["sample_id"], job["lease_token"], 0, "paused", refund=True)
+
+
+def _release_all(admin, jobs: list[dict]) -> None:
+    for job in jobs:
+        _release(admin, job)
+
+
+def _retry_or_abandon(admin, job: dict, seconds: int, reason: str, refund: bool) -> None:
+    if job["attempts"] >= MAX_ATTEMPTS and not refund:
         logger.warning(
             "Training capture gave up sample_id=%s attempts=%s reason=%s",
             job["sample_id"],
@@ -164,7 +177,9 @@ def _retry_or_abandon(admin, job: dict, seconds: int, reason: str) -> None:
         )
         repository.abandon_job(admin, job["sample_id"], job["lease_token"], "retries_exhausted")
         return
-    repository.finish_job(admin, job["sample_id"], job["lease_token"], seconds, reason)
+    repository.finish_job(
+        admin, job["sample_id"], job["lease_token"], seconds, reason, refund=refund
+    )
 
 
 def process_jobs(
@@ -174,16 +189,25 @@ def process_jobs(
     contents_for: ContentsFor | None = None,
     run_seconds: float = RUN_SECONDS,
 ) -> int:
-    """Fetch the files of due samples. Jobs are claimed with a lease, so runs can overlap safely."""
+    """Fetch the files of due samples within a time budget, checked between files and jobs.
+
+    Jobs are claimed with a lease, so overlapping runs are safe. Work that the budget cuts short
+    is handed back without counting an attempt.
+    """
     admin = get_admin_client()
-    deadline = time.monotonic() + run_seconds
+    deadline = _clock() + run_seconds
     handled = 0
-    while time.monotonic() < deadline:
+    while _clock() < deadline:
         jobs = repository.claim_jobs(admin, limit, LEASE_SECONDS, workspace_id)
         if not jobs:
             break
-        for job in jobs:
-            _run_job(admin, job, contents_for)
+        for position, job in enumerate(jobs):
+            if _clock() >= deadline:
+                _release_all(admin, jobs[position:])
+                return handled
+            if not _run_job(admin, job, contents_for, deadline):
+                _release_all(admin, jobs[position + 1 :])
+                return handled
             handled += 1
     return handled
 

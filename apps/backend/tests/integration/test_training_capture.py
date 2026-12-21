@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from policydesk_api.integrations.github import GitHubRateLimited
+from policydesk_api.integrations.github import GitHubError, GitHubRateLimited
 from policydesk_api.services import training_capture
 from tests.integration.test_scan_tables_migration import scanner_workspace  # noqa: F401
 
@@ -305,7 +305,7 @@ def test_a_job_that_keeps_failing_gives_up_and_marks_the_files_unavailable(db, c
             {"next_attempt_at": "2020-01-01T00:00:00Z"},
             sample_id=sample_id,
         )
-        capture["process"](error=GitHubRateLimited("slow down", retry_after=1))
+        capture["process"](error=GitHubError("GitHub could not be reached."))
 
     sample = capture["sample_of"](review["id"])
     assert db.select("training_capture_jobs", order="sample_id", sample_id=sample_id) == []
@@ -636,3 +636,95 @@ def test_the_purge_deletes_expired_text_but_keeps_labels_and_scanner_output(db, 
     )
     assert {row["text"] for row in files_of(db, old_sample["id"]).values()} == {None}
     assert db.select("training_capture_jobs", order="sample_id", sample_id=old_sample["id"]) == []
+
+
+def test_a_scan_with_more_files_than_the_limit_keeps_only_file_metadata(db, capture):
+    many = {f"skills/file-{n:03d}.md": f"file {n}\n".encode() for n in range(201)}
+    run = capture["scan"](20, pr=20, files=many)
+    review = capture["review_of"](run)
+    capture["decide"](capture["owner"], review)
+    sample = capture["sample_of"](review["id"])
+
+    assert db.select("training_capture_jobs", order="sample_id", sample_id=sample["id"]) == []
+    fake = capture["process"](many)
+
+    assert fake.calls == []
+    files = files_of(db, sample["id"])
+    assert len(files) == 201
+    assert {row["status"] for row in files.values()} == {"skipped_limit"}
+    assert all(row["text"] is None for row in files.values())
+    assert (sample["complete"], sample["incomplete_reason"]) == (False, "skipped_limit")
+
+
+def test_the_run_budget_stops_work_between_files_and_between_jobs(db, capture, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(training_capture, "_clock", lambda: now[0])
+    reviews = []
+    for run_id in (21, 22):
+        run = capture["scan"](run_id, pr=run_id)
+        review = capture["review_of"](run)
+        capture["decide"](capture["owner"], review)
+        reviews.append(review)
+
+    class SlowContents(FakeContents):
+        def read(self, path, ref):
+            now[0] += 100  # the first read uses up the whole budget
+            return super().read(path, ref)
+
+    fake = SlowContents(FILES)
+    handled = training_capture.process_jobs(
+        workspace_id=capture["workspace"], contents_for=lambda c, r: fake, run_seconds=50
+    )
+
+    assert handled == 0
+    assert len(fake.calls) == 1
+    stored = 0
+    for review in reviews:
+        sample = capture["sample_of"](review["id"])
+        (job,) = db.select("training_capture_jobs", order="sample_id", sample_id=sample["id"])
+        # A pause is not a failed attempt, and the job is due again at once.
+        assert (job["attempts"], job["lease_until"]) == (0, None)
+        assert datetime.fromisoformat(job["next_attempt_at"]) <= datetime.now(UTC)
+        stored += sum(row["status"] == "stored" for row in files_of(db, sample["id"]).values())
+    assert stored == 1
+
+    now[0] = 5000.0
+    assert capture["process"]().calls != []
+    assert all(capture["sample_of"](review["id"])["complete"] for review in reviews)
+
+
+def test_a_rate_limit_is_recorded_for_every_process_and_respected_by_capture(db, capture):
+    run = capture["scan"](23, pr=23)
+    review = capture["review_of"](run)
+    capture["decide"](capture["owner"], review)
+    sample_id = capture["sample_of"](review["id"])["id"]
+    installation = db.select(
+        "repository_connections",
+        id=db.select("repositories", id=capture["repo"])[0]["connection_id"],
+    )[0]["installation_id"]
+
+    capture["process"](error=GitHubRateLimited("slow down", retry_after=300))
+    remaining = success(db.rpc("github_cooldown_remaining", {"p_installation_id": installation}))
+    assert 200 < remaining <= 300
+
+    # A later run, even from another process, makes no GitHub call and does not use up an attempt.
+    db.update(
+        "training_capture_jobs", {"next_attempt_at": "2020-01-01T00:00:00Z"}, sample_id=sample_id
+    )
+    assert capture["process"]().calls == []
+    (job,) = db.select("training_capture_jobs", order="sample_id", sample_id=sample_id)
+    assert job["attempts"] == 1
+    assert datetime.fromisoformat(job["next_attempt_at"]) > datetime.now(UTC) + timedelta(
+        seconds=100
+    )
+
+    # A shorter cooldown never shortens a longer one.
+    assert db.rpc(
+        "start_github_cooldown", {"p_installation_id": installation, "p_seconds": 5}
+    ).is_success
+    assert success(db.rpc("github_cooldown_remaining", {"p_installation_id": installation})) > 200
+    for function, args in (
+        ("github_cooldown_remaining", {"p_installation_id": installation}),
+        ("start_github_cooldown", {"p_installation_id": installation, "p_seconds": 1}),
+    ):
+        assert capture["owner"].rest.rpc(function, args).status_code in (401, 403, 404)
