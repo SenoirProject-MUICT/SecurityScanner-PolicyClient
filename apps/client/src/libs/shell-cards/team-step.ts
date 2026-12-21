@@ -1,0 +1,29 @@
+import { useState } from 'react'
+import { useWorkspaceJoinCodes, useWorkspaceMembers } from '@/libs/workspaces/hooks'
+import { useAuth } from '@/stores/auth-store'
+
+/** Read from the member list and join codes, never from what the user has clicked. */
+export function useTeamStep(isOwner: boolean) {
+  const { user } = useAuth()
+  const members = useWorkspaceMembers()
+  const joinCodes = useWorkspaceJoinCodes()
+  const [now] = useState(() => Date.now())
+
+  const others = members.members.filter((member) => member.userId !== user?.id && member.status !== 'disabled')
+  const invited = others.filter((member) => member.status === 'invited').length
+  const people = others.length - invited + 1
+  const hasOpenCode = joinCodes.codes.some((code) => !code.revokedAt && Date.parse(code.expiresAt) > now)
+  const done = others.length > 0
+
+  return {
+    done,
+    isLoading: members.isLoading,
+    error: members.error,
+    hasOpenCode,
+    title: done ? (people > 1 ? `${people} people in this workspace` : `${invited} ${invited === 1 ? 'invitation' : 'invitations'} pending`) : isOwner ? 'Invite your team' : 'Meet your team',
+    detail: members.isLoading ? 'Checking…'
+      : members.error ? 'Couldn’t check who is here'
+      : hasOpenCode ? 'Join code not used yet'
+      : 'Only you so far',
+  }
+}

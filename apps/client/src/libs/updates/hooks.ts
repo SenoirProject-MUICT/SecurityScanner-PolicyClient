@@ -7,12 +7,14 @@ import { getVersionHistory } from './api'
 // The API asks GitHub at most once an hour, so this only needs to be often enough to notice.
 const RECHECK_MS = 3 * 60 * 60_000
 
-/** The shell and Administration use the same owner-only update query. */
+/**
+ * The shell and Administration use the same owner-only update query. The mock client has no platform
+ * owner unless a spec answers /platform/me for it, so asking there is harmless.
+ */
 export function useUpdateInfo() {
-  const isProd = useRuntimeModeStore((state) => state.isProd)
   const { isPlatformOwner } = usePlatformRole()
-  const query = usePlatformUpdate(isProd && isPlatformOwner, RECHECK_MS)
-  return { info: isProd && isPlatformOwner ? query.data : undefined, canManageUpdates: isPlatformOwner }
+  const query = usePlatformUpdate(isPlatformOwner, RECHECK_MS)
+  return { info: isPlatformOwner ? query.data : undefined, canManageUpdates: isPlatformOwner }
 }
 
 export function useVersionHistory(enabled: boolean) {

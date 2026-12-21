@@ -1,0 +1,129 @@
+/* The setup guide and the new-version card, above the profile in the sidebar. */
+.shell-cards { display: grid; gap: 8px; margin-bottom: 12px; }
+.shell-cards.is-rail { justify-items: center; gap: 4px; margin-bottom: 4px; }
+
+.shell-card { position: relative; width: 100%; padding: 12px; color: var(--text-primary); background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: 12px; box-shadow: 1px 2px 0 color-mix(in srgb, var(--text-primary) 7%, transparent); }
+.shell-card h4 { margin: 1px 0 0; font-size: 14px; font-weight: 620; line-height: 1.3; letter-spacing: -.005em; text-wrap: balance; }
+.shell-card p { margin: 3px 0 0; color: var(--text-secondary); font-size: 12.5px; line-height: 1.4; }
+.shell-card-count { display: block; margin-top: 4px; color: var(--text-subtle); font-size: 12px; font-variant-numeric: tabular-nums; }
+.shell-card [data-slot="button"] { height: 32px; font-size: 13px; }
+.shell-card-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.shell-card-actions [data-slot="button"] { flex: 1; }
+.shell-card-actions.is-split [data-slot="button"] { flex: none; }
+.shell-card-actions.is-stacked { flex-direction: column; gap: 8px; }
+.shell-card-link { padding: 4px 2px; color: var(--text-secondary); font: inherit; font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.shell-card-link:hover { color: var(--text-primary); }
+.shell-card-x { display: grid; width: 28px; height: 28px; margin: -4px -4px 0 0; place-items: center; color: var(--text-subtle); background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.shell-card-x svg { width: 14px; height: 14px; }
+.shell-card-x:hover { color: var(--text-primary); background: var(--surface-hover); }
+.shell-card-x:focus-visible, .shell-card-link:focus-visible, .shell-card-option:focus-visible, .shell-card-row:focus-visible, .shell-card-marker:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
+
+/* Setup guide */
+.shell-setup-main { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.shell-setup-main > .charter { margin: 2px 0 0 2px; transform: rotate(-5deg); filter: drop-shadow(0 2px 2px rgb(0 0 0 / 10%)); }
+.shell-setup-skeleton-art { width: 44px; height: 52px; border-radius: 5px; }
+.shell-setup.is-done { padding: 16px 14px 14px; text-align: center; }
+.shell-setup.is-done .charter { margin: 0 auto 10px; transform: none; }
+.shell-setup.is-done h4 { margin: 0; font-size: 14.5px; font-weight: 640; }
+.shell-setup.is-done p { max-width: 24ch; margin: 4px auto 0; }
+.shell-setup.is-done .shell-card-actions { margin-top: 14px; }
+
+/* The charter: what is missing pulses as a dashed line; the stamp lands once. */
+.charter { display: block; overflow: visible; flex: none; }
+.charter .pg { fill: var(--surface-raised); stroke: var(--text-primary); stroke-width: 1.6; stroke-linejoin: round; }
+.charter .fold { fill: none; stroke: var(--text-primary); stroke-width: 1.6; stroke-linejoin: round; }
+.charter .title { stroke: var(--illo-green); stroke-width: 3.2; stroke-linecap: round; }
+.charter .ln { stroke: var(--text-subtle); stroke-width: 1.7; stroke-linecap: round; fill: none; }
+.charter .later { stroke: var(--text-subtle); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 1.5 3; opacity: .6; fill: none; }
+.charter .next { stroke: var(--illo-green); stroke-width: 2.3; stroke-linecap: round; stroke-dasharray: 2.2 3; fill: none; }
+/* Only the open card pulses; a folded row or a rail marker stays still. */
+.shell-setup-main > .charter .next { animation: shell-next-pulse 2.6s var(--ease-out) infinite; }
+.charter .sig-a { stroke: var(--illo-blue); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.charter .sig-b { stroke: var(--illo-violet); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.charter .st-o { fill: var(--surface-raised); stroke: var(--illo-green); stroke-width: 1.7; }
+.charter .st-i { fill: none; stroke: var(--illo-green); stroke-width: 1.1; stroke-dasharray: 1.4 1.7; }
+.charter .st-c { fill: none; stroke: var(--illo-green); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.charter .cf-a { fill: var(--illo-amber); } .charter .cf-r { fill: var(--illo-rose); } .charter .cf-b { fill: var(--illo-blue); } .charter .cf-v { fill: var(--illo-violet); }
+.charter .stamp, .charter .cf { transform-box: fill-box; transform-origin: center; }
+.charter.is-playing .stamp { animation: shell-stamp-down .55s var(--ease-out) .25s both; }
+.charter.is-playing .cf { animation: shell-confetti .6s var(--ease-out) both; }
+.charter.is-playing .cf:nth-child(2n) { animation-delay: .5s; }
+.charter.is-playing .cf:nth-child(2n + 1) { animation-delay: .62s; }
+.charter.is-playing .draw { stroke-dasharray: 40; animation: shell-draw .7s var(--ease-out) both; }
+@keyframes shell-next-pulse { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+@keyframes shell-stamp-down { from { transform: scale(1.7) rotate(-30deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+@keyframes shell-confetti { 0% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes shell-draw { from { stroke-dashoffset: 40; } to { stroke-dashoffset: 0; } }
+
+/* The question a card turns into */
+.shell-card-choice h4 { font-size: 13.5px; }
+.shell-card-choice p { margin: 2px 0 8px; font-size: 12px; }
+.shell-card-options { display: grid; gap: 2px; margin: 0 -4px; }
+.shell-card-option { display: flex; width: 100%; height: 34px; align-items: center; gap: 10px; padding: 0 8px; color: var(--text-primary); font: inherit; font-size: 13px; text-align: left; background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.shell-card-option svg { width: 15px; height: 15px; flex: none; color: var(--text-secondary); }
+.shell-card-option:hover { background: var(--surface-hover); }
+.shell-card-option small { margin-left: auto; color: var(--text-subtle); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.shell-card-keep { display: flex; justify-content: flex-end; margin-top: 6px; }
+
+/* Folded rows */
+.shell-card-row { display: flex; width: 100%; height: 36px; align-items: center; gap: 9px; padding: 0 8px 0 10px; color: var(--text-primary); font: inherit; font-size: 13px; text-align: left; background: transparent; border: 1px solid var(--border-default); border-radius: 10px; cursor: pointer; }
+.shell-card-row.is-setup { background: var(--surface-panel); }
+.shell-card-row > svg:last-child { width: 14px; height: 14px; flex: none; color: var(--text-subtle); }
+.shell-card-row.is-update > svg:first-child { width: 16px; height: 16px; flex: none; color: var(--success-text); }
+.shell-card-row.is-alert > svg:first-child { color: var(--danger-text); }
+.shell-card-row:hover { background: var(--surface-hover); }
+.shell-card-row-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-card-row-end { color: var(--text-subtle); font-size: 12px; font-variant-numeric: tabular-nums; }
+.shell-card-row-skeleton { height: 36px; border-radius: 10px; }
+.shell-card-row.is-note { cursor: default; border-style: dashed; color: var(--text-secondary); font-size: 12.5px; }
+.shell-card-row.is-note:hover { background: transparent; }
+.shell-card-row.is-note .shell-card-link { margin-left: auto; }
+
+/* New version: a ticket, not paper. An outline, a tear line, the explanation above and the action below. */
+.shell-ticket { padding: 0; background: transparent; box-shadow: none; }
+.shell-ticket.is-danger { border-color: var(--danger-border); }
+.shell-ticket-main { padding: 12px 12px 10px; }
+.shell-ticket-head { display: flex; align-items: flex-start; gap: 8px; }
+.shell-ticket-head h4 { flex: 1; font-variant-numeric: tabular-nums; }
+.shell-ticket-version .bump { color: var(--success-text); }
+.shell-ticket-glyph { display: grid; margin-top: 1px; color: var(--success-text); }
+.shell-ticket-glyph.is-alert { color: var(--danger-text); }
+.shell-ticket-glyph svg { width: 15px; height: 15px; }
+.shell-ticket p.is-warn { color: var(--warning-text); }
+.shell-ticket p.is-bad { color: var(--danger-text); }
+.shell-ticket-have { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--text-subtle); font-size: 12px; font-variant-numeric: tabular-nums; }
+.shell-ticket-have b { color: var(--text-secondary); font-weight: 600; }
+.shell-ticket-stub { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 12px; border-top: 1px dashed var(--border-default); }
+.shell-ticket.is-danger .shell-ticket-stub { border-top-color: var(--danger-border); }
+.shell-ticket-stub::before, .shell-ticket-stub::after { content: ""; position: absolute; top: -7px; width: 12px; height: 12px; background: var(--sidebar, var(--surface-canvas)); border: 1px solid var(--border-default); border-radius: 50%; }
+.shell-ticket.is-danger .shell-ticket-stub::before, .shell-ticket.is-danger .shell-ticket-stub::after { border-color: var(--danger-border); }
+.shell-ticket-stub::before { left: -7px; clip-path: inset(0 0 0 50%); }
+.shell-ticket-stub::after { right: -7px; clip-path: inset(0 50% 0 0); }
+.shell-ticket-segments { display: flex; flex: 1; gap: 3px; }
+.shell-ticket-segments i { flex: 1; height: 5px; background: color-mix(in srgb, var(--text-muted) 28%, transparent); border-radius: 3px; }
+.shell-ticket-segments i.on { background: var(--success-text); }
+.shell-ticket-segments i.live { background: var(--success-text); animation: shell-next-pulse 1.4s ease-in-out infinite; }
+.shell-ticket-n { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.is-spinning { animation: shell-spin 1.6s linear infinite; }
+@keyframes shell-spin { to { transform: rotate(360deg); } }
+
+/* Collapsed rail: a 36 px marker per card; the full card opens beside it. */
+.shell-card-marker { display: grid; width: 36px; height: 36px; place-items: center; color: var(--success-text); background: transparent; border: 0; border-radius: var(--radius-control); cursor: pointer; }
+.shell-card-marker:hover, .shell-card-marker[data-popup-open] { background: var(--nav-hover); }
+.shell-card-marker.is-alert { color: var(--danger-text); }
+.shell-card-marker svg:not(.charter) { width: 18px; height: 18px; }
+.shell-card-popover { width: 272px; padding: 12px; }
+.shell-card.is-bare { padding: 0; background: transparent; border: 0; box-shadow: none; }
+.shell-ticket.is-bare { border: 1px solid var(--border-default); }
+.shell-ticket.is-bare.is-danger { border-color: var(--danger-border); }
+.shell-ticket.is-bare .shell-ticket-stub::before, .shell-ticket.is-bare .shell-ticket-stub::after { background: var(--surface-raised); }
+
+/* Phone menu button: an update that runs or failed while the drawer is shut. */
+.topbar-context { position: relative; }
+.shell-trigger-dot { display: none; position: absolute; top: 9px; left: 32px; width: 9px; height: 9px; background: var(--success-text); border: 2px solid var(--surface-canvas); border-radius: 50%; box-sizing: content-box; pointer-events: none; }
+.shell-trigger-dot.is-alert { background: var(--danger-text); }
+@media (max-width: 767px), (max-height: 480px) and (pointer: coarse) { .shell-trigger-dot { display: block; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .charter .next, .charter.is-playing .stamp, .charter.is-playing .cf, .charter.is-playing .draw, .shell-ticket-segments i.live, .is-spinning { animation: none !important; }
+}
