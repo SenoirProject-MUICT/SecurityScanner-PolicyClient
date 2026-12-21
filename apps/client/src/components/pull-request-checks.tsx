@@ -10,8 +10,8 @@ import { checksNoun, usePreferencesStore } from '@/stores/preferences-store'
 
 const statusMeta: Record<CheckStatus, { label: string; icon: typeof CircleCheck; tone: string; bar: string }> = {
   failure: { label: 'Failed', icon: CircleX, tone: 'text-[var(--danger-text)]', bar: 'bg-[var(--danger-text)]' },
-  in_progress: { label: 'In progress', icon: LoaderCircle, tone: 'text-[var(--warning-text)]', bar: 'bg-[var(--warning-text)]' },
-  queued: { label: 'Queued', icon: Clock, tone: 'text-[var(--warning-text)]', bar: 'bg-[var(--warning-text)]' },
+  in_progress: { label: 'In progress', icon: LoaderCircle, tone: 'text-[var(--info-text)]', bar: 'bg-[var(--info-text)]' },
+  queued: { label: 'Queued', icon: Clock, tone: 'text-[var(--info-text)]', bar: 'bg-[var(--info-text)]' },
   cancelled: { label: 'Cancelled', icon: CircleSlash, tone: 'text-muted-foreground', bar: 'bg-[var(--border-strong)]' },
   success: { label: 'Successful', icon: CircleCheck, tone: 'text-[var(--success-text)]', bar: 'bg-[var(--success-text)]' },
   neutral: { label: 'Neutral', icon: CircleMinus, tone: 'text-muted-foreground', bar: 'bg-[var(--border-strong)]' },
@@ -19,8 +19,8 @@ const statusMeta: Record<CheckStatus, { label: string; icon: typeof CircleCheck;
 }
 const statusBadgeTone: Record<CheckStatus, string> = {
   failure: 'border-[var(--danger-border)] bg-[var(--danger-surface)]',
-  in_progress: 'border-[var(--warning-border,var(--border-strong))] bg-[var(--warning-surface,var(--muted))]',
-  queued: 'border-[var(--warning-border,var(--border-strong))] bg-[var(--warning-surface,var(--muted))]',
+  in_progress: 'border-[var(--info-border)] bg-[var(--info-surface)]',
+  queued: 'border-[var(--info-border)] bg-[var(--info-surface)]',
   cancelled: 'border-[var(--border-strong)] bg-muted/60',
   success: 'border-[var(--success-border)] bg-[var(--success-surface)]',
   neutral: 'border-border bg-muted/50',
@@ -49,7 +49,7 @@ const summaryMeta: Record<ChecksState, { label: string; status: CheckStatus }> =
 
 export function CheckStatusIcon({ status, className }: { status: CheckStatus; className?: string }) {
   const { icon: Icon, tone } = statusMeta[status]
-  return <Icon aria-hidden="true" className={cn('size-4 shrink-0', tone, status === 'in_progress' && 'animate-spin motion-reduce:animate-none', className)} />
+  return <Icon aria-hidden="true" data-check-status={status} className={cn('size-4 shrink-0', tone, status === 'in_progress' && 'animate-spin motion-reduce:animate-none', className)} />
 }
 
 export function ChecksBadge({ state }: { state: ChecksState }) {

@@ -29,7 +29,7 @@ test.describe('Phone held sideways', () => {
 
     // The last destination sits below the fold in a 390px-tall drawer; it is reachable by scrolling the menu.
     const menu = page.locator('[data-mobile="true"] .app-sidebar-content')
-    const codeReview = navLink(page, 'Code review')
+    const codeReview = navLink(page, 'Repository')
     await menu.evaluate((element) => { element.scrollTop = element.scrollHeight })
     await expect(codeReview).toBeVisible()
     await codeReview.click()

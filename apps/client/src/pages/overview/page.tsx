@@ -367,7 +367,7 @@ export function OverviewPage() {
         </section>
 
         <section className="ov-section ov-review" aria-labelledby="ov-review-title">
-          <SectionHead id="ov-review-title" title="Code review" sub="Open pull requests in connected repositories" />
+          <SectionHead id="ov-review-title" title="Repository" sub="Open pull requests in connected repositories" />
           {reviewLoading
             ? <div className="ov-review-list" aria-hidden="true">{[0, 1, 2].map((item) => <span data-slot="skeleton" className="ov-skel ov-skel-row" key={item} />)}</div>
             : reviewError

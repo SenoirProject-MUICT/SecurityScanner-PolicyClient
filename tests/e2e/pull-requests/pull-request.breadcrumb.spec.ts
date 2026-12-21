@@ -6,7 +6,7 @@ test.describe('Pull request breadcrumb', () => {
 
   test('reads workspace, repository name, pull request @smoke', async ({ page, team }) => {
     await team.as('admin')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
     await page.getByRole('button', { name: 'Connect GitHub' }).click()
     await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
     await page.getByRole('link').filter({ hasText: 'Add per-customer rate limiting' }).click()

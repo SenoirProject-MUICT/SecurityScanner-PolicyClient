@@ -11,10 +11,10 @@ test.describe('Repository page header', () => {
 
     await expect(crumbs).toContainText('E2E workspace')
     await expect(crumbs.getByText('payments-api')).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByRole('main').getByRole('link', { name: 'Code review' })).toHaveCount(0)
+    await expect(page.getByRole('main').getByRole('link', { name: 'Repository' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Open acme-labs/payments-api on GitHub' })).toBeVisible()
 
-    await page.getByRole('link', { name: 'Code review' }).first().click()
+    await page.getByRole('link', { name: 'Repository' }).first().click()
     await expect(crumbs).not.toContainText('payments-api')
   })
 })

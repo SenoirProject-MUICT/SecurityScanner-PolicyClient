@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import { AlertCircle, ExternalLink, LoaderCircle, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { AllPullRequests } from '@/components/all-pull-requests'
 import { GithubSyncMenu, GithubSyncNotice } from '@/components/github-sync'
 import { LinkRepositoriesDialog } from '@/components/link-repositories-dialog'
 import { RepositoryConnectCard } from '@/components/repository-connect-card'
@@ -16,6 +19,8 @@ import { connectionProblem, countsAsOf } from '@/libs/repositories/sync-health'
 import { useConnectGithub } from '@/libs/repositories/use-connect-github'
 import { useWorkspacePermissions } from '@/libs/workspaces/hooks'
 import type { RepositoryConnection } from '@/libs/repositories'
+
+type AreaView = 'open' | 'merged' | 'repositories'
 
 type RepositoryConnectionsProps = {
   isChoosingAccount?: boolean
@@ -35,12 +40,16 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
   const syncMenuRef = useRef<HTMLButtonElement>(null)
   const now = useNow()
   const connection = isAccessLoading ? null : connections[0] ?? null
+  const [params, setParams] = useSearchParams()
+  const paramView = params.get('view')
+  const view: AreaView = paramView === 'merged' || paramView === 'repositories' ? paramView : 'open'
 
   const isSyncing = connection !== null && syncingConnectionId === connection.id
   const repositories = connection?.repositories.filter((repository) => repository.isLinked) ?? []
   const problem = connection ? connectionProblem(connection, now) : null
   const countsFrom = connection && problem ? countsAsOf(connection) : null
   const total = repositories.reduce((sum, repository) => sum + repository.openRequestCount, 0)
+  const linkedIds = repositories.map((repository) => repository.id)
   const withOpen = repositories.filter((repository) => repository.openRequestCount > 0).length
 
   async function runSync(target: RepositoryConnection) {
@@ -81,7 +90,7 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
   </>
 
   return <div className="w-full">
-    <PageHeading title="Code review" description={description} actions={actions || (isPending ? <span className="block h-9 sm:h-9" aria-hidden="true" /> : null)} />
+    <PageHeading title="Repository" description={description} actions={actions || (isPending ? <span className="block h-9 sm:h-9" aria-hidden="true" /> : null)} />
     {children}
     {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>}
     {isPending
@@ -89,7 +98,22 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
       : !connection
         ? !isChoosingAccount && <RepositoryConnectCard canManage={canConnectGitHub} isConfigured={configured} isConnecting={isConnecting} takeFocus={focusConnect} onConnect={() => void startConnect()} />
         : repositories.length
-          ? <RepositoryList repositories={repositories} countsFrom={countsFrom} isSyncing={isSyncing} now={now} notice={notice} />
+          ? <Tabs value={view} onValueChange={(next) => setParams((current) => {
+              const nextParams = new URLSearchParams(current)
+              // Filters belong to the pull request list; the address of the other views stays clean.
+              for (const key of ['repo', 'checks', 'author', 'drafts', 'q']) nextParams.delete(key)
+              if (next === 'open') nextParams.delete('view'); else nextParams.set('view', String(next))
+              return nextParams
+            })}>
+              <TabsList variant="line" className="mb-4 w-full justify-start border-b">
+                <TabsTrigger value="open">Open <span className="ml-1 text-muted-foreground tabular-nums">{total}<span className="sr-only"> pull requests</span></span></TabsTrigger>
+                <TabsTrigger value="merged">Merged</TabsTrigger>
+                <TabsTrigger value="repositories">Repositories <span className="ml-1 text-muted-foreground tabular-nums">{repositories.length}</span></TabsTrigger>
+              </TabsList>
+              <TabsContent value="open">{notice}<AllPullRequests state="open" linkedRepositoryIds={linkedIds} isImporting={isSyncing || isFirstImport(connection)} /></TabsContent>
+              <TabsContent value="merged">{notice}<AllPullRequests state="merged" linkedRepositoryIds={linkedIds} isImporting={isSyncing || isFirstImport(connection)} /></TabsContent>
+              <TabsContent value="repositories"><RepositoryList repositories={repositories} countsFrom={countsFrom} isSyncing={isSyncing} now={now} notice={notice} /></TabsContent>
+            </Tabs>
           : <>
               {notice}
               <NoRepositories connection={connection} canManage={canConnectGitHub} isSyncing={isSyncing} onAddRepositories={() => setLinkTargetId(connection.id)} />

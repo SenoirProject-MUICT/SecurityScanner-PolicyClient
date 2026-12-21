@@ -15,7 +15,7 @@ test.describe('Overview accessibility', () => {
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
     await expect(page.getByRole('heading', { level: 1, name: /^Good / })).toBeVisible()
-    for (const name of ['Policy changes', 'Where your policies stand', 'Recently updated', 'Needs attention', 'Coming up', 'Code review']) {
+    for (const name of ['Policy changes', 'Where your policies stand', 'Recently updated', 'Needs attention', 'Coming up', 'Repository']) {
       await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
     }
 
