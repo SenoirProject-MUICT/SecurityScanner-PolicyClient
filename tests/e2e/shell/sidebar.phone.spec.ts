@@ -1,6 +1,6 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { navLink, profileMenuButton, sidebarToggle, workspaceMenuButton } from '../support/sidebar'
+import { navLink, profileMenuButton, quickSettingsButton, quickSettingsMenu, sidebarToggle, workspaceMenuButton } from '../support/sidebar'
 
 // Tagged @mobile, so these run in the 360px projects.
 test.skip(({ mode }) => mode !== 'mock', 'The shell is drawn by the mock client; no API is involved.')
@@ -66,14 +66,13 @@ test.describe('Phone drawer', () => {
     await expect(page.getByRole('dialog', { name: 'Invite a member' })).toBeVisible()
   })
 
-  test('opens the profile menu as a bottom sheet and reaches App settings @mobile @a11y', async ({ page }) => {
+  test('reaches Settings from Quick settings in the drawer @mobile @a11y', async ({ page }) => {
     const { workspaceId } = await openMockWorkspace(page)
     await sidebarToggle(page).click()
-    await profileMenuButton(page).click()
-    const sheet = page.getByRole('dialog', { name: 'Account menu' })
-    await expect(sheet).toBeVisible()
-    await sheet.getByRole('link', { name: 'App settings' }).click()
-    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/app-settings$`))
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await quickSettingsButton(page).click()
+    await quickSettingsMenu(page).getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=`))
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Account menu' })).toHaveCount(0)
   })
 })

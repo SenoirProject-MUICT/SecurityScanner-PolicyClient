@@ -10,7 +10,7 @@ const sidebarAvatar = (page: Page) => page.locator('.shell-profile-trigger .ui-a
 
 test.describe('Account profile photo', () => {
   test('uploads a valid image and shows it in the profile block and the sidebar @smoke', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await expect(profile(page).locator('.ui-avatar-64')).toContainText('AA')
 
     await pickPhoto(page, { name: 'avatar.png', mimeType: 'image/png', buffer: PNG_BYTES })
@@ -22,7 +22,7 @@ test.describe('Account profile photo', () => {
   })
 
   test('rejects the wrong file type and a file over 2 MB before upload @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
 
     await pickPhoto(page, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a photo') })
     await expect(profile(page).getByRole('alert')).toHaveText('Zentra accepts PNG, JPEG or WebP images.')
@@ -34,7 +34,7 @@ test.describe('Account profile photo', () => {
   })
 
   test('shows the server message when an uploaded file is not really an image @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
 
     await pickPhoto(page, { name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('still not a png') })
 
@@ -43,7 +43,7 @@ test.describe('Account profile photo', () => {
   })
 
   test('shows the uploading state while the photo is being stored @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await setMockDelay(page, 'avatar-upload', 600)
 
     await pickPhoto(page, { name: 'avatar.png', mimeType: 'image/png', buffer: PNG_BYTES })
@@ -56,7 +56,7 @@ test.describe('Account profile photo', () => {
   })
 
   test('removes the photo without a confirmation and restores the initials @smoke', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await pickPhoto(page, { name: 'avatar.png', mimeType: 'image/png', buffer: PNG_BYTES })
     await expect(profile(page).locator('.ui-avatar-64 img')).toBeVisible()
 

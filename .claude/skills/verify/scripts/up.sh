@@ -7,6 +7,9 @@
 #   off             no GitHub App configured
 #   manifest        the fake, but no App configured yet: connect it from inside the app (App-manifest flow)
 #   live            the real GitHub App from apps/backend/.env (still with the local database)
+# VERIFY_SETUP picks the first-run state: done (default; a verify-only account is the Platform owner, so
+#   the app opens normally) or fresh (no owner: the app shows only the setup wizard; harness/platform-setup.mjs
+#   sets a known setup code).
 # VERIFY_WEB_SERVER=preview serves a production build instead of the dev server (the e2e tests use it).
 set -euo pipefail
 
@@ -21,6 +24,8 @@ WEB_SERVER=${VERIFY_WEB_SERVER:-dev}
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 case "$GITHUB_MODE" in fake|manifest|off|live) ;; *) echo "VERIFY_GITHUB must be fake, manifest, off or live." >&2; exit 1 ;; esac
+SETUP_MODE=${VERIFY_SETUP:-done}
+case "$SETUP_MODE" in done|fresh) ;; *) echo "VERIFY_SETUP must be done or fresh." >&2; exit 1 ;; esac
 
 if [[ -f "$RUN/api.pid" || -f "$RUN/web.pid" ]]; then
   echo "A verify stack is already recorded in $RUN. Run doctor.sh, or down.sh first." >&2
@@ -51,6 +56,12 @@ if [[ "${1:-}" == "--reset" ]]; then
 fi
 eval "$(supabase --workdir "$SUPABASE_WORKDIR" status -o env | sed -n 's/^\([A-Z_]*\)=/SB_\1=/p')"
 : "${SB_API_URL:?supabase status did not report API_URL}"
+# Never on the developer's own "policies-client": its Platform owner is a real person's choice.
+if [[ "$SUPABASE_DB_CONTAINER" == supabase_db_policies-client ]]; then
+  echo "Leaving first-run setup as it is: this is the developer's own policies-client database."
+else
+  SB_API_URL="$SB_API_URL" SB_SERVICE_ROLE_KEY="$SB_SERVICE_ROLE_KEY" node "$ROOT/.claude/skills/verify/harness/platform-setup.mjs" "$SETUP_MODE"
+fi
 
 # Env vars beat apps/backend/.env, so set every GitHub setting unless the run asked for the real App.
 github_env=()
@@ -117,6 +128,7 @@ VERIFY_WEB_URL=$WEB_ORIGIN
 VERIFY_SUPABASE_URL=$SB_API_URL
 VERIFY_DB_CONTAINER=$SUPABASE_DB_CONTAINER
 VERIFY_GITHUB=$GITHUB_MODE
+VERIFY_SETUP=$SETUP_MODE
 VERIFY_WEB_SERVER=$WEB_SERVER
 VERIFY_GITHUB_URL=http://127.0.0.1:$GITHUB_PORT
 EOF

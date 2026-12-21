@@ -34,7 +34,7 @@ Start the stack:
 .claude/skills/verify/scripts/up.sh --reset  # wipe local DB and re-apply supabase/migrations
 ```
 
-`VERIFY_GITHUB` chooses what the API treats as GitHub: `fake` (default, a local stand-in on `:8200`), `manifest` (the fake, with no App yet, to connect it from the app), `off` (no GitHub App), or `live` (the App in `apps/backend/.env`). See [features/repositories.md](features/repositories.md). Only Postgres, Auth, and the REST gateway are started. `VERIFY_WEB_SERVER=preview` serves a production build instead of the dev server; the Playwright suite uses it because it loads much faster.
+`VERIFY_GITHUB` chooses what the API treats as GitHub: `fake` (default, a local stand-in on `:8200`), `manifest` (the fake, with no App yet, to connect it from the app), `off` (no GitHub App), or `live` (the App in `apps/backend/.env`). See [features/repositories.md](features/repositories.md). Only Postgres, Auth, and the REST gateway are started. `VERIFY_SETUP` chooses the first-run state: `done` (default, a verify-only account is the Platform owner so the app opens normally) or `fresh` (no owner, the app shows only the setup wizard; `harness/platform-setup.mjs fresh CODE` sets a known setup code). `VERIFY_WEB_SERVER=preview` serves a production build instead of the dev server; the Playwright suite uses it because it loads much faster.
 
 On an empty Docker data dir, `supabase start` applies every file in `apps/backend/supabase/migrations/`. There is no seed data, so every journey creates its own user and workspace. Ready is the line `READY api=… web=… supabase=…`. It prints only after Supabase Auth `/auth/v1/health` returns 200, the API returns 401 for `/auth/me`, and Vite serves `/login`. Override ports with `VERIFY_API_PORT` / `VERIFY_WEB_PORT`. 
 

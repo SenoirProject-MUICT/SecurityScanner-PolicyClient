@@ -1,45 +1,61 @@
-import type { Page } from '@playwright/test'
-import { openPolicies, policyCard } from '../support/app'
+import { openPolicies, openPolicy } from '../support/app'
 import { expect, test } from '../support/fixtures'
-import { mockKeys } from '../support/mock-team'
-
-/** The status fixture dates are only editable in the mock client's own storage. */
-async function setMockPolicy(page: Page, id: string, changes: object) {
-  await page.evaluate(([key, id, changes]) => {
-    const policies = JSON.parse(localStorage.getItem(key as string) ?? '[]') as { id: string }[]
-    localStorage.setItem(key as string, JSON.stringify(policies.map((policy) => policy.id === id ? { ...policy, ...(changes as object) } : policy)))
-  }, [mockKeys.policies, id, changes] as const)
-}
+import { setMockPolicy, statusBar } from '../support/policy-detail'
 
 const statuses = [
   { name: 'Draft policy', label: 'Draft', status: 'draft', effectiveFrom: null, effectiveUntil: null },
-  { name: 'Running policy', label: 'Active', status: 'active', effectiveFrom: null, effectiveUntil: null },
+  { name: 'Running policy', label: 'Applies now', status: 'active', effectiveFrom: null, effectiveUntil: null },
   { name: 'Future policy', label: 'Scheduled', status: 'active', effectiveFrom: '2099-01-01', effectiveUntil: null },
-  { name: 'Expired policy', label: 'Inactive', status: 'active', effectiveFrom: null, effectiveUntil: '2000-01-01' },
+  { name: 'Expired policy', label: 'Ended', status: 'active', effectiveFrom: null, effectiveUntil: '2000-01-01' },
+  { name: 'Off policy', label: 'Off', status: 'inactive', effectiveFrom: null, effectiveUntil: null },
+  { name: 'Submitted policy', label: 'Waiting for approval', status: 'pending', effectiveFrom: null, effectiveUntil: null },
+  { name: 'Returned policy', label: 'Changes requested', status: 'rejected', effectiveFrom: null, effectiveUntil: null },
 ] as const
 
-test.describe('policy status badges', () => {
+const layouts = [
+  { name: 'desktop', tags: ['@regression', '@a11y'], viewport: { width: 1440, height: 900 } },
+  { name: 'phone', tags: ['@regression', '@a11y', '@mobile'], viewport: { width: 390, height: 844 } },
+]
+
+test.describe('policy status marks', () => {
   test.skip(({ mode }) => mode !== 'mock', 'edits the mock client’s stored status and dates')
 
-  test('each status has an icon and a readable label, so colour is never the only signal @regression @a11y', async ({ team }) => {
-    const ids: string[] = []
-    for (const { name } of statuses) ids.push(await team.createPolicy('security_admin', name, 'draft'))
-    const page = await team.as('admin')
-    for (const [index, changes] of statuses.entries()) {
-      await setMockPolicy(page, ids[index], {
-        status: changes.status,
-        effectiveFrom: changes.effectiveFrom,
-        effectiveUntil: changes.effectiveUntil,
+  for (const { name: layout, tags, viewport } of layouts) {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      test.describe(`${layout}, ${colorScheme}`, () => {
+        test.use({ viewport, colorScheme })
+
+        test('every lifecycle has a readable label and a transparent icon', { tag: tags }, async ({ team }) => {
+          await team.setReview(true)
+          const page = await team.as('admin')
+          const policies = new Map<string, string>()
+          for (const { name, label, ...changes } of statuses) {
+            const id = await team.createPolicy('security_admin', name, 'draft')
+            await setMockPolicy(page, id, changes)
+            policies.set(name, id)
+          }
+          await openPolicies(page, team)
+          await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme)
+
+          for (const { name, label } of statuses) {
+            const entry = page.getByRole('link', { name, exact: true })
+            await expect(entry.locator('.policy-entry-state'), name).toContainText(label)
+            const icon = entry.locator('.policy-status-mark')
+            await expect(icon, name).toBeVisible()
+            await expect(icon, name).toHaveAttribute('aria-hidden', 'true')
+            await expect(icon.locator('..'), name).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+            await expect(icon, name).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+          }
+
+          for (const [name, id] of policies) {
+            await openPolicy(page, team, id)
+            const state = layout === 'phone' ? page.locator('.policy-phone-now') : statusBar(page)
+            const icon = state.locator('.policy-status-mark')
+            await expect(icon, name).toBeVisible()
+            await expect(icon, name).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+          }
+        })
       })
     }
-    await openPolicies(page, team)
-
-    for (const { name, label } of statuses) {
-      const badge = policyCard(page, name).locator('.policy-status')
-      await expect(badge, name).toHaveText(label)
-      await expect(policyCard(page, name), name).toHaveAccessibleName(new RegExp(label))
-      await expect(badge.locator('svg'), name).toHaveCount(1)
-      await expect(badge.locator('svg'), name).toHaveAttribute('aria-hidden', 'true')
-    }
-  })
+  }
 })

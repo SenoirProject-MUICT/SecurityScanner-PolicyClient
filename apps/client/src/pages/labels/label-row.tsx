@@ -1,12 +1,13 @@
 import { useRef, useState, type MouseEvent } from 'react'
 import { ArrowUpRight, Ellipsis, FileText, Pencil, Trash2 } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { getInitials } from '@/libs/utils'
+import { Avatar } from '@/components/ui/avatar'
 import { labelTone } from '@/libs/labels/tone'
 
 type Props = {
   name: string
   createdBy?: string
+  createdByAvatarUrl?: string | null
   /** `undefined` while the policies that decide it are not known. */
   count?: number
   canManage: boolean
@@ -17,7 +18,7 @@ type Props = {
 
 const countText = (count: number) => `${count} ${count === 1 ? 'policy' : 'policies'}`
 
-export function LabelRow({ name, createdBy, count, canManage, onRename, onRemove, onBrowse }: Props) {
+export function LabelRow({ name, createdBy, createdByAvatarUrl, count, canManage, onRename, onRemove, onBrowse }: Props) {
   const [open, setOpen] = useState(false)
   // Rename and Remove move focus elsewhere, so the menu must not take it back.
   const returnFocus = useRef(true)
@@ -54,7 +55,7 @@ export function LabelRow({ name, createdBy, count, canManage, onRename, onRemove
     </div>
     <div className="labels-cell labels-cell-creator" role="cell">
       {createdBy
-        ? <><span className="labels-avatar" aria-hidden="true">{getInitials(createdBy)}</span><span className="labels-truncate" title={createdBy}>{createdBy}</span></>
+        ? <><Avatar name={createdBy} src={createdByAvatarUrl} size={24} /><span className="labels-truncate" title={createdBy}>{createdBy}</span></>
         : <span className="labels-muted">Added on a policy</span>}
     </div>
     <div className="labels-cell labels-cell-menu" role="cell">

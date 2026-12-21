@@ -5,7 +5,8 @@
 pull request's labels, and answers yes or no for every job. Every other job only asks
 `needs.plan.outputs.<job>`. To change **when** something runs, edit `ci-rules.yml` and nothing else.
 
-Files: `ci.yml` (entry) · `ci-client|backend|database|e2e|visual|workflows.yml` (the work, called by `ci.yml`) ·
+Files: `ci.yml` (entry) · `ci-client|backend|database|e2e|workflows.yml` (the work, called by `ci.yml`) ·
+`ci-visual.yml` (paused, kept on disk) · `ci-notify.yml` (post-run failure issue & Discord follow-up via `workflow_run`) ·
 `scripts/ci/plan.mjs` (the decision) · `fork-follow-up.yml` (labels and reports for fork and Dependabot PRs) ·
 `codeql.yml` (own schedule; not part of the table).
 
@@ -16,22 +17,37 @@ Files: `ci.yml` (entry) · `ci-client|backend|database|e2e|visual|workflows.yml`
 | --- | --- | --- | --- | --- | --- | --- |
 | `workflows` | Workflow checks (actionlint, CI script tests, README table) | yes | yes | no | no | |
 | `client` | Client lint and build | if `client` changed | yes | yes | yes | |
-| `backend` | Backend checks | if `backend` changed | yes | yes | yes | |
+| `backend` | Backend checks and integration tests | if `backend` or `database` changed | yes | yes | yes | |
 | `database` | Database migrations | if `database` changed | yes | yes | yes | |
 | `e2e_mock` | E2E mock (no database) | if `e2e` changed | no | yes | yes | Slow, so not on every push to main; the schedule covers it. |
 | `e2e_stack` | E2E stack (real Supabase) | if `e2e-stack` changed | no | yes | yes | Slow, so not on every push to main; the schedule covers it. |
-| `visual` | Visual screenshots | no | no | no | no | Paused since 2026-12-14. To resume, set pull_request to affected:visual and the others to what you want. |
 | `report` | Test report | yes | yes | yes | yes | Only when `e2e` runs. Follows E2E, so it never runs on a push to main. |
 | `publish` | Publish report | yes, not forks or Dependabot | yes | yes | yes | Only when `report` runs. Forks and Dependabot are published by fork-follow-up.yml instead. |
 | `label` | Label pull request | yes, not forks or Dependabot | no | no | no | |
-| `issue` | Open or close the "Pipeline failing" issue | no | yes | yes | no | |
-| `notify` | Discord message | no | yes | yes | yes | Skipped quietly when the DISCORD_WEBHOOK_URL secret is not set. |
+| `issue` | Open or close the failure issue | no | yes | yes | no | Runs in ci-notify.yml via workflow_run. |
+| `notify` | Discord message | no | yes | yes | yes | Runs in ci-notify.yml via workflow_run; skipped quietly when DISCORD_WEBHOOK_URL is not set. |
 
 Discord messages (`notify` setting): `push: always`, `schedule: changes`, `manual: always`.
 <!-- rules-table:end -->
 
 CodeQL runs from `codeql.yml` on its own triggers. The required check in the branch ruleset is **CI result**:
 a skipped job counts as passing, a failed or cancelled one does not.
+
+## Playwright gate
+
+The **Playwright gate** checks all enabled E2E shards together using each test's outcome after
+retries. An open issue labeled `flaky-test` can cover a final failure if its title exactly matches
+the test's qualified title, which includes its Playwright project, spec file, and full test title.
+The gate checks uniqueness across the enabled shards, including passing and skipped tests.
+Copy the qualified title from the gate log into the **Flaky Playwright test** issue template's
+title field. The issue body is optional.
+
+Missing or incomplete reports, infrastructure failures, and failures to read issues when needed
+block the gate. The existing `ci:skip-e2e` behavior still applies.
+
+For branch protection, remove any individually required E2E shard checks and use
+**Policy Platform / Playwright gate** as the single required Playwright check. Keep **CI result**
+and all unrelated required checks.
 
 ## Labels
 
@@ -55,13 +71,21 @@ Visual stays paused whatever you pick.
 
 ## Scheduled runs
 
-Every 6 hours (`0 */6 * * *`, UTC: 00, 06, 12, 18 = 07:00, 13:00, 19:00, 01:00 in Bangkok) the full pipeline runs
+Every 3 hours (`0 */3 * * *`, UTC: 00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, 21:00 = 07:00, 10:00, 13:00, 16:00, 19:00, 22:00, 01:00, 04:00 in Bangkok) the full pipeline runs
 on `main`: client, backend, database, E2E mock and stack with every shard, and the report.
 Only a pull request's older run is cancelled by a newer push; runs on main are never cancelled.
 
-If a run on main or a scheduled run fails, the `issue` job opens (or comments on) one issue,
-**Pipeline failing: Policy Platform**, with the failed jobs, failing tests and the run link. The next green
-scheduled run closes it.
+When **Policy Platform** completes on `main` pushes, scheduled runs, or manual runs, `ci-notify.yml` (**Policy Platform follow-up**) runs via `workflow_run`:
+
+- The `issue` job opens (or comments on) **Scheduled pipeline failing: Policy Platform** for scheduled failures and **Pipeline failing: Policy Platform** for push-to-main failures, including a Bangkok (+07) and UTC timestamp, failed jobs, failing tests, and the run link. The next green scheduled run closes open scheduled failure issues (as well as any legacy **Pipeline failing: Policy Platform** issue) with a recovery timestamp.
+- The `notify` job posts the Discord summary according to `.github/ci-rules.yml`.
+
+## Re-enabling visual tests
+
+`.github/workflows/ci-visual.yml` is kept on disk but removed from `ci.yml` and `.github/ci-rules.yml` while paused. To re-enable it:
+
+1. Add a `visual` entry back to `.github/ci-rules.yml` (for example `pull_request: affected:visual`) and run `node scripts/ci/rules-table.mjs --write`.
+2. In `.github/workflows/ci.yml`, expose `visual` in `plan.outputs`, add a `visual` job calling `./.github/workflows/ci-visual.yml`, and include `visual` in `report.needs` and `result.needs`.
 
 ## Add a job
 
@@ -75,7 +99,7 @@ The `Workflows` check runs actionlint, the script tests and the table check, so 
 
 ## Discord notifications
 
-The final `notify` job posts a message on pushes to main, scheduled runs and manual runs, never on ordinary
+The `notify` job in `ci-notify.yml` (**Policy Platform follow-up**, triggered via `workflow_run`) posts a message on pushes to main, scheduled runs and manual runs, never on ordinary
 pull requests. It does nothing until the secret exists, and it can never fail the pipeline.
 
 1. In Discord make (or pick) a channel for the messages.

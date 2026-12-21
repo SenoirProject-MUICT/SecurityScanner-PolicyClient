@@ -8,11 +8,14 @@ import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
 import { DangerSection } from './danger-section'
 import { GeneralSection } from './general-section'
+import { IntegrationsSection } from './integrations-section'
 import { MembersSection } from './members/members-section'
+import { NotificationsSection } from './notifications-section'
 import { SettingsNav } from './settings-nav'
 import { SettingsPageHeader } from './settings-page-header'
 import { isOpenableSection, sectionTitles, type SectionId } from './sections'
 import './page.css'
+import { displayWorkspaceName } from '@/libs/workspaces'
 
 /** One settings area for the workspace. The open section lives in `?section=`, so reload, Back and shared links all land on it. */
 export function WorkspaceManagementPage() {
@@ -57,7 +60,7 @@ export function WorkspaceManagementPage() {
   useEffect(() => {
     if (!workspace || !section) return
     const previousTitle = document.title
-    document.title = `${sectionTitles[section].title} · Settings · ${workspace.name} · Zentra`
+    document.title = `${sectionTitles[section].title} · Settings · ${displayWorkspaceName(workspace.name)} · Zentra`
     return () => { document.title = previousTitle }
   }, [workspace, section])
 
@@ -69,7 +72,7 @@ export function WorkspaceManagementPage() {
   const listView = isPhone && section === null
   return <div className={`ws-page${listView ? ' is-list' : ''}`}>
     {(!isPhone || listView) && <div className="ws-nav-column">
-      {listView && <div className="ws-list-head"><h1 tabIndex={-1} data-settings-heading>Settings</h1><p title={workspace.name}>{workspace.name}</p></div>}
+      {listView && <div className="ws-list-head"><h1 tabIndex={-1} data-settings-heading>Settings</h1><p title={displayWorkspaceName(workspace.name)}>{displayWorkspaceName(workspace.name)}</p></div>}
       <SettingsNav current={section} canAdminister={isAdmin} phone={isPhone} />
     </div>}
     {!listView && <div className="ws-content" key={section ?? 'general'}>
@@ -80,6 +83,8 @@ export function WorkspaceManagementPage() {
         <SettingsPageHeader title={sectionTitles['policy-review'].title} description={sectionTitles['policy-review'].description} />
         <PolicyReviewSettings />
       </>}
+      {section === 'integrations' && <IntegrationsSection key={workspace.id} />}
+      {section === 'notifications' && <NotificationsSection key={workspace.id} workspaceId={workspace.id} />}
       {section === 'danger' && isAdmin && <>
         <SettingsPageHeader title={sectionTitles.danger.title} description={sectionTitles.danger.description} />
         <DangerSection workspace={workspace} />

@@ -23,17 +23,49 @@ async function demoteSecurityAdmin(team: Team, mode: Mode, page: import('@playwr
   await apiWorkspaceAction(people.admin.token, { action: 'set-role', workspaceId, memberId: row.id, role: 'reviewer' })
 }
 
+const blockedReason = 'No active Security admin can receive ownership. Promote someone in Members first.'
+
 test.describe('Transfer ownership', () => {
-  test('without an active Security admin the button explains itself instead of opening @regression', async ({ team, mode, page }) => {
+  test('without an active Security admin the disabled button explains itself and offers Members @regression @a11y', async ({ team, mode, page }) => {
     await team.as('owner')
     await demoteSecurityAdmin(team, mode, page)
 
     await openDangerZone(page, team)
-    await expect(page.getByRole('button', { name: 'Transfer ownership' })).toBeDisabled()
-    await expect(page.getByText('There is no active Security admin to receive it. Promote someone in Members first.')).toBeVisible()
-
-    await page.getByRole('button', { name: 'Transfer ownership' }).click({ force: true }).catch(() => {})
+    const transfer = page.getByRole('button', { name: 'Transfer ownership' })
+    await expect(transfer).toBeDisabled()
+    await expect(transfer).toHaveAccessibleDescription(blockedReason)
+    await expect(page.getByText(blockedReason)).toBeVisible()
+    await page.getByRole('heading', { name: 'Danger zone' }).focus()
+    await page.keyboard.press('Tab')
+    await expect(transfer).toBeFocused()
+    await page.keyboard.press('Enter')
     await expect(page.getByRole('dialog', { name: 'Transfer ownership' })).toHaveCount(0)
+
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('link', { name: 'Go to Members' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/workspace-management\\?section=members$`))
+    await expect(page.getByRole('heading', { name: 'Members' })).toBeFocused()
+  })
+
+  test.describe('Phone recovery action', () => {
+    test.use({ hasTouch: true })
+
+    test('the reason is visible and Go to Members works by touch @mobile @a11y', async ({ team, mode, page }) => {
+      await team.as('owner')
+      await demoteSecurityAdmin(team, mode, page)
+      await openDangerZone(page, team)
+
+      const transfer = page.getByRole('button', { name: 'Transfer ownership' })
+      await expect(transfer).toBeDisabled()
+      await expect(transfer).toHaveAccessibleDescription(blockedReason)
+      await expect(page.getByText(blockedReason)).toBeVisible()
+      const goToMembers = page.getByRole('link', { name: 'Go to Members' })
+      await expect.poll(async () => (await goToMembers.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+      await goToMembers.tap()
+      await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/workspace-management\\?section=members$`))
+      await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible()
+    })
   })
 
   test('the owner hands the workspace to an active Security admin and lands back as one of them @smoke', async ({ team }) => {

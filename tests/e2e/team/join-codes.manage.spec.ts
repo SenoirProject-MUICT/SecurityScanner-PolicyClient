@@ -1,12 +1,20 @@
 import { expect, test } from '../support/fixtures'
 import { joinCodesButton, joinCodesPanel, openTeam } from '../support/team-page'
 
-test('a join code is created, hidden, revealed and copied inside the popover @smoke', async ({ team, context }) => {
+test('a join code is created, hidden, revealed and copied inside the desktop dialog @smoke', async ({ team, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const page = await openTeam(team)
+  const invite = page.getByRole('button', { name: 'Invite people' })
+  await expect(invite).toBeVisible()
   await joinCodesButton(page).click()
   const panel = joinCodesPanel(page)
-  await expect(panel.getByRole('combobox', { name: 'Code expires after' })).toContainText('7 days')
+  await expect(panel.getByRole('heading', { name: 'Join codes' })).toBeFocused()
+  await expect(invite).toHaveCount(0)
+  const expiry = panel.getByRole('combobox', { name: 'Code expires after' })
+  await expect(expiry).toContainText('7 days')
+  await expiry.click()
+  await page.getByRole('option', { name: '1 day' }).click()
+  await expect(expiry).toContainText('1 day')
   await panel.getByRole('button', { name: 'Create join code' }).click()
 
   const newest = panel.getByRole('list', { name: 'Active join codes' }).getByRole('listitem').first()
@@ -25,11 +33,12 @@ test('a join code is created, hidden, revealed and copied inside the popover @sm
 
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
+  await expect(invite).toBeVisible()
   await expect(joinCodesButton(page)).toBeFocused()
   await expect(joinCodesButton(page)).toContainText('active')
 })
 
-test('revoking asks first, keeps the popover open and files the code under inactive @regression', async ({ team }) => {
+test('revoking asks first, keeps the dialog open and files the code under inactive @regression', async ({ team }) => {
   const page = await openTeam(team)
   await joinCodesButton(page).click()
   const panel = joinCodesPanel(page)
@@ -39,10 +48,19 @@ test('revoking asks first, keeps the popover open and files the code under inact
   const before = await active.count()
   const confirm = page.getByRole('alertdialog', { name: 'Revoke this join code?' })
 
-  await active.first().getByRole('button', { name: 'Revoke' }).click()
+  const revoke = active.first().getByRole('button', { name: 'Revoke' })
+  await revoke.click()
+  await expect(confirm).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(confirm).toBeHidden()
+  await expect(revoke).toBeFocused()
+  await expect(active).toHaveCount(before)
+
+  await revoke.click()
   await confirm.getByRole('button', { name: 'Cancel' }).click()
   await expect(confirm).toBeHidden()
   await expect(panel).toBeVisible()
+  await expect(revoke).toBeFocused()
   await expect(active).toHaveCount(before)
 
   await active.first().getByRole('button', { name: 'Revoke' }).click()

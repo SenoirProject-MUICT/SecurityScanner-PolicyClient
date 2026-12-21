@@ -72,7 +72,17 @@ def verify_install_state(state: str, secret: str, now: float | None = None) -> I
 
 
 def github_status() -> dict:
-    return {"configured": get_github_app().configured}
+    """Whether a GitHub App is set up, and where it comes from: "in_app" (created from the app),
+    "server_settings" (the server's environment) or None. Never carries a secret."""
+    from policydesk_api.services import github_app_credentials as credentials
+
+    configured = get_github_app().configured
+    try:
+        stored = credentials.load_stored_app()
+    except credentials.StoredAppUnavailable:
+        stored = None
+    source = "in_app" if stored else "server_settings" if configured else None
+    return {"configured": configured, "source": source}
 
 
 def github_install_url(

@@ -4,6 +4,8 @@ export const policyQueryKeys = {
   activity: (workspaceId: string) => ['policy-activity', workspaceId] as const,
   allHistory: (workspaceId: string) => ['policy-history', workspaceId] as const,
   history: (workspaceId: string, policyId: string) => ['policy-history', workspaceId, policyId] as const,
+  versions: (workspaceId: string, policyId: string) => ['policy-versions', workspaceId, policyId] as const,
+  version: (workspaceId: string, policyId: string, version: number) => ['policy-versions', workspaceId, policyId, version] as const,
 }
 
 export const policyMutationKeys = {

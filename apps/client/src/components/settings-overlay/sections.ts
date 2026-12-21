@@ -1,0 +1,191 @@
+import { lazy, type ComponentType, type LazyExoticComponent, type SVGProps } from 'react'
+import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, Server, SlidersHorizontal, ToggleRight, UserRound, Wrench } from 'lucide-react'
+import { GithubIcon } from '@/components/github-icon'
+
+export type SectionId =
+  | 'account'
+  | 'appearance'
+  | 'notifications'
+  | 'whats-new'
+  | 'about'
+  | 'ownership-offer'
+  | 'admin-update'
+  | 'admin-github'
+  | 'admin-server'
+  | 'admin-limits'
+  | 'admin-flags'
+  | 'admin-maintenance'
+  | 'admin-owner'
+
+export type SectionGroup = 'You' | 'Zentra' | 'Administration'
+export type SectionVisibility = 'always' | 'platform-owner' | 'ownership-offer'
+
+export type SettingsRowEntry = { rowId: string; label: string; keywords: string[] }
+
+export type SectionDef = {
+  id: SectionId
+  label: string
+  description: string
+  group: SectionGroup
+  Icon: ComponentType<SVGProps<SVGSVGElement> & { strokeWidth?: number | string }>
+  visibility?: SectionVisibility
+  /** What a person might type to find it. */
+  keywords: string[]
+  rows: SettingsRowEntry[]
+  Component: LazyExoticComponent<ComponentType>
+}
+
+export const SECTIONS: SectionDef[] = [
+  {
+    id: 'account', label: 'Account', group: 'You', Icon: UserRound,
+    description: 'Your profile and how you sign in. Changes apply in every workspace.',
+    keywords: ['profile', 'sign in'],
+    rows: [
+      { rowId: 'photo', label: 'Profile picture', keywords: ['avatar', 'picture', 'image', 'photo'] },
+      { rowId: 'name', label: 'Name', keywords: ['display name'] },
+      { rowId: 'email', label: 'Email', keywords: ['address'] },
+      { rowId: 'password', label: 'Password', keywords: ['sign-in', 'sign in', 'security'] },
+      { rowId: 'sign-out', label: 'Sign out', keywords: ['log out', 'logout', 'session'] },
+    ],
+    Component: lazy(() => import('./sections/account-section')),
+  },
+  {
+    id: 'appearance', label: 'Appearance', group: 'You', Icon: SlidersHorizontal,
+    description: 'How Zentra looks and what it calls things. Saved to your account.',
+    keywords: ['theme', 'display'],
+    rows: [
+      { rowId: 'theme', label: 'Theme', keywords: ['dark', 'light', 'system', 'colour', 'color'] },
+      { rowId: 'checks-label', label: 'Name for pull request checks', keywords: ['pipeline', 'checks', 'naming'] },
+    ],
+    Component: lazy(() => import('./sections/appearance-section')),
+  },
+  {
+    id: 'notifications', label: 'Notifications', group: 'You', Icon: Bell,
+    description: 'What Zentra tells you about.',
+    keywords: ['alerts', 'email'],
+    rows: [
+      { rowId: 'app', label: 'App notifications', keywords: ['updates', 'maintenance', 'releases'] },
+      { rowId: 'workspace', label: 'Workspace notifications', keywords: ['invitations', 'roles', 'members'] },
+      { rowId: 'account', label: 'Account & security', keywords: ['security', 'locked', 'always on'] },
+    ],
+    Component: lazy(() => import('./sections/notifications-section')),
+  },
+  {
+    id: 'whats-new', label: 'What’s new', group: 'Zentra', Icon: History,
+    description: 'Release notes for the versions installed here.',
+    keywords: ['release', 'changelog', 'updates', 'version'],
+    rows: [],
+    Component: lazy(() => import('./sections/whats-new-section')),
+  },
+  {
+    id: 'about', label: 'About', group: 'Zentra', Icon: Info,
+    description: 'The version of Zentra you are using and the server it talks to.',
+    keywords: ['version', 'build'],
+    rows: [
+      { rowId: 'version', label: 'Version', keywords: ['build', 'release'] },
+      { rowId: 'server', label: 'Server status', keywords: ['connection', 'api', 'health'] },
+      { rowId: 'release-notes', label: 'Release notes', keywords: ['changelog', 'history'] },
+    ],
+    Component: lazy(() => import('./sections/about-section')),
+  },
+  {
+    id: 'ownership-offer', label: 'Platform owner', group: 'Zentra', Icon: KeyRound,
+    visibility: 'ownership-offer',
+    description: 'Review a pending request to take over platform ownership.',
+    keywords: ['owner', 'transfer', 'offer', 'accept'],
+    rows: [],
+    Component: lazy(() => import('./sections/admin/ownership-offer-section')),
+  },
+  {
+    id: 'admin-update', label: 'App update', group: 'Administration', Icon: ArrowDownToLine,
+    visibility: 'platform-owner',
+    description: 'Install newer releases of Zentra from GitHub. Zentra stops for a few minutes while it updates.',
+    keywords: ['update', 'version', 'release', 'upgrade'],
+    rows: [
+      { rowId: 'installed-version', label: 'Installed', keywords: ['version', 'current'] },
+      { rowId: 'latest-release', label: 'Latest release', keywords: ['github', 'notes', 'upgrade'] },
+    ],
+    Component: lazy(() => import('./sections/admin/admin-update-section')),
+  },
+  {
+    id: 'admin-github', label: 'GitHub App', group: 'Administration', Icon: GithubIcon,
+    visibility: 'platform-owner',
+    description: 'The one GitHub App this Zentra uses to read pull requests, for every workspace.',
+    keywords: ['github', 'app', 'sync', 'connection', 'replace'],
+    rows: [
+      { rowId: 'github-connection', label: 'Connection', keywords: ['status', 'suspended', 'uninstalled'] },
+      { rowId: 'github-sync', label: 'Sync health', keywords: ['failing', 'repositories', 'permission'] },
+      { rowId: 'github-replace', label: 'Replace the GitHub App', keywords: ['replace', 'recreate'] },
+    ],
+    Component: lazy(() => import('./sections/admin/admin-github-section')),
+  },
+  {
+    id: 'admin-server', label: 'Server', group: 'Administration', Icon: Server,
+    visibility: 'platform-owner',
+    description: 'Connection details for the server that stores Zentra’s policies and accounts.',
+    keywords: ['server', 'api', 'backend', 'health', 'endpoint'],
+    rows: [{ rowId: 'api-address', label: 'API address', keywords: ['endpoint', 'url'] }],
+    Component: lazy(() => import('./sections/admin/admin-server-section')),
+  },
+  {
+    id: 'admin-limits', label: 'Rate limits', group: 'Administration', Icon: Gauge,
+    visibility: 'platform-owner',
+    description: 'How many failed attempts Zentra allows before it makes someone wait. Lower is stricter.',
+    keywords: ['rate', 'limit', 'sign-in', 'attempts', 'brute'],
+    rows: [
+      { rowId: 'limit-email', label: 'Failed sign-ins per email', keywords: ['sign-in', 'email', 'lockout'] },
+      { rowId: 'limit-address', label: 'Failed sign-ins per network address', keywords: ['ip', 'network', 'address'] },
+      { rowId: 'limit-password', label: 'Failed password changes per account', keywords: ['password', 'attempts'] },
+      { rowId: 'limit-window', label: 'Window', keywords: ['minutes', 'duration'] },
+    ],
+    Component: lazy(() => import('./sections/admin/admin-limits-section')),
+  },
+  {
+    id: 'admin-flags', label: 'Feature flags', group: 'Administration', Icon: ToggleRight,
+    visibility: 'platform-owner',
+    description: 'Turn features on or off for everyone on this Zentra. Changes apply within a minute.',
+    keywords: ['flag', 'feature', 'draft', 'ai', 'soon', 'notifications'],
+    rows: [],
+    Component: lazy(() => import('./sections/admin/admin-flags-section')),
+  },
+  {
+    id: 'admin-maintenance', label: 'Maintenance', group: 'Administration', Icon: Wrench,
+    visibility: 'platform-owner',
+    description: 'Close Zentra to everyone except the platform owner while you work on it.',
+    keywords: ['maintenance', 'downtime', 'offline', 'message'],
+    rows: [
+      { rowId: 'maintenance-mode', label: 'Maintenance mode', keywords: ['downtime', 'offline', 'close'] },
+      { rowId: 'maintenance-message', label: 'Maintenance message', keywords: ['banner', 'notice', 'text'] },
+    ],
+    Component: lazy(() => import('./sections/admin/admin-maintenance-section')),
+  },
+  {
+    id: 'admin-owner', label: 'Platform owner', group: 'Administration', Icon: KeyRound,
+    visibility: 'platform-owner',
+    description: 'The person who runs this Zentra. There is one at a time.',
+    keywords: ['owner', 'transfer', 'hand over'],
+    rows: [
+      { rowId: 'platform-owner', label: 'Owner', keywords: ['current', 'admin'] },
+      { rowId: 'transfer-ownership', label: 'Transfer ownership', keywords: ['hand over', 'transfer', 'email'] },
+    ],
+    Component: lazy(() => import('./sections/admin/admin-owner-section')),
+  },
+]
+
+export const DEFAULT_SECTION: SectionId = 'account'
+export const GROUPS: SectionGroup[] = ['You', 'Zentra', 'Administration']
+export const sectionById = (id: SectionId) => SECTIONS.find((section) => section.id === id) as SectionDef
+export const isSectionId = (value: string): value is SectionId => SECTIONS.some((section) => section.id === value)
+export const isAdminSection = (id: SectionId | null): boolean => Boolean(id && id.startsWith('admin-'))
+
+export function getVisibleSections({ isPlatformOwner, hasOwnershipOffer }: { isPlatformOwner: boolean; hasOwnershipOffer: boolean }): SectionDef[] {
+  return SECTIONS.filter((section) => {
+    if (section.visibility === 'platform-owner') return isPlatformOwner
+    if (section.visibility === 'ownership-offer') return hasOwnershipOffer && !isPlatformOwner
+    return true
+  })
+}
+
+export function getVisibleGroups(sections: SectionDef[]): SectionGroup[] {
+  return GROUPS.filter((group) => sections.some((section) => section.group === group))
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, useLocation, useMatches, useNavigate, useParams, useRouteError } from 'react-router'
+import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, replace, useLocation, useMatches, useNavigate, useParams, useRouteError, useSearchParams, type LoaderFunctionArgs } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
@@ -15,9 +15,18 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { parseGithubCallback } from '@/libs/repositories/callback'
 import { toast } from 'sonner'
+import { SettingsOverlay } from '@/components/settings-overlay/settings-overlay'
+import { WhatsNewHost } from '@/components/whats-new/whats-new-host'
+import { usePreferencesStore } from '@/stores/preferences-store'
+import { useWhatsNew } from '@/libs/releases/hooks'
+import { useFeature, useFeatures } from '@/libs/features/hooks'
+import { SetupGate } from '@/components/setup/setup-gate'
+import { MaintenancePage } from '@/components/maintenance/maintenance-page'
+import { useMaintenanceStore } from '@/stores/maintenance-store'
 
 const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, children: [
   { path: '/login', lazy: async () => ({ Component: (await import('@/pages/login/page')).LoginPage }) },
+  { path: '/maintenance', element: <MaintenancePage standalone /> },
   { element: <ProtectedLayout />, children: [
     { index: true, element: null },
     { path: ':workspaceId', element: <AppShell />, children: [
@@ -25,6 +34,7 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { path: 'policies', lazy: async () => ({ Component: (await import('@/pages/policies/page')).PoliciesPage }) },
       { path: 'policies/:policyId', lazy: async () => ({ Component: (await import('@/pages/policy-detail/page')).PolicyDetailPage }) },
       { path: 'labels', lazy: async () => ({ Component: (await import('@/pages/labels/page')).LabelsPage }) },
+      { path: 'api-keys', lazy: async () => ({ Component: (await import('@/pages/api-keys/page')).ApiKeysPage }) },
       { path: 'repositories', lazy: async () => ({ Component: (await import('@/pages/repositories/page')).RepositoriesPage }) },
       { path: 'repositories/:repositoryId', lazy: async () => ({ Component: (await import('@/pages/repository/page')).RepositoryPage }) },
       { path: 'repositories/:repositoryId/:requestId', lazy: async () => ({ Component: (await import('@/pages/review-detail/page')).ReviewDetailPage }) },
@@ -37,12 +47,39 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { element: <WriterRouteLayout />, children: [
         { path: 'assistant', lazy: async () => ({ Component: (await import('@/pages/assistant/page')).AssistantPage }) },
       ] },
-      { path: 'settings', lazy: async () => ({ Component: (await import('@/pages/settings/page')).SettingsPage }) },
-      { path: 'app-settings', lazy: async () => ({ Component: (await import('@/pages/app-settings/page')).AppSettingsPage }) },
+      { path: 'notifications', lazy: async () => ({ Component: (await import('@/pages/notifications/page')).NotificationsPage }) },
+      // The personal Account page moved into the Settings overlay; old links and bookmarks land on it.
+      { path: 'settings', element: <RedirectToSettings section="account" /> },
+      { path: 'app-settings', loader: redirectAppSettings },
     ] },
   ] },
+  { path: '/app-settings', loader: redirectAppSettings },
+  { path: '/setup/*', lazy: async () => ({ Component: (await import('@/pages/setup/setup-after-done')).SetupAfterDone }) },
+  ...(import.meta.env.VITE_DATA_MODE === 'mock' ? [{
+    path: '/__state-view',
+    lazy: async () => ({ Component: (await import('@/visual/stories/state-view')).StateViewStoryPage }),
+  }] : []),
   { path: '*', element: <Navigate to="/" replace /> },
 ] }])
+
+/** /:workspace/settings → /:workspace?settings=account, keeping the history entry flagged as an in-app open off. */
+function RedirectToSettings({ section }: { section: string }) {
+  const { workspaceId = '' } = useParams()
+  return <Navigate replace to={`${withWorkspaceId('/', workspaceId)}?settings=${section}`} />
+}
+
+/** Old bookmarks and stored notification links open Settings or Workspace Integrations, never a standalone page. */
+function redirectAppSettings({ params: { workspaceId = '' }, request }: LoaderFunctionArgs) {
+  const { searchParams, hash } = new URL(request.url)
+  const about = searchParams.get('section') === 'about' && !searchParams.has('github_app')
+  searchParams.delete('section')
+  if (searchParams.has('github_app') && workspaceId) {
+    searchParams.set('section', 'integrations')
+    return replace(`${withWorkspaceId('/workspace-management', workspaceId)}?${searchParams}${hash}`)
+  }
+  searchParams.set('settings', about || searchParams.has('github_app') ? 'about' : 'admin-github')
+  return replace(`${withWorkspaceId('/', workspaceId)}?${searchParams}${hash}`)
+}
 
 export function AppRouter() { return <RouterProvider router={router} /> }
 
@@ -66,7 +103,7 @@ function RouteErrorPage() {
 
 function AuthRoot() {
   useEffect(() => { void initializeAuthStore() }, [])
-  return <Outlet />
+  return <SetupGate><Outlet /></SetupGate>
 }
 
 /**
@@ -80,19 +117,24 @@ function OwnerRouteLayout() {
 
 /** Writer-only destinations: the assistant saves policies, so a reviewer is turned away the same way. */
 function WriterRouteLayout() {
-  return <RoleRouteLayout allow={canDraftWithAI} notice="Only a security admin or the workspace owner can open this page" toastId="writer-route-guard" />
+  const draftEnabled = useFeature('draftWithAi')
+  return <RoleRouteLayout allow={(role) => draftEnabled && canDraftWithAI(role)} notice={draftEnabled ? 'Only a security admin or the workspace owner can open this page' : 'Draft with AI is currently unavailable'} toastId="writer-route-guard" />
 }
 
 function RoleRouteLayout({ allow, notice, toastId }: { allow: (role: WorkspaceRole | null | undefined) => boolean; notice: string; toastId: string }) {
   const { workspaceId = '' } = useParams()
   const navigate = useNavigate()
   const { role, isLoading } = useWorkspaceRole()
+  const [params] = useSearchParams()
+  const returned = params.get('github_app') === 'error' ? params.get('reason') : null
 
   useEffect(() => {
     if (isLoading || allow(role)) return
     toast.info(notice, { id: toastId })
-    navigate(withWorkspaceId('/', workspaceId), { replace: true })
-  }, [isLoading, role, workspaceId, allow, notice, toastId, navigate])
+    // A GitHub return error must still be seen by someone who lost access while on GitHub: show it in About.
+    const query = returned ? `?${new URLSearchParams({ settings: 'about', github_app: 'error', reason: returned })}` : ''
+    navigate(`${withWorkspaceId('/', workspaceId)}${query}`, { replace: true })
+  }, [isLoading, role, workspaceId, allow, notice, toastId, navigate, returned])
 
   if (isLoading || !allow(role)) return null
   return <Outlet />
@@ -192,8 +234,16 @@ function ProtectedLayout() {
   const createAndOpen = (name: string) => createWorkspace(name, openWorkspace)
   const joinAndOpen = (code: string) => joinWorkspace(code, openWorkspace)
 
+  const userId = user?.id
+  const maintenanceActive = useMaintenanceStore((state) => state.active)
+  useEffect(() => { if (userId) void usePreferencesStore.getState().load(userId) }, [userId])
+  useWhatsNew() // starts the read-state request early, so the gear dot is ready when the shell is
+  useFeatures() // prefetches feature flags for sidebar and notifications
+
+  if (maintenanceActive) return <MaintenancePage />
   if (!user && !isLoading) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />
-  return <AnimatePresence mode="wait" initial={false}>
+  return <>
+  <AnimatePresence mode="wait" initial={false}>
     {/* The panel frame (sidebar.css) is position: fixed, and any transform on an ancestor makes
         that overlay scroll with the page. Drop the resting transform once the scale-in has
         finished, so the frame keeps covering the strip above the sticky top bar. */}
@@ -201,4 +251,6 @@ function ProtectedLayout() {
       {loaderVisible ? <WorkspaceLoading onSettled={handleLoaderSettled} hidden={loaderHidden} /> : accessDenied ? <WorkspaceAccessDeniedPage onRetry={refetch} /> : workspaceLoadError || !workspaces.length ? <WorkspaceSetupPage loadError={workspaceLoadError} accessNotice={accessNotice} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} onRetry={refetch} isMutating={isMutating} /> : workspaceState === 'workspace-picker' ? <WorkspacesPage workspaces={workspaces} accessNotice={accessNotice} enterWorkspace={(workspaceId) => { enterWorkspace(workspaceId); navigate(withWorkspaceId('/', workspaceId), { replace: true }) }} createWorkspace={createAndOpen} joinWorkspace={joinAndOpen} leaveWorkspace={leaveMembership} isMutating={isMutating} /> : <Outlet />}
     </motion.div>
   </AnimatePresence>
+  {user && <><SettingsOverlay /><WhatsNewHost /></>}
+  </>
 }

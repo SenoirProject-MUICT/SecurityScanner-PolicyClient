@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node scripts/start.mjs",
     "stop": "node scripts/stop.mjs",
+    "reset-platform-owner": "node scripts/reset-platform-owner.mjs",
     "update-app": "node scripts/update.mjs",
     "install:all": "pnpm install && node scripts/install-backend.mjs",
     "dev": "pnpm --filter @policydesk/client dev",
@@ -26,6 +27,7 @@
     "test:e2e:smoke": "playwright test --grep @smoke",
     "test:related": "node scripts/test-related.mjs",
     "test:scripts": "node --test scripts/check-migration-order.test.mjs",
+    "test:unit": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/version-diff.test.mjs apps/client/src/libs/policies/display-name.test.mjs",
     "screenshot": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/screenshot.ts",
     "test:visual": "node scripts/visual-tests.mjs",
     "test:visual:update": "node scripts/visual-tests.mjs --update"

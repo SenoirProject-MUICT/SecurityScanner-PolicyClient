@@ -57,8 +57,8 @@ const popups: Popup[] = [
     ...animated,
   },
   {
-    name: 'Popover (join codes)',
-    selector: '[data-slot="popover-content"]',
+    name: 'Join codes dialog',
+    selector: '.team-codes-dialog',
     async setup(page) {
       await openMockWorkspace(page, { path: '/workspace-management?section=members' })
       return { open: () => page.getByRole('button', { name: /^Join codes/ }).click(), close: escape(page) }
@@ -78,11 +78,23 @@ const popups: Popup[] = [
     ...animated,
   },
   {
-    name: 'Label filter',
-    selector: '.catalog-label-popover',
+    name: 'Filter sheet',
+    selector: '.policy-filter-sheet',
     async setup(page) {
-      await openMockWorkspace(page, { path: '/policies' })
-      return { open: () => page.getByRole('button', { name: /^Filter by label/ }).click(), close: escape(page) }
+      const { workspaceId } = await openMockWorkspace(page, { path: '/policies' })
+      await page.evaluate((wsId) => {
+        const now = new Date().toISOString()
+        const key = 'policy-desk.policies.v2'
+        const items = [{
+          id: 'motion-policy', workspaceId: wsId, name: 'Motion sample', description: 'Sample policy.',
+          labels: [], status: 'draft', effectiveFrom: null, effectiveUntil: null,
+          ownerId: 'mock-e2e-admin', createdBy: 'Alex Admin', createdAt: now, updatedAt: now,
+          version: 1, submittedBy: null, submittedAt: null,
+        }]
+        localStorage.setItem(key, JSON.stringify(items))
+      }, workspaceId)
+      await page.reload()
+      return { open: () => page.getByRole('button', { name: /^Filter/ }).click(), close: escape(page) }
     },
     ...animated,
   },
@@ -217,25 +229,11 @@ const between = (values: number[], margin: number) => values.filter((value) => v
 const contentDuration = (details: Locator) => details.evaluate((element) => Math.max(...getComputedStyle(element, '::details-content').transitionDuration.split(',').map(parseFloat)))
 
 test.describe('Native disclosures', () => {
-  const profileMenu = async (page: Page) => {
-    await openMockWorkspace(page)
-    await page.goto('/')
-    await expect(page.getByLabel('Open profile menu')).toBeVisible()
-    return page.locator('details.profile-menu')
-  }
   const exampleList = async (page: Page) => {
     await openMockWorkspace(page)
     await expect(page.locator('main details > summary').first()).toBeVisible()
     return page.locator('main details').first()
   }
-
-  test('the profile menu fades out as well as in @regression', async ({ page }) => {
-    const menu = await profileMenu(page)
-    for (const step of ['open', 'close']) {
-      const frames = await framesAfterToggle(page, menu)
-      expect(between(frames.map((frame) => frame.opacity), 0.02).length, step).toBeGreaterThan(0)
-    }
-  })
 
   test('a disclosure grows and shrinks @regression', async ({ page }) => {
     const details = await exampleList(page)
@@ -246,7 +244,7 @@ test.describe('Native disclosures', () => {
     }
   })
 
-  for (const [name, openSurface] of [['The profile menu', profileMenu], ['A disclosure', exampleList]] as const) {
+  for (const [name, openSurface] of [['A disclosure', exampleList]] as const) {
     test(`${name} stays still for someone who asked for reduced motion @a11y`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' })
       expect(await contentDuration(await openSurface(page))).toBeLessThan(0.001)
@@ -259,6 +257,7 @@ test.describe('Inline disclosures', () => {
     await connectMockGithub(page)
     await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
     await page.getByRole('link', { name: /#\d+/ }).first().click()
+    await page.getByRole('tab', { name: /^Changes\b/ }).click()
     const file = page.locator('main button[aria-expanded]').filter({ hasText: '+' }).first()
     await expect(file).toBeVisible()
     const motion = await recordMotion(page, 'main [data-slot="collapsible-content"]')
@@ -274,7 +273,7 @@ test.describe('Inline disclosures', () => {
   test('the expired and revoked join codes open and close @regression', async ({ page }) => {
     await openMockWorkspace(page, { path: '/workspace-management?section=members' })
     await page.getByRole('button', { name: /^Join codes/ }).click()
-    const panel = page.locator('[data-slot="popover-content"]')
+    const panel = page.getByRole('dialog', { name: 'Join codes' })
     await panel.getByRole('button', { name: 'Create join code' }).click()
     await panel.getByRole('button', { name: 'Revoke' }).first().click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke code' }).click()

@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { UpdateDialog } from '@/components/update-dialog'
-import { VersionHistoryDialog } from '@/components/version-history-dialog'
 import { useUpdateInfo } from '@/libs/updates/hooks'
+import { useStartPlatformUpdate } from '@/libs/platform/hooks'
 import { APP_VERSION, isNewerVersion } from '@/libs/updates/version'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { useUpdateUiStore } from '@/stores/update-ui-store'
@@ -12,11 +12,12 @@ const announcedKey = 'policy-desk.update-announced'
 const seenKey = 'policy-desk.seen-version'
 
 /**
- * Hosts the update and "What's new" dialogs, announces each new release to admins once, and shows
+ * Hosts the update dialog (the "What's new" sheet has its own host), announces each new release to admins once, and shows
  * what's new once after an update. Draws nothing on the page itself; the sidebar shows the version.
  */
 export function UpdateNotice() {
-  const { info, workspaceId, canManageUpdates } = useUpdateInfo()
+  const { info, canManageUpdates } = useUpdateInfo()
+  const { mutateAsync: startUpdate } = useStartPlatformUpdate()
   const isProd = useRuntimeModeStore((state) => state.isProd)
   const dialog = useUpdateUiStore((state) => state.dialog)
   const show = useUpdateUiStore((state) => state.show)
@@ -50,7 +51,6 @@ export function UpdateNotice() {
   }, [isProd, show])
 
   return <>
-    {info?.updateAvailable && <UpdateDialog info={info} workspaceId={workspaceId} open={dialog === 'update'} onOpenChange={(open) => { if (!open) close() }} />}
-    <VersionHistoryDialog open={dialog === 'history'} onOpenChange={(open) => { if (!open) close() }} />
+    {info?.updateAvailable && <UpdateDialog info={info} start={startUpdate} open={dialog === 'update'} onOpenChange={(open) => { if (!open) close() }} />}
   </>
 }

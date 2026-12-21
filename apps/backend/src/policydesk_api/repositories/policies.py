@@ -1,7 +1,27 @@
 from datetime import UTC, datetime
 from typing import Any
 
+from postgrest.exceptions import APIError
+
 from policydesk_api.repositories.pagination import fetch_all_rows
+
+
+def _apply_policy_filters(
+    query: Any,
+    workspace_id: str,
+    *,
+    status: str | None = None,
+    as_of: str | None = None,
+) -> Any:
+    query = query.eq("workspace_id", workspace_id)
+    if status is not None:
+        query = query.eq("status", status)
+    if status == "active" and as_of is not None:
+        # Match client getPolicyLifecycle(): inclusive on both ends.
+        query = query.or_(f"effective_from.is.null,effective_from.lte.{as_of}").or_(
+            f"effective_until.is.null,effective_until.gte.{as_of}"
+        )
+    return query
 
 
 def list_policy_rows(client: Any, workspace_id: str) -> list[dict]:
@@ -14,6 +34,51 @@ def list_policy_rows(client: Any, workspace_id: str) -> list[dict]:
             .order("id")
         )
     )
+
+
+def list_policy_page(
+    client: Any,
+    workspace_id: str,
+    *,
+    status: str | None = None,
+    as_of: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[dict], int]:
+    """Return one page of workspace policies and the total matching row count.
+
+    When ``status == "active"`` and ``as_of`` (YYYY-MM-DD) is provided, scheduled
+    (``effective_from > as_of``) and expired (``effective_until < as_of``) policies are
+    excluded to match the client lifecycle rules. When ``offset`` is past the end of the
+    result set, PostgREST responds with ``PGRST103`` (HTTP 416); return an empty page with
+    the real total instead of failing.
+    """
+    query = _apply_policy_filters(
+        client.table("policies").select("*", count="exact"),
+        workspace_id,
+        status=status,
+        as_of=as_of,
+    )
+    try:
+        response = (
+            query.order("updated_at", desc=True)
+            .order("id")
+            .range(offset, offset + limit - 1)
+            .execute()
+        )
+    except APIError as error:
+        if error.code != "PGRST103":
+            raise
+        count_response = _apply_policy_filters(
+            client.table("policies").select("id", count="exact", head=True),
+            workspace_id,
+            status=status,
+            as_of=as_of,
+        ).execute()
+        return [], count_response.count or 0
+    rows = response.data or []
+    total = response.count if response.count is not None else len(rows)
+    return rows, total
 
 
 def get_policy_row(client: Any, policy_id: str, workspace_id: str) -> dict | None:
@@ -38,8 +103,41 @@ def transition_policy_row(
     from_statuses: list[str],
     version: int,
     values: dict,
+    *,
+    actor_id: str | None = None,
+    actor_name: str | None = None,
 ) -> dict | None:
     """Apply a workflow change only if the policy is still in the reviewed state and version."""
+    if "version" in values:
+        update_submission = "submitted_by" in values or "submitted_at" in values
+        rows = (
+            client.rpc(
+                "update_policy_with_version",
+                {
+                    "p_policy_id": policy_id,
+                    "p_workspace_id": workspace_id,
+                    "p_from_statuses": from_statuses,
+                    "p_expected_version": version,
+                    "p_new_version": values["version"],
+                    "p_name": values["name"],
+                    "p_description": values.get("description") or "",
+                    "p_labels": values.get("labels") or [],
+                    "p_effective_from": values.get("effective_from"),
+                    "p_effective_until": values.get("effective_until"),
+                    "p_status": values["status"],
+                    "p_update_submission": update_submission,
+                    "p_submitted_by": values.get("submitted_by"),
+                    "p_submitted_at": values.get("submitted_at"),
+                    "p_actor_id": actor_id,
+                    "p_actor_name": actor_name,
+                },
+            )
+            .execute()
+            .data
+            or []
+        )
+        return rows[0] if rows else None
+
     values["updated_at"] = datetime.now(UTC).isoformat()
     return _maybe_data(
         client.table("policies")
@@ -168,6 +266,32 @@ def list_approval_event_rows(client: Any, workspace_id: str, policy_id: str) -> 
 
 def create_approval_event_row(admin: Any, values: dict) -> dict:
     return admin.table("policy_approval_events").insert(values).select("*").single().execute().data
+
+
+def list_policy_version_rows(client: Any, workspace_id: str, policy_id: str) -> list[dict]:
+    return fetch_all_rows(
+        lambda: (
+            client.table("policy_versions")
+            .select("*")
+            .eq("workspace_id", workspace_id)
+            .eq("policy_id", policy_id)
+            .order("version", desc=True)
+        )
+    )
+
+
+def get_policy_version_row(
+    client: Any, workspace_id: str, policy_id: str, version: int
+) -> dict | None:
+    return _maybe_data(
+        client.table("policy_versions")
+        .select("*")
+        .eq("workspace_id", workspace_id)
+        .eq("policy_id", policy_id)
+        .eq("version", version)
+        .maybe_single()
+        .execute()
+    )
 
 
 def _maybe_data(response: Any) -> dict | None:

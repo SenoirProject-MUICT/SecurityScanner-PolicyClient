@@ -25,8 +25,11 @@ export default defineConfig<Options>({
   workers: Number(process.env.E2E_WORKERS) || (CI ? 4 : 2),
   retries: CI ? 2 : 1,
   forbidOnly: CI,
+  maxFailures: 0,
   // CI shards the run; the blobs are merged into one HTML report afterwards.
-  reporter: CI ? [['blob'], ['list'], ['github']] : [['list'], ['html', { open: 'never' }]],
+  reporter: CI ? [['blob'], ['list'], ['github'],
+    ...(process.env.PLAYWRIGHT_GATE_REPORT ? [['./scripts/ci/playwright-gate-reporter.ts'] as [string]] : []),
+  ] : [['list'], ['html', { open: 'never' }]],
   // @live needs real GitHub, so it only runs when asked for.
   grepInvert: process.env.E2E_LIVE ? undefined : /@live/,
   use: {

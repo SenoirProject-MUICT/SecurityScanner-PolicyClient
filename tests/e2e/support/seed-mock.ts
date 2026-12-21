@@ -67,6 +67,7 @@ type StoredPolicy = {
   effectiveUntil: string | null
   ownerId: string
   createdBy: string
+  createdByRole?: 'owner' | 'security_admin' | 'reviewer' | null
   createdAt: string
   updatedAt: string
   version: number
@@ -413,53 +414,53 @@ function richStorage(workspaceId: string, options: { longText?: boolean } = {}) 
     policy(workspaceId, {
       id: 'shared-policy-secure-review', name: 'Secure code review', status: 'active',
       description: 'Review changes for common security risks before they are merged.',
-      labels: ['Engineering', 'Security'], createdBy: 'Priya Shah', createdAt: daysAgo(12), updatedAt: daysAgo(1),
+      labels: ['Engineering', 'Security'], createdBy: 'Priya Shah', createdByRole: 'security_admin', createdAt: daysAgo(12), updatedAt: daysAgo(1),
     }),
     policy(workspaceId, {
       id: 'shared-policy-accessibility', name: 'Accessible product design', status: 'active',
       description: 'Make core user journeys understandable and usable for everyone.',
-      labels: ['Product'], createdBy: 'Priya Shah', effectiveFrom: dateOffset(-2), effectiveUntil: dateOffset(7), createdAt: daysAgo(6), updatedAt: daysAgo(3),
+      labels: ['Product'], createdBy: 'Priya Shah', createdByRole: 'security_admin', effectiveFrom: dateOffset(-2), effectiveUntil: dateOffset(7), createdAt: daysAgo(6), updatedAt: daysAgo(3),
     }),
     policy(workspaceId, {
       id: 'shared-policy-incident', name: 'Incident response basics', status: 'draft',
       description: 'Give teams a consistent process for handling and learning from incidents.',
-      labels: ['Operations', 'Security'], effectiveFrom: dateOffset(3), effectiveUntil: dateOffset(8), createdAt: daysAgo(4), updatedAt: daysAgo(4),
+      labels: ['Operations', 'Security'], createdByRole: 'owner', effectiveFrom: dateOffset(3), effectiveUntil: dateOffset(8), createdAt: daysAgo(4), updatedAt: daysAgo(4),
     }),
     policy(workspaceId, {
       id: 'shared-policy-vendor', name: 'Vendor security assessment', status: 'pending',
       description: 'Check a vendor’s security posture before any workspace data is shared with them.',
-      labels: ['Security', 'Operations'], submittedBy: MOCK_USER.id, submittedAt: daysAgo(2), createdAt: daysAgo(8), updatedAt: daysAgo(2),
+      labels: ['Security', 'Operations'], createdByRole: 'owner', submittedBy: MOCK_USER.id, submittedAt: daysAgo(2), createdAt: daysAgo(8), updatedAt: daysAgo(2),
     }),
     policy(workspaceId, {
       id: 'shared-policy-retention', name: 'Data retention', status: 'inactive',
       description: 'Keep customer data only for as long as a documented business need exists.',
-      labels: ['Security', 'Product'], createdBy: 'Alex Morgan', createdAt: daysAgo(30), updatedAt: daysAgo(9),
+      labels: ['Security', 'Product'], createdBy: 'Alex Morgan', createdByRole: 'owner', createdAt: daysAgo(30), updatedAt: daysAgo(9),
     }),
     policy(workspaceId, {
       id: 'shared-policy-devices', name: 'Acceptable use of company devices', status: 'rejected',
       description: 'Describe what people may install and store on a work laptop.',
-      labels: ['Operations'], submittedBy: MOCK_USER.id, submittedAt: daysAgo(5), createdAt: daysAgo(14), updatedAt: daysAgo(3),
+      labels: ['Operations'], createdByRole: 'owner', submittedBy: MOCK_USER.id, submittedAt: daysAgo(5), createdAt: daysAgo(14), updatedAt: daysAgo(3),
     }),
     policy(workspaceId, {
       id: 'shared-policy-secrets', name: 'Secrets management', status: 'active',
       description: 'Keep credentials in the secret store, rotate them on a schedule, and never commit them to a repository.',
-      labels: ['Engineering', 'Security', 'Operations'], createdBy: 'Sam Rivera', createdAt: daysAgo(18), updatedAt: daysAgo(6),
+      labels: ['Engineering', 'Security', 'Operations'], createdBy: 'Sam Rivera', createdByRole: null, createdAt: daysAgo(18), updatedAt: daysAgo(6),
     }),
     policy(workspaceId, {
       id: 'shared-policy-access', name: 'Production access review', status: 'pending',
       description: 'Confirm every person with production access still needs it, every quarter.',
-      labels: ['Operations'], createdBy: 'Priya Shah', submittedBy: MOCK_USER.id, submittedAt: daysAgo(1), createdAt: daysAgo(9), updatedAt: daysAgo(1),
+      labels: ['Operations'], createdBy: 'Priya Shah', createdByRole: 'security_admin', submittedBy: MOCK_USER.id, submittedAt: daysAgo(1), createdAt: daysAgo(9), updatedAt: daysAgo(1),
     }),
     policy(workspaceId, {
       id: 'shared-policy-encryption', name: 'Encryption standard', status: 'draft',
       description: 'Use strong, current encryption for data at rest and in transit.',
-      labels: ['Engineering'], createdBy: 'Alex Morgan', createdAt: daysAgo(5), updatedAt: daysAgo(5),
+      labels: ['Engineering'], createdBy: 'Alex Morgan', createdByRole: 'owner', createdAt: daysAgo(5), updatedAt: daysAgo(5),
     }),
     policy(workspaceId, {
       id: 'shared-policy-long', name: longName, status: 'active',
       description: longDescription,
       labels: ['Security', longLabel, 'Legal and compliance', 'Data protection'],
-      createdBy: 'Priya Shah', createdAt: daysAgo(22), updatedAt: daysAgo(2),
+      createdBy: 'Priya Shah', createdByRole: 'security_admin', createdAt: daysAgo(22), updatedAt: daysAgo(2),
     }),
   ]
 

@@ -8,6 +8,7 @@ export const mockKeys = {
   workspaces: 'policy-desk.mock-workspaces.v1',
   policies: 'policy-desk.policies.v2',
   history: 'policy-desk.approval-history.v1',
+  versions: 'policy-desk.policy-versions.v1',
 }
 
 export async function createMockTeam(page: Page): Promise<Team> {

@@ -18,8 +18,20 @@ from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import ASSIGNABLE_ROLES, OWNER, REVIEWER, SECURITY_ADMIN
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.schemas.workspace import WorkspaceAction
+from policydesk_api.services import notifications
+from policydesk_api.services.avatars import add_avatar_urls, avatar_urls_by_user
 
 logger = logging.getLogger("policydesk.api.workspace")
+
+
+class AlreadyMemberError(HTTPException):
+    """409 for someone who is already in a workspace; the body also names it so the app can open it."""
+
+    def __init__(self, workspace_id: str) -> None:
+        super().__init__(status_code=409, detail="You already belong to this workspace.")
+        self.workspace_id = workspace_id
+
+
 # The one owner per workspace cannot be removed or demoted; ownership moves
 # only through the transfer-ownership action. The database trigger raises the
 # same message, so API and REST writes agree.
@@ -82,6 +94,7 @@ def execute_workspace_member_action(
             .data
             or []
         )
+        add_avatar_urls(admin, rows, id_key="user_id", out_key="avatar_url")
         return {"members": rows, "canManage": is_owner}
     if not is_owner:
         raise HTTPException(status_code=403, detail=MANAGE_MEMBERS)
@@ -211,7 +224,7 @@ def execute_workspace_member_action(
     member_id = _uuid(payload.member_id, "Choose a valid workspace member.")
     target = _maybe_data(
         admin.table("workspace_memberships")
-        .select("id,role,status,user_id,email")
+        .select("id,role,status,user_id,email,display_name")
         .eq("id", member_id)
         .eq("workspace_id", workspace_id)
         .maybe_single()
@@ -227,15 +240,23 @@ def execute_workspace_member_action(
         if payload.role not in ASSIGNABLE_ROLES:
             raise HTTPException(status_code=422, detail="Choose either security admin or reviewer.")
         _refuse_owner_role_change(target)
-        _execute_membership_write(
+        if target["role"] == payload.role:
+            return {"success": True}
+        updated = _execute_membership_write(
             lambda: (
                 admin.table("workspace_memberships")
                 .update({"role": payload.role, "updated_at": datetime.now(UTC).isoformat()})
                 .eq("id", member_id)
                 .eq("workspace_id", workspace_id)
+                .neq("role", payload.role)
+                .select("id")
                 .execute()
+                .data
             )
         )
+        if updated:
+            label = "Security admin" if payload.role == SECURITY_ADMIN else "Reviewer"
+            _notify_role_change(workspace_id, user, target, label)
         return {"success": True}
     if payload.action == "set-status":
         if target["status"] == "invited":
@@ -290,6 +311,11 @@ def execute_workspace_member_action(
                 .execute()
             )
         )
+        if target.get("user_id"):
+            # Always purge (a disabled member keeps their rows too); only an active member is told.
+            notifications.member_removed(
+                workspace_id, target["user_id"], tell_them=target["status"] == "active"
+            )
         return {"success": True}
     raise HTTPException(status_code=400, detail="Unknown workspace member action.")
 
@@ -316,6 +342,10 @@ def _leave_workspace(admin: Any, workspace_id: str, user: AuthenticatedUser, own
     )
     if was_default:
         _promote_next_default(admin, user.id)
+    notifications.member_removed(workspace_id, user.id, tell_them=False)
+    notifications.notify_workspace(
+        workspace_id, "workspace.member_left", actor_id=user.id, data={"name": user.name}
+    )
     logger.info("Workspace left workspace_id=%s user_id=%s", workspace_id, user.id)
     return {"success": True}
 
@@ -387,6 +417,7 @@ def _transfer_ownership(
                 status_code=403, detail="Only the workspace owner can transfer ownership."
             ) from error
         raise
+    _notify_role_change(workspace_id, user, target, "Owner")
     logger.info(
         "Workspace ownership transferred workspace_id=%s actor_id=%s target_member_id=%s",
         workspace_id,
@@ -394,6 +425,27 @@ def _transfer_ownership(
         member_id,
     )
     return {"success": True}
+
+
+def _notify_role_change(
+    workspace_id: str, user: AuthenticatedUser, target: dict, role: str
+) -> None:
+    target_id = target.get("user_id")
+    if target_id:
+        notifications.notify(
+            target_id,
+            "workspace.your_role_changed",
+            {"role": role},
+            workspace_id=workspace_id,
+            actor_id=user.id,
+        )
+    notifications.notify_workspace(
+        workspace_id,
+        "workspace.member_role_changed",
+        actor_id=user.id,
+        data={"actor": user.name, "name": target["display_name"] or "a member", "role": role},
+        exclude_user_ids={target_id} if target_id else None,
+    )
 
 
 def _create_workspace(admin: Any, user: AuthenticatedUser, name: str | None) -> dict:
@@ -478,7 +530,7 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         .execute()
     )
     if existing and existing["status"] == "active":
-        raise HTTPException(status_code=409, detail="You already belong to this workspace.")
+        raise AlreadyMemberError(join_code["workspace_id"])
     if existing and existing["status"] == "disabled":
         raise HTTPException(
             status_code=403, detail="Your access to this workspace is disabled. Contact the owner."
@@ -526,9 +578,7 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
                 detail="Your access to this workspace is disabled. Contact the owner.",
             ) from error
         if current and current["status"] == "active":
-            raise HTTPException(
-                status_code=409, detail="You already belong to this workspace."
-            ) from error
+            raise AlreadyMemberError(join_code["workspace_id"]) from error
         if is_default:
             try:
                 _write_join_membership(
@@ -536,14 +586,16 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
                 )
             except APIError as retry_error:
                 if retry_error.code == "23505":
-                    raise HTTPException(
-                        status_code=409, detail="You already belong to this workspace."
-                    ) from retry_error
+                    raise AlreadyMemberError(join_code["workspace_id"]) from retry_error
                 raise
         else:
-            raise HTTPException(
-                status_code=409, detail="You already belong to this workspace."
-            ) from error
+            raise AlreadyMemberError(join_code["workspace_id"]) from error
+    notifications.notify_workspace(
+        join_code["workspace_id"],
+        "workspace.member_joined",
+        actor_id=user.id,
+        data={"name": user.name},
+    )
     return {"success": True, "workspaceId": join_code["workspace_id"]}
 
 
@@ -574,7 +626,7 @@ def _write_join_membership(
             .data
         )
         if not updated:
-            raise HTTPException(status_code=409, detail="You already belong to this workspace.")
+            raise AlreadyMemberError(workspace_id)
     else:
         admin.table("workspace_memberships").insert(
             {**values, "workspace_id": workspace_id}
@@ -865,6 +917,18 @@ def _invite(
                 status_code=409, detail="This email already belongs to the workspace."
             ) from exc
         raise
+    notifications.notify(
+        auth_user["id"],
+        "workspace.invitation_received",
+        {
+            "name": user.name,
+            "workspace_name": notifications.workspace_name(workspace_id),
+            "role": "Reviewer",
+        },
+        workspace_id=workspace_id,
+        actor_id=user.id,
+        dedupe_key=f"invite:{row['id']}",
+    )
     return row
 
 
@@ -883,11 +947,11 @@ def _list_invites(admin: Any, user: AuthenticatedUser) -> list[dict]:
     )
     if not rows:
         return []
-    names = {
-        row["id"]: row["name"]
+    workspace_rows = {
+        row["id"]: row
         for row in (
             admin.table("workspaces")
-            .select("id,name")
+            .select("id,name,banner_url")
             .in_("id", [row["workspace_id"] for row in rows])
             .execute()
             .data
@@ -909,12 +973,15 @@ def _list_invites(admin: Any, user: AuthenticatedUser) -> list[dict]:
         inviters = {
             (row["user_id"], row["workspace_id"]): row["display_name"] for row in inviter_rows
         }
+    inviter_avatars = avatar_urls_by_user(admin, inviter_ids)
     return [
         {
             "inviteId": row["id"],
             "workspaceId": row["workspace_id"],
-            "workspaceName": names.get(row["workspace_id"], "Workspace"),
+            "workspaceName": workspace_rows.get(row["workspace_id"], {}).get("name", "Workspace"),
+            "workspaceBannerUrl": workspace_rows.get(row["workspace_id"], {}).get("banner_url"),
             "invitedBy": inviters.get((row.get("invited_by"), row["workspace_id"]), ""),
+            "invitedByAvatarUrl": inviter_avatars.get(row.get("invited_by") or ""),
             "invitedAt": row["created_at"],
         }
         for row in rows
@@ -967,6 +1034,13 @@ def _accept_invite(admin: Any, user: AuthenticatedUser, invite_id: str | None) -
         accepted["workspace_id"],
         user.id,
     )
+    notifications.notify_workspace(
+        accepted["workspace_id"],
+        "workspace.invitation_answered",
+        actor_id=user.id,
+        data={"name": user.name, "answer": "accepted"},
+        dedupe_key=f"invite-answered:{invite_id}",
+    )
     return {"success": True, "workspaceId": accepted["workspace_id"]}
 
 
@@ -980,12 +1054,19 @@ def _decline_invite(admin: Any, user: AuthenticatedUser, invite_id: str | None) 
         .eq("id", invite_id)
         .eq("user_id", user.id)
         .eq("status", "invited")
-        .select("id")
+        .select("id,workspace_id")
         .execute()
         .data
     )
     if not declined:
         _raise_invite_conflict(admin, user, invite_id)
+    notifications.notify_workspace(
+        declined[0]["workspace_id"],
+        "workspace.invitation_answered",
+        actor_id=user.id,
+        data={"name": user.name, "answer": "declined"},
+        dedupe_key=f"invite-answered:{invite_id}",
+    )
     return {"success": True}
 
 

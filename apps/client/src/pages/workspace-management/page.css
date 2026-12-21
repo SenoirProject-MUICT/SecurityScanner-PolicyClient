@@ -68,6 +68,9 @@
 .ws-danger-row + .ws-danger-row { border-top: 1px solid var(--border-subtle); }
 .ws-danger-row strong { color: var(--text-primary); font-size: var(--type-base); font-weight: 500; }
 .ws-danger-row p { max-width: 52ch; margin: 4px 0 0; color: var(--text-muted); font-size: var(--type-xs); line-height: var(--leading-xs); overflow-wrap: anywhere; }
+.ws-danger-control { display: grid; flex: 0 0 13rem; justify-items: start; gap: 4px; }
+.ws-danger-members { display: inline-flex; min-height: 24px; align-items: center; color: var(--text-primary); font-size: var(--type-xs); text-decoration: underline; text-underline-offset: 3px; }
+.ws-danger-members:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: var(--radius-item); }
 
 .policy-review-control { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--type-sm); }
 
@@ -98,6 +101,8 @@
   .ws-segment { flex: 1; }
   .ws-segment span { height: 44px; width: 100%; }
   .ws-danger-row { flex-direction: column; gap: 12px; }
+  .ws-danger-control { width: 100%; flex: none; }
+  .ws-danger-members { min-height: 44px; }
   .ws-danger-row .workspace-danger-button { width: 100%; min-height: 44px; }
   .ws-banner-actions .settings-button { flex: 1 1 auto; }
   .team-filter { width: 100%; height: 44px; }

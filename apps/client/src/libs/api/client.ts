@@ -3,25 +3,76 @@ import { ApiRoute, HttpStatus } from './routes'
 import { apiBaseUrl } from './config'
 import { clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession, type ApiSession } from '@/libs/auth/session'
 import { BRAND } from '@/constants/brand'
+import { useMaintenanceStore } from '@/stores/maintenance-store'
+import { queryClient } from './query-client'
 
 export { apiBaseUrl } from './config'
 export { ApiRoute, HttpMethod, HttpStatus } from './routes'
+
+const OWNER_ONLY_QUERY_KEYS = [
+  ['platform', 'update'],
+  ['platform', 'github'],
+  ['platform', 'limits'],
+  ['platform', 'flags'],
+  ['platform', 'maintenance'],
+  ['platform', 'owner'],
+  ['platform', 'audit'],
+] as const
+
+/** Purge owner-only cached data and clear platform-owner status immediately on any /platform/* 403. */
+export function clearPlatformOwnerCache() {
+  for (const queryKey of OWNER_ONLY_QUERY_KEYS) {
+    queryClient.removeQueries({ queryKey })
+  }
+  queryClient.setQueryData(['platform', 'me'], (current: { setupCompleted?: boolean } | undefined) => ({
+    isPlatformOwner: false,
+    setupCompleted: current?.setupCompleted ?? true,
+  }))
+  queryClient.setQueryData(['setup', 'platform-me'], (current: { setupCompleted?: boolean } | undefined) => ({
+    isPlatformOwner: false,
+    setupCompleted: current?.setupCompleted ?? true,
+  }))
+  void queryClient.invalidateQueries({ queryKey: ['platform', 'me'] })
+  void queryClient.invalidateQueries({ queryKey: ['setup', 'platform-me'] })
+}
 
 export class ApiError extends Error {
   readonly status: number
   /** How long the server asked us to wait, in seconds, from a 429 response's Retry-After header. */
   readonly retryAfterSeconds?: number
+  /** A 409 "already a member" answer names the workspace so the app can open it. */
+  readonly workspaceId?: string
+  /** A machine-readable reason, from error bodies shaped `{detail: {reason, message}}`. */
+  readonly reason?: string
+  /** Per-field validation messages, from error bodies shaped `{detail: {fields: {...}}}`. */
+  readonly fields?: Record<string, string>
+  /** Optional ISO timestamp when maintenance is expected to end. */
+  readonly backAt?: string | null
 
-  constructor(message: string, status: number, options: ErrorOptions & { retryAfterSeconds?: number } = {}) {
-    const { retryAfterSeconds, ...errorOptions } = options
+  constructor(
+    message: string,
+    status: number,
+    options: ErrorOptions & {
+      retryAfterSeconds?: number
+      workspaceId?: string
+      reason?: string
+      fields?: Record<string, string>
+      backAt?: string | null
+    } = {},
+  ) {
+    const { retryAfterSeconds, workspaceId, reason, fields, backAt, ...errorOptions } = options
     super(message, errorOptions)
     this.name = 'ApiError'
+    if (reason !== undefined) this.reason = reason
+    if (fields !== undefined) this.fields = fields
+    if (backAt !== undefined) this.backAt = backAt
     this.status = status
     if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds
+    if (workspaceId !== undefined) this.workspaceId = workspaceId
   }
 }
 
-const http : AxiosInstance = axios.create({
+const http: AxiosInstance = axios.create({
   baseURL: apiBaseUrl,
   headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
 })
@@ -41,28 +92,51 @@ function expireSession() {
   notifyApiAuthChange(null)
 }
 
-function toApiError(error: unknown): unknown {
+const CREDENTIAL_PATHS = new Set<string>([
+  ApiRoute.auth.signIn,
+  ApiRoute.auth.signUp,
+  ApiRoute.auth.changePassword,
+  ApiRoute.platform.ownerTransfers,
+])
+
+function isCredentialPath(path: string): boolean {
+  const pathname = path.split('?', 1)[0] ?? path
+  return CREDENTIAL_PATHS.has(pathname) || pathname === ApiRoute.apiKeys.collection || pathname.startsWith(`${ApiRoute.apiKeys.collection}/`)
+}
+
+function toApiError(error: unknown, redactCause = false): unknown {
   if (axios.isAxiosError<ErrorBody>(error)) {
     // Without a response the transport words ("Network Error", "timeout of 10000ms exceeded") tell
     // people nothing, and they would surface on every screen. A cancelled request keeps its own
     // message so callers that check for cancellation behave as before.
     if (!error.response) {
       const cancelled = axios.isCancel(error) || error.code === 'ERR_CANCELED'
-      return new ApiError(cancelled ? error.message : `Could not reach ${BRAND.name}. Check your connection and try again.`, 0, { cause: error })
+      return new ApiError(cancelled ? error.message : `Could not reach ${BRAND.name}. Check your connection and try again.`, 0, redactCause ? {} : { cause: error })
     }
     const data = error.response.data
     // Retry-After is a plain number of seconds; anything else means "no wait given".
     const retryAfter = Number(error.response.headers?.['retry-after'])
-    return new ApiError(errorDetail(data?.detail) || data?.error || error.message || 'API request failed.', error.response.status, {
-      cause: error,
+    const reason = errorReason(data?.detail)
+    const fields = errorFields(data?.detail)
+    const backAt = errorBackAt(data?.detail)
+    const message = errorDetail(data?.detail) || data?.error || error.message || 'API request failed.'
+    if (error.response.status === HttpStatus.ServiceUnavailable && reason === 'maintenance') {
+      useMaintenanceStore.getState().activate({ message, backAt })
+    }
+    return new ApiError(message, error.response.status, {
+      ...(redactCause ? {} : { cause: error }),
+      reason,
+      fields,
+      backAt,
       retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : undefined,
+      workspaceId: typeof data?.workspaceId === 'string' ? data.workspaceId : undefined,
     })
   }
   return error
 }
 
 export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {}, authenticate = true): Promise<T> {
-  const session : ApiSession | null = authenticate ? readApiSession() : null
+  const session: ApiSession | null = authenticate ? readApiSession() : null
   const multipartUpload = config.data instanceof FormData
   const requestConfig: AxiosRequestConfig = {
     ...config,
@@ -93,21 +167,55 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
             return (await http.request<T>({ url: path, ...retryConfig })).data
           } catch (retryError) {
             if (isUnauthorizedResponse(retryError, authenticate, path)) expireSession()
-            throw toApiError(retryError)
+            const mappedRetry = toApiError(retryError, isCredentialPath(path))
+            if (mappedRetry instanceof ApiError && mappedRetry.status === HttpStatus.Forbidden && path.startsWith('/platform/') && path !== ApiRoute.platform.me) {
+              clearPlatformOwnerCache()
+            }
+            throw mappedRetry
           }
         }
       }
       expireSession()
     }
 
-    throw toApiError(error)
+    const mapped = toApiError(error, isCredentialPath(path))
+    if (mapped instanceof ApiError && mapped.status === HttpStatus.Forbidden && path.startsWith('/platform/') && path !== ApiRoute.platform.me) {
+      clearPlatformOwnerCache()
+    }
+    throw mapped
   }
 }
 
-type ErrorBody = { detail?: string | Array<{ loc?: Array<string | number>; msg?: string }>; error?: string }
+type DetailObject = {
+  reason?: string
+  message?: string
+  backAt?: string | null
+  fields?: Record<string, string>
+}
+
+type ErrorBody = { detail?: string | DetailObject | Array<{ loc?: Array<string | number>; msg?: string }>; error?: string; workspaceId?: string }
+
+function errorReason(detail: ErrorBody['detail']) {
+  return detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.reason === 'string' ? detail.reason : undefined
+}
+
+function errorFields(detail: ErrorBody['detail']): Record<string, string> | undefined {
+  if (!detail || typeof detail !== 'object' || Array.isArray(detail) || !detail.fields || typeof detail.fields !== 'object') return undefined
+  const entries = Object.entries(detail.fields).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+  return entries.length ? Object.fromEntries(entries) : undefined
+}
+
+function errorBackAt(detail: ErrorBody['detail']) {
+  return detail && typeof detail === 'object' && !Array.isArray(detail) && (typeof detail.backAt === 'string' || detail.backAt === null) ? detail.backAt : undefined
+}
 
 /** FastAPI sends request validation errors as a list of fields; turn it into one readable line. */
 function errorDetail(detail: ErrorBody['detail']) {
+  if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
+    if (detail.message) return detail.message
+    if (detail.fields) return Object.values(detail.fields)[0]
+    return undefined
+  }
   if (!Array.isArray(detail)) return detail
   return detail.map(({ loc, msg }) => {
     const field = String(loc?.at(-1) ?? 'Request').replaceAll('_', ' ')

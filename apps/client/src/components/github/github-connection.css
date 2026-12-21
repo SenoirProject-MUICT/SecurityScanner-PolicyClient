@@ -1,0 +1,46 @@
+/* Workspace connection summary inside Settings. */
+
+.app-settings-heading { display: block; color: var(--text-primary); font-size: var(--type-base); font-weight: 600; line-height: var(--leading-base); }
+.app-settings-github-copy { display: grid; gap: 4px; min-width: 0; }
+.app-settings-github-description { margin: 0; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.app-settings-github-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+.app-settings-github { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; gap: 12px; }
+.app-settings-github-mark { display: grid; width: 40px; height: 40px; place-items: center; color: var(--text-primary); background: var(--surface-subtle); border: 1px solid var(--border-default); border-radius: var(--radius-control); }
+.app-settings-github-mark svg { width: 20px; height: 20px; }
+.app-settings-github-body { display: grid; gap: 4px; min-width: 0; }
+.app-settings-owner { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-primary); font-size: var(--type-base); font-weight: 600; line-height: var(--leading-base); }
+.app-settings-pill { display: inline-block; padding: 0 8px; color: var(--text-secondary); background: transparent; border: 1px solid var(--border-default); border-radius: var(--radius-full); font-size: var(--type-xs); font-weight: 400; line-height: 18px; }
+.app-settings-status { display: inline-flex; align-items: center; gap: 6px; font-size: var(--type-sm); font-weight: 500; line-height: var(--leading-sm); }
+.app-settings-status i { display: inline-block; width: 8px; height: 8px; flex: 0 0 auto; background: var(--text-subtle); border-radius: var(--radius-full); }
+.app-settings-status.is-success { color: var(--success-text); }
+.app-settings-status.is-success i { background: var(--success-text); }
+.app-settings-status.is-warning { color: var(--warning-text); }
+.app-settings-status.is-warning i { background: var(--warning-text); }
+.app-settings-status.is-danger { color: var(--danger-text); }
+.app-settings-status.is-danger i { background: var(--danger-text); }
+.app-settings-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 8px 0 0; font-size: var(--type-sm); line-height: var(--leading-sm); }
+.app-settings-kv dt { color: var(--text-muted); }
+.app-settings-kv dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+.app-settings-external { gap: 4px; }
+.app-settings-external svg { width: 14px; height: 14px; }
+
+.app-settings-spin { animation: app-settings-spin 1s linear infinite; }
+@keyframes app-settings-spin { to { transform: rotate(360deg); } }
+
+.app-settings-github-skeleton { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; gap: 12px; }
+.app-settings-skeleton-mark { width: 40px; height: 40px; border-radius: var(--radius-control); }
+.app-settings-skeleton-lines { display: grid; gap: 8px; min-width: 0; }
+.app-settings-skeleton-line-lg { width: 140px; max-width: 100%; height: 14px; border-radius: var(--radius-item); }
+.app-settings-skeleton-line-sm { width: 320px; max-width: 100%; height: 12px; border-radius: var(--radius-item); }
+.app-settings-skeleton-button { width: 130px; height: 36px; margin-top: 4px; border-radius: var(--radius-control); }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-settings-spin { animation-duration: 2.4s; }
+}
+
+@media (max-width: 767px) {
+  .app-settings-connect { width: 100%; }
+  /* Beside the 40px icon and 12px gap, a primary action still spans the whole row on a phone. */
+  .app-settings-github .app-settings-github-actions { width: calc(100% + 52px); margin-left: -52px; }
+}

@@ -205,6 +205,7 @@ async function runApplication() {
       POLICYDESK_CORS_ORIGINS: JSON.stringify([...new Set([lanOrigin, new URL(appUrl).origin])]),
     }
     apiHost = '0.0.0.0'
+    console.warn('  Warning: on your network the API is served over plain HTTP, so API keys are refused there (they would cross the network readable). Use a TLS proxy for external tools, or run on this computer.')
     // A built copy, not the Vite dev server, which would offer project files to everyone on the network.
     step('Building the web client for your network')
     const outDir = path.join('node_modules', '.policydesk-lan')
@@ -226,7 +227,7 @@ async function runApplication() {
 
   step('Starting the API and the web client (Ctrl+C to stop)')
   const children = [
-    spawn(venvPython, ['-m', 'uvicorn', 'policydesk_api.main:app', '--app-dir', 'src', '--reload', '--reload-dir', 'src', '--host', apiHost, '--port', api.port], { cwd: backend, stdio: 'inherit', env: apiEnv }),
+    spawn(venvPython, ['-m', 'uvicorn', 'policydesk_api.main:app', '--app-dir', 'src', '--reload', '--reload-dir', 'src', '--no-proxy-headers', '--host', apiHost, '--port', api.port], { cwd: backend, stdio: 'inherit', env: apiEnv }),
     spawn(process.execPath, [vite, ...webArgs, '--port', web.port, '--strictPort', '--clearScreen', 'false'], { cwd: client, stdio: 'inherit' }),
   ]
 
@@ -280,6 +281,7 @@ async function runApplication() {
   If your computer asks whether Node or Python may accept incoming connections, allow it.
   Connect GitHub from this computer with plain "pnpm start".${others.length ? `\n  Not reachable? Try another address of this computer: --lan-ip ${others.join(' or ')}` : ''}\n`)
       }
+      printSetupCode(apiEnv)
       return
     }
     await new Promise((resolve) => setTimeout(resolve, 500))
@@ -288,6 +290,15 @@ async function runApplication() {
   console.warn('\n  The application has not answered yet. Check the messages above.')
   // Stopping makes the parent restore the previous version.
   if (afterUpdate) stop(1)
+}
+
+/** While this installation has no Platform owner, print the one-time code the setup wizard asks for.
+ * It goes to this terminal only: the command stores just its hash, and nothing logs it. */
+function printSetupCode(env) {
+  const result = spawnSync(venvPython, ['-m', 'policydesk_api.platform_cli', 'setup-code'], {
+    cwd: backend, env: { ...env, PYTHONPATH: path.join(backend, 'src') }, stdio: ['ignore', 'inherit', 'pipe'], encoding: 'utf8',
+  })
+  if (result.status !== 0) console.warn(`  Warning: could not check first-run setup${result.stderr ? ` (${result.stderr.trim().split('\n').at(-1)})` : ''}.\n  If the app asks for a setup code, apply the database migrations and run "pnpm start" again.`)
 }
 
 function step(message) {

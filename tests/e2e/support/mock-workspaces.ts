@@ -38,3 +38,27 @@ export async function seedMockWorkspaces(page: Page, workspaces: SeededWorkspace
 
 export const workspaceTable = (page: Page) => page.getByRole('table', { name: 'Your workspaces' })
 export const workspaceRow = (page: Page, name: string) => workspaceTable(page).getByRole('row').filter({ hasText: name })
+
+/** Same hash as the mock client, so a seeded code is found when someone types it. */
+function mockHash(value: string) { let result = 2166136261; for (const character of value) result = Math.imul(result ^ character.charCodeAt(0), 16777619); return (result >>> 0).toString(36) }
+
+/**
+ * Adds a join code to the mock data. Give workspaceId to attach it to a workspace the account is already in,
+ * or workspaceName to create another workspace (owned by someone else) the account can join. Negative days = already expired.
+ * Returns the workspace id.
+ */
+export async function seedJoinCode(page: Page, { code, workspaceId, workspaceName = 'Platform guild', expiresInDays = 7, revoked = false }: { code: string; workspaceId?: string; workspaceName?: string; expiresInDays?: number; revoked?: boolean }) {
+  const id = workspaceId ?? `mock-workspace-${uniqueId()}`
+  const now = Date.now()
+  const joinCode = { id: `mock-join-code-${uniqueId()}`, workspaceId: id, codeHash: mockHash(code.toUpperCase()), createdAt: new Date(now).toISOString(), expiresAt: new Date(now + expiresInDays * DAY).toISOString(), revokedAt: revoked ? new Date(now).toISOString() : null, codeAvailable: false }
+  await page.evaluate(({ key, id, workspaceName, workspaceId, joinCode }) => {
+    const data = JSON.parse(localStorage.getItem(key) ?? '{"workspaces":[],"members":[],"joinCodes":[]}')
+    if (!workspaceId) {
+      data.workspaces.push({ id, name: workspaceName, createdAt: joinCode.createdAt })
+      data.members.push({ id: `m-${id}-owner`, workspaceId: id, userId: `owner-${id}`, email: 'owner@example.com', name: 'Olive Owner', role: 'owner', status: 'active', isDefault: true, createdAt: joinCode.createdAt })
+    }
+    data.joinCodes.push(joinCode)
+    localStorage.setItem(key, JSON.stringify(data))
+  }, { key: mockKeys.workspaces, id, workspaceName, workspaceId, joinCode })
+  return id
+}

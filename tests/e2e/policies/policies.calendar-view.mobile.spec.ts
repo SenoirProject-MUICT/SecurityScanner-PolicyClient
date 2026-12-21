@@ -5,12 +5,18 @@ const viewSwitch = (page: import('@playwright/test').Page) => page.getByRole('ra
 const viewOption = (page: import('@playwright/test').Page, name: 'List' | 'Calendar') => viewSwitch(page).getByRole('radio', { name, exact: true })
 const monthRegion = (page: import('@playwright/test').Page) => page.getByRole('region', { name: /^Policy calendar for / })
 const scheduleBar = (page: import('@playwright/test').Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name}, .*Show schedule details$`) })
-const statusTabs = (page: import('@playwright/test').Page) => page.getByRole('group', { name: 'Filter by status' })
+async function selectPhoneState(page: import('@playwright/test').Page, label: string) {
+  await page.getByRole('button', { name: /^Filter/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Filter' })
+  await sheet.getByRole('radio', { name: new RegExp(label) }).click()
+  await sheet.getByRole('button', { name: /^Show \d+ polic/ }).click()
+  await expect(sheet).toHaveCount(0)
+}
 
 async function openPhoneCalendar(page: import('@playwright/test').Page, team: Team) {
   await page.goto(`/${team.workspaceId}/policies`)
-  await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
-  await viewOption(page, 'Calendar').click()
+  await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
+  await page.goto(`/${team.workspaceId}/policies?view=calendar`)
   await expect(monthRegion(page)).toBeVisible()
 }
 
@@ -65,21 +71,21 @@ test.describe('policies calendar view on a phone', () => {
     await expect(scheduleBar(admin, 'Phone second')).toBeVisible()
     await expect(scheduleBar(admin, 'Phone draft')).toBeVisible()
 
-    await statusTabs(admin).getByRole('button', { name: 'Active', exact: true }).click()
+    await selectPhoneState(admin, 'Applies now')
     await expect(scheduleBar(admin, 'Phone active')).toBeVisible()
     await expect(scheduleBar(admin, 'Phone second')).toBeVisible()
     await expect(scheduleBar(admin, 'Phone draft')).toHaveCount(0)
 
-    await admin.getByRole('textbox', { name: 'Filter this list' }).fill('Phone active')
+    await admin.getByRole('textbox', { name: 'Search policies' }).fill('Phone active')
     await expect(scheduleBar(admin, 'Phone active')).toBeVisible()
     await expect(scheduleBar(admin, 'Phone second')).toHaveCount(0)
     await expect(scheduleBar(admin, 'Phone draft')).toHaveCount(0)
 
-    await admin.getByRole('button', { name: 'Clear filter text' }).click()
+    await admin.getByRole('button', { name: 'Clear search' }).click()
     await expect(scheduleBar(admin, 'Phone second')).toBeVisible()
     await expect(scheduleBar(admin, 'Phone draft')).toHaveCount(0)
 
-    await statusTabs(admin).getByRole('button', { name: 'All', exact: true }).click()
+    await selectPhoneState(admin, 'Any state')
     await expect(scheduleBar(admin, 'Phone draft')).toBeVisible()
     expect(await horizontalOverflow(admin)).toBeLessThanOrEqual(0)
   })

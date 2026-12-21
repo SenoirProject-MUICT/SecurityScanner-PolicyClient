@@ -17,10 +17,10 @@ test.describe('policy detail page states', () => {
     const loading = page.locator('.policy-page[aria-busy="true"]')
     await expect(loading).toBeVisible()
     await expect(page.getByText('Loading policy details…')).toHaveCount(0)
-    const before = (await loading.locator('.policy-bar').boundingBox())!
+    const before = (await loading.locator('.policy-spine-col-skeleton').boundingBox())!
     await expect(page.getByRole('heading', { level: 1, name: 'Skeleton' })).toBeVisible({ timeout: 10_000 })
-    const after = (await statusBar(page).boundingBox())!
-    expect(Math.abs(after.height - before.height)).toBeLessThan(4)
+    const after = (await page.locator('.policy-spine-col').boundingBox())!
+    expect(Math.abs(after.width - before.width)).toBeLessThan(4)
     expect(Math.abs(after.y - before.y)).toBeLessThan(8)
   })
 
@@ -87,12 +87,12 @@ test.describe('policy detail page states', () => {
       localStorage.setItem(key as string, JSON.stringify([...JSON.parse(localStorage.getItem(key as string) ?? '[]'), ...events]))
     }, [mockKeys.history, id, team.workspaceId] as const)
     await openPolicy(page, team, id)
-    const list = page.getByRole('region', { name: /History/ })
-    await expect(list.getByRole('listitem')).toHaveCount(5)
-    await list.getByRole('button', { name: 'Show all 8 events' }).click()
-    await expect(list.getByRole('listitem')).toHaveCount(8)
-    await list.getByRole('button', { name: 'Show fewer' }).click()
-    await expect(list.getByRole('listitem')).toHaveCount(5)
+    const spine = page.getByRole('complementary', { name: 'Lifecycle' })
+    await expect(spine.getByRole('button', { name: '6 earlier events' })).toBeVisible()
+    await spine.getByRole('button', { name: '6 earlier events' }).click()
+    await expect(spine.getByRole('button', { name: 'Show fewer events' })).toBeVisible()
+    await spine.getByRole('button', { name: 'Show fewer events' }).click()
+    await expect(spine.getByRole('button', { name: '6 earlier events' })).toBeVisible()
   })
 
   test('a policy with no history says changes will appear here @regression', async ({ team, page }) => {

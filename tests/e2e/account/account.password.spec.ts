@@ -18,7 +18,7 @@ async function openForm(page: Page) {
 
 test.describe('Account password', () => {
   test('shows errors under the fields for a short password, a mismatch and reusing the current password @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await openForm(page)
 
     await current(page).fill('old-password-1')
@@ -80,7 +80,7 @@ test.describe('Account password', () => {
   })
 
   test('toggles password visibility and disables the fields while updating @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await openForm(page)
 
     await expect(current(page)).toHaveAttribute('type', 'password')
@@ -103,7 +103,7 @@ test.describe('Account password', () => {
   })
 
   test('collapses with Cancel or Escape and returns focus to Change password @a11y', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
     await openForm(page)
 
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()

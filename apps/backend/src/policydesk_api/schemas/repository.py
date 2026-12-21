@@ -45,3 +45,15 @@ class MergeInput(BaseModel):
 class CompleteGithubLinkInput(BaseModel):
     code: str = Field(min_length=1, max_length=200)
     state: str = Field(min_length=1, max_length=4000)
+
+
+class StartPlatformGithubAppInput(BaseModel):
+    """A platform-wide App setup or explicitly confirmed replacement."""
+
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True, extra="forbid")
+
+    target: Literal["personal", "organization"] = "personal"
+    organization: str | None = Field(default=None, max_length=39)
+    public: bool = False
+    replace: bool = False
+    confirm_slug: str | None = Field(default=None, max_length=100)

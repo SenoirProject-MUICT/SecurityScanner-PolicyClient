@@ -31,6 +31,19 @@ class Settings(BaseSettings):
     sign_in_failures_per_email: int = 10
     sign_in_failures_per_address: int = 30
     password_change_failures_per_user: int = 10
+    # First-run setup code: failed attempts per client address and in total, in the same window.
+    setup_code_failures_per_address: int = 10
+    setup_code_failures_total: int = 100
+    # External API keys: failed attempts with the same key from the same client address in the
+    # window. Only a key that keeps failing (revoked, expired, unknown) is slowed down; a valid
+    # key is never counted or blocked.
+    api_key_failures_per_key: int = 60
+    # How many API key lookups may run in the database at once. Beyond it a request gets 429 at
+    # once, so a flood of invented keys cannot occupy the threads the rest of the API needs.
+    api_key_max_concurrent_lookups: int = 16
+    # API keys are bearer secrets: refuse them over plain HTTP unless the peer is this computer
+    # (a TLS proxy beside the API). Switch off only on a network you trust.
+    api_key_require_tls: bool = True
     rate_limit_window_seconds: int = 15 * 60
     rate_limit_max_tracked_keys: int = 10_000
     # In-app updates. See README.md "Update".

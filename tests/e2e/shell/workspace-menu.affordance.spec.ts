@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { menuItem, navLink, profileMenuButton, sidebarToggle, workspaceMenuButton } from '../support/sidebar'
+import { menuItem, navLink, profileMenuButton, quickSettingsButton, sidebarToggle, workspaceMenuButton } from '../support/sidebar'
 
 const longName = 'The Very Long Security Engineering Workspace Of The Platform Team'
 
@@ -34,15 +34,17 @@ test.describe('Workspace menu: sidebar entries moved here', () => {
     for (const name of ['Members', 'Settings']) await expect(navLink(page, name)).toHaveCount(0)
   })
 
-  test('Settings opens Workspace settings and the profile menu keeps Account and App settings @regression', async ({ page }) => {
+  test('Settings opens Workspace settings and the footer keeps Account and Quick settings @regression', async ({ page }) => {
     const { workspaceId } = await openMockWorkspace(page)
     await openDesktopMenu(page)
     await menuItem(page, 'Settings').click()
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}/workspace-management\\?section=general$`))
     await expect(page.getByRole('navigation', { name: 'Workspace settings' }).getByRole('link', { name: 'Members', exact: true })).toBeVisible()
     await profileMenuButton(page).click()
-    await expect(menuItem(page, 'Account settings')).toBeVisible()
-    await expect(menuItem(page, 'App settings')).toBeVisible()
+    await expect(menuItem(page, 'Account')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await quickSettingsButton(page).click()
+    await expect(menuItem(page, 'Settings')).toBeVisible()
   })
 })
 
@@ -97,7 +99,11 @@ test.describe('Workspace menu: it looks and behaves clickable', () => {
     await page.keyboard.press('ArrowDown')
     await expect(menuItem(page, 'Settings')).toBeFocused()
     await page.keyboard.press('ArrowDown')
+    await expect(menuItem(page, /What’s new/)).toBeFocused()
+    await page.keyboard.press('ArrowDown')
     await expect(page.getByRole('menuitemradio', { name: 'E2E workspace' })).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(menuItem(page, 'API keys')).toBeFocused()
     await page.keyboard.press('ArrowDown')
     await expect(menuItem(page, 'All workspaces')).toBeFocused()
     await page.keyboard.press('Escape')

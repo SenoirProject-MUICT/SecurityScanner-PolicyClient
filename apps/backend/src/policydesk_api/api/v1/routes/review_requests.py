@@ -22,9 +22,19 @@ def list_review_requests(
 
 @router.get("/{request_id}")
 def get_review_request(
-    request_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)
+    request_id: str,
+    user: CurrentUser,
+    workspace_id: str = Query(min_length=1),
+    include_files: bool = True,
 ) -> dict:
-    return service.get_review_request(user, workspace_id, request_id)
+    return service.get_review_request(user, workspace_id, request_id, include_files=include_files)
+
+
+@router.get("/{request_id}/files")
+def list_review_request_files(
+    request_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)
+) -> list[dict]:
+    return service.list_review_request_files(user, workspace_id, request_id)
 
 
 @router.get("/{request_id}/status")

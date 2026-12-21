@@ -1,86 +1,62 @@
-import { useEffect, useState } from 'react'
-import { NavLink, useNavigate } from 'react-router'
-import { useTheme } from 'next-themes'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { AppWindow, ChevronsUpDown, History, LogOut, UserRound } from 'lucide-react'
+import { useNavigate } from 'react-router'
+import { ChevronsUpDown, LogOut, UserRound } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { SheetGrab } from '@/components/shell/sheet-grab'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuLinkItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useSidebar } from '@/components/ui/sidebar'
+import type { FooterLayout } from '@/components/shell/shell-footer'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
-import { APP_BUILD_LABEL } from '@/libs/updates/version'
-import { useUpdateInfo } from '@/libs/updates/hooks'
-import { useUpdateUiStore } from '@/stores/update-ui-store'
-import { withWorkspaceId } from '@/libs/workspaces/navigation'
-
-const appearance = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'System' },
-] as const
+import { useOpenSettings } from '@/components/shell/open-settings'
 
 /** The person, at the bottom of the sidebar, with the menu that belongs to them. */
-export function SidebarProfile({ workspaceId, onCloseDrawer }: { workspaceId: string; onCloseDrawer: () => void }) {
+export function SidebarProfile({ layout, onCloseDrawer }: { layout: FooterLayout; onCloseDrawer?: () => void }) {
   const { user } = useAuth()
   const { signOut } = useAuthMutations()
-  const { state, isMobile, openMobile } = useSidebar()
-  const { theme, setTheme } = useTheme()
-  const { info, canManageUpdates } = useUpdateInfo()
-  const show = useUpdateUiStore((store) => store.show)
   const navigate = useNavigate()
+  const openSettings = useOpenSettings()
+  const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
-  const rail = state === 'collapsed' && !isMobile
-  const available = canManageUpdates && info?.updateAvailable ? info.latest : null
+  const rail = layout === 'rail'
+  // The phone header has room for the avatar only.
+  const compact = rail || layout === 'bar'
+  const isMobile = layout === 'drawer' || layout === 'bar'
   const name = user?.name ?? 'Your account'
   const email = user?.email ?? ''
 
-  // Toasts draw above the drawer at the bottom, over this trigger. The update notice is infinite;
-  // any long-lived toast would block the same corner. Clear them each time the drawer opens.
-  useEffect(() => { if (isMobile && openMobile) toast.dismiss() }, [isMobile, openMobile])
-
   async function handleSignOut() {
     setOpen(false)
-    await signOut()
+    try { await signOut() }
+    catch (cause) { toast.error('Could not sign out', { description: cause instanceof Error ? cause.message : 'Something went wrong. Try again.' }); return }
     navigate('/login', { replace: true })
-  }
-
-  function openWhatsNew() {
-    setOpen(false)
-    if (isMobile) onCloseDrawer()
-    show(available ? 'update' : 'history')
   }
 
   const triggerCopy = !user
     ? <>
-      {!rail && <span className="shell-profile-copy"><span className="shell-skeleton shell-skeleton-line" /></span>}
-      <span className={`shell-skeleton shell-skeleton-avatar${rail ? '' : ' ml-auto'}`} />
+      {!compact && <span className="shell-profile-copy"><span className="shell-skeleton shell-skeleton-line" /></span>}
+      <span className={`shell-skeleton shell-skeleton-avatar${compact ? '' : ' ml-auto'}`} />
     </>
     : <>
       <Avatar name={name} src={user.avatarUrl} size={32} />
-      {!rail && <span className="shell-profile-copy">
+      {!compact && <span className="shell-profile-copy">
         <strong title={name}>{name}</strong>
         <span title={email}>{email}</span>
       </span>}
-      {!rail && <ChevronsUpDown className="shell-chevron" aria-hidden="true" strokeWidth={1.75} />}
+      {!compact && <ChevronsUpDown className="shell-chevron" aria-hidden="true" strokeWidth={1.75} />}
     </>
   const triggerLabel = `Account menu, ${name}`
 
   if (isMobile) return <>
-    <button type="button" className="shell-profile-trigger" aria-label={triggerLabel} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>
+    <button ref={trigger} type="button" className="shell-profile-trigger" data-layout={layout} aria-label={triggerLabel} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>
       {triggerCopy}
     </button>
     <Sheet open={open} onOpenChange={setOpen}>
@@ -90,20 +66,7 @@ export function SidebarProfile({ workspaceId, onCloseDrawer }: { workspaceId: st
         <div className="shell-sheet-body">
           {user && <ProfileHeader name={name} email={email} src={user.avatarUrl} />}
           <div className="shell-menu-divider" />
-          <NavLink className="shell-sheet-row" to={withWorkspaceId('/settings', workspaceId)} onClick={onCloseDrawer}><UserRound aria-hidden="true" strokeWidth={1.75} />Account settings</NavLink>
-          <NavLink className="shell-sheet-row" to={withWorkspaceId('/app-settings', workspaceId)} onClick={onCloseDrawer}><AppWindow aria-hidden="true" strokeWidth={1.75} />App settings</NavLink>
-          <div className="shell-menu-divider" />
-          <p className="shell-menu-label">Appearance</p>
-          <div className="shell-sheet-list" role="radiogroup" aria-label="Appearance">
-            {appearance.map((option) => <button key={option.value} type="button" role="radio" aria-checked={(theme ?? 'system') === option.value} className="shell-sheet-row" onClick={() => setTheme(option.value)}>
-              {option.label}{((theme ?? 'system') === option.value) && <span className="shell-menu-end">Selected</span>}
-            </button>)}
-          </div>
-          <div className="shell-menu-divider" />
-          <button type="button" className="shell-sheet-row" onClick={openWhatsNew}>
-            <History aria-hidden="true" strokeWidth={1.75} />What’s new
-            <span className={`shell-menu-end${available ? ' is-warning' : ''}`}>{available ? 'Update available' : APP_BUILD_LABEL}</span>
-          </button>
+          <button type="button" className="shell-sheet-row" onClick={() => { setOpen(false); onCloseDrawer?.(); openSettings('account', trigger.current) }}><UserRound aria-hidden="true" strokeWidth={1.75} />Account</button>
           <div className="shell-menu-divider" />
           <button type="button" className="shell-sheet-row" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" strokeWidth={1.75} />Sign out</button>
         </div>
@@ -114,24 +77,13 @@ export function SidebarProfile({ workspaceId, onCloseDrawer }: { workspaceId: st
   return <>
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <Tooltip disabled={!rail}>
-        <TooltipTrigger render={<DropdownMenuTrigger className="shell-profile-trigger" aria-label={triggerLabel} />}>{triggerCopy}</TooltipTrigger>
+        <TooltipTrigger render={<DropdownMenuTrigger ref={trigger} className="shell-profile-trigger" aria-label={triggerLabel} />}>{triggerCopy}</TooltipTrigger>
         <TooltipContent side="right" hidden={!rail}>{name}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent className="shell-menu shell-profile-menu" side="right" align="end" sideOffset={8}>
         <ProfileHeader name={name} email={email} src={user?.avatarUrl} />
         <DropdownMenuSeparator />
-        <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to={withWorkspaceId('/settings', workspaceId)} />}><UserRound aria-hidden="true" strokeWidth={1.75} />Account settings</DropdownMenuLinkItem>
-        <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to={withWorkspaceId('/app-settings', workspaceId)} />}><AppWindow aria-hidden="true" strokeWidth={1.75} />App settings</DropdownMenuLinkItem>
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="shell-menu-label">Appearance</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={theme ?? 'system'} onValueChange={(value) => setTheme(value)}>
-            {appearance.map((option) => <DropdownMenuRadioItem key={option.value} value={option.value} closeOnClick={false}>{option.label}</DropdownMenuRadioItem>)}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        <DropdownMenuItem className="shell-menu-row" onClick={openWhatsNew}>
-          <History aria-hidden="true" strokeWidth={1.75} />What’s new
-          <span className={`shell-menu-end${available ? ' is-warning' : ''}`}>{available ? 'Update available' : APP_BUILD_LABEL}</span>
-        </DropdownMenuItem>
+        <DropdownMenuItem className="shell-menu-row" onClick={() => openSettings('account', trigger.current)}><UserRound aria-hidden="true" strokeWidth={1.75} />Account</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem className="shell-menu-row" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" strokeWidth={1.75} />Sign out</DropdownMenuItem>
       </DropdownMenuContent>

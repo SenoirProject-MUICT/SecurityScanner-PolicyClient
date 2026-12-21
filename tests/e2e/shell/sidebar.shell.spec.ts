@@ -2,7 +2,7 @@ import type { Locator } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { settleLayout } from '../support/settings'
-import { brandLink, navLink, profileMenuButton, sidebarNav, workspaceMenuButton } from '../support/sidebar'
+import { brandLink, navLink, profileMenuButton, quickSettingsButton, quickSettingsMenu, sidebarNav, workspaceMenuButton } from '../support/sidebar'
 
 test.skip(({ mode }) => mode !== 'mock', 'The shell is drawn by the mock client; no API is involved.')
 
@@ -68,7 +68,7 @@ test.describe('Sidebar structure', () => {
       expect(style).toEqual({
         borderWidth: '1px',
         // The design's --border-default is below 3:1 on the canvas; this is the lightest passing tone.
-        borderColor: theme === 'light' ? 'rgb(133, 145, 134)' : 'rgb(112, 112, 112)',
+        borderColor: theme === 'light' ? 'rgb(116, 131, 122)' : 'rgb(112, 112, 112)',
         radius: '8px',
         height: 32,
         kbdSize: '11px',
@@ -95,7 +95,8 @@ test.describe('Profile menu', () => {
     await profileMenuButton(page).click()
     const menu = page.getByRole('menu')
     await expect(menu).toBeVisible()
-    for (const name of ['Account settings', 'App settings', 'Sign out']) await expect(menu.getByRole('menuitem', { name })).toBeVisible()
+    for (const name of ['Account', 'Sign out']) await expect(menu.getByRole('menuitem', { name })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: 'App settings' })).toHaveCount(0)
   })
 
   test('opens by keyboard and returns focus on Escape @a11y', async ({ page }) => {
@@ -103,50 +104,27 @@ test.describe('Profile menu', () => {
     await profileMenuButton(page).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('menu')).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeFocused()
+    await expect(page.getByRole('menuitem', { name: 'Account', exact: true })).toBeFocused()
 
     await page.keyboard.press('ArrowDown')
-    await expect(page.getByRole('menuitem', { name: 'App settings' })).toBeFocused()
+    await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(profileMenuButton(page)).toBeFocused()
   })
 
-  test('opens App settings at the workspace route @smoke', async ({ page }) => {
+  test('opens Settings as an overlay on the current page @smoke', async ({ page }) => {
+    const { workspaceId } = await openMockWorkspace(page)
+    await quickSettingsButton(page).click()
+    await quickSettingsMenu(page).getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=account$`))
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+  })
+
+  test('still offers Account, now inside the Settings overlay @regression', async ({ page }) => {
     const { workspaceId } = await openMockWorkspace(page)
     await profileMenuButton(page).click()
-    await page.getByRole('menuitem', { name: 'App settings' }).click()
-    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/app-settings$`))
-    await expect(page.getByRole('heading', { level: 1, name: 'App settings' })).toBeVisible()
-  })
-
-  test('still offers Account settings at its existing route @regression', async ({ page }) => {
-    const { workspaceId } = await openMockWorkspace(page)
-    await profileMenuButton(page).click()
-    await page.getByRole('menuitem', { name: 'Account settings' }).click()
-    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/settings$`))
-  })
-})
-
-test.describe('Workspace menu', () => {
-  test('opens the workspace actions and starts an invitation @smoke', async ({ page }) => {
-    await openMockWorkspace(page)
-    await workspaceMenuButton(page).click()
-    const menu = page.getByRole('menu')
-    await expect(menu.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible()
-    await menu.getByRole('menuitem', { name: 'Invite people' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Invite a member' })
-    await expect(dialog).toBeVisible()
-    await expect(dialog.getByLabel('Email address')).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(dialog).toBeHidden()
-    await expect(workspaceMenuButton(page)).toBeFocused()
-  })
-
-  test('sends Settings to the workspace settings route @regression', async ({ page }) => {
-    const { workspaceId } = await openMockWorkspace(page)
-    await workspaceMenuButton(page).click()
-    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/workspace-management\\?section=general$`))
+    await page.getByRole('menuitem', { name: 'Account', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}\\?settings=account$`))
   })
 })

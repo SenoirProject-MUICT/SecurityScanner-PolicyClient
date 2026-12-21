@@ -61,7 +61,8 @@ def test_a_user_only_ever_changes_their_own_avatar(person, db):
 
     assert second.get("/auth/me").json()["user"]["avatarUrl"] is None
     rows = db.select("profiles", id=second.id)
-    assert rows == []  # the bystander has no profile row at all
+    assert len(rows) == 1
+    assert rows[0]["avatar_url"] is None  # the bystander never uploaded an avatar
 
     # Even with a valid token, the bystander cannot write or read another person's row.
     assert (

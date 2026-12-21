@@ -15,11 +15,7 @@
     "result": "success",
     "outputs": {}
   },
-  "e2e": {
-    "result": "skipped",
-    "outputs": {}
-  },
-  "visual": {
+  "playwright-gate": {
     "result": "skipped",
     "outputs": {}
   },
@@ -32,6 +28,10 @@
     "outputs": {}
   },
   "workflows": {
+    "result": "success",
+    "outputs": {}
+  },
+  "result": {
     "result": "success",
     "outputs": {}
   }

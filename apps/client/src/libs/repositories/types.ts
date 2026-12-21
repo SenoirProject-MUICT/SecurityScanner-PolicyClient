@@ -156,7 +156,8 @@ export type RepositoryIntegrationRepository = {
   setLinkedRepositories(connectionId: string, workspaceId: string, repositoryIds: string[]): Promise<RepositoryConnection>
   disconnect(connectionId: string, workspaceId: string): Promise<void>
   listReviewRequests(workspaceId: string, filters: ReviewRequestFilters): Promise<ReviewRequest[]>
-  getReviewRequest(id: string, workspaceId: string): Promise<ReviewRequestDetail>
+  getReviewRequest(id: string, workspaceId: string, options?: { includeFiles?: boolean }): Promise<ReviewRequestDetail>
+  listReviewRequestFiles(id: string, workspaceId: string): Promise<ChangedFile[]>
   /** Live from GitHub: checks, mergeability, and what the signed-in person may do. */
   getPullRequestStatus(id: string, workspaceId: string): Promise<PullRequestStatus>
   mergePullRequest(id: string, workspaceId: string, input: MergeInput): Promise<PullRequestStatus>

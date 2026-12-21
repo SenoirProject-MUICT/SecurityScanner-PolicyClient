@@ -209,6 +209,7 @@ def test_start_builds_the_manifest_for_a_personal_account(world):
     assert manifest["url"] == "https://app.test"
     assert manifest["public"] is False
     assert manifest["default_permissions"]["pull_requests"] == "write"
+    assert {"workflow_run", "check_run"} <= set(manifest["default_events"])
     assert (
         manifest["hook_attributes"]["url"] == "https://api.test/api/v1/integrations/github/webhook"
     )
@@ -386,7 +387,7 @@ def test_an_expired_state_returns_to_the_workspace(world):
         url = complete_url("code", start["state"], None)
 
     assert error_reason(url) == "expired_state"
-    assert url.startswith(f"https://app.test/{W_MAIN}/repositories?")
+    assert url.startswith(f"https://app.test/{W_MAIN}/workspace-management?section=integrations&")
     assert world.github.conversions == []
 
 
@@ -885,7 +886,10 @@ def test_the_callback_never_redirects_anywhere_else(world, monkeypatch):
     client = TestClient(app)
     for outcome, expected in (
         (setup.SetupOutcome("error", workspace_id="//evil.test"), "https://app.test/?"),
-        (setup.SetupOutcome("error", workspace_id="ws"), "https://app.test/ws/repositories?"),
+        (
+            setup.SetupOutcome("error", workspace_id="ws"),
+            "https://app.test/ws/workspace-management?section=integrations&",
+        ),
         (
             setup.SetupOutcome("install", app_slug="x", install_state="s"),
             "https://github.com/apps/x/",

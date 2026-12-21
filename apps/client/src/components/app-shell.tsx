@@ -11,12 +11,16 @@ import { Search } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
+import { NotificationBell } from '@/components/notifications/notification-bell'
+import { MaintenanceBanner } from '@/components/maintenance/maintenance-banner'
 import { UpdateNotice } from '@/components/update-notice'
+import { OfferBanner } from '@/components/ownership/offer-banner'
 import { GithubFirstEntryPrompt } from '@/components/github/first-entry-prompt'
 import { toast } from 'sonner'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { BreadcrumbTrailProvider } from '@/components/breadcrumb-trail'
 import { useBreadcrumbTrail } from '@/libs/hooks/page-breadcrumb'
+import { displayWorkspaceName } from '@/libs/workspaces'
 
 export function AppShell() {
   return <BreadcrumbTrailProvider><AppLayout /></BreadcrumbTrailProvider>
@@ -49,12 +53,14 @@ function AppLayout() {
     navigate(`${targetPath}${search}${location.hash}`, { replace: true })
   }
   return <div className="app-shell">
+    <MaintenanceBanner />
     <NavigationProgress state={navigationState} />
+    <OfferBanner />
     <TooltipProvider>
       <SidebarProvider className="app-workspace-layout" style={{ '--sidebar-width': '15rem', '--sidebar-width-icon': '3.5rem' } as CSSProperties}>
         <AppSidebar
           workspaceId={selectedWorkspaceId}
-          workspaceName={selectedWorkspace?.name ?? 'Your workspace'}
+          workspaceName={selectedWorkspace ? displayWorkspaceName(selectedWorkspace.name) : 'Your workspace'}
           workspaces={workspaces}
           onSelectWorkspace={switchWorkspace}
           onSearch={(fromDrawer) => search.show(fromDrawer ? topbarSearchRef.current : null)}
@@ -67,7 +73,7 @@ function AppLayout() {
             <SidebarTrigger aria-label="Toggle sidebar" aria-keyshortcuts="Meta+B Control+B" title="Toggle sidebar (⌘B or Ctrl+B)" />
             <Breadcrumb className="workspace-breadcrumb">
               <BreadcrumbList>
-                <BreadcrumbItem><BreadcrumbLink render={<NavLink to={withWorkspaceId('/', selectedWorkspaceId)} />}>{selectedWorkspace?.name ?? 'Workspace'}</BreadcrumbLink></BreadcrumbItem>
+                <BreadcrumbItem><BreadcrumbLink render={<NavLink to={withWorkspaceId('/', selectedWorkspaceId)} />}>{selectedWorkspace ? displayWorkspaceName(selectedWorkspace.name) : 'Workspace'}</BreadcrumbLink></BreadcrumbItem>
                 <BreadcrumbSeparator />
                 {trail ? trail.map((step) => <Fragment key={step.label + (step.to ?? '')}>
                   <BreadcrumbItem className={step.to ? undefined : 'breadcrumb-current'}>{step.pending ? <span className="breadcrumb-pending" role="status" aria-label="Loading"><span aria-hidden="true" /></span> : step.to ? <BreadcrumbLink render={<NavLink to={withWorkspaceId(step.to, selectedWorkspaceId)} />}>{step.label}</BreadcrumbLink> : <BreadcrumbPage title={step.label}>{step.label}</BreadcrumbPage>}</BreadcrumbItem>
@@ -76,6 +82,7 @@ function AppLayout() {
               </BreadcrumbList>
             </Breadcrumb>
           </div>
+          <div className="topbar-bell"><NotificationBell layout="topbar" workspaceId={selectedWorkspaceId} /></div>
           <button ref={topbarSearchRef} type="button" className="topbar-search" aria-label="Search policies" onClick={() => search.show()} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
         </header>
         <UpdateNotice />
@@ -119,8 +126,8 @@ function getRouteTitle(pathname: string) {
   if (routePath.startsWith('/policies/')) return 'Policy details'
   if (routePath.startsWith('/repositories/')) return routePath.split('/').length > 3 ? 'Pull request' : 'Repository'
   if (routePath === '/workspace-management') return 'Workspace settings'
-  if (routePath === '/settings') return 'Account settings'
-  if (routePath === '/app-settings') return 'App settings'
+  if (routePath === '/api-keys') return 'API keys'
+  if (routePath === '/notifications') return 'Notifications'
   return navigationGroups.flatMap((group) => group.items).find((item) => item.to === routePath)?.label ?? 'Overview'
 }
 

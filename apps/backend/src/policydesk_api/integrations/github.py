@@ -49,6 +49,10 @@ class GitHubUnauthorized(GitHubError):
     """The token itself was refused: expired or revoked."""
 
 
+class GitHubAccessDenied(GitHubError):
+    """GitHub refused access after rate limits were ruled out."""
+
+
 class GitHubRefused(GitHubError):
     """GitHub understood a write and refused it. The message is GitHub's own, for the person who asked."""
 
@@ -571,7 +575,7 @@ def _raise_for_status(response: httpx.Response) -> httpx.Response:
             "GitHub denied access. Check that the Policy Desk app is still installed."
         )
     if status == 403:
-        raise GitHubError(
+        raise GitHubAccessDenied(
             "GitHub denied access. Check that the Policy Desk app is still installed and has the permissions it asks for."
         )
     logger.warning(

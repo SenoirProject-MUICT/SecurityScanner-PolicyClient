@@ -39,12 +39,8 @@ test('phone app inputs use 16px text in the editor, filters, label picker and as
     await page.setViewportSize(viewport)
 
     await page.goto(`/${team.workspaceId}/policies`)
-    await expect(page.getByRole('heading', { name: 'All policies', exact: true })).toBeVisible()
-    await expectPhoneInput(page.getByRole('textbox', { name: 'Filter this list' }), 'policies filter')
-
-    await page.getByRole('button', { name: /Filter by label/ }).click()
-    await expectPhoneInput(page.locator('.catalog-label-search input'), 'policies label filter')
-    await page.keyboard.press('Escape')
+    await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
+    await expectPhoneInput(page.getByRole('textbox', { name: 'Search policies' }), 'policies filter')
 
     await page.goto(`/${team.workspaceId}/policies?new=1`)
     const dialog = page.getByRole('dialog', { name: 'Create a policy' })

@@ -88,7 +88,7 @@ export const test = base.extend<{ github: Github; admin: Page }>({
 /** Opens a pull request page and waits for the live status to arrive. */
 export async function openPull(page: Page, path: string) {
   await page.goto(path)
-  await expect(page.getByRole('heading', { name: 'Checks' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Merge status' })).toBeVisible()
 }
 
 /** "Authorize GitHub", approved on the fake GitHub's own page. */
@@ -99,4 +99,4 @@ export async function authorizeGithub(page: Page) {
 }
 
 export const action = (page: Page, name: 'Merge…' | 'Close pull request' | 'Reopen pull request') => page.getByRole('button', { name, exact: true })
-export const checkRow = (page: Page, name: string) => page.getByRole('region', { name: 'Checks' }).getByRole('listitem').filter({ hasText: name })
+export const checkRow = (page: Page, name: string) => page.getByRole('region', { name: /^(Pipeline|Checks)$/ }).getByRole('listitem').filter({ hasText: name })

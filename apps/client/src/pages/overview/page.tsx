@@ -14,6 +14,7 @@ import { canChangePolicyStatus, canCreatePolicy, canManageMembers } from '@/libs
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { usePolicies } from '@/libs/policies/hooks'
 import { wasWorkspaceEmpty } from '@/libs/policies/empty-workspace'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { readOverviewSectionCounts, rememberOverviewSectionCounts } from '@/libs/policies/overview-cards'
 import { useAuth } from '@/stores/auth-store'
 import { getPolicyLifecycle, type Policy, type PolicyActivity, type PolicyActivityType, type PolicyDraftInput } from '@/libs/policies'
@@ -24,6 +25,7 @@ import { buildActivityModel, type ActivityModel } from './activity-model'
 import { buildAttentionItems, buildComingUp, buildStatusRows, failedSyncRepositoryCount, localDateKey, sortOpenPullRequests, type AttentionKey, type LifecycleStatus, type PolicySummary } from './overview-model'
 import { PolicyChangesChart } from './policy-changes-chart'
 import './page.css'
+import { displayWorkspaceName } from '@/libs/workspaces'
 
 const PERIODS = [7, 30, 90] as const
 type PeriodDays = (typeof PERIODS)[number]
@@ -161,13 +163,13 @@ export function OverviewPage() {
       if (signal?.aborted) {
         // Cancel closed the dialog, but the server already applied the change. Say so instead of hiding it.
         toast.success(`${outcome} before you cancelled`, {
-          description: policy.name,
+          description: formatPolicyDisplayName(policy.name),
           action: { label: 'Open policy', onClick: () => navigate(`/policies/${policy.id}`) },
         })
         return policy
       }
       setEditorOpen(false)
-      toast.success(outcome, { description: policy.name })
+      toast.success(outcome, { description: formatPolicyDisplayName(policy.name) })
       navigate(`/policies/${policy.id}`)
       return policy
     } catch (cause) { toast.error('Could not create policy', { description: getMessage(cause) }); throw cause }
@@ -176,7 +178,7 @@ export function OverviewPage() {
   const greeting = `Good ${timeOfDay(now)}, ${firstName(user?.name)}.`
   const description = isLoading
     ? 'Getting your policy workspace ready.'
-    : `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'} in ${workspace?.name ?? 'your workspace'}. ${activeCount} ${activeCount === 1 ? 'applies' : 'apply'} to AI checks right now.`
+    : `${policies.length} ${policies.length === 1 ? 'policy' : 'policies'} in ${workspace ? displayWorkspaceName(workspace.name) : 'your workspace'}. ${activeCount} ${activeCount === 1 ? 'applies' : 'apply'} to AI checks right now.`
 
   const header = (descriptionText: string) => <header className="ov-header">
     <div className="ov-header-copy">
@@ -208,7 +210,7 @@ export function OverviewPage() {
   </>
   // Nothing has happened here yet, so a dashboard would be all zeros.
   if (!isLoading && !error && !policies.length && !activity.length) return <>
-    <GettingStarted workspaceName={workspace?.name ?? 'your workspace'} isOwner={isOwner} canCreate={canCreate} onCreatePolicy={(next) => { setStarter(next); setEditorOpen(true) }} onNavigate={navigate} />
+    <GettingStarted workspaceName={workspace ? displayWorkspaceName(workspace.name) : 'your workspace'} isOwner={isOwner} canCreate={canCreate} onCreatePolicy={(next) => { setStarter(next); setEditorOpen(true) }} onNavigate={navigate} />
     <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} starter={starter} />
   </>
 
@@ -311,7 +313,7 @@ export function OverviewPage() {
               : <ul className="ov-policy-list">
               {recent.map((policy) => <li key={policy.id}>
                 <Link className="ov-policy-row" to={withWorkspaceId(`/policies/${policy.id}`, workspaceId)}>
-                  <span className="ov-policy-main"><strong>{policy.name}</strong><span className="ov-policy-meta">{policy.createdBy} · {formatRelative(policy.updatedAt)}</span></span>
+                  <span className="ov-policy-main"><strong>{formatPolicyDisplayName(policy.name)}</strong><span className="ov-policy-meta">{policy.createdBy} · {formatRelative(policy.updatedAt)}</span></span>
                   <PolicyStatusBadge policy={policy} icon />
                 </Link>
               </li>)}
@@ -359,7 +361,7 @@ export function OverviewPage() {
               : <ul className="ov-coming-list">
                 {comingUp.map((event) => <li key={event.key} className="ov-coming-row">
                   <span className="ov-date">{event.dateLabel}</span>
-                  <span className="ov-policy-main"><strong>{event.name}</strong><span className="ov-policy-meta">{event.detail}</span></span>
+                  <span className="ov-policy-main"><strong>{formatPolicyDisplayName(event.name)}</strong><span className="ov-policy-meta">{event.detail}</span></span>
                 </li>)}
               </ul>}
           {!isLoading && <Link className="ov-link ov-section-link" to={withWorkspaceId('/policies?view=calendar', workspaceId)}>Open the calendar</Link>}

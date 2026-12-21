@@ -10,8 +10,9 @@ import type { WorkspaceInvite } from '@/libs/workspaces'
 import { useWorkspaceInvites } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { formatRelative } from '@/libs/repositories/format'
-import { getInitials } from '@/libs/utils'
+import { Avatar } from '@/components/ui/avatar'
 import './workspace-invite-list.css'
+import { displayWorkspaceName } from '@/libs/workspaces'
 
 type Props = { className?: string }
 
@@ -38,8 +39,8 @@ export function WorkspaceInviteList({ className = '' }: Props) {
     setAnnouncement('')
     try {
       await acceptInvite(invite.inviteId, (workspaceId) => navigate(withWorkspaceId('/', workspaceId), { replace: true }))
-      setAnnouncement(`Invitation to ${invite.workspaceName} accepted`)
-      toast.success('Invitation accepted', { description: `You now have access to ${invite.workspaceName}.` })
+      setAnnouncement(`Invitation to ${displayWorkspaceName(invite.workspaceName)} accepted`)
+      toast.success('Invitation accepted', { description: `You now have access to ${displayWorkspaceName(invite.workspaceName)}.` })
     } catch (cause) {
       const detail = message(cause)
       setActionError(detail)
@@ -59,8 +60,8 @@ export function WorkspaceInviteList({ className = '' }: Props) {
     setAnnouncement('')
     try {
       await declineInvite(invite.inviteId)
-      setAnnouncement(`Invitation to ${invite.workspaceName} declined`)
-      toast.success('Invitation declined', { description: `${invite.workspaceName} can invite you again later.` })
+      setAnnouncement(`Invitation to ${displayWorkspaceName(invite.workspaceName)} declined`)
+      toast.success('Invitation declined', { description: `${displayWorkspaceName(invite.workspaceName)} can invite you again later.` })
     } catch (cause) {
       const detail = message(cause)
       setActionError(detail)
@@ -95,9 +96,9 @@ export function WorkspaceInviteList({ className = '' }: Props) {
         ? <div className="workspace-invite-list" aria-hidden="true">{[0, 1].map((row) => <div className="workspace-invite is-loading" key={row}><Skeleton className="workspace-invite-tile" /><div className="workspace-invite-copy"><Skeleton className="workspace-invite-title-line" /><Skeleton className="workspace-invite-meta-line" /></div></div>)}</div>
         : invites.length > 0 && <ul className="workspace-invite-list">
           {invites.map((invite) => <li className="workspace-invite" key={invite.inviteId}>
-            <span className="workspace-invite-tile" aria-hidden="true">{getInitials(invite.workspaceName)}</span>
+            <Avatar name={displayWorkspaceName(invite.workspaceName)} src={invite.workspaceBannerUrl} shape="workspace" size={40} className="workspace-invite-tile" />
             <div className="workspace-invite-copy">
-              <strong className="workspace-invite-workspace">{invite.workspaceName}</strong>
+              <strong className="workspace-invite-workspace">{displayWorkspaceName(invite.workspaceName)}</strong>
               <p className="workspace-invite-meta">
                 {invite.invitedBy
                   ? <>Invited by {invite.invitedBy} <span className="workspace-invite-dot" aria-hidden="true">·</span> <time dateTime={invite.invitedAt} title={absoluteDate(invite.invitedAt)}>{formatRelative(invite.invitedAt)}</time></>
@@ -105,8 +106,8 @@ export function WorkspaceInviteList({ className = '' }: Props) {
               </p>
             </div>
             <div className="workspace-invite-actions">
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => askToDecline(invite)} aria-label={`Decline invitation to ${invite.workspaceName}`}>{isDeclining && pendingInviteId === invite.inviteId ? 'Declining…' : 'Decline'}</Button>
-              <Button className="primary-action" size="sm" disabled={busy} onClick={() => void accept(invite)} aria-label={`Accept invitation to ${invite.workspaceName}`}>{isAccepting && pendingInviteId === invite.inviteId ? 'Accepting…' : 'Accept'}</Button>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => askToDecline(invite)} aria-label={`Decline invitation to ${displayWorkspaceName(invite.workspaceName)}`}>{isDeclining && pendingInviteId === invite.inviteId ? 'Declining…' : 'Decline'}</Button>
+              <Button className="primary-action" size="sm" disabled={busy} onClick={() => void accept(invite)} aria-label={`Accept invitation to ${displayWorkspaceName(invite.workspaceName)}`}>{isAccepting && pendingInviteId === invite.inviteId ? 'Accepting…' : 'Accept'}</Button>
             </div>
           </li>)}
         </ul>}

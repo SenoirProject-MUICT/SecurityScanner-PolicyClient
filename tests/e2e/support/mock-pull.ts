@@ -7,7 +7,15 @@ export async function openPull(page: Page, workspaceId: string, title = 'Rotate 
   await page.getByRole('button', { name: 'Connect GitHub' }).click()
   await page.getByRole('link').filter({ hasText: 'infra-config' }).click()
   await page.getByRole('link').filter({ hasText: title }).click()
-  await expect(page.getByRole('heading', { name: 'Checks' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Merge status' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Detail' })).toBeVisible()
+}
+
+/** Switches to one of the pull request detail tabs and waits for it to be active. */
+export async function openPullTab(page: Page, name: 'Detail' | 'Pipeline' | 'Checks' | 'Changes') {
+  const tab = page.getByRole('tab', { name: new RegExp(`^${name}\\b`) })
+  await tab.click()
+  await expect(tab).toHaveAttribute('aria-selected', 'true')
 }
 
 /** Opens a pull request from the repository list without waiting for its live status, so loading states can be observed. */

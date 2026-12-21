@@ -6,13 +6,16 @@ from typing import Any, Literal
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations import github
 from policydesk_api.integrations.github import (
+    GitHubAccessDenied,
     GitHubApp,
     GitHubError,
     GitHubNotFound,
+    GitHubUnauthorized,
     get_github_app,
 )
 from policydesk_api.integrations.github_pull_requests import get_checks_state
 from policydesk_api.repositories import repository_integrations as repository
+from policydesk_api.services import notifications
 
 logger = logging.getLogger("policydesk.api.repository_sync")
 
@@ -102,6 +105,8 @@ def sync_connection(connection: dict) -> None:
         repository.update_connection_sync(
             admin, connection["id"], connection["workspace_id"], str(error)
         )
+        if isinstance(error, (GitHubUnauthorized, GitHubAccessDenied, GitHubNotFound)):
+            notify_connection_lost(connection)
         raise
     linked = [row for row in rows if row["is_linked"]]
     # Mark them all before importing any, so the page never sees a gap where nothing looks busy.
@@ -114,6 +119,15 @@ def sync_connection(connection: dict) -> None:
     repository.update_connection_sync(admin, connection["id"], connection["workspace_id"], None)
     for repository_row in linked:
         _sync_repository(admin, app, connection, repository_row)
+
+
+def notify_connection_lost(connection: dict) -> None:
+    day = datetime.now(UTC).date().isoformat()
+    notifications.notify_workspace(
+        connection["workspace_id"],
+        "workspace.github_connection_lost",
+        dedupe_key=f"gh-conn-lost:{connection['id']}:{day}",
+    )
 
 
 def sync_new_connection(connection: dict) -> None:
@@ -217,6 +231,14 @@ def _sync_repository(admin: Any, app: GitHubApp, connection: dict, repository_ro
         )
     else:
         _set_sync_status(admin, repository_row, "succeeded")
+        return
+    day = datetime.now(UTC).date().isoformat()
+    notifications.notify_workspace(
+        connection["workspace_id"],
+        "workspace.github_sync_failed",
+        data={"repository": repository_row["full_name"]},
+        dedupe_key=f"gh-sync-failed:{repository_row['id']}:{day}",
+    )
 
 
 def _sync_pull_requests(admin: Any, app: GitHubApp, connection: dict, repository_row: dict) -> None:

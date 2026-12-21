@@ -1,45 +1,39 @@
-import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { ExternalLink, LoaderCircle } from 'lucide-react'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ConnectGithubDialog } from '@/components/github/connect-github-dialog'
+import { GithubReturnDialog } from '@/components/github/github-return-dialog'
 import { GithubIcon } from '@/components/github-icon'
-import { parseGithubAppReturn, withoutGithubAppReturn } from '@/libs/repositories/callback'
+import { useOpenSettings } from '@/components/shell/open-settings'
+import { usePlatformRole } from '@/libs/platform/hooks'
+import { safeHttpsUrl } from '@/libs/platform/urls'
 import { useGithubAppStatus, useRepositoryConnections } from '@/libs/repositories/hooks'
 import { useConnectGithub } from '@/libs/repositories/use-connect-github'
 import { useCanConnectGithubApp } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import './github-connection.css'
 
 const buttonClass = 'settings-button settings-button-sm'
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const connectLabel = (isConnecting: boolean, idle: string) => isConnecting
+  ? <><LoaderCircle className="app-settings-spin" aria-hidden="true" data-icon="inline-start" />Opening GitHub…</>
+  : idle
 
-/** The GitHub row of App settings: status of the one GitHub App, and how to connect or replace it. */
+/** Workspace-scoped status and the actions granted by the existing workspace connection rules. */
 export function GithubConnection() {
-  const [searchParams, setSearchParams] = useSearchParams()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { status, isLoading: isStatusLoading, error: statusError, refetch } = useGithubAppStatus()
-  const { connections, isLoading: isConnectionsLoading } = useRepositoryConnections()
+  const connectionQuery = useRepositoryConnections()
   const { canConnect, isLoading: isAccessLoading } = useCanConnectGithubApp()
   const { startConnect, isConnecting } = useConnectGithub()
-  // What GitHub sent the user back with is read once; the query is cleared as the dialog closes.
-  const [returned] = useState(() => parseGithubAppReturn(searchParams))
-  const [dialog, setDialog] = useState({ key: 0, open: returned !== null, replace: false })
-  const [confirmingReplace, setConfirmingReplace] = useState(false)
-  const connection = connections[0] ?? null
+  const { isPlatformOwner, isLoading: isPlatformRoleLoading } = usePlatformRole(status?.configured === false)
+  const openSettings = useOpenSettings()
+  const connection = connectionQuery.connections[0] ?? null
   const linkedCount = connection?.repositories.filter((repository) => repository.isLinked).length ?? 0
 
-  const open = (replace: boolean) => setDialog((current) => ({ key: current.key + 1, open: true, replace }))
-  const close = () => {
-    setDialog((current) => ({ ...current, open: false }))
-    if (searchParams.has('github_app')) setSearchParams(withoutGithubAppReturn, { replace: true })
-  }
-  const connectButton = (label = 'Connect GitHub') => <Button type="button" className={`${buttonClass} settings-button-primary app-settings-connect`} onClick={() => open(false)}>{label}</Button>
-
   let body
-  if (isStatusLoading || isAccessLoading || isConnectionsLoading) {
+  if (isStatusLoading || isAccessLoading || connectionQuery.isLoading || (status?.configured === false && isPlatformRoleLoading)) {
     body = <div className="app-settings-github-skeleton" aria-hidden="true">
       <div className="app-settings-skeleton-lines">
         <Skeleton className="settings-skeleton app-settings-skeleton-line-lg" />
@@ -47,34 +41,49 @@ export function GithubConnection() {
         <Skeleton className="settings-skeleton app-settings-skeleton-button" />
       </div>
     </div>
-  } else if (!status) {
+  } else if (!status || connectionQuery.error) {
     body = <div className="app-settings-github-copy">
       <span className="app-settings-status is-danger"><i aria-hidden="true" />Can’t read the GitHub connection</span>
-      <p className="app-settings-github-description">{statusError || 'Try again in a moment.'}</p>
-      <div className="app-settings-github-actions"><Button type="button" variant="outline" size="sm" className={`${buttonClass} settings-button-secondary`} onClick={() => void refetch()}>Try again</Button></div>
+      <p className="app-settings-github-description">{statusError || connectionQuery.error || 'Try again in a moment.'}</p>
+      <div className="app-settings-github-actions"><Button type="button" variant="outline" size="sm" className={`${buttonClass} settings-button-secondary`} onClick={() => void (connectionQuery.error ? connectionQuery.refetch() : refetch())}>Try again</Button></div>
     </div>
-  } else if (!status.configured || (!(status.installation.connected && connection !== null) && (!canConnect || status.source === 'server_settings'))) {
-    // Not connected: either no App yet (the dialog creates one), or the server already has one that this
-    // workspace has not installed (the owner links it through GitHub's install page, as before).
-    const needsInstall = status.configured
+  } else if (!status.configured) {
+    body = <div className="app-settings-github-copy">
+      <strong className="app-settings-heading">Not connected</strong>
+      {isPlatformOwner
+        ? <>
+          <p className="app-settings-github-description">Connect a GitHub App for this server first, then install it for this workspace. Your policies work without it.</p>
+          <div className="app-settings-github-actions">
+            <Button
+              type="button"
+              className={`${buttonClass} settings-button-primary app-settings-connect`}
+              onClick={(event) => openSettings('admin-github', event.currentTarget)}
+            >
+              Open GitHub App settings
+            </Button>
+          </div>
+        </>
+        : <p className="app-settings-github-description">GitHub isn’t set up on this server yet. Ask the platform owner to connect a GitHub App in Administration first. Your policies work without it.</p>}
+    </div>
+  } else if (!(status.installation.connected && connection !== null) && status.source === 'server_settings') {
     body = <div className="app-settings-github-copy">
       <strong className="app-settings-heading">Not connected</strong>
       {canConnect
         ? <>
           <p className="app-settings-github-description">Connect a GitHub account or organization so Zentra can review its pull requests against your policies. Your policies work without it.</p>
-          <div className="app-settings-github-actions">{needsInstall
-            ? <Button type="button" className={`${buttonClass} settings-button-primary app-settings-connect`} disabled={isConnecting} onClick={() => void startConnect()}>
-              {isConnecting ? <><LoaderCircle className="app-settings-spin" aria-hidden="true" data-icon="inline-start" />Opening GitHub…</> : 'Connect GitHub'}
+          <div className="app-settings-github-actions">
+            <Button type="button" className={`${buttonClass} settings-button-primary app-settings-connect`} disabled={isConnecting} onClick={() => void startConnect()}>
+              {connectLabel(isConnecting, 'Connect GitHub')}
             </Button>
-            : connectButton(returned ? 'Try again' : 'Connect GitHub')}</div>
+          </div>
         </>
         : <p className="app-settings-github-description">Ask the workspace owner to connect GitHub. Your policies work without it.</p>}
     </div>
   } else {
     const linked = status.installation.connected && connection !== null
-    const login = status.target?.login ?? connection?.accountLogin ?? status.appSlug ?? 'GitHub'
-    const isOrganization = (status.target?.type ?? (connection?.accountType === 'Organization' ? 'organization' : 'personal')) === 'organization'
-    const manageUrl = connection?.manageUrl ?? status.appUrl
+    const login = connection?.accountLogin ?? status.target?.login ?? status.appSlug ?? 'GitHub'
+    const isOrganization = connection ? connection.accountType === 'Organization' : status.target?.type === 'organization'
+    const manageUrl = safeHttpsUrl(connection?.manageUrl) ?? safeHttpsUrl(status.appUrl)
     body = <div className="app-settings-github">
       <span className="app-settings-github-mark" aria-hidden="true"><GithubIcon /></span>
       <div className="app-settings-github-body">
@@ -89,45 +98,22 @@ export function GithubConnection() {
         {!linked && <p className="app-settings-github-description">{canConnect ? 'The Zentra GitHub app exists but isn’t installed for this workspace yet.' : 'The Zentra GitHub app exists but isn’t installed for this workspace yet. Ask the workspace owner to finish connecting it.'}</p>}
         <dl className="app-settings-kv">
           <dt>GitHub App</dt><dd>{status.appName ?? status.appSlug ?? 'Set by server settings'}</dd>
-          {status.source === 'server_settings' && <><dt>Managed by</dt><dd>Server settings</dd></>}
-          {status.connectedAt && <><dt>Connected on</dt><dd>{dateFormat.format(new Date(status.connectedAt))}</dd></>}
-          <dt>This workspace</dt><dd>{!linked ? 'Not linked yet' : linkedCount === 0 ? 'No repositories linked yet' : `${linkedCount} ${linkedCount === 1 ? 'repository' : 'repositories'} linked`}</dd>
+          {connection && <><dt>Connected on</dt><dd>{dateFormat.format(new Date(connection.connectedAt))}</dd></>}
+          <dt>Repositories</dt><dd>{!linked ? 'Not linked yet' : linkedCount === 0 ? 'No repositories linked yet' : `${linkedCount} ${linkedCount === 1 ? 'repository' : 'repositories'} linked`}</dd>
         </dl>
         <div className="app-settings-github-actions">
           {linked && <Button variant="outline" size="sm" className={`${buttonClass} settings-button-secondary`} nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Open code review</Button>}
-          {!linked && canConnect && <Button type="button" size="sm" className={`${buttonClass} settings-button-primary`} disabled={isConnecting} onClick={() => void startConnect()}>
-            {isConnecting ? <><LoaderCircle className="app-settings-spin" aria-hidden="true" data-icon="inline-start" />Opening GitHub…</> : 'Continue on GitHub'}
+          {!linked && canConnect && <Button type="button" size="sm" className={`${buttonClass} settings-button-primary app-settings-connect`} disabled={isConnecting} onClick={() => void startConnect()}>
+            {connectLabel(isConnecting, 'Continue on GitHub')}
           </Button>}
           {canConnect && manageUrl && <a className={`${buttonClass} settings-button-ghost app-settings-external`} href={manageUrl} target="_blank" rel="noopener noreferrer" aria-label="Manage on GitHub, opens in a new tab">Manage on GitHub <ExternalLink aria-hidden="true" /></a>}
-          {status.canReplace && <Button type="button" variant="ghost" size="sm" className={`${buttonClass} settings-button-ghost`} onClick={() => setConfirmingReplace(true)}>{linked ? 'Replace GitHub App' : 'Start over'}</Button>}
         </div>
-        {canConnect && status.source === 'server_settings' && <p className="app-settings-github-description">This app is set in the server’s settings, so it can’t be replaced here.</p>}
-        {canConnect && status.source === 'in_app' && !status.canReplace && <p className="app-settings-github-description">Only an owner of the workspace that connected this app can replace it.</p>}
       </div>
     </div>
   }
 
   return <>
     {body}
-    <ConnectGithubDialog
-      key={dialog.key}
-      open={dialog.open}
-      returnError={dialog.key === 0 ? returned : null}
-      confirmReplace={dialog.replace}
-      onClose={close}
-      restoreFocus={() => window.requestAnimationFrame(() => document.getElementById('app-settings-github')?.focus())}
-    />
-    <AlertDialog open={confirmingReplace} onOpenChange={setConfirmingReplace}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{status?.installation.connected ? 'Replace the GitHub app?' : 'Start over?'}</AlertDialogTitle>
-          <AlertDialogDescription>{status?.installation.connected ? 'Zentra will create a new GitHub app and use it instead. Repositories linked through the old app stop syncing until they are connected again. The old app stays on GitHub until you delete it.' : 'The app you created on GitHub stays there until you delete it.'}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={() => { setConfirmingReplace(false); open(true) }}>{status?.installation.connected ? 'Replace' : 'Start over'}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <GithubReturnDialog headingId="github" canRetry={false} />
   </>
 }

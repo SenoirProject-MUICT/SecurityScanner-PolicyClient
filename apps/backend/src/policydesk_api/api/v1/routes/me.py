@@ -1,12 +1,43 @@
-from typing import Annotated
+from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Response, UploadFile
+from pydantic import BaseModel, Field
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.core.images import AVATAR_MAX_BYTES
+from policydesk_api.services import administration, preferences, whats_new
 from policydesk_api.services import profile_images as service
 
 router = APIRouter(prefix="/me", tags=["account"])
+
+
+class ReadVersionInput(BaseModel):
+    version: str = Field(pattern=r"^\d{1,6}\.\d{1,6}\.\d{1,6}$")
+
+
+class PreferencesInput(BaseModel):
+    checksLabel: Literal["checks", "pipeline"]  # noqa: N815 - the public JSON name
+
+
+@router.get("/whats-new")
+def get_whats_new(user: CurrentUser) -> dict:
+    return whats_new.get_state(user)
+
+
+@router.put("/whats-new")
+def mark_whats_new_read(payload: ReadVersionInput, user: CurrentUser) -> dict:
+    return whats_new.mark_read(user, payload.version)
+
+
+@router.get("/preferences")
+def get_preferences(user: CurrentUser) -> dict:
+    return preferences.get_preferences(user)
+
+
+@router.put("/preferences")
+def put_preferences(payload: PreferencesInput, user: CurrentUser) -> dict:
+    return preferences.set_checks_label(user, payload.checksLabel)
 
 
 @router.post("/avatar")
@@ -27,3 +58,21 @@ def _read_upload(file: UploadFile) -> bytes:
     if len(data) > AVATAR_MAX_BYTES:
         raise HTTPException(status_code=422, detail="Profile picture must be 2 MB or smaller.")
     return data
+
+
+@router.get("/ownership-offer")
+def get_ownership_offer(user: CurrentUser):
+    return administration.transfer(user, "offer") or Response(status_code=204)
+
+
+@router.post("/ownership-offer/{transfer_id}/accept")
+def accept_ownership_offer(transfer_id: UUID, user: CurrentUser) -> dict:
+    administration.limit_write(user)
+    administration.transfer(user, "accept", transfer_id=str(transfer_id))
+    return {"isPlatformOwner": True}
+
+
+@router.post("/ownership-offer/{transfer_id}/decline", status_code=204)
+def decline_ownership_offer(transfer_id: UUID, user: CurrentUser) -> None:
+    administration.limit_write(user)
+    administration.transfer(user, "decline", transfer_id=str(transfer_id))

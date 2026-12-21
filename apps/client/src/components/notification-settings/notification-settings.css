@@ -1,0 +1,56 @@
+/* Shared by Settings > Notifications (personal) and Workspace settings > Notifications (rules). Design tokens only. */
+.nfs-tip { display: inline-flex; width: 24px; height: 24px; flex: 0 0 auto; align-items: center; justify-content: center; padding: 0; color: var(--text-muted); background: transparent; border: 0; border-radius: var(--radius-item, 8px); cursor: help; }
+.nfs-tip svg { width: 16px; height: 16px; }
+.nfs-tip:hover { color: var(--text-primary); background: var(--surface-hover); }
+.nfs-tip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.nfs-tip-content { max-width: 260px; }
+
+.nfs-savebar { display: grid; gap: 12px; margin-top: 24px; }
+.nfs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nfs-status { min-width: 0; margin: 0 0 0 4px; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.nfs-alert { position: relative; }
+.nfs-retry { justify-self: start; margin-top: 8px; }
+
+.nfs-loading { display: grid; gap: 12px; }
+.nfs-loading p { margin: 0; color: var(--text-muted); font-size: var(--type-sm); }
+.nfs-loading .settings-skeleton { height: 56px; border-radius: var(--radius-item, 8px); }
+
+.nfs-switch-line { display: flex; min-height: 32px; align-items: center; gap: 10px; }
+.nfs-switch-line label { display: inline-flex; min-height: 32px; align-items: center; gap: 10px; color: var(--text-secondary); font-size: var(--type-sm); cursor: pointer; }
+.nfs-locked { display: inline-flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--type-sm); }
+.nfs-locked svg { width: 16px; height: 16px; color: var(--text-muted); }
+
+/* Workspace rules matrix: event | send | three roles. */
+.nfs-rules { margin: 0; padding: 0; list-style: none; }
+.nfs-head, .nfs-rule { display: grid; grid-template-columns: minmax(0, 1fr) 76px repeat(3, 116px); align-items: center; column-gap: 8px; }
+.nfs-head { padding: 0 0 8px; color: var(--text-muted); font-size: var(--type-xs); font-weight: 500; }
+.nfs-head-role { display: inline-flex; align-items: center; gap: 2px; }
+.nfs-rule { min-height: 64px; padding: 12px 0; border-top: 1px solid var(--border-subtle); }
+.nfs-rule:last-child { border-bottom: 1px solid var(--border-subtle); }
+.nfs-event { display: flex; min-width: 0; align-items: center; gap: 4px; color: var(--text-primary); font-size: var(--type-base); font-weight: 500; line-height: var(--leading-base); }
+.nfs-send, .nfs-role { display: flex; min-height: 32px; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--type-sm); cursor: pointer; }
+.nfs-role input { width: 16px; height: 16px; accent-color: var(--brand); }
+.nfs-role input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.nfs-role.is-locked, .nfs-role input:disabled { cursor: not-allowed; }
+.nfs-role.is-locked { color: var(--text-muted); }
+.nfs-role-name { display: none; }
+.nfs-readonly { grid-column: 2 / -1; margin: 0; color: var(--text-secondary); font-size: var(--type-sm); }
+.nfs-rule-error { grid-column: 1 / -1; margin: 8px 0 0; color: var(--danger-text); font-size: var(--type-sm); }
+.nfs-note { margin: 0 0 16px; color: var(--text-muted); font-size: var(--type-sm); }
+.nfs-state { display: grid; justify-items: start; gap: 8px; padding: 24px 0; }
+.nfs-state h2 { margin: 0; font-size: var(--type-md); font-weight: 600; }
+.nfs-state p { margin: 0; color: var(--text-muted); font-size: var(--type-sm); max-width: 52ch; }
+
+@media (max-width: 767px) {
+  .nfs-head { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-bottom: 12px; }
+  .nfs-head-label { display: none; }
+  .nfs-rule { grid-template-columns: minmax(0, 1fr); row-gap: 4px; padding: 16px 0; }
+  .nfs-send, .nfs-role { min-height: 44px; font-size: var(--type-base); }
+  .nfs-role-name { display: inline; }
+  .nfs-role input { width: 20px; height: 20px; }
+  .nfs-readonly { grid-column: 1; }
+  .nfs-switch-line, .nfs-switch-line label { min-height: 44px; }
+  .nfs-tip { width: 44px; height: 44px; }
+  .nfs-actions .settings-button { flex: 1 1 140px; }
+}
+@media (prefers-reduced-motion: reduce) { .nfs-tip { transition: none; } }

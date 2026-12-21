@@ -13,11 +13,14 @@ from policydesk_api.core.permissions import (
 )
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import policies as repository
+from policydesk_api.schemas.policy import PolicyEditableFields
+from policydesk_api.services.avatars import add_avatar_urls
+from policydesk_api.services.creators import add_creator_details
 
 logger = logging.getLogger("policydesk.api.policies")
 
 # Changing any of these after review invalidates the approval decision.
-MATERIAL_FIELDS = ("name", "description", "labels", "effective_from", "effective_until")
+MATERIAL_FIELDS = tuple(PolicyEditableFields.model_fields)
 APPROVED_STATUSES = ("active", "inactive")
 REVIEW_OFF = "Policy review is turned off for this workspace."
 CONFLICT_DETAIL = (
@@ -27,8 +30,42 @@ WRITE_POLICIES = "Only a security admin or the owner can change policies."
 
 
 def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
+    """List workspace policies enriched with creator avatar URL, current role, and display name.
+
+    ``createdByRole`` comes from active membership in ``workspace_id`` (``None`` for former
+    authors). ``createdByName`` uses ``profiles.display_name`` for active members and falls
+    back to the stored ``createdBy`` snapshot for former authors or missing profile names.
+    """
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
-    return [_map_policy(row) for row in repository.list_policy_rows(user.supabase, workspace_id)]
+    admin = get_admin_client()
+    policies = [
+        _map_policy(row) for row in repository.list_policy_rows(user.supabase, workspace_id)
+    ]
+    add_avatar_urls(admin, policies, id_key="ownerId", out_key="createdByAvatarUrl")
+    return add_creator_details(admin, workspace_id, policies)
+
+
+def list_policy_page(
+    client: Any,
+    workspace_id: str,
+    *,
+    status: str = "active",
+    as_of: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> dict:
+    """Return a paginated list of policies using an already-authorized DB client."""
+    effective_date = (as_of or _utc_today()) if status == "active" else None
+    rows, total = repository.list_policy_page(
+        client, workspace_id, status=status, as_of=effective_date, limit=limit, offset=offset
+    )
+    items = add_avatar_urls(
+        get_admin_client(),
+        [_map_policy(row) for row in rows],
+        id_key="ownerId",
+        out_key="createdByAvatarUrl",
+    )
+    return {"items": items, "limit": limit, "offset": offset, "total": total}
 
 
 def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> dict:
@@ -250,7 +287,7 @@ def delete_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) ->
 
 def list_policy_history(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> list[dict]:
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
-    return [
+    events = [
         {
             "id": row["id"],
             "workspaceId": row["workspace_id"],
@@ -266,6 +303,7 @@ def list_policy_history(user: AuthenticatedUser, workspace_id: str, policy_id: s
         }
         for row in repository.list_approval_event_rows(user.supabase, workspace_id, policy_id)
     ]
+    return add_avatar_urls(get_admin_client(), events, id_key="actorId", out_key="actorAvatarUrl")
 
 
 def list_policy_activity(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
@@ -281,6 +319,29 @@ def list_policy_activity(user: AuthenticatedUser, workspace_id: str) -> list[dic
         }
         for row in repository.list_activity_rows(user.supabase, workspace_id)
     ]
+
+
+def list_policy_versions(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> list[dict]:
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    _get_policy(user, workspace_id, policy_id)
+    return [
+        _map_policy_version(row)
+        for row in repository.list_policy_version_rows(user.supabase, workspace_id, policy_id)
+    ]
+
+
+def get_policy_version(
+    user: AuthenticatedUser, workspace_id: str, policy_id: str, version: int
+) -> dict:
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    _get_policy(user, workspace_id, policy_id)
+    row = repository.get_policy_version_row(user.supabase, workspace_id, policy_id, version)
+    if not row:
+        raise HTTPException(
+            status_code=404,
+            detail="This policy version could not be found. Refresh the page and try again.",
+        )
+    return _map_policy_version(row)
 
 
 def _get_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> dict:
@@ -309,6 +370,8 @@ def _transition(
             from_statuses,
             version,
             values,
+            actor_id=user.id,
+            actor_name=user.name,
         )
     )
     if not policy:
@@ -428,6 +491,7 @@ def _now() -> str:
 
 
 def _map_policy(row: dict) -> dict:
+    # Kept lenient for existing client routes so unexpected DB values never turn into 500s.
     return {
         "id": row["id"],
         "workspaceId": row["workspace_id"],
@@ -444,4 +508,22 @@ def _map_policy(row: dict) -> dict:
         "version": row.get("version") or 1,
         "submittedBy": row.get("submitted_by"),
         "submittedAt": row.get("submitted_at"),
+    }
+
+
+def _map_policy_version(row: dict) -> dict:
+    return {
+        "id": row["id"],
+        "workspaceId": row["workspace_id"],
+        "policyId": row["policy_id"],
+        "version": row["version"],
+        "name": row["name"],
+        "description": row.get("description") or "",
+        "labels": row.get("labels") or [],
+        "effectiveFrom": row.get("effective_from"),
+        "effectiveUntil": row.get("effective_until"),
+        "status": row["status"],
+        "createdBy": row.get("created_by"),
+        "createdByName": row.get("created_by_name") or "",
+        "createdAt": row["created_at"],
     }

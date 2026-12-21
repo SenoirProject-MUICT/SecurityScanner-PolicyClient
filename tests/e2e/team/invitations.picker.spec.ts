@@ -53,3 +53,22 @@ test('invitation actions stay tappable and inside a phone viewport @mobile', asy
   for (const button of [accept, decline]) await expect(button).toHaveCSS('min-height', '44px')
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 })
+
+async function expectTileClearOfText(page: import('@playwright/test').Page, mode: Parameters<typeof openInvites>[1]) {
+  const session = await openInvites(page, mode, { ownWorkspace: true })
+  await page.goto('/')
+  const row = page.getByRole('region', { name: 'Pending invitations' }).getByRole('listitem').first()
+  const tile = (await row.locator('.workspace-invite-tile').boundingBox())!
+  const name = (await row.getByText(session.invite.workspaceName, { exact: true }).boundingBox())!
+  expect(tile.width).toBe(40)
+  // The avatar keeps a gap before the workspace name instead of touching it.
+  expect(name.x - (tile.x + tile.width)).toBeGreaterThanOrEqual(8)
+}
+
+test('the invitation avatar keeps a gap before the workspace name on desktop @regression', async ({ page, mode }) => {
+  await expectTileClearOfText(page, mode)
+})
+
+test('the invitation avatar keeps a gap before the workspace name on a phone @mobile', async ({ page, mode }) => {
+  await expectTileClearOfText(page, mode)
+})

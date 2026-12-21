@@ -1,3 +1,5 @@
+import type { WorkspaceRole } from '@/libs/workspaces/types'
+
 export type Policy = {
   id: string
   workspaceId: string
@@ -9,12 +11,36 @@ export type Policy = {
   effectiveUntil: string | null
   ownerId: string
   createdBy: string
+  /** Current display name from profiles when the creator is an active member. */
+  createdByName?: string
+  /** Current workspace role when active; null means former member. */
+  createdByRole?: WorkspaceRole | null
+  /** The creator's profile picture, when they uploaded one. */
+  createdByAvatarUrl?: string | null
   createdAt: string
   updatedAt: string
   /** Increases whenever reviewed content changes, so each approval decision covers one version. */
   version: number
   submittedBy: string | null
   submittedAt: string | null
+}
+
+/** A stored snapshot of one policy version, newest first from the versions endpoint. */
+export type PolicyVersion = {
+  id: string
+  workspaceId: string
+  policyId: string
+  version: number
+  name: string
+  description: string
+  labels: string[]
+  effectiveFrom: string | null
+  effectiveUntil: string | null
+  status: PolicyStatus
+  createdBy: string | null
+  createdByName: string
+  /** Null only for snapshots saved before version history recorded when the version was made. */
+  createdAt: string | null
 }
 
 export type PolicyStatus = 'draft' | 'pending' | 'active' | 'inactive' | 'rejected'
@@ -34,6 +60,7 @@ export type PolicyApprovalEvent = {
   action: PolicyApprovalAction
   actorId: string
   actorName: string
+  actorAvatarUrl?: string | null
   note: string
   selfApproved: boolean
   occurredAt: string
@@ -56,4 +83,6 @@ export type PolicyRepository = {
   reject(id: string, workspaceId: string, note: string, expectedVersion: number): Promise<Policy>
   listHistory(id: string, workspaceId: string): Promise<PolicyApprovalEvent[]>
   listActivity(workspaceId: string): Promise<PolicyActivity[]>
+  listVersions(id: string, workspaceId: string): Promise<PolicyVersion[]>
+  getVersion(id: string, version: number, workspaceId: string): Promise<PolicyVersion>
 }

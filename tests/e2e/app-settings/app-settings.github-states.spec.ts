@@ -1,78 +1,68 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { connectDialog, connectGithubApp } from '../support/github'
+import { fakePlatformAdmin } from '../support/admin'
+import { seedConfiguredGithubApp } from '../support/github'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { toast } from '../support/settings'
+import { settingsDialog } from '../support/settings-overlay'
 
 test.skip(({ mode }) => mode !== 'mock', 'The mock client provides the sample GitHub account.')
 
-const github = (page: Page) => page.getByRole('region', { name: 'GitHub' })
+const github = (page: Page) => page.getByRole('region', { name: 'GitHub', exact: true })
 
-test.describe('App settings GitHub connection states', () => {
-  test('shows Not connected and connects through the dialog for an admin @smoke', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/app-settings' })
-    const region = github(page)
+test.describe('Workspace GitHub connection states', () => {
+  test('shows Open GitHub App settings to a platform owner when no app is configured yet @smoke', async ({ page }) => {
+    await fakePlatformAdmin(page, { isPlatformOwner: true, github: { connected: false, source: null, app: null, target: null, installation: null, manageUrl: null, canReplace: false, sync: null } })
+    await openMockWorkspace(page, { path: '/workspace-management?section=integrations' })
+    await expect(github(page).getByText('Not connected', { exact: true })).toBeVisible()
 
-    await expect(region.getByText('Not connected', { exact: true })).toBeVisible()
-    await expect(region.getByText('Connect a GitHub account or organization so Zentra can review its pull requests against your policies. Your policies work without it.')).toBeVisible()
-
-    await connectGithubApp(page, { organization: 'acme-labs' })
-    await connectDialog(page).getByRole('button', { name: 'Done' }).click()
-
-    await expect(region.getByText('Connected', { exact: true })).toBeVisible()
-    await expect(region.getByText('acme-labs', { exact: true })).toBeVisible()
-    await expect(region.getByText('Organization', { exact: true })).toBeVisible()
-    await expect(region.getByText('GitHub App', { exact: true })).toBeVisible()
-    await expect(region.getByText('Zentra (acme-labs)', { exact: true })).toBeVisible()
-    await expect(region.getByText('This workspace', { exact: true })).toBeVisible()
-    await expect(region.getByText('3 repositories linked', { exact: true })).toBeVisible()
-
-    const codeReview = region.getByRole('link', { name: 'Open code review', exact: true })
-    await expect(codeReview).toHaveAttribute('href', /\/repositories$/)
-
-    const manage = region.getByRole('link', { name: 'Manage on GitHub, opens in a new tab', exact: true })
-    await expect(manage).toHaveAttribute('href', 'https://github.com/organizations/acme-labs/settings/installations/48213907')
-    await expect(manage).toHaveAttribute('target', '_blank')
-    await expect(manage).toHaveAttribute('rel', 'noopener noreferrer')
+    await github(page).getByRole('button', { name: 'Open GitHub App settings', exact: true }).click()
+    await expect(page).toHaveURL(/section=integrations&settings=admin-github|settings=admin-github/)
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByRole('heading', { name: 'GitHub App', exact: true })).toBeVisible()
   })
 
-  test('shows read-only status to a member who cannot connect GitHub @regression', async ({ page, team }) => {
-    await team.as('member')
-    await page.goto(`/${team.workspaceId}/app-settings`)
-    const region = github(page)
-
-    await expect(region.getByText('Not connected', { exact: true })).toBeVisible()
-    await expect(region.getByText('Ask the workspace owner to connect GitHub. Your policies work without it.')).toBeVisible()
-    await expect(region.getByRole('button', { name: /Connect GitHub|Try again/ })).toHaveCount(0)
+  test('tells a non-platform workspace owner to ask the platform owner when no app is configured @regression', async ({ page }) => {
+    await fakePlatformAdmin(page, { isPlatformOwner: false })
+    await openMockWorkspace(page, { path: '/workspace-management?section=integrations' })
+    await expect(github(page).getByText('Not connected', { exact: true })).toBeVisible()
+    await expect(github(page).getByText('GitHub isn’t set up on this server yet. Ask the platform owner to connect a GitHub App in Administration first. Your policies work without it.')).toBeVisible()
+    await expect(github(page).getByRole('button', { name: /Connect GitHub|Open GitHub App settings|Replace GitHub App|Start over/ })).toHaveCount(0)
   })
 
-  test('hides Manage on GitHub from a member while showing the connection @regression', async ({ page, team }) => {
-    await team.as('admin')
-    await page.goto(`/${team.workspaceId}/app-settings`)
-    await connectGithubApp(page)
-    await connectDialog(page).getByRole('button', { name: 'Done' }).click()
-    await expect(github(page).getByText('Connected', { exact: true })).toBeVisible()
-
-    await team.as('member')
-    await page.goto(`/${team.workspaceId}/app-settings`)
+  test('shows Setup not finished when the app exists, connects this workspace, and hides platform replacement actions @smoke', async ({ page }) => {
+    await seedConfiguredGithubApp(page, { login: 'acme-labs', type: 'organization' })
+    await openMockWorkspace(page, { path: '/workspace-management?section=integrations' })
     const region = github(page)
-    await expect(region.getByText('Connected', { exact: true })).toBeVisible()
-    await expect(region.getByRole('link', { name: 'Manage on GitHub, opens in a new tab' })).toHaveCount(0)
-    await expect(region.getByRole('link', { name: 'Open code review', exact: true })).toBeVisible()
-  })
-
-  test('shows Setup not finished when the app exists but this workspace is not linked @regression', async ({ page }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem('policy-desk.github-app.v1', JSON.stringify({ appName: 'Zentra (acme-labs)', appSlug: 'zentra-acme-labs', appUrl: 'https://github.com/apps/zentra-acme-labs', target: { type: 'organization', login: 'acme-labs' }, connectedAt: new Date().toISOString(), workspaceId: 'someone-elses' }))
-    })
-    await openMockWorkspace(page, { path: '/app-settings' })
-    const region = github(page)
-
     await expect(region.getByText('Setup not finished', { exact: true })).toBeVisible()
     await expect(region.getByText('acme-labs', { exact: true })).toBeVisible()
+    await expect(region.getByText('Organization', { exact: true })).toBeVisible()
+    await expect(region.getByText('Zentra (acme-labs)', { exact: true })).toBeVisible()
+    await expect(region.getByText('Not linked yet', { exact: true })).toBeVisible()
     await expect(region.getByRole('button', { name: 'Continue on GitHub', exact: true })).toBeVisible()
-    // The app belongs to another workspace, so this owner may not replace it.
     await expect(region.getByRole('button', { name: /Replace GitHub App|Start over/ })).toHaveCount(0)
-    await expect(region.getByText('Only an owner of the workspace that connected this app can replace it.')).toBeVisible()
+
+    await region.getByRole('button', { name: 'Continue on GitHub', exact: true }).click()
+    await expect(region.getByText('Connected', { exact: true })).toBeVisible()
+    await expect(region.getByText('3 repositories linked', { exact: true })).toBeVisible()
+    await expect(region.getByRole('link', { name: 'Open code review', exact: true })).toHaveAttribute('href', /\/repositories$/)
+    const manage = region.getByRole('link', { name: 'Manage on GitHub, opens in a new tab', exact: true })
+    await expect(manage).toHaveAttribute('href', /^https:\/\/github\.com\//)
+    await expect(manage).toHaveAttribute('target', '_blank')
+    await expect(manage).toHaveAttribute('rel', 'noopener noreferrer')
+    await expect(region.getByRole('button', { name: /Replace GitHub App/ })).toHaveCount(0)
+  })
+
+  test('blocks non-owner workspace members from opening Workspace Settings → Integrations @regression', async ({ team }) => {
+    const member = await team.as('member')
+    await member.goto(`/${team.workspaceId}/workspace-management?section=integrations`)
+    await expect(member).toHaveURL(new RegExp(`/${team.workspaceId}/?$`))
+    await expect(github(member)).toHaveCount(0)
+  })
+
+  test('keeps a GitHub return error for someone who can no longer open Integrations @regression', async ({ team }) => {
+    const member = await team.as('member')
+    await member.goto(`/${team.workspaceId}/workspace-management?section=integrations&github_app=error&reason=not_admin`)
+    await expect(member).toHaveURL(/settings=about/)
+    await expect(member.getByRole('dialog').filter({ hasText: 'GitHub didn’t finish' })).toBeVisible()
   })
 })

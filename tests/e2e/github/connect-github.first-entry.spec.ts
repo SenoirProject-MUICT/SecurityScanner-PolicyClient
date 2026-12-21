@@ -1,6 +1,8 @@
 import { expect, test } from '../support/fixtures'
+import { fakePlatformAdmin } from '../support/admin'
 import { connectDialog } from '../support/github'
 import { openMockWorkspace } from '../support/mock-workspace'
+import { settingsDialog } from '../support/settings-overlay'
 
 test.skip(({ mode }) => mode !== 'mock', 'The mock client holds the GitHub App state.')
 
@@ -10,7 +12,7 @@ test.describe('Connect GitHub on first entry', () => {
     const dialog = connectDialog(page)
 
     await expect(dialog.getByRole('heading', { name: 'Connect GitHub' })).toBeVisible()
-    await expect(dialog).toContainText('This is optional, and you can do it later in App settings.')
+    await expect(dialog).toContainText('This is optional, and you can do it later in Settings.')
     await expect(dialog.getByRole('radio', { name: /My personal account/ })).toBeChecked()
     await expect(dialog.getByRole('radio', { name: /My personal account/ })).toBeFocused()
 
@@ -54,12 +56,15 @@ test.describe('Connect GitHub on first entry', () => {
     })
   }
 
-  test('after dismissing, the same action lives in App settings @regression', async ({ page }) => {
+  test('after dismissing, the same action lives in GitHub settings @regression', async ({ page }) => {
+    await fakePlatformAdmin(page, { github: { connected: false, source: null, app: null, target: null, installation: null, manageUrl: null, canReplace: false, sync: null } })
     const { workspaceId } = await openMockWorkspace(page, { githubPrompt: true, shell: false })
     await connectDialog(page).getByRole('button', { name: 'Not now' }).click()
-    await page.goto(`/${workspaceId}/app-settings`)
-    await expect(page.getByRole('region', { name: 'GitHub' }).getByRole('button', { name: 'Connect GitHub', exact: true })).toBeVisible()
-    await page.waitForTimeout(900)
-    await expect(connectDialog(page)).toHaveCount(1 - 1 + 0)
+    await page.goto(`/${workspaceId}?settings=admin-github`)
+    const connect = settingsDialog(page).getByRole('button', { name: 'Connect GitHub', exact: true })
+    await expect(connect).toBeVisible()
+    await expect(connectDialog(page)).toHaveCount(0)
+    await connect.click()
+    await expect(connectDialog(page)).toBeVisible()
   })
 })

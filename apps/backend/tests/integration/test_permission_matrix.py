@@ -19,7 +19,7 @@ NOT_A_MEMBER = "You are not an active member of this workspace."
 WRITE_POLICIES = "Only a security admin or the owner can change policies."
 WRITE_LABELS = "Only a security admin or the owner can manage labels."
 WRITE_PULL_REQUESTS = "Only a security admin or the owner can change pull requests."
-WRITE_UPDATES = "Only a security admin or the owner can update Policy Desk."
+PLATFORM_OWNER = "Only the Platform owner can do this."
 WRITE_DECISIONS = (
     "Only a security admin or the owner can approve, reject, or turn policies on and off."
 )
@@ -28,6 +28,7 @@ OWNER_SETTINGS = "Only the workspace owner can change policy review."
 OWNER_GITHUB = (
     "Only an owner of a workspace who belongs to it can connect GitHub or manage its repositories."
 )
+MANAGE_KEYS = "Only a security admin or the owner can manage API keys."
 OWNER_REQUIRED = "The workspace owner cannot be removed or demoted. Transfer ownership first."
 
 (
@@ -52,6 +53,11 @@ def _rows():
         (
             "GET /policies",
             ("get", "/policies"),
+            {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
+        ),
+        (
+            "GET /workspaces/{workspace}/policies",
+            ("get", "/workspaces/{workspace}/policies", None, {"status": "active"}),
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
         ),
         (
@@ -170,6 +176,16 @@ def _rows():
         (
             "GET /policies/{approve}/history",
             ("get", "/policies/{approve}/history"),
+            {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
+        ),
+        (
+            "GET /policies/{approve}/versions",
+            ("get", "/policies/{approve}/versions"),
+            {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
+        ),
+        (
+            "GET /policies/{approve}/versions/1",
+            ("get", "/policies/{approve}/versions/1"),
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
         ),
         (
@@ -349,25 +365,25 @@ def _rows():
                 STRANGER: (403, NOT_A_MEMBER),
             },
         ),
-        # --- updates: the workspace gate, then the server-level gate ---
+        # --- updates: Platform owner only; no workspace role counts (the owner's 200 is in test_administration) ---
         (
             "GET /updates",
             ("get", "/updates"),
             {
-                OWNER: (403, "instance admins"),
-                SECURITY_ADMIN: (403, "instance admins"),
-                REVIEWER: (403, WRITE_UPDATES),
-                STRANGER: (403, NOT_A_MEMBER),
+                OWNER: (403, PLATFORM_OWNER),
+                SECURITY_ADMIN: (403, PLATFORM_OWNER),
+                REVIEWER: (403, PLATFORM_OWNER),
+                STRANGER: (403, PLATFORM_OWNER),
             },
         ),
         (
             "POST /updates",
             ("post", "/updates", {"version": "v9.9.9"}),
             {
-                OWNER: (403, "instance admins"),
-                SECURITY_ADMIN: (403, "instance admins"),
-                REVIEWER: (403, WRITE_UPDATES),
-                STRANGER: (403, NOT_A_MEMBER),
+                OWNER: (403, PLATFORM_OWNER),
+                SECURITY_ADMIN: (403, PLATFORM_OWNER),
+                REVIEWER: (403, PLATFORM_OWNER),
+                STRANGER: (403, PLATFORM_OWNER),
             },
         ),
         # --- workspace management: owner only ---
@@ -499,6 +515,37 @@ def _rows():
                 STRANGER: (403, NOT_A_MEMBER),
             },
         ),
+        # --- workspace API keys: owners and security admins only (they open an external API) ---
+        (
+            "GET /api-keys",
+            ("get", "/api-keys"),
+            {
+                OWNER: 200,
+                SECURITY_ADMIN: 200,
+                REVIEWER: (403, MANAGE_KEYS),
+                STRANGER: (403, NOT_A_MEMBER),
+            },
+        ),
+        (
+            "POST /api-keys",
+            ("post", "/api-keys", {"name": "Matrix key"}),
+            {
+                OWNER: 201,
+                SECURITY_ADMIN: 201,
+                REVIEWER: (403, MANAGE_KEYS),
+                STRANGER: (403, NOT_A_MEMBER),
+            },
+        ),
+        (
+            "POST /api-keys/{api_key}/revoke",
+            ("post", "/api-keys/{api_key}/revoke"),
+            {
+                OWNER: 200,
+                SECURITY_ADMIN: 200,
+                REVIEWER: (403, MANAGE_KEYS),
+                STRANGER: (403, NOT_A_MEMBER),
+            },
+        ),
     ]
 
 
@@ -610,8 +657,11 @@ def world(person, github):
         "connection": connection["id"],
         "code": join_code["id"],
         "invitee": invitee.email,
+        "invitee_person": invitee,
         "extra": extra_row,
+        "extra_person": extra,
         "owner_row": owner_row,
+        "api_key": owner.post("/api-keys", workspace, json={"name": "Matrix"}).json()["id"],
     }
 
 
@@ -778,3 +828,23 @@ def test_the_database_refuses_direct_writes_against_the_owner(world, db):
         assert "Transfer ownership first" in response.text
     row = db.select("workspace_memberships", id=owner_row)[0]
     assert (row["role"], row["status"]) == ("owner", "active")
+
+
+def test_external_policies_refuses_invited_and_disabled_members(world, db):
+    owner = world["owner"]
+    workspace = world["workspace"]
+    extra_row = world["extra"]
+    extra_person = world["extra_person"]
+    invitee_person = world["invitee_person"]
+
+    assert db.update("workspace_memberships", {"status": "disabled"}, id=extra_row).status_code in (
+        200,
+        204,
+    )
+    invite = owner.members("invite", workspace, email=invitee_person.email)
+    assert invite.status_code == 200, invite.text
+
+    for actor in (extra_person, invitee_person):
+        response = actor.get(f"/workspaces/{workspace}/policies", workspace)
+        assert response.status_code == 403, response.text
+        assert NOT_A_MEMBER in response.json()["detail"]

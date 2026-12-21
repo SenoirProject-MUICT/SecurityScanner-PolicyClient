@@ -8,6 +8,7 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { WorkspaceMember } from '@/libs/workspaces'
+import { displayWorkspaceName } from '@/libs/workspaces'
 
 type TransferOwnershipDialogProps = {
   open: boolean
@@ -41,7 +42,7 @@ function TransferOwnershipForm({ onOpenChange, workspaceName, members, busy, tra
     setError('')
     try {
       await transfer(target.id)
-      toast.success('Ownership transferred', { description: `${target.name} now owns ${workspaceName}. You are a Security admin.` })
+      toast.success('Ownership transferred', { description: `${target.name} now owns ${displayWorkspaceName(workspaceName)}. You are a Security admin.` })
       onOpenChange(false)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not transfer ownership. Try again.')
@@ -51,7 +52,7 @@ function TransferOwnershipForm({ onOpenChange, workspaceName, members, busy, tra
   return <>
       <DialogHeader>
         <DialogTitle>Transfer ownership</DialogTitle>
-        <DialogDescription>Hand {workspaceName} to one of its active Security admins. They become the Owner; you become a Security admin. Only they can hand it back.</DialogDescription>
+        <DialogDescription>Hand {displayWorkspaceName(workspaceName)} to one of its active Security admins. They become the Owner; you become a Security admin. Only they can hand it back.</DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-4">
         <Field>
@@ -62,7 +63,7 @@ function TransferOwnershipForm({ onOpenChange, workspaceName, members, busy, tra
               {candidates.map((member) => <SelectItem key={member.id} value={member.id}>{member.name} · {member.email}</SelectItem>)}
             </SelectContent>
           </Select>
-          {target && <FieldDescription>{target.name} becomes the Owner of {workspaceName}. You become a Security admin and keep managing policies, labels and code review.</FieldDescription>}
+          {target && <FieldDescription>{target.name} becomes the Owner of {displayWorkspaceName(workspaceName)}. You become a Security admin and keep managing policies, labels and code review.</FieldDescription>}
         </Field>
         <Field>
           <FieldLabel htmlFor="confirm-transfer-name">Type the workspace name to confirm</FieldLabel>

@@ -1,9 +1,10 @@
 import { useEffect } from 'react'
+import { toast } from 'sonner'
 import { useLocation, useNavigate } from 'react-router'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, useSidebar } from '@/components/ui/sidebar'
 import { SidebarBrand } from '@/components/shell/sidebar-brand'
 import { SidebarNav } from '@/components/shell/sidebar-nav'
-import { SidebarProfile } from '@/components/shell/sidebar-profile'
+import { ShellFooter, type FooterLayout } from '@/components/shell/shell-footer'
 import { SidebarTools } from '@/components/shell/sidebar-tools'
 import { WorkspaceMenu } from '@/components/shell/workspace-menu-dialog'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
@@ -27,12 +28,17 @@ type AppSidebarProps = {
 export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWorkspace, onSearch, onSearchIntent }: AppSidebarProps) {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { isMobile, openMobile, setOpenMobile, state } = useSidebar()
+  const layout: FooterLayout = isMobile ? 'drawer' : state === 'collapsed' ? 'rail' : 'expanded'
   const { role } = useWorkspaceRole()
   // A reviewer never creates, so the tool is absent rather than disabled.
   const canCreate = canCreatePolicy(role)
   // On phones the sidebar is a drawer over the page, so it has to close once you've gone somewhere.
   useEffect(() => { setOpenMobile(false) }, [pathname, setOpenMobile])
+
+  // Toasts draw above the drawer at the bottom, over the footer. The update notice is infinite;
+  // any long-lived toast would block the same corner. Clear them each time the drawer opens.
+  useEffect(() => { if (isMobile && openMobile) toast.dismiss() }, [isMobile, openMobile])
 
   function openSearch() {
     setOpenMobile(false)
@@ -66,7 +72,7 @@ export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWor
       </nav>
     </SidebarContent>
     <SidebarFooter className="app-sidebar-footer">
-      <SidebarProfile workspaceId={workspaceId} onCloseDrawer={() => setOpenMobile(false)} />
+      <ShellFooter layout={layout} workspaceId={workspaceId} onCloseDrawer={() => setOpenMobile(false)} />
     </SidebarFooter>
   </Sidebar>
 }

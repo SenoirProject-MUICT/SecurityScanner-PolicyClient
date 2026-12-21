@@ -14,7 +14,6 @@
 .team-list { margin: 0; padding: 0; list-style: none; }
 .team-row { display: flex; min-height: 54px; align-items: center; gap: 12px; padding-block: 8px; border-top: 1px solid var(--border); }
 .team-row:last-child { border-bottom: 1px solid var(--border); }
-.team-avatar { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--success-text) 13%, transparent); color: var(--success-text); font-size: 11px; font-weight: 500; }
 .team-identity { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
 .team-name { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .team-name strong { overflow: hidden; color: var(--foreground); font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
@@ -42,13 +41,13 @@
 .team-empty { display: flex; min-height: 180px; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted-foreground); font-size: 13px; text-align: center; }
 .team-empty strong { color: var(--foreground); font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
 
-/* Join codes: the same parts inside the popover and the phone sheet. Only the list scrolls. */
-.team-codes-popover { width: min(440px, calc(100vw - 24px)); max-height: min(520px, var(--available-height)); gap: 0; overflow: hidden; padding: 0; font-size: 13px; }
+/* Join codes: the same parts inside the desktop dialog and phone sheet. Only the list scrolls. */
+.team-codes-dialog { display: flex; flex-direction: column; max-width: min(480px, calc(100vw - 32px)); max-height: min(440px, calc(100dvh - 32px)); gap: 0; overflow: hidden; padding: 0; font-size: 13px; box-shadow: var(--settings-shadow); }
 .team-codes-sheet { max-height: 85dvh; gap: 0; overflow: hidden; font-size: 13px; }
-.team-codes-head { display: flex; flex: none; flex-direction: column; gap: 2px; padding: 12px 14px 10px; border-bottom: 1px solid var(--border); }
+.team-codes-head { display: flex; flex: none; flex-direction: column; gap: 4px; padding: 16px 56px 12px 16px; border-bottom: 1px solid var(--border); }
+.team-codes-head h2:focus { outline: none; }
 .team-codes-head p { margin: 0; font-size: 12px; line-height: 1.45; }
-.team-codes-sheet .team-codes-head { padding: 16px 56px 12px 16px; }
-.team-codes-list { min-height: 0; flex: 0 1 auto; overflow-y: auto; }
+.team-codes-list { min-height: 0; flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; }
 .team-codes-list ul { margin: 0; padding: 0; list-style: none; }
 .team-code { padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--border); }
 .team-code.is-new { background: var(--accent); }

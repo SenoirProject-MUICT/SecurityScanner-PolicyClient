@@ -1,14 +1,15 @@
 /* All workspaces: a full-width list. Tokens only; the create flow keeps its own centred layout. */
-.workspace-manager-page.wsl-page { display: grid; grid-template-columns: 264px minmax(0, 1fr); align-items: start; padding: 0; background: var(--surface-canvas); }
-.dark .workspace-manager-page.wsl-page { background: var(--surface-canvas); }
+.workspace-manager-page.wsl-page { display: grid; grid-template-columns: 264px minmax(0, 1fr); align-items: start; padding: 0; background: var(--frame); }
 
-/* Sidebar: account, search, sections. It replaces the top bar on larger screens. */
-.wsl-sidebar { position: sticky; top: 0; display: flex; height: 100vh; height: 100svh; flex-direction: column; gap: 16px; padding: 16px 12px; background: var(--sidebar-surface); border-right: 1px solid var(--border-subtle); }
-.wsl-sidebar .profile-trigger { width: 100%; border-radius: var(--radius-surface); padding: 6px 8px; }
-.wsl-sidebar .profile-trigger-copy { flex: 1; }
-.wsl-sidebar .profile-trigger-copy strong, .wsl-sidebar .profile-trigger-copy small { max-width: 148px; }
-.wsl-sidebar .profile-popover { top: calc(100% + 6px); right: auto; left: 0; }
-.wsl-sidebar-top .workspace-profile-menu { display: block; }
+/* Sidebar: search, sections, then the profile. It replaces the top bar on larger screens. */
+.wsl-sidebar { position: sticky; top: 0; z-index: var(--z-sidebar); display: flex; height: 100vh; height: 100svh; flex-direction: column; gap: 16px; padding: 16px 12px 12px; background: var(--sidebar-surface); }
+.wsl-sidebar .shell-footer { margin-top: auto; }
+.wsl-passthrough { display: contents; }
+/* The page sits in the same inset panel as every in-workspace page. */
+.wsl-inset { min-width: 0; background: var(--app-surface); }
+@media (min-width: 768px) {
+  .wsl-inset { min-height: calc(100svh - 16px); margin: 8px 8px 8px 0; overflow: hidden; border: 1px solid var(--frame-line); border-radius: 10px; }
+}
 .wsl-search { position: relative; display: flex; align-items: center; }
 .wsl-search > svg { position: absolute; left: 12px; width: 16px; height: 16px; color: var(--text-muted); pointer-events: none; }
 .wsl-search input { width: 100%; height: 40px; padding: 0 36px 0 36px; background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: var(--radius-surface); color: var(--text-primary); font: inherit; font-size: var(--type-base); transition: border-color 120ms, box-shadow 120ms; }
@@ -133,7 +134,7 @@
 }
 
 @media (max-width: 767px) {
-  .workspace-manager-page.wsl-page { display: block; padding: 0 20px 40px; }
+  .workspace-manager-page.wsl-page { display: block; padding: 0 20px 40px; background: var(--app-surface); }
   .wsl-page .workspace-manager-topbar { max-width: none; min-height: 56px; margin: 0 -20px; padding: 0 20px; border-bottom: 1px solid var(--border-subtle); }
   .wsl-page .workspace-manager-content { margin-top: 24px; padding: 0; }
   .wsl-page .workspace-manager-heading { align-items: stretch; }
@@ -190,3 +191,40 @@
 .wsl-add-item strong { color: var(--text-primary); font-size: var(--type-base); font-weight: 500; }
 .wsl-add-item small { color: var(--text-muted); font-size: var(--type-xs); line-height: var(--leading-xs); }
 @media (max-width: 767px) { .wsl-header-actions .wsl-add { width: 100%; min-height: 44px; justify-content: center; } .wsl-add-menu { min-width: min(300px, calc(100vw - 40px)); } .wsl-add-item { min-height: 56px; } }
+
+/* Add workspace sheet (phone): two rows, then the join form in the same sheet. */
+.wsl-add-sheet { overflow-y: auto; overscroll-behavior: contain; }
+.wsl-step { animation: wsl-step-in 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes wsl-step-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wsl-step { animation-name: wsl-step-fade; } @keyframes wsl-step-fade { from { opacity: 0; } to { opacity: 1; } } }
+.wsl-add-row { min-height: 68px; align-items: flex-start; padding-block: 12px; }
+.wsl-add-row > svg { margin-top: 2px; }
+.wsl-add-row > span { display: grid; gap: 2px; }
+.wsl-add-row strong { font-weight: 500; }
+.wsl-add-row small { color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.wsl-join-header { display: grid; gap: 4px; border-bottom: 0; }
+.wsl-join-title { display: flex; align-items: center; gap: 4px; margin-left: -8px; }
+.wsl-sheet-back { display: inline-grid; width: 44px; height: 44px; place-items: center; background: none; border: 0; border-radius: var(--radius-control); color: var(--text-primary); cursor: pointer; }
+.wsl-sheet-back:hover:not(:disabled) { background: var(--surface-hover); }
+.wsl-sheet-back:focus-visible { outline: 2px solid var(--action-focus-border); outline-offset: -2px; }
+.wsl-sheet-back svg { width: 20px; height: 20px; }
+
+/* Ownership: groups, the owner line and the role column. Weight and position, no badge. */
+.wsl-group-title { display: flex; align-items: baseline; gap: 8px; margin: 28px 0 12px; color: var(--text-primary); font-size: 15px; line-height: 22px; font-weight: 650; }
+.wsl-group:first-child .wsl-group-title { margin-top: 0; }
+.wsl-group-title span { color: var(--text-subtle); font-size: var(--type-base); font-weight: 450; }
+.wsl-ownership { margin: 0; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.wsl-ownership[data-owner] { color: var(--text-primary); font-weight: 600; }
+.wsl-table th[scope="rowgroup"] { height: 44px; padding-top: 14px; border-bottom: 1px solid var(--border-default); background: transparent; color: var(--text-primary); font-size: var(--type-sm); font-weight: 650; vertical-align: bottom; }
+.wsl-table th[scope="rowgroup"] span { margin-left: 6px; color: var(--text-subtle); font-weight: 450; }
+.wsl-table tbody + tbody { border-top: 0; }
+.wsl-row td.wsl-role-owner { color: var(--text-primary); font-weight: 600; }
+.wsl-empty p { margin: 0; }
+.wsl-empty .wsl-empty-help { color: var(--text-muted); font-size: var(--type-sm); }
+@media (max-width: 767px) { .wsl-group-title { margin: 24px 0 4px; } .wsl-group:first-child .wsl-group-title { margin-top: 0; } }
+.wsl-sk-heading { width: 140px; height: 18px; margin-bottom: 12px; }
+.wsl-empty { display: grid; justify-items: start; gap: 4px; padding: 32px 0; color: var(--text-primary); }
+.wsl-empty .wsl-empty-help { margin-bottom: 12px; }
+.workspace-create-error { margin: 0; color: var(--danger-text); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.wsl-phone-meta .wsl-ownership { font-size: inherit; line-height: inherit; }
+.wsl-join-header { padding-inline: 20px; }
