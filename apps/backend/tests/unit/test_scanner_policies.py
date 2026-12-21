@@ -721,25 +721,53 @@ def test_requests_that_fail_auth_do_not_use_up_a_keys_quota(web, table, key_tabl
     assert fetch(web, scanner).status_code == 200
 
 
-def test_a_request_the_route_refuses_after_auth_does_not_spend_the_quota(
-    web, table, key_table, small_limits, monkeypatch
+def test_a_request_refused_before_any_query_does_not_spend_the_quota(
+    web, table, key_table, small_limits
 ):
-    """A 403 for a forbidden status, a 422 and a 413 are not successful requests (limit: 2)."""
+    """A 403 for a forbidden status and a 422 for a bad parameter cost nothing (limit: 2)."""
     table.add("p1")
     read = key_table.add([keys.SCOPE_POLICIES_READ])
-    scanner = key_table.add([keys.SCOPE_SCANNER_POLICIES_READ])
     for _ in range(5):
         assert web.get(A, params={"status": "draft"}, headers=bearer(read)).status_code == 403
         assert web.get(A, params={"limit": 0}, headers=bearer(read)).status_code == 422
-    normal_limit = scanner_service.MAX_RESPONSE_BYTES
-    monkeypatch.setattr(scanner_service, "MAX_RESPONSE_BYTES", 10)
-    for _ in range(5):
-        assert fetch(web, scanner).status_code == 413
-        assert web.get(B, params={"on": "bad"}, headers=bearer(scanner)).status_code == 422
-    monkeypatch.setattr(scanner_service, "MAX_RESPONSE_BYTES", normal_limit)
 
     assert [web.get(A, headers=bearer(read)).status_code for _ in range(3)] == [200, 200, 429]
-    assert [fetch(web, scanner).status_code for _ in range(4)] == [200, 200, 200, 429]
+
+
+def test_an_oversized_snapshot_still_spends_the_quota_because_the_work_was_done(
+    web, table, key_table, small_limits, monkeypatch
+):
+    """A 413 comes after reading every row and rendering the body, so it must stay limited."""
+    table.add("p1")
+    scanner = key_table.add([keys.SCOPE_SCANNER_POLICIES_READ])
+    monkeypatch.setattr(scanner_service, "MAX_RESPONSE_BYTES", 10)
+
+    codes = [fetch(web, scanner).status_code for _ in range(5)]
+
+    assert codes == [413, 413, 413, 429, 429]  # the scanner limit is 3 a minute here
+    assert len(table.scanner_calls) == 3  # the 429s never reached the database
+
+
+def test_a_row_limit_413_and_a_server_error_also_stay_counted(
+    web, table, key_table, small_limits, monkeypatch
+):
+    scanner = key_table.add([keys.SCOPE_SCANNER_POLICIES_READ])
+    for i in range(3):
+        table.add(f"p{i}")
+    monkeypatch.setattr(scanner_service, "MAX_POLICIES", 2)
+    assert [fetch(web, scanner).status_code for _ in range(4)] == [413, 413, 413, 429]
+
+
+def test_a_server_error_stays_counted(web, table, key_table, small_limits, monkeypatch):
+    read = key_table.add([keys.SCOPE_POLICIES_READ])
+
+    def explode(*_args, **_kwargs):
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr(policy_repository, "list_policy_page", explode)
+    web = TestClient(app, base_url="https://testserver", raise_server_exceptions=False)
+
+    assert [web.get(A, headers=bearer(read)).status_code for _ in range(3)] == [500, 500, 429]
 
 
 def test_a_bad_on_date_does_not_spend_the_quota(web, table, scanner_key, small_limits):

@@ -67,7 +67,6 @@ async def log_request_errors(request: Request, call_next):
     try:
         response = await call_next(request)
     except Exception:
-        release_unused_quota(request, 500)
         logger.exception(
             "Unhandled request error request_id=%s method=%s path=%s",
             request_id,

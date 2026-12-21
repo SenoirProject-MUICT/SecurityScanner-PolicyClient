@@ -156,16 +156,22 @@ def _enforce_request_limit(limit_setting: str, key_id: str, request: Request) ->
         raise HTTPException(
             status_code=429, detail=TOO_MANY_REQUESTS, headers={"Retry-After": str(wait)}
         )
-    # Reserved now, given back by `release_unused_quota` if the request turns out to fail.
+    # Reserved now; `release_unused_quota` gives it back if the route refuses before doing any work.
     request.state.api_key_quota = (bucket, limiter.record(bucket))
 
 
+# Refusals the route makes before it queries anything: a forbidden status (403) and a bad
+# parameter (422). Everything else after authentication, including a 413 (it follows a full read
+# and render) and any 5xx, has used the database and stays counted against the key's limit.
+_CHEAP_REFUSALS = frozenset({403, 422})
+
+
 def release_unused_quota(request: Request, status_code: int) -> None:
-    """Give back the slot of a request that failed after the key was accepted (a forbidden status,
-    a bad parameter, an over-size snapshot, a server error): the limit counts successful
-    requests only. Called once per request by the app's request middleware."""
+    """Give back the slot of a request the route refused before doing any work. The limit counts
+    requests that did work; a refusal that cost nothing does not use it up. Called once per
+    request by the app's request middleware."""
     reserved = getattr(request.state, "api_key_quota", None)
-    if reserved is None or status_code < 400:
+    if reserved is None or status_code not in _CHEAP_REFUSALS:
         return
     request.state.api_key_quota = None
     bucket, stamp = reserved
