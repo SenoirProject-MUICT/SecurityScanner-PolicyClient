@@ -1,6 +1,7 @@
 """Exercise the scanner migration through PostgREST with real workspace roles."""
 
 import uuid
+from base64 import b64encode
 from datetime import UTC, datetime
 
 import pytest
@@ -390,3 +391,199 @@ def test_scan_attempts_and_workspace_read_api(db, scanner_workspace):
         row for row in reviewer.get(pr_path, workspace).json() if row["superseded_at"] is None
     ]
     assert [row["provider_run_id"] for row in current] == [78]
+
+
+def test_scanner_settings_audit_is_immutable_and_workspace_scoped(db, scanner_workspace):
+    owner, reviewer, admin, outsider, workspace, _, repo, _ = scanner_workspace
+    db.update("repositories", {"is_linked": True}, id=repo)
+    path = f"/repositories/{repo}/scanner/settings"
+    assert reviewer.get(path, workspace).json()["trust_default_branch_only"] is True
+    assert (
+        reviewer.patch(path, workspace, json={"trust_default_branch_only": False}).status_code
+        == 403
+    )
+    assert outsider.get(path, workspace).status_code == 403
+
+    response = owner.patch(path, workspace, json={"trust_default_branch_only": False})
+    assert response.status_code == 200, response.text
+    change = response.json()["trust_change"]
+    assert change["changed_by"] == owner.id
+    assert change["changed_at"]
+    assert change["enabled"] is False
+
+    patch = {"check_name": "Scan skills"}
+    assert admin.patch(path, workspace, json=patch).json()["trust_change"] == change
+    assert reviewer.get(path, workspace).json()["check_name"] == "Scan skills"
+    audit = "repository_scanner_trust_events"
+    assert len(reviewer.rest.select(audit, repository_id=repo)) == 1
+    assert outsider.rest.select(audit, repository_id=repo) == []
+    assert not owner.rest.insert(audit, {"repository_id": repo, "enabled": True}).is_success
+
+    imported = insert(
+        db,
+        "scan_runs",
+        {
+            "workspace_id": workspace,
+            "repository_id": repo,
+            "provider_run_id": 51,
+            "run_attempt": 1,
+            "head_sha": "b" * 40,
+            "workflow_path": ".github/workflows/skillscan.yml",
+            "event_name": "pull_request",
+            "source": "webhook",
+            "authority": "trusted",
+        },
+    )
+    assert imported["authority"] == "advisory"
+    assert not imported["is_current_trusted"]
+    assert imported["trust_changed_at"] == change["changed_at"].replace("Z", "+00:00")
+
+    response = admin.patch(path, workspace, json={"trust_default_branch_only": True})
+    assert response.json()["trust_change"]["changed_by"] == admin.id
+    assert len(reviewer.rest.select(audit, repository_id=repo)) == 2
+    completed = db.update(
+        "scan_runs",
+        {
+            "status": "completed",
+            "verdict": "allow",
+            "authority": "trusted",
+            "advisory_reason": None,
+        },
+        id=imported["id"],
+    ).json()[0]
+    assert completed["authority"] == "advisory"
+    advisory = reviewer.get(f"/repositories/{repo}/scans", workspace).json()[0]
+    assert advisory["advisory_reason"] == "trust_off"
+    assert advisory["trust_changed_at"] == change["changed_at"]
+    assert "Trust checks were turned off" in advisory["advisory_reason_text"]
+
+
+def test_repository_status_uses_cached_detection_and_only_current_trusted_verdict(
+    db, scanner_workspace, monkeypatch
+):
+    from unittest.mock import Mock
+
+    from policydesk_api.integrations.github_actions import Actions
+    from policydesk_api.services import scanner_status
+
+    _, reviewer, _, _, workspace, _, repo, _ = scanner_workspace
+    github = Mock()
+    github.default_branch.return_value = "trunk"
+    github.branch_head.return_value = "a" * 40
+    path = ".github/workflows/skillscan.yml"
+    github.workflow_paths.return_value = [path]
+
+    workflow = b"""jobs:
+  skillscan:
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - id: scan
+        uses: SenoirProject-MUICT/SecurityScanner-Scanner/action@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skillscan-record
+          path: ${{ steps.scan.outputs.audit-file }}
+"""
+    github.workflow.return_value = {
+        "type": "file",
+        "encoding": "base64",
+        "content": b64encode(workflow).decode(),
+    }
+    github.job_file.return_value = None
+    actions = Actions(Mock(), 1, "org/repo")
+    monkeypatch.setattr(scanner_status, "actions_for", lambda *_: actions)
+    monkeypatch.setattr(scanner_status.scan_import, "github_scans", lambda *_: github)
+
+    root = f"/repositories/{repo}/scanner"
+    first = reviewer.get(root, workspace)
+    assert first.status_code == 200, first.text
+    assert first.json()["status"] == "detected_waiting"
+    assert first.json()["workflow_path"] == path
+
+    run = {
+        "workspace_id": workspace,
+        "repository_id": repo,
+        "provider_run_id": 1,
+        "run_attempt": 1,
+        "head_sha": "b" * 40,
+        "workflow_path": path,
+        "event_name": "pull_request",
+        "source": "webhook",
+        "authority": "trusted",
+        "status": "completed",
+        "verdict": "review",
+        "record": {"verdict": "review"},
+        "is_current_trusted": True,
+        "completed_at": "2026-12-21T00:00:00Z",
+    }
+    trusted = insert(db, "scan_runs", run)
+    insert(
+        db,
+        "scan_runs",
+        {
+            **run,
+            "provider_run_id": 2,
+            "authority": "advisory",
+            "advisory_reason": "fork",
+            "verdict": "allow",
+            "is_current_trusted": False,
+            "completed_at": "2026-12-21T01:00:00Z",
+        },
+    )
+    status = reviewer.get(root, workspace).json()
+    assert status["status"] == "active"
+    assert status["last_run"]["verdict"] == "review"
+    assert status["last_run"]["provider_run_id"] == 1
+    github.workflow_paths.assert_called_once_with("a" * 40)
+
+    assert db.update("scan_runs", {"is_current_trusted": False}, id=trusted["id"]).is_success
+    assert reviewer.get(root, workspace).json()["last_run"]["verdict"] is None
+
+
+def test_connection_cooldown_survives_detection_refresh(db, scanner_workspace, monkeypatch):
+    from unittest.mock import Mock
+
+    from policydesk_api.integrations.github_actions import Actions
+    from policydesk_api.services import scanner_connection
+
+    owner, reviewer, _, _, workspace, _, repo, _ = scanner_workspace
+    github = Mock()
+    github.default_branch.return_value = "trunk"
+    github.branch_head.return_value = "b" * 40
+    github.workflow_paths.return_value = []
+    github.job_file.return_value = None
+    actions = Actions(Mock(), 1, "org/repo")
+    monkeypatch.setattr(scanner_connection, "actions_for", lambda *_: actions)
+    monkeypatch.setattr(scanner_connection.scan_import, "github_scans", lambda *_: github)
+
+    insert(db, "repository_scanner_settings", {"repository_id": repo})
+    path = f"/repositories/{repo}/scanner/test-connection"
+    first = reviewer.post(path, workspace)
+    assert first.status_code == 200, first.text
+    table = "repository_scanner_settings"
+    assert db.update(
+        table, {"last_checked_at": datetime.now(UTC).isoformat()}, repository_id=repo
+    ).is_success
+    # Another workspace member gets the same result even after detection refreshes.
+    cached = owner.post(path, workspace)
+    assert cached.status_code == 200, cached.text
+    github.default_branch.assert_called_once()
+    assert cached.json() == first.json()
+    assert 1 <= int(cached.headers["retry-after"]) <= 60
+
+    probes = "repository_scanner_connection_probes"
+    assert not reviewer.rest.http.get(probes).is_success
+    state = db.update(probes, {"started_at": "2026-01-01T00:00:00Z"}, repository_id=repo)
+    assert state.is_success, state.text
+    fresh = reviewer.post(path, workspace)
+    assert fresh.status_code == 200, fresh.text
+    assert fresh.json()["checked_at"] != first.json()["checked_at"]
+    assert github.default_branch.call_count == 2
+
+    state = db.update(probes, {"result": None, "running": True}, repository_id=repo)
+    assert state.is_success, state.text
+    busy = owner.post(path, workspace)
+    assert busy.status_code == 429, busy.text
+    assert int(busy.headers["retry-after"]) >= 1
+    assert github.default_branch.call_count == 2

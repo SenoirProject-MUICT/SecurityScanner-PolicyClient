@@ -449,6 +449,7 @@ def _manifest(name: str, app_url: str, api_url: str, public: bool) -> dict:
             "check_suite",
             "status",
             "workflow_run",
+            "push",
         ]
     return manifest
 

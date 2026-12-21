@@ -1151,8 +1151,8 @@ def test_openapi_declares_the_api_key_scheme_and_both_credentials_on_the_list_ro
     )
 
 
-def test_the_scanner_route_is_registered_once_under_the_workspace_prefix():
-    paths = [p for p in app.openapi()["paths"] if "scanner" in p]
+def test_the_scanner_policy_route_is_registered_once_under_the_workspace_prefix():
+    paths = [p for p in app.openapi()["paths"] if p.endswith("/scanner/policies")]
 
     assert paths == ["/api/v1/workspaces/{workspace_id}/scanner/policies"]
     assert scanner_routes.router.prefix == "/workspaces/{workspace_id}/scanner/policies"
