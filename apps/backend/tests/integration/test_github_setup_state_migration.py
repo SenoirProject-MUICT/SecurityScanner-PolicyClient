@@ -92,11 +92,22 @@ def existing_install():
         )
         applied = psql(project, (MIGRATIONS / NEW_MIGRATION).read_text())
         assert applied.returncode == 0, applied.stdout + applied.stderr
-        psql(project, "notify pgrst, 'reload schema';")
-        for _ in range(50):
-            if rest.http.get(TABLE, params={"select": "origin"}).is_success:
+        reload_requested = psql(project, "notify pgrst, 'reload schema';")
+        assert reload_requested.returncode == 0, (
+            "Could not request PostgREST schema reload for github_app_setup_states: "
+            f"{reload_requested.stdout}{reload_requested.stderr}"
+        )
+        for _ in range(150):
+            schema_check = rest.http.get(TABLE, params={"select": "origin"})
+            if schema_check.is_success:
                 break
             time.sleep(0.2)
+        else:
+            pytest.fail(
+                "PostgREST did not expose github_app_setup_states.origin after the schema reload "
+                f"within 30 seconds; last response was {schema_check.status_code}: "
+                f"{schema_check.text}"
+            )
         yield rest, project, seeded
         rest.http.close()
     finally:
