@@ -73,9 +73,10 @@ class TrainingFilters(BaseModel):
                 if self.from_date
                 else None
             ),
+            # The last day that exists has no next day: no upper bound is the same thing.
             "decided_before": (
                 datetime.combine(self.to_date + timedelta(days=1), time.min, UTC).isoformat()
-                if self.to_date
+                if self.to_date and self.to_date < date.max
                 else None
             ),
         }

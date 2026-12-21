@@ -260,6 +260,15 @@ def test_filters_become_the_stored_shape_with_inclusive_utc_dates():
     }
 
 
+def test_the_last_possible_day_is_an_open_upper_bound_not_an_overflow():
+    from datetime import date
+
+    assert TrainingFilters(to_date=date.max).to_rpc() == {}
+    assert TrainingFilters(from_date=date.min).to_rpc() == {
+        "decided_from": "0001-01-01T00:00:00+00:00"
+    }
+
+
 @pytest.mark.parametrize(
     "values",
     [
