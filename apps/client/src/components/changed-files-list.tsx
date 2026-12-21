@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronRight, Columns2, ExternalLink, Rows2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -27,54 +27,34 @@ function initialOpen(files: ChangedFile[], summary: ChangedFileSummary) {
 
 export function ChangedFilesList({ files, summary, requestUrl }: ChangedFilesListProps) {
   const { view, choose, canChoose } = useDiffView()
-  const [open, setOpen] = useState<Record<string, boolean>>(() => initialOpen(files, summary))
-  const [selectedPath, setSelectedPath] = useState<string | undefined>(() => files[0]?.path)
+  const defaultOpen = useMemo(() => initialOpen(files, summary), [files, summary])
+  const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({})
+  const [selectedPath, setSelectedPath] = useState<string | undefined>(undefined)
   const tree = useMemo(() => buildFileTree(files), [files])
   const defaultExpanded = useMemo(() => collectFolderPaths(tree), [tree])
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(defaultExpanded))
+  const [collapsedPaths, setCollapsedPaths] = useState<Set<string>>(() => new Set())
 
-  useEffect(() => {
-    setOpen((current) => {
-      const defaults = initialOpen(files, summary)
-      let changed = false
-      const next = { ...current }
-      for (const file of files) {
-        if (!(file.id in next)) {
-          next[file.id] = defaults[file.id]
-          changed = true
-        }
-      }
-      return changed ? next : current
-    })
-  }, [files, summary])
+  const isFileOpen = (id: string) => openOverrides[id] ?? defaultOpen[id] ?? false
+  const expanded = useMemo(
+    () => new Set([...defaultExpanded].filter((path) => !collapsedPaths.has(path))),
+    [defaultExpanded, collapsedPaths],
+  )
+  const activePath = selectedPath && files.some((file) => file.path === selectedPath)
+    ? selectedPath
+    : files[0]?.path
 
-  useEffect(() => {
-    setExpanded((current) => {
-      const next = new Set(current)
-      let changed = false
-      for (const path of defaultExpanded) {
-        if (!next.has(path)) {
-          next.add(path)
-          changed = true
-        }
-      }
-      return changed ? next : current
-    })
-  }, [defaultExpanded])
+  function handleExpandedChange(nextExpanded: Set<string>) {
+    setCollapsedPaths(new Set([...defaultExpanded].filter((path) => !nextExpanded.has(path))))
+  }
 
-  useEffect(() => {
-    if (files.length === 0) return
-    setSelectedPath((current) => (current && files.some((file) => file.path === current) ? current : files[0].path))
-  }, [files])
-
-  const allOpen = files.length > 0 && files.every((file) => open[file.id])
-  const setAll = (value: boolean) => setOpen(Object.fromEntries(files.map((file) => [file.id, value])))
+  const allOpen = files.length > 0 && files.every((file) => isFileOpen(file.id))
+  const setAll = (value: boolean) => setOpenOverrides(Object.fromEntries(files.map((file) => [file.id, value])))
 
   function selectFile(path: string) {
     setSelectedPath(path)
     const file = files.find((item) => item.path === path)
     if (!file) return
-    setOpen((current) => ({ ...current, [file.id]: true }))
+    setOpenOverrides((current) => ({ ...current, [file.id]: true }))
     window.requestAnimationFrame(() => document.getElementById(`file-${file.id}`)?.scrollIntoView({ block: 'nearest' }))
   }
 
@@ -95,15 +75,15 @@ export function ChangedFilesList({ files, summary, requestUrl }: ChangedFilesLis
       <FileTree
         aria-label="Changed files tree"
         expanded={expanded}
-        onExpandedChange={setExpanded}
-        selectedPath={selectedPath}
+        onExpandedChange={handleExpandedChange}
+        selectedPath={activePath}
         onSelect={selectFile}
         className="max-h-[420px] overflow-y-auto xl:sticky xl:top-4 xl:max-h-[calc(100dvh-6rem)]"
       >
         <FileTreeNodes nodes={tree} />
       </FileTree>
       <ul className="-mx-5 flex min-w-0 flex-col gap-3 sm:mx-0">{files.map((file) => <li key={file.id} id={`file-${file.id}`} className="scroll-mt-4">
-        <ChangedFileBox file={file} view={view} requestUrl={requestUrl} open={Boolean(open[file.id])} onToggle={() => setOpen((current) => ({ ...current, [file.id]: !current[file.id] }))} />
+        <ChangedFileBox file={file} view={view} requestUrl={requestUrl} open={isFileOpen(file.id)} onToggle={() => setOpenOverrides((current) => ({ ...current, [file.id]: !isFileOpen(file.id) }))} />
       </li>)}</ul>
     </div>}
   </section>

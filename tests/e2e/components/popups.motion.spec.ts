@@ -257,6 +257,7 @@ test.describe('Inline disclosures', () => {
     await connectMockGithub(page)
     await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
     await page.getByRole('link', { name: /#\d+/ }).first().click()
+    await page.getByRole('tab', { name: /^Changes\b/ }).click()
     const file = page.locator('main button[aria-expanded]').filter({ hasText: '+' }).first()
     await expect(file).toBeVisible()
     const motion = await recordMotion(page, 'main [data-slot="collapsible-content"]')

@@ -33,8 +33,8 @@ test.describe('Checks on a pull request', () => {
   test('refreshes by itself and allows merging once required checks pass @regression', async ({ admin, github }) => {
     await github.pull(12, { checks: [checkRun('Unit tests', { status: 'IN_PROGRESS', conclusion: null })] })
     await openPull(admin, github.path(12))
-    await admin.getByRole('tab', { name: 'Pipeline' }).click()
     await authorizeGithub(admin)
+    await admin.getByRole('tab', { name: 'Pipeline' }).click()
     await expect(action(admin, 'Merge…')).toBeDisabled()
     await expect(admin.getByText('Waiting for required checks: Unit tests.')).toBeVisible()
 
