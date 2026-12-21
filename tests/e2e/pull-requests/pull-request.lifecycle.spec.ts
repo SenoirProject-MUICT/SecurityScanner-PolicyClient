@@ -37,4 +37,18 @@ test.describe('Lifecycle merge step', () => {
   test('a branch that is behind its target holds the merge @regression', async () => {
     expect(merge({ mergeState: 'behind' }).summary).toContain('behind main')
   })
+
+  test('uses the live draft flag, not the imported copy @regression', async () => {
+    // The status poll says draft while the imported request still says it is not.
+    const step = merge({ isDraft: true })
+    expect(step.summary).not.toBe('Ready to merge')
+    expect(step.holding).toContain('draft')
+  })
+
+  test('does not call a merge ready while GitHub is still checking mergeability @regression', async () => {
+    const step = merge({ mergeable: 'unknown' })
+    expect(step.summary).not.toBe('Ready to merge')
+    expect(step.summary).toContain('Checking')
+    expect(step.holding).toBeNull()
+  })
 })

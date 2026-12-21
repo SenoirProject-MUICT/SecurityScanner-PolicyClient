@@ -36,7 +36,8 @@ export function buildLifecycle(request: ReviewRequest, status: PullRequestStatus
         : { id: 'review', label: 'Review', status: 'neutral', summary: 'No review required', holding: null }
   // The merge decision comes from GitHub's live state. When the signed-in account may act and GitHub blocks the merge, the step says so; the actions under it print the API's own reason once.
   const apiReason = status.githubLogin && !status.actions.merge.allowed ? status.actions.merge.reason : null
-  const hold = request.isDraft ? 'it is a draft'
+  // Draft and mergeability come from the live status; the imported request can lag behind a poll.
+  const hold = status.isDraft ? 'it is a draft'
     : status.mergeable === 'conflicting' ? 'it has merge conflicts'
       : status.mergeState === 'behind' ? `the branch is behind ${status.targetBranch}`
         : checks.holding ?? review.holding
@@ -46,7 +47,8 @@ export function buildLifecycle(request: ReviewRequest, status: PullRequestStatus
     : status.state === 'closed' ? { id: 'merge', label: 'Merge', status: 'neutral', summary: 'Closed without merging', holding: null, terminal: true }
       : apiReason ? { id: 'merge', label: 'Merge', status: 'neutral', summary: 'Not ready to merge.', holding: 'GitHub is blocking the merge' }
         : hold ? { id: 'merge', label: 'Merge', status: 'neutral', summary: `Not ready: ${hold}.`, holding: hold }
-          : { id: 'merge', label: 'Merge', status: 'success', summary: 'Ready to merge', holding: null }
+          : status.mergeable === 'unknown' ? { id: 'merge', label: 'Merge', status: 'in_progress', summary: 'Checking whether it can merge…', holding: null }
+            : { id: 'merge', label: 'Merge', status: 'success', summary: 'Ready to merge', holding: null }
   return [opened, { id: 'checks', label: 'Checks', status: checks.status, summary: checks.summary, holding: checks.holding }, review, merge]
 }
 
