@@ -6,7 +6,7 @@ from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import GitHubError, get_github_app
 from policydesk_api.integrations.github_pull_requests import get_checks_state
 from policydesk_api.repositories import repository_integrations as repository
-from policydesk_api.services import repository_sync
+from policydesk_api.services import repository_sync, scan_import
 
 logger = logging.getLogger("policydesk.api.github_webhooks")
 
@@ -70,6 +70,47 @@ def _handle_checks(admin: Any, payload: dict) -> Outcome:
     return "processed"
 
 
+def _scan_target(admin: Any, payload: dict) -> tuple[dict, dict] | None:
+    connection = _connection_for(admin, payload)
+    if not connection or connection["status"] != "active":
+        return None
+    repo = repository.get_repository_by_provider_id(
+        admin, (payload.get("repository") or {}).get("id") or 0
+    )
+    if not repo or not repo["is_linked"] or repo["connection_id"] != connection["id"]:
+        return None
+    return connection, repo
+
+
+def _handle_workflow_run(admin: Any, payload: dict) -> Outcome:
+    target = _scan_target(admin, payload)
+    run = payload.get("workflow_run") or {}
+    if not target or run.get("status") != "completed":
+        return "ignored"
+    connection, repo = target
+    client = scan_import.github_scans(connection, repo)
+    settings = scan_import.scanner_settings(admin, repo)
+    return (
+        "processed"
+        if scan_import.import_run(admin, client, repo, settings, run, source="webhook")
+        else "ignored"
+    )
+
+
+def _handle_check_run(admin: Any, payload: dict) -> Outcome:
+    summary = _handle_checks(admin, payload)
+    imported = False
+    if payload.get("action") in {"created", "in_progress"}:
+        check = payload.get("check_run") or {}
+        if (check.get("app") or {}).get("slug") == "github-actions":
+            target = _scan_target(admin, payload)
+            if target:
+                connection, repo = target
+                client = scan_import.github_scans(connection, repo)
+                imported = scan_import.import_active_check(admin, client, repo, check)
+    return "processed" if imported else summary
+
+
 def _handle_installation(admin: Any, payload: dict) -> Outcome:
     connection = _connection_for(admin, payload)
     if not connection:
@@ -97,7 +138,11 @@ def _handle_installation_repositories(admin: Any, payload: dict) -> Outcome:
 
 
 HANDLERS: dict[str, tuple[frozenset[str | None], Callable[[Any, dict], Outcome]]] = {
-    "check_run": (frozenset({"created", "completed", "rerequested"}), _handle_checks),
+    "check_run": (
+        frozenset({"created", "in_progress", "completed", "rerequested"}),
+        _handle_check_run,
+    ),
+    "workflow_run": (frozenset({"completed"}), _handle_workflow_run),
     "check_suite": (frozenset({"requested", "rerequested", "completed"}), _handle_checks),
     # Commit status events have no action.
     "status": (frozenset({None}), _handle_checks),

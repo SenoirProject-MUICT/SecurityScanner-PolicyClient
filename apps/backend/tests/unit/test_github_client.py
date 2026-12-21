@@ -287,3 +287,22 @@ def test_browser_urls_point_at_the_matching_web_host(app, api_url, web_url):
 def test_every_setting_is_needed_to_count_as_configured(app, missing):
     assert app.configured
     assert not github.GitHubApp(app.settings.model_copy(update={missing: ""})).configured
+
+
+def test_scanner_installation_tokens_are_read_only_and_repository_scoped(app, fake):
+    import json
+
+    route = token_route(fake)
+    app.installation_token(1)
+    app.scanner_installation_token(1, 8)
+    app.scanner_installation_token(1, 8)
+    app.scanner_installation_token(1, 9)
+
+    assert route.call_count == 3
+    assert not route.calls[0].request.content
+    expected = {"actions": "read", "checks": "read", "contents": "read", "pull_requests": "read"}
+    assert json.loads(route.calls[1].request.content) == {
+        "repository_ids": [8],
+        "permissions": expected,
+    }
+    assert json.loads(route.calls[2].request.content)["repository_ids"] == [9]

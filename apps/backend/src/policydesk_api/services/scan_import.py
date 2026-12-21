@@ -1,0 +1,389 @@
+import base64
+import re
+from binascii import Error as Base64Error
+from datetime import UTC, datetime, timedelta
+from functools import lru_cache
+
+import yaml
+
+from policydesk_api.integrations.github import GitHubError, GitHubNotFound, get_github_app
+from policydesk_api.integrations.github_scans import GitHubScans, InvalidArtifact
+from policydesk_api.services.scan_records import (
+    MAX_FINDINGS,
+    ZIP_LIMIT,
+    InvalidScanRecord,
+    parse_annotations,
+    parse_record,
+)
+
+_WORKFLOW = re.compile(r"\.github/workflows/[A-Za-z0-9_. -]+\.ya?ml")
+_SHA = re.compile(r"[a-f0-9]{40}")
+_ACTION = re.compile(r"senoirproject-muict/securityscanner-scanner/action@[^\s@]+", re.I)
+_CHECK_URL = re.compile(r"https://github\.com/[^/]+/[^/]+/actions/runs/(\d+)/job/(\d+)")
+
+
+def valid_head_sha(value) -> str | None:
+    return value if isinstance(value, str) and _SHA.fullmatch(value) else None
+
+
+def _identifier(value) -> int | None:
+    return value if type(value) is int and 0 < value < 2**63 else None
+
+
+def github_scans(connection: dict, repo: dict) -> GitHubScans:
+    app = get_github_app()
+    return GitHubScans(
+        app,
+        app.scanner_installation_token(
+            connection["installation_id"], repo["provider_repository_id"]
+        ),
+        repo["owner"],
+        repo["name"],
+    )
+
+
+def scanner_settings(admin, repo: dict) -> dict:
+    response = (
+        admin.table("repository_scanner_settings")
+        .select("*")
+        .eq("repository_id", repo["id"])
+        .maybe_single()
+        .execute()
+    )
+    return response.data if response else {}
+
+
+def workflow_traits(blob: dict | None) -> tuple[bool, bool] | None:
+    """Return scanner-action and local-dependency presence for bounded workflow YAML."""
+    if not blob or blob.get("type") != "file" or blob.get("encoding") != "base64":
+        return None
+    content = blob.get("content")
+    if not isinstance(content, str) or len(content) > 350_000:
+        return None
+    return _inspect_workflow(valid_head_sha(blob.get("sha")), "".join(content.split()))
+
+
+@lru_cache(maxsize=64)
+def _inspect_workflow(_blob_sha: str | None, content: str) -> tuple[bool, bool] | None:
+    try:
+        loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+        data = base64.b64decode(content, validate=True)
+        for event in yaml.parse(data, Loader=loader):
+            if getattr(event, "anchor", None) is not None:
+                return None
+        workflow = yaml.load(data, Loader=loader)
+    except (Base64Error, yaml.YAMLError, UnicodeError, ValueError, RecursionError):
+        return None
+    jobs = workflow.get("jobs") if isinstance(workflow, dict) else None
+    if not isinstance(jobs, dict) or len(jobs) > 256:
+        return None
+    scanner = local = False
+    for job in jobs.values():
+        if not isinstance(job, dict):
+            return None
+        uses = job.get("uses")
+        local |= isinstance(uses, str) and uses.startswith("./")
+        steps = job.get("steps", [])
+        if not isinstance(steps, list) or len(steps) > 256:
+            return None
+        for step in steps:
+            if not isinstance(step, dict):
+                return None
+            uses = step.get("uses")
+            if isinstance(uses, str):
+                local |= uses.startswith("./")
+                scanner |= _ACTION.fullmatch(uses) is not None
+    return scanner, local
+
+
+def authority_for(
+    trust_enabled: bool,
+    head_repo_id: int | None,
+    repository_id: int,
+    head_blob: str | None,
+    default_blob: str | None,
+) -> str | None:
+    if head_repo_id != repository_id:
+        return "fork"
+    if not trust_enabled:
+        return "trust_off"
+    if not default_blob:
+        return "workflow_only_on_branch"
+    if default_blob != head_blob:
+        return "workflow_changed"
+    return None
+
+
+def _timestamp(value) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        stamp = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return stamp if stamp.tzinfo else None
+
+
+def artifact_for(artifacts: list[dict], run: dict) -> dict | None:
+    start = _timestamp(run.get("run_started_at"))
+    end = _timestamp(run.get("updated_at"))
+    if start is None or end is None:
+        raise GitHubError("GitHub did not provide the scan attempt’s time range.")
+    matches = [
+        artifact
+        for artifact in artifacts
+        if (created := _timestamp(artifact.get("created_at"))) is not None
+        and start <= created <= end
+    ]
+    if len(matches) > 1:
+        raise InvalidArtifact("Multiple scanner artifacts match the same attempt.")
+    return matches[0] if matches else None
+
+
+def scan_outcome(
+    record: dict | None,
+    annotations: list[dict],
+    conclusion: str | None,
+    record_error: str | None,
+) -> dict:
+    findings, errors = parse_annotations(annotations)
+    if record is None:
+        verdict = "nothing_to_scan" if conclusion == "success" and record_error is None else "error"
+        reasons = ([record_error] if record_error else []) + (errors if verdict == "error" else [])
+        if verdict == "error" and not reasons:
+            reasons = ["The scanner check did not succeed and produced no audit record."]
+        return {"verdict": verdict, "reasons": reasons, "findings": findings}
+    severity = record["finding_counts"]
+    total = sum(severity.values())
+    return {
+        "verdict": record["verdict"],
+        "reasons": record["reasons"],
+        "severity_counts": severity,
+        "category_counts": record["category_counts"],
+        "finding_count_total": total,
+        "findings_truncated": total > len(findings),
+        "record": record,
+        "findings": findings,
+        **{
+            key: record.get(key)
+            for key in (
+                "content_hash",
+                "scanner_version",
+                "rulepack_version",
+                "policy_source",
+                "policy_version",
+                "policy_hash",
+            )
+        },
+    }
+
+
+def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: str) -> dict:
+    provider_id = repo["provider_repository_id"]
+    pulls = run.get("pull_requests") or []
+    if not pulls and run.get("event") in ("pull_request", "pull_request_target"):
+        try:
+            pulls = client.pull_requests_at(head_sha)
+        except GitHubNotFound:
+            return {}
+    matching = [
+        pull
+        for pull in pulls
+        if _identifier(pull.get("number"))
+        and (pull.get("base", {}).get("repo") or {}).get("id") == provider_id
+        and pull.get("head", {}).get("sha") == head_sha
+    ]
+    # A shared commit can belong to multiple pull requests. Avoid attributing evidence arbitrarily.
+    if len(matching) != 1:
+        return {}
+    pull = matching[0]
+    number = pull["number"]
+    response = (
+        admin.table("merge_requests")
+        .select("id")
+        .eq("repository_id", repo["id"])
+        .eq("workspace_id", repo["workspace_id"])
+        .eq("number", number)
+        .maybe_single()
+        .execute()
+    )
+    return {
+        "merge_request_id": response.data["id"] if response and response.data else None,
+        "pr_number": number,
+        "pr_url": f"{repo['html_url'].rstrip('/')}/pull/{number}",
+        "base_sha": valid_head_sha(pull["base"].get("sha")),
+    }
+
+
+def _read_record(client: GitHubScans, run: dict, name: str) -> tuple[dict | None, str | None]:
+    try:
+        artifact = artifact_for(client.artifacts(run["id"], name), run)
+        if not artifact:
+            return None, None
+        if artifact.get("expired"):
+            return None, "The scan record is no longer on GitHub."
+        size = artifact.get("size_in_bytes")
+        if type(size) is int and size > ZIP_LIMIT:
+            raise InvalidArtifact("Scanner artifact exceeds the compressed size limit.")
+        artifact_id = _identifier(artifact.get("id"))
+        if artifact_id is None:
+            raise InvalidArtifact("The scanner artifact has an invalid identifier.")
+        data = client.download(artifact_id, ZIP_LIMIT)
+        if data is None:
+            return None, "The scan record is no longer on GitHub."
+        return parse_record(data), None
+    except (InvalidArtifact, InvalidScanRecord) as error:
+        return None, str(error)
+
+
+def _ran_in_attempt(job: dict, attempt: int, run: dict) -> bool:
+    started, attempt_started = (
+        _timestamp(job.get("started_at")),
+        _timestamp(run.get("run_started_at")),
+    )
+    return (
+        job.get("run_attempt") == attempt
+        and started is not None
+        and attempt_started is not None
+        and started >= attempt_started
+    )
+
+
+def import_run(
+    admin,
+    client: GitHubScans,
+    repo: dict,
+    settings: dict,
+    run: dict,
+    *,
+    source: str,
+    active_check_id: int | None = None,
+) -> bool:
+    run_id = _identifier(run.get("id"))
+    attempt = _identifier(run.get("run_attempt"))
+    head_sha = valid_head_sha(run.get("head_sha"))
+    raw_path = run.get("path")
+    path = raw_path.split("@", 1)[0] if isinstance(raw_path, str) else ""
+    if not run_id or not attempt or not head_sha or not _WORKFLOW.fullmatch(path):
+        return False
+    complete = run.get("status") == "completed"
+    if not complete and active_check_id is None:
+        return False
+    provider_repo = repo["provider_repository_id"]
+    run_repo = (run.get("repository") or {}).get("id")
+    if run_repo != provider_repo:
+        return False
+    override = settings.get("workflow_path_override")
+    configured = override or settings.get("detected_workflow_path")
+    if override and path != override:
+        return False
+    head_repo = (run.get("head_repository") or {}).get("id")
+    # Read workflow content at the immutable run commit, including fork commits accessible via the base repo.
+    head = client.workflow(path, head_sha)
+    traits = workflow_traits(head)
+    recognized = configured == path or bool(traits and traits[0])
+    fork_workflow_unavailable = head_repo != provider_repo and head is None
+    if not recognized and not fork_workflow_unavailable:
+        return False
+    default_branch = client.default_branch(provider_repo)
+    default = client.workflow(path, f"refs/heads/{default_branch}")
+    if not recognized:
+        default_traits = workflow_traits(default)
+        if not default_traits or not default_traits[0]:
+            return False
+    reason = authority_for(
+        settings.get("trust_default_branch_only", True),
+        head_repo,
+        provider_repo,
+        valid_head_sha(head.get("sha")) if head else None,
+        valid_head_sha(default.get("sha")) if default else None,
+    )
+    if reason is None and (traits is None or traits[1]):
+        reason = "workflow_unverified_dependencies"
+    named = [
+        job
+        for job in client.jobs(run_id, attempt)
+        if job.get("name") == (settings.get("check_name") or "skillscan")
+        and (active_check_id is None or job.get("id") == active_check_id)
+    ]
+    # A re-run of other jobs lists the scanner job carried over from an earlier attempt: that is not
+    # this attempt's result and must not replace the earlier verdict.
+    jobs = [job for job in named if _ran_in_attempt(job, attempt, run)]
+    if named and not jobs:
+        return False
+    if active_check_id is not None and not jobs:
+        return False
+    job = jobs[0] if len(jobs) == 1 else {}
+    check_id = _identifier(job.get("id"))
+    pr = _pull_request(admin, client, repo, run, head_sha)
+    values = {
+        **pr,
+        "repository_id": repo["id"],
+        "workspace_id": repo["workspace_id"],
+        "provider_run_id": run_id,
+        "run_attempt": attempt,
+        "head_sha": head_sha,
+        "workflow_path": path,
+        "event_name": run["event"],
+        "check_run_id": check_id,
+        "source": source,
+        "authority": "advisory" if reason else "trusted",
+        "advisory_reason": reason,
+        "status": "completed" if complete else "pending",
+        "started_at": run.get("run_started_at"),
+        "completed_at": run.get("updated_at") if complete else None,
+    }
+    files = []
+    findings = []
+    if complete:
+        record, error = _read_record(
+            client, run, settings.get("artifact_name") or "skillscan-record"
+        )
+        annotations = client.annotations(check_id, MAX_FINDINGS + 100) if check_id else []
+        if record is None and error is None and not job:
+            # The workflow's own conclusion says nothing about the scanner: never turn it into "nothing to scan".
+            error = "The scanner check was not found, or matched more than one job, in the workflow run."
+        conclusion = job.get("conclusion") if job else None
+        outcome = scan_outcome(record, annotations, conclusion, error)
+        findings = outcome.pop("findings")
+        values.update(outcome, ingested_at=datetime.now(UTC).isoformat())
+        if record is None and error is None:
+            completed = _timestamp(run.get("updated_at"))
+            if completed is not None:
+                values["record_retry_until"] = (completed + timedelta(minutes=15)).isoformat()
+        if record:
+            if reason is None and record.get("policy_source") not in ("default", "platform"):
+                values.update(
+                    authority="advisory", advisory_reason="workflow_unverified_dependencies"
+                )
+            files = [
+                {"path": path, "sha256": digest} for path, digest in record["file_hashes"].items()
+            ]
+    admin.rpc(
+        "store_scan_attempt",
+        {
+            "p_run": values,
+            "p_files": files,
+            "p_findings": findings,
+            "p_connection_id": repo["connection_id"],
+        },
+    ).execute()
+    return True
+
+
+def import_active_check(admin, client: GitHubScans, repo: dict, check: dict) -> bool:
+    match = _CHECK_URL.fullmatch(check.get("details_url") or "")
+    check_id = _identifier(check.get("id"))
+    if not match or not check_id or int(match[2]) != check_id:
+        return False
+    settings = scanner_settings(admin, repo)
+    if check.get("name") != (settings.get("check_name") or "skillscan"):
+        return False
+    run = client.run(int(match[1]))
+    if check.get("head_sha") != run.get("head_sha") or (check.get("check_suite") or {}).get(
+        "id"
+    ) != run.get("check_suite_id"):
+        return False
+    return import_run(
+        admin, client, repo, settings, run, source="webhook", active_check_id=check_id
+    )
