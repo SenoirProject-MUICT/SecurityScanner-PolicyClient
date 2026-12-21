@@ -251,3 +251,19 @@ five most recent attempts per workflow run.
 ```cron
 20 2 * * * cd /path/to/apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.reconcile_scans
 ```
+
+### Scanner review decision events
+
+The review queue exposes its API in OpenAPI under **scan reviews**. Reviewers can
+use the scan IDs in a review to load evidence through the existing scan API. A
+carried-over decision keeps the original evidence ID in `decision_scan_run_id`.
+
+The service-role-readable `scan_review_events` table is the interface for training
+capture. A `completed` or `edited` row is committed with the decision and includes
+the event ID, workspace ID, review ID, actor ID, timestamp, and original evidence
+scan ID. Its `details` contains the revision, decision, risk type keys, severity,
+reason, and catalogue version. Treat the event ID as the delivery identity and
+apply only newer revisions to the training record keyed by review ID. Assignment,
+carry-over, and supersession events do not create training records. Historical
+catalogue membership is available by version through `read_scan_risk_types`.
+An unversioned read also returns retired definitions.
