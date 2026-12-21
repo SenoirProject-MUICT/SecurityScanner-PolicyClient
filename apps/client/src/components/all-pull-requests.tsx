@@ -1,3 +1,4 @@
+import './policies.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { AlertCircle, ListFilter, Search, X } from 'lucide-react'
@@ -66,7 +67,7 @@ export function AllPullRequests({ state, linkedRepositoryIds, isImporting, syncK
         {filterCount > 0 && <span className="library-filter-badge" aria-label={`${filterCount} applied`}>{filterCount}</span>}
       </Button>
     </div>
-    {isFiltered && <div role="group" aria-label="Applied filters" className="library-applied">
+    {isFiltered && <div role="group" aria-label="Applied filters" className="library-applied mb-4">
       <span className="library-applied-count">{visible.length} of {linked.length}</span>
       {filters.repos.map((name) => chip(`r-${name}`, name, `Remove repository filter ${name}`, () => change({ ...filters, repos: filters.repos.filter((item) => item !== name) })))}
       {filters.checks && chip('checks', `Checks: ${checksLabel}`, 'Remove checks filter', () => change({ ...filters, checks: '' }))}

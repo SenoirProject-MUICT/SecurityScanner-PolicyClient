@@ -67,6 +67,29 @@ test.describe('Repository area: all open pull requests', () => {
     await expect(list.getByRole('link')).toHaveCount(5)
   })
 
+  test('the filter sheet and applied chips are styled when Repository is the first page opened @regression', async ({ page, team }) => {
+    await team.as('admin')
+    await connectMock(page, team.workspaceId)
+    // A fresh load, so no other page has pulled in shared styles first.
+    await page.goto(`/${team.workspaceId}/repositories?repo=payments-api`)
+
+    await page.getByRole('button', { name: /^Filters/ }).click()
+    const sheet = page.getByRole('dialog', { name: 'Filters' })
+    const first = (await sheet.getByRole('checkbox', { name: 'infra-config' }).boundingBox())!
+    const second = (await sheet.getByRole('checkbox', { name: 'payments-api' }).boundingBox())!
+    // Each option is its own row with room to tap, not text run together on one line.
+    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height)
+    expect(first.height).toBeGreaterThanOrEqual(32)
+    await expect(sheet.getByRole('radio', { name: 'Failed' })).toHaveCSS('display', 'flex')
+    await sheet.getByRole('button', { name: /^Show \d+ pull request/ }).click()
+    await expect(sheet).toBeHidden()
+
+    const chip = page.getByRole('group', { name: 'Applied filters' }).getByRole('button', { name: 'Remove repository filter payments-api' })
+    await expect(chip).toHaveCSS('padding-left', '8px')
+    expect((await chip.boundingBox())!.height).toBeLessThan(40)
+    expect((await chip.locator('svg').boundingBox())!.width).toBeLessThanOrEqual(16)
+  })
+
   test('shows a clear empty result when filters match nothing @regression', async ({ page, team }) => {
     await team.as('admin')
     await connectMock(page, team.workspaceId)
