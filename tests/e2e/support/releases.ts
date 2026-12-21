@@ -25,6 +25,10 @@ export type FakeUpdates = {
   blockedReason?: string | null
   manualSteps?: string[]
   checkError?: string | null
+  /** An update the server is already running, or one that has ended. */
+  job?: { token: string; to: string; state: 'running' | 'restarting' | 'failed' | 'rollback-failed' } | null
+  /** What the progress endpoint says while a job runs. */
+  steps?: Array<{ id: string; label: string; state: 'pending' | 'running' | 'done' | 'failed' }>
 }
 
 function corsHeaders(route: Route) {
@@ -49,6 +53,10 @@ function answerEmpty(route: Route, status = 204) {
 export async function fakeUpdates(page: Page, options: FakeUpdates = {}) {
   const updates: string[] = []
   const releases = options.releases ?? []
+  await page.route(/\/api\/v1\/updates\/progress$/, async (route) => {
+    if (route.request().method() === 'OPTIONS') return answerEmpty(route, 204)
+    return answer(route, { state: options.job?.state ?? 'running', from: installed, to: options.job?.to ?? '', steps: options.steps ?? [], message: '', log: [], rolledBack: false })
+  })
   await page.route(/\/api\/v1\/(?:platform\/update$|updates\/history\?)/, async (route) => {
     const request = route.request()
     if (request.method() === 'OPTIONS') return answerEmpty(route, 204)
@@ -64,7 +72,7 @@ export async function fakeUpdates(page: Page, options: FakeUpdates = {}) {
       currentVersion: installed, enabled: true, latest: releases[0] ?? null, releases, releasesUrl,
       updateAvailable: releases.length > 0, canUpdate: releases.length > 0 && (options.canUpdate ?? true),
       blockedReason: options.blockedReason ?? null, manualSteps: options.manualSteps ?? [], checkError: options.checkError ?? null,
-      releasesBehind: releases.length, installedAt: null, checkedAt: null, job: null,
+      releasesBehind: releases.length, installedAt: null, checkedAt: null, job: options.job ? { token: options.job.token, to: options.job.to, state: options.job.state } : null,
     })
   })
   return { updates }

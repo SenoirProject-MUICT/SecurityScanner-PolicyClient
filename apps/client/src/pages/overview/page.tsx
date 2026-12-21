@@ -5,7 +5,7 @@ import { CalendarClock, Check, ChevronRight, CircleCheck, CircleDashed, CircleMi
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
-import { GettingStarted, GettingStartedLoading, SetupNextStep } from '@/components/getting-started'
+import { GettingStarted, GettingStartedLoading } from '@/components/getting-started'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import type { PolicyStarter } from '@/constants/policy-starters'
 import { useWorkspaceNavigate, withWorkspaceId } from '@/libs/workspaces/navigation'
@@ -218,7 +218,6 @@ export function OverviewPage() {
     {isLoading && <p className="sr-only" role="status">Loading your policy workspace</p>}
     {header(description)}
     {error && <div className="page-alert" role="alert"><span>{error}</span><Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button></div>}
-    {!error && <SetupNextStep isOwner={isOwner} onNavigate={navigate} />}
     <div className="ov-layout">
       <div className="ov-main">
         <section className="ov-stats" aria-label="Workspace numbers" style={{ '--ov-stat-count': showPullRequestStat ? 4 : 3 } as CSSProperties}>

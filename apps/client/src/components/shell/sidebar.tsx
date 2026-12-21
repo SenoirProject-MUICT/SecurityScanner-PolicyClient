@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, useSidebar } from '@/components/ui/sidebar'
 import { SidebarBrand } from '@/components/shell/sidebar-brand'
 import { SidebarNav } from '@/components/shell/sidebar-nav'
+import { SidebarCards } from '@/components/shell/sidebar-cards'
 import { ShellFooter, type FooterLayout } from '@/components/shell/shell-footer'
 import { SidebarTools } from '@/components/shell/sidebar-tools'
 import { WorkspaceMenu } from '@/components/shell/workspace-menu-dialog'
@@ -36,8 +37,8 @@ export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWor
   // On phones the sidebar is a drawer over the page, so it has to close once you've gone somewhere.
   useEffect(() => { setOpenMobile(false) }, [pathname, setOpenMobile])
 
-  // Toasts draw above the drawer at the bottom, over the footer. The update notice is infinite;
-  // any long-lived toast would block the same corner. Clear them each time the drawer opens.
+  // Toasts draw above the drawer at the bottom, over the footer. A long-lived toast would block
+  // that corner, so clear them each time the drawer opens.
   useEffect(() => { if (isMobile && openMobile) toast.dismiss() }, [isMobile, openMobile])
 
   function openSearch() {
@@ -72,6 +73,7 @@ export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWor
       </nav>
     </SidebarContent>
     <SidebarFooter className="app-sidebar-footer">
+      <SidebarCards layout={layout} onCloseDrawer={() => setOpenMobile(false)} />
       <ShellFooter layout={layout} workspaceId={workspaceId} onCloseDrawer={() => setOpenMobile(false)} />
     </SidebarFooter>
   </Sidebar>

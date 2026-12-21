@@ -17,6 +17,7 @@ import type { FooterLayout } from '@/components/shell/shell-footer'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import { useOpenSettings } from '@/components/shell/open-settings'
+import { SetupGuideRestoreItem, SetupGuideRestoreSheetRow } from '@/components/shell/setup-guide-restore'
 
 /** The person, at the bottom of the sidebar, with the menu that belongs to them. */
 export function SidebarProfile({ layout, onCloseDrawer }: { layout: FooterLayout; onCloseDrawer?: () => void }) {
@@ -68,6 +69,7 @@ export function SidebarProfile({ layout, onCloseDrawer }: { layout: FooterLayout
           <div className="shell-menu-divider" />
           <button type="button" className="shell-sheet-row" onClick={() => { setOpen(false); onCloseDrawer?.(); openSettings('account', trigger.current) }}><UserRound aria-hidden="true" strokeWidth={1.75} />Account</button>
           <div className="shell-menu-divider" />
+          <SetupGuideRestoreSheetRow onDone={() => setOpen(false)} />
           <button type="button" className="shell-sheet-row" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" strokeWidth={1.75} />Sign out</button>
         </div>
       </SheetContent>
@@ -84,6 +86,7 @@ export function SidebarProfile({ layout, onCloseDrawer }: { layout: FooterLayout
         <ProfileHeader name={name} email={email} src={user?.avatarUrl} />
         <DropdownMenuSeparator />
         <DropdownMenuItem className="shell-menu-row" onClick={() => openSettings('account', trigger.current)}><UserRound aria-hidden="true" strokeWidth={1.75} />Account</DropdownMenuItem>
+        <SetupGuideRestoreItem />
         <DropdownMenuSeparator />
         <DropdownMenuItem className="shell-menu-row" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" strokeWidth={1.75} />Sign out</DropdownMenuItem>
       </DropdownMenuContent>
