@@ -106,12 +106,6 @@ class GitHubSetup(GitHubScans):
             raise GitHubError(UNKNOWN_RESULT)
         return oid
 
-    def find_pull(self, branch: str) -> dict | None:
-        pulls = self._json(
-            "/pulls", {"head": f"{self.owner}:{branch}", "state": "open", "per_page": 1}
-        )
-        return pulls[0] if isinstance(pulls, list) and pulls else None
-
     def open_pull(self, title: str, body: str, head: str, base: str) -> dict:
         _checked_branch(head)
         return self._write(

@@ -130,3 +130,30 @@ begin
   return new;
 end;
 $$;
+
+-- Opening a request and storing the status link happen together: if either fails, neither is kept, so the
+-- repository status never misses an open setup pull request.
+create function public.open_scanner_setup_request(
+  p_request uuid, p_number integer, p_url text, p_branch text
+) returns public.scanner_setup_requests
+language plpgsql security definer set search_path = '' as $$
+declare
+  saved public.scanner_setup_requests;
+begin
+  update public.scanner_setup_requests
+    set state = 'open', pr_number = p_number, pr_url = p_url, branch = p_branch
+    where id = p_request and state = 'pending'
+    returning * into saved;
+  if not found then
+    raise exception 'The setup request is not pending' using errcode = 'P0002';
+  end if;
+  insert into public.repository_scanner_settings (repository_id, setup_pr_url)
+  values (saved.repository_id, p_url)
+  on conflict (repository_id) do update set setup_pr_url = excluded.setup_pr_url;
+  return saved;
+end;
+$$;
+revoke all on function public.open_scanner_setup_request(uuid, integer, text, text)
+  from public, anon, authenticated;
+grant execute on function public.open_scanner_setup_request(uuid, integer, text, text)
+  to service_role;

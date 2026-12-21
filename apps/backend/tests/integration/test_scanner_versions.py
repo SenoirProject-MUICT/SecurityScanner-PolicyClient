@@ -43,10 +43,10 @@ def published(db, owner):
         ), name
 
     yield publish
+    # One atomic swap: other tests read the default concurrently and must never see none.
+    owner.patch(f"{ROOT}/{SEED}", json={"make_default": True})
     for name in names:
         db.delete("scanner_versions", version=name)
-    db.update("scanner_versions", {"is_default": False}, is_default=True)
-    db.update("scanner_versions", {"is_default": True}, version=SEED)
 
 
 def defaults(db) -> list[str]:

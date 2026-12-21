@@ -64,12 +64,6 @@ class FakeRepository:
         self.commits.append({"branch": branch, "files": files, "message": message})
         return "c" * 40
 
-    def find_pull(self, branch):
-        return next(
-            (p for p in self.pulls.values() if p["head"]["ref"] == branch and p["state"] == "open"),
-            None,
-        )
-
     def open_pull(self, title, body, head, base):
         number = 7 + len(self.pulls)
         self.pulls[number] = {
@@ -128,7 +122,8 @@ def paths(repo):
     return root, f"{root}/suggestions", f"{root}/preview", f"{root}/pull-request"
 
 
-CHOICES = {"skills": ["skills/**"], "knowledge": ["knowledge/**"]}
+# Pinned: another test may move the platform default while this one runs.
+CHOICES = {"skills": ["skills/**"], "knowledge": ["knowledge/**"], "version": SEED_VERSION}
 
 
 def setup_rows(db, repo):
@@ -168,7 +163,7 @@ def test_preview_renders_both_files_for_a_fresh_repository(setup_workspace, host
     response = admin.post(paths(repo)[2], workspace, json=CHOICES)
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["version"]["version"] == SEED_VERSION or body["version"]["is_default"]
+    assert body["version"]["version"] == SEED_VERSION
     assert [(f["path"], f["action"]) for f in body["files"]] == [
         ("job.yml", "create"),
         (WORKFLOW, "create"),
@@ -297,6 +292,80 @@ def test_a_pull_request_closed_on_github_is_replaced_not_reused(setup_workspace,
     assert host.created[1].startswith("policydesk/skillscan-setup-")
     states = [row["state"] for row in setup_rows(db, repo)]
     assert states == ["closed", "open"]
+
+
+def test_someone_elses_pull_request_from_the_preferred_branch_is_not_adopted(
+    setup_workspace, host, db
+):
+    _, admin, _, _, workspace, repo = setup_workspace
+    host.branches["policydesk/skillscan-setup"] = SHA
+    other = host.open_pull("Unrelated", "x", "policydesk/skillscan-setup", "main")
+    response = admin.post(paths(repo)[3], workspace, json=CHOICES)
+    assert response.status_code == 201, response.text
+    assert response.json()["number"] != other["number"]
+    assert response.json()["branch"].startswith("policydesk/skillscan-setup-")
+    assert host.commits[0]["branch"] == response.json()["branch"]
+    assert [row["pr_number"] for row in setup_rows(db, repo)] == [response.json()["number"]]
+
+
+def test_the_status_link_is_stored_with_the_request_and_repaired_on_reuse(
+    setup_workspace, host, db
+):
+    _, admin, _, _, workspace, repo = setup_workspace
+    opened = admin.post(paths(repo)[3], workspace, json=CHOICES).json()
+
+    def link():
+        rows = db.select("repository_scanner_settings", order="repository_id", repository_id=repo)
+        return rows[0]["setup_pr_url"]
+
+    assert link() == opened["url"]
+    db.update("repository_scanner_settings", {"setup_pr_url": None}, repository_id=repo)
+    again = admin.post(paths(repo)[3], workspace, json=CHOICES)
+    assert again.status_code == 200 and link() == opened["url"]
+
+
+def test_opening_the_request_and_storing_the_link_is_one_database_call(setup_workspace, db):
+    _, _, _, _, workspace, repo = setup_workspace
+    row = insert(
+        db,
+        "scanner_setup_requests",
+        {
+            "workspace_id": workspace,
+            "repository_id": repo,
+            "scanner_version": SEED_VERSION,
+            "mode": "pr",
+            "branch": "policydesk/skillscan-setup",
+        },
+    )
+    call = {
+        "p_request": row["id"],
+        "p_number": 5,
+        "p_url": "https://github.com/scanner-test/repo/pull/5",
+        "p_branch": "policydesk/skillscan-setup",
+    }
+    assert db.rpc("open_scanner_setup_request", call).json()["state"] == "open"
+    settings = db.select("repository_scanner_settings", order="repository_id", repository_id=repo)
+    assert settings[0]["setup_pr_url"] == call["p_url"]
+    # Only a pending request can be opened, so a repeat changes nothing.
+    assert db.rpc("open_scanner_setup_request", call).status_code >= 400
+
+
+def test_too_many_workflow_files_to_check_is_a_conflict_not_a_duplicate_workflow(
+    setup_workspace, host
+):
+    _, admin, _, _, workspace, repo = setup_workspace
+    host.files = {"skills/a/SKILL.md": "x"}
+    for number in range(25):
+        host.files[f".github/workflows/a{number:02}.yml"] = "name: x\non: push\njobs: {}\n"
+    host.files[".github/workflows/zzz-scan.yml"] = (
+        "name: scan\njobs:\n  s:\n    steps:\n      - uses: "
+        f"SenoirProject-MUICT/SecurityScanner-Scanner/action@{'b' * 40}\n"
+    )
+    for path in paths(repo)[2:]:
+        response = admin.post(path, workspace, json=CHOICES)
+        assert response.status_code == 409, response.text
+        assert response.json()["detail"]["code"] == "workflow_search_limited"
+    assert host.commits == [] and host.created == []
 
 
 def test_the_status_shows_the_open_setup_pr_and_clears_when_it_closes(

@@ -236,6 +236,15 @@ def _workflow_target(client: GitHubSetup, head: str) -> tuple[str, str | None, b
         blob = client.workflow(path, head)
         if blob and inspect_workflow(blob, None, "skillscan-record") is not None:
             return path, _decoded(blob, path), True
+    if len(candidates) > MAX_WORKFLOW_FILES:
+        # A scanner workflow may sit among the files not read. A second one would run beside it.
+        raise problem(
+            409,
+            "workflow_search_limited",
+            f"This repository has more than {MAX_WORKFLOW_FILES} workflow files, so Policy Desk cannot "
+            "confirm that none of them already runs the scanner. Add the scanner files yourself, or "
+            "remove workflows you no longer use and try again.",
+        )
     for name in (WORKFLOW_NAME, FALLBACK_WORKFLOW_NAME):
         path = f"{WORKFLOW_DIRECTORY}/{name}"
         if path not in paths:
@@ -524,21 +533,32 @@ def _claim(admin, repo: dict, version: dict, choices: SetupChoices, user: Authen
         return None
 
 
-def _record(admin, request: dict, repo: dict, pull: dict, branch: str) -> dict:
+def _restore_link(admin, row: dict) -> None:
+    """Re-store the status link of a request that is still open, in case an earlier write lost it."""
+    admin.table("repository_scanner_settings").upsert(
+        {"repository_id": row["repository_id"], "setup_pr_url": row["pr_url"]},
+        on_conflict="repository_id",
+    ).execute()
+
+
+def _record(admin, request: dict, pull: dict, branch: str) -> dict:
     url = pull.get("html_url")
     if not isinstance(pull.get("number"), int) or not isinstance(url, str):
         raise GitHubError("GitHub did not return the pull request it opened.")
-    saved = (
-        admin.table("scanner_setup_requests")
-        .update({"state": "open", "pr_number": pull["number"], "pr_url": url, "branch": branch})
-        .eq("id", request["id"])
+    # One database call: the request becomes open and the status link is stored, or neither happens.
+    return (
+        admin.rpc(
+            "open_scanner_setup_request",
+            {
+                "p_request": request["id"],
+                "p_number": pull["number"],
+                "p_url": url,
+                "p_branch": branch,
+            },
+        )
         .execute()
-        .data[0]
+        .data
     )
-    admin.table("repository_scanner_settings").upsert(
-        {"repository_id": repo["id"], "setup_pr_url": url}, on_conflict="repository_id"
-    ).execute()
-    return saved
 
 
 def open_pull_request(
@@ -553,6 +573,7 @@ def open_pull_request(
     with scanner_read(actions, ("setup", repo["id"])):
         existing, pending = _active(admin, repo, connection)
         if existing:
+            _restore_link(admin, existing)
             return _response(existing, reused=True), False
         if pending:
             raise problem(
@@ -568,6 +589,7 @@ def open_pull_request(
             # Another person claimed it between the check and the insert.
             existing, _ = _active(admin, repo, connection)
             if existing:
+                _restore_link(admin, existing)
                 return _response(existing, reused=True), False
             raise problem(
                 409,
@@ -598,11 +620,7 @@ def _open(
             )
         branch = BRANCH
         if not client.create_branch(branch, planned.head):
-            earlier = client.find_pull(branch)
-            if earlier:
-                # A setup pull request exists on GitHub that Policy Desk had no record of: adopt it.
-                row = _record(admin, request, repo, earlier, branch)
-                return _response(row, reused=True)
+            # The name is taken, possibly by someone else's branch or pull request. Never adopt it.
             branch = f"{BRANCH}-{request['id'][:8]}"
             if not client.create_branch(branch, planned.head):
                 raise GitHubRefused(422, f"The branch {branch} already exists.")
@@ -610,7 +628,7 @@ def _open(
         pull = client.open_pull(
             PR_TITLE, _body(repo, version, choices, planned.files), branch, planned.default_branch
         )
-        return _response(_record(admin, request, repo, pull, branch), reused=False)
+        return _response(_record(admin, request, pull, branch), reused=False)
     except GitHubRefused as error:
         raise problem(
             409,

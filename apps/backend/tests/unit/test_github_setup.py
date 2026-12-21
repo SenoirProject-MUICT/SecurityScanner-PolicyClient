@@ -150,15 +150,6 @@ def test_graphql_errors_become_a_refusal_with_the_message(client, fake):
     assert "Repository rule violations found" in str(error.value)
 
 
-def test_find_pull_looks_for_an_open_pull_request_from_the_branch(client, fake):
-    route = fake.get(f"{REPO}/pulls").respond(json=[{"number": 7, "state": "open"}])
-    assert client.find_pull("policydesk/x") == {"number": 7, "state": "open"}
-    params = route.calls[0].request.url.params
-    assert params["head"] == "acme:policydesk/x" and params["state"] == "open"
-    fake.get(f"{REPO}/pulls").respond(json=[])
-    assert client.find_pull("policydesk/x") is None
-
-
 def test_open_pull_posts_title_body_head_and_base(client, fake):
     route = fake.post(f"{REPO}/pulls").respond(
         201, json={"number": 9, "html_url": "https://github.com/acme/web/pull/9"}
