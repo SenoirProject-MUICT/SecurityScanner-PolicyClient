@@ -41,7 +41,9 @@ class GitHubNotFound(GitHubError):
 
 
 class GitHubRateLimited(GitHubError):
-    pass
+    def __init__(self, message: str, retry_after: int = 60) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class GitHubUnauthorized(GitHubError):
@@ -487,6 +489,10 @@ class GitHubApp:
         url: str | None = f"{self.api_url}{path}"
         query: dict | None = {**(params or {}), "per_page": 100}
         while url and (limit is None or len(items) < limit):
+            if httpx.URL(url).netloc != httpx.URL(self.api_url).netloc or (
+                httpx.URL(url).scheme != httpx.URL(self.api_url).scheme
+            ):
+                raise GitHubError("GitHub returned an unexpected pagination URL.")
             response = self._send("GET", url, headers=self._headers(token), params=query)
             data = response.json()
             items.extend(data[key] if key else data)
@@ -531,17 +537,28 @@ def _raise_for_status(response: httpx.Response) -> httpx.Response:
     if response.is_success:
         return response
     status = response.status_code
-    if status == 429 or (status == 403 and response.headers.get("x-ratelimit-remaining") == "0"):
-        reset = response.headers.get("x-ratelimit-reset")
-        minutes = (
-            max(1, round((int(reset) - time.time()) / 60)) if reset and reset.isdigit() else None
-        )
+    retry = response.headers.get("retry-after", "")
+    exhausted = response.headers.get("x-ratelimit-remaining") == "0"
+    if status == 429 or (
+        status == 403
+        and (exhausted or retry.isdecimal() or "rate limit" in _error_message(response).lower())
+    ):
+        reset = response.headers.get("x-ratelimit-reset", "")
+        if retry.isdecimal():
+            seconds = int(retry)
+        elif (exhausted or status == 429) and reset.isdecimal():
+            seconds = int(reset) - int(time.time())
+        else:
+            seconds = 60
+        minutes = max(1, round(seconds / 60))
         wait = (
             f"in about {minutes} minute{'s' if minutes != 1 else ''}"
-            if minutes
+            if retry.isdecimal() or reset.isdecimal()
             else "in a few minutes"
         )
-        raise GitHubRateLimited(f"GitHub's rate limit was reached. Sync again {wait}.")
+        raise GitHubRateLimited(
+            f"GitHub's rate limit was reached. Sync again {wait}.", max(1, seconds)
+        )
     if status == 404:
         raise GitHubNotFound(
             "GitHub could not find this resource, or the app no longer has access to it."
@@ -566,7 +583,9 @@ def _raise_for_status(response: httpx.Response) -> httpx.Response:
 def _error_message(response: httpx.Response) -> str:
     try:
         data = response.json()
-    except ValueError:
+    except (ValueError, httpx.ResponseNotRead):
+        return "GitHub refused the request."
+    if not isinstance(data, dict):
         return "GitHub refused the request."
     details = [
         item if isinstance(item, str) else item.get("message") for item in data.get("errors") or []

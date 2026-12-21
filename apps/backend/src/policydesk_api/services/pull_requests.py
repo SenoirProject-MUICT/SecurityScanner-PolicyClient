@@ -61,7 +61,7 @@ class Target:
 
 
 def get_status(user: AuthenticatedUser, workspace_id: str, request_id: str) -> dict:
-    target = _target(user, workspace_id, request_id)
+    target = get_target(user, workspace_id, request_id)
     permissions = _permissions(target.connection)
     account = github_accounts.linked_account(user.id)
     overview, account, can_see = _read(user.id, target, account)
@@ -105,7 +105,7 @@ def _set_state(
 
 def _act(user: AuthenticatedUser, workspace_id: str, request_id: str, action: str, write) -> dict:
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, ACT_ON_PULL_REQUESTS)
-    target = _target(user, workspace_id, request_id)
+    target = get_target(user, workspace_id, request_id)
     account = github_accounts.linked_account(user.id)
     if not account:
         raise HTTPException(
@@ -154,7 +154,7 @@ def _refusal(action: str, login: str, refused: GitHubRefused) -> HTTPException:
     )
 
 
-def _target(user: AuthenticatedUser, workspace_id: str, request_id: str) -> Target:
+def get_target(user: AuthenticatedUser, workspace_id: str, request_id: str) -> Target:
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
     row = repository.get_review_request_row(user.supabase, request_id, workspace_id)
     repository_row = row and repository.get_repository_row(

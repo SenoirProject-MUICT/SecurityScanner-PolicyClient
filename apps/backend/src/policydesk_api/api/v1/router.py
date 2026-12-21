@@ -14,6 +14,7 @@ from policydesk_api.api.v1.routes.notifications import router as notifications_r
 from policydesk_api.api.v1.routes.notifications import workspace_router as notification_rules_router
 from policydesk_api.api.v1.routes.platform import router as platform_router
 from policydesk_api.api.v1.routes.policies import router as policies_router
+from policydesk_api.api.v1.routes.pull_request_checks import router as pull_request_checks_router
 from policydesk_api.api.v1.routes.repository_connections import (
     router as repository_connections_router,
 )
@@ -41,6 +42,7 @@ api_router.include_router(github_integration_router)
 api_router.include_router(github_health_router)
 api_router.include_router(repository_connections_router)
 api_router.include_router(review_requests_router)
+api_router.include_router(pull_request_checks_router)
 api_router.include_router(updates_router)
 api_router.include_router(setup_router)
 api_router.include_router(platform_router)
