@@ -81,7 +81,7 @@ def _has_trusted_scan(admin, workspace_id: str, repo_id: str, head_sha: str) -> 
         .eq("repository_id", repo_id)
         .eq("head_sha", head_sha)
         .eq("is_current_trusted", True)
-        .or_(f"record_retry_until.is.null,record_retry_until.lte.{now}")
+        .or_(f'record_retry_until.is.null,record_retry_until.lte."{now}"')
         .limit(1)
         .execute()
     )
@@ -112,9 +112,7 @@ def reconcile_pr(workspace_id: str, repo_id: str, number: int, mirrored_head: st
         if head_sha != mirrored_head:
             if not _claim_head(admin, workspace_id, repo_id, head_sha):
                 return
-            repository_sync.refresh_scanner_pull_request(
-                connection, repo, client.app, client.token, pull
-            )
+            repository_sync.refresh_scanner_pull_request(connection, repo, client.app, pull)
         if not _has_trusted_scan(admin, workspace_id, repo_id, head_sha):
             reconcile_repository(connection, repo, head_sha, client=client)
     except Exception as error:

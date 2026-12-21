@@ -162,15 +162,16 @@ def refresh_pull_request(connection: dict, repository_row: dict, number: int) ->
 
 
 def refresh_scanner_pull_request(
-    connection: dict, repository_row: dict, app: GitHubApp, token: str, pull: dict
+    connection: dict, repository_row: dict, app: GitHubApp, pull: dict
 ) -> None:
+    # The PR mirror stays on the normal installation token: the scanner token is down-scoped
+    # (no statuses:read), so reusing it would turn the stored checks_state into null.
     _store_pull_request(
         get_admin_client(),
         app,
         connection,
         repository_row,
         github.parse_pull_request(pull),
-        token=token,
     )
 
 
@@ -274,19 +275,16 @@ def _store_pull_request(
     connection: dict,
     repository_row: dict,
     pr: github.PullRequest,
-    *,
-    token: str | None = None,
 ) -> None:
     # Always refetch files: skipping "unchanged" requests would never repair a run that stopped between these writes.
     files = app.list_pull_request_files(
         connection["installation_id"],
         repository_row["full_name"],
         pr.number,
-        **({"token": token} if token else {}),
     )
     checks_state = get_checks_state(
         app,
-        token or app.installation_token(connection["installation_id"]),
+        app.installation_token(connection["installation_id"]),
         repository_row["owner"],
         repository_row["name"],
         pr.number,

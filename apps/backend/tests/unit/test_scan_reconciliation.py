@@ -1,6 +1,6 @@
 from unittest.mock import Mock
 
-from policydesk_api.services import scan_reconciliation
+from policydesk_api.services import repository_sync, scan_reconciliation
 
 
 def test_pr_throttle_runs_before_github_requests(monkeypatch):
@@ -36,3 +36,35 @@ def test_reconciliation_skips_terminal_attempts_and_bounds_history(monkeypatch):
 
     assert [call.args for call in client.run.call_args_list] == [(10, a) for a in (49, 48, 47, 46)]
     assert importer.call_count == 4
+
+
+def test_force_push_refresh_keeps_the_mirror_on_the_installation_token(monkeypatch):
+    """The scanner token has no statuses:read; using it for the mirror would wipe checks_state."""
+    head = "b" * 40
+    admin = Mock()
+    admin.rpc.return_value.execute.return_value.data = True
+    app = Mock()
+    app.installation_token.return_value = "installation-token"
+    client = Mock(token="scanner-token", app=app)
+    client.pull_request.return_value = {"head": {"sha": head}}
+    repo = {"id": "repo", "connection_id": "c", "is_linked": True, "owner": "o", "name": "n",
+            "workspace_id": "workspace", "full_name": "o/n"}
+    connection = {"id": "c", "status": "active", "installation_id": 1}
+    checks = Mock(return_value="success")
+    upsert = Mock()
+    monkeypatch.setattr(scan_reconciliation, "get_admin_client", lambda: admin)
+    monkeypatch.setattr(repository_sync, "get_admin_client", lambda: admin)
+    monkeypatch.setattr(scan_reconciliation.repository, "get_repository_row", lambda *_: repo)
+    monkeypatch.setattr(scan_reconciliation.repository, "get_connection_row", lambda *_: connection)
+    monkeypatch.setattr(scan_reconciliation.scan_import, "github_scans", lambda *_: client)
+    monkeypatch.setattr(repository_sync.github, "parse_pull_request", lambda _: Mock(number=5))
+    monkeypatch.setattr(repository_sync, "get_checks_state", checks)
+    monkeypatch.setattr(repository_sync, "request_values", Mock())
+    monkeypatch.setattr(repository_sync.repository, "upsert_request_row", upsert)
+    monkeypatch.setattr(repository_sync.repository, "replace_request_file_rows", Mock())
+    monkeypatch.setattr(scan_reconciliation, "_has_trusted_scan", lambda *_: True)
+
+    scan_reconciliation.reconcile_pr("workspace", "repo", 5, "a" * 40)
+
+    assert checks.call_args.args[1] == "installation-token"
+    assert "token" not in app.list_pull_request_files.call_args.kwargs

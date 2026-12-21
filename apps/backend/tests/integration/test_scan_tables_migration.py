@@ -1,6 +1,7 @@
 """Exercise the scanner migration through PostgREST with real workspace roles."""
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 
@@ -304,6 +305,18 @@ def test_scan_attempts_and_workspace_read_api(db, scanner_workspace):
         reviewer.rest.http.post("rpc/claim_pr_scan_reconciliation", json=claim).json()["code"]
         == "42501"
     )
+
+    # The reconciler's retry filter carries a '+00:00' timestamp; quoted, PostgREST must accept it.
+    now = datetime.now(UTC).isoformat()
+    trusted = db.http.get(
+        "scan_runs",
+        params={
+            "select": "id",
+            "repository_id": f"eq.{repo}",
+            "or": f'(record_retry_until.is.null,record_retry_until.lte."{now}")',
+        },
+    )
+    assert trusted.is_success, trusted.text
 
     store({})
     pr_path = f"/review-requests/{pr['id']}/scans"
