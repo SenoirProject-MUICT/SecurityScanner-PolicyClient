@@ -23,7 +23,7 @@ type Props = {
 export function PullRequestSpine({ request, status, isLoading, wide, onOpenPipeline, merge }: Props) {
   const [open, setOpen] = useState(false)
   const steps = buildLifecycle(request, status)
-  const { line, done, total } = nextStep(steps)
+  const { line, terminal, done, total } = nextStep(steps)
 
   const list = <ol aria-label="Pull request progress" className="flex flex-col">
     {steps.map((step, index) => <li key={step.id} className="relative flex gap-3 pb-5 last:pb-0">
@@ -48,7 +48,7 @@ export function PullRequestSpine({ request, status, isLoading, wide, onOpenPipel
 
   return <div className="mb-6">
     <button type="button" aria-expanded={open} aria-controls="pull-request-steps" onClick={() => setOpen((value) => !value)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-[var(--radius-control)] border px-3 py-2 text-left">
-      <span className="flex min-w-0 flex-col"><span className="font-medium [overflow-wrap:anywhere]">Next: {line}</span><span className="text-xs text-muted-foreground">{done} of {total} steps done</span></span>
+      <span className="flex min-w-0 flex-col"><span className="font-medium [overflow-wrap:anywhere]">{terminal ? line : `Next: ${line}`}</span><span className="text-xs text-muted-foreground">{done} of {total} steps done</span></span>
       <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
     </button>
     <div id="pull-request-steps" className="px-3 pt-4" hidden={!open}>{open && list}</div>

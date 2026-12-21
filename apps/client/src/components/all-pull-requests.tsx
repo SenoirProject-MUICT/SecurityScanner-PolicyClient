@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { AlertCircle, ListFilter, Search, X } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -20,9 +20,10 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 const REST_FOLD = 5
 const PAGE_SIZE = 50
 
-type Props = { state: 'open' | 'merged'; linkedRepositoryIds: string[]; isImporting: boolean }
+/** `syncKey` changes whenever a repository finishes importing or its counts move, so the list reads again. */
+type Props = { state: 'open' | 'merged'; linkedRepositoryIds: string[]; isImporting: boolean; syncKey: string }
 
-export function AllPullRequests({ state, linkedRepositoryIds, isImporting }: Props) {
+export function AllPullRequests({ state, linkedRepositoryIds, isImporting, syncKey }: Props) {
   const workspaceId = useWorkspaceStore((store) => store.selectedWorkspaceId)
   const isMobile = useIsMobile()
   const [params, setParams] = useSearchParams()
@@ -32,6 +33,8 @@ export function AllPullRequests({ state, linkedRepositoryIds, isImporting }: Pro
   const [shown, setShown] = useState(PAGE_SIZE)
   const searchRef = useRef<HTMLInputElement>(null)
   const { requests: all, isLoading, error, refetch } = useReviewRequests({ repositoryId: null, state })
+  // Imports run on the server after a repository is linked; the connection query polls, this list follows it.
+  useEffect(() => { void refetch() }, [syncKey, refetch])
   useSlashFocus(searchRef)
 
   const linked = useMemo(() => all.filter((request) => linkedRepositoryIds.includes(request.repositoryId)), [all, linkedRepositoryIds])

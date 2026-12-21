@@ -51,4 +51,17 @@ test.describe('Pull request lifecycle spine', () => {
     await expect(next).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByRole('list', { name: 'Pull request progress' }).getByRole('listitem')).toHaveCount(4)
   })
+
+  test('phone: a closed pull request shows its outcome, not a leftover check @mobile @regression', async ({ page, team }) => {
+    await team.as('admin')
+    await connectMock(page, team.workspaceId)
+    await page.getByRole('link').filter({ hasText: 'infra-config' }).click()
+    await page.getByRole('button', { name: 'Closed' }).click()
+    await page.getByRole('link').filter({ hasText: 'Pin terraform provider versions' }).click()
+    await expect(page.getByRole('region', { name: 'Merge status' })).toBeVisible()
+
+    const summary = page.getByRole('button', { name: /Closed without merging/ })
+    await expect(summary).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Next:/ })).toHaveCount(0)
+  })
 })

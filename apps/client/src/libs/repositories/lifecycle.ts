@@ -1,17 +1,20 @@
 import type { CheckStatus, PullRequestStatus, ReviewRequest } from './types'
 
 export type StepId = 'opened' | 'checks' | 'scan' | 'review' | 'merge'
-export type Step = { id: StepId; label: string; status: CheckStatus; summary: string; /** What holds the pull request here; null when this step is fine. */ holding: string | null }
+export type Step = { id: StepId; label: string; status: CheckStatus; summary: string; /** What holds the pull request here; null when this step is fine. */ holding: string | null; /** The pull request is merged or closed; nothing is left to do. */ terminal?: boolean }
 
 const reviewText = { approved: 'Approved', changes_requested: 'Changes requested', review_required: 'Review required' } as const
-const names = (list: string[]) => list.length > 3 ? `${list.slice(0, 3).join(', ')} and ${list.length - 3} more` : list.join(', ')
 
-/** Checks step: what failed or is still running, in plain words. */
+/** Checks step: what failed or is still running, in plain words. Only required checks hold the merge. */
 export function describeChecks(status: PullRequestStatus) {
-  const failed = status.checks.filter((check) => check.status === 'failure').map((check) => check.name)
-  const running = status.checks.filter((check) => check.status === 'in_progress' || check.status === 'queued').length
-  if (failed.length) return { status: 'failure' as const, summary: `${names(failed)} failed${running ? ` · ${running} running` : ''}`, holding: `${names(failed)} failed` }
-  if (running) return { status: 'in_progress' as const, summary: `${running} ${running === 1 ? 'check' : 'checks'} running`, holding: 'checks are still running' }
+  const failed = status.checks.filter((check) => check.status === 'failure')
+  const running = status.checks.filter((check) => check.status === 'in_progress' || check.status === 'queued')
+  const names = (list: typeof failed) => list.length > 3 ? `${list.slice(0, 3).map((check) => check.name).join(', ')} and ${list.length - 3} more` : list.map((check) => check.name).join(', ')
+  const requiredFailed = failed.filter((check) => check.required)
+  const requiredRunning = running.filter((check) => check.required)
+  const holding = requiredFailed.length ? `${names(requiredFailed)} failed` : requiredRunning.length ? 'required checks are still running' : null
+  if (failed.length) return { status: 'failure' as const, summary: `${names(failed)} failed${running.length ? ` · ${running.length} running` : ''}`, holding }
+  if (running.length) return { status: 'in_progress' as const, summary: `${running.length} ${running.length === 1 ? 'check' : 'checks'} running`, holding }
   if (!status.checks.length) return { status: 'neutral' as const, summary: 'No checks reported', holding: null }
   return { status: 'success' as const, summary: `All ${status.checks.length} passed`, holding: null }
 }
@@ -28,20 +31,25 @@ export function buildLifecycle(request: ReviewRequest, status: PullRequestStatus
     : status.reviewDecision === 'changes_requested' ? { id: 'review', label: 'Review', status: 'failure', summary: reviewText.changes_requested, holding: 'changes were requested' }
       : status.reviewDecision === 'review_required' ? { id: 'review', label: 'Review', status: 'queued', summary: reviewText.review_required, holding: 'a review is required' }
         : { id: 'review', label: 'Review', status: 'neutral', summary: 'No review required', holding: null }
+  // The merge decision comes from GitHub's live state. When the signed-in account may act, the API's own reason is used as is.
+  const apiReason = status.githubLogin && !status.actions.merge.allowed ? status.actions.merge.reason : null
   const hold = request.isDraft ? 'it is a draft'
     : status.mergeable === 'conflicting' ? 'it has merge conflicts'
-      : checks.holding ?? review.holding
-  const merge: Step = status.state === 'merged' ? { id: 'merge', label: 'Merge', status: 'success', summary: 'Merged', holding: null }
-    : status.state === 'closed' ? { id: 'merge', label: 'Merge', status: 'neutral', summary: 'Closed without merging', holding: null }
-      : hold ? { id: 'merge', label: 'Merge', status: 'neutral', summary: `Not ready: ${hold}.`, holding: hold }
-        : { id: 'merge', label: 'Merge', status: 'success', summary: 'Ready to merge', holding: null }
+      : status.mergeState === 'behind' ? `the branch is behind ${status.targetBranch}`
+        : checks.holding ?? review.holding
+  const merge: Step = status.state === 'merged' ? { id: 'merge', label: 'Merge', status: 'success', summary: 'Merged', holding: null, terminal: true }
+    : status.state === 'closed' ? { id: 'merge', label: 'Merge', status: 'neutral', summary: 'Closed without merging', holding: null, terminal: true }
+      : apiReason ? { id: 'merge', label: 'Merge', status: 'neutral', summary: apiReason, holding: apiReason }
+        : hold ? { id: 'merge', label: 'Merge', status: 'neutral', summary: `Not ready: ${hold}.`, holding: hold }
+          : { id: 'merge', label: 'Merge', status: 'success', summary: 'Ready to merge', holding: null }
   return [opened, { id: 'checks', label: 'Checks', status: checks.status, summary: checks.summary, holding: checks.holding }, review, merge]
 }
 
-/** The one line a phone shows: the first thing that is holding the pull request. */
+/** The one line a phone shows: the final outcome if there is one, else the first thing holding the pull request. */
 export function nextStep(steps: Step[]) {
-  const held = steps.find((step) => step.holding && step.id !== 'merge')
+  const merge = steps.find((step) => step.id === 'merge')
   const done = steps.filter((step) => step.status === 'success').length
-  const line = held ? `${held.label.toLowerCase()} — ${held.holding}` : steps.find((step) => step.id === 'merge')?.summary ?? ''
-  return { line, done, total: steps.length }
+  if (merge?.terminal) return { line: merge.summary, terminal: true, done, total: steps.length }
+  const held = steps.find((step) => step.holding && step.id !== 'merge')
+  return { line: held ? `${held.label.toLowerCase()} — ${held.holding}` : merge?.summary ?? '', terminal: false, done, total: steps.length }
 }

@@ -50,6 +50,7 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
   const countsFrom = connection && problem ? countsAsOf(connection) : null
   const total = repositories.reduce((sum, repository) => sum + repository.openRequestCount, 0)
   const linkedIds = repositories.map((repository) => repository.id)
+  const syncKey = repositories.map((repository) => `${repository.id}:${repository.syncStatus}:${repository.lastSyncedAt}:${repository.openRequestCount}`).join('|')
   const withOpen = repositories.filter((repository) => repository.openRequestCount > 0).length
 
   async function runSync(target: RepositoryConnection) {
@@ -110,8 +111,8 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
                 <TabsTrigger value="merged">Merged</TabsTrigger>
                 <TabsTrigger value="repositories">Repositories <span className="ml-1 text-muted-foreground tabular-nums">{repositories.length}</span></TabsTrigger>
               </TabsList>
-              <TabsContent value="open">{notice}<AllPullRequests state="open" linkedRepositoryIds={linkedIds} isImporting={isSyncing || isFirstImport(connection)} /></TabsContent>
-              <TabsContent value="merged">{notice}<AllPullRequests state="merged" linkedRepositoryIds={linkedIds} isImporting={isSyncing || isFirstImport(connection)} /></TabsContent>
+              <TabsContent value="open">{notice}<AllPullRequests state="open" linkedRepositoryIds={linkedIds} isImporting={isSyncing || isFirstImport(connection)} syncKey={syncKey} /></TabsContent>
+              <TabsContent value="merged">{notice}<AllPullRequests state="merged" linkedRepositoryIds={linkedIds} isImporting={isSyncing || isFirstImport(connection)} syncKey={syncKey} /></TabsContent>
               <TabsContent value="repositories"><RepositoryList repositories={repositories} countsFrom={countsFrom} isSyncing={isSyncing} now={now} notice={notice} /></TabsContent>
             </Tabs>
           : <>
