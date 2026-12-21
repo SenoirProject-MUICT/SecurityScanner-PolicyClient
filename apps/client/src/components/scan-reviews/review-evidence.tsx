@@ -8,7 +8,12 @@ import { SeverityWord } from './severity'
 const verdictText: Record<NonNullable<ScanRun['verdict']>, string> = { allow: 'allowed it', review: 'needs review', block: 'blocked it', error: 'could not finish', nothing_to_scan: 'found nothing to scan' }
 
 /** What the scanner said, then every flagged file with each finding written under its lines. */
-export function ReviewEvidence({ scan, findings, loading, error, onRetry }: { scan: ScanRun | null; findings: ScanFinding[]; loading: boolean; error: string; onRetry: () => void }) {
+/**
+ * `fileText` is the slot for whole files (path to text). Until the server can serve file text it stays
+ * empty and each finding shows its own snippet; when a file's text is given, the file is shown as a
+ * document with the flagged lines marked and the findings listed under it.
+ */
+export function ReviewEvidence({ scan, findings, loading, error, onRetry, fileText = {} }: { scan: ScanRun | null; findings: ScanFinding[]; loading: boolean; error: string; onRetry: () => void; fileText?: Record<string, string> }) {
   const files = groupByFile(findings)
   const counts = Object.entries(scan?.severity_counts ?? {}).filter(([, count]) => count > 0)
   const total = scan?.finding_count_total ?? findings.length
@@ -24,9 +29,16 @@ export function ReviewEvidence({ scan, findings, loading, error, onRetry }: { sc
       : <>
         {files.map((file) => <section key={file.path} aria-label={file.path} className="mb-7">
           <h3 className="mb-2 font-mono text-[length:var(--type-sm)] font-medium [overflow-wrap:anywhere]">{file.path} <span className="font-sans font-normal text-muted-foreground">· {file.findings.length} {file.findings.length === 1 ? 'finding' : 'findings'}</span></h3>
+          {fileText[file.path] !== undefined && <pre className="mb-3 max-h-96 overflow-auto rounded-[var(--radius-control)] border bg-[var(--surface-panel)] py-2 text-xs leading-5" aria-label={`Text of ${file.path}`}>
+            {showInvisible(fileText[file.path]!).split('\n').map((line, row) => {
+              const number = row + 1
+              const flagged = file.findings.some((finding) => number >= finding.line_start && number <= finding.line_end)
+              return <span key={number} data-flagged={flagged || undefined} className={`grid grid-cols-[56px_minmax(0,1fr)] ${flagged ? 'bg-[var(--warning-surface)]' : ''}`}><span className="select-none pr-3 text-right text-muted-foreground tabular-nums">{number}</span><code className="whitespace-pre-wrap break-all pr-3">{line}</code></span>
+            })}
+          </pre>}
           <ol className="space-y-4">
             {file.findings.map((finding, index) => <li key={`${finding.rule_id}-${finding.line_start}-${index}`}>
-              {finding.evidence && <pre className="overflow-x-auto rounded-[var(--radius-control)] border bg-[var(--surface-panel)] py-2 text-xs leading-5" aria-label={`${lineRange(finding)} of ${file.path}`}>
+              {finding.evidence && fileText[file.path] === undefined && <pre className="overflow-x-auto rounded-[var(--radius-control)] border bg-[var(--surface-panel)] py-2 text-xs leading-5" aria-label={`${lineRange(finding)} of ${file.path}`}>
                 {showInvisible(finding.evidence).split('\n').map((line, row) => <span key={row} className="grid grid-cols-[56px_minmax(0,1fr)]"><span className="select-none pr-3 text-right text-muted-foreground tabular-nums">{finding.line_start + row}</span><code className="whitespace-pre-wrap break-all pr-3">{line}</code></span>)}
               </pre>}
               <p className="mt-1.5 text-[length:var(--type-sm)] [overflow-wrap:anywhere]">

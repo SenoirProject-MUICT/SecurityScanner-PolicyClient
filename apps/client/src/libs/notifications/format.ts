@@ -52,6 +52,11 @@ export function resolveLink(item: AppNotification, workspaceId: string, withWork
     else if (item.type === 'app.release_published') safe = '/?settings=whats-new'
     else if (item.type === 'account.platform_owner_granted') safe = '/?settings=admin-owner'
   }
+  // A review assignment is stored with a link to the workspace; the review itself is named in data.
+  if (item.type === 'workspace.scan_review_assigned') {
+    const reviewId = item.data?.review_id
+    if (typeof reviewId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(reviewId)) return withWorkspace(`/security-reviews/${reviewId}`, item.workspace?.id ?? workspaceId)
+  }
   if (safe === '/') return safe // the workspace picker
   return WORKSPACE_PREFIX.test(safe) ? safe : withWorkspace(safe, workspaceId)
 }

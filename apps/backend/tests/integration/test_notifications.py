@@ -69,6 +69,7 @@ def test_a_user_lists_only_their_own_notifications_newest_first(person, db):
         "title",
         "body",
         "link",
+        "data",
         "workspace",
         "createdAt",
         "readAt",

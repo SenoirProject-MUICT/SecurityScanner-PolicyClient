@@ -8,6 +8,8 @@ export type AppNotification = {
   body: string | null
   /** An app-relative path; run it through resolveLink() before navigating. */
   link: string | null
+  /** Extra facts the server attaches to some types, such as the review a notification is about. */
+  data?: Record<string, unknown>
   workspace: { id: string; name: string } | null
   createdAt: string
   readAt: string | null

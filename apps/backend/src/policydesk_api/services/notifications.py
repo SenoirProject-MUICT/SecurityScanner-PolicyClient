@@ -374,6 +374,7 @@ def _present(row: dict) -> dict:
         "title": row["title"],
         "body": row["body"],
         "link": row["link"],
+        "data": row.get("data") or {},
         "workspace": {"id": workspace["id"], "name": workspace["name"]} if workspace else None,
         "createdAt": row["created_at"],
         "readAt": row["read_at"],
