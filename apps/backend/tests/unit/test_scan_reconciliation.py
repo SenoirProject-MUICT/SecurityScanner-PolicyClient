@@ -79,3 +79,26 @@ def test_force_push_refresh_keeps_the_mirror_on_the_installation_token(monkeypat
     assert "token" not in app.list_pull_request_files.call_args.kwargs
     # A rerun on the same head can finish without a webhook, so the head lookup always runs.
     assert reconcile.call_args.args[2] == head
+
+
+def test_a_head_claimed_by_another_pr_still_refreshes_this_prs_mirror(monkeypatch):
+    head = "b" * 40
+    admin = Mock()
+    # The old head's claim is free, the new head was already claimed by another pull request.
+    admin.rpc.return_value.execute.side_effect = [Mock(data=True), Mock(data=False)]
+    client = Mock()
+    client.pull_request.return_value = {"head": {"sha": head}}
+    repo = {"id": "repo", "connection_id": "c", "is_linked": True}
+    connection = {"id": "c", "status": "active"}
+    refresh, reconcile = Mock(), Mock()
+    monkeypatch.setattr(scan_reconciliation, "get_admin_client", lambda: admin)
+    monkeypatch.setattr(scan_reconciliation.repository, "get_repository_row", lambda *_: repo)
+    monkeypatch.setattr(scan_reconciliation.repository, "get_connection_row", lambda *_: connection)
+    monkeypatch.setattr(scan_reconciliation.scan_import, "github_scans", lambda *_: client)
+    monkeypatch.setattr(repository_sync, "refresh_scanner_pull_request", refresh)
+    monkeypatch.setattr(scan_reconciliation, "reconcile_repository", reconcile)
+
+    scan_reconciliation.reconcile_pr("workspace", "repo", 5, "a" * 40)
+
+    refresh.assert_called_once()
+    reconcile.assert_not_called()

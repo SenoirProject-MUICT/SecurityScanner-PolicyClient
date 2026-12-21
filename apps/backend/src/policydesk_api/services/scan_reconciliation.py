@@ -94,9 +94,10 @@ def reconcile_pr(workspace_id: str, repo_id: str, number: int, mirrored_head: st
         if not head_sha:
             return
         if head_sha != mirrored_head:
+            # This PR's mirror must follow its head even when another PR already claimed that commit.
+            repository_sync.refresh_scanner_pull_request(connection, repo, client.app, pull)
             if not _claim_head(admin, workspace_id, repo_id, head_sha):
                 return
-            repository_sync.refresh_scanner_pull_request(connection, repo, client.app, pull)
         # Always look: a rerun on this head may have finished without a webhook. Known final attempts are skipped.
         reconcile_repository(connection, repo, head_sha, client=client)
     except Exception as error:
