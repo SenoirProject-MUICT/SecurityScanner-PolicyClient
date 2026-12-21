@@ -670,3 +670,12 @@ def test_refused_requests_count_toward_the_quota_so_the_database_work_is_bounded
     assert download(reads, "csv").status_code == 429
     # The third request was stopped before it counted anything.
     assert len(counted) == 2
+
+
+def test_the_last_possible_end_date_is_accepted_by_list_summary_and_download(reads):
+    params = {"to_date": "9999-12-31"}
+    base = reads["base"]
+    assert len(listed(reads, **params)["items"]) == 4
+    summary = ok(reads["admin"].get(f"{base}/training-samples/summary", params=params)).json()
+    assert summary["total"] == 4
+    assert len(lines(download(reads, "messages", **params))) == 4
