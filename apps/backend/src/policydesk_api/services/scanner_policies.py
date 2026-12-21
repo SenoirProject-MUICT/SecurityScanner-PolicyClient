@@ -8,6 +8,7 @@ The set is never truncated: over the row or byte limit the answer is a 413.
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -117,14 +118,19 @@ def render_body(policy_set: PolicySet) -> bytes:
     return body
 
 
+# One entity tag: an optional weak marker and a quoted opaque tag, which may contain commas.
+_ENTITY_TAG = re.compile(r'(?:W/)?"[^"]*"')
+
+
 def etag_matches(if_none_match: str | None, etag: str) -> bool:
-    """RFC 9110 If-None-Match with weak comparison: the ``W/`` prefix is ignored on both sides, and
-    a list and ``*`` are understood."""
+    """RFC 9110 section 13.1.2 If-None-Match with weak comparison.
+
+    ``*`` matches only as the whole field value. Otherwise the value is read as quoted tags, so a
+    comma or a ``*`` inside a tag is part of that tag, never a separator or a wildcard; the ``W/``
+    prefix is ignored on both sides. Anything that is not a quoted tag matches nothing."""
     if not if_none_match:
         return False
+    if if_none_match.strip() == "*":
+        return True
     wanted = etag.removeprefix("W/")
-    for candidate in if_none_match.split(","):
-        candidate = candidate.strip()
-        if candidate == "*" or candidate.removeprefix("W/") == wanted:
-            return True
-    return False
+    return any(tag.removeprefix("W/") == wanted for tag in _ENTITY_TAG.findall(if_none_match))

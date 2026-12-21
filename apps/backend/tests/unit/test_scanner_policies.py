@@ -450,6 +450,44 @@ def test_a_stale_or_malformed_if_none_match_gets_the_full_body(web, table, scann
     assert response.json()["count"] == 1
 
 
+@pytest.mark.parametrize(
+    "value",
+    ['"old,*,tag"', '"a,b", "c,*"', 'W/"x,*"', '* , "x"', "*,", '"unterminated', "x,*"],
+    ids=[
+        "star inside a tag",
+        "commas inside tags",
+        "weak with star",
+        "star in a list",
+        "trailing comma",
+        "open quote",
+        "unquoted",
+    ],
+)
+def test_a_star_or_comma_inside_a_tag_is_not_a_wildcard(web, table, scanner_key, value):
+    """`*` matches only as the whole field value, and lists split only outside quoted tags
+    (RFC 9110 section 13.1.2). Anything else must get the current policies, not a 304."""
+    table.add("p1")
+
+    response = fetch(web, scanner_key, **{"If-None-Match": value})
+
+    assert response.status_code == 200, value
+
+
+def test_a_star_with_surrounding_spaces_is_still_the_wildcard(web, table, scanner_key):
+    table.add("p1")
+
+    assert fetch(web, scanner_key, **{"If-None-Match": "  *  "}).status_code == 304
+
+
+def test_the_tag_is_found_in_a_list_that_has_commas_inside_other_tags(web, table, scanner_key):
+    table.add("p1")
+    etag = fetch(web, scanner_key).headers["etag"]
+
+    response = fetch(web, scanner_key, **{"If-None-Match": f'"a,b", W/"c,*", {etag}'})
+
+    assert response.status_code == 304
+
+
 def test_a_changed_policy_set_no_longer_matches_the_old_etag(web, table, scanner_key):
     row = table.add("p1")
     etag = fetch(web, scanner_key).headers["etag"]
