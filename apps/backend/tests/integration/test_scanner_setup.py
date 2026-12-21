@@ -1,5 +1,6 @@
 """Scanner setup (B7) against the real database, with the GitHub client replaced at one seam."""
 
+import re
 from base64 import b64encode
 from unittest.mock import Mock
 
@@ -174,7 +175,8 @@ def test_preview_renders_both_files_for_a_fresh_repository(setup_workspace, host
     workflow = next(f for f in body["files"] if f["path"] == WORKFLOW)["content"]
     assert f"action@{body['version']['pinned_sha']}" in workflow
     assert "run:" not in workflow
-    assert "typesafe.ai" in body["key_notice"] + body["key_url"]
+    assert body["key_url"] == "https://typesafe.ai/"
+    assert "TYPESAFE_API_KEY" in body["key_notice"]
     assert host.commits == [] and host.created == []
 
 
@@ -262,7 +264,9 @@ def test_opening_the_setup_pr_commits_both_files_and_records_who(setup_workspace
     assert set(commit["files"]) == {"job.yml", WORKFLOW}
     pull = host.pulls[body["number"]]
     assert pull["head"]["ref"] == "policydesk/skillscan-setup"
-    assert "TYPESAFE_API_KEY" in pull["body"] and "https://typesafe.ai/" in pull["body"]
+    assert "TYPESAFE_API_KEY" in pull["body"]
+    linked = re.findall(r"https://[^\s)]+", pull["body"])
+    assert "https://typesafe.ai/" in linked
     assert "paid" in pull["body"]
     [row] = setup_rows(db, repo)
     assert row["state"] == "open" and row["opened_by"] == admin.id

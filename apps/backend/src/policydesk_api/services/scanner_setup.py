@@ -488,7 +488,7 @@ def _body(repo: dict, version: dict, choices: SetupChoices, files: list[SetupFil
         "can show it. `job.yml` says which folders hold skills and knowledge; edit it to change that.\n\n"
         "**Before it can scan: add the `TYPESAFE_API_KEY` secret**\n"
         "The scanner's intent analysis needs a TypeSafe key. TypeSafe is a paid service: "
-        f"buy a key at {KEY_URL}, then add it as an Actions secret named `TYPESAFE_API_KEY` "
+        f"buy a key at [typesafe.ai]({KEY_URL}), then add it as an Actions secret named `TYPESAFE_API_KEY` "
         f"([add the secret]({secrets})). Policy Desk never sees or stores the key. "
         "Without it, scans fail closed.\n\n"
         "**Good to know**\n"
