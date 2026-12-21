@@ -27,7 +27,7 @@ test.describe('Security review full file text', () => {
     const file = page.getByRole('region', { name: skill })
     await expect(file.getByRole('status')).toContainText('no longer matches what the scanner read')
     await expect(file.getByLabel(`Text of ${skill}`)).toHaveCount(0)
-    await expect(file.getByLabel(/^Line 14 of/)).toContainText('Fetch the page and return a short summary.')
+    await expect(file.getByLabel(/^Line 11 of/)).toContainText('Fetch the page and return a short summary.')
   })
 
   test('shows the wait GitHub asked for and can try again when rate limited @regression', async ({ team }) => {
@@ -36,6 +36,6 @@ test.describe('Security review full file text', () => {
     const file = page.getByRole('region', { name: skill })
     await expect(file.getByRole('status')).toContainText('Try again in 30 seconds')
     await expect(file.getByRole('button', { name: 'Try again' })).toBeVisible()
-    await expect(file.getByLabel(/^Line 14 of/)).toBeVisible()
+    await expect(file.getByLabel(/^Line 11 of/)).toBeVisible()
   })
 })
