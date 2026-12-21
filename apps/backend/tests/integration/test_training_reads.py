@@ -599,3 +599,52 @@ def test_file_text_never_reaches_the_logs(reads, caplog):
         download(reads, fmt)
     assert SECRET_LINE not in caplog.text
     assert "Use the tool." not in caplog.text
+
+
+def test_exports_and_the_download_log_cannot_be_reached_with_a_persons_own_token(reads):
+    workspace, admin = reads["workspace"], reads["admin"]
+    calls = {
+        "training_export_count": {"p_filters": {}, "p_fine_tuning": False},
+        "training_export_samples": {
+            "p_filters": {},
+            "p_fine_tuning": False,
+            "p_full": True,
+            "p_after_decided_at": None,
+            "p_after_id": None,
+            "p_limit": 10,
+        },
+        "training_export_files": {
+            "p_sample_id": reads["risky"]["id"],
+            "p_after_path": None,
+            "p_limit": 10,
+            "p_with_text": True,
+            "p_only_text": False,
+        },
+        "start_training_download": {
+            "p_format": "csv",
+            "p_filters": {},
+            "p_sample_count": 0,
+            "p_example_count": 0,
+        },
+    }
+    for person in (admin, reads["owner"]):
+        for name, values in calls.items():
+            response = person.rest.rpc(
+                name, {"p_actor_id": person.id, "p_workspace_id": workspace, **values}
+            )
+            assert response.status_code in (401, 403, 404), (name, response.text)
+    assert history(reads)["items"] == []
+
+
+def test_the_export_functions_repeat_the_role_check_for_the_person_the_api_names(db, reads):
+    for person in ("reviewer", "outsider"):
+        response = db.rpc(
+            "training_export_count",
+            {
+                "p_actor_id": reads[person].id,
+                "p_workspace_id": reads["workspace"],
+                "p_filters": {},
+                "p_fine_tuning": False,
+            },
+        )
+        assert response.json()["code"] == "PT403", person

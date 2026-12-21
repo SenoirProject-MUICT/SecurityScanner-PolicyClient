@@ -253,7 +253,8 @@ def _samples(user, workspace_id, filters, *, fine_tuning: bool, full: bool) -> I
     while True:
         page = _call(
             repository.export_samples,
-            user.supabase,
+            get_admin_client(),
+            user.id,
             workspace_id,
             filters,
             fine_tuning=fine_tuning,
@@ -272,7 +273,8 @@ def _files(user, workspace_id, sample_id, *, with_text: bool, only_text: bool) -
     while True:
         page = _call(
             repository.export_files,
-            user.supabase,
+            get_admin_client(),
+            user.id,
             workspace_id,
             sample_id,
             after_path=after_path,
@@ -377,7 +379,9 @@ def start_download(
     settings = app_settings()
     fine_tuning = formats.FORMATS[fmt].fine_tuning
     wire = filters.to_rpc()
-    counts = _call(repository.export_count, user.supabase, workspace_id, wire, fine_tuning)
+    counts = _call(
+        repository.export_count, get_admin_client(), user.id, workspace_id, wire, fine_tuning
+    )
     if counts["samples"] > settings.training_download_max_samples:
         raise HTTPException(
             status_code=413,
@@ -394,7 +398,8 @@ def start_download(
     _reserve_download(user, workspace_id)
     started = _call(
         repository.start_download,
-        user.supabase,
+        get_admin_client(),
+        user.id,
         workspace_id,
         fmt,
         wire,

@@ -119,8 +119,9 @@ def purge_expired(admin: Any, limit: int) -> int:
     return _rpc(admin, "purge_expired_training_text", {"p_limit": limit})
 
 
-# --- reads and downloads (B6b). Every function takes the caller's own client: the database
-# functions check the caller's role themselves and answer PT403 to anyone else.
+# --- reads and downloads (B6b). Screen reads take the caller's own client. Exports and the
+# download log take the service-role client and the acting person, so that nobody can reach them
+# without the API's log entry, size cap and rate limit; the database repeats the role check.
 
 
 def list_samples(
@@ -163,16 +164,24 @@ def get_file(client: Any, workspace_id: str, sample_id: str, file_id: str) -> di
     )
 
 
-def export_count(client: Any, workspace_id: str, filters: dict, fine_tuning: bool) -> dict:
+def export_count(
+    admin: Any, actor_id: str, workspace_id: str, filters: dict, fine_tuning: bool
+) -> dict:
     return _rpc(
-        client,
+        admin,
         "training_export_count",
-        {"p_workspace_id": workspace_id, "p_filters": filters, "p_fine_tuning": fine_tuning},
+        {
+            "p_actor_id": actor_id,
+            "p_workspace_id": workspace_id,
+            "p_filters": filters,
+            "p_fine_tuning": fine_tuning,
+        },
     )
 
 
 def export_samples(
-    client: Any,
+    admin: Any,
+    actor_id: str,
     workspace_id: str,
     filters: dict,
     *,
@@ -182,9 +191,10 @@ def export_samples(
     limit: int,
 ) -> list[dict]:
     return _rpc(
-        client,
+        admin,
         "training_export_samples",
         {
+            "p_actor_id": actor_id,
             "p_workspace_id": workspace_id,
             "p_filters": filters,
             "p_fine_tuning": fine_tuning,
@@ -197,7 +207,8 @@ def export_samples(
 
 
 def export_files(
-    client: Any,
+    admin: Any,
+    actor_id: str,
     workspace_id: str,
     sample_id: str,
     *,
@@ -207,9 +218,10 @@ def export_files(
     only_text: bool,
 ) -> list[dict]:
     return _rpc(
-        client,
+        admin,
         "training_export_files",
         {
+            "p_actor_id": actor_id,
             "p_workspace_id": workspace_id,
             "p_sample_id": sample_id,
             "p_after_path": after_path,
@@ -225,12 +237,19 @@ def current_risk_types(client: Any, workspace_id: str) -> dict:
 
 
 def start_download(
-    client: Any, workspace_id: str, fmt: str, filters: dict, samples: int, examples: int
+    admin: Any,
+    actor_id: str,
+    workspace_id: str,
+    fmt: str,
+    filters: dict,
+    samples: int,
+    examples: int,
 ) -> dict:
     return _rpc(
-        client,
+        admin,
         "start_training_download",
         {
+            "p_actor_id": actor_id,
             "p_workspace_id": workspace_id,
             "p_format": fmt,
             "p_filters": filters,

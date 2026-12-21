@@ -61,6 +61,26 @@ begin
 end;
 $$;
 
+-- For the functions only the API's service role may call (exports and the download log). The API
+-- checks the caller's role and passes the person here; the check is repeated so a bug in one place
+-- cannot export for someone who is not an admin or owner of the workspace.
+create function public.require_training_actor(p_actor_id uuid, p_workspace_id uuid)
+returns void
+language plpgsql stable security definer
+set search_path = ''
+as $$
+begin
+  if p_actor_id is null or not exists (
+    select 1 from public.workspace_memberships as member
+    where member.workspace_id = p_workspace_id and member.user_id = p_actor_id
+      and member.status = 'active' and member.role in ('owner', 'security_admin')
+  ) then
+    raise exception 'Only security admins and owners can access training data.'
+      using errcode = 'PT403';
+  end if;
+end;
+$$;
+
 -- The samples a set of filters selects. Filters arrive already validated and normalised by the API:
 -- decision, risk_type, severity, disagreements_only, repository_id, reviewer_id, decided_from
 -- (inclusive) and decided_before (exclusive).
@@ -275,7 +295,7 @@ $$;
 -- ---------------------------------------------------------------------------------------------
 
 create function public.training_export_count(
-  p_workspace_id uuid, p_filters jsonb, p_fine_tuning boolean
+  p_actor_id uuid, p_workspace_id uuid, p_filters jsonb, p_fine_tuning boolean
 )
 returns jsonb
 language plpgsql stable security definer
@@ -284,7 +304,7 @@ as $$
 declare
   result jsonb;
 begin
-  perform public.require_training_reader(p_workspace_id);
+  perform public.require_training_actor(p_actor_id, p_workspace_id);
   select jsonb_build_object(
     'samples', count(*),
     -- One example per file: files with text for the fine-tuning formats, else every file
@@ -303,7 +323,7 @@ $$;
 
 -- p_full adds the scanner's whole output and the sample's history to each row.
 create function public.training_export_samples(
-  p_workspace_id uuid, p_filters jsonb, p_fine_tuning boolean, p_full boolean,
+  p_actor_id uuid, p_workspace_id uuid, p_filters jsonb, p_fine_tuning boolean, p_full boolean,
   p_after_decided_at timestamptz, p_after_id uuid, p_limit integer
 )
 returns jsonb
@@ -311,7 +331,7 @@ language plpgsql stable security definer
 set search_path = ''
 as $$
 begin
-  perform public.require_training_reader(p_workspace_id);
+  perform public.require_training_actor(p_actor_id, p_workspace_id);
   return coalesce((
     select jsonb_agg(page.item order by page.decided_at desc, page.id desc)
     from (
@@ -344,7 +364,7 @@ $$;
 -- Files of one sample after a path, in path order. Text only when asked for, and only files that
 -- have text when p_only_text is set.
 create function public.training_export_files(
-  p_workspace_id uuid, p_sample_id uuid, p_after_path text, p_limit integer,
+  p_actor_id uuid, p_workspace_id uuid, p_sample_id uuid, p_after_path text, p_limit integer,
   p_with_text boolean, p_only_text boolean
 )
 returns jsonb
@@ -352,7 +372,7 @@ language plpgsql stable security definer
 set search_path = ''
 as $$
 begin
-  perform public.require_training_reader(p_workspace_id);
+  perform public.require_training_actor(p_actor_id, p_workspace_id);
   return coalesce((
     select jsonb_agg(page.item order by page.path)
     from (
@@ -377,7 +397,7 @@ $$;
 -- ---------------------------------------------------------------------------------------------
 
 create function public.start_training_download(
-  p_workspace_id uuid, p_format text, p_filters jsonb, p_sample_count integer,
+  p_actor_id uuid, p_workspace_id uuid, p_format text, p_filters jsonb, p_sample_count integer,
   p_example_count integer
 )
 returns jsonb
@@ -385,10 +405,10 @@ language plpgsql security definer
 set search_path = ''
 as $$
 declare
-  actor uuid := (select auth.uid());
+  actor uuid := p_actor_id;
   entry public.training_downloads;
 begin
-  perform public.require_training_reader(p_workspace_id);
+  perform public.require_training_actor(p_actor_id, p_workspace_id);
   insert into public.training_downloads
     (workspace_id, actor_id, actor_name, format, filters, sample_count, example_count)
   values (p_workspace_id, actor,
@@ -456,31 +476,35 @@ $$;
 
 revoke execute on function
   public.require_training_reader(uuid),
+  public.require_training_actor(uuid, uuid),
   public.training_matching(uuid, jsonb),
   public.training_person_name(uuid, uuid),
   public.list_training_samples(uuid, jsonb, timestamptz, uuid, integer),
   public.training_summary(uuid, jsonb),
   public.get_training_sample(uuid, uuid, integer),
   public.get_training_file(uuid, uuid, uuid),
-  public.training_export_count(uuid, jsonb, boolean),
-  public.training_export_samples(uuid, jsonb, boolean, boolean, timestamptz, uuid, integer),
-  public.training_export_files(uuid, uuid, text, integer, boolean, boolean),
-  public.start_training_download(uuid, text, jsonb, integer, integer),
+  public.training_export_count(uuid, uuid, jsonb, boolean),
+  public.training_export_samples(uuid, uuid, jsonb, boolean, boolean, timestamptz, uuid, integer),
+  public.training_export_files(uuid, uuid, uuid, text, integer, boolean, boolean),
+  public.start_training_download(uuid, uuid, text, jsonb, integer, integer),
   public.finish_training_download(uuid, text, integer, integer, bigint),
   public.list_training_downloads(uuid, timestamptz, uuid, integer)
   from public, anon, authenticated, service_role;
 
+-- What a person may call with their own token: screen reads only.
 grant execute on function
   public.list_training_samples(uuid, jsonb, timestamptz, uuid, integer),
   public.training_summary(uuid, jsonb),
   public.get_training_sample(uuid, uuid, integer),
   public.get_training_file(uuid, uuid, uuid),
-  public.training_export_count(uuid, jsonb, boolean),
-  public.training_export_samples(uuid, jsonb, boolean, boolean, timestamptz, uuid, integer),
-  public.training_export_files(uuid, uuid, text, integer, boolean, boolean),
-  public.start_training_download(uuid, text, jsonb, integer, integer),
   public.list_training_downloads(uuid, timestamptz, uuid, integer)
   to authenticated;
+-- Exports and the download log are reachable only through the API, which pairs every export with
+-- a log entry, the size cap and the rate limit.
 grant execute on function
+  public.training_export_count(uuid, uuid, jsonb, boolean),
+  public.training_export_samples(uuid, uuid, jsonb, boolean, boolean, timestamptz, uuid, integer),
+  public.training_export_files(uuid, uuid, uuid, text, integer, boolean, boolean),
+  public.start_training_download(uuid, uuid, text, jsonb, integer, integer),
   public.finish_training_download(uuid, text, integer, integer, bigint)
   to service_role;
