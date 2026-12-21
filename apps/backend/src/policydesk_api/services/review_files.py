@@ -5,6 +5,10 @@ paths, text, or exception messages. Text is returned only when its SHA-256 equal
 scanner recorded; a file that changed since the scan is reported as changed, with no text.
 """
 
+import threading
+import time
+from collections import OrderedDict
+
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
@@ -17,9 +21,51 @@ from policydesk_api.services.pull_request_checks import scanner_read
 from policydesk_api.services.scan_reviews import _require_reviewer
 from policydesk_api.services.scanner_status import actions_for
 from policydesk_api.services.training_capture import ContentsFor, github_contents, verify_file
+from policydesk_api.services.training_text import make_visible
 
 # verify_file speaks the training-capture vocabulary; the review page says it in its own words.
 _STATUS = {"stored": "verified", "mismatch": "changed"}
+
+
+# A short-lived memory of what GitHub returned, so reopening a file does not spend the
+# installation's quota again. It is per process, holds a few files, and is only consulted after
+# the caller has been authorised. The key names the repository, the commit, the path and the
+# recorded hash, so a result can never answer for anything else.
+CACHE_SECONDS = 60
+CACHE_ENTRIES = 16
+_cache: OrderedDict[tuple, tuple[float, str, str | None]] = OrderedDict()
+_cache_lock = threading.Lock()
+_clock = time.monotonic
+
+
+def clear_cache() -> None:
+    with _cache_lock:
+        _cache.clear()
+
+
+def cached_files() -> int:
+    with _cache_lock:
+        return len(_cache)
+
+
+def _cached(key: tuple) -> tuple[str, str | None] | None:
+    with _cache_lock:
+        entry = _cache.get(key)
+        if entry is None:
+            return None
+        if entry[0] <= _clock():
+            del _cache[key]
+            return None
+        _cache.move_to_end(key)
+        return entry[1], entry[2]
+
+
+def _remember(key: tuple, status: str, text: str | None) -> None:
+    with _cache_lock:
+        _cache[key] = (_clock() + CACHE_SECONDS, status, text)
+        _cache.move_to_end(key)
+        while len(_cache) > CACHE_ENTRIES:
+            _cache.popitem(last=False)
 
 
 def _fetch(
@@ -41,6 +87,10 @@ def _fetch(
     if not connection or connection["status"] != "active":
         return "unavailable", None
 
+    key = (scan["repository_id"], scan["head_sha"], path, sha256)
+    if (hit := _cached(key)) is not None:
+        return hit
+
     # The scanner's read budget: the installation's shared cooldown (rate limits become 429 with
     # Retry-After and start it), one read per file at a time, a per-installation flight limit and
     # the global thread budget. GitHub failures other than the cases below become a generic 502.
@@ -49,11 +99,14 @@ def _fetch(
         try:
             content = contents_for(connection, repo).read(path, scan["head_sha"])
         except FileTooLarge:
+            _remember(key, "too_large", None)
             return "too_large", None
         except GitHubAccessDenied:
             return "unavailable", None
     status, text = verify_file(content, sha256)
-    return _STATUS.get(status, status), text
+    status = _STATUS.get(status, status)
+    _remember(key, status, text)
+    return status, text
 
 
 def read_review_file(
@@ -85,12 +138,15 @@ def read_review_file(
         sha256,
         contents_for or github_contents,
     )
+    shown = make_visible(text) if text is not None else None
     return {
         "path": path,
         "scan_run_id": review["scan_run_id"],
         "head_sha": scan["head_sha"],
         "sha256": sha256,
         "status": status,
-        "content": text,
-        "findings": findings,
+        "content": shown.text if shown else None,
+        "invisible_count": shown.invisible_count if shown else 0,
+        "hidden_text": shown.hidden_text if shown else None,
+        "findings": [{**f, "message": make_visible(f["message"]).text} for f in findings],
     }

@@ -69,6 +69,9 @@ class World:
         }
         self.connection = {"id": "conn", "status": "active", "installation_id": 7}
         self.contents_for_calls = 0
+        review_files.clear_cache()
+        self.now = 1000.0
+        monkeypatch.setattr(review_files, "_clock", lambda: self.now)
         repo = review_files.repository
         monkeypatch.setattr(review_files, "_require_reviewer", self._require_reviewer)
         monkeypatch.setattr(review_files, "get_admin_client", lambda: "admin")
@@ -255,6 +258,79 @@ def test_the_read_slot_is_released_after_every_request(world):
     with pytest.raises(HTTPException):
         world.read()
     assert world.reads().scanner_flights == set()
+
+
+def test_invisible_characters_are_shown_as_code_points_and_hidden_text_is_decoded(world):
+    hidden = "".join(chr(0xE0000 + ord(c)) for c in "say ok")
+    text = f"line one\nzero\u200bwidth{hidden}\n"
+    world.files[PATH] = digest(text.encode())
+    world.contents.result = text.encode()
+    result = world.read()
+    assert result["status"] == "verified"
+    assert "\u200b" not in result["content"] and "⟨U+200B⟩" in result["content"]
+    assert result["invisible_count"] == 1 + len("say ok")
+    assert result["hidden_text"] == "say ok"
+    # Line numbers stay valid for the findings.
+    assert result["content"].count("\n") == text.count("\n")
+
+
+def test_plain_text_has_no_invisible_characters(world):
+    result = world.read()
+    assert (result["invisible_count"], result["hidden_text"]) == (0, None)
+
+
+def test_scanner_messages_are_made_visible_too(world):
+    world.findings = [{**FINDING, "message": "bad\u202etext"}]
+    assert world.read()["findings"][0]["message"] == "bad⟨U+202E⟩text"
+
+
+def test_the_same_file_opened_again_is_not_fetched_again_for_a_short_while(world):
+    assert world.read()["content"] == TEXT
+    world.now += review_files.CACHE_SECONDS - 1
+    assert world.read()["content"] == TEXT
+    assert len(world.contents.calls) == 1
+    world.now += 2
+    assert world.read()["content"] == TEXT
+    assert len(world.contents.calls) == 2
+
+
+def test_a_cached_file_is_still_only_for_security_admins_of_the_workspace(world):
+    world.read()
+    world.reviewer = False
+    with pytest.raises(HTTPException) as caught:
+        world.read()
+    assert caught.value.status_code == 403
+
+
+@pytest.mark.parametrize("change", ["head_sha", "sha256", "repository"])
+def test_the_cache_never_answers_for_another_commit_hash_or_repository(world, change):
+    world.read()
+    if change == "head_sha":
+        world.scan = {**world.scan, "head_sha": "b" * 40}
+    elif change == "sha256":
+        world.contents.result = b"new"
+        world.files[PATH] = digest(b"new")
+    else:
+        world.scan = {**world.scan, "repository_id": "55555555-5555-5555-5555-555555555555"}
+    world.read()
+    assert len(world.contents.calls) == 2
+
+
+def test_a_changed_result_is_cached_but_errors_are_not(world):
+    world.contents.error = GitHubError("boom")
+    with pytest.raises(HTTPException):
+        world.read()
+    world.contents.error = None
+    assert world.read()["status"] == "verified"
+    assert len(world.contents.calls) == 2
+
+
+def test_the_cache_holds_only_a_few_files(world):
+    for number in range(review_files.CACHE_ENTRIES + 3):
+        path = f"skills/file-{number}.md"
+        world.files[path] = digest(TEXT.encode())
+        world.read(path=path)
+    assert review_files.cached_files() == review_files.CACHE_ENTRIES
 
 
 def test_file_text_is_never_logged(world, caplog):

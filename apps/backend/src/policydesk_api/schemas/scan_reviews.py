@@ -117,7 +117,18 @@ class ReviewFile(BaseModel):
             "unavailable: no text could be shown."
         )
     )
-    content: str | None = Field(description="The file text. Only set when status is verified.")
+    content: str | None = Field(
+        description=(
+            "The file text, only when status is verified. Invisible characters (zero-width, "
+            "bidirectional controls, Unicode tag characters and the like) are replaced by their "
+            "code point, for example ⟨U+200B⟩, so people can see them; line breaks are kept, so "
+            "line numbers match the findings. The hash covers the original bytes."
+        )
+    )
+    invisible_count: int = Field(description="How many characters in content were made visible.")
+    hidden_text: str | None = Field(
+        description="Text hidden in Unicode tag characters, decoded, if there was any."
+    )
     findings: list[ReviewFileFinding] = Field(
         description="What the scanner found in this file, for marking lines."
     )
