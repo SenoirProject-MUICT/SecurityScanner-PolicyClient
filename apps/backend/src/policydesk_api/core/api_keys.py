@@ -25,7 +25,12 @@ DEFAULT_EXPIRY_DAYS = 90
 MAX_EXPIRY_DAYS = 730
 
 SCOPE_POLICIES_READ = "policies:read"
-ALLOWED_SCOPES = (SCOPE_POLICIES_READ,)
+# The scanner's key: it may read the fetch-all endpoint and nothing else. Every `scanner:*` scope
+# is exclusive (a key holding one holds no other scope), so a scanner key can never be widened by
+# accident. The `api_keys_scopes_valid` check in the database enforces the same rule.
+SCOPE_SCANNER_POLICIES_READ = "scanner:policies:read"
+SCANNER_SCOPE_PREFIX = "scanner:"
+ALLOWED_SCOPES = (SCOPE_POLICIES_READ, SCOPE_SCANNER_POLICIES_READ)
 DEFAULT_SCOPES = [SCOPE_POLICIES_READ]
 
 _KEY_SHAPE = re.compile(rf"\A{re.escape(KEY_PREFIX)}[A-Za-z0-9_-]{{{SECRET_LENGTH}}}\Z")
@@ -49,6 +54,10 @@ def generate_key() -> GeneratedKey:
 
 def hash_key(plaintext: str) -> str:
     return hashlib.sha256(plaintext.encode("utf-8")).hexdigest()
+
+
+def is_scanner_scope(scope: str) -> bool:
+    return scope.startswith(SCANNER_SCOPE_PREFIX)
 
 
 def looks_like_key(value: str) -> bool:

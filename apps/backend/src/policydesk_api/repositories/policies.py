@@ -3,7 +3,12 @@ from typing import Any
 
 from postgrest.exceptions import APIError
 
-from policydesk_api.repositories.pagination import fetch_all_rows
+from policydesk_api.repositories.pagination import (
+    PAGE_SIZE,
+    ResponseTooLargeError,
+    TooManyRowsError,
+    fetch_all_rows,
+)
 
 
 def _apply_policy_filters(
@@ -34,6 +39,61 @@ def list_policy_rows(client: Any, workspace_id: str) -> list[dict]:
             .order("id")
         )
     )
+
+
+# What the scanner's fetch-all endpoint reads. Explicit columns, never `*`: no owner, author or
+# reviewer fields leave the platform through it.
+SCANNER_COLUMNS = "id,workspace_id,version,name,description,labels,status,effective_from,effective_until,updated_at"
+# Drafts, pending and rejected policies are unreviewed: they are never read for a key.
+SCANNER_STATUSES = ("active", "inactive")
+SCANNER_PAGE_SIZE = PAGE_SIZE
+
+
+def _text_bytes(row: dict) -> int:
+    """UTF-8 bytes of the free text of one row. JSON encoding never makes text shorter, so the
+    sum over rows is a lower bound of the response size."""
+    return sum(len((row.get(key) or "").encode("utf-8")) for key in ("name", "description"))
+
+
+def list_scanner_policy_rows(
+    client: Any, workspace_id: str, max_rows: int, max_bytes: int | None = None
+) -> list[dict]:
+    """Every active and inactive policy of one workspace, ordered by id.
+
+    Reads in keyset pages (``id > last id``), so a policy added or removed between two pages
+    cannot make the next page skip a row, and pages until an empty one. More than ``max_rows``
+    raises ``TooManyRowsError``: the caller must never be handed a silently partial set.
+
+    With ``max_bytes`` it also stops as soon as the name and description text read so far cannot
+    fit, raising ``ResponseTooLargeError`` instead of reading and encoding the rest. That is a
+    lower bound, so it never refuses a snapshot that fits; the exact size is checked on the body.
+    """
+    rows: list[dict] = []
+    text_bytes = 0
+    last_id: str | None = None
+    while True:
+        query = (
+            client.table("policies")
+            .select(SCANNER_COLUMNS)
+            .eq("workspace_id", workspace_id)
+            .in_("status", list(SCANNER_STATUSES))
+            .order("id")
+        )
+        if last_id is not None:
+            query = query.gt("id", last_id)
+        batch = query.limit(SCANNER_PAGE_SIZE).execute().data or []
+        rows.extend(batch)
+        if len(rows) > max_rows:
+            raise TooManyRowsError(max_rows)
+        if max_bytes is not None:
+            text_bytes += sum(_text_bytes(row) for row in batch)
+            if text_bytes > max_bytes:
+                raise ResponseTooLargeError(max_bytes)
+        # Only an empty page proves the end: a server configured with a lower max-rows than
+        # SCANNER_PAGE_SIZE returns a short page that is not the last one.
+        if not batch:
+            return rows
+        last_id = batch[-1]["id"]
 
 
 def list_policy_page(
