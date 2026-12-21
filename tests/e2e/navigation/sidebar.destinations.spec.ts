@@ -14,7 +14,7 @@ test.describe('Sidebar destinations', () => {
     await openMockWorkspace(page)
     const group = (name: string) => sidebarNav(page).getByRole('list', { name }).getByRole('link')
     await expect(group('Library')).toHaveText(['Policies', 'Labels', 'Draft with AI'])
-    await expect(group('GitHub')).toHaveText(['Code review'])
+    await expect(group('GitHub')).toHaveText(['Repository'])
     // Members and Settings live in Workspace settings now, reached from the workspace menu.
     await expect(sidebarNav(page).getByRole('list', { name: 'Workspace' })).toHaveCount(0)
   })

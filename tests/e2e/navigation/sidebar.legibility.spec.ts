@@ -31,7 +31,7 @@ test.describe('Sidebar legibility', () => {
       await openMockWorkspace(page, { theme })
       await expect(page.locator('html')).toHaveClass(new RegExp(theme))
       const samples = {
-        item: navLink(page, 'Code review'),
+        item: navLink(page, 'Repository'),
         current: navLink(page, 'Overview'),
         groupHeading: sidebarNav(page).getByText('GitHub', { exact: true }),
         workspace: page.getByRole('button', { name: /^Workspace menu/ }),
@@ -46,14 +46,14 @@ test.describe('Sidebar legibility', () => {
 
   test('sets destinations in regular weight, with only the current one medium @regression', async ({ page }) => {
     await openMockWorkspace(page)
-    await expect(navLink(page, 'Code review')).toHaveCSS('font-size', '14px')
-    await expect(navLink(page, 'Code review')).toHaveCSS('font-weight', '400')
+    await expect(navLink(page, 'Repository')).toHaveCSS('font-size', '14px')
+    await expect(navLink(page, 'Repository')).toHaveCSS('font-weight', '400')
     await expect(navLink(page, 'Overview')).toHaveCSS('font-weight', '500')
   })
 
   test('keeps the GitHub destination on screen on a short laptop window @regression', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 600 })
     await openMockWorkspace(page)
-    await expect(navLink(page, 'Code review')).toBeInViewport({ ratio: 1 })
+    await expect(navLink(page, 'Repository')).toBeInViewport({ ratio: 1 })
   })
 })

@@ -19,17 +19,17 @@ test.describe('Collapsing to icons', () => {
     await openMockWorkspace(page, { path: '/repositories' })
     await sidebarToggle(page).click()
     for (const { name } of destinations) await expect(navLink(page, name)).toBeVisible()
-    await expect(navLink(page, 'Code review')).toHaveAttribute('aria-current', 'page')
+    await expect(navLink(page, 'Repository')).toHaveAttribute('aria-current', 'page')
   })
 
   test('names an icon in a tooltip when it gets keyboard focus @a11y', async ({ page }) => {
     await openMockWorkspace(page)
     await sidebarToggle(page).click()
-    await navLink(page, 'Code review').focus()
+    await navLink(page, 'Repository').focus()
     await page.keyboard.press('Tab')
     await page.keyboard.press('Shift+Tab')
-    await expect(navLink(page, 'Code review')).toBeFocused()
-    await expect(tooltip(page, 'Code review')).toBeVisible()
+    await expect(navLink(page, 'Repository')).toBeFocused()
+    await expect(tooltip(page, 'Repository')).toBeVisible()
   })
 
   test('names the icon-only controls on hover @a11y', async ({ page }) => {

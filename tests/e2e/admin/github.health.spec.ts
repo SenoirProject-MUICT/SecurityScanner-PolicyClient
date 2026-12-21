@@ -13,7 +13,7 @@ test.describe('Administration: GitHub App health', () => {
     await expect(dialog.getByText('Installation status unavailable')).toBeVisible()
     await expect(dialog.getByText('This workspace', { exact: true })).toHaveCount(0)
     await expect(dialog.getByRole('button', { name: 'Continue on GitHub' })).toHaveCount(0)
-    await expect(dialog.getByRole('link', { name: 'Open code review' })).toHaveCount(0)
+    await expect(dialog.getByRole('link', { name: 'Open Repository' })).toHaveCount(0)
   })
 
   test('a platform callback returns to GitHub App settings without needing a workspace @regression', async ({ page }) => {

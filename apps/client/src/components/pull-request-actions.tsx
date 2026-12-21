@@ -25,7 +25,8 @@ const keepFocus = { focusableWhenDisabled: true, className: 'aria-disabled:opaci
 
 function messageOf(cause: unknown) { return cause instanceof Error ? cause.message : 'Please try again.' }
 
-export function PullRequestActions({ request, status, canAct }: { request: ReviewRequest; status: PullRequestStatus; canAct: boolean }) {
+/** `embedded` drops the card and spacing, for use inside the Merge step of the lifecycle. */
+export function PullRequestActions({ request, status, canAct, embedded = false }: { request: ReviewRequest; status: PullRequestStatus; canAct: boolean; embedded?: boolean }) {
   const actions = usePullRequestActions(request.id)
   const [dialog, setDialog] = useState<'merge' | 'close' | 'reopen' | null>(null)
   const open = status.state === 'open'
@@ -37,9 +38,9 @@ export function PullRequestActions({ request, status, canAct }: { request: Revie
     try { await actions.authorize() } catch (cause) { toast.error('Could not authorize GitHub', { description: messageOf(cause) }) }
   }
 
-  return <section aria-label="Merge status" className="mb-8 flex min-h-[96px] flex-col gap-2 max-sm:min-h-[168px]">
+  return <section aria-label="Merge status" className={embedded ? 'mt-1 flex flex-col gap-2' : 'mb-8 flex min-h-[96px] flex-col gap-2 max-sm:min-h-[168px]'}>
     <PermissionNotice permissions={status.permissions} />
-    <div className="flex min-h-[72px] flex-col gap-3 max-sm:min-h-[150px] rounded-[var(--radius-surface,0.75rem)] border bg-card p-3 text-card-foreground sm:flex-row sm:items-center sm:justify-between sm:px-4">
+    <div className={embedded ? 'flex flex-col gap-3' : 'flex min-h-[72px] flex-col gap-3 max-sm:min-h-[150px] rounded-[var(--radius-surface,0.75rem)] border bg-card p-3 text-card-foreground sm:flex-row sm:items-center sm:justify-between sm:px-4'}>
       <div className="flex min-w-0 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
           {status.checksState && <span className="font-medium text-foreground"><ChecksBadge state={status.checksState} /></span>}

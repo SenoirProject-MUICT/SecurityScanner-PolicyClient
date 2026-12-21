@@ -37,12 +37,12 @@ import './admin.css'
 const PROBLEM_COPY: Record<GithubProblemKind, { title: string; body: string; showAccessLink?: boolean }> = {
   lost_permission: {
     title: 'Lost permission',
-    body: 'GitHub answered 403: the app can no longer read them. Usually they were removed from the app’s repository access. Workspace owners see which ones in Code review.',
+    body: 'GitHub answered 403: the app can no longer read them. Usually they were removed from the app’s repository access. Workspace owners see which ones in Repository.',
     showAccessLink: true,
   },
   not_found: {
     title: 'Not found',
-    body: 'GitHub answered 404: the repository was deleted, renamed, or moved out of reach. Workspace owners can see which ones in Code review.',
+    body: 'GitHub answered 404: the repository was deleted, renamed, or moved out of reach. Workspace owners can see which ones in Repository.',
   },
   rate_limited: {
     title: 'Rate limited',
@@ -50,7 +50,7 @@ const PROBLEM_COPY: Record<GithubProblemKind, { title: string; body: string; sho
   },
   other: {
     title: 'Sync error',
-    body: 'Some repositories failed to sync on the last attempt. Workspace owners see the latest status in Code review.',
+    body: 'Some repositories failed to sync on the last attempt. Workspace owners see the latest status in Repository.',
   },
 }
 

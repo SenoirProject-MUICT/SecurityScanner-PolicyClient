@@ -27,7 +27,7 @@
     "test:e2e:smoke": "playwright test --grep @smoke",
     "test:related": "node scripts/test-related.mjs",
     "test:scripts": "node --test scripts/check-migration-order.test.mjs",
-    "test:unit": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/version-diff.test.mjs apps/client/src/libs/policies/display-name.test.mjs",
+    "test:unit": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/version-diff.test.mjs apps/client/src/libs/policies/display-name.test.mjs apps/client/src/libs/shell-cards/snooze.test.mjs",
     "screenshot": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/screenshot.ts",
     "test:visual": "node scripts/visual-tests.mjs",
     "test:visual:update": "node scripts/visual-tests.mjs --update"

@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test'
 import { expect, type Team } from './fixtures'
 
-/** Opens Code review as the workspace admin and connects the mock client's sample GitHub account. */
+/** Opens Repository as the workspace admin and connects the mock client's sample GitHub account. */
 export async function connectGithub(team: Team, viewport?: { width: number; height: number }) {
   const page = await team.as('admin')
   if (viewport) await page.setViewportSize(viewport)
-  await page.goto(`/${team.workspaceId}/repositories`)
+  await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
   await page.getByRole('button', { name: 'Connect GitHub' }).click()
   await expect(page.getByRole('region', { name: 'Repositories' })).toBeVisible()
   return page

@@ -13,7 +13,8 @@ import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { NotificationBell } from '@/components/notifications/notification-bell'
 import { MaintenanceBanner } from '@/components/maintenance/maintenance-banner'
-import { UpdateNotice } from '@/components/update-notice'
+import { UpdateAttentionDot } from '@/components/shell/update-attention-dot'
+import { UpdateDialogs } from '@/components/update-dialogs'
 import { OfferBanner } from '@/components/ownership/offer-banner'
 import { GithubFirstEntryPrompt } from '@/components/github/first-entry-prompt'
 import { toast } from 'sonner'
@@ -71,6 +72,7 @@ function AppLayout() {
         <header className="topbar">
           <div className="topbar-context">
             <SidebarTrigger aria-label="Toggle sidebar" aria-keyshortcuts="Meta+B Control+B" title="Toggle sidebar (⌘B or Ctrl+B)" />
+            <UpdateAttentionDot />
             <Breadcrumb className="workspace-breadcrumb">
               <BreadcrumbList>
                 <BreadcrumbItem><BreadcrumbLink render={<NavLink to={withWorkspaceId('/', selectedWorkspaceId)} />}>{selectedWorkspace ? displayWorkspaceName(selectedWorkspace.name) : 'Workspace'}</BreadcrumbLink></BreadcrumbItem>
@@ -85,7 +87,7 @@ function AppLayout() {
           <div className="topbar-bell"><NotificationBell layout="topbar" workspaceId={selectedWorkspaceId} /></div>
           <button ref={topbarSearchRef} type="button" className="topbar-search" aria-label="Search policies" onClick={() => search.show()} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
         </header>
-        <UpdateNotice />
+        <UpdateDialogs />
         <ScrollArea className="app-panel-scroll-root" viewportClassName="app-panel-scroll" viewportProps={{ style: { overflowX: 'hidden' } }}>
         <SidebarInset className="main-content"><AnimatePresence mode="wait"><motion.div key={location.pathname} className="route-page-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-4px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>{outlet}</motion.div></AnimatePresence></SidebarInset>
         </ScrollArea>

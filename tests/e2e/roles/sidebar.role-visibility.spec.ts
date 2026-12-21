@@ -15,7 +15,7 @@ test.describe('the sidebar by role', () => {
       await expect(navLink(page, 'Overview')).toBeVisible()
       await expect(navLink(page, 'Policies')).toBeVisible()
       await expect(navLink(page, 'Labels')).toBeVisible()
-      await expect(navLink(page, 'Code review')).toBeVisible()
+      await expect(navLink(page, 'Repository')).toBeVisible()
 
       // Members and Settings are no longer sidebar entries for anyone; the owner reaches them from the workspace menu.
       await expect(navLink(page, 'Members')).toHaveCount(0)

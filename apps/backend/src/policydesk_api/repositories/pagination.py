@@ -5,6 +5,24 @@ from typing import Any
 PAGE_SIZE = 1000
 
 
+class TooManyRowsError(Exception):
+    """A read that must return every row found more than it is allowed to hold. It is raised
+    instead of returning a partial list."""
+
+    def __init__(self, limit: int) -> None:
+        super().__init__(f"More than {limit} rows.")
+        self.limit = limit
+
+
+class ResponseTooLargeError(Exception):
+    """The rows read so far already hold more text than the response may carry, so reading the
+    rest cannot help."""
+
+    def __init__(self, limit: int) -> None:
+        super().__init__(f"More than {limit} bytes of text.")
+        self.limit = limit
+
+
 def fetch_all_rows(build_query: Callable[[], Any], page_size: int = PAGE_SIZE) -> list[dict]:
     """Read every matching row across PostgREST pages."""
     rows: list[dict] = []

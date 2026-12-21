@@ -223,13 +223,20 @@
 [data-slot="sidebar"][data-collapsible="icon"] .shell-profile-copy,
 [data-slot="sidebar"][data-collapsible="icon"] .shell-profile-trigger .shell-chevron { display: none; }
 
+/* A landscape phone is too short for the header, cards and footer at once, so the drawer scrolls as a whole. */
+@media (max-height: 560px) {
+  .app-sidebar[data-mobile="true"] { overflow-y: auto; }
+  .app-sidebar[data-mobile="true"] [data-slot="sidebar-content"] { flex: 0 0 auto; min-height: auto; }
+  .app-sidebar[data-mobile="true"] .app-sidebar-content { overflow-y: visible !important; height: auto; }
+}
+
 /* ---- Phones, held either way -------------------------------------------- */
 @media (max-width: 767px), (max-height: 480px) and (pointer: coarse) {
   .app-panel > .topbar { min-height: 56px; padding: 0 8px; }
   .app-panel .main-content { width: calc(100% - 30px); padding-top: 23px; }
   .topbar-context [data-slot="sidebar-trigger"] { width: 44px; height: 44px; }
   .topbar-search { display: grid; }
-  .app-sidebar[data-mobile="true"] { width: min(320px, calc(100vw - 56px)); padding: var(--space-2); border-right: 0; }
+  .app-sidebar[data-mobile="true"] { width: min(288px, calc(100vw - 56px)); padding: var(--space-2); border-right: 0; }
   .app-sidebar [data-slot="sidebar-inner"] { padding: var(--space-2); }
   .shell-brand { height: 56px; }
   .app-sidebar-close { display: grid; width: 44px; height: 44px; place-items: center; color: var(--text-muted); border-radius: var(--radius-control); }
