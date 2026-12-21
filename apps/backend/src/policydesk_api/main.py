@@ -93,15 +93,14 @@ async def log_request_errors(request: Request, call_next):
 
 
 # Register CORS after log_request_errors so CORS is outermost and applies to 500 responses too.
-# Retry-After is exposed so a browser can read the wait a 429 asks for; without this, CORS
-# hides every header that is not on its short default list.
+# Expose the retry delay and job log metadata to cross-origin clients.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Retry-After"],
+    expose_headers=["Retry-After", "Link", "X-Log-Truncated"],
 )
 
 app.include_router(api_router, prefix=settings.api_prefix)
