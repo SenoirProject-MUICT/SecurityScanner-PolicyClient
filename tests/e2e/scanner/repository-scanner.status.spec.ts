@@ -81,6 +81,22 @@ test.describe('Scanner settings', () => {
     await expect(sheet.getByText(/Changed by .+ on /)).toBeVisible()
   })
 
+  test('saving only an override leaves the trust switch and its audit line alone @regression', async ({ team }) => {
+    const page = await connectGithub(team)
+    await openRepository(page, 'policydesk-web')
+    await page.getByRole('tab', { name: 'Scanner' }).click()
+    await page.getByRole('main').getByRole('button', { name: 'Settings' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Scanner settings' })
+    await sheet.getByLabel('Check name').fill('skillscan-prod')
+    await sheet.getByRole('button', { name: 'Save' }).click()
+    await expect(sheet).toBeHidden()
+
+    await page.getByRole('main').getByRole('button', { name: 'Settings' }).click()
+    await expect(sheet.getByLabel('Check name')).toHaveValue('skillscan-prod')
+    await expect(sheet.getByRole('switch', { name: 'Trust only the main-branch workflow' })).toBeChecked()
+    await expect(sheet.getByText(/Changed by/)).toHaveCount(0)
+  })
+
   test('a reviewer can read the settings but not change them @regression', async ({ team }) => {
     await connectGithub(team)
     const page = await team.as('reviewer')

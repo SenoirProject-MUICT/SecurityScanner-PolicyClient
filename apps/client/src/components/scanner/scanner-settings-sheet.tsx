@@ -31,9 +31,11 @@ export function ScannerSettingsSheet({ repository, open, onOpenChange, canEdit }
 
 function SettingsForm({ repository, settings, canEdit, onDone }: { repository: ScannerRepository; settings: ScannerSettings; canEdit: boolean; onDone: () => void }) {
   const { save, isSaving, error } = useUpdateScannerSettings(repository)
-  const [trust, setTrust] = useState(settings.trust_default_branch_only)
-  const [workflow, setWorkflow] = useState(settings.workflow_path_override ?? '')
-  const [checkName, setCheckName] = useState(settings.check_name ?? '')
+  // The values the fields started from. A refetch can change `settings`, but never what this editor touched.
+  const [initial] = useState(settings)
+  const [trust, setTrust] = useState(initial.trust_default_branch_only)
+  const [workflow, setWorkflow] = useState(initial.workflow_path_override ?? '')
+  const [checkName, setCheckName] = useState(initial.check_name ?? '')
   const change = settings.trust_change
 
   async function submit(event: React.FormEvent) {
@@ -41,9 +43,9 @@ function SettingsForm({ repository, settings, canEdit, onDone }: { repository: S
     try {
       // Only what this editor changed is sent, so a stale value never overwrites someone else's edit.
       const patch: ScannerSettingsPatch = {}
-      if (trust !== settings.trust_default_branch_only) patch.trust_default_branch_only = trust
-      if ((workflow.trim() || null) !== settings.workflow_path_override) patch.workflow_path_override = workflow.trim() || null
-      if ((checkName.trim() || null) !== settings.check_name) patch.check_name = checkName.trim() || null
+      if (trust !== initial.trust_default_branch_only) patch.trust_default_branch_only = trust
+      if ((workflow.trim() || null) !== initial.workflow_path_override) patch.workflow_path_override = workflow.trim() || null
+      if ((checkName.trim() || null) !== initial.check_name) patch.check_name = checkName.trim() || null
       if (Object.keys(patch).length > 0) await save(patch)
       onDone()
     } catch { /* the message shows under the form */ }
