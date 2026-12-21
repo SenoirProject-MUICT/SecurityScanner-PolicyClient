@@ -106,6 +106,13 @@ CATALOGUE: dict[str, NotificationType] = {
         OWNER,
         OWNER,
     ),
+    "workspace.scan_review_assigned": NotificationType(
+        "workspace",
+        "A security review was assigned to you",
+        None,
+        "/{workspace_id}",
+        personal=True,
+    ),
     "workspace.pr_needs_attention": NotificationType(
         "workspace",
         "Pull request #{number} in {repository} needs review",
