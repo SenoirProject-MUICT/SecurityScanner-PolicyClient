@@ -74,7 +74,7 @@ create table public.training_sample_files (
   sha256 text not null check (sha256 ~ '^[0-9a-f]{64}$'),
   status text not null default 'pending' check (
     status in ('pending', 'stored', 'mismatch', 'missing', 'too_large', 'not_text',
-      'skipped_limit', 'unavailable', 'purged')
+      'skipped_limit', 'unavailable', 'purged', 'withheld')
   ),
   detail text check (char_length(detail) <= 200),
   -- Only ever text whose SHA-256 matched the scan's audit record. Deleted at retention expiry.
@@ -193,7 +193,9 @@ begin
 end;
 $$;
 
--- Marks a sample complete only when every file's verified text is stored.
+-- Marks a sample complete only when every file's verified text is stored. When the capture has
+-- ended (nothing pending) and some file failed for good, the sample is incomplete and holds no
+-- text at all: text that verified is withheld too.
 create function public.refresh_training_sample_completeness(p_sample_id uuid)
 returns void
 language plpgsql
@@ -202,9 +204,20 @@ as $$
 declare
   missing text;
 begin
+  if not exists (
+    select 1 from public.training_sample_files where sample_id = p_sample_id and status = 'pending'
+  ) and exists (
+    select 1 from public.training_sample_files
+    where sample_id = p_sample_id
+      and status in ('mismatch', 'missing', 'too_large', 'not_text', 'skipped_limit', 'unavailable')
+  ) then
+    update public.training_sample_files set text = null, status = 'withheld', detail = null
+    where sample_id = p_sample_id and status = 'stored';
+  end if;
+
   select status into missing
   from public.training_sample_files
-  where sample_id = p_sample_id and status <> 'stored'
+  where sample_id = p_sample_id and status not in ('stored', 'withheld')
   order by array_position(
     array['pending', 'mismatch', 'missing', 'too_large', 'not_text', 'skipped_limit',
       'unavailable', 'purged'], status)
@@ -613,8 +626,11 @@ begin
     raise exception 'Choose 30 days, 90 days, 1 year, or keep forever.' using errcode = 'PT422';
   end if;
 
+  -- A new workspace has no settings row to lock yet, so overlapping first changes would all read
+  -- "forever" as the previous value. Serialize on the workspace instead.
+  perform pg_advisory_xact_lock(hashtextextended('training-retention:' || p_workspace_id::text, 0));
   select retention_days into previous from public.training_settings
-  where workspace_id = p_workspace_id for update;
+  where workspace_id = p_workspace_id;
   if found and previous is not distinct from p_retention_days then
     select * into saved from public.training_settings where workspace_id = p_workspace_id;
   else

@@ -287,7 +287,7 @@ or two in the API environment. It also purges expired text:
 Each file is read at the scan's head commit through the GitHub App installation and kept
 only if its SHA-256 matches the scan's recorded hash. A mismatch, a missing or oversized
 file (over 1 MB), text that is not UTF-8, more than 200 files, or a failed fetch marks the
-sample **incomplete** with a reason, and no text is stored. Jobs are claimed with a lease,
+sample **incomplete** with a reason. An incomplete sample holds no text at all: once the capture ends with a failed file, the text of the files that did verify is withheld too. Jobs are claimed with a lease,
 retried with backoff, share the installation's rate-limit cooldown with the pull request
 checks, and give up after eight attempts. File text is never logged.
 

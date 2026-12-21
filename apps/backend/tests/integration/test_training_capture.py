@@ -207,7 +207,8 @@ def test_a_changed_file_is_marked_incomplete_and_its_text_is_never_stored(db, ca
     files = files_of(db, sample["id"])
     assert files["skills/review.md"]["status"] == "mismatch"
     assert files["skills/review.md"]["text"] is None
-    assert files["notes.md"]["status"] == "stored"
+    # A file that did verify is not kept either: an incomplete sample holds no text at all.
+    assert (files["notes.md"]["status"], files["notes.md"]["text"]) == ("withheld", None)
     assert sample["complete"] is False
     assert sample["incomplete_reason"] == "mismatch"
     assert db.select("training_capture_jobs", order="sample_id", sample_id=sample["id"]) == []
@@ -221,7 +222,12 @@ def test_a_missing_file_is_marked_incomplete(db, capture):
     capture["process"]({"skills/review.md": SKILL})
 
     sample = capture["sample_of"](review["id"])
-    assert files_of(db, sample["id"])["notes.md"]["status"] == "missing"
+    files = files_of(db, sample["id"])
+    assert files["notes.md"]["status"] == "missing"
+    assert (files["skills/review.md"]["status"], files["skills/review.md"]["text"]) == (
+        "withheld",
+        None,
+    )
     assert (sample["complete"], sample["incomplete_reason"]) == (False, "missing")
 
 
@@ -728,3 +734,54 @@ def test_a_rate_limit_is_recorded_for_every_process_and_respected_by_capture(db,
         ("start_github_cooldown", {"p_installation_id": installation, "p_seconds": 1}),
     ):
         assert capture["owner"].rest.rpc(function, args).status_code in (401, 403, 404)
+
+
+def test_text_that_verified_is_kept_only_while_the_capture_is_still_running(db, capture):
+    run = capture["scan"](24, pr=24)
+    review = capture["review_of"](run)
+    capture["decide"](capture["owner"], review)
+    sample_id = capture["sample_of"](review["id"])["id"]
+
+    # One file is read, then GitHub is unreachable: the other file is still pending.
+    class HalfWay(FakeContents):
+        def read(self, path, ref):
+            if self.calls:
+                raise GitHubError("GitHub could not be reached.")
+            return super().read(path, ref)
+
+    training_capture.process_jobs(
+        workspace_id=capture["workspace"], contents_for=lambda c, r: HalfWay(FILES)
+    )
+    assert {r["status"] for r in files_of(db, sample_id).values()} == {"stored", "pending"}
+
+    # The capture ends, and the last file is gone: nothing of the sample is kept.
+    db.update(
+        "training_capture_jobs", {"next_attempt_at": "2020-01-01T00:00:00Z"}, sample_id=sample_id
+    )
+    capture["process"]({"notes.md": NOTES})
+    files = files_of(db, sample_id)
+    assert {row["status"] for row in files.values()} == {"missing", "withheld"}
+    assert all(row["text"] is None for row in files.values())
+
+
+def test_overlapping_first_retention_changes_are_audited_in_order(db, capture):
+    from concurrent.futures import ThreadPoolExecutor
+
+    owner, workspace = capture["outsider"], capture["other_workspace"]
+    values = [30, 90, 365, 30, 90, 365, 90, 30]
+
+    def save(days):
+        response = owner.rest.rpc(
+            "set_training_retention", {"p_workspace_id": workspace, "p_retention_days": days}
+        )
+        assert response.is_success, response.text
+
+    with ThreadPoolExecutor(len(values)) as pool:
+        list(pool.map(save, values))
+
+    changes = db.select("training_retention_changes", order="id", workspace_id=workspace)
+    assert changes[0]["previous_days"] is None
+    for before, after in zip(changes, changes[1:], strict=False):
+        assert after["previous_days"] == before["new_days"]
+    saved = db.select("training_settings", workspace_id=workspace, order="workspace_id")[0]
+    assert saved["retention_days"] == changes[-1]["new_days"]
