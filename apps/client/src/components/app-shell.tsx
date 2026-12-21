@@ -127,6 +127,7 @@ function getRouteTitle(pathname: string) {
   const routePath = `/${pathname.split('/').filter(Boolean).slice(1).join('/')}`
   if (routePath.startsWith('/policies/')) return 'Policy details'
   if (routePath.startsWith('/repositories/')) return routePath.split('/').length > 3 ? 'Pull request' : 'Repository'
+  if (routePath.startsWith('/security-reviews/')) return routePath === '/security-reviews/risk-types' ? 'Risk types' : 'Security review'
   if (routePath === '/workspace-management') return 'Workspace settings'
   if (routePath === '/api-keys') return 'API keys'
   if (routePath === '/notifications') return 'Notifications'

@@ -14,7 +14,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { navigationGroups, type NavigationGroup } from '@/constants/navigation'
 import { useFeatures } from '@/libs/features/hooks'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
-import { canDraftWithAI } from '@/libs/workspaces/permissions'
+import { canDraftWithAI, canReviewScans } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 
 const closedSectionsKey = 'zentra-sidebar-closed'
@@ -28,6 +28,7 @@ export function SidebarNav({ workspaceId }: { workspaceId: string }) {
   // Hide, never disable: Draft with AI writes a policy, so a reviewer's sidebar does not list it.
   const groups = navigationGroups
     .map((group) => group.id === 'library' && !canDraftWithAI(role) ? { ...group, items: group.items.filter((item) => item.to !== '/assistant') } : group)
+    .map((group) => group.id === 'github' && !canReviewScans(role) ? { ...group, items: group.items.filter((item) => item.to !== '/security-reviews') } : group)
 
   function toggleSection(id: string, open: boolean) {
     const next = open ? closed.filter((item) => item !== id) : [...closed, id]

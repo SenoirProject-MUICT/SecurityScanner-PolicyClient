@@ -1,4 +1,4 @@
-import { FileText, GitPullRequest, LayoutDashboard, Sparkles, Tags, type LucideIcon } from 'lucide-react'
+import { FileText, GitPullRequest, ShieldCheck, LayoutDashboard, Sparkles, Tags, type LucideIcon } from 'lucide-react'
 import type { FeatureKey } from '@/libs/platform/types'
 
 export type NavigationItem = { to: string; label: string; end: boolean; icon: LucideIcon; flag?: FeatureKey }
@@ -12,5 +12,8 @@ export const navigationGroups: NavigationGroup[] = [
     { to: '/labels', label: 'Labels', end: true, icon: Tags },
     { to: '/assistant', label: 'Draft with AI', end: true, icon: Sparkles, flag: 'draftWithAi' },
   ] },
-  { id: 'github', label: 'GitHub', items: [{ to: '/repositories', label: 'Repository', end: false, icon: GitPullRequest }] },
+  { id: 'github', label: 'GitHub', items: [
+    { to: '/repositories', label: 'Repository', end: false, icon: GitPullRequest },
+    { to: '/security-reviews', label: 'Security reviews', end: false, icon: ShieldCheck },
+  ] },
 ]
