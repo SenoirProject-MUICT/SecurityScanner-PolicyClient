@@ -29,6 +29,7 @@ from policydesk_api.schemas.pull_request_checks import (
     WorkflowRun,
 )
 from policydesk_api.services import github_cooldown
+from policydesk_api.schemas.scanner_repository import ScannerConnectionResult
 from policydesk_api.services.pull_requests import Target, get_target
 
 ACTIVE_TTL = 4
@@ -94,6 +95,10 @@ class InstallationReads:
     checks: OrderedDict[tuple, tuple[float, PullRequestChecks]] = field(default_factory=OrderedDict)
     retry_at: float = 0
     flights: dict[tuple, _Flight] = field(default_factory=dict)
+    scanner_flights: set[tuple] = field(default_factory=set)
+    scanner_connections: OrderedDict[tuple, tuple[float, ScannerConnectionResult]] = field(
+        default_factory=OrderedDict
+    )
     log_downloads: int = 0
     log_downloads_by_user: dict[str, int] = field(default_factory=dict)
 
@@ -168,6 +173,24 @@ def _rate_limited(seconds: int) -> HTTPException:
     )
 
 
+@contextmanager
+def scanner_read(actions: Actions, key: tuple) -> Generator[InstallationReads]:
+    """Share the installation cooldown and check read limits with scanner diagnostics."""
+    with _read(actions) as reads, _checks_threads.take(CHECKS_GLOBAL_LIMIT, CHECKS_RETRY_AFTER):
+        with reads.lock:
+            if (
+                key in reads.scanner_flights
+                or len(reads.flights) + len(reads.scanner_flights) >= CHECKS_INSTALLATION_LIMIT
+            ):
+                raise _busy(CHECKS_RETRY_AFTER)
+            reads.scanner_flights.add(key)
+        try:
+            yield reads
+        finally:
+            with reads.lock:
+                reads.scanner_flights.remove(key)
+
+
 def _actions(target: Target) -> Actions:
     return Actions(
         get_github_app(), target.connection["installation_id"], target.repository_row["full_name"]
@@ -188,7 +211,7 @@ def get_checks(user: AuthenticatedUser, workspace_id: str, request_id: str) -> P
     actions = _actions(target)
     settings = (
         user.supabase.table("repository_scanner_settings")
-        .select("workflow_path_override,detected_workflow_path,check_name")
+        .select("workflow_path_override,detected_workflow_path,check_name,detected_check_name")
         .eq("repository_id", target.repository_row["id"])
         .limit(1)
         .execute()
@@ -196,7 +219,7 @@ def get_checks(user: AuthenticatedUser, workspace_id: str, request_id: str) -> P
     )
     config = cast(dict[str, str | None], settings[0]) if settings else {}
     workflow = config.get("workflow_path_override") or config.get("detected_workflow_path")
-    check_name = config.get("check_name")
+    check_name = config.get("check_name") or config.get("detected_check_name")
     # Including the locally imported SHA invalidates the cached result as soon as a push is synced.
     key = (workspace_id, request_id, target.row["head_sha"], workflow, check_name)
     with _read(actions) as reads:
@@ -227,7 +250,7 @@ def _shared_read(
         flight = reads.flights.get(key)
         leader = flight is None
         if flight is None:
-            if len(reads.flights) >= CHECKS_INSTALLATION_LIMIT:
+            if len(reads.flights) + len(reads.scanner_flights) >= CHECKS_INSTALLATION_LIMIT:
                 raise _busy(CHECKS_RETRY_AFTER)
             flight = reads.flights[key] = _Flight()
         elif flight.waiters >= MAX_FLIGHT_WAITERS:

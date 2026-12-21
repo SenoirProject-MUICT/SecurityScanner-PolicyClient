@@ -50,7 +50,11 @@ def scanner_settings(admin, repo: dict) -> dict:
         .maybe_single()
         .execute()
     )
-    return response.data if response else {}
+    return (response.data or {}) if response else {}
+
+
+def scanner_check_name(settings: dict) -> str:
+    return settings.get("check_name") or settings.get("detected_check_name") or "skillscan"
 
 
 def workflow_traits(blob: dict | None) -> tuple[bool, bool] | None:
@@ -215,9 +219,16 @@ def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: s
     }
 
 
-def _read_record(client: GitHubScans, run: dict, name: str) -> tuple[dict | None, str | None]:
+def read_record(
+    client: GitHubScans, run: dict, name: str, *, limit: int | None = None
+) -> tuple[dict | None, str | None]:
     try:
-        artifact = artifact_for(client.artifacts(run["id"], name), run)
+        artifacts = (
+            client.artifacts(run["id"], name, limit=limit)
+            if limit
+            else client.artifacts(run["id"], name)
+        )
+        artifact = artifact_for(artifacts, run)
         if not artifact:
             return None, None
         if artifact.get("expired"):
@@ -236,7 +247,7 @@ def _read_record(client: GitHubScans, run: dict, name: str) -> tuple[dict | None
         return None, str(error)
 
 
-def _ran_in_attempt(job: dict, attempt: int, run: dict) -> bool:
+def ran_in_attempt(job: dict, attempt: int, run: dict) -> bool:
     started, attempt_started = (
         _timestamp(job.get("started_at")),
         _timestamp(run.get("run_started_at")),
@@ -303,12 +314,12 @@ def import_run(
     named = [
         job
         for job in client.jobs(run_id, attempt)
-        if job.get("name") == (settings.get("check_name") or "skillscan")
+        if job.get("name") == scanner_check_name(settings)
         and (active_check_id is None or job.get("id") == active_check_id)
     ]
     # A re-run of other jobs lists the scanner job carried over from an earlier attempt: that is not
     # this attempt's result and must not replace the earlier verdict.
-    jobs = [job for job in named if _ran_in_attempt(job, attempt, run)]
+    jobs = [job for job in named if ran_in_attempt(job, attempt, run)]
     if named and not jobs:
         return False
     if active_check_id is not None and not jobs:
@@ -336,7 +347,7 @@ def import_run(
     files = []
     findings = []
     if complete:
-        record, error = _read_record(
+        record, error = read_record(
             client, run, settings.get("artifact_name") or "skillscan-record"
         )
         annotations = client.annotations(check_id, MAX_FINDINGS + 100) if check_id else []
@@ -377,7 +388,7 @@ def import_active_check(admin, client: GitHubScans, repo: dict, check: dict) -> 
     if not match or not check_id or int(match[2]) != check_id:
         return False
     settings = scanner_settings(admin, repo)
-    if check.get("name") != (settings.get("check_name") or "skillscan"):
+    if check.get("name") != scanner_check_name(settings):
         return False
     run = client.run(int(match[1]))
     if check.get("head_sha") != run.get("head_sha") or (check.get("check_suite") or {}).get(

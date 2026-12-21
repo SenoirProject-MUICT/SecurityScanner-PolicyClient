@@ -6,7 +6,7 @@ from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import GitHubError, get_github_app
 from policydesk_api.integrations.github_pull_requests import get_checks_state
 from policydesk_api.repositories import repository_integrations as repository
-from policydesk_api.services import repository_sync, scan_import
+from policydesk_api.services import repository_sync, scan_import, scanner_status
 
 logger = logging.getLogger("policydesk.api.github_webhooks")
 
@@ -90,11 +90,27 @@ def _handle_workflow_run(admin: Any, payload: dict) -> Outcome:
     connection, repo = target
     client = scan_import.github_scans(connection, repo)
     settings = scan_import.scanner_settings(admin, repo)
-    return (
-        "processed"
-        if scan_import.import_run(admin, client, repo, settings, run, source="webhook")
-        else "ignored"
-    )
+    configured = settings.get("workflow_path_override") or settings.get("detected_workflow_path")
+    path = str(run.get("path") or "").partition("@")[0]
+    if configured is None or path == configured:
+        settings = scanner_status.refresh_detection(admin, connection, repo, webhook=True)
+    imported = scan_import.import_run(admin, client, repo, settings, run, source="webhook")
+    return "processed" if imported else "ignored"
+
+
+def _handle_push(admin: Any, payload: dict) -> Outcome:
+    target = _scan_target(admin, payload)
+    branch = (payload.get("repository") or {}).get("default_branch")
+    if (
+        not target
+        or not branch
+        or payload.get("deleted")
+        or payload.get("ref") != f"refs/heads/{branch}"
+    ):
+        return "ignored"
+    connection, repo = target
+    scanner_status.refresh_detection(admin, connection, repo, webhook=True)
+    return "processed"
 
 
 def _handle_check_run(admin: Any, payload: dict) -> Outcome:
@@ -143,6 +159,7 @@ HANDLERS: dict[str, tuple[frozenset[str | None], Callable[[Any, dict], Outcome]]
         _handle_check_run,
     ),
     "workflow_run": (frozenset({"completed"}), _handle_workflow_run),
+    "push": (frozenset({None}), _handle_push),
     "check_suite": (frozenset({"requested", "rerequested", "completed"}), _handle_checks),
     # Commit status events have no action.
     "status": (frozenset({None}), _handle_checks),
