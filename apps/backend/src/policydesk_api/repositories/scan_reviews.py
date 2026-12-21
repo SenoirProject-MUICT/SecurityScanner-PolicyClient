@@ -1,9 +1,7 @@
 from typing import Any
 
+from policydesk_api.repositories.pagination import fetch_all_rows
 from policydesk_api.schemas.scan_reviews import ReviewStatus, ScanReview, ScanReviewEvent
-
-# The scanner keeps at most this many findings per scan.
-MAX_FILE_FINDINGS = 2000
 
 
 def list_reviews(
@@ -99,14 +97,14 @@ def get_scan_file_hash(client: Any, scan_id: str, path: str) -> str | None:
 
 
 def list_file_findings(client: Any, scan_id: str, path: str) -> list[dict]:
-    return (
-        client.table("scan_findings")
-        .select("line_start,line_end,rule_id,severity,message")
-        .eq("scan_run_id", scan_id)
-        .eq("path", path)
-        .order("line_start")
-        .order("id")
-        .range(0, MAX_FILE_FINDINGS - 1)
-        .execute()
-        .data
+    # A scan has at most 2000 findings, more than one PostgREST page, so read every page.
+    return fetch_all_rows(
+        lambda: (
+            client.table("scan_findings")
+            .select("line_start,line_end,rule_id,severity,message")
+            .eq("scan_run_id", scan_id)
+            .eq("path", path)
+            .order("line_start")
+            .order("id")
+        )
     )

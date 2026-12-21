@@ -397,3 +397,54 @@ def test_the_route_is_in_the_published_contract():
         "not_text",
         "unavailable",
     ]
+
+
+# --- findings beyond one PostgREST page --------------------------------------------------------
+
+
+class _CappedFindings:
+    """A findings table whose API returns at most 1000 rows per request, like PostgREST."""
+
+    def __init__(self, total):
+        self.rows = [
+            {
+                "line_start": number,
+                "line_end": number,
+                "rule_id": "r",
+                "severity": "low",
+                "message": "m",
+            }
+            for number in range(1, total + 1)
+        ]
+        self.requests = 0
+
+    def table(self, name):
+        assert name == "scan_findings"
+        return self
+
+    def select(self, *_):
+        return self
+
+    def eq(self, *_):
+        return self
+
+    def order(self, *_):
+        return self
+
+    def range(self, start, end):
+        self.window = (start, min(end, start + 999))
+        return self
+
+    def execute(self):
+        self.requests += 1
+        start, end = self.window
+        return type("Response", (), {"data": self.rows[start : end + 1]})()
+
+
+def test_every_finding_of_a_file_is_returned_even_past_one_api_page():
+    from policydesk_api.repositories import scan_reviews as repository
+
+    client = _CappedFindings(1500)
+    found = repository.list_file_findings(client, SCAN, PATH)
+    assert [row["line_start"] for row in found] == list(range(1, 1501))
+    assert client.requests == 2
