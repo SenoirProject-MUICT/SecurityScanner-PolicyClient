@@ -9,9 +9,10 @@ from fastapi.testclient import TestClient
 
 from policydesk_api.api.dependencies import get_current_user
 from policydesk_api.integrations.github import GitHubAccessDenied, GitHubError, GitHubRateLimited
+from policydesk_api.integrations.github_actions import Actions
 from policydesk_api.integrations.github_contents import MAX_FILE_BYTES, FileTooLarge
 from policydesk_api.main import app
-from policydesk_api.services import review_files
+from policydesk_api.services import github_cooldown, pull_request_checks, review_files
 from tests.unit.conftest import make_user
 
 WORKSPACE = "11111111-1111-1111-1111-111111111111"
@@ -79,12 +80,16 @@ class World:
             lambda c, scan_id, path: self.files.get(path),
         )
         monkeypatch.setattr(repo, "list_file_findings", lambda c, scan_id, path: self.findings)
+        # A fresh app object per test: the installation's shared read state is keyed on it.
+        actions = Actions(object(), 7, "org/repo")
+        monkeypatch.setattr(review_files, "actions_for", lambda connection, repo: actions)
+        self.reads = lambda: pull_request_checks._installation_reads(actions.app, 7)
         integrations = review_files.repository_integrations
         monkeypatch.setattr(integrations, "get_repository_row", lambda c, r, w: self.repo)
         monkeypatch.setattr(integrations, "get_connection_row", lambda c, i, w: self.connection)
-        monkeypatch.setattr(review_files.github_cooldown, "remaining", lambda i: self.cooldown)
+        monkeypatch.setattr(github_cooldown, "remaining", lambda i: self.cooldown)
         monkeypatch.setattr(
-            review_files.github_cooldown, "start", lambda i, s: self.cooldown_started.append((i, s))
+            github_cooldown, "start", lambda i, s: self.cooldown_started.append((i, s))
         )
 
     def _require_reviewer(self, user, workspace_id):
@@ -214,6 +219,42 @@ def test_another_github_failure_is_a_bad_gateway_that_does_not_echo_the_message(
         world.read()
     assert caught.value.status_code == 502
     assert SECRET_TEXT not in str(caught.value.detail)
+
+
+def test_the_same_file_cannot_be_read_twice_at_once(world):
+    """Reads share the scanner's budget: a retry loop cannot pile up GitHub requests."""
+    nested = []
+
+    class Reentrant(FakeContents):
+        def read(self, path, ref):
+            try:
+                world.read()
+            except HTTPException as error:
+                nested.append(error)
+            return super().read(path, ref)
+
+    world.contents = Reentrant(TEXT.encode())
+    assert world.read()["status"] == "verified"
+    assert [e.status_code for e in nested] == [429]
+    assert "Retry-After" in nested[0].headers
+    assert len(world.contents.calls) == 1
+
+
+def test_the_installations_read_limit_stops_a_request_before_github(world):
+    from policydesk_api.services.pull_request_checks import CHECKS_INSTALLATION_LIMIT
+
+    world.reads().scanner_flights.update(("other", i) for i in range(CHECKS_INSTALLATION_LIMIT))
+    with pytest.raises(HTTPException) as caught:
+        world.read()
+    assert caught.value.status_code == 429
+    assert world.contents.calls == []
+
+
+def test_the_read_slot_is_released_after_every_request(world):
+    world.contents.error = GitHubError("boom")
+    with pytest.raises(HTTPException):
+        world.read()
+    assert world.reads().scanner_flights == set()
 
 
 def test_file_text_is_never_logged(world, caplog):
