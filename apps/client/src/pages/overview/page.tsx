@@ -5,6 +5,7 @@ import { CalendarClock, Check, ChevronRight, CircleCheck, CircleDashed, CircleMi
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
+import { StarterPolicyPicker } from '@/components/starter-policy-picker'
 import { GettingStarted, GettingStartedLoading } from '@/components/getting-started'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import type { PolicyStarter } from '@/constants/policy-starters'
@@ -51,6 +52,7 @@ export function OverviewPage() {
   const navigate = useWorkspaceNavigate()
   const [editorOpen, setEditorOpen] = useState(false)
   const [starter, setStarter] = useState<PolicyStarter>()
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [showAllAttention, setShowAllAttention] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   const periodParam = Number(searchParams.get('period'))
@@ -60,6 +62,17 @@ export function OverviewPage() {
   const { members, isLoading: membersLoading, error: membersError, refetch: refetchMembers } = useWorkspaceMembers()
   const { connections, isLoading: connectionsLoading, error: connectionsError, refetch: refetchConnections } = useRepositoryConnections()
   const { requests: openRequests, isLoading: requestsLoading, error: requestsError, refetch: refetchRequests } = useReviewRequests({ repositoryId: null, state: 'open' })
+
+  // The sidebar's "Use an example" asks for the starter choices. With no policies and no history the
+  // getting-started list answers it; once the workspace has history (a deleted policy keeps it) this
+  // is the dashboard, which offers the starter picker instead.
+  const wantsExamples = searchParams.get('examples') === '1'
+  const dashboardShown = !isLoading && !error && (policies.length > 0 || activity.length > 0)
+  useEffect(() => {
+    if (!wantsExamples || !dashboardShown) return
+    if (canCreate) setPickerOpen(true)
+    setSearchParams((current) => { const next = new URLSearchParams(current); next.delete('examples'); return next }, { replace: true })
+  }, [wantsExamples, dashboardShown, canCreate, setSearchParams])
 
   const [now, setNow] = useState(() => dayjs())
   useEffect(() => {
@@ -187,7 +200,7 @@ export function OverviewPage() {
     <div className="ov-header-actions">
       <PeriodControl value={periodDays} onChange={changePeriod} />
       {canCreate && <span className="section-heading ov-create-wrap">
-        <Button className="primary-action ov-create" aria-label="Create policy" onClick={() => setEditorOpen(true)}><Plus aria-hidden="true" data-icon="inline-start" /><span className="ov-create-label">Create policy</span></Button>
+        <Button className="primary-action ov-create" aria-label="Create policy" onClick={() => { setStarter(undefined); setEditorOpen(true) }}><Plus aria-hidden="true" data-icon="inline-start" /><span className="ov-create-label">Create policy</span></Button>
       </span>}
     </div>
   </header>
@@ -391,7 +404,8 @@ export function OverviewPage() {
       </div>
     </div>
     </div>
-    <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} />
+    <StarterPolicyPicker open={canCreate && pickerOpen} onOpenChange={setPickerOpen} onSelect={(next) => { setStarter(next); setPickerOpen(false); setEditorOpen(true) }} />
+    <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} starter={starter} />
   </>
 }
 

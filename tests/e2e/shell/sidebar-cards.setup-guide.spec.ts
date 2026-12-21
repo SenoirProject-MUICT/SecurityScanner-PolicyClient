@@ -1,10 +1,23 @@
 import { expect, test } from '../support/fixtures'
 import { openCardsWorkspace, seedCards, setupCard, setupChoice, setupRow } from '../support/sidebar-cards'
 import { profileMenuButton } from '../support/sidebar'
+import type { Locator } from '@playwright/test'
 
 test.skip(({ mode }) => mode !== 'mock', 'The cards read their data from the mock workspace.')
 
 const DAY = 86_400_000
+
+/** The box once two reads agree: the sidebar may still be settling right after load. (settleLayout never ends here: the next step pulses.) */
+async function restingBox(locator: Locator) {
+  let last: Awaited<ReturnType<Locator['boundingBox']>> = null
+  await expect.poll(async () => {
+    const box = await locator.boundingBox()
+    const same = Boolean(last && box && Math.abs(box.x - last.x) < 0.01 && Math.abs(box.y - last.y) < 0.01 && Math.abs(box.height - last.height) < 0.01)
+    last = box
+    return same
+  }, { intervals: [120] }).toBe(true)
+  return last!
+}
 
 test.describe('Setup guide card', () => {
   test('follows the workspace data to the finished card, and "Done" ends it @smoke', async ({ page }) => {
@@ -48,6 +61,17 @@ test.describe('Setup guide card', () => {
     await expect(page.getByRole('region', { name: 'Getting started' }).locator('details')).toHaveAttribute('open', '')
   })
 
+  test('"Use an example" still works after the last policy was deleted @regression', async ({ page }) => {
+    // Deleting a policy keeps its history, so the Overview shows the dashboard and not the getting-started list.
+    const { workspaceId } = await openCardsWorkspace(page, { policies: 0, removed: 1 })
+    await setupCard(page).getByRole('button', { name: 'Use an example' }).click()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}$`))
+    const picker = page.getByRole('dialog', { name: 'Use a starter policy' })
+    await expect(picker).toBeVisible()
+    await picker.getByRole('button', { name: /AI skills must not contain dangerous commands/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Create a policy' }).getByLabel('Policy name')).toHaveValue('AI skills must not contain dangerous commands')
+  })
+
   test('progress comes from the data, not from clicking a step @regression', async ({ page }) => {
     await openCardsWorkspace(page, { policies: 1 })
     await setupCard(page).getByRole('button', { name: 'Invite people' }).click()
@@ -89,12 +113,12 @@ test.describe('Setup guide card', () => {
   test.describe('hiding it', () => {
     test('turns over in place into a question, and a choice hides it with a way back @regression', async ({ page }) => {
       await openCardsWorkspace(page)
-      const before = await setupCard(page).boundingBox()
+      const before = await restingBox(setupCard(page))
       await setupCard(page).getByRole('button', { name: 'Hide setup guide' }).click()
       await expect(setupChoice(page).getByRole('heading', { name: 'Hide the setup guide?' })).toBeVisible()
       await expect(setupChoice(page).getByRole('button')).toHaveText([/For 2 days/, /For a week/, /Don’t show again/, 'Keep it'])
       // The card stays where it was; the page does not move.
-      const after = await setupChoice(page).boundingBox()
+      const after = await restingBox(setupChoice(page))
       expect(Math.abs(after!.x - before!.x)).toBeLessThan(1)
       expect(after!.y + after!.height).toBeCloseTo(before!.y + before!.height, 0)
 

@@ -149,6 +149,21 @@ test.describe('New-version card', () => {
       await expect(updateCard(page).getByRole('button', { name: 'Hide this update' })).toHaveCount(0)
     })
 
+    test('a hide question left open gives way when the update fails elsewhere @regression', async ({ page }) => {
+      await fakeUpdateOwner(page)
+      const fake = await fakeUpdates(page, { releases })
+      await page.clock.install({ time: Date.now() })
+      await openCardsWorkspace(page, { setup: 'none' })
+      await updateCard(page).getByRole('button', { name: 'Hide this update' }).click()
+      await expect(updateChoice(page)).toBeVisible()
+      // Another tab starts the update and it fails; this tab reads the platform summary again on its three-hour recheck.
+      fake.setJob({ token: 'e2e', to: '99.0.0', state: 'failed' })
+      await page.clock.fastForward(3 * 60 * 60_000 + 1000)
+      await expect(updateCard(page).getByRole('heading', { name: 'Update didn’t finish' })).toBeVisible()
+      await expect(updateChoice(page)).toHaveCount(0)
+      await expect(updateCard(page).getByRole('button', { name: 'View details' })).toBeVisible()
+    })
+
     test('the failure actions open the recorded job in Administration > App update @regression', async ({ page }) => {
       await open(page, { releases, job: { token: 'e2e', to: '99.0.0', state: 'failed' } })
       await updateCard(page).getByRole('button', { name: 'View details' }).click()

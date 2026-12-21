@@ -13,6 +13,8 @@ export const updateRow = (page: Page) => page.getByRole('button', { name: /^(Ver
 type Seed = {
   /** Policies in the workspace. */
   policies?: number
+  /** Policies that were added and then deleted: the workspace keeps their history. */
+  removed?: number
   /** People besides the owner. */
   others?: number
   /** What the owner's setup record holds: started here, or nothing. */
@@ -45,6 +47,11 @@ export async function seedCards(page: Page, workspaceId: string, userId: string,
       id: `policy-${index}`, workspaceId, name: `Policy ${index}`, description: '', labels: [], status: 'active', effectiveFrom: null, effectiveUntil: null,
       ownerId: userId, createdBy: 'Alex Admin', createdAt: now, updatedAt: now, version: 1, submittedBy: null, submittedAt: null,
     }))))
+    if (seed.removed) {
+      localStorage.setItem('policy-desk.activity.v1', JSON.stringify(Array.from({ length: seed.removed }, (_, index) => ({
+        id: `activity-${index}`, workspaceId, policyId: `gone-${index}`, policyName: `Gone ${index}`, type: 'removed', occurredAt: now,
+      }))))
+    }
     const setupKey = `policydesk-setup:v1:${userId}:${workspaceId}`
     const setup = seed.setup ?? 'open'
     if (setup === 'none') localStorage.removeItem(setupKey)

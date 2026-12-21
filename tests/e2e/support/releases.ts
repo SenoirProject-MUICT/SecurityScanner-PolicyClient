@@ -55,9 +55,10 @@ function answerEmpty(route: Route, status = 204) {
 export async function fakeUpdates(page: Page, options: FakeUpdates = {}) {
   const updates: string[] = []
   const releases = options.releases ?? []
+  let job = options.job
   await page.route(/\/api\/v1\/updates\/progress$/, async (route) => {
     if (route.request().method() === 'OPTIONS') return answerEmpty(route, 204)
-    return answer(route, { state: options.progressState ?? options.job?.state ?? 'running', from: installed, to: options.job?.to ?? '', steps: options.steps ?? [], message: '', log: [], rolledBack: false })
+    return answer(route, { state: options.progressState ?? job?.state ?? 'running', from: installed, to: job?.to ?? '', steps: options.steps ?? [], message: '', log: [], rolledBack: false })
   })
   await page.route(/\/api\/v1\/(?:platform\/update$|updates\/history\?)/, async (route) => {
     const request = route.request()
@@ -74,10 +75,12 @@ export async function fakeUpdates(page: Page, options: FakeUpdates = {}) {
       currentVersion: installed, enabled: true, latest: releases[0] ?? null, releases, releasesUrl,
       updateAvailable: releases.length > 0, canUpdate: releases.length > 0 && (options.canUpdate ?? true),
       blockedReason: options.blockedReason ?? null, manualSteps: options.manualSteps ?? [], checkError: options.checkError ?? null,
-      releasesBehind: releases.length, installedAt: null, checkedAt: null, job: options.job ? { token: options.job.token, to: options.job.to, state: options.job.state } : null,
+      releasesBehind: releases.length, installedAt: null, checkedAt: null, job: job ? { token: job.token, to: job.to, state: job.state } : null,
     })
   })
-  return { updates }
+  /** Changes the job the platform summary reports from now on, as if it started or ended elsewhere. */
+  const setJob = (next: FakeUpdates['job']) => { job = next }
+  return { updates, setJob }
 }
 
 /**

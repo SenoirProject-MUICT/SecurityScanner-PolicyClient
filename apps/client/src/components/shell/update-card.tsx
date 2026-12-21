@@ -30,13 +30,15 @@ export function UpdateCard({ model, onOpenDialog, onRemind, onSkip, bare }: Prop
   const wasAsking = useRef(false)
   useEffect(() => { if (wasAsking.current && !asking) x.current?.focus(); wasAsking.current = asking }, [asking])
   const { kind, version, current } = model
+  const hideable = kind === 'available' || kind === 'blocked'
+  // An update that starts or fails elsewhere makes the card unhideable: drop the question so the job status shows.
+  if (asking && !hideable) setAsking(false)
 
-  if (asking) return <ChoiceView label="Hide this update" title="Hide this update?" hint="You can still update from Administration." onKeep={() => setAsking(false)}>
+  if (asking && hideable) return <ChoiceView label="Hide this update" title="Hide this update?" hint="You can still update from Administration." onKeep={() => setAsking(false)}>
     <ChoiceOption first icon={<Clock aria-hidden="true" strokeWidth={1.75} />} label="Remind me tomorrow" onClick={() => { setAsking(false); onRemind() }} />
     <ChoiceOption icon={<EyeOff aria-hidden="true" strokeWidth={1.75} />} label={`Skip ${version}`} hint="until a newer one" onClick={() => { setAsking(false); onSkip() }} />
   </ChoiceView>
 
-  const hideable = kind === 'available' || kind === 'blocked'
   const danger = kind === 'rollback'
   const step = stepOf(model.progress)
   const restarting = kind === 'running' && model.jobState === 'restarting'
