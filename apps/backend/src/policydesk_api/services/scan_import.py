@@ -236,6 +236,19 @@ def _read_record(client: GitHubScans, run: dict, name: str) -> tuple[dict | None
         return None, str(error)
 
 
+def _ran_in_attempt(job: dict, attempt: int, run: dict) -> bool:
+    started, attempt_started = (
+        _timestamp(job.get("started_at")),
+        _timestamp(run.get("run_started_at")),
+    )
+    return (
+        job.get("run_attempt") == attempt
+        and started is not None
+        and attempt_started is not None
+        and started >= attempt_started
+    )
+
+
 def import_run(
     admin,
     client: GitHubScans,
@@ -287,12 +300,17 @@ def import_run(
     )
     if reason is None and (traits is None or traits[1]):
         reason = "workflow_unverified_dependencies"
-    jobs = [
+    named = [
         job
         for job in client.jobs(run_id, attempt)
         if job.get("name") == (settings.get("check_name") or "skillscan")
         and (active_check_id is None or job.get("id") == active_check_id)
     ]
+    # A re-run of other jobs lists the scanner job carried over from an earlier attempt: that is not
+    # this attempt's result and must not replace the earlier verdict.
+    jobs = [job for job in named if _ran_in_attempt(job, attempt, run)]
+    if named and not jobs:
+        return False
     if active_check_id is not None and not jobs:
         return False
     job = jobs[0] if len(jobs) == 1 else {}

@@ -110,7 +110,15 @@ jobs:
     ]
     admin.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.maybe_single.return_value.execute.return_value = None
     client.default_branch.return_value = "main"
-    client.jobs.return_value = [{"id": 156494410926, "name": "skillscan", "conclusion": "failure"}]
+    client.jobs.return_value = [
+        {
+            "id": 156494410926,
+            "name": "skillscan",
+            "conclusion": "failure",
+            "run_attempt": 2,
+            "started_at": "2026-12-21T02:33:50Z",
+        }
+    ]
     client.artifacts.return_value = [{"id": 17402236913, "created_at": "2026-12-21T02:34:09Z"}]
     client.annotations.return_value = [
         {
@@ -183,7 +191,10 @@ def test_workflow_inspection_rejects_aliases_and_oversized_job_lists():
     )
 
 
-def _run_import(monkeypatch, jobs):
+FRESH = {"run_attempt": 1, "started_at": "2026-12-21T00:00:10Z"}
+
+
+def _run_import(monkeypatch, jobs, attempt=1, started="2026-12-21T00:00:00Z"):
     from unittest.mock import Mock
 
     from policydesk_api.services import scan_import
@@ -195,12 +206,13 @@ def _run_import(monkeypatch, jobs):
     client.default_branch.return_value = "main"
     run = {
         "id": 10,
-        "run_attempt": 1,
+        "run_attempt": attempt,
         "head_sha": "a" * 40,
         "path": ".github/workflows/scan.yml",
         "event": "pull_request",
         "status": "completed",
         "conclusion": "success",
+        "run_started_at": started,
         "updated_at": "2026-12-21T01:00:00Z",
         "repository": {"id": 1},
         "head_repository": {"id": 1},
@@ -212,7 +224,7 @@ def _run_import(monkeypatch, jobs):
     monkeypatch.setattr(scan_import, "_read_record", lambda *_: (None, None))
     settings = {"detected_workflow_path": run["path"]}
     scan_import.import_run(admin, client, repo, settings, run, source="reconciliation")
-    return admin.rpc.call_args.args[1]["p_run"]
+    return admin.rpc.call_args.args[1]["p_run"] if admin.rpc.called else None
 
 
 @pytest.mark.parametrize(
@@ -220,8 +232,8 @@ def _run_import(monkeypatch, jobs):
     [
         [{"id": 1, "name": "unit-tests", "conclusion": "success"}],
         [
-            {"id": 1, "name": "skillscan", "conclusion": "success"},
-            {"id": 2, "name": "skillscan", "conclusion": "success"},
+            {**FRESH, "id": 1, "name": "skillscan", "conclusion": "success"},
+            {**FRESH, "id": 2, "name": "skillscan", "conclusion": "success"},
         ],
     ],
 )
@@ -234,5 +246,21 @@ def test_a_green_workflow_without_one_scanner_job_is_an_error_not_nothing_to_sca
 
 
 def test_the_single_scanner_job_still_decides_nothing_to_scan(monkeypatch):
-    stored = _run_import(monkeypatch, [{"id": 1, "name": "skillscan", "conclusion": "success"}])
+    stored = _run_import(
+        monkeypatch, [{**FRESH, "id": 1, "name": "skillscan", "conclusion": "success"}]
+    )
     assert stored["verdict"] == "nothing_to_scan"
+
+
+@pytest.mark.parametrize(
+    "carried_over",
+    [
+        {"run_attempt": 1, "started_at": "2026-12-21T00:00:10Z"},
+        {"run_attempt": 2, "started_at": "2026-12-20T23:00:00Z"},
+    ],
+)
+def test_a_scanner_job_carried_over_from_an_earlier_attempt_is_not_this_attempts_result(
+    monkeypatch, carried_over
+):
+    job = {**carried_over, "id": 1, "name": "skillscan", "conclusion": "success"}
+    assert _run_import(monkeypatch, [job], attempt=2, started="2026-12-21T00:30:00Z") is None
