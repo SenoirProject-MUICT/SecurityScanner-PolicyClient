@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '@/libs/api/client'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useAuth } from '@/stores/auth-store'
@@ -8,7 +9,7 @@ import { useWorkspaceMembers } from '@/libs/workspaces/hooks'
 import { apiScanReviewRepository } from './api'
 import { mockScanReviewRepository } from './mock'
 import { highestSeverity } from './format'
-import type { ReviewDecisionInput, ReviewListQuery, ReviewStatus, RiskTypeInput, ScanReview } from './types'
+import type { ReviewFile, ReviewDecisionInput, ReviewListQuery, ReviewStatus, RiskTypeInput, ScanReview } from './types'
 
 const repository = useRuntimeModeStore.getState().isProd ? apiScanReviewRepository : mockScanReviewRepository
 
@@ -19,6 +20,7 @@ export const scanReviewKeys = {
   events: (workspaceId: string, id: string) => ['scan-reviews', workspaceId, 'detail', id, 'events'] as const,
   riskTypes: (workspaceId: string) => ['scan-risk-types', workspaceId] as const,
   scanRun: (workspaceId: string, scanRunId: string) => ['scan-reviews', workspaceId, 'scan', scanRunId] as const,
+  file: (workspaceId: string, reviewId: string, path: string) => ['scan-reviews', workspaceId, 'detail', reviewId, 'file', path] as const,
   findings: (workspaceId: string, scanRunId: string) => ['scan-reviews', workspaceId, 'scan', scanRunId, 'findings'] as const,
 }
 
@@ -93,4 +95,36 @@ export function useScanReviewActions() {
   const addRiskType = useMutation({ mutationFn: (input: RiskTypeInput) => repository.addRiskType(workspaceId, input), onSettled: () => queryClient.invalidateQueries({ queryKey: scanReviewKeys.riskTypes(workspaceId) }) })
   const removeRiskType = useMutation({ mutationFn: (key: string) => repository.removeRiskType(workspaceId, key), onSettled: () => queryClient.invalidateQueries({ queryKey: scanReviewKeys.riskTypes(workspaceId) }) })
   return { currentUserId: user?.id ?? null, take, assign, save, addRiskType, removeRiskType }
+}
+
+/** What the evidence panel knows about one file's full text. */
+export type FileView =
+  | { state: 'loading' }
+  | { state: 'ready'; file: ReviewFile }
+  | { state: 'rate-limited'; retryAfterSeconds: number | null; retry: () => void }
+  | { state: 'failed'; message: string; retry: () => void }
+
+/** Reads each flagged file's full text from the server (GitHub, never stored), one request per file. */
+export function useReviewFiles(reviewId: string, paths: string[]) {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const results = useQueries({
+    queries: paths.map((path) => ({
+      queryKey: scanReviewKeys.file(workspaceId, reviewId, path),
+      queryFn: () => repository.file(workspaceId, reviewId, path),
+      enabled: Boolean(workspaceId && reviewId),
+      // A rate limit asks for a wait; retrying at once would only extend it.
+      retry: (count: number, error: unknown) => !(error instanceof ApiError && (error.status === 429 || error.status === 404)) && count < 1,
+      staleTime: 60_000,
+    })),
+  })
+  const files: Record<string, FileView> = {}
+  paths.forEach((path, index) => {
+    const result = results[index]!
+    const retry = () => void result.refetch()
+    if (result.data) files[path] = { state: 'ready', file: result.data }
+    else if (result.error instanceof ApiError && result.error.status === 429) files[path] = { state: 'rate-limited', retryAfterSeconds: result.error.retryAfterSeconds ?? null, retry }
+    else if (result.error) files[path] = { state: 'failed', message: message(result.error) || 'Couldn’t load the file.', retry }
+    else files[path] = { state: 'loading' }
+  })
+  return files
 }

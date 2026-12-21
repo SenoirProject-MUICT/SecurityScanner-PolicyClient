@@ -9,7 +9,7 @@ test.describe('Security review page', () => {
     await reviewList(page).getByRole('link').first().click()
     await expect(page.getByRole('region', { name: 'Scanner evidence' }).getByRole('heading', { name: 'The scanner said: needs review' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'skills/web-fetch/SKILL.md' })).toContainText('Hidden instructions in Unicode tag characters')
-    await expect(page.getByRole('region', { name: 'skills/web-fetch/SKILL.md' })).toContainText('[U+E0049]')
+    await expect(page.getByRole('region', { name: 'skills/web-fetch/SKILL.md' })).toContainText('⟨U+E0049⟩')
 
     const form = page.getByRole('form', { name: 'Your decision' })
     await form.getByRole('button', { name: 'Save review' }).click()

@@ -77,6 +77,21 @@ export type ScanFinding = {
 export type ReviewPage = { reviews: ScanReview[]; complete: boolean }
 export type ScanLookup = { run: ScanRun | null; complete: boolean }
 
+export type ReviewFileStatus = 'verified' | 'changed' | 'missing' | 'too_large' | 'not_text' | 'unavailable'
+/** One scanned file read from GitHub for this request; text only when it matches the scanner's hash. */
+export type ReviewFile = {
+  path: string
+  scan_run_id: string
+  head_sha: string
+  sha256: string
+  status: ReviewFileStatus
+  /** Invisible characters are already replaced by their code point, e.g. ⟨U+200B⟩. */
+  content: string | null
+  invisible_count: number
+  hidden_text: string | null
+  findings: Array<{ line_start: number; line_end: number; rule_id: string; severity: ReviewSeverity; message: string }>
+}
+
 export type ReviewListQuery = { status: ReviewStatus; offset?: number; limit?: number }
 
 /** What the screens use; the API and the mock mode both implement it. */
@@ -91,5 +106,6 @@ export type ScanReviewRepository = {
   addRiskType(workspaceId: string, input: RiskTypeInput): Promise<RiskTypeCatalogue>
   removeRiskType(workspaceId: string, key: string): Promise<RiskTypeCatalogue>
   scanRun(workspaceId: string, repositoryId: string, scanRunId: string): Promise<ScanLookup>
+  file(workspaceId: string, reviewId: string, path: string): Promise<ReviewFile>
   findings(workspaceId: string, scanRunId: string): Promise<ScanFinding[]>
 }

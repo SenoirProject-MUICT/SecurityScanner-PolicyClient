@@ -15,7 +15,7 @@ import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { formatRelative, shortSha } from '@/libs/repositories/format'
 import { eventText } from '@/libs/scan-reviews/format'
-import { useReviewContext, useReviewers, useRiskTypes, useScanReview, useScanReviewActions, useScanReviewList } from '@/libs/scan-reviews/hooks'
+import { useReviewContext, useReviewFiles, useReviewers, useRiskTypes, useScanReview, useScanReviewActions, useScanReviewList } from '@/libs/scan-reviews/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
@@ -31,6 +31,7 @@ export function SecurityReviewPage() {
   const { nameOf } = useReviewers(open.reviews)
   const actions = useScanReviewActions()
   const review = detail.review
+  const files = useReviewFiles(reviewId, [...new Set(detail.findings.map((finding) => finding.path))])
   const queuePath = withWorkspaceId('/security-reviews', workspaceId)
   const title = review ? context.title(review) : 'Review'
   usePageBreadcrumb([{ label: 'Security reviews', to: queuePath }, detail.isLoading ? { label: 'Review', pending: true } : { label: review ? `${title}${review.pr_number != null ? ` #${review.pr_number}` : ''}` : 'Review' }])
@@ -65,7 +66,7 @@ export function SecurityReviewPage() {
       actions={request ? <Button variant="outline" className="max-sm:size-11 max-sm:px-0" nativeButton={false} render={<Link role="link" to={withWorkspaceId(`/repositories/${review.repository_id}/${request.id}`, workspaceId)} aria-label="Open the pull request" />}><span className="max-sm:hidden">Open the PR</span><ArrowUpRight aria-hidden="true" className="size-4" /></Button> : undefined} />
     {superseded && <p className="mb-5 text-muted-foreground">A newer commit changed the scanned content, so a new review replaced this one. It is kept here for the record.</p>}
     <div className="grid gap-9 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-start">
-      <ReviewEvidence scan={detail.scan} findings={detail.findings} loading={detail.evidenceLoading} error={detail.evidenceError} onRetry={detail.refetch} scanLookupIncomplete={detail.scanLookupIncomplete} />
+      <ReviewEvidence scan={detail.scan} findings={detail.findings} loading={detail.evidenceLoading} error={detail.evidenceError} onRetry={detail.refetch} scanLookupIncomplete={detail.scanLookupIncomplete} pullRequestUrl={request?.url ?? null} files={files} />
       {!superseded && (isMobile
         ? <>
           <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><Button className="h-11 w-full" onClick={() => setSheetOpen(true)}>{done ? 'Edit your decision' : 'Your decision'}</Button></div>

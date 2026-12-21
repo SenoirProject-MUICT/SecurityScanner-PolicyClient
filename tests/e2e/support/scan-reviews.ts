@@ -25,3 +25,6 @@ export const withPageLimit = (size: number, maxPages: number) => (page: Page) =>
 
 /** Names the first finding's file in the mock scan. */
 export const withFindingPath = (path: string) => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-finding-path', value), path)
+
+/** How the mock server answers file reads: 'changed' (hash mismatch) or 'rate-limited' (429 with Retry-After). */
+export const withFileMode = (mode: 'changed' | 'rate-limited') => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-file-mode', value), mode)

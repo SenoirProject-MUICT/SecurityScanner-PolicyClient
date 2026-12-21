@@ -1,6 +1,6 @@
 import { apiRequest, HttpMethod, queryString } from '@/libs/api/client'
 import { findInPages, readAllPages } from './paging'
-import type { ScanFinding, ScanReview, ScanReviewEvent, ScanReviewRepository, ScanRun, RiskTypeCatalogue } from './types'
+import type { ReviewFile, ScanFinding, ScanReview, ScanReviewEvent, ScanReviewRepository, ScanRun, RiskTypeCatalogue } from './types'
 
 const base = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}`
 const reviewPath = (workspaceId: string, reviewId: string) => `${base(workspaceId)}/scan-reviews/${encodeURIComponent(reviewId)}`
@@ -22,5 +22,6 @@ export const apiScanReviewRepository: ScanReviewRepository = {
     // There is no lookup by id, so page the history until the referenced scan turns up.
     return findInPages((offset, limit) => apiRequest<ScanRun[]>(`/repositories/${encodeURIComponent(repositoryId)}/scans?${queryString({ workspace_id: workspaceId, offset: String(offset), limit: String(limit) })}`), (run) => run.id === scanRunId).then(({ item, complete }) => ({ run: item, complete }))
   },
+  file: (workspaceId, reviewId, path) => apiRequest<ReviewFile>(`${reviewPath(workspaceId, reviewId)}/file?${queryString({ path })}`),
   findings: (workspaceId, scanRunId) => apiRequest<ScanFinding[]>(`/scans/${encodeURIComponent(scanRunId)}/findings?${queryString({ workspace_id: workspaceId, limit: '100' })}`),
 }
