@@ -13,11 +13,12 @@ const verdictText: Record<NonNullable<ScanRun['verdict']>, string> = { allow: 'a
  * empty and each finding shows its own snippet; when a file's text is given, the file is shown as a
  * document with the flagged lines marked and the findings listed under it.
  */
-export function ReviewEvidence({ scan, findings, loading, error, onRetry, fileText = {} }: { scan: ScanRun | null; findings: ScanFinding[]; loading: boolean; error: string; onRetry: () => void; fileText?: Record<string, string> }) {
+export function ReviewEvidence({ scan, findings, loading, error, onRetry, scanLookupIncomplete = false, fileText = {} }: { scan: ScanRun | null; findings: ScanFinding[]; loading: boolean; error: string; onRetry: () => void; scanLookupIncomplete?: boolean; fileText?: Record<string, string> }) {
   const files = groupByFile(findings)
   const counts = Object.entries(scan?.severity_counts ?? {}).filter(([, count]) => count > 0)
   const total = scan?.finding_count_total ?? findings.length
   return <section aria-label="Scanner evidence">
+    {!scan && scanLookupIncomplete && <p role="status" className="mb-6 text-muted-foreground">The scanner’s verdict isn’t shown: this scan is further back in the repository’s history than could be searched. The findings below are still the ones it reported.</p>}
     {scan && <div className="mb-6">
       <h2 className="text-[length:var(--type-base)] font-semibold">The scanner said: {scan.verdict ? verdictText[scan.verdict] : 'no verdict yet'}</h2>
       {scan.reasons.length > 0 && <p className="mt-1 text-muted-foreground [overflow-wrap:anywhere]">{scan.reasons.join(' · ')}</p>}

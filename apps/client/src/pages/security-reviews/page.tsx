@@ -65,6 +65,7 @@ export function SecurityReviewsPage() {
 
   const loading = tab === 'mine' ? open.isLoading : source.isLoading
   const error = tab === 'done' ? done.error : open.error
+  const incomplete = tab === 'done' ? done.incomplete : open.incomplete
   const retry = () => void (tab === 'done' ? done.refetch() : open.refetch())
 
   return <div className="w-full">
@@ -96,6 +97,7 @@ export function SecurityReviewsPage() {
       : error && !visible.length ? <StateView kind="error" size="section" title="Couldn’t load security reviews" description={error} action={{ label: 'Try again', onClick: retry }} />
       : visible.length === 0 ? <EmptyState tab={tab} filtered={applied.length > 0} onAll={() => update({ tab: 'open' })} onClear={() => update({ repo: '', reviewer: '', severity: '' })} />
       : <section aria-label={reviewTabs.find((item) => item.value === tab)?.label}>
+        {incomplete && <p role="status" className="mb-2 text-[length:var(--type-sm)] text-muted-foreground">Showing the newest {source.reviews.length.toLocaleString()} reviews. Older ones aren’t loaded, so counts and filters cover only these.</p>}
         {error && <p role="alert" className="mb-2 text-[length:var(--type-sm)] text-[var(--danger-text)]">Couldn’t refresh. Showing what was loaded earlier. <button type="button" className="underline" onClick={retry}>Try again</button></p>}
         <div role="list" aria-label="Security reviews">{visible.map((review) => <div role="listitem" key={review.id}>{renderEntry(review)}</div>)}</div>
       </section>}

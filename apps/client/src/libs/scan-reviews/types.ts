@@ -73,11 +73,15 @@ export type ScanFinding = {
   truncated: boolean
 }
 
+/** Every review that could be read; `complete` is false if reading stopped early. */
+export type ReviewPage = { reviews: ScanReview[]; complete: boolean }
+export type ScanLookup = { run: ScanRun | null; complete: boolean }
+
 export type ReviewListQuery = { status: ReviewStatus; offset?: number; limit?: number }
 
 /** What the screens use; the API and the mock mode both implement it. */
 export type ScanReviewRepository = {
-  list(workspaceId: string, query: ReviewListQuery): Promise<ScanReview[]>
+  list(workspaceId: string, query: ReviewListQuery): Promise<ReviewPage>
   get(workspaceId: string, reviewId: string): Promise<ScanReview>
   events(workspaceId: string, reviewId: string): Promise<ScanReviewEvent[]>
   take(workspaceId: string, reviewId: string): Promise<ScanReview>
@@ -86,6 +90,6 @@ export type ScanReviewRepository = {
   riskTypes(workspaceId: string): Promise<RiskTypeCatalogue>
   addRiskType(workspaceId: string, input: RiskTypeInput): Promise<RiskTypeCatalogue>
   removeRiskType(workspaceId: string, key: string): Promise<RiskTypeCatalogue>
-  scanRun(workspaceId: string, repositoryId: string, scanRunId: string): Promise<ScanRun | null>
+  scanRun(workspaceId: string, repositoryId: string, scanRunId: string): Promise<ScanLookup>
   findings(workspaceId: string, scanRunId: string): Promise<ScanFinding[]>
 }

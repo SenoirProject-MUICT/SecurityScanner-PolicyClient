@@ -65,7 +65,7 @@ export function SecurityReviewPage() {
       actions={request ? <Button variant="outline" className="max-sm:size-11 max-sm:px-0" nativeButton={false} render={<Link role="link" to={withWorkspaceId(`/repositories/${review.repository_id}/${request.id}`, workspaceId)} aria-label="Open the pull request" />}><span className="max-sm:hidden">Open the PR</span><ArrowUpRight aria-hidden="true" className="size-4" /></Button> : undefined} />
     {superseded && <p className="mb-5 text-muted-foreground">A newer commit changed the scanned content, so a new review replaced this one. It is kept here for the record.</p>}
     <div className="grid gap-9 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-start">
-      <ReviewEvidence scan={detail.scan} findings={detail.findings} loading={detail.evidenceLoading} error={detail.evidenceError} onRetry={detail.refetch} />
+      <ReviewEvidence scan={detail.scan} findings={detail.findings} loading={detail.evidenceLoading} error={detail.evidenceError} onRetry={detail.refetch} scanLookupIncomplete={detail.scanLookupIncomplete} />
       {!superseded && (isMobile
         ? <>
           <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><Button className="h-11 w-full" onClick={() => setSheetOpen(true)}>{done ? 'Edit your decision' : 'Your decision'}</Button></div>

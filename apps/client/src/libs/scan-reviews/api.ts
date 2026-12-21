@@ -8,7 +8,7 @@ const reviewPath = (workspaceId: string, reviewId: string) => `${base(workspaceI
 export const apiScanReviewRepository: ScanReviewRepository = {
   // The queue, its filters and the reviewer counts all work over the whole list, so read every page.
   list(workspaceId, { status }) {
-    return readAllPages((offset, limit) => apiRequest<ScanReview[]>(`${base(workspaceId)}/scan-reviews?${queryString({ status, offset: String(offset), limit: String(limit) })}`))
+    return readAllPages((offset, limit) => apiRequest<ScanReview[]>(`${base(workspaceId)}/scan-reviews?${queryString({ status, offset: String(offset), limit: String(limit) })}`)).then(({ items, complete }) => ({ reviews: items, complete }))
   },
   get: (workspaceId, reviewId) => apiRequest<ScanReview>(reviewPath(workspaceId, reviewId)),
   events: (workspaceId, reviewId) => apiRequest<ScanReviewEvent[]>(`${reviewPath(workspaceId, reviewId)}/events?limit=100`),
@@ -20,7 +20,7 @@ export const apiScanReviewRepository: ScanReviewRepository = {
   removeRiskType: (workspaceId, key) => apiRequest<RiskTypeCatalogue>(`${base(workspaceId)}/scan-risk-types/${encodeURIComponent(key)}`, { method: HttpMethod.Delete }),
   async scanRun(workspaceId, repositoryId, scanRunId) {
     // There is no lookup by id, so page the history until the referenced scan turns up.
-    return findInPages((offset, limit) => apiRequest<ScanRun[]>(`/repositories/${encodeURIComponent(repositoryId)}/scans?${queryString({ workspace_id: workspaceId, offset: String(offset), limit: String(limit) })}`), (run) => run.id === scanRunId)
+    return findInPages((offset, limit) => apiRequest<ScanRun[]>(`/repositories/${encodeURIComponent(repositoryId)}/scans?${queryString({ workspace_id: workspaceId, offset: String(offset), limit: String(limit) })}`), (run) => run.id === scanRunId).then(({ item, complete }) => ({ run: item, complete }))
   },
   findings: (workspaceId, scanRunId) => apiRequest<ScanFinding[]>(`/scans/${encodeURIComponent(scanRunId)}/findings?${queryString({ workspace_id: workspaceId, limit: '100' })}`),
 }

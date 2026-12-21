@@ -3,9 +3,9 @@ import { ApiError } from '@/libs/api/client'
 import { listRepositoryConnections, listReviewRequests } from '@/libs/repositories'
 import { listWorkspaceMembers } from '@/libs/workspaces'
 import { useAuthStore } from '@/stores/auth-store'
-import { findInPages, PAGE_SIZE, readAllPages } from './paging'
+import { findInPages, MAX_REVIEW_PAGES, MAX_SCAN_PAGES, PAGE_SIZE, readAllPages } from './paging'
 import { DEFAULT_RISK_TYPES } from './defaults'
-import type { ReviewSeverity, ScanFinding, ScanReview, ScanReviewEvent, ScanReviewRepository, ScanRun, RiskTypeCatalogue } from './types'
+import type { ReviewSeverity, ScanFinding, ScanReview, ScanReviewEvent, ScanLookup, ScanReviewRepository, ScanRun, RiskTypeCatalogue } from './types'
 
 const storageKey = 'policy-desk.scan-reviews.v1'
 type Store = { reviews: Record<string, ScanReview[]>; events: Record<string, ScanReviewEvent[]>; catalogue: Record<string, RiskTypeCatalogue>; seeded: Record<string, boolean>; nextEvent: number }
@@ -17,6 +17,8 @@ function write(store: Store) { try { window.localStorage.setItem(storageKey, JSO
 /** Tests can shrink the server's page size (sessionStorage 'e2e-scan-page-size') to exercise paging with few rows. */
 const pageSize = () => Number(window.sessionStorage.getItem('e2e-scan-page-size')) || PAGE_SIZE
 /** Tests can name the first finding's file (sessionStorage 'e2e-scan-finding-path'). */
+/** Tests can lower how many pages are read (sessionStorage 'e2e-scan-max-pages') to reach the incomplete case. */
+const maxPages = (fallback: number) => Number(window.sessionStorage.getItem('e2e-scan-max-pages')) || fallback
 const findingPath = () => window.sessionStorage.getItem('e2e-scan-finding-path')
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
 const currentUserId = () => useAuthStore.getState().user?.id ?? null
@@ -77,7 +79,7 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     const rows = (store.reviews[workspaceId] ?? []).filter((review) => (status === 'open' ? !review.decided_at && !review.superseded_at : status === 'completed' ? Boolean(review.decided_at) && !review.superseded_at : Boolean(review.superseded_at)))
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
     // Like the server: newest first, one page at a time.
-    return readAllPages(async (offset, limit) => rows.slice(offset, offset + limit), pageSize())
+    return readAllPages(async (offset, limit) => rows.slice(offset, offset + limit), pageSize(), maxPages(MAX_REVIEW_PAGES)).then(({ items, complete }) => ({ reviews: items, complete }))
   },
   async get(workspaceId, reviewId) {
     await simulateMockLoading()
@@ -148,13 +150,13 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     write(store)
     return catalogue
   },
-  async scanRun(workspaceId, repositoryId, scanRunId): Promise<ScanRun | null> {
+  async scanRun(workspaceId, repositoryId, scanRunId): Promise<ScanLookup> {
     await simulateMockLoading()
     const review = read().reviews[workspaceId]?.find((item) => item.scan_run_id === scanRunId)
     const target: ScanRun = { id: scanRunId, repository_id: repositoryId, pr_number: review?.pr_number ?? null, head_sha: '3c9e2a1d4f8b0a7c6e5d4c3b2a190807f6e5d4c3', verdict: 'review', reasons: ['Hidden text in SKILL.md', 'A script sends a local file to an outside address'], severity_counts: { high: 2, medium: 1 }, finding_count_total: 3, findings_truncated: false, scanner_version: '1.4.0', completed_at: minutesAgo(41) }
     // The repository's history lists newer scans first; the referenced scan sits behind two newer ones.
     const history = [{ ...target, id: `${scanRunId}-newer-1` }, { ...target, id: `${scanRunId}-newer-2` }, target]
-    return findInPages(async (offset, limit) => history.slice(offset, offset + limit), (run) => run.id === scanRunId, pageSize())
+    return findInPages(async (offset, limit) => history.slice(offset, offset + limit), (run) => run.id === scanRunId, pageSize(), maxPages(MAX_SCAN_PAGES)).then(({ item, complete }) => ({ run: item, complete }))
   },
   async findings() { await simulateMockLoading(); const path = findingPath(); return sampleFindings().map((finding, index) => index === 0 && path ? { ...finding, path } : finding) },
 }

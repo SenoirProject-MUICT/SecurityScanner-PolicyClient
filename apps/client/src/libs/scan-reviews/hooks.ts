@@ -27,7 +27,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : ''
 export function useScanReviewList(status: ReviewStatus, { enabled = true }: { enabled?: boolean } = {}) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const query = useQuery({ queryKey: scanReviewKeys.list(workspaceId, status), queryFn: () => repository.list(workspaceId, { status } satisfies ReviewListQuery), enabled: Boolean(workspaceId) && enabled })
-  return { reviews: query.data ?? [], isLoading: Boolean(workspaceId) && enabled && query.isPending, error: message(query.error), refetch: query.refetch }
+  return { reviews: query.data?.reviews ?? [], incomplete: query.data ? !query.data.complete : false, isLoading: Boolean(workspaceId) && enabled && query.isPending, error: message(query.error), refetch: query.refetch }
 }
 
 /** Who may review: active security admins and owners, with their open counts (the same rule the server assigns by). */
@@ -68,7 +68,7 @@ export function useScanReview(reviewId: string) {
   const scan = useQuery({ queryKey: scanReviewKeys.scanRun(workspaceId, scanRunId), queryFn: () => repository.scanRun(workspaceId, repositoryId, scanRunId), enabled: enabled && Boolean(scanRunId) })
   const findings = useQuery({ queryKey: scanReviewKeys.findings(workspaceId, scanRunId), queryFn: () => repository.findings(workspaceId, scanRunId), enabled: enabled && Boolean(scanRunId) })
   return {
-    review: review.data, events: events.data ?? [], scan: scan.data ?? null, findings: findings.data ?? [],
+    review: review.data, events: events.data ?? [], scan: scan.data?.run ?? null, scanLookupIncomplete: Boolean(scan.data && !scan.data.run && !scan.data.complete), findings: findings.data ?? [],
     suggestedSeverity: review.data?.suggested_severity ?? highestSeverity(findings.data ?? []),
     isLoading: enabled && review.isPending, evidenceLoading: findings.isPending || scan.isPending,
     error: message(review.error), errorStatus: (review.error as { status?: number } | null)?.status ?? null, evidenceError: message(findings.error),
