@@ -1004,3 +1004,60 @@ def test_a_stale_write_cannot_move_last_used_backwards(table, roles):
     with time_machine.travel(NOW, tick=False):
         table.touch_last_used(None, created["id"])
     assert row["last_used_at"] == (NOW + timedelta(minutes=1)).isoformat()
+
+
+# ---- the scanner scope ---------------------------------------------------------------------------
+
+
+def test_a_scanner_key_holds_the_scanner_scope_and_nothing_else(table, roles):
+    created = create(table, roles, scopes=["scanner:policies:read"])
+
+    assert created["scopes"] == ["scanner:policies:read"]
+    assert table.rows[0]["scopes"] == ["scanner:policies:read"]
+    assert keys.is_scanner_scope("scanner:policies:read")
+    assert not keys.is_scanner_scope("policies:read")
+
+
+@pytest.mark.parametrize(
+    "scopes",
+    [
+        ["policies:read", "scanner:policies:read"],
+        ["scanner:policies:read", "policies:read"],
+        ["scanner:policies:read", "scanner:policies:read", "policies:read"],
+    ],
+)
+def test_a_scanner_scope_cannot_be_mixed_with_another_scope(table, roles, scopes):
+    with pytest.raises(HTTPException) as refused:
+        create(table, roles, scopes=scopes)
+
+    assert refused.value.status_code == 422
+    assert "scanner" in refused.value.detail.lower()
+    assert table.rows == []
+
+
+def test_repeating_the_scanner_scope_is_the_same_as_naming_it_once(table, roles):
+    created = create(table, roles, scopes=["scanner:policies:read", "scanner:policies:read"])
+
+    assert created["scopes"] == ["scanner:policies:read"]
+
+
+@pytest.mark.parametrize("who", ["owner", "admin"])
+def test_owners_and_security_admins_create_scanner_keys(table, roles, who):
+    assert create(table, roles, who, scopes=["scanner:policies:read"])["scopes"] == [
+        "scanner:policies:read"
+    ]
+
+
+@pytest.mark.parametrize("who", ["reviewer", "outsider"])
+def test_reviewers_and_strangers_cannot_create_scanner_keys(table, roles, who):
+    with pytest.raises(HTTPException) as refused:
+        create(table, roles, who, scopes=["scanner:policies:read"])
+    assert refused.value.status_code == 403
+
+
+@pytest.mark.parametrize("days", [0, 731, None])
+def test_a_scanner_key_needs_the_same_expiry_as_any_key(table, roles, days):
+    with pytest.raises(HTTPException) as refused:
+        create(table, roles, scopes=["scanner:policies:read"], expires_in_days=days)
+    assert refused.value.status_code == 422
+    assert table.rows == []

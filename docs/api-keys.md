@@ -3,7 +3,7 @@
 API keys let an external tool (a script, a CI job, a scanner) call the read-only external API of one workspace. The web client does not use them and its sign-in is unchanged: a key is **not** a user session, and a user session token is **not** accepted on external routes.
 
 - A key belongs to one workspace and can only read that workspace.
-- A key has scopes. Today there is one: `policies:read`.
+- A key has scopes: `policies:read` (read the paginated policies list) or `scanner:policies:read` (the scanner's fetch-all endpoint). A scanner scope is **exclusive**: a key that holds it holds nothing else, so create a separate key for each purpose. The API refuses a mixed request (`422`) and so does the database.
 - The full key is shown **once**, when it is created. Only its SHA-256 is stored, so it cannot be shown again; lose it and you create a new one.
 - Only the workspace **owner** and **security admins** can create, list and revoke keys. Reviewers cannot.
 
@@ -90,4 +90,6 @@ The key stops working on the very next request, with no cache to wait out. Revok
 
 - `POLICYDESK_API_KEY_FAILURES_PER_KEY` (default 60) is how many times the same rejected key may be sent from one client address in the rate-limit window (`POLICYDESK_RATE_LIMIT_WINDOW_SECONDS`, 15 minutes) before it gets `429`. A valid key is never counted. Like the sign-in limits, the counters live in the API process's memory.
 - The table `public.api_keys` has row level security on, no policies, and no privileges for `anon` or `authenticated`: only the API's service role can read it, so `key_hash` is never reachable from a browser or the data API.
-- Not done yet (follow-ups): a per-key request rate limit for valid keys, a settings screen for managing keys, and an audit-log entry per key event.
+- `POLICYDESK_API_KEY_REQUESTS_PER_MINUTE` (default 120) and `POLICYDESK_SCANNER_POLICY_REQUESTS_PER_MINUTE` (default 30) are how many successful requests one key may make per minute on the paginated list and on the scanner endpoint (separate counters, `429` with `Retry-After` over the limit). Failed requests never use them up. The counters live in the API process's memory, so with several workers the limit is multiplied.
+- Each successful key request writes one log line (`API key request … key_id=… workspace_id=… route=… status=… policy_count=…`), never the key or its hash.
+- Not done yet (follow-ups): a durable usage record, a settings screen for managing keys, and an audit-log entry per key event.

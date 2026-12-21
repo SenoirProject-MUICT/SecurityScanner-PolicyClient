@@ -1,0 +1,152 @@
+"""The scanner's read of the policies table: explicit columns, two statuses, keyset paging and a
+row guard that fails instead of truncating."""
+
+import pytest
+
+from policydesk_api.repositories import policies as repository
+from policydesk_api.repositories.pagination import TooManyRowsError
+
+
+class FakeQuery:
+    """A PostgREST query builder over a list of rows: just enough of select/eq/in_/gt/order/limit."""
+
+    def __init__(self, rows: list[dict], log: list) -> None:
+        self.rows, self.log = rows, log
+        self.columns = "*"
+        self.filters: list[tuple] = []
+        self.ordering: list[str] = []
+        self.size: int | None = None
+
+    def select(self, columns, **_kwargs):
+        self.columns = columns
+        return self
+
+    def eq(self, column, value):
+        self.filters.append(("eq", column, value))
+        return self
+
+    def in_(self, column, values):
+        self.filters.append(("in", column, tuple(values)))
+        return self
+
+    def gt(self, column, value):
+        self.filters.append(("gt", column, value))
+        return self
+
+    def order(self, column, **_kwargs):
+        self.ordering.append(column)
+        return self
+
+    def limit(self, size):
+        self.size = size
+        return self
+
+    def execute(self):
+        rows = self.rows
+        for kind, column, value in self.filters:
+            if kind == "eq":
+                rows = [r for r in rows if r[column] == value]
+            elif kind == "in":
+                rows = [r for r in rows if r[column] in value]
+            else:
+                rows = [r for r in rows if r[column] > value]
+        rows = sorted(rows, key=lambda r: r["id"])[: self.size]
+        self.log.append(self)
+        return type("Response", (), {"data": [{c: r[c] for c in self.wanted(r)} for r in rows]})()
+
+    def wanted(self, row):
+        return row if self.columns == "*" else self.columns.split(",")
+
+
+class FakeClient:
+    def __init__(self, rows: list[dict]) -> None:
+        self.rows, self.queries = rows, []
+
+    def table(self, name):
+        assert name == "policies"
+        return FakeQuery(self.rows, self.queries)
+
+
+def make_rows(count: int, workspace: str = "ws", status: str = "active") -> list[dict]:
+    return [
+        {
+            c: v
+            for c, v in zip(
+                repository.SCANNER_COLUMNS.split(","),
+                [f"{i:06d}", workspace, 1, "n", "d", [], status, None, None, "t"],
+                strict=True,
+            )
+        }
+        for i in range(count)
+    ]
+
+
+def test_it_selects_explicit_columns_for_one_workspace_and_two_statuses_in_id_order():
+    client = FakeClient(make_rows(3) + make_rows(2, "other") + make_rows(2, status="draft"))
+
+    rows = repository.list_scanner_policy_rows(client, "ws", 100)
+
+    assert [r["id"] for r in rows] == ["000000", "000001", "000002"]
+    query = client.queries[0]
+    assert query.columns != "*" and "*" not in query.columns
+    assert "owner_id" not in query.columns and "created_by" not in query.columns
+    assert ("eq", "workspace_id", "ws") in query.filters
+    assert ("in", "status", ("active", "inactive")) in query.filters
+    assert query.ordering == ["id"]
+
+
+def test_it_reads_inactive_but_never_draft_pending_or_rejected():
+    rows = (
+        make_rows(1, status="inactive")
+        + [{**r, "id": f"d{r['id']}"} for r in make_rows(1, status="draft")]
+        + [{**r, "id": f"p{r['id']}"} for r in make_rows(1, status="pending")]
+        + [{**r, "id": f"r{r['id']}"} for r in make_rows(1, status="rejected")]
+    )
+
+    result = repository.list_scanner_policy_rows(FakeClient(rows), "ws", 100)
+
+    assert [r["status"] for r in result] == ["inactive"]
+
+
+def test_it_pages_with_a_keyset_so_a_change_between_pages_cannot_skip_a_row(monkeypatch):
+    monkeypatch.setattr(repository, "SCANNER_PAGE_SIZE", 10)
+    client = FakeClient(make_rows(25))
+
+    rows = repository.list_scanner_policy_rows(client, "ws", 100)
+
+    assert [r["id"] for r in rows] == [f"{i:06d}" for i in range(25)]
+    assert len(client.queries) == 3
+    assert [q.size for q in client.queries] == [10, 10, 10]
+    assert ("gt", "id", "000009") in client.queries[1].filters
+    assert ("gt", "id", "000019") in client.queries[2].filters
+
+
+def test_it_stops_after_a_page_that_ends_exactly_on_the_boundary(monkeypatch):
+    monkeypatch.setattr(repository, "SCANNER_PAGE_SIZE", 10)
+    client = FakeClient(make_rows(20))
+
+    assert len(repository.list_scanner_policy_rows(client, "ws", 100)) == 20
+    assert len(client.queries) == 3  # the empty third page is what proves there is no more
+
+
+def test_exactly_the_limit_is_allowed_and_one_more_raises(monkeypatch):
+    monkeypatch.setattr(repository, "SCANNER_PAGE_SIZE", 10)
+
+    assert len(repository.list_scanner_policy_rows(FakeClient(make_rows(25)), "ws", 25)) == 25
+    with pytest.raises(TooManyRowsError) as refused:
+        repository.list_scanner_policy_rows(FakeClient(make_rows(26)), "ws", 25)
+    assert refused.value.limit == 25
+
+
+def test_it_stops_reading_once_the_limit_is_passed(monkeypatch):
+    monkeypatch.setattr(repository, "SCANNER_PAGE_SIZE", 10)
+    client = FakeClient(make_rows(500))
+
+    with pytest.raises(TooManyRowsError):
+        repository.list_scanner_policy_rows(client, "ws", 25)
+
+    assert len(client.queries) == 3  # not 50 pages
+
+
+def test_the_real_page_size_is_not_above_what_postgrest_returns():
+    assert repository.SCANNER_PAGE_SIZE == 1000

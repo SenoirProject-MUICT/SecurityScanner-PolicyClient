@@ -53,18 +53,20 @@ def list_policy_page(
     as_of: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    with_avatars: bool = True,
 ) -> dict:
-    """Return a paginated list of policies using an already-authorized DB client."""
+    """Return a paginated list of policies using an already-authorized DB client.
+
+    ``with_avatars=False`` skips the creator-picture lookup (a UI field) for API key callers."""
     effective_date = (as_of or _utc_today()) if status == "active" else None
     rows, total = repository.list_policy_page(
         client, workspace_id, status=status, as_of=effective_date, limit=limit, offset=offset
     )
-    items = add_avatar_urls(
-        get_admin_client(),
-        [_map_policy(row) for row in rows],
-        id_key="ownerId",
-        out_key="createdByAvatarUrl",
-    )
+    items = [_map_policy(row) for row in rows]
+    if with_avatars:
+        items = add_avatar_urls(
+            get_admin_client(), items, id_key="ownerId", out_key="createdByAvatarUrl"
+        )
     return {"items": items, "limit": limit, "offset": offset, "total": total}
 
 

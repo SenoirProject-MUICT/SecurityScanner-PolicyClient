@@ -3,7 +3,7 @@ from typing import Any
 
 from postgrest.exceptions import APIError
 
-from policydesk_api.repositories.pagination import fetch_all_rows
+from policydesk_api.repositories.pagination import PAGE_SIZE, TooManyRowsError, fetch_all_rows
 
 
 def _apply_policy_filters(
@@ -34,6 +34,42 @@ def list_policy_rows(client: Any, workspace_id: str) -> list[dict]:
             .order("id")
         )
     )
+
+
+# What the scanner's fetch-all endpoint reads. Explicit columns, never `*`: no owner, author or
+# reviewer fields leave the platform through it.
+SCANNER_COLUMNS = "id,workspace_id,version,name,description,labels,status,effective_from,effective_until,updated_at"
+# Drafts, pending and rejected policies are unreviewed: they are never read for a key.
+SCANNER_STATUSES = ("active", "inactive")
+SCANNER_PAGE_SIZE = PAGE_SIZE
+
+
+def list_scanner_policy_rows(client: Any, workspace_id: str, max_rows: int) -> list[dict]:
+    """Every active and inactive policy of one workspace, ordered by id.
+
+    Reads in keyset pages (``id > last id``), so a policy added or removed between two pages
+    cannot make the next page skip a row. More than ``max_rows`` raises ``TooManyRowsError``:
+    the caller must never be handed a silently partial set.
+    """
+    rows: list[dict] = []
+    last_id: str | None = None
+    while True:
+        query = (
+            client.table("policies")
+            .select(SCANNER_COLUMNS)
+            .eq("workspace_id", workspace_id)
+            .in_("status", list(SCANNER_STATUSES))
+            .order("id")
+        )
+        if last_id is not None:
+            query = query.gt("id", last_id)
+        batch = query.limit(SCANNER_PAGE_SIZE).execute().data or []
+        rows.extend(batch)
+        if len(rows) > max_rows:
+            raise TooManyRowsError(max_rows)
+        if len(batch) < SCANNER_PAGE_SIZE:
+            return rows
+        last_id = batch[-1]["id"]
 
 
 def list_policy_page(
