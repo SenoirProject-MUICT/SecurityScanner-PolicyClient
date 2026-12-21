@@ -179,3 +179,59 @@ def test_scanner_settings_and_version_catalog_have_distinct_write_permissions(
     finally:
         db.delete(table, repository_id=repo)
         db.delete(catalog, version=version)
+
+
+def test_repository_transfer_discards_previous_workspace_scanner_data(db, scanner_workspace):
+    owner, _, _, outsider, workspace, other_workspace, repo, other_repo = scanner_workspace
+    destination = db.select("repositories", id=other_repo)[0]
+    request = insert(
+        db,
+        "merge_requests",
+        {
+            "workspace_id": workspace,
+            "repository_id": repo,
+            "provider": "github",
+            "provider_request_id": 42,
+            "number": 42,
+            "title": "Change a skill",
+            "html_url": "https://github.com/scanner-test/repo/pull/42",
+            "state": "open",
+            "provider_created_at": "2026-12-21T00:00:00Z",
+            "provider_updated_at": "2026-12-21T00:00:00Z",
+        },
+    )
+    run = insert(
+        db,
+        "scan_runs",
+        {
+            "workspace_id": workspace,
+            "repository_id": repo,
+            "merge_request_id": request["id"],
+            "provider_run_id": 42,
+            "run_attempt": 1,
+            "head_sha": "a" * 40,
+            "event_name": "pull_request",
+            "workflow_path": ".github/workflows/skillscan.yml",
+            "source": "workflow_run",
+            "authority": "trusted",
+        },
+    )
+    insert(db, "scan_files", {"scan_run_id": run["id"], "path": "SKILL.md", "sha256": "b" * 64})
+    insert(
+        owner.rest,
+        "repository_scanner_settings",
+        {"repository_id": repo, "trust_default_branch_only": False},
+    )
+
+    updated = db.update(
+        "repositories",
+        {"workspace_id": other_workspace, "connection_id": destination["connection_id"]},
+        id=repo,
+    )
+    assert updated.is_success, updated.text
+    assert updated.json()[0]["workspace_id"] == other_workspace
+    assert db.select("scan_runs", repository_id=repo) == []
+    assert db.select("scan_files", scan_run_id=run["id"]) == []
+    assert db.select("repository_scanner_settings", order="repository_id", repository_id=repo) == []
+    settings = insert(outsider.rest, "repository_scanner_settings", {"repository_id": repo})
+    assert settings["trust_default_branch_only"]

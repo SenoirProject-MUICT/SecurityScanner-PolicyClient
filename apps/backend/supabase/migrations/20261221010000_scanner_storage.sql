@@ -175,3 +175,27 @@ create policy "Workspace administrators can edit scanner settings" on public.rep
 
 create policy "Authenticated users can read scanner versions" on public.scanner_versions
   for select to authenticated using (true);
+
+-- GitHub can keep a repository ID when it moves to a connection in a different workspace.
+-- Keep the move atomic and prevent the receiving workspace from inheriting scan evidence or overrides.
+create function public.clear_scanner_data_on_repository_transfer()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  delete from public.scan_runs where repository_id = old.id;
+  delete from public.repository_scanner_settings where repository_id = old.id;
+  return new;
+end;
+$$;
+
+revoke execute on function public.clear_scanner_data_on_repository_transfer()
+  from public, anon, authenticated;
+grant execute on function public.clear_scanner_data_on_repository_transfer() to service_role;
+
+create trigger repositories_clear_scanner_data_before_transfer
+  before update of workspace_id on public.repositories
+  for each row
+  when (old.workspace_id is distinct from new.workspace_id)
+  execute function public.clear_scanner_data_on_repository_transfer();
