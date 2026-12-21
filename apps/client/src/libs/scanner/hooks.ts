@@ -31,7 +31,7 @@ export function useScannerStatuses(repositories: ScannerRepository[]) {
 
 export function useScannerSettings(repository: ScannerRepository, enabled: boolean) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const query = useQuery({ queryKey: keys.settings(workspaceId, repository.id), queryFn: () => scannerService.getSettings(workspaceId, repository), enabled: enabled && Boolean(workspaceId), retry: false })
+  const query = useQuery({ queryKey: keys.settings(workspaceId, repository.id), queryFn: () => scannerService.getSettings(workspaceId, repository), enabled: enabled && Boolean(workspaceId), retry: false, staleTime: 0 })
   return { settings: query.data ?? null, isLoading: query.isPending && query.fetchStatus !== 'idle', error: message(query.error), refetch: query.refetch }
 }
 

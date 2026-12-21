@@ -97,6 +97,32 @@ test.describe('Scanner settings', () => {
     await expect(sheet.getByText(/Changed by/)).toHaveCount(0)
   })
 
+  test('a refresh with another admin’s change is not overwritten by saving an unrelated field @regression', async ({ team }) => {
+    const page = await connectGithub(team)
+    await openRepository(page, 'policydesk-web')
+    await page.getByRole('tab', { name: 'Scanner' }).click()
+    await page.getByRole('main').getByRole('button', { name: 'Settings' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Scanner settings' })
+    await expect(sheet.getByLabel('Check name')).toHaveValue('')
+
+    // Another admin sets the check name while this sheet is open, then the sheet reads settings again.
+    const repositoryId = new URL(page.url()).pathname.split('/').pop()!
+    await page.evaluate((id) => localStorage.setItem(`policy-desk.scanner.settings.${id}`, JSON.stringify({ workflow_path_override: null, check_name: 'set-by-someone-else', trust_default_branch_only: true, trust_change: null })), repositoryId)
+    await page.evaluate(() => {
+      // The connection drops and returns, which makes TanStack Query read the settings again.
+      window.dispatchEvent(new Event('offline'))
+      window.dispatchEvent(new Event('online'))
+    })
+
+    await sheet.getByLabel('Workflow file').fill('.github/workflows/scan.yml')
+    await sheet.getByRole('button', { name: 'Save' }).click()
+    await expect(sheet).toBeHidden()
+
+    await page.getByRole('main').getByRole('button', { name: 'Settings' }).click()
+    await expect(sheet.getByLabel('Workflow file')).toHaveValue('.github/workflows/scan.yml')
+    await expect(sheet.getByLabel('Check name')).toHaveValue('set-by-someone-else')
+  })
+
   test('a reviewer can read the settings but not change them @regression', async ({ team }) => {
     await connectGithub(team)
     const page = await team.as('reviewer')
