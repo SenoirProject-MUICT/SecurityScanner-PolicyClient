@@ -3,6 +3,7 @@
 import re
 from base64 import b64encode
 from unittest.mock import Mock
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -265,8 +266,8 @@ def test_opening_the_setup_pr_commits_both_files_and_records_who(setup_workspace
     pull = host.pulls[body["number"]]
     assert pull["head"]["ref"] == "policydesk/skillscan-setup"
     assert "TYPESAFE_API_KEY" in pull["body"]
-    linked = re.findall(r"https://[^\s)]+", pull["body"])
-    assert "https://typesafe.ai/" in linked
+    linked = {urlsplit(url).hostname for url in re.findall(r"https://[^\s)]+", pull["body"])}
+    assert "typesafe.ai" in linked
     assert "paid" in pull["body"]
     [row] = setup_rows(db, repo)
     assert row["state"] == "open" and row["opened_by"] == admin.id
