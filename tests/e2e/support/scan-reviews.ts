@@ -2,8 +2,9 @@ import type { Page } from '@playwright/test'
 import { expect, type Persona, type Team } from './fixtures'
 
 /** Opens Security reviews as a persona, after connecting the mock GitHub so sample reviews exist. */
-export async function openSecurityReviews(team: Team, persona: Persona = 'owner', viewport?: { width: number; height: number }) {
+export async function openSecurityReviews(team: Team, persona: Persona = 'owner', viewport?: { width: number; height: number }, prepare?: (page: Page) => Promise<void>) {
   const page = await team.as(persona)
+  await prepare?.(page)
   if (viewport) await page.setViewportSize(viewport)
   if (persona === 'owner') {
     await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
@@ -15,3 +16,9 @@ export async function openSecurityReviews(team: Team, persona: Persona = 'owner'
 }
 
 export const reviewList = (page: Page) => page.getByRole('list', { name: 'Security reviews' })
+
+/** Makes the mock server hand out reviews and scans in pages this small, so paging shows with few rows. */
+export const withPageSize = (size: number) => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-page-size', String(value)), size)
+
+/** Names the first finding's file in the mock scan. */
+export const withFindingPath = (path: string) => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-finding-path', value), path)
