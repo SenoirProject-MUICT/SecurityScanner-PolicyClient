@@ -1,4 +1,4 @@
-"""Installation-scoped reads of one file at one commit, for training capture."""
+"""Reads of one file at one commit with a repository-scoped, read-only token."""
 
 import base64
 import binascii
@@ -15,11 +15,11 @@ class FileTooLarge(Exception):
 
 
 class GitHubContents:
-    def __init__(self, app: GitHubApp, token: str, full_name: str) -> None:
+    def __init__(self, app: GitHubApp, token: str, repository_id: int) -> None:
         self.app = app
         self.token = token
-        owner, _, name = full_name.partition("/")
-        self.path = f"/repos/{quote(owner, safe='')}/{quote(name, safe='')}"
+        # By ID, so a renamed or transferred repository's old name cannot reach another repository.
+        self.path = f"/repositories/{repository_id}"
 
     def read(self, path: str, ref: str) -> bytes | None:
         """Return the raw bytes of a regular file at a commit, or None if there is no such file."""

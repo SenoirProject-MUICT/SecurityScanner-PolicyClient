@@ -60,7 +60,7 @@ def contents(monkeypatch):
             github_app_private_key=private,
         )
     )
-    return GitHubContents(app, "inst-token", "octo/skills")
+    return GitHubContents(app, "inst-token", 4242)
 
 
 @pytest.fixture
@@ -70,7 +70,7 @@ def fake():
 
 
 def route(fake, path="skills/review.md", ref=SHA):
-    return fake.get(f"{API}/repos/octo/skills/contents/{path}", params={"ref": ref})
+    return fake.get(f"{API}/repositories/4242/contents/{path}", params={"ref": ref})
 
 
 def test_a_file_is_read_at_the_exact_commit(contents, fake):
@@ -90,7 +90,7 @@ def test_a_file_is_read_at_the_exact_commit(contents, fake):
 
 
 def test_path_characters_cannot_change_the_request(contents, fake):
-    found = fake.get(f"{API}/repos/octo/skills/contents/a%3Fb%23c/d%20e.md").respond(
+    found = fake.get(f"{API}/repositories/4242/contents/a%3Fb%23c/d%20e.md").respond(
         json={"type": "file", "encoding": "base64", "size": 1, "content": "eA=="}
     )
 
@@ -243,3 +243,28 @@ def test_a_failing_cooldown_store_never_blocks_a_read():
     # No Supabase is configured in unit tests, so the lookup fails; the answer is "no cooldown".
     assert github_cooldown.remaining(5) == 0
     github_cooldown.start(5, 30)
+
+
+def test_files_are_read_with_a_token_limited_to_the_one_repository(monkeypatch):
+    from policydesk_api.services import training_capture
+
+    asked = []
+
+    class App:
+        api_url = API
+
+        def scanner_installation_token(self, installation_id, repository_id):
+            asked.append((installation_id, repository_id))
+            return "scoped-token"
+
+        def installation_token(self, installation_id):
+            pytest.fail("the full installation token must not be used for file reads")
+
+    monkeypatch.setattr(training_capture, "get_github_app", lambda: App())
+
+    client = training_capture.github_contents(
+        {"installation_id": 7}, {"provider_repository_id": 4242, "full_name": "octo/skills"}
+    )
+
+    assert asked == [(7, 4242)]
+    assert (client.token, client.path) == ("scoped-token", "/repositories/4242")

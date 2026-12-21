@@ -57,8 +57,10 @@ def verify_file(content: bytes | None, expected_sha256: str) -> tuple[str, str |
 
 def github_contents(connection: dict, repo: dict) -> GitHubContents:
     app = get_github_app()
-    token = app.installation_token(connection["installation_id"])
-    return GitHubContents(app, token, repo["full_name"])
+    # The same repository-scoped, read-only token the scan import uses.
+    repository_id = repo["provider_repository_id"]
+    token = app.scanner_installation_token(connection["installation_id"], repository_id)
+    return GitHubContents(app, token, repository_id)
 
 
 class _Unavailable(Exception):
