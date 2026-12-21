@@ -156,5 +156,16 @@ test.describe('New-version card', () => {
       await expect(settingsDialog(page)).toBeVisible()
       await expect(page.getByRole('dialog', { name: 'Update to v99.0.0' })).toHaveCount(0)
     })
+
+    test('a job still waiting for the launcher is already shown as running @regression', async ({ page }) => {
+      await open(page, { releases, job: { token: 'e2e', to: '99.0.0', state: 'pending' }, steps })
+      await expect(updateCard(page).getByRole('heading', { name: 'Updating to 99.0.0' })).toBeVisible()
+      await expect(updateCard(page).getByRole('button', { name: 'Hide this update' })).toHaveCount(0)
+    })
+
+    test('the restarting label follows the polled state @regression', async ({ page }) => {
+      await open(page, { releases, job: { token: 'e2e', to: '99.0.0', state: 'running' }, steps, progressState: 'restarting' })
+      await expect(updateCard(page).getByRole('heading', { name: 'Restarting Policy Desk' })).toBeVisible()
+    })
   })
 })

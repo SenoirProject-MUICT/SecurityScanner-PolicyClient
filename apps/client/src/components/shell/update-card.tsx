@@ -39,7 +39,7 @@ export function UpdateCard({ model, onOpenDialog, onRemind, onSkip, bare }: Prop
   const hideable = kind === 'available' || kind === 'blocked'
   const danger = kind === 'rollback'
   const step = stepOf(model.progress)
-  const restarting = kind === 'running' && model.info?.job?.state === 'restarting'
+  const restarting = kind === 'running' && model.jobState === 'restarting'
   const heading = kind === 'running' ? (restarting ? 'Restarting Policy Desk' : `Updating to ${version}`)
     : kind === 'failed' ? 'Update didn’t finish'
     : kind === 'rollback' ? 'The update needs your help'

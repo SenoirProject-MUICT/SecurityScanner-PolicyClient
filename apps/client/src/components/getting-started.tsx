@@ -1,4 +1,5 @@
-import { useEffect, useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
+import { useSearchParams } from 'react-router'
 import { Check, ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SectionHeading } from '@/components/app-shell'
@@ -30,6 +31,17 @@ export function GettingStarted({ workspaceName, isOwner, canCreate, onCreatePoli
   const team = useTeamStep(isOwner)
   const github = useGithubStep(isOwner)
   const progressKey = useSetupKey()
+  const examples = useRef<HTMLDetailsElement>(null)
+  const [params, setParams] = useSearchParams()
+  const wantsExamples = params.get('examples') === '1'
+
+  // The sidebar's "Use an example" lands here asking for the starter choices: open them and move to the first.
+  useEffect(() => {
+    if (!wantsExamples) return
+    if (examples.current) examples.current.open = true
+    examples.current?.querySelector<HTMLElement>('li button')?.focus()
+    setParams((current) => { const next = new URLSearchParams(current); next.delete('examples'); return next }, { replace: true })
+  }, [wantsExamples, setParams])
 
   // Remember who started setup here, so the dashboard can offer the next step later.
   useEffect(() => {
@@ -47,7 +59,7 @@ export function GettingStarted({ workspaceName, isOwner, canCreate, onCreatePoli
           <h2>Add your first policy</h2>
           <p>A rule your team agrees to follow.</p>
           <Button className="primary-action" onClick={() => onCreatePolicy()}><Plus data-icon="inline-start" /> Create policy</Button>
-          <details>
+          <details ref={examples}>
             <summary><span>Start from an example</span><ChevronDown aria-hidden="true" /></summary>
             <ul>
               {POLICY_STARTERS.map((starter) => <li key={starter.name}><button type="button" onClick={() => onCreatePolicy(starter)}>{starter.name}</button></li>)}

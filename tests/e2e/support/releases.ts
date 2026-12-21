@@ -26,7 +26,7 @@ export type FakeUpdates = {
   manualSteps?: string[]
   checkError?: string | null
   /** An update the server is already running, or one that has ended. */
-  job?: { token: string; to: string; state: 'running' | 'restarting' | 'failed' | 'rollback-failed' } | null
+  job?: { token: string; to: string; state: 'pending' | 'running' | 'restarting' | 'failed' | 'rollback-failed' } | null
   /** What the progress endpoint says, when it differs from the platform summary's job state (a job that ended meanwhile). */
   progressState?: 'running' | 'restarting' | 'succeeded' | 'failed' | 'rollback-failed'
   /** What the progress endpoint says while a job runs. */

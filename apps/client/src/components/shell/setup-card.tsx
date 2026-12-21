@@ -10,7 +10,7 @@ import type { SetupStage } from '@/libs/shell-cards/use-setup-guide'
 
 export type SetupCardModel =
   | { kind: 'loading' }
-  | { kind: 'step'; stage: 'policy' | 'team'; detail: string }
+  | { kind: 'step'; stage: 'policy' | 'team'; detail: string; /** Steps finished, of 3: the workspace, plus the policy and the team as they are found. */ done: 1 | 2 }
   | { kind: 'done'; play: boolean }
 
 type Props = {
@@ -67,7 +67,7 @@ export function SetupCard({ model, workspaceName, onAction, onHide, onDone, bare
       <div className="shell-card-copy">
         <h4>{step.title}</h4>
         <p>{model.stage === 'team' ? model.detail : step.detail}</p>
-        <span className="shell-card-count">{step.count}</span>
+        <span className="shell-card-count">{model.done} of 3 done</span>
       </div>
       <HideButton buttonRef={x} label="Hide setup guide" onClick={() => setAsking(true)} />
     </div>
@@ -83,7 +83,7 @@ export function SetupRow({ model, onOpen }: { model: SetupCardModel; onOpen: () 
   if (model.kind === 'loading') return <Skeleton className="shell-card-row-skeleton" />
   const stage: SetupStage = model.kind === 'done' ? 'done' : model.stage
   const label = model.kind === 'done' ? 'Setup finished' : SETUP_STEPS[model.stage].title
-  const count = model.kind === 'done' ? '3 of 3' : SETUP_STEPS[model.stage].short
+  const count = model.kind === 'done' ? '3 of 3' : `${model.done} of 3`
   return <button type="button" className="shell-card-row is-setup" aria-expanded="false" aria-label={`Setup guide: ${label}, ${count}`} onClick={onOpen}>
     <Charter stage={stage} width={18} />
     <span className="shell-card-row-title">{label}</span>

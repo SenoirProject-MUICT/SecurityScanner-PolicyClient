@@ -28,6 +28,26 @@ test.describe('Setup guide card', () => {
     await expect(setupRow(page)).toHaveCount(0)
   })
 
+  test('counts the team step too when people joined before the first policy @regression', async ({ page }) => {
+    await openCardsWorkspace(page, { policies: 0, others: 1 })
+    // The next action is still the first policy, but two of three are done, as the Overview says.
+    await expect(setupCard(page).getByRole('heading', { name: 'Write your first policy' })).toBeVisible()
+    await expect(setupCard(page).getByText('2 of 3 done')).toBeVisible()
+  })
+
+  test('"Use an example" opens the starter choices on the Overview @regression', async ({ page }) => {
+    const { workspaceId } = await openCardsWorkspace(page)
+    await setupCard(page).getByRole('button', { name: 'Use an example' }).click()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}$`))
+    const example = page.getByRole('region', { name: 'Getting started' }).getByRole('button', { name: 'AI skills must not contain dangerous commands' })
+    await expect(example).toBeFocused()
+    // From the Overview itself, with the choices folded again and the row expanded, it does the same.
+    await page.getByRole('region', { name: 'Getting started' }).locator('summary').click()
+    await setupRow(page).click()
+    await setupCard(page).getByRole('button', { name: 'Use an example' }).click()
+    await expect(page.getByRole('region', { name: 'Getting started' }).locator('details')).toHaveAttribute('open', '')
+  })
+
   test('progress comes from the data, not from clicking a step @regression', async ({ page }) => {
     await openCardsWorkspace(page, { policies: 1 })
     await setupCard(page).getByRole('button', { name: 'Invite people' }).click()

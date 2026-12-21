@@ -26,12 +26,14 @@ export function useUpdateCard() {
   const job = info?.job ?? null
   const jobState = job?.state
 
-  const summaryRunning = jobState === 'running' || jobState === 'restarting'
+  // `pending` is a job the launcher has not picked up yet; it is already this person's update.
+  const summaryRunning = jobState === 'pending' || jobState === 'running' || jobState === 'restarting'
   const progress = useQuery<UpdateProgress>({
     queryKey: ['update-progress', job?.token],
     queryFn: () => getUpdateProgress(job!.token),
     enabled: summaryRunning && Boolean(job),
     refetchInterval: (query) => (query.state.data?.state === 'failed' || query.state.data?.state === 'rollback-failed' || query.state.data?.state === 'succeeded' ? false : POLL_MS),
+    // Until the launcher writes its status file the progress endpoint has nothing to say; keep asking.
     retry: false,
   })
   // The platform summary is cached for hours, so a job that ends while the tab is open is read from its own progress.
@@ -41,18 +43,20 @@ export function useUpdateCard() {
   useEffect(() => {
     if (ended) void queryClient.invalidateQueries({ queryKey: platformQueryKeys.update() })
   }, [ended, queryClient])
-  const effectiveState = polled === 'failed' || polled === 'rollback-failed' ? polled : jobState
+  const effectiveState = polled === 'failed' || polled === 'rollback-failed' || polled === 'restarting' ? polled : jobState
 
   const kind: UpdateCardKind | null = !info ? null
     : effectiveState === 'rollback-failed' ? 'rollback'
     : effectiveState === 'failed' ? 'failed'
-    : effectiveState === 'running' || effectiveState === 'restarting' ? 'running'
+    : effectiveState === 'pending' || effectiveState === 'running' || effectiveState === 'restarting' ? 'running'
     : info.updateAvailable && latest ? (info.canUpdate ? 'available' : 'blocked')
     : null
   const hidden = (kind === 'available' || kind === 'blocked') && latest ? isUpdateCardHidden(hide, latest.version, now) : false
 
   return {
     info,
+    /** The job's state as polled, falling back to the platform summary's. */
+    jobState: effectiveState,
     kind: hidden ? null : kind,
     /** Hidden by choice, though it would otherwise show. */
     hidden,

@@ -86,7 +86,7 @@ function WithSetup(props: Omit<CardsProps, 'setup' | 'setupActions'>) {
   const model: SetupCardModel | null = failed ? null
     : loading ? (wasShown ? { kind: 'loading' } : null)
     : stage === 'done' ? (finished && !finished.gone ? { kind: 'done', play: finished.count <= 1 } : null)
-    : { kind: 'step', stage, detail: progress.team.detail }
+    : { kind: 'step', stage, detail: progress.team.detail, done: stage === 'team' ? 2 : progress.team.done ? 2 : 1 }
 
   const actions: SetupActions = {
     hide: (days) => {
@@ -139,7 +139,8 @@ function Cards({ layout, onCloseDrawer, note, setNote, update, setup, setupActio
   function setupAction(action: SetupStage | 'example' | 'github') {
     if (action === 'policy') go('/policies?new=1')
     else if (action === 'team') go('/workspace-management?section=members')
-    else if (action === 'example') go('/')
+    // The starter choices are on the Overview's setup page; ask it to open them.
+    else if (action === 'example') go('/?examples=1')
     else if (action === 'github') go('/repositories')
   }
   const openDialog = () => { onCloseDrawer?.(); showDialog('update') }
