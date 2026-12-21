@@ -61,7 +61,11 @@ def test_checks_and_log_require_active_membership_in_the_pr_workspace(
         assert outsider.get(route, other_workspace).status_code == 404
     assert not calls
 
-    assert team.member.get(root, team.workspace).json() == {"head_sha": "head-sha", "runs": []}
+    assert team.member.get(root, team.workspace).json() == {
+        "head_sha": "head-sha",
+        "runs": [],
+        "too_many_runs": False,
+    }
     response = team.member.get(log, team.workspace)
     assert response.status_code == 200, response.text
     assert response.text == "<b>job output</b>"

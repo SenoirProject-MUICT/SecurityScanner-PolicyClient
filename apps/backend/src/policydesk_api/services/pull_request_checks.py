@@ -33,13 +33,40 @@ from policydesk_api.services.pull_requests import Target, get_target
 ACTIVE_TTL = 4
 IDLE_TTL = 25
 MAX_CACHED_CHECKS = 64
+# Log downloads are slow and large, so only a few may run at once. More are refused straight away
+# instead of waiting, because a waiting request would hold one of the server's worker threads.
+LOG_INSTALLATION_LIMIT = 4
+LOG_USER_LIMIT = 2
+LOG_RETRY_AFTER = 5
+# Reading checks is slower for big pull requests, and every waiting request holds a worker thread.
+# So only a few reads run at once per installation, and only a few requests wait on one read.
+CHECKS_INSTALLATION_LIMIT = 8
+MAX_FLIGHT_WAITERS = 4
+CHECKS_RETRY_AFTER = 2
+# A request that shares another request's read gives up waiting after this long.
+FLIGHT_WAIT_SECONDS = 35
+
+
+class _Flight:
+    """One checks read in progress; other requests for the same pull request wait for its result."""
+
+    def __init__(self) -> None:
+        self.done = threading.Event()
+        self.waiters = 0
+        self.result: PullRequestChecks | None = None
+        self.error: BaseException | None = None
 
 
 @dataclass
 class InstallationReads:
+    """Shared state of one installation. `lock` guards this bookkeeping only, never GitHub I/O."""
+
     lock: threading.Lock = field(default_factory=threading.Lock)
     checks: OrderedDict[tuple, tuple[float, PullRequestChecks]] = field(default_factory=OrderedDict)
     retry_at: float = 0
+    flights: dict[tuple, _Flight] = field(default_factory=dict)
+    log_downloads: int = 0
+    log_downloads_by_user: dict[str, int] = field(default_factory=dict)
 
 
 @lru_cache(maxsize=128)
@@ -52,21 +79,44 @@ def _read(actions: Actions) -> Generator[InstallationReads]:
     reads = _installation_reads(actions.app, actions.installation_id)
     with reads.lock:
         remaining = math.ceil(reads.retry_at - time.monotonic())
-        if remaining > 0:
-            raise _rate_limited(remaining)
-        try:
-            yield reads
-        except GitHubRateLimited as error:
-            reads.retry_at = time.monotonic() + error.retry_after
-            raise _rate_limited(error.retry_after) from error
-        except GitHubNotFound as error:
+    if remaining > 0:
+        raise _rate_limited(remaining)
+    try:
+        # GitHub is called here, outside the lock.
+        yield reads
+    except GitHubRateLimited as error:
+        with reads.lock:
+            reads.retry_at = max(reads.retry_at, time.monotonic() + error.retry_after)
+        raise _rate_limited(error.retry_after) from error
+    except GitHubNotFound as error:
+        raise HTTPException(
+            status_code=404, detail="This resource is unavailable on GitHub."
+        ) from error
+    except (GitHubError, KeyError, TypeError, ValueError) as error:
+        raise HTTPException(status_code=502, detail="GitHub Actions could not be read.") from error
+
+
+@contextmanager
+def _log_slot(reads: InstallationReads, user_id: str) -> Generator[None]:
+    with reads.lock:
+        user_downloads = reads.log_downloads_by_user.get(user_id, 0)
+        if reads.log_downloads >= LOG_INSTALLATION_LIMIT or user_downloads >= LOG_USER_LIMIT:
             raise HTTPException(
-                status_code=404, detail="This resource is unavailable on GitHub."
-            ) from error
-        except (GitHubError, KeyError, TypeError, ValueError) as error:
-            raise HTTPException(
-                status_code=502, detail="GitHub Actions could not be read."
-            ) from error
+                status_code=429,
+                detail="Too many job logs are downloading. Try again in a few seconds.",
+                headers={"Retry-After": str(LOG_RETRY_AFTER)},
+            )
+        reads.log_downloads += 1
+        reads.log_downloads_by_user[user_id] = user_downloads + 1
+    try:
+        yield
+    finally:
+        with reads.lock:
+            reads.log_downloads -= 1
+            if reads.log_downloads_by_user[user_id] <= 1:
+                del reads.log_downloads_by_user[user_id]
+            else:
+                reads.log_downloads_by_user[user_id] -= 1
 
 
 def _rate_limited(seconds: int) -> HTTPException:
@@ -109,21 +159,54 @@ def get_checks(user: AuthenticatedUser, workspace_id: str, request_id: str) -> P
     # Including the locally imported SHA invalidates the cached result as soon as a push is synced.
     key = (workspace_id, request_id, target.row["head_sha"], workflow, check_name)
     with _read(actions) as reads:
-        cached = reads.checks.get(key)
-        if cached and cached[0] > time.monotonic():
-            reads.checks.move_to_end(key)
-            return cached[1]
-        head_sha = _head_sha(actions, target)
-        snapshot = _checks(actions, head_sha, workflow, check_name)
-        active = any(
-            run.status != "completed" or any(job.status != "completed" for job in run.jobs)
-            for run in snapshot.runs
-        )
-        reads.checks[key] = (time.monotonic() + (ACTIVE_TTL if active else IDLE_TTL), snapshot)
-        reads.checks.move_to_end(key)
-        if len(reads.checks) > MAX_CACHED_CHECKS:
-            reads.checks.popitem(last=False)
-        return snapshot
+        with reads.lock:
+            cached = reads.checks.get(key)
+            if cached and cached[0] > time.monotonic():
+                reads.checks.move_to_end(key)
+                return cached[1]
+            flight = reads.flights.get(key)
+            leader = flight is None
+            if flight is None:
+                if len(reads.flights) >= CHECKS_INSTALLATION_LIMIT:
+                    raise _rate_limited(CHECKS_RETRY_AFTER)
+                flight = reads.flights[key] = _Flight()
+            elif flight.waiters >= MAX_FLIGHT_WAITERS:
+                raise _rate_limited(CHECKS_RETRY_AFTER)
+            else:
+                flight.waiters += 1
+        if not leader:
+            # Another request is reading this pull request right now; share its result.
+            finished = flight.done.wait(FLIGHT_WAIT_SECONDS)
+            with reads.lock:
+                flight.waiters -= 1
+            if not finished:
+                raise _rate_limited(CHECKS_RETRY_AFTER)
+            if flight.error:
+                raise flight.error
+            return cast(PullRequestChecks, flight.result)
+        try:
+            snapshot = _checks(actions, _head_sha(actions, target), workflow, check_name)
+            active = any(
+                run.status != "completed" or any(job.status != "completed" for job in run.jobs)
+                for run in snapshot.runs
+            )
+            with reads.lock:
+                reads.checks[key] = (
+                    time.monotonic() + (ACTIVE_TTL if active else IDLE_TTL),
+                    snapshot,
+                )
+                reads.checks.move_to_end(key)
+                if len(reads.checks) > MAX_CACHED_CHECKS:
+                    reads.checks.popitem(last=False)
+            flight.result = snapshot
+            return snapshot
+        except BaseException as error:
+            flight.error = error
+            raise
+        finally:
+            with reads.lock:
+                del reads.flights[key]
+            flight.done.set()
 
 
 def _checks(
@@ -132,7 +215,8 @@ def _checks(
     runs = []
     job_names_by_path: dict[str, frozenset[str]] = {}
     now = datetime.now(UTC)
-    for run in actions.workflow_runs(sha):
+    github_runs, too_many_runs = actions.workflow_runs(sha)
+    for run in github_runs:
         run_id = int(run["id"])
         path = (run.get("path") or "").partition("@")[0]
         if path not in job_names_by_path:
@@ -141,7 +225,8 @@ def _checks(
         if check_name and (not workflow or path == workflow):
             names = names | {check_name}
         jobs = []
-        for job in actions.paginate(f"/actions/runs/{run_id}/jobs", "jobs", filter="all"):
+        github_jobs, too_many_jobs = actions.run_jobs(run_id)
+        for job in github_jobs:
             job_id = int(job["id"])
             jobs.append(
                 CheckJob(
@@ -168,10 +253,11 @@ def _checks(
                 html_url=f"{actions.app.web_url}/{actions.repository}/actions/runs/{run_id}",
                 run_attempt=run.get("run_attempt") or 1,
                 jobs=jobs,
+                too_many_jobs=too_many_jobs,
                 **_progress(run_progress, now),
             )
         )
-    return PullRequestChecks(head_sha=sha, runs=runs)
+    return PullRequestChecks(head_sha=sha, runs=runs, too_many_runs=too_many_runs)
 
 
 def _progress(data: dict, now: datetime) -> dict:
@@ -199,7 +285,7 @@ def get_job_log(
 ) -> tuple[str, bool, str]:
     target = get_target(user, workspace_id, request_id)
     actions = _actions(target)
-    with _read(actions):
+    with _read(actions) as reads:
         head_sha = _head_sha(actions, target)
         job = actions.get(f"/actions/jobs/{job_id}")
         if job["head_sha"] != head_sha:
@@ -212,5 +298,6 @@ def get_job_log(
                 detail="The job log is not available yet. Wait for the job to finish.",
             )
         url = _job_url(actions, int(job["run_id"]), job_id)
-        text, truncated = actions.job_log(job_id)
+        with _log_slot(reads, user.id):
+            text, truncated = actions.job_log(job_id)
         return text, truncated, url

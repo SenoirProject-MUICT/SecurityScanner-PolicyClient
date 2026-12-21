@@ -28,8 +28,12 @@ class WorkflowRun(CheckProgress):
     html_url: str
     run_attempt: int
     jobs: list[CheckJob]
+    # The run has more jobs than are listed; open it on GitHub to see them all.
+    too_many_jobs: bool = False
 
 
 class PullRequestChecks(BaseModel):
     head_sha: str
     runs: list[WorkflowRun]
+    # The commit has more runs than are listed; open the pull request on GitHub to see them all.
+    too_many_runs: bool = False

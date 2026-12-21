@@ -1,3 +1,5 @@
+import threading
+import time
 from base64 import b64encode
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -9,8 +11,14 @@ from fastapi.testclient import TestClient
 from policydesk_api.api.dependencies import AuthenticatedUser, get_current_user
 from policydesk_api.core import permissions
 from policydesk_api.core.config import Settings
+from policydesk_api.integrations import github_actions
 from policydesk_api.integrations.github import GitHubApp, GitHubError
-from policydesk_api.integrations.github_actions import LOG_EDGE_BYTES, TRUNCATION_MARKER, Actions
+from policydesk_api.integrations.github_actions import (
+    LOG_EDGE_BYTES,
+    TRUNCATION_MARKER,
+    Actions,
+    _log_text,
+)
 from policydesk_api.main import app
 from policydesk_api.repositories import repository_integrations
 from policydesk_api.services import pull_request_checks
@@ -130,8 +138,8 @@ def test_paginates_all_runs_and_jobs_and_caches_progress(checks_client):
         if path == "/contents/.github/workflows/config.yml":
             return httpx.Response(404)
         if path == "/actions/runs/1/jobs" and page == "1":
-            assert request.url.params["filter"] == "all"
-            next_url = f"{github.api_url}{GH_REPO}{path}?page=2&filter=all"
+            assert request.url.params["filter"] == "latest"
+            next_url = f"{github.api_url}{GH_REPO}{path}?page=2&filter=latest"
             return httpx.Response(
                 200,
                 headers={"Link": f'<{next_url}>; rel="next"'},
@@ -289,17 +297,6 @@ def test_installation_backs_off_and_recovers(checks_client, monkeypatch):
     assert len(calls) == 3
 
 
-def test_run_listing_falls_back_when_github_caps_search(monkeypatch):
-    github = GitHubApp(Settings())
-    runs = [{"id": i, "head_sha": "head"} for i in range(1001)]
-
-    def list_runs(_actions, _path, _key, **params):
-        return runs[:1000] if params else [*runs, {"id": 1001, "head_sha": "other"}]
-
-    monkeypatch.setattr(Actions, "paginate", list_runs)
-    assert Actions(github, 1, "octo/web-app").workflow_runs("head") == runs
-
-
 def test_signed_storage_cannot_redirect_again(monkeypatch):
     calls = []
 
@@ -315,3 +312,339 @@ def test_signed_storage_cannot_redirect_again(monkeypatch):
     with pytest.raises(GitHubError, match="could not provide the job log"):
         Actions(github, 1, "octo/web-app").job_log(23)
     assert calls == ["api.github.com", "productionresultssa1.blob.core.windows.net"]
+
+
+def _client(upstream):
+    return httpx.Client(transport=httpx.MockTransport(upstream))
+
+
+def _actions(upstream, monkeypatch, installation_id=1):
+    github = GitHubApp(Settings(), _client(upstream))
+    monkeypatch.setattr(github, "installation_token", lambda _: "installation-token")
+    return Actions(github, installation_id, "octo/web-app")
+
+
+def _workflow_response(source: bytes) -> httpx.Response:
+    return httpx.Response(200, json={"content": b64encode(source).decode(), "encoding": "base64"})
+
+
+def test_alias_bomb_workflows_are_ignored(monkeypatch):
+    bomb = (
+        b"x: &a [{uses: SecurityScanner-Scanner/action@v1}]\n"
+        b"jobs:\n  one:\n    steps: *a\n  two:\n    steps: *a\n"
+    )
+    actions = _actions(lambda _: _workflow_response(bomb), monkeypatch)
+    assert actions.scanner_job_names(".github/workflows/bomb.yml", "sha-bomb") == frozenset()
+
+
+def test_scanner_job_names_are_cached_per_commit(monkeypatch):
+    calls = []
+
+    def upstream(request):
+        calls.append(request.url.params["ref"])
+        return _workflow_response(
+            b"jobs:\n  scan:\n    steps:\n      - uses: SecurityScanner-Scanner/action@v1\n"
+        )
+
+    actions = _actions(upstream, monkeypatch)
+    path = ".github/workflows/scan.yml"
+    assert actions.scanner_job_names(path, "sha-cache-1") == {"scan"}
+    assert actions.scanner_job_names(path, "sha-cache-1") == {"scan"}
+    assert calls == ["sha-cache-1"]
+    assert actions.scanner_job_names(path, "sha-cache-2") == {"scan"}
+    assert calls == ["sha-cache-1", "sha-cache-2"]
+
+
+def _endless_pages(upstream_for_page):
+    """GitHub-like responses where every page links to one more page."""
+
+    def upstream(request):
+        path = request.url.path.removeprefix(GH_REPO)
+        page = int(request.url.params.get("page", "1"))
+        if path == "/pulls/1":
+            return httpx.Response(200, json=pull_request())
+        body = upstream_for_page(path, page)
+        if body is None:
+            return httpx.Response(404)
+        if body.pop("last", False) or not any(body.values()):
+            return httpx.Response(200, json=body)
+        link = f'<{request.url.copy_set_param("page", page + 1)}>; rel="next"'
+        return httpx.Response(200, headers={"Link": link}, json=body)
+
+    return upstream
+
+
+def test_runs_stop_at_the_limit_and_report_too_many(checks_client, monkeypatch):
+    client, github, _, _ = checks_client
+    monkeypatch.setattr(github_actions, "MAX_RUNS", 150)
+    pages = []
+
+    def page_body(path, page):
+        if path == "/actions/runs":
+            pages.append(page)
+            return {
+                "workflow_runs": [
+                    {"id": page * 1000 + i, "name": "CI", "status": "completed", "path": ""}
+                    for i in range(100)
+                ]
+            }
+        return {"jobs": []}
+
+    github.http = _client(_endless_pages(page_body))
+    body = client.get(ROOT, params=PARAMS).json()
+    assert body["too_many_runs"] is True
+    assert len(body["runs"]) == 150
+    assert max(pages) == 2
+
+
+def test_jobs_stop_at_the_limit_and_report_too_many(checks_client, monkeypatch):
+    client, github, _, _ = checks_client
+    monkeypatch.setattr(github_actions, "MAX_JOBS_PER_RUN", 150)
+    pages = []
+
+    def page_body(path, page):
+        if path == "/actions/runs":
+            return {
+                "workflow_runs": [{"id": 1, "name": "CI", "status": "completed", "path": ""}],
+                "last": True,
+            }
+        pages.append(page)
+        return {
+            "jobs": [
+                {"id": page * 1000 + i, "name": "job", "status": "completed"} for i in range(100)
+            ]
+        }
+
+    github.http = _client(_endless_pages(page_body))
+    body = client.get(ROOT, params=PARAMS).json()
+    assert body["too_many_runs"] is False
+    (run,) = body["runs"]
+    assert run["too_many_jobs"] is True
+    assert len(run["jobs"]) == 150
+    assert max(pages) == 2
+
+
+def test_log_text_stops_reading_at_the_byte_cap():
+    pulled = []
+
+    def endless():
+        while True:
+            pulled.append(1)
+            yield b"A" * 1024
+
+    text, truncated = _log_text(endless(), max_bytes=10 * 1024, edge_bytes=4 * 1024)
+    assert truncated
+    assert len(pulled) <= 11
+    # The tail of a capped download is not the real end of the log, so only the head is kept.
+    assert text == "A" * 4 * 1024 + TRUNCATION_MARKER.decode()
+
+
+def test_job_log_download_is_capped(monkeypatch):
+    monkeypatch.setattr(github_actions, "LOG_MAX_BYTES", 3 * 1024 * 1024)
+    pulled = []
+
+    class Endless(httpx.SyncByteStream):
+        def __iter__(self):
+            while True:
+                pulled.append(1)
+                yield b"A" * 1024 * 1024
+
+    def upstream(request):
+        if request.url.host == "api.github.com":
+            return httpx.Response(302, headers={"Location": SIGNED_LOG})
+        return httpx.Response(200, stream=Endless())
+
+    text, truncated = _actions(upstream, monkeypatch).job_log(23)
+    assert truncated
+    assert len(pulled) <= 4
+    assert text == "A" * LOG_EDGE_BYTES + TRUNCATION_MARKER.decode()
+
+
+class Gate:
+    """Holds log downloads open until released, and tells the test when each one started."""
+
+    def __init__(self):
+        self.release = threading.Event()
+        self.started = threading.Semaphore(0)
+
+    def stream(self):
+        gate = self
+
+        class Blocked(httpx.SyncByteStream):
+            def __iter__(self):
+                gate.started.release()
+                gate.release.wait(10)
+                yield b"log"
+
+        return Blocked()
+
+
+def _log_upstream(gate):
+    def upstream(request):
+        if request.url.host != "api.github.com":
+            return httpx.Response(200, stream=gate.stream())
+        path = request.url.path.removeprefix(GH_REPO)
+        if path == "/pulls/1":
+            return httpx.Response(200, json=pull_request())
+        if path == "/actions/runs":
+            return httpx.Response(200, json={"workflow_runs": []})
+        if path == "/actions/jobs/23":
+            return httpx.Response(
+                200, json={"status": "completed", "head_sha": "head-sha", "run_id": 3}
+            )
+        return httpx.Response(302, headers={"Location": SIGNED_LOG})
+
+    return upstream
+
+
+def _download_in_thread(client, results):
+    thread = threading.Thread(
+        target=lambda: results.append(client.get(f"{ROOT}/jobs/23/log", params=PARAMS))
+    )
+    thread.start()
+    return thread
+
+
+def test_a_log_download_does_not_hold_the_installation_lock(checks_client):
+    client, github, _, _ = checks_client
+    gate = Gate()
+    github.http = _client(_log_upstream(gate))
+    results = []
+    thread = _download_in_thread(client, results)
+    try:
+        assert gate.started.acquire(timeout=5)
+        reads = pull_request_checks._installation_reads(github, 1)
+        assert reads.lock.acquire(blocking=False), "download holds the installation lock"
+        reads.lock.release()
+        assert client.get(ROOT, params=PARAMS).status_code == 200
+    finally:
+        gate.release.set()
+        thread.join(10)
+    assert results[0].status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("user_limit", "installation_limit"), [(2, 10), (10, 2)], ids=["per-user", "per-installation"]
+)
+def test_log_downloads_are_limited_and_refused_without_queueing(
+    checks_client, monkeypatch, user_limit, installation_limit
+):
+    client, github, _, _ = checks_client
+    monkeypatch.setattr(pull_request_checks, "LOG_USER_LIMIT", user_limit)
+    monkeypatch.setattr(pull_request_checks, "LOG_INSTALLATION_LIMIT", installation_limit)
+    gate = Gate()
+    github.http = _client(_log_upstream(gate))
+    results = []
+    threads = [_download_in_thread(client, results) for _ in range(2)]
+    try:
+        assert gate.started.acquire(timeout=5) and gate.started.acquire(timeout=5)
+        refused = client.get(f"{ROOT}/jobs/23/log", params=PARAMS)
+        assert refused.status_code == 429
+        assert int(refused.headers["Retry-After"]) >= 1
+        # Checks are not log downloads and are never refused by the download limit.
+        assert client.get(ROOT, params=PARAMS).status_code == 200
+    finally:
+        gate.release.set()
+        for thread in threads:
+            thread.join(10)
+    assert sorted(r.status_code for r in results) == [200, 200]
+    # Finished downloads give their slots back.
+    assert client.get(f"{ROOT}/jobs/23/log", params=PARAMS).status_code == 200
+
+
+def test_concurrent_checks_for_one_pull_request_share_one_github_read(checks_client):
+    client, github, _, _ = checks_client
+    release, entered = threading.Event(), threading.Event()
+    pulls = []
+
+    def upstream(request):
+        path = request.url.path.removeprefix(GH_REPO)
+        if path == "/pulls/1":
+            pulls.append(1)
+            entered.set()
+            release.wait(10)
+            return httpx.Response(200, json=pull_request())
+        return httpx.Response(200, json={"workflow_runs": []})
+
+    github.http = _client(upstream)
+    results = []
+    threads = [
+        threading.Thread(target=lambda: results.append(client.get(ROOT, params=PARAMS)))
+        for _ in range(4)
+    ]
+    try:
+        threads[0].start()
+        assert entered.wait(5)
+        for thread in threads[1:]:
+            thread.start()
+        release.wait(0.3)  # Let the others reach the in-flight read before it finishes.
+    finally:
+        release.set()
+        for thread in threads:
+            thread.join(10)
+    assert [r.status_code for r in results] == [200] * 4
+    assert len(pulls) == 1
+
+
+def _blocked_checks_upstream(release, entered):
+    def upstream(request):
+        if request.url.path.removeprefix(GH_REPO) == "/pulls/1":
+            entered.release()
+            release.wait(10)
+            return httpx.Response(200, json=pull_request())
+        return httpx.Response(200, json={"workflow_runs": []})
+
+    return upstream
+
+
+def _wait_until(condition):
+    deadline = time.monotonic() + 5
+    while not condition():
+        assert time.monotonic() < deadline, "condition never became true"
+        time.sleep(0.01)
+
+
+def test_checks_reads_refuse_extra_waiters_instead_of_holding_threads(checks_client, monkeypatch):
+    client, github, _, _ = checks_client
+    monkeypatch.setattr(pull_request_checks, "MAX_FLIGHT_WAITERS", 1)
+    release, entered = threading.Event(), threading.Semaphore(0)
+    github.http = _client(_blocked_checks_upstream(release, entered))
+    reads = pull_request_checks._installation_reads(github, 1)
+    results = []
+    threads = [
+        threading.Thread(target=lambda: results.append(client.get(ROOT, params=PARAMS)))
+        for _ in range(2)
+    ]
+    try:
+        threads[0].start()
+        assert entered.acquire(timeout=5)
+        threads[1].start()
+        _wait_until(lambda: sum(f.waiters for f in reads.flights.values()) == 1)
+        refused = client.get(ROOT, params=PARAMS)
+        assert refused.status_code == 429
+        assert int(refused.headers["Retry-After"]) >= 1
+    finally:
+        release.set()
+        for thread in threads:
+            thread.join(10)
+    assert [r.status_code for r in results] == [200, 200]
+
+
+def test_checks_reads_per_installation_are_limited(checks_client, monkeypatch):
+    client, github, _, _ = checks_client
+    monkeypatch.setattr(pull_request_checks, "CHECKS_INSTALLATION_LIMIT", 1)
+    release, entered = threading.Event(), threading.Semaphore(0)
+    github.http = _client(_blocked_checks_upstream(release, entered))
+    results = []
+    thread = threading.Thread(target=lambda: results.append(client.get(ROOT, params=PARAMS)))
+    try:
+        thread.start()
+        assert entered.acquire(timeout=5)
+        other = client.get("/api/v1/review-requests/other-pr/checks", params=PARAMS)
+        assert other.status_code == 429
+        assert int(other.headers["Retry-After"]) >= 1
+    finally:
+        release.set()
+        thread.join(10)
+    assert results[0].status_code == 200
+    assert client.get("/api/v1/review-requests/other-pr/checks", params=PARAMS).status_code == 200
