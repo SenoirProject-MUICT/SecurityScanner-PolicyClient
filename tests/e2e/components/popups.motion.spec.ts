@@ -199,7 +199,7 @@ test.describe('Surfaces that move by other means', () => {
 })
 
 async function connectMockGithub(page: Page) {
-  const { workspaceId } = await openMockWorkspace(page, { path: '/repositories' })
+  const { workspaceId } = await openMockWorkspace(page, { path: '/repositories?view=repositories' })
   await page.getByRole('button', { name: 'Connect GitHub' }).click()
   await expect(page.getByRole('link').filter({ hasText: 'payments-api' })).toBeVisible()
   return workspaceId
