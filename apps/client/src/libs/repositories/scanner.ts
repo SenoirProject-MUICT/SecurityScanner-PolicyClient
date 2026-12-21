@@ -32,12 +32,16 @@ const PAGE_SIZE = 100
 const scope = (workspaceId: string) => queryString({ workspace_id: workspaceId })
 const requestPath = (id: string) => `/review-requests/${encodeURIComponent(id)}`
 
-async function listScans(path: string, workspaceId: string, signal: AbortSignal) {
+function readScanPage(path: string, workspaceId: string, signal: AbortSignal, offset = 0) {
+  return apiRequest<ScanRun[]>(`${path}?${scope(workspaceId)}&offset=${offset}&limit=${PAGE_SIZE}`, { signal })
+}
+
+async function listScans(path: string, workspaceId: string, signal: AbortSignal, stopAt?: (scan: ScanRun) => boolean) {
   const scans: ScanRun[] = []
   for (let offset = 0; offset <= 100_000; offset += PAGE_SIZE) {
-    const page = await apiRequest<ScanRun[]>(`${path}?${scope(workspaceId)}&offset=${offset}&limit=${PAGE_SIZE}`, { signal })
+    const page = await readScanPage(path, workspaceId, signal, offset)
     scans.push(...page)
-    if (page.length < PAGE_SIZE) break
+    if (page.length < PAGE_SIZE || (stopAt && page.some(stopAt))) break
   }
   return scans
 }
@@ -51,20 +55,35 @@ export function useRepositoryVerdict(request: ReviewRequest) {
   const { data } = useQuery({
     queryKey: ['repository-verdicts', workspaceId, repositoryId],
     queryFn: async ({ signal }) => {
-      const scans = await listScans(`/repositories/${encodeURIComponent(repositoryId)}/scans`, workspaceId, signal)
+      const scans = await readScanPage(`/repositories/${encodeURIComponent(repositoryId)}/scans`, workspaceId, signal)
       const verdicts = new Map<string, Verdict>()
       for (const scan of scans) {
         const verdict = trustedVerdict(scan)
         const key = `${scan.pr_number}:${scan.head_sha}`
         if (verdict && !verdicts.has(key)) verdicts.set(key, verdict)
       }
-      return verdicts
+      return { verdicts, hasOlderScans: scans.length === PAGE_SIZE }
     },
     enabled: production && Boolean(workspaceId),
     staleTime: 30_000,
     retry: false,
   })
-  return production ? data?.get(`${number}:${headSha}`) : trustedVerdict(mockScans(request).find((scan) => scan.is_current_trusted))
+  const recentVerdict = data?.verdicts.get(`${number}:${headSha}`)
+  // On large repositories, a missing result may be older than the shared page.
+  // Only walk history for this PR, and stop when its current trusted scan is found.
+  const older = useQuery({
+    queryKey: ['older-pull-request-verdict', workspaceId, request.id, headSha],
+    queryFn: async ({ signal }) => {
+      const matches = (scan: ScanRun) => scan.head_sha === headSha && Boolean(trustedVerdict(scan))
+      const scans = await listScans(`${requestPath(request.id)}/scans`, workspaceId, signal, matches)
+      return trustedVerdict(scans.find(matches)) ?? null
+    },
+    enabled: production && Boolean(data?.hasOlderScans) && !recentVerdict,
+    staleTime: 30_000,
+    retry: false,
+  })
+  if (!production) return trustedVerdict(mockScans(request).find((scan) => scan.is_current_trusted))
+  return recentVerdict ?? (data?.hasOlderScans ? older.data ?? undefined : undefined)
 }
 
 export function usePullRequestScans(request: ReviewRequest | undefined, workspaceId: string | null | undefined) {
