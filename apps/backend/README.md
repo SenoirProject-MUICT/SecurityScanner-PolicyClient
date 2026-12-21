@@ -243,8 +243,10 @@ Then set these backend settings:
 ### Scanner reconciliation
 
 Schedule the scanner reconciliation job nightly in the API environment. It repairs
-recent workflow deliveries across active linked repositories. Opening a pull request
-also reconciles completed attempts for its current head in the background.
+workflow deliveries from the last seven days across active linked repositories.
+Opening a pull request also checks its current head in the background, at most once
+per repository and head every five minutes. Each reconciliation checks up to the
+five most recent attempts per workflow run.
 
 ```cron
 20 2 * * * cd /path/to/apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.reconcile_scans

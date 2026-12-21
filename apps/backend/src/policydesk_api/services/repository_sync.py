@@ -161,6 +161,19 @@ def refresh_pull_request(connection: dict, repository_row: dict, number: int) ->
     )
 
 
+def refresh_scanner_pull_request(
+    connection: dict, repository_row: dict, app: GitHubApp, token: str, pull: dict
+) -> None:
+    _store_pull_request(
+        get_admin_client(),
+        app,
+        connection,
+        repository_row,
+        github.parse_pull_request(pull),
+        token=token,
+    )
+
+
 def reconcile_all() -> dict[str, int]:
     """Re-sync every active connection to repair missed webhooks. Safe to run on any schedule."""
     connections = repository.list_active_connection_rows(get_admin_client())
@@ -256,15 +269,24 @@ def _sync_pull_requests(admin: Any, app: GitHubApp, connection: dict, repository
 
 
 def _store_pull_request(
-    admin: Any, app: GitHubApp, connection: dict, repository_row: dict, pr: github.PullRequest
+    admin: Any,
+    app: GitHubApp,
+    connection: dict,
+    repository_row: dict,
+    pr: github.PullRequest,
+    *,
+    token: str | None = None,
 ) -> None:
     # Always refetch files: skipping "unchanged" requests would never repair a run that stopped between these writes.
     files = app.list_pull_request_files(
-        connection["installation_id"], repository_row["full_name"], pr.number
+        connection["installation_id"],
+        repository_row["full_name"],
+        pr.number,
+        **({"token": token} if token else {}),
     )
     checks_state = get_checks_state(
         app,
-        app.installation_token(connection["installation_id"]),
+        token or app.installation_token(connection["installation_id"]),
         repository_row["owner"],
         repository_row["name"],
         pr.number,

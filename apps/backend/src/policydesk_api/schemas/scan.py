@@ -19,7 +19,14 @@ class ScanRun(BaseModel):
     status: Literal["scanning", "completed"]
     authority: Literal["trusted", "advisory"]
     advisory_reason: (
-        Literal["workflow_changed", "fork", "workflow_only_on_branch", "trust_off"] | None
+        Literal[
+            "workflow_changed",
+            "fork",
+            "workflow_only_on_branch",
+            "trust_off",
+            "workflow_unverified_dependencies",
+        ]
+        | None
     )
     verdict: Literal["allow", "review", "block", "error", "nothing_to_scan"] | None
     reasons: list[str]
@@ -37,6 +44,7 @@ class ScanRun(BaseModel):
     started_at: datetime | None
     completed_at: datetime | None
     superseded_at: datetime | None
+    is_current_trusted: bool
 
 
 class ScanFinding(BaseModel):

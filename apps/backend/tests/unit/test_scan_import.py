@@ -56,11 +56,16 @@ def test_artifact_is_bound_to_attempt_window():
 
 
 @pytest.mark.parametrize(
-    ("head_repository", "workflow_sha", "reason"),
-    [(12, "a" * 40, None), (42, "a" * 40, "fork"), (12, "b" * 40, "workflow_changed")],
+    ("head_repository", "workflow_sha", "policy_source", "reason"),
+    [
+        (12, "a" * 40, "default", None),
+        (42, "a" * 40, "default", "fork"),
+        (12, "b" * 40, "default", "workflow_changed"),
+        (12, "a" * 40, "repo_local", "workflow_unverified_dependencies"),
+    ],
 )
 def test_workflow_attempt_import_persists_artifact_and_annotations(
-    head_repository, workflow_sha, reason
+    head_repository, workflow_sha, policy_source, reason
 ):
     import base64
     import io
@@ -130,6 +135,7 @@ jobs:
                     "reasons": ["review-threshold"],
                     "finding_counts": {"medium": 5, "high": 1, "critical": 4},
                     "category_counts": {"excessive-permission": 10},
+                    "policy_source": policy_source,
                 }
             ),
         )
@@ -146,3 +152,32 @@ jobs:
     assert data["p_run"]["findings_truncated"]
     assert data["p_files"] == [{"path": "skills/sample/SKILL.md", "sha256": "a" * 64}]
     assert data["p_findings"][0]["evidence"] == "sample"
+
+
+def test_workflow_inspection_rejects_aliases_and_oversized_job_lists():
+    import base64
+    from hashlib import sha1
+
+    from policydesk_api.services.scan_import import workflow_traits
+
+    scanner = "SenoirProject-MUICT/SecurityScanner-Scanner/action@stable"
+
+    def inspect(text):
+        data = text.encode()
+        blob_sha = sha1(f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
+        return workflow_traits(
+            {
+                "type": "file",
+                "encoding": "base64",
+                "sha": blob_sha,
+                "content": base64.b64encode(data).decode(),
+            }
+        )
+
+    assert inspect("job: &steps []\njobs: {scan: {steps: *steps}}") is None
+    assert inspect("jobs:\n" + "\n".join(f"  job{i}: {{}}" for i in range(257))) is None
+    assert inspect(f"jobs: {{scan: {{steps: [{{uses: {scanner}}}]}}}}") == (True, False)
+    assert inspect(f"jobs: {{scan: {{steps: [{{uses: {scanner}}}, {{uses: ./local}}]}}}}") == (
+        True,
+        True,
+    )

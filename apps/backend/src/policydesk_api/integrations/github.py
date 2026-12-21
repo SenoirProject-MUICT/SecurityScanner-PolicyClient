@@ -211,7 +211,7 @@ class GitHubApp:
             else self.api_url.removesuffix("/api/v3")
         )
         self.http = http or httpx.Client(timeout=15)
-        self._tokens: dict[int, tuple[str, float]] = {}
+        self._tokens: dict[tuple[int, int | None], tuple[str, float]] = {}
         self._tokens_lock = threading.Lock()
 
     @property
@@ -285,14 +285,40 @@ class GitHubApp:
         ]
 
     def installation_token(self, installation_id: int) -> str:
+        return self._installation_token(installation_id, None)
+
+    def scanner_installation_token(self, installation_id: int, repository_id: int) -> str:
+        return self._installation_token(installation_id, repository_id)
+
+    def _installation_token(self, installation_id: int, repository_id: int | None) -> str:
+        key = (installation_id, repository_id)
         with self._tokens_lock:
-            cached = self._tokens.get(installation_id)
-            if cached and cached[1] - 60 > time.time():
+            now = time.time()
+            cached = self._tokens.get(key)
+            if cached and cached[1] - 60 > now:
                 return cached[0]
+            self._tokens = {
+                token_key: token for token_key, token in self._tokens.items() if token[1] - 60 > now
+            }
+            path = f"/app/installations/{installation_id}/access_tokens"
             try:
-                data = self._request(
-                    "POST", f"/app/installations/{installation_id}/access_tokens", self.app_jwt()
-                ).json()
+                if repository_id is None:
+                    data = self._request("POST", path, self.app_jwt()).json()
+                else:
+                    data = self._send(
+                        "POST",
+                        self.api_url + path,
+                        self._headers(self.app_jwt()),
+                        json={
+                            "repository_ids": [repository_id],
+                            "permissions": {
+                                "actions": "read",
+                                "checks": "read",
+                                "contents": "read",
+                                "pull_requests": "read",
+                            },
+                        },
+                    ).json()
             except GitHubNotFound as error:
                 raise GitHubNotFound(
                     "The Policy Desk app is no longer installed on this GitHub account. Disconnect, then connect GitHub again."
@@ -300,7 +326,7 @@ class GitHubApp:
             expires_at = datetime.fromisoformat(
                 data["expires_at"].replace("Z", "+00:00")
             ).timestamp()
-            self._tokens[installation_id] = (data["token"], expires_at)
+            self._tokens[key] = (data["token"], expires_at)
             return data["token"]
 
     def list_installation_repositories(self, installation_id: int) -> list[Repository]:
@@ -324,9 +350,9 @@ class GitHubApp:
         )
 
     def list_pull_request_files(
-        self, installation_id: int, full_name: str, number: int
+        self, installation_id: int, full_name: str, number: int, *, token: str | None = None
     ) -> list[ChangedFile]:
-        token = self.installation_token(installation_id)
+        token = token or self.installation_token(installation_id)
         items = self._paginate(
             f"/repos/{full_name}/pulls/{number}/files", token, limit=MAX_PULL_REQUEST_FILES
         )

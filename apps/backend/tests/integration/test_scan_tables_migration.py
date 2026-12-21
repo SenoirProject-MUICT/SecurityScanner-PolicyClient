@@ -297,6 +297,14 @@ def test_scan_attempts_and_workspace_read_api(db, scanner_workspace):
             reviewer.rest.http.post("rpc/store_scan_attempt", json=args).json()["code"] == "42501"
         )
 
+    claim = {"p_workspace_id": workspace, "p_repository_id": repo, "p_head_sha": "a" * 40}
+    assert db.http.post("rpc/claim_pr_scan_reconciliation", json=claim).json() is True
+    assert db.http.post("rpc/claim_pr_scan_reconciliation", json=claim).json() is False
+    assert (
+        reviewer.rest.http.post("rpc/claim_pr_scan_reconciliation", json=claim).json()["code"]
+        == "42501"
+    )
+
     store({})
     pr_path = f"/review-requests/{pr['id']}/scans"
     repo_path = f"/repositories/{repo}/scans"
@@ -330,8 +338,24 @@ def test_scan_attempts_and_workspace_read_api(db, scanner_workspace):
     assert outsider.get(f"/scans/{scan_id}/findings", other_workspace).status_code == 404
     assert reviewer.get(f"/repositories/{other_repo}/scans", workspace).status_code == 404
 
+    store(
+        {
+            **completed,
+            "run_attempt": 3,
+            "completed_at": "2026-12-21T02:34:30Z",
+            "authority": "advisory",
+            "advisory_reason": "workflow_unverified_dependencies",
+        }
+    )
+    rows = {row["run_attempt"]: row for row in reviewer.get(pr_path, workspace).json()}
+    assert rows[2]["superseded_at"] and rows[2]["is_current_trusted"]
+    assert rows[3]["superseded_at"] is None and not rows[3]["is_current_trusted"]
+
     assert db.update("merge_requests", {"head_sha": "b" * 40}, id=pr["id"]).is_success
-    assert all(row["superseded_at"] for row in reviewer.get(pr_path, workspace).json())
+    assert all(
+        row["superseded_at"] and not row["is_current_trusted"]
+        for row in reviewer.get(pr_path, workspace).json()
+    )
     store(
         {
             "provider_run_id": 78,

@@ -1,7 +1,8 @@
 import base64
 import re
 from binascii import Error as Base64Error
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 
 import yaml
 
@@ -32,7 +33,12 @@ def _identifier(value) -> int | None:
 def github_scans(connection: dict, repo: dict) -> GitHubScans:
     app = get_github_app()
     return GitHubScans(
-        app, app.installation_token(connection["installation_id"]), repo["owner"], repo["name"]
+        app,
+        app.scanner_installation_token(
+            connection["installation_id"], repo["provider_repository_id"]
+        ),
+        repo["owner"],
+        repo["name"],
     )
 
 
@@ -47,32 +53,47 @@ def scanner_settings(admin, repo: dict) -> dict:
     return response.data if response else {}
 
 
-def _uses_scanner(blob: dict | None) -> bool:
+def workflow_traits(blob: dict | None) -> tuple[bool, bool] | None:
+    """Return scanner-action and local-dependency presence for bounded workflow YAML."""
     if not blob or blob.get("type") != "file" or blob.get("encoding") != "base64":
-        return False
+        return None
     content = blob.get("content")
     if not isinstance(content, str) or len(content) > 350_000:
-        return False
+        return None
+    return _inspect_workflow(valid_head_sha(blob.get("sha")), "".join(content.split()))
+
+
+@lru_cache(maxsize=64)
+def _inspect_workflow(_blob_sha: str | None, content: str) -> tuple[bool, bool] | None:
     try:
         loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
-        workflow = yaml.load(
-            base64.b64decode("".join(content.split()), validate=True), Loader=loader
-        )
+        data = base64.b64decode(content, validate=True)
+        for event in yaml.parse(data, Loader=loader):
+            if getattr(event, "anchor", None) is not None:
+                return None
+        workflow = yaml.load(data, Loader=loader)
     except (Base64Error, yaml.YAMLError, UnicodeError, ValueError, RecursionError):
-        return False
+        return None
     jobs = workflow.get("jobs") if isinstance(workflow, dict) else None
-    if not isinstance(jobs, dict):
-        return False
+    if not isinstance(jobs, dict) or len(jobs) > 256:
+        return None
+    scanner = local = False
     for job in jobs.values():
-        steps = job.get("steps") if isinstance(job, dict) else None
-        if isinstance(steps, list) and any(
-            isinstance(step, dict)
-            and isinstance(step.get("uses"), str)
-            and _ACTION.fullmatch(step["uses"])
-            for step in steps
-        ):
-            return True
-    return False
+        if not isinstance(job, dict):
+            return None
+        uses = job.get("uses")
+        local |= isinstance(uses, str) and uses.startswith("./")
+        steps = job.get("steps", [])
+        if not isinstance(steps, list) or len(steps) > 256:
+            return None
+        for step in steps:
+            if not isinstance(step, dict):
+                return None
+            uses = step.get("uses")
+            if isinstance(uses, str):
+                local |= uses.startswith("./")
+                scanner |= _ACTION.fullmatch(uses) is not None
+    return scanner, local
 
 
 def authority_for(
@@ -246,14 +267,17 @@ def import_run(
     head_repo = (run.get("head_repository") or {}).get("id")
     # Read workflow content at the immutable run commit, including fork commits accessible via the base repo.
     head = client.workflow(path, head_sha)
-    recognized = configured == path or _uses_scanner(head)
+    traits = workflow_traits(head)
+    recognized = configured == path or bool(traits and traits[0])
     fork_workflow_unavailable = head_repo != provider_repo and head is None
     if not recognized and not fork_workflow_unavailable:
         return False
     default_branch = client.default_branch(provider_repo)
     default = client.workflow(path, f"refs/heads/{default_branch}")
-    if not recognized and not _uses_scanner(default):
-        return False
+    if not recognized:
+        default_traits = workflow_traits(default)
+        if not default_traits or not default_traits[0]:
+            return False
     reason = authority_for(
         settings.get("trust_default_branch_only", True),
         head_repo,
@@ -261,6 +285,8 @@ def import_run(
         valid_head_sha(head.get("sha")) if head else None,
         valid_head_sha(default.get("sha")) if default else None,
     )
+    if reason is None and (traits is None or traits[1]):
+        reason = "workflow_unverified_dependencies"
     jobs = [
         job
         for job in client.jobs(run_id, attempt)
@@ -299,8 +325,16 @@ def import_run(
         conclusion = job.get("conclusion") if job else run.get("conclusion")
         outcome = scan_outcome(record, annotations, conclusion, error)
         findings = outcome.pop("findings")
-        values.update(outcome, ingested_at=datetime.now().astimezone().isoformat())
+        values.update(outcome, ingested_at=datetime.now(UTC).isoformat())
+        if record is None and error is None:
+            completed = _timestamp(run.get("updated_at"))
+            if completed is not None:
+                values["record_retry_until"] = (completed + timedelta(minutes=15)).isoformat()
         if record:
+            if reason is None and record.get("policy_source") not in ("default", "platform"):
+                values.update(
+                    authority="advisory", advisory_reason="workflow_unverified_dependencies"
+                )
             files = [
                 {"path": path, "sha256": digest} for path, digest in record["file_hashes"].items()
             ]
