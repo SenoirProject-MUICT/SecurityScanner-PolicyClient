@@ -35,7 +35,8 @@ _CACHE_HEADERS = {"Cache-Control": "private, no-cache", "Vary": "Authorization, 
         "**Authentication:** a workspace API key with the exclusive scope "
         "`scanner:policies:read` (`Authorization: Bearer pdk_live_...`, HTTPS only). "
         "Signed-in user sessions and `policies:read` keys are refused.\n\n"
-        "**Caching:** the response has a strong `ETag` equal to `contentHash`. Send it back as "
+        '**Caching:** the response has a weak `ETag` (`W/"<contentHash>"`): the content is equivalent '
+        "between responses, the bytes are not (`generatedAt` differs). Send it back as "
         "`If-None-Match` to get `304 Not Modified` with no body when nothing changed. A `304` "
         "is only ever answered after the key has been checked. The database is still read on "
         "every request, because `asOf` moves the date window even when no policy is edited. "
@@ -52,7 +53,7 @@ _CACHE_HEADERS = {"Cache-Control": "private, no-cache", "Vary": "Authorization, 
             "description": "Every active and inactive policy of the workspace.",
             "headers": {
                 "ETag": {
-                    "description": 'Strong validator, `"<contentHash>"`.',
+                    "description": 'Weak validator, `W/"<contentHash>"`.',
                     "schema": {"type": "string"},
                 },
                 "Cache-Control": {"schema": {"type": "string"}, "description": "private, no-cache"},
@@ -104,9 +105,11 @@ async def list_scanner_policies(
     as_of = on.isoformat() if on else service.today()
     policy_set = await run_in_threadpool(service.load_policy_set, principal.workspace_id, as_of)
     headers = {**_CACHE_HEADERS, "ETag": policy_set.etag}
+    # The size limit comes first, so an oversized snapshot is a 413 whatever `If-None-Match` says
+    # (RFC 9110 section 13.2: a precondition is evaluated on a response that would be returned).
+    body = await run_in_threadpool(service.render_body, policy_set)
     if service.etag_matches(if_none_match, policy_set.etag):
         log_key_use(request, principal, "scanner_policies", 304, len(policy_set.policies), 0)
         return Response(status_code=304, headers=headers)
-    body = await run_in_threadpool(service.render_body, policy_set)
     log_key_use(request, principal, "scanner_policies", 200, len(policy_set.policies), len(body))
     return Response(content=body, media_type="application/json", headers=headers)

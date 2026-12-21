@@ -57,7 +57,7 @@ class ScannerPoliciesResponse(BaseModel):
         description=(
             "SHA-256 (hex) of the canonical JSON of `{asOf, policies}`: sorted keys, compact "
             "separators, no ASCII escaping. It only changes when the content does, and equals "
-            "the `ETag` header without its quotes."
+            "the `ETag` header without its `W/` prefix and quotes."
         )
     )
     policies: list[ScannerPolicy] = Field(

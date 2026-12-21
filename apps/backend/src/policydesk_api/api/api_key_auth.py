@@ -136,12 +136,13 @@ async def _lookup(presented: str, key_hash: str) -> dict | None:
     return outcome
 
 
-def _enforce_request_limit(limit_setting: str, key_id: str, request_id: str) -> None:
+def _enforce_request_limit(limit_setting: str, key_id: str, request: Request) -> None:
     """Count one successful request for the key, or refuse it with 429 and a wait.
 
     Per process and in memory, like the failure limiter: with several workers the limit is
     multiplied. It runs on the event loop with nothing awaited between the check and the count,
     so parallel requests cannot all slip under the limit."""
+    request_id = getattr(request.state, "request_id", "unknown")
     limiter = get_api_key_usage_limiter()
     bucket = f"{limit_setting}|{key_id}"
     wait = limiter.retry_after(bucket, getattr(get_settings(), limit_setting))
@@ -155,7 +156,20 @@ def _enforce_request_limit(limit_setting: str, key_id: str, request_id: str) -> 
         raise HTTPException(
             status_code=429, detail=TOO_MANY_REQUESTS, headers={"Retry-After": str(wait)}
         )
-    limiter.record(bucket)
+    # Reserved now, given back by `release_unused_quota` if the request turns out to fail.
+    request.state.api_key_quota = (bucket, limiter.record(bucket))
+
+
+def release_unused_quota(request: Request, status_code: int) -> None:
+    """Give back the slot of a request that failed after the key was accepted (a forbidden status,
+    a bad parameter, an over-size snapshot, a server error): the limit counts successful
+    requests only. Called once per request by the app's request middleware."""
+    reserved = getattr(request.state, "api_key_quota", None)
+    if reserved is None or status_code < 400:
+        return
+    request.state.api_key_quota = None
+    bucket, stamp = reserved
+    get_api_key_usage_limiter().release(bucket, stamp)
 
 
 def log_key_use(
@@ -241,7 +255,7 @@ def require_api_key(
             raise HTTPException(status_code=403, detail=WRONG_WORKSPACE)
 
         if limit_setting is not None:
-            _enforce_request_limit(limit_setting, row["id"], request_id)
+            _enforce_request_limit(limit_setting, row["id"], request)
 
         # Only a request that passed every check counts as a use, so a key probing other
         # workspaces or scopes leaves no trace in last_used_at.

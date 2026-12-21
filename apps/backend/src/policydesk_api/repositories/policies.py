@@ -48,7 +48,7 @@ def list_scanner_policy_rows(client: Any, workspace_id: str, max_rows: int) -> l
     """Every active and inactive policy of one workspace, ordered by id.
 
     Reads in keyset pages (``id > last id``), so a policy added or removed between two pages
-    cannot make the next page skip a row. More than ``max_rows`` raises ``TooManyRowsError``:
+    cannot make the next page skip a row, and pages until an empty one. More than ``max_rows`` raises ``TooManyRowsError``:
     the caller must never be handed a silently partial set.
     """
     rows: list[dict] = []
@@ -67,7 +67,9 @@ def list_scanner_policy_rows(client: Any, workspace_id: str, max_rows: int) -> l
         rows.extend(batch)
         if len(rows) > max_rows:
             raise TooManyRowsError(max_rows)
-        if len(batch) < SCANNER_PAGE_SIZE:
+        # Only an empty page proves the end: a server configured with a lower max-rows than
+        # SCANNER_PAGE_SIZE returns a short page that is not the last one.
+        if not batch:
             return rows
         last_id = batch[-1]["id"]
 

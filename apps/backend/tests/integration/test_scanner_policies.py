@@ -90,7 +90,7 @@ def test_one_call_returns_a_workspace_of_1500_policies_in_id_order_without_unrev
     assert ids == sorted(ids) and len(set(ids)) == 1500
     assert {p["status"] for p in body["policies"]} == {"active", "inactive"}
     assert all(p["enabled"] == (p["status"] == "active") for p in body["policies"])
-    assert response.headers["etag"] == f'"{body["contentHash"]}"'
+    assert response.headers["etag"] == f'W/"{body["contentHash"]}"'
     assert body["workspaceId"] == team.workspace and body["asOf"] == ON
     first = body["policies"][0]
     assert first["version"] == 1 and first["labels"] == ["security"]

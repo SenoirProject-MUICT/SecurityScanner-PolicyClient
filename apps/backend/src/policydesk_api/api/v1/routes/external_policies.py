@@ -81,7 +81,8 @@ ExternalPoliciesReader = Annotated[PolicyReader, Depends(get_external_policies_r
         "(`Authorization: Bearer pdk_live_...`, HTTPS only) or the signed-in user's Bearer token "
         "(an active Owner, Security admin or Reviewer). A key can read `active` and `inactive` "
         "policies only (`403` for `draft`, `pending` and `rejected`), is limited to its own "
-        "workspace, and may make a limited number of requests per minute (default 120; `429` "
+        "workspace, receives no person data (`ownerId` and `createdBy` are empty, `submittedBy` is "
+        "null, no avatar) and may make a limited number of requests per minute (default 120; `429` "
         "with `Retry-After`). To get every policy in one call, scanners use "
         "`GET /workspaces/{workspace_id}/scanner/policies` instead."
     ),
@@ -102,7 +103,6 @@ ExternalPoliciesReader = Annotated[PolicyReader, Depends(get_external_policies_r
                 "other than `active` or `inactive`."
             ),
         },
-        422: {"model": ErrorResponse, "description": "A query parameter is invalid."},
         429: {
             "model": ErrorResponse,
             "description": "Too many requests for this API key.",
@@ -158,7 +158,7 @@ def list_workspace_policies(
         as_of=on.isoformat() if on else None,
         limit=limit,
         offset=offset,
-        with_avatars=reader.api_key is None,
+        include_people=reader.api_key is None,
     )
     if reader.api_key is not None:
         log_key_use(request, reader.api_key, "policies", 200, len(page["items"]))

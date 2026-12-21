@@ -34,7 +34,9 @@ class PolicySet:
 
     @property
     def etag(self) -> str:
-        return f'"{self.content_hash}"'
+        """A weak validator: two full responses for the same policy set differ in `generatedAt`,
+        and gzip changes the bytes, so the tag promises equivalence, not identical bytes."""
+        return f'W/"{self.content_hash}"'
 
 
 def _too_big(limit: str) -> HTTPException:
@@ -116,13 +118,13 @@ def render_body(policy_set: PolicySet) -> bytes:
 
 
 def etag_matches(if_none_match: str | None, etag: str) -> bool:
-    """RFC 9110 If-None-Match with weak comparison: a list, ``W/`` tags and ``*`` are understood."""
+    """RFC 9110 If-None-Match with weak comparison: the ``W/`` prefix is ignored on both sides, and
+    a list and ``*`` are understood."""
     if not if_none_match:
         return False
+    wanted = etag.removeprefix("W/")
     for candidate in if_none_match.split(","):
         candidate = candidate.strip()
-        if candidate == "*":
-            return True
-        if candidate.removeprefix("W/") == etag:
+        if candidate == "*" or candidate.removeprefix("W/") == wanted:
             return True
     return False

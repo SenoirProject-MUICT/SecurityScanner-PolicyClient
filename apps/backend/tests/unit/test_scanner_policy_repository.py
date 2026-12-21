@@ -10,8 +10,8 @@ from policydesk_api.repositories.pagination import TooManyRowsError
 class FakeQuery:
     """A PostgREST query builder over a list of rows: just enough of select/eq/in_/gt/order/limit."""
 
-    def __init__(self, rows: list[dict], log: list) -> None:
-        self.rows, self.log = rows, log
+    def __init__(self, rows: list[dict], log: list, cap: int | None = None) -> None:
+        self.rows, self.log, self.cap = rows, log, cap
         self.columns = "*"
         self.filters: list[tuple] = []
         self.ordering: list[str] = []
@@ -50,7 +50,9 @@ class FakeQuery:
                 rows = [r for r in rows if r[column] in value]
             else:
                 rows = [r for r in rows if r[column] > value]
-        rows = sorted(rows, key=lambda r: r["id"])[: self.size]
+        # A server may return fewer rows than asked for (PostgREST's max-rows setting).
+        size = self.size if self.cap is None else min(self.size, self.cap)
+        rows = sorted(rows, key=lambda r: r["id"])[:size]
         self.log.append(self)
         return type("Response", (), {"data": [{c: r[c] for c in self.wanted(r)} for r in rows]})()
 
@@ -59,12 +61,12 @@ class FakeQuery:
 
 
 class FakeClient:
-    def __init__(self, rows: list[dict]) -> None:
-        self.rows, self.queries = rows, []
+    def __init__(self, rows: list[dict], cap: int | None = None) -> None:
+        self.rows, self.queries, self.cap = rows, [], cap
 
     def table(self, name):
         assert name == "policies"
-        return FakeQuery(self.rows, self.queries)
+        return FakeQuery(self.rows, self.queries, self.cap)
 
 
 def make_rows(count: int, workspace: str = "ws", status: str = "active") -> list[dict]:
@@ -115,10 +117,31 @@ def test_it_pages_with_a_keyset_so_a_change_between_pages_cannot_skip_a_row(monk
     rows = repository.list_scanner_policy_rows(client, "ws", 100)
 
     assert [r["id"] for r in rows] == [f"{i:06d}" for i in range(25)]
-    assert len(client.queries) == 3
-    assert [q.size for q in client.queries] == [10, 10, 10]
+    assert len(client.queries) == 4  # 10, 10, 5, and the empty page that proves the end
+    assert [q.size for q in client.queries] == [10, 10, 10, 10]
     assert ("gt", "id", "000009") in client.queries[1].filters
     assert ("gt", "id", "000019") in client.queries[2].filters
+    assert ("gt", "id", "000024") in client.queries[3].filters
+
+
+def test_a_server_that_caps_a_response_below_the_page_size_does_not_hide_rows(monkeypatch):
+    """Hosted PostgREST can be configured with a lower max-rows than the 1,000 asked for. A short
+    page is then not the last page: only an empty one is."""
+    client = FakeClient(make_rows(600), cap=500)
+
+    rows = repository.list_scanner_policy_rows(client, "ws", 5000)
+
+    assert [r["id"] for r in rows] == [f"{i:06d}" for i in range(600)]
+    assert len(client.queries) == 3  # 500, 100, then empty
+
+
+def test_the_row_limit_still_applies_when_the_server_caps_responses():
+    client = FakeClient(make_rows(600), cap=200)
+
+    with pytest.raises(TooManyRowsError):
+        repository.list_scanner_policy_rows(client, "ws", 450)
+
+    assert len(client.queries) == 3  # 200, 200, 200 -> 600 > 450, no further reads
 
 
 def test_it_stops_after_a_page_that_ends_exactly_on_the_boundary(monkeypatch):

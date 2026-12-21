@@ -8,6 +8,7 @@ from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 from postgrest.exceptions import APIError
 
+from policydesk_api.api.api_key_auth import release_unused_quota
 from policydesk_api.api.v1.router import api_router
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.maintenance_middleware import MaintenanceMiddleware
@@ -66,6 +67,7 @@ async def log_request_errors(request: Request, call_next):
     try:
         response = await call_next(request)
     except Exception:
+        release_unused_quota(request, 500)
         logger.exception(
             "Unhandled request error request_id=%s method=%s path=%s",
             request_id,
@@ -77,6 +79,8 @@ async def log_request_errors(request: Request, call_next):
             content={"detail": "Internal server error.", "request_id": request_id},
             headers={"X-Request-ID": request_id},
         )
+
+    release_unused_quota(request, response.status_code)
 
     if response.status_code >= 500:
         logger.error(

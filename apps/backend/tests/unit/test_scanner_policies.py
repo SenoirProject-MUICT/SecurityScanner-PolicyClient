@@ -319,7 +319,7 @@ def test_the_content_hash_is_the_sha256_of_the_canonical_json_of_as_of_and_polic
     body = response.json()
 
     assert body["contentHash"] == canonical_hash(TODAY, body["policies"])
-    assert response.headers["etag"] == f'"{body["contentHash"]}"'
+    assert response.headers["etag"] == f'W/"{body["contentHash"]}"'
 
 
 def test_the_hash_ignores_generated_at_and_is_stable_between_calls(web, table, scanner_key):
@@ -398,6 +398,20 @@ def fetch(web, key, **headers):
     return web.get(B, params={"on": TODAY}, headers={**bearer(key), **headers})
 
 
+def test_the_etag_is_weak_because_the_bytes_differ_between_equal_responses(web, table, scanner_key):
+    """generatedAt differs between two full responses and gzip changes the bytes, so the tag
+    may only promise that the policy set is equivalent (RFC 9110 section 8.8.1)."""
+    table.add("p1")
+    with time_machine.travel(NOW, tick=False):
+        first = fetch(web, scanner_key)
+    with time_machine.travel(NOW + timedelta(minutes=5), tick=False):
+        second = fetch(web, scanner_key)
+
+    assert first.headers["etag"].startswith('W/"') and first.headers["etag"].endswith('"')
+    assert first.headers["etag"] == second.headers["etag"]
+    assert first.content != second.content
+
+
 def test_a_matching_if_none_match_is_304_with_no_body_and_the_same_headers(web, table, scanner_key):
     table.add("p1")
     etag = fetch(web, scanner_key).headers["etag"]
@@ -413,14 +427,15 @@ def test_a_matching_if_none_match_is_304_with_no_body_and_the_same_headers(web, 
 
 @pytest.mark.parametrize(
     "template",
-    ["W/{e}", '"nope", {e}', '{e} , "other"', "*"],
-    ids=["weak", "in a list", "list with spaces", "star"],
+    ["{e}", "{strong}", "W/{strong}", '"nope", {e}', '{e} , "other"', "*"],
+    ids=["as sent", "strong form", "weak form", "in a list", "list with spaces", "star"],
 )
 def test_weak_list_and_star_forms_of_if_none_match_also_give_304(web, table, scanner_key, template):
     table.add("p1")
     etag = fetch(web, scanner_key).headers["etag"]
 
-    response = fetch(web, scanner_key, **{"If-None-Match": template.format(e=etag)})
+    strong = etag.removeprefix("W/")  # weak comparison: the two forms match each other
+    response = fetch(web, scanner_key, **{"If-None-Match": template.format(e=etag, strong=strong)})
 
     assert response.status_code == 304
 
@@ -546,6 +561,21 @@ def test_exactly_at_the_row_limit_is_still_served(web, table, scanner_key, monke
     response = web.get(B, params={"on": TODAY}, headers=bearer(scanner_key))
 
     assert response.status_code == 200 and response.json()["count"] == 3
+
+
+@pytest.mark.parametrize("condition", ["*", None])
+def test_a_snapshot_over_the_byte_limit_is_a_413_with_or_without_if_none_match(
+    web, table, scanner_key, monkeypatch, condition
+):
+    """The size failure must not depend on a request header (RFC 9110 section 13.2)."""
+    table.add("p1")
+    etag = fetch(web, scanner_key).headers["etag"]
+    monkeypatch.setattr(scanner_service, "MAX_RESPONSE_BYTES", 100)
+    headers = {"If-None-Match": etag if condition is None else condition}
+
+    response = fetch(web, scanner_key, **headers)
+
+    assert response.status_code == 413
 
 
 def test_over_the_byte_limit_is_a_413(web, table, scanner_key, monkeypatch):
@@ -691,6 +721,44 @@ def test_requests_that_fail_auth_do_not_use_up_a_keys_quota(web, table, key_tabl
     assert fetch(web, scanner).status_code == 200
 
 
+def test_a_request_the_route_refuses_after_auth_does_not_spend_the_quota(
+    web, table, key_table, small_limits, monkeypatch
+):
+    """A 403 for a forbidden status, a 422 and a 413 are not successful requests (limit: 2)."""
+    table.add("p1")
+    read = key_table.add([keys.SCOPE_POLICIES_READ])
+    scanner = key_table.add([keys.SCOPE_SCANNER_POLICIES_READ])
+    for _ in range(5):
+        assert web.get(A, params={"status": "draft"}, headers=bearer(read)).status_code == 403
+        assert web.get(A, params={"limit": 0}, headers=bearer(read)).status_code == 422
+    normal_limit = scanner_service.MAX_RESPONSE_BYTES
+    monkeypatch.setattr(scanner_service, "MAX_RESPONSE_BYTES", 10)
+    for _ in range(5):
+        assert fetch(web, scanner).status_code == 413
+        assert web.get(B, params={"on": "bad"}, headers=bearer(scanner)).status_code == 422
+    monkeypatch.setattr(scanner_service, "MAX_RESPONSE_BYTES", normal_limit)
+
+    assert [web.get(A, headers=bearer(read)).status_code for _ in range(3)] == [200, 200, 429]
+    assert [fetch(web, scanner).status_code for _ in range(4)] == [200, 200, 200, 429]
+
+
+def test_a_bad_on_date_does_not_spend_the_quota(web, table, scanner_key, small_limits):
+    table.add("p1")
+    for _ in range(6):
+        assert web.get(B, params={"on": "nope"}, headers=bearer(scanner_key)).status_code == 422
+
+    assert [fetch(web, scanner_key).status_code for _ in range(4)] == [200, 200, 200, 429]
+
+
+def test_a_304_and_a_200_both_spend_the_quota(web, table, scanner_key, small_limits):
+    table.add("p1")
+    etag = fetch(web, scanner_key).headers["etag"]
+    assert fetch(web, scanner_key, **{"If-None-Match": etag}).status_code == 304
+    assert fetch(web, scanner_key).status_code == 200
+
+    assert fetch(web, scanner_key).status_code == 429
+
+
 def test_the_two_endpoints_have_separate_counters(web, table, key_table, small_limits):
     table.add("p1")
     scanner = key_table.add([keys.SCOPE_SCANNER_POLICIES_READ])
@@ -787,6 +855,42 @@ def test_a_key_for_the_list_skips_the_avatar_lookup(web, table, read_key):
     assert response.status_code == 200
     assert table.avatar_lookups == []  # type: ignore[attr-defined]
     assert response.json()["items"][0]["createdByAvatarUrl"] is None
+
+
+def test_a_key_does_not_receive_the_people_behind_a_policy(web, table, read_key):
+    """Keys live in CI systems and third-party tools: no user id or name leaves through them.
+    The fields stay in the shape (blank or null), so clients written against it keep decoding."""
+    table.add(
+        "p1",
+        owner_id="11111111-aaaa-bbbb-cccc-222222222222",
+        created_by="Ada Lovelace",
+        submitted_by="33333333-aaaa-bbbb-cccc-444444444444",
+        submitted_at="2026-01-03T00:00:00+00:00",
+    )
+
+    response = web.get(A, headers=bearer(read_key))
+
+    item = response.json()["items"][0]
+    assert (item["ownerId"], item["createdBy"], item["submittedBy"]) == ("", "", None)
+    assert item["createdByAvatarUrl"] is None
+    assert "Ada" not in response.text and "11111111" not in response.text
+    assert "33333333" not in response.text
+    # what a key is for is still there
+    assert (item["id"], item["name"], item["version"], item["status"]) == (
+        "p1",
+        "Policy p1",
+        3,
+        "active",
+    )
+    assert item["updatedAt"] and item["labels"] == ["security"]
+
+
+def test_a_signed_in_member_still_sees_who_owns_a_policy(web, table, signed_in):
+    table.add("p1", owner_id="user-1", created_by="Ada", submitted_by="user-2")
+
+    item = web.get(A, headers=bearer("session-token")).json()["items"][0]
+
+    assert (item["ownerId"], item["createdBy"], item["submittedBy"]) == ("user-1", "Ada", "user-2")
 
 
 def test_a_key_for_another_workspace_cannot_use_the_list_route(web, table, key_table):
@@ -903,6 +1007,8 @@ def test_openapi_documents_the_scanner_endpoint():
         assert text in operation["description"]
     for code in ("200", "304", "400", "401", "403", "413", "422", "429"):
         assert code in operation["responses"], code
+    invalid = operation["responses"]["422"]["content"]["application/json"]["schema"]["$ref"]
+    assert invalid.endswith("/HTTPValidationError")  # FastAPI's own array-shaped detail
     for code in ("400", "401", "403", "413", "429"):
         ref = operation["responses"][code]["content"]["application/json"]["schema"]["$ref"]
         assert ref.endswith("/ErrorResponse")
@@ -942,6 +1048,10 @@ def test_openapi_declares_the_api_key_scheme_and_both_credentials_on_the_list_ro
     assert "policies:read" in operation["description"]
     for code in ("400", "401", "403", "422", "429"):
         assert code in operation["responses"], code
+    invalid = operation["responses"]["422"]["content"]["application/json"]["schema"]["$ref"]
+    assert invalid.endswith("/HTTPValidationError"), (
+        "detail is an array, not ErrorResponse's string"
+    )
 
 
 def test_the_scanner_route_is_registered_once_under_the_workspace_prefix():
