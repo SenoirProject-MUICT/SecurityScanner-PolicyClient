@@ -4,7 +4,7 @@ from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import profiles as repository
 
-DEFAULT_CHECKS_LABEL = "checks"
+DEFAULT_CHECKS_LABEL = "pipeline"
 
 
 def get_preferences(user: AuthenticatedUser) -> dict:

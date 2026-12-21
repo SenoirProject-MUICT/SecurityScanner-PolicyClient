@@ -16,7 +16,35 @@ def list_review_requests(
     return [_map_review_request(row) for row in rows]
 
 
-def get_review_request(user: AuthenticatedUser, workspace_id: str, request_id: str) -> dict:
+def get_review_request(
+    user: AuthenticatedUser, workspace_id: str, request_id: str, *, include_files: bool = True
+) -> dict:
+    if not is_valid_uuid(request_id):
+        raise HTTPException(
+            status_code=404,
+            detail="This review request could not be found. Refresh the page and try again.",
+        )
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    row = repository.get_review_request_row(user.supabase, request_id, workspace_id)
+    if not row:
+        raise HTTPException(
+            status_code=404,
+            detail="This review request could not be found. Refresh the page and try again.",
+        )
+    files = (
+        repository.list_request_file_rows(user.supabase, request_id, workspace_id)
+        if include_files
+        else []
+    )
+    return {
+        **_map_review_request(row),
+        "files": [_map_review_request_file(file) for file in files],
+    }
+
+
+def list_review_request_files(
+    user: AuthenticatedUser, workspace_id: str, request_id: str
+) -> list[dict]:
     if not is_valid_uuid(request_id):
         raise HTTPException(
             status_code=404,
@@ -30,21 +58,19 @@ def get_review_request(user: AuthenticatedUser, workspace_id: str, request_id: s
             detail="This review request could not be found. Refresh the page and try again.",
         )
     files = repository.list_request_file_rows(user.supabase, request_id, workspace_id)
+    return [_map_review_request_file(file) for file in files]
+
+
+def _map_review_request_file(file: dict) -> dict:
     return {
-        **_map_review_request(row),
-        "files": [
-            {
-                "id": file["id"],
-                "path": file["filename"],
-                "previousPath": file.get("previous_filename"),
-                "status": file["status"],
-                "additions": file["additions"],
-                "deletions": file["deletions"],
-                "changes": file["changes"],
-                "patch": file.get("patch"),
-            }
-            for file in files
-        ],
+        "id": file["id"],
+        "path": file["filename"],
+        "previousPath": file.get("previous_filename"),
+        "status": file["status"],
+        "additions": file["additions"],
+        "deletions": file["deletions"],
+        "changes": file["changes"],
+        "patch": file.get("patch"),
     }
 
 

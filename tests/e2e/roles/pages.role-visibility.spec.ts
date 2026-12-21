@@ -159,7 +159,8 @@ test.describe('Pull request actions (mock data)', () => {
     await expect(page.getByRole('button', { name: 'Merge…' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Close pull request' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Authorize GitHub' })).toHaveCount(0)
-    await expect(page.getByRole('region', { name: 'Checks' })).toBeVisible()
+    await page.getByRole('tab', { name: 'Pipeline' }).click()
+    await expect(page.getByRole('region', { name: 'Pipeline' })).toBeVisible()
 
     await team.as('security_admin')
     await page.goto(`/${team.workspaceId}/repositories`)

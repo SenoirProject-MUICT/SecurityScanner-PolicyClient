@@ -1,5 +1,5 @@
 import { apiRequest, ApiRoute, HttpMethod, queryString } from '@/libs/api/client'
-import type { GithubAppStatus, PendingInstallation, PullRequestAction, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail } from './types'
+import type { ChangedFile, GithubAppStatus, PendingInstallation, PullRequestAction, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail } from './types'
 
 export const apiRepositoryIntegration: RepositoryIntegrationRepository = {
   listConnections(workspaceId) {
@@ -44,8 +44,13 @@ export const apiRepositoryIntegration: RepositoryIntegrationRepository = {
     if (filters.repositoryId) params.repository_id = filters.repositoryId
     return apiRequest<ReviewRequest[]>(`${ApiRoute.reviewRequests.collection}?${queryString(params)}`)
   },
-  getReviewRequest(id, workspaceId) {
-    return apiRequest<ReviewRequestDetail>(`${ApiRoute.reviewRequests.item(id)}?${queryString({ workspace_id: workspaceId })}`)
+  getReviewRequest(id, workspaceId, options) {
+    const params: Record<string, string> = { workspace_id: workspaceId }
+    if (options?.includeFiles === false) params.include_files = 'false'
+    return apiRequest<ReviewRequestDetail>(`${ApiRoute.reviewRequests.item(id)}?${queryString(params)}`)
+  },
+  listReviewRequestFiles(id, workspaceId) {
+    return apiRequest<ChangedFile[]>(`${ApiRoute.reviewRequests.files(id)}?${queryString({ workspace_id: workspaceId })}`)
   },
   getPullRequestStatus(id, workspaceId) {
     return apiRequest<PullRequestStatus>(`${ApiRoute.reviewRequests.status(id)}?${queryString({ workspace_id: workspaceId })}`)

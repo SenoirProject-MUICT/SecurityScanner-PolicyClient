@@ -125,11 +125,17 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
       .map(toSummary)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   },
-  async getReviewRequest(id, workspaceId) {
+  async getReviewRequest(id, workspaceId, options) {
     await simulateMockLoading('review-request')
     const request = readStore()[workspaceId]?.requests.find((item) => item.id === id)
     if (!request) throw new Error('This pull request could not be found. It may have been removed when GitHub was disconnected.')
-    return request
+    return options?.includeFiles === false ? { ...request, files: [] } : request
+  },
+  async listReviewRequestFiles(id, workspaceId) {
+    await simulateMockLoading('review-request-files')
+    const request = readStore()[workspaceId]?.requests.find((item) => item.id === id)
+    if (!request) throw new Error('This pull request could not be found. It may have been removed when GitHub was disconnected.')
+    return request.files
   },
   async getPullRequestStatus(id, workspaceId) {
     await simulateMockLoading('pull-request-status')

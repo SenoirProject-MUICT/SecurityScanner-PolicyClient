@@ -175,11 +175,11 @@ def test_marking_read_is_limited_to_ten_a_minute_per_user(world):
     whats_new.mark_read(_user("user-2"), APP_VERSION)  # someone else is unaffected
 
 
-def test_checks_label_defaults_to_checks_and_is_stored_per_user(world):
-    assert preferences.get_preferences(_user("user-1")) == {"checksLabel": "checks"}
-    assert preferences.set_checks_label(_user("user-1"), "pipeline") == {"checksLabel": "pipeline"}
+def test_checks_label_defaults_to_pipeline_and_is_stored_per_user(world):
     assert preferences.get_preferences(_user("user-1")) == {"checksLabel": "pipeline"}
-    assert preferences.get_preferences(_user("user-2")) == {"checksLabel": "checks"}
+    assert preferences.set_checks_label(_user("user-1"), "checks") == {"checksLabel": "checks"}
+    assert preferences.get_preferences(_user("user-1")) == {"checksLabel": "checks"}
+    assert preferences.get_preferences(_user("user-2")) == {"checksLabel": "pipeline"}
 
 
 def test_hostile_versions_are_compared_quickly_and_never_crash():

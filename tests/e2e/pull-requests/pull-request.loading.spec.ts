@@ -20,8 +20,8 @@ test.describe('Pull request loading', () => {
     await expect(description).toContainText('token bucket')
     await expect(page.locator('[aria-busy="true"]').first()).toBeVisible()
     const before = (await description.boundingBox())!.y
-    // The merge bar and the checks hold their final space, so nothing above or below them has to jump.
-    await expect(page.getByRole('heading', { name: 'Checks' })).toBeVisible({ timeout: 10_000 })
+    // The merge bar holds its final space, so nothing above or below it has to jump.
+    await expect(page.getByRole('region', { name: 'Merge status' })).toBeVisible({ timeout: 10_000 })
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
     const after = (await description.boundingBox())!.y
     expect(Math.abs(after - before)).toBeLessThanOrEqual(1)
@@ -31,7 +31,7 @@ test.describe('Pull request loading', () => {
   test('opened by its address, the whole page settles together @regression', async ({ page, team }) => {
     await team.as('admin')
     await openPullFromList(page, team.workspaceId, 'payments-api', 'Add per-customer rate limiting')
-    await expect(page.getByRole('heading', { name: 'Checks' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Merge status' })).toBeVisible()
     const address = page.url()
 
     await page.addInitScript(() => { sessionStorage.setItem('mock-delay:review-request', '1500'); sessionStorage.setItem('mock-delay:pull-request-status', '1500') })
@@ -40,10 +40,10 @@ test.describe('Pull request loading', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Loading pull request' }).first()).toBeAttached()
     // While anything is loading, no real data shows beside a placeholder.
     await expect(page.getByRole('region', { name: 'Description' })).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Changed files' })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Merge status' })).toHaveCount(0)
 
-    await expect(page.getByRole('heading', { name: 'Changed files' })).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByRole('heading', { name: 'Checks' })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByRole('region', { name: 'Description' })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByRole('region', { name: 'Merge status' })).toBeVisible({ timeout: 10_000 })
     expect(await page.evaluate(() => (window as unknown as { __cls: number }).__cls)).toBeLessThan(0.1)
   })
 })

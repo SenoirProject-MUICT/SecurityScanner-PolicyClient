@@ -71,6 +71,7 @@ export const ApiRoute = {
   reviewRequests: {
     collection: '/review-requests',
     item: (id: string) => `/review-requests/${encodeURIComponent(id)}`,
+    files: (id: string) => `/review-requests/${encodeURIComponent(id)}/files`,
     status: (id: string) => `/review-requests/${encodeURIComponent(id)}/status`,
     action: (id: string, action: 'merge' | 'close' | 'reopen') => `/review-requests/${encodeURIComponent(id)}/${action}`,
   },

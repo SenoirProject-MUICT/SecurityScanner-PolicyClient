@@ -7,6 +7,7 @@ test.describe('Checks on a pull request', () => {
 
   test('lists every check run and commit status with state, duration and link @smoke', async ({ admin, github }) => {
     await openPull(admin, github.path(12))
+    await admin.getByRole('tab', { name: 'Pipeline' }).click()
 
     await expect(checkRow(admin, 'Lint and build')).toContainText('Successful · 1m 14s')
     await expect(checkRow(admin, 'Unit tests')).toContainText(/In progress · \d/)
@@ -33,6 +34,7 @@ test.describe('Checks on a pull request', () => {
     await github.pull(12, { checks: [checkRun('Unit tests', { status: 'IN_PROGRESS', conclusion: null })] })
     await openPull(admin, github.path(12))
     await authorizeGithub(admin)
+    await admin.getByRole('tab', { name: 'Pipeline' }).click()
     await expect(action(admin, 'Merge…')).toBeDisabled()
     await expect(admin.getByText('Waiting for required checks: Unit tests.')).toBeVisible()
 
@@ -72,6 +74,7 @@ test.describe('Checks on a pull request', () => {
     await github.pull(12, { checks: [] })
 
     await openPull(admin, github.path(12))
+    await admin.getByRole('tab', { name: 'Pipeline' }).click()
 
     await expect(admin.getByText('No checks have reported for the latest commit.')).toBeVisible()
   })
@@ -88,6 +91,7 @@ test.describe('GitHub App without the new permissions', () => {
 
     await expect(admin.getByText(`An owner of ${github.login} has to approve`)).toBeVisible()
     await expect(admin.getByText('Missing: Checks: Read-only, Commit statuses: Read-only, Pull requests: Read and write, Contents: Read and write.')).toBeVisible()
+    await admin.getByRole('tab', { name: 'Pipeline' }).click()
     await expect(admin.getByText('The GitHub App is not yet allowed to read checks')).toBeVisible()
     await expect(admin.getByRole('link', { name: 'Review permissions on GitHub' })).toHaveAttribute('href', /\/settings\/installations\//)
     await authorizeGithub(admin)
