@@ -341,9 +341,9 @@ def _stream(user, workspace_id, fmt, filters, system, download_id: str) -> Itera
     try:
         for chunk in _chunks(user, workspace_id, fmt, filters, system, sent):
             data = chunk.encode()
-            sent.bytes += len(data)
-            if sent.bytes > limit:
+            if sent.bytes + len(data) > limit:
                 raise _DownloadTooLarge
+            sent.bytes += len(data)
             yield data
         status = "completed"
     except _DownloadTooLarge:
@@ -376,6 +376,10 @@ def start_download(
 ) -> Download:
     """Check, log and open a download. Nothing is logged for a refused download."""
     _require_reader(user, workspace_id)
+    # Counted before any database work and never given back, so a request that is then refused
+    # (413, or an error) still uses its allowance and a person cannot make the database count
+    # samples over and over.
+    _reserve_download(user, workspace_id)
     settings = app_settings()
     fine_tuning = formats.FORMATS[fmt].fine_tuning
     wire = filters.to_rpc()
@@ -395,7 +399,6 @@ def start_download(
         catalogue = _call(repository.current_risk_types, user.supabase, workspace_id)
         current = [t for t in catalogue["types"] if not t.get("removed_at")]
         system = formats.instruction(current, catalogue["version"])
-    _reserve_download(user, workspace_id)
     started = _call(
         repository.start_download,
         get_admin_client(),

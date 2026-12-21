@@ -382,7 +382,8 @@ def test_a_stream_over_the_byte_limit_stops_and_is_logged_failed(stream_env, mon
             list(_run(training_data, ["ab", "cd"]))
     finally:
         training_data.app_settings.cache_clear()
-    assert [entry[1] for entry in finished] == ["failed"]
+    # Only what was actually yielded is counted: "ab" went out, "cd" was refused.
+    assert finished == [("d1", "failed", 2, 0, 2)]
 
 
 def test_error_logs_never_carry_the_error_message(stream_env, caplog):

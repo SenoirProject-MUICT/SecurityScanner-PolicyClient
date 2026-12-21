@@ -648,3 +648,25 @@ def test_the_export_functions_repeat_the_role_check_for_the_person_the_api_names
             },
         )
         assert response.json()["code"] == "PT403", person
+
+
+def test_refused_requests_count_toward_the_quota_so_the_database_work_is_bounded(
+    reads, monkeypatch
+):
+    monkeypatch.setenv("POLICYDESK_TRAINING_DOWNLOAD_LIMIT", "2")
+    monkeypatch.setenv("POLICYDESK_TRAINING_DOWNLOAD_MAX_SAMPLES", "1")
+    from policydesk_api.core import rate_limit
+    from policydesk_api.core.config import get_settings
+    from policydesk_api.repositories import training as repository
+
+    get_settings.cache_clear()
+    rate_limit.get_training_download_limiter.cache_clear()
+    counted = []
+    original = repository.export_count
+    monkeypatch.setattr(
+        repository, "export_count", lambda *args: counted.append(1) or original(*args)
+    )
+    assert [download(reads, "csv").status_code for _ in range(2)] == [413, 413]
+    assert download(reads, "csv").status_code == 429
+    # The third request was stopped before it counted anything.
+    assert len(counted) == 2
