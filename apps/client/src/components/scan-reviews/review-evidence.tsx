@@ -27,10 +27,10 @@ export function ReviewEvidence({ scan, findings, loading, error, onRetry, fileTe
       : error ? <StateView kind="error" size="section" title="Couldn’t load the findings" description={error} action={{ label: 'Try again', onClick: onRetry }} />
       : files.length === 0 ? <p className="text-muted-foreground">The scanner reported no findings with lines to show.</p>
       : <>
-        {files.map((file) => <section key={file.path} aria-label={file.path} className="mb-7">
+        {files.map((file) => { const text = Object.hasOwn(fileText, file.path) ? fileText[file.path] : undefined; return <section key={file.path} aria-label={file.path} className="mb-7">
           <h3 className="mb-2 font-mono text-[length:var(--type-sm)] font-medium [overflow-wrap:anywhere]">{file.path} <span className="font-sans font-normal text-muted-foreground">· {file.findings.length} {file.findings.length === 1 ? 'finding' : 'findings'}</span></h3>
-          {fileText[file.path] !== undefined && <pre className="mb-3 max-h-96 overflow-auto rounded-[var(--radius-control)] border bg-[var(--surface-panel)] py-2 text-xs leading-5" aria-label={`Text of ${file.path}`}>
-            {showInvisible(fileText[file.path]!).split('\n').map((line, row) => {
+          {text !== undefined && <pre className="mb-3 max-h-96 overflow-auto rounded-[var(--radius-control)] border bg-[var(--surface-panel)] py-2 text-xs leading-5" aria-label={`Text of ${file.path}`}>
+            {showInvisible(text).split('\n').map((line, row) => {
               const number = row + 1
               const flagged = file.findings.some((finding) => number >= finding.line_start && number <= finding.line_end)
               return <span key={number} data-flagged={flagged || undefined} className={`grid grid-cols-[56px_minmax(0,1fr)] ${flagged ? 'bg-[var(--warning-surface)]' : ''}`}><span className="select-none pr-3 text-right text-muted-foreground tabular-nums">{number}</span><code className="whitespace-pre-wrap break-all pr-3">{line}</code></span>
@@ -38,7 +38,7 @@ export function ReviewEvidence({ scan, findings, loading, error, onRetry, fileTe
           </pre>}
           <ol className="space-y-4">
             {file.findings.map((finding, index) => <li key={`${finding.rule_id}-${finding.line_start}-${index}`}>
-              {finding.evidence && fileText[file.path] === undefined && <pre className="overflow-x-auto rounded-[var(--radius-control)] border bg-[var(--surface-panel)] py-2 text-xs leading-5" aria-label={`${lineRange(finding)} of ${file.path}`}>
+              {finding.evidence && text === undefined && <pre className="overflow-x-auto rounded-[var(--radius-control)] border bg-[var(--surface-panel)] py-2 text-xs leading-5" aria-label={`${lineRange(finding)} of ${file.path}`}>
                 {showInvisible(finding.evidence).split('\n').map((line, row) => <span key={row} className="grid grid-cols-[56px_minmax(0,1fr)]"><span className="select-none pr-3 text-right text-muted-foreground tabular-nums">{finding.line_start + row}</span><code className="whitespace-pre-wrap break-all pr-3">{line}</code></span>)}
               </pre>}
               <p className="mt-1.5 text-[length:var(--type-sm)] [overflow-wrap:anywhere]">
@@ -47,7 +47,7 @@ export function ReviewEvidence({ scan, findings, loading, error, onRetry, fileTe
               {finding.truncated && <p className="text-xs text-muted-foreground">Evidence shortened by the scanner.</p>}
             </li>)}
           </ol>
-        </section>)}
+        </section> })}
         {(scan?.findings_truncated || total > findings.length) && <p className="text-[length:var(--type-sm)] text-muted-foreground">Showing the first {findings.length} of {total} findings. Open the pull request’s scan for the rest.</p>}
       </>}
   </section>
