@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     training_download_window_seconds: int = 10 * 60
     training_download_max_samples: int = 20_000
     training_download_max_bytes: int = 1024 * 1024 * 1024
+    # The scanner action repository is private until the scanner team publishes it. Until then the setup
+    # pull request only works for repositories in its own organization.
+    scanner_action_public: bool = False
     rate_limit_window_seconds: int = 15 * 60
     rate_limit_max_tracked_keys: int = 10_000
     # In-app updates. See README.md "Update".

@@ -290,6 +290,33 @@ class GitHubApp:
     def scanner_installation_token(self, installation_id: int, repository_id: int) -> str:
         return self._installation_token(installation_id, repository_id)
 
+    def setup_installation_token(self, installation_id: int, repository_id: int) -> str:
+        """A short-lived token for one repository that may open the scanner setup pull request.
+
+        Never cached: setup is rare, and a write token should not outlive the request that needs it.
+        Contents and pull requests are written to create the branch, the commit and the pull request;
+        workflows is what GitHub requires to create a file under .github/workflows. Nothing else.
+        """
+        try:
+            data = self._send(
+                "POST",
+                f"{self.api_url}/app/installations/{installation_id}/access_tokens",
+                self._headers(self.app_jwt()),
+                json={
+                    "repository_ids": [repository_id],
+                    "permissions": {
+                        "contents": "write",
+                        "pull_requests": "write",
+                        "workflows": "write",
+                    },
+                },
+            ).json()
+        except GitHubNotFound as error:
+            raise GitHubNotFound(
+                "The Policy Desk app is no longer installed on this GitHub account. Disconnect, then connect GitHub again."
+            ) from error
+        return data["token"]
+
     def _installation_token(self, installation_id: int, repository_id: int | None) -> str:
         key = (installation_id, repository_id)
         with self._tokens_lock:

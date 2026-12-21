@@ -6,7 +6,7 @@ from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import GitHubError, get_github_app
 from policydesk_api.integrations.github_pull_requests import get_checks_state
 from policydesk_api.repositories import repository_integrations as repository
-from policydesk_api.services import repository_sync, scan_import, scanner_status
+from policydesk_api.services import repository_sync, scan_import, scanner_setup, scanner_status
 
 logger = logging.getLogger("policydesk.api.github_webhooks")
 
@@ -29,6 +29,14 @@ def _handle_pull_request(admin: Any, payload: dict) -> Outcome:
         or not number
     ):
         return "ignored"
+    if scanner_setup.is_open_setup_pull(admin, repository_row, int(number)):
+        # Policy Desk's own scanner setup pull request: note when it is merged or closed.
+        scanner_setup.sync_pull_request(
+            admin,
+            repository_row,
+            scanner_setup.client_for(connection, repository_row),
+            int(number),
+        )
     # Event payloads can be stale or partial, so the pull request is always re-read from the API.
     repository_sync.refresh_pull_request(connection, repository_row, int(number))
     return "processed"
