@@ -5,15 +5,18 @@ export type Step = { id: StepId; label: string; status: CheckStatus; summary: st
 
 const reviewText = { approved: 'Approved', changes_requested: 'Changes requested', review_required: 'Review required' } as const
 
-/** Checks step: what failed or is still running, in plain words. Only required checks hold the merge. */
+/** Checks step: what failed or is still running, in plain words. Only required checks hold the merge; a cancelled one counts as failed, as it does for the API. */
 export function describeChecks(status: PullRequestStatus) {
-  const failed = status.checks.filter((check) => check.status === 'failure')
+  const failed = status.checks.filter((check) => check.status === 'failure' || check.status === 'cancelled')
   const running = status.checks.filter((check) => check.status === 'in_progress' || check.status === 'queued')
-  const names = (list: typeof failed) => list.length > 3 ? `${list.slice(0, 3).map((check) => check.name).join(', ')} and ${list.length - 3} more` : list.map((check) => check.name).join(', ')
+  const label = (list: typeof failed) => {
+    const shown = list.slice(0, 3).map((check) => check.name).join(', ')
+    return `${list.length > 3 ? `${shown} and ${list.length - 3} more` : shown} ${list.every((check) => check.status === 'cancelled') ? 'cancelled' : 'failed'}`
+  }
   const requiredFailed = failed.filter((check) => check.required)
   const requiredRunning = running.filter((check) => check.required)
-  const holding = requiredFailed.length ? `${names(requiredFailed)} failed` : requiredRunning.length ? 'required checks are still running' : null
-  if (failed.length) return { status: 'failure' as const, summary: `${names(failed)} failed${running.length ? ` · ${running.length} running` : ''}`, holding }
+  const holding = requiredFailed.length ? label(requiredFailed) : requiredRunning.length ? 'required checks are still running' : null
+  if (failed.length) return { status: 'failure' as const, summary: `${label(failed)}${running.length ? ` · ${running.length} running` : ''}`, holding }
   if (running.length) return { status: 'in_progress' as const, summary: `${running.length} ${running.length === 1 ? 'check' : 'checks'} running`, holding }
   if (!status.checks.length) return { status: 'neutral' as const, summary: 'No checks reported', holding: null }
   return { status: 'success' as const, summary: `All ${status.checks.length} passed`, holding: null }
@@ -37,6 +40,8 @@ export function buildLifecycle(request: ReviewRequest, status: PullRequestStatus
     : status.mergeable === 'conflicting' ? 'it has merge conflicts'
       : status.mergeState === 'behind' ? `the branch is behind ${status.targetBranch}`
         : checks.holding ?? review.holding
+          // GitHub's own verdict, whether or not the viewer has linked an account: branch protection can block with every visible check green.
+          ?? (status.mergeState === 'blocked' ? 'branch protection is blocking the merge' : null)
   const merge: Step = status.state === 'merged' ? { id: 'merge', label: 'Merge', status: 'success', summary: 'Merged', holding: null, terminal: true }
     : status.state === 'closed' ? { id: 'merge', label: 'Merge', status: 'neutral', summary: 'Closed without merging', holding: null, terminal: true }
       : apiReason ? { id: 'merge', label: 'Merge', status: 'neutral', summary: 'Not ready to merge.', holding: 'GitHub is blocking the merge' }
