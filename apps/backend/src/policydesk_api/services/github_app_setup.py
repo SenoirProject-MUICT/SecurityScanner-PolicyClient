@@ -443,7 +443,13 @@ def _manifest(name: str, app_url: str, api_url: str, public: bool) -> dict:
             "url": f"{api}/api/v1/integrations/github/webhook",
             "active": True,
         }
-        manifest["default_events"] = ["pull_request", "check_run", "check_suite", "status"]
+        manifest["default_events"] = [
+            "pull_request",
+            "check_run",
+            "check_suite",
+            "status",
+            "workflow_run",
+        ]
     return manifest
 
 
