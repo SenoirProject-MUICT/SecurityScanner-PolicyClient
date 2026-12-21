@@ -31,7 +31,7 @@ export function buildLifecycle(request: ReviewRequest, status: PullRequestStatus
     : status.reviewDecision === 'changes_requested' ? { id: 'review', label: 'Review', status: 'failure', summary: reviewText.changes_requested, holding: 'changes were requested' }
       : status.reviewDecision === 'review_required' ? { id: 'review', label: 'Review', status: 'queued', summary: reviewText.review_required, holding: 'a review is required' }
         : { id: 'review', label: 'Review', status: 'neutral', summary: 'No review required', holding: null }
-  // The merge decision comes from GitHub's live state. When the signed-in account may act, the API's own reason is used as is.
+  // The merge decision comes from GitHub's live state. When the signed-in account may act and GitHub blocks the merge, the step says so; the actions under it print the API's own reason once.
   const apiReason = status.githubLogin && !status.actions.merge.allowed ? status.actions.merge.reason : null
   const hold = request.isDraft ? 'it is a draft'
     : status.mergeable === 'conflicting' ? 'it has merge conflicts'
@@ -39,7 +39,7 @@ export function buildLifecycle(request: ReviewRequest, status: PullRequestStatus
         : checks.holding ?? review.holding
   const merge: Step = status.state === 'merged' ? { id: 'merge', label: 'Merge', status: 'success', summary: 'Merged', holding: null, terminal: true }
     : status.state === 'closed' ? { id: 'merge', label: 'Merge', status: 'neutral', summary: 'Closed without merging', holding: null, terminal: true }
-      : apiReason ? { id: 'merge', label: 'Merge', status: 'neutral', summary: apiReason, holding: apiReason }
+      : apiReason ? { id: 'merge', label: 'Merge', status: 'neutral', summary: 'Not ready to merge.', holding: 'GitHub is blocking the merge' }
         : hold ? { id: 'merge', label: 'Merge', status: 'neutral', summary: `Not ready: ${hold}.`, holding: hold }
           : { id: 'merge', label: 'Merge', status: 'success', summary: 'Ready to merge', holding: null }
   return [opened, { id: 'checks', label: 'Checks', status: checks.status, summary: checks.summary, holding: checks.holding }, review, merge]
