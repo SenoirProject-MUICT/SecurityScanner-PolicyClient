@@ -268,3 +268,34 @@ apply only newer revisions to the training record keyed by review ID. Assignment
 carry-over, and supersession events do not create training records. Historical
 catalogue membership is available by version through `read_scan_risk_types`.
 An unversioned read also returns retired definitions.
+
+### Training data capture
+
+Every `completed` or `edited` review event also writes a training sample, in the same
+transaction. A sample is a snapshot of the labels, the scanner output (verdict, reasons,
+findings by line, versions), the repository name, PR and commit. It has no foreign key to
+the review, scan or repository, so it survives the repository being removed or transferred.
+Editing a finished review updates the same sample and adds a history entry. Only evidence
+from a trusted scan is captured.
+
+File text is fetched afterwards, one job per sample. Schedule the capture job every minute
+or two in the API environment. It also purges expired text:
+
+```cron
+* * * * * cd /path/to/apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.capture_training
+```
+
+Each file is read at the scan's head commit through the GitHub App installation and kept
+only if its SHA-256 matches the scan's recorded hash. A mismatch, a missing or oversized
+file (over 1 MB), text that is not UTF-8, more than 200 files, or a failed fetch marks the
+sample **incomplete** with a reason. An incomplete sample holds no text at all: once the capture ends with a failed file, the text of the files that did verify is withheld too. Jobs are claimed with a lease,
+retried with backoff, share the installation's rate-limit cooldown with the pull request
+checks, and give up after eight attempts. File text is never logged.
+
+`GET` and `PUT /workspaces/{id}/training-settings` read and change how long file text is
+kept: 30 days, 90 days, 1 year, or forever (the default). Only the owner may change it, and
+each change is recorded with who made it. Past the limit the purge deletes file text only;
+labels, scanner output and history stay, and the sample is marked incomplete.
+`PUT /workspaces/{id}/training-samples/{sample_id}/exclusion` excludes a sample from training
+exports or includes it again (security admins and owners). Samples are readable only by
+security admins and owners of the workspace and are written only by the backend.

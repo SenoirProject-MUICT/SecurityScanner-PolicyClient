@@ -28,6 +28,7 @@ from policydesk_api.schemas.pull_request_checks import (
     PullRequestChecks,
     WorkflowRun,
 )
+from policydesk_api.services import github_cooldown
 from policydesk_api.services.pull_requests import Target, get_target
 
 ACTIVE_TTL = 4
@@ -107,6 +108,9 @@ def _read(actions: Actions) -> Generator[InstallationReads]:
     reads = _installation_reads(actions.app, actions.installation_id)
     with reads.lock:
         remaining = math.ceil(reads.retry_at - time.monotonic())
+    if remaining <= 0:
+        # Another process (the capture job, another worker) may have been rate limited.
+        remaining = github_cooldown.remaining(actions.installation_id)
     if remaining > 0:
         raise _rate_limited(remaining)
     try:
@@ -115,6 +119,7 @@ def _read(actions: Actions) -> Generator[InstallationReads]:
     except GitHubRateLimited as error:
         with reads.lock:
             reads.retry_at = max(reads.retry_at, time.monotonic() + error.retry_after)
+        github_cooldown.start(actions.installation_id, error.retry_after)
         raise _rate_limited(error.retry_after) from error
     except GitHubNotFound as error:
         raise HTTPException(
