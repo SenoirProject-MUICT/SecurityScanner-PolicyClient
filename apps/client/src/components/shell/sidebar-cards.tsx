@@ -14,6 +14,7 @@ import { displayWorkspaceName } from '@/libs/workspaces'
 import { untilLabel } from '@/libs/shell-cards/snooze'
 import { countFinishedSession, dismissFinished, useFinishedGuide, useSetupGuideRecord, useSetupProgress, type SetupStage } from '@/libs/shell-cards/use-setup-guide'
 import { useUpdateCard, type UpdateCardKind } from '@/libs/shell-cards/use-update-card'
+import { useOpenSettings } from '@/components/shell/open-settings'
 import { useUpdateUiStore } from '@/stores/update-ui-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
@@ -107,6 +108,7 @@ function Cards({ layout, onCloseDrawer, note, setNote, update, setup, setupActio
   const { workspaces } = useWorkspaces()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const showDialog = useUpdateUiStore((state) => state.show)
+  const openSettings = useOpenSettings()
   const short = useShortWindow()
   const [picked, setPicked] = useState<Which | null>(null)
   const workspace = workspaces.find((item) => item.id === workspaceId)
@@ -126,7 +128,7 @@ function Cards({ layout, onCloseDrawer, note, setNote, update, setup, setupActio
   const pickedStillThere = picked === 'update' ? hasUpdate : picked === 'setup' ? hasSetup : false
   const open: Which | null = urgent ? 'update'
     : both ? (pickedStillThere ? picked : short ? null : preferred)
-    : hasSetup ? (onSetupPage ? null : 'setup')
+    : hasSetup ? (picked === 'setup' || !onSetupPage ? 'setup' : null)
     : hasUpdate ? 'update'
     : null
 
@@ -141,12 +143,14 @@ function Cards({ layout, onCloseDrawer, note, setNote, update, setup, setupActio
     else if (action === 'github') go('/repositories')
   }
   const openDialog = () => { onCloseDrawer?.(); showDialog('update') }
+  // A failed update's message and log live in Administration > App update, not in the install dialog.
+  const openDetails = () => { onCloseDrawer?.(); openSettings('admin-update', document.querySelector<HTMLElement>('.shell-profile-trigger')) }
   const hideUpdate = (hide: () => void, text: string) => { hide(); setNote({ text, undo: () => update?.undo() }); focusProfile() }
 
   if (!hasUpdate && !hasSetup && !note) return null
 
   const setupCard = (bare = false) => setup && setupActions && <SetupCard model={setup} workspaceName={name} bare={bare} onAction={setupAction} onHide={setupActions.hide} onDone={setupActions.done} />
-  const updateCard = (bare = false) => update && <UpdateCard model={update} bare={bare} onOpenDialog={openDialog}
+  const updateCard = (bare = false) => update && <UpdateCard model={update} bare={bare} onOpenDialog={update.kind === 'failed' || update.kind === 'rollback' ? openDetails : openDialog}
     onRemind={() => hideUpdate(update.remindTomorrow, 'Update hidden until tomorrow')}
     onSkip={() => hideUpdate(update.skip, `Skipped ${update.version}`)} />
 

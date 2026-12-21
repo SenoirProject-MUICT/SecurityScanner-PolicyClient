@@ -1,6 +1,7 @@
 import { expect, test } from '../support/fixtures'
 import { fakeUpdateOwner, fakeUpdates, installed, release } from '../support/releases'
 import { openCardsWorkspace, updateCard, updateChoice, updateRow } from '../support/sidebar-cards'
+import { settingsDialog } from '../support/settings-overlay'
 import { profileMenuButton, workspaceMenuButton } from '../support/sidebar'
 import type { Page } from '@playwright/test'
 
@@ -140,6 +141,20 @@ test.describe('New-version card', () => {
       await expect(updateCard(page).getByRole('heading', { name: 'The update needs your help' })).toBeVisible()
       await expect(updateCard(page)).toHaveClass(/is-danger/)
       await expect(updateCard(page).getByRole('button', { name: 'Open the steps' })).toBeVisible()
+    })
+
+    test('a job that ends while the tab is open turns the card from running to failed @regression', async ({ page }) => {
+      await open(page, { releases, job: { token: 'e2e', to: '99.0.0', state: 'running' }, steps, progressState: 'failed' })
+      await expect(updateCard(page).getByRole('heading', { name: 'Update didn’t finish' })).toBeVisible()
+      await expect(updateCard(page).getByRole('button', { name: 'Hide this update' })).toHaveCount(0)
+    })
+
+    test('the failure actions open the recorded job in Administration > App update @regression', async ({ page }) => {
+      await open(page, { releases, job: { token: 'e2e', to: '99.0.0', state: 'failed' } })
+      await updateCard(page).getByRole('button', { name: 'View details' }).click()
+      await expect(page).toHaveURL(/settings=admin-update/)
+      await expect(settingsDialog(page)).toBeVisible()
+      await expect(page.getByRole('dialog', { name: 'Update to v99.0.0' })).toHaveCount(0)
     })
   })
 })

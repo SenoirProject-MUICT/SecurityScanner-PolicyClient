@@ -223,6 +223,13 @@
 [data-slot="sidebar"][data-collapsible="icon"] .shell-profile-copy,
 [data-slot="sidebar"][data-collapsible="icon"] .shell-profile-trigger .shell-chevron { display: none; }
 
+/* A landscape phone is too short for the header, cards and footer at once, so the drawer scrolls as a whole. */
+@media (max-height: 560px) {
+  .app-sidebar[data-mobile="true"] { overflow-y: auto; }
+  .app-sidebar[data-mobile="true"] [data-slot="sidebar-content"] { flex: 0 0 auto; min-height: auto; }
+  .app-sidebar[data-mobile="true"] .app-sidebar-content { overflow-y: visible !important; height: auto; }
+}
+
 /* ---- Phones, held either way -------------------------------------------- */
 @media (max-width: 767px), (max-height: 480px) and (pointer: coarse) {
   .app-panel > .topbar { min-height: 56px; padding: 0 8px; }

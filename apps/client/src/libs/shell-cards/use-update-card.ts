@@ -1,4 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { platformQueryKeys } from '@/libs/platform/hooks'
 import { getUpdateProgress, type UpdateProgress } from '@/libs/updates/api'
 import { useUpdateInfo } from '@/libs/updates/hooks'
 import { useAuth } from '@/stores/auth-store'
@@ -24,21 +26,30 @@ export function useUpdateCard() {
   const job = info?.job ?? null
   const jobState = job?.state
 
-  const kind: UpdateCardKind | null = !info ? null
-    : jobState === 'rollback-failed' ? 'rollback'
-    : jobState === 'failed' ? 'failed'
-    : jobState === 'running' || jobState === 'restarting' ? 'running'
-    : info.updateAvailable && latest ? (info.canUpdate ? 'available' : 'blocked')
-    : null
-  const hidden = (kind === 'available' || kind === 'blocked') && latest ? isUpdateCardHidden(hide, latest.version, now) : false
-
+  const summaryRunning = jobState === 'running' || jobState === 'restarting'
   const progress = useQuery<UpdateProgress>({
     queryKey: ['update-progress', job?.token],
     queryFn: () => getUpdateProgress(job!.token),
-    enabled: kind === 'running' && Boolean(job),
-    refetchInterval: POLL_MS,
+    enabled: summaryRunning && Boolean(job),
+    refetchInterval: (query) => (query.state.data?.state === 'failed' || query.state.data?.state === 'rollback-failed' || query.state.data?.state === 'succeeded' ? false : POLL_MS),
     retry: false,
   })
+  // The platform summary is cached for hours, so a job that ends while the tab is open is read from its own progress.
+  const polled = progress.data?.state
+  const ended = polled === 'failed' || polled === 'rollback-failed' || polled === 'succeeded'
+  const queryClient = useQueryClient()
+  useEffect(() => {
+    if (ended) void queryClient.invalidateQueries({ queryKey: platformQueryKeys.update() })
+  }, [ended, queryClient])
+  const effectiveState = polled === 'failed' || polled === 'rollback-failed' ? polled : jobState
+
+  const kind: UpdateCardKind | null = !info ? null
+    : effectiveState === 'rollback-failed' ? 'rollback'
+    : effectiveState === 'failed' ? 'failed'
+    : effectiveState === 'running' || effectiveState === 'restarting' ? 'running'
+    : info.updateAvailable && latest ? (info.canUpdate ? 'available' : 'blocked')
+    : null
+  const hidden = (kind === 'available' || kind === 'blocked') && latest ? isUpdateCardHidden(hide, latest.version, now) : false
 
   return {
     info,

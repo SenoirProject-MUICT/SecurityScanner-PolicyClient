@@ -123,4 +123,17 @@ test.describe('On a phone', () => {
     await expect(setupCard(page)).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Account menu/ })).toBeFocused()
   })
+
+  test('a short phone screen keeps the drawer scrollable when a card opens its question @mobile', async ({ page }) => {
+    // The drawer is a phone layout by width; the height is what matters here (a landscape phone is about 390 px high).
+    await page.setViewportSize({ width: 360, height: 390 })
+    await bothCards(page)
+    await sidebarToggle(page).click()
+    // A window this short starts both cards folded; open setup, then ask to hide it.
+    await setupRow(page).click()
+    await setupCard(page).getByRole('button', { name: 'Hide setup guide' }).click()
+    const profile = page.getByRole('button', { name: /^Account menu/ })
+    await profile.scrollIntoViewIfNeeded()
+    await expect(profile).toBeInViewport()
+  })
 })

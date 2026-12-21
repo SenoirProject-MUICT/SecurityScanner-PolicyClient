@@ -50,6 +50,9 @@ test.describe('Setup guide card', () => {
     await expect(setupCard(page)).toHaveCount(0)
     await expect(setupRow(page)).toHaveAccessibleName(/Write your first policy, 1 of 3/)
     await expect(setupRow(page)).toHaveAttribute('aria-expanded', 'false')
+    // It is a row by default, but asking for it opens it, so Hide stays reachable.
+    await setupRow(page).click()
+    await expect(setupCard(page).getByRole('button', { name: 'Hide setup guide' })).toBeVisible()
     // The one-line banner on the dashboard is gone for good.
     await expect(page.getByRole('complementary', { name: 'Finish setting up' })).toHaveCount(0)
   })

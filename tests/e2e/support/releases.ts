@@ -27,6 +27,8 @@ export type FakeUpdates = {
   checkError?: string | null
   /** An update the server is already running, or one that has ended. */
   job?: { token: string; to: string; state: 'running' | 'restarting' | 'failed' | 'rollback-failed' } | null
+  /** What the progress endpoint says, when it differs from the platform summary's job state (a job that ended meanwhile). */
+  progressState?: 'running' | 'restarting' | 'succeeded' | 'failed' | 'rollback-failed'
   /** What the progress endpoint says while a job runs. */
   steps?: Array<{ id: string; label: string; state: 'pending' | 'running' | 'done' | 'failed' }>
 }
@@ -55,7 +57,7 @@ export async function fakeUpdates(page: Page, options: FakeUpdates = {}) {
   const releases = options.releases ?? []
   await page.route(/\/api\/v1\/updates\/progress$/, async (route) => {
     if (route.request().method() === 'OPTIONS') return answerEmpty(route, 204)
-    return answer(route, { state: options.job?.state ?? 'running', from: installed, to: options.job?.to ?? '', steps: options.steps ?? [], message: '', log: [], rolledBack: false })
+    return answer(route, { state: options.progressState ?? options.job?.state ?? 'running', from: installed, to: options.job?.to ?? '', steps: options.steps ?? [], message: '', log: [], rolledBack: false })
   })
   await page.route(/\/api\/v1\/(?:platform\/update$|updates\/history\?)/, async (route) => {
     const request = route.request()
