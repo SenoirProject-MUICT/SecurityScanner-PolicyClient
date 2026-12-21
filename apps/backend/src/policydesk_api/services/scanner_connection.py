@@ -1,8 +1,9 @@
 """On-demand GitHub connection diagnostics for a linked repository."""
 
-import time
 from collections.abc import Callable
 from datetime import UTC, datetime
+
+from fastapi import HTTPException
 
 from policydesk_api.integrations.github import GitHubError, GitHubNotFound, GitHubRateLimited
 from policydesk_api.schemas.scanner_repository import (
@@ -11,7 +12,7 @@ from policydesk_api.schemas.scanner_repository import (
     ScannerProblem,
 )
 from policydesk_api.services import scan_import
-from policydesk_api.services.pull_request_checks import IDLE_TTL, MAX_CACHED_CHECKS, scanner_read
+from policydesk_api.services.pull_request_checks import scanner_read
 from policydesk_api.services.scanner_status import (
     APP_ACCESS,
     WORKFLOW_MISSING,
@@ -43,42 +44,71 @@ ANNOTATIONS_UNAVAILABLE = ScannerProblem(
 )
 
 
+class ConnectionSnapshot(ScannerConnectionResult):
+    intent_attempt: tuple[int, int] | None = None
+
+
 def test_connection(
+    admin,
     connection: dict | None,
     repo: dict,
     settings: dict,
     is_trusted: Callable[[int, int], bool],
-) -> ScannerConnectionResult:
+) -> tuple[ScannerConnectionResult, int | None]:
+    unavailable = {"app_access": _failed("app_access", APP_ACCESS)}
     if not connection or connection["status"] != "active":
-        return _result({"app_access": _failed("app_access", APP_ACCESS)})
-    actions = actions_for(connection, repo)
-    key = (
-        repo["workspace_id"],
-        repo["id"],
-        settings.get("last_checked_at"),
-        settings.get("workflow_path_override"),
-        settings.get("check_name"),
-        settings.get("artifact_name"),
-        settings.get("trust_default_branch_only", True),
+        return _result(unavailable), None
+
+    lease = (
+        admin.rpc(
+            "claim_scanner_connection_probe",
+            {
+                "p_repository_id": repo["id"],
+                "p_workspace_id": repo["workspace_id"],
+                "p_connection_id": connection["id"],
+            },
+        )
+        .execute()
+        .data
     )
-    with scanner_read(actions, ("connection", repo["id"])) as reads:
-        with reads.lock:
-            cached = reads.scanner_connections.get(key)
-            if cached and cached[0] > time.monotonic():
-                reads.scanner_connections.move_to_end(key)
-                return cached[1]
-        result = _probe(connection, repo, settings, is_trusted)
-        with reads.lock:
-            reads.scanner_connections[key] = (time.monotonic() + IDLE_TTL, result)
-            reads.scanner_connections.move_to_end(key)
-            if len(reads.scanner_connections) > MAX_CACHED_CHECKS:
-                reads.scanner_connections.popitem(last=False)
-        return result
+    if lease is None:
+        return _result(unavailable), None
+    if "retry_after" in lease:
+        retry_after = lease["retry_after"]
+        if lease["result"] is None:
+            raise HTTPException(
+                status_code=429,
+                detail="A recent Test connection attempt is being processed. Try again later.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        snapshot = ConnectionSnapshot.model_validate(lease["result"])
+        if snapshot.intent_attempt and not (
+            settings.get("trust_default_branch_only", True) and is_trusted(*snapshot.intent_attempt)
+        ):
+            snapshot.steps = [step for step in snapshot.steps if step.key != "intent_analysis"]
+        return snapshot, retry_after
+
+    updates: dict = {"running": False}
+    try:
+        actions = actions_for(connection, repo)
+        with scanner_read(actions, ("connection", repo["id"])):
+            snapshot = _probe(connection, repo, settings, is_trusted)
+        updates["result"] = snapshot.model_dump(mode="json")
+        return snapshot, None
+    finally:
+        # An expired probe must not overwrite the result or release the claim of its successor.
+        (
+            admin.table("repository_scanner_connection_probes")
+            .update(updates)
+            .eq("repository_id", repo["id"])
+            .eq("started_at", lease["claimed_at"])
+            .execute()
+        )
 
 
 def _probe(
     connection: dict, repo: dict, settings: dict, is_trusted: Callable[[int, int], bool]
-) -> ScannerConnectionResult:
+) -> ConnectionSnapshot:
     try:
         client = scan_import.github_scans(connection, repo)
         branch = client.default_branch(repo["provider_repository_id"])
@@ -182,6 +212,7 @@ def _probe(
         raise
     except GitHubError:
         record, error = None, True
+    intent_attempt = None
     if record:
         steps["record"] = _passed("record", "The scanner record is readable.")
         if (
@@ -190,6 +221,7 @@ def _probe(
             and is_trusted(run_id, attempt)
         ):
             steps["intent_analysis"] = _failed("intent_analysis", intent_key_problem(repo))
+            intent_attempt = (run_id, attempt)
     elif (
         not error
         and job_succeeded
@@ -200,13 +232,16 @@ def _probe(
         )
     else:
         steps["record"] = _failed("record", RECORD_UNAVAILABLE)
-    return _result(steps)
+    return _result(steps, intent_attempt)
 
 
-def _result(steps: dict[str, ScannerConnectionStep]) -> ScannerConnectionResult:
+def _result(
+    steps: dict[str, ScannerConnectionStep], intent_attempt: tuple[int, int] | None = None
+) -> ConnectionSnapshot:
     steps["repository_linked"] = _passed("repository_linked", "Linked to this workspace.")
     keys = (*STEPS, "intent_analysis") if "intent_analysis" in steps else STEPS
-    return ScannerConnectionResult(
+    return ConnectionSnapshot(
+        intent_attempt=intent_attempt,
         checked_at=datetime.now(UTC),
         steps=[
             steps[key]

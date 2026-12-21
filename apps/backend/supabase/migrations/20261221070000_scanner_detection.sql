@@ -156,3 +156,65 @@ grant execute on function public.claim_scanner_detection(uuid, uuid, uuid, boole
 create index scan_runs_scanner_status_idx
   on public.scan_runs (repository_id, workflow_path, completed_at desc nulls last, id desc)
   where authority = 'trusted' and status = 'completed';
+
+create table public.repository_scanner_connection_probes (
+  repository_id uuid primary key references public.repository_scanner_settings(repository_id) on delete cascade,
+  started_at timestamptz,
+  running boolean not null default false,
+  result jsonb
+);
+
+alter table public.repository_scanner_connection_probes enable row level security;
+revoke all on public.repository_scanner_connection_probes from public, anon, authenticated;
+grant select, insert, update on public.repository_scanner_connection_probes to service_role;
+
+create function public.claim_scanner_connection_probe(
+  p_repository_id uuid, p_workspace_id uuid, p_connection_id uuid
+)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  probe public.repository_scanner_connection_probes;
+  checked_at timestamptz;
+  retry_at timestamptz;
+begin
+  -- Lock in the same order as detection and repository transfer.
+  perform 1
+    from public.repositories repo
+    join public.repository_connections connection on connection.id = repo.connection_id
+    where repo.id = p_repository_id and repo.workspace_id = p_workspace_id
+      and repo.connection_id = p_connection_id and repo.is_linked and connection.status = 'active'
+    for update of repo;
+  if not found then
+    return null;
+  end if;
+  insert into public.repository_scanner_settings (repository_id)
+    values (p_repository_id) on conflict do nothing;
+
+  insert into public.repository_scanner_connection_probes (repository_id)
+    values (p_repository_id) on conflict do nothing;
+  select * into probe from public.repository_scanner_connection_probes
+    where repository_id = p_repository_id for update;
+  checked_at := clock_timestamp();
+  -- Keep one probe in flight, with expiry if its worker exits before releasing the claim.
+  retry_at := probe.started_at +
+    case when probe.running then interval '2 minutes' else interval '1 minute' end;
+  if retry_at > checked_at then
+    return jsonb_build_object(
+      'retry_after', ceil(extract(epoch from retry_at - checked_at))::integer,
+      'result', probe.result
+    );
+  end if;
+
+  update public.repository_scanner_connection_probes
+    set started_at = checked_at, running = true
+    where repository_id = p_repository_id;
+  return jsonb_build_object('claimed_at', checked_at);
+end;
+$$;
+
+revoke all on function public.claim_scanner_connection_probe(uuid, uuid, uuid)
+  from public, anon, authenticated;
+grant execute on function public.claim_scanner_connection_probe(uuid, uuid, uuid) to service_role;

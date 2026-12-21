@@ -2,7 +2,7 @@ from functools import partial
 from typing import cast
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import CurrentUser
@@ -129,14 +129,29 @@ def update_scanner_settings(
 @router.post(
     "/test-connection",
     summary="Test GitHub App access and scanner connectivity",
-    responses={429: {"description": "GitHub or the shared Actions read budget is rate limited"}},
+    responses={
+        200: {
+            "headers": {
+                "Retry-After": {
+                    "description": "Seconds until another probe can be started when returning a cached result.",
+                    "schema": {"type": "integer", "minimum": 1},
+                }
+            }
+        },
+        429: {"description": "The repository cooldown or the shared GitHub read budget is active"},
+    },
 )
 def test_scanner_connection(
-    repository_id: UUID, workspace_id: UUID, user: CurrentUser
+    repository_id: UUID, workspace_id: UUID, user: CurrentUser, response: Response
 ) -> ScannerConnectionResult:
     workspace = str(workspace_id)
     require_reviewer_or_above(user.supabase, workspace, user.id)
     repo = _linked_repo(user, workspace, repository_id)
     config = scan_import.scanner_settings(user.supabase, repo)
     is_trusted = partial(scanner_status.is_current_trusted_attempt, user.supabase, repo)
-    return scanner_connection.test_connection(_connection(user, repo), repo, config, is_trusted)
+    result, retry_after = scanner_connection.test_connection(
+        get_admin_client(), _connection(user, repo), repo, config, is_trusted
+    )
+    if retry_after is not None:
+        response.headers["Retry-After"] = str(retry_after)
+    return result

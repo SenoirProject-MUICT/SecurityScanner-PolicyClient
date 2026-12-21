@@ -29,7 +29,6 @@ from policydesk_api.schemas.pull_request_checks import (
     WorkflowRun,
 )
 from policydesk_api.services import github_cooldown
-from policydesk_api.schemas.scanner_repository import ScannerConnectionResult
 from policydesk_api.services.pull_requests import Target, get_target
 
 ACTIVE_TTL = 4
@@ -96,9 +95,6 @@ class InstallationReads:
     retry_at: float = 0
     flights: dict[tuple, _Flight] = field(default_factory=dict)
     scanner_flights: set[tuple] = field(default_factory=set)
-    scanner_connections: OrderedDict[tuple, tuple[float, ScannerConnectionResult]] = field(
-        default_factory=OrderedDict
-    )
     log_downloads: int = 0
     log_downloads_by_user: dict[str, int] = field(default_factory=dict)
 

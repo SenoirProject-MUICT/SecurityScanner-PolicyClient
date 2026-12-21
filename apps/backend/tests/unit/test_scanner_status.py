@@ -182,7 +182,11 @@ def test_connection_probe_reads_latest_attempt_and_checks_trust_for_intent(monke
     )
 
     is_trusted = Mock(return_value=trusted)
-    result = scanner_connection.test_connection(connected, repo, {}, is_trusted)
+    admin = Mock()
+    claim = admin.rpc.return_value.execute.return_value
+    claim.data = {"claimed_at": stamp}
+    result, retry_after = scanner_connection.test_connection(admin, connected, repo, {}, is_trusted)
+    assert retry_after is None
     assert {step.key for step in result.steps if step.state == "passed"} == set(
         scanner_connection.STEPS
     )
@@ -192,8 +196,16 @@ def test_connection_probe_reads_latest_attempt_and_checks_trust_for_intent(monke
         assert intent.links["typesafe"] == "https://typesafe.ai/"
     else:
         assert intent is None
-    assert scanner_connection.test_connection(connected, repo, {}, is_trusted) == result
     is_trusted.assert_called_once_with(10, 2)
+    claim.data = {
+        "result": admin.table.return_value.update.call_args.args[0]["result"],
+        "retry_after": 30,
+    }
+    is_trusted.return_value = False
+    cached, retry_after = scanner_connection.test_connection(admin, connected, repo, {}, is_trusted)
+    assert retry_after == 30
+    assert cached.checked_at == result.checked_at
+    assert all(step.key != "intent_analysis" for step in cached.steps)
     github.latest_workflow_run.assert_called_once_with(path)
     github.jobs.assert_called_once_with(10, 2, limit=100)
     github.annotations.assert_called_once_with(21, 1)
@@ -243,9 +255,13 @@ def test_connection_probe_honors_shared_installation_rate_limit(monkeypatch):
         "name": "repo",
     }
 
-    for _ in range(2):
+    admin = Mock()
+    admin.rpc.return_value.execute.return_value.data = {"claimed_at": "2026-12-21T00:00:00Z"}
+    for repository_id in ("repo", "another-repo"):
         with pytest.raises(HTTPException) as error:
-            scanner_connection.test_connection(connection, repo, {}, Mock())
+            scanner_connection.test_connection(
+                admin, connection, {**repo, "id": repository_id}, {}, Mock()
+            )
         assert error.value.status_code == 429
         assert error.value.headers == {"Retry-After": "30"}
     github.default_branch.assert_called_once_with(45)

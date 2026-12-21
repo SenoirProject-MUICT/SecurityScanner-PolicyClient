@@ -539,3 +539,51 @@ def test_repository_status_uses_cached_detection_and_only_current_trusted_verdic
 
     assert db.update("scan_runs", {"is_current_trusted": False}, id=trusted["id"]).is_success
     assert reviewer.get(root, workspace).json()["last_run"]["verdict"] is None
+
+
+def test_connection_cooldown_survives_detection_refresh(db, scanner_workspace, monkeypatch):
+    from unittest.mock import Mock
+
+    from policydesk_api.integrations.github_actions import Actions
+    from policydesk_api.services import scanner_connection
+
+    owner, reviewer, _, _, workspace, _, repo, _ = scanner_workspace
+    github = Mock()
+    github.default_branch.return_value = "trunk"
+    github.branch_head.return_value = "b" * 40
+    github.workflow_paths.return_value = []
+    github.job_file.return_value = None
+    actions = Actions(Mock(), 1, "org/repo")
+    monkeypatch.setattr(scanner_connection, "actions_for", lambda *_: actions)
+    monkeypatch.setattr(scanner_connection.scan_import, "github_scans", lambda *_: github)
+
+    insert(db, "repository_scanner_settings", {"repository_id": repo})
+    path = f"/repositories/{repo}/scanner/test-connection"
+    first = reviewer.post(path, workspace)
+    assert first.status_code == 200, first.text
+    table = "repository_scanner_settings"
+    assert db.update(
+        table, {"last_checked_at": datetime.now(UTC).isoformat()}, repository_id=repo
+    ).is_success
+    # Another workspace member gets the same result even after detection refreshes.
+    cached = owner.post(path, workspace)
+    assert cached.status_code == 200, cached.text
+    github.default_branch.assert_called_once()
+    assert cached.json() == first.json()
+    assert 1 <= int(cached.headers["retry-after"]) <= 60
+
+    probes = "repository_scanner_connection_probes"
+    assert not reviewer.rest.http.get(probes).is_success
+    state = db.update(probes, {"started_at": "2026-01-01T00:00:00Z"}, repository_id=repo)
+    assert state.is_success, state.text
+    fresh = reviewer.post(path, workspace)
+    assert fresh.status_code == 200, fresh.text
+    assert fresh.json()["checked_at"] != first.json()["checked_at"]
+    assert github.default_branch.call_count == 2
+
+    state = db.update(probes, {"result": None, "running": True}, repository_id=repo)
+    assert state.is_success, state.text
+    busy = owner.post(path, workspace)
+    assert busy.status_code == 429, busy.text
+    assert int(busy.headers["retry-after"]) >= 1
+    assert github.default_branch.call_count == 2
