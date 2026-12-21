@@ -10,7 +10,6 @@ import os
 import re
 import shutil
 import subprocess
-import time
 import uuid
 from pathlib import Path
 
@@ -18,6 +17,7 @@ import httpx
 import pytest
 
 from policydesk_api.services.platform_setup import hash_code
+from tests.support.postgrest import wait_for_rpc
 
 BACKEND = Path(__file__).parents[2]
 MIGRATIONS = BACKEND / "supabase" / "migrations"
@@ -108,8 +108,8 @@ def existing_install():
 
 
 def _wait_for_schema_reload(project: str, rest: Rest) -> None:
-    """DDL applied over psql reaches PostgREST's schema cache asynchronously; ask and wait."""
-    subprocess.run(
+    """DDL applied over psql reaches PostgREST's schema cache asynchronously; ask, then wait for the RPC."""
+    reload_requested = subprocess.run(
         [
             "docker",
             "exec",
@@ -121,12 +121,17 @@ def _wait_for_schema_reload(project: str, rest: Rest) -> None:
             "notify pgrst, 'reload schema'",
         ],
         capture_output=True,
+        text=True,
     )
-    for _ in range(50):
-        if rest.http.get("platform_setup", params={"select": "singleton"}).is_success:
-            return
-        time.sleep(0.2)
-    pytest.fail("PostgREST did not pick up the new table")
+    assert reload_requested.returncode == 0, (
+        f"Could not request PostgREST schema reload: {reload_requested.stdout}{reload_requested.stderr}"
+    )
+    # A random user and code hash match no setup code, so the claim returns without changing anything.
+    wait_for_rpc(
+        rest.http,
+        "claim_platform_owner",
+        {"p_user_id": str(uuid.uuid4()), "p_code_hash": uuid.uuid4().hex},
+    )
 
 
 def _seed(rest: Rest) -> list[str]:
