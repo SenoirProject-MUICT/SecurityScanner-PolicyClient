@@ -126,7 +126,7 @@ function GithubPicker({ open, onClose, onContinue, returnError = null, confirmRe
 
   const title = step === 'result' ? 'GitHub is connected' : step === 'error' ? 'GitHub didn’t finish' : confirmReplace ? 'Replace the GitHub app' : 'Connect GitHub'
   const description = step === 'result'
-    ? 'Zentra created its GitHub app and it is installed. Next, link repositories to this workspace so their pull requests show up in Code review.'
+    ? 'Zentra created its GitHub app and it is installed. Next, link repositories to this workspace so their pull requests show up in Repository.'
     : step === 'error'
       ? 'Nothing was saved, so you can try again.'
       : confirmReplace

@@ -4,7 +4,7 @@ import type { FeatureKey } from '@/libs/platform/types'
 export type NavigationItem = { to: string; label: string; end: boolean; icon: LucideIcon; flag?: FeatureKey }
 export type NavigationGroup = { id: string; label?: string; items: NavigationItem[] }
 
-/** Sidebar destinations, in the order shown. The route stays /repositories; people know it as "Code review". */
+/** Sidebar destinations, in the order shown. The route stays /repositories; people know it as "Repository". */
 export const navigationGroups: NavigationGroup[] = [
   { id: 'home', items: [{ to: '/', label: 'Overview', end: true, icon: LayoutDashboard }] },
   { id: 'library', label: 'Library', items: [
@@ -12,5 +12,5 @@ export const navigationGroups: NavigationGroup[] = [
     { to: '/labels', label: 'Labels', end: true, icon: Tags },
     { to: '/assistant', label: 'Draft with AI', end: true, icon: Sparkles, flag: 'draftWithAi' },
   ] },
-  { id: 'github', label: 'GitHub', items: [{ to: '/repositories', label: 'Code review', end: false, icon: GitPullRequest }] },
+  { id: 'github', label: 'GitHub', items: [{ to: '/repositories', label: 'Repository', end: false, icon: GitPullRequest }] },
 ]

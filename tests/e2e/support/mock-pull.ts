@@ -3,7 +3,7 @@ import { expect } from './fixtures'
 
 /** Opens a pull request from the mock GitHub data. */
 export async function openPull(page: Page, workspaceId: string, title = 'Rotate staging database credentials') {
-  await page.goto(`/${workspaceId}/repositories`)
+  await page.goto(`/${workspaceId}/repositories?view=repositories`)
   await page.getByRole('button', { name: 'Connect GitHub' }).click()
   await page.getByRole('link').filter({ hasText: 'infra-config' }).click()
   await page.getByRole('link').filter({ hasText: title }).click()
@@ -20,7 +20,7 @@ export async function openPullTab(page: Page, name: 'Detail' | 'Pipeline' | 'Che
 
 /** Opens a pull request from the repository list without waiting for its live status, so loading states can be observed. */
 export async function openPullFromList(page: Page, workspaceId: string, repository: string, title: string, { connected = false }: { connected?: boolean } = {}) {
-  await page.goto(`/${workspaceId}/repositories`)
+  await page.goto(`/${workspaceId}/repositories?view=repositories`)
   if (!connected) await page.getByRole('button', { name: 'Connect GitHub' }).click()
   await page.getByRole('link').filter({ hasText: repository }).click()
   await page.getByRole('link').filter({ hasText: title }).click()
@@ -38,7 +38,7 @@ export async function setMockDescription(page: Page, workspaceId: string, number
 
 /** Connects the mock GitHub for a workspace and waits until its repositories are listed. */
 export async function connectMock(page: Page, workspaceId: string) {
-  await page.goto(`/${workspaceId}/repositories`)
+  await page.goto(`/${workspaceId}/repositories?view=repositories`)
   await page.getByRole('button', { name: 'Connect GitHub' }).click()
   await expect(page.getByRole('link').filter({ hasText: 'payments-api' })).toBeVisible()
 }

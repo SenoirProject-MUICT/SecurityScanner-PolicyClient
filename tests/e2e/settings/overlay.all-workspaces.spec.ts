@@ -93,7 +93,7 @@ test.describe('Installation settings without an active workspace', () => {
           await expect(dialog.getByRole('heading', { name: 'GitHub App', exact: true })).toBeVisible()
           await expect(dialog.getByRole('link', { name: 'Manage on GitHub', exact: true })).toBeVisible()
           await expect(dialog.getByText('This workspace', { exact: true })).toHaveCount(0)
-          await expect(dialog.getByRole('link', { name: 'Open code review' })).toHaveCount(0)
+          await expect(dialog.getByRole('link', { name: 'Open Repository' })).toHaveCount(0)
           await expect(dialog.getByRole('button', { name: 'Continue on GitHub' })).toHaveCount(0)
 
           await dialog.getByRole('tab', { name: /^App update/ }).click()

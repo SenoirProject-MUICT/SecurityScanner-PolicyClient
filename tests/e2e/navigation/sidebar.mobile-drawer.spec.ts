@@ -15,9 +15,9 @@ test.describe('Phone drawer', () => {
   test('closes after going somewhere @mobile @regression', async ({ page }) => {
     await openMockWorkspace(page)
     await sidebarToggle(page).click()
-    await navLink(page, 'Code review').click()
+    await navLink(page, 'Repository').click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.getByRole('heading', { level: 1, name: 'Code review' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Repository' })).toBeVisible()
   })
 
   test('opens the workspace menu as a sheet, and Escape closes the sheet before the drawer @mobile @a11y', async ({ page }) => {

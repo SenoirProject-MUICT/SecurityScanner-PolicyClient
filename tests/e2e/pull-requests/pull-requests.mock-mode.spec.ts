@@ -4,7 +4,7 @@ import { openPullTab } from '../support/mock-pull'
 import type { Page } from '@playwright/test'
 
 async function openMockPull(page: Page, workspaceId: string, title: string) {
-  await page.goto(`/${workspaceId}/repositories`)
+  await page.goto(`/${workspaceId}/repositories?view=repositories`)
   await page.getByRole('button', { name: 'Connect GitHub' }).click()
   await page.getByRole('link').filter({ hasText: title.startsWith('Rotate') ? 'infra-config' : 'payments-api' }).click()
   await page.getByRole('link').filter({ hasText: title }).click()
@@ -41,7 +41,7 @@ test.describe('Pull requests in mock mode', () => {
 
   test('keeps a long branch name inside the row on a phone @mobile @regression', async ({ page, team }) => {
     await team.as('admin')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
     await page.getByRole('button', { name: 'Connect GitHub' }).click()
     await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
 

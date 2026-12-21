@@ -44,7 +44,7 @@ test.describe('Workspace GitHub connection states', () => {
     await region.getByRole('button', { name: 'Continue on GitHub', exact: true }).click()
     await expect(region.getByText('Connected', { exact: true })).toBeVisible()
     await expect(region.getByText('3 repositories linked', { exact: true })).toBeVisible()
-    await expect(region.getByRole('link', { name: 'Open code review', exact: true })).toHaveAttribute('href', /\/repositories$/)
+    await expect(region.getByRole('link', { name: 'Open Repository', exact: true })).toHaveAttribute('href', /\/repositories$/)
     const manage = region.getByRole('link', { name: 'Manage on GitHub, opens in a new tab', exact: true })
     await expect(manage).toHaveAttribute('href', /^https:\/\/github\.com\//)
     await expect(manage).toHaveAttribute('target', '_blank')

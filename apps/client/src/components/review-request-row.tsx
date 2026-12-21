@@ -15,7 +15,7 @@ function stateOf(request: ReviewRequest) {
 
 const checks: Record<ChecksState, { long: string; short: string; Icon: typeof CircleX; tone: string }> = {
   failure: { long: 'Checks failed', short: 'Failed', Icon: CircleX, tone: 'border-[var(--danger-border)] bg-[var(--danger-surface)] text-[var(--danger-text)]' },
-  pending: { long: 'Checks running', short: 'Running', Icon: LoaderCircle, tone: 'border-[var(--warning-border)] bg-[var(--warning-surface)] text-[var(--warning-text)]' },
+  pending: { long: 'Checks running', short: 'Running', Icon: LoaderCircle, tone: 'border-[var(--info-border)] bg-[var(--info-surface)] text-[var(--info-text)]' },
   success: { long: 'Checks passed', short: 'Passed', Icon: CircleCheck, tone: 'border-[var(--success-border)] bg-[var(--success-surface)] text-[var(--success-text)]' },
 }
 

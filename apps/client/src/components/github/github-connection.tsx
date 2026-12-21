@@ -102,7 +102,7 @@ export function GithubConnection() {
           <dt>Repositories</dt><dd>{!linked ? 'Not linked yet' : linkedCount === 0 ? 'No repositories linked yet' : `${linkedCount} ${linkedCount === 1 ? 'repository' : 'repositories'} linked`}</dd>
         </dl>
         <div className="app-settings-github-actions">
-          {linked && <Button variant="outline" size="sm" className={`${buttonClass} settings-button-secondary`} nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Open code review</Button>}
+          {linked && <Button variant="outline" size="sm" className={`${buttonClass} settings-button-secondary`} nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Open Repository</Button>}
           {!linked && canConnect && <Button type="button" size="sm" className={`${buttonClass} settings-button-primary app-settings-connect`} disabled={isConnecting} onClick={() => void startConnect()}>
             {connectLabel(isConnecting, 'Continue on GitHub')}
           </Button>}
