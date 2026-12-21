@@ -2,6 +2,9 @@ from typing import Any
 
 from policydesk_api.schemas.scan_reviews import ReviewStatus, ScanReview, ScanReviewEvent
 
+# The scanner keeps at most this many findings per scan.
+MAX_FILE_FINDINGS = 2000
+
 
 def list_reviews(
     client: Any,
@@ -69,3 +72,41 @@ def list_events(
 
 def review_rpc(client: Any, operation: str, params: dict) -> dict:
     return client.rpc(operation, params).execute().data
+
+
+def get_scan(client: Any, workspace_id: str, scan_id: str) -> dict | None:
+    result = (
+        client.table("scan_runs")
+        .select("id,repository_id,head_sha")
+        .eq("workspace_id", workspace_id)
+        .eq("id", scan_id)
+        .maybe_single()
+        .execute()
+    )
+    return result.data if result else None
+
+
+def get_scan_file_hash(client: Any, scan_id: str, path: str) -> str | None:
+    result = (
+        client.table("scan_files")
+        .select("sha256")
+        .eq("scan_run_id", scan_id)
+        .eq("path", path)
+        .maybe_single()
+        .execute()
+    )
+    return result.data["sha256"] if result and result.data else None
+
+
+def list_file_findings(client: Any, scan_id: str, path: str) -> list[dict]:
+    return (
+        client.table("scan_findings")
+        .select("line_start,line_end,rule_id,severity,message")
+        .eq("scan_run_id", scan_id)
+        .eq("path", path)
+        .order("line_start")
+        .order("id")
+        .range(0, MAX_FILE_FINDINGS - 1)
+        .execute()
+        .data
+    )
