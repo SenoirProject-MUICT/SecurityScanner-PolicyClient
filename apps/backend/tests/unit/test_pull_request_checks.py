@@ -570,7 +570,7 @@ def test_concurrent_checks_for_one_pull_request_share_one_github_read(checks_cli
     results = []
     threads = [
         threading.Thread(target=lambda: results.append(client.get(ROOT, params=PARAMS)))
-        for _ in range(4)
+        for _ in range(1 + pull_request_checks.MAX_FLIGHT_WAITERS)
     ]
     try:
         threads[0].start()
@@ -582,7 +582,7 @@ def test_concurrent_checks_for_one_pull_request_share_one_github_read(checks_cli
         release.set()
         for thread in threads:
             thread.join(10)
-    assert [r.status_code for r in results] == [200] * 4
+    assert [r.status_code for r in results] == [200] * len(threads)
     assert len(pulls) == 1
 
 
@@ -648,3 +648,99 @@ def test_checks_reads_per_installation_are_limited(checks_client, monkeypatch):
         thread.join(10)
     assert results[0].status_code == 200
     assert client.get("/api/v1/review-requests/other-pr/checks", params=PARAMS).status_code == 200
+
+
+def test_checks_reads_are_limited_across_installations(checks_client, monkeypatch):
+    client, github, _, _ = checks_client
+    monkeypatch.setattr(pull_request_checks, "CHECKS_GLOBAL_LIMIT", 1)
+    release, entered = threading.Event(), threading.Semaphore(0)
+    github.http = _client(_blocked_checks_upstream(release, entered))
+    results = []
+    thread = threading.Thread(target=lambda: results.append(client.get(ROOT, params=PARAMS)))
+    try:
+        thread.start()
+        assert entered.acquire(timeout=5)
+        other = client.get("/api/v1/review-requests/other-pr/checks", params=PARAMS)
+        assert other.status_code == 429
+        assert int(other.headers["Retry-After"]) >= 1
+    finally:
+        release.set()
+        thread.join(10)
+    assert results[0].status_code == 200
+    assert client.get("/api/v1/review-requests/other-pr/checks", params=PARAMS).status_code == 200
+
+
+def test_log_downloads_are_limited_across_installations(checks_client, monkeypatch):
+    client, github, _, _ = checks_client
+    monkeypatch.setattr(pull_request_checks, "LOG_GLOBAL_LIMIT", 1)
+    gate = Gate()
+    github.http = _client(_log_upstream(gate))
+    results = []
+    thread = _download_in_thread(client, results)
+    try:
+        assert gate.started.acquire(timeout=5)
+        assert client.get(f"{ROOT}/jobs/23/log", params=PARAMS).status_code == 429
+    finally:
+        gate.release.set()
+        thread.join(10)
+    assert results[0].status_code == 200
+
+
+def test_a_run_without_name_or_status_does_not_hide_the_other_runs(checks_client):
+    client, github, _, _ = checks_client
+
+    def upstream(request):
+        path = request.url.path.removeprefix(GH_REPO)
+        if path == "/pulls/1":
+            return httpx.Response(200, json=pull_request())
+        if path == "/actions/runs":
+            return httpx.Response(
+                200,
+                json={
+                    "workflow_runs": [
+                        {"id": 1, "name": None, "display_title": "Fix the bug", "status": None},
+                        {"id": 2, "status": "completed"},
+                        {"id": 3, "name": "CI", "status": "completed"},
+                    ]
+                },
+            )
+        return httpx.Response(200, json={"jobs": []})
+
+    github.http = _client(upstream)
+    response = client.get(ROOT, params=PARAMS)
+    assert response.status_code == 200, response.text
+    named, unnamed, normal = response.json()["runs"]
+    assert (named["name"], named["status"]) == ("Fix the bug", "unknown")
+    assert unnamed["name"] == "Workflow run"
+    assert normal["name"] == "CI"
+
+
+def test_a_secondary_rate_limit_in_a_streamed_log_error_backs_off(checks_client):
+    client, github, _, _ = checks_client
+    calls = []
+
+    def upstream(request):
+        path = request.url.path.removeprefix(GH_REPO)
+        calls.append(path)
+        if path == "/pulls/1":
+            return httpx.Response(200, json=pull_request())
+        if path == "/actions/jobs/23":
+            return httpx.Response(
+                200, json={"status": "completed", "head_sha": "head-sha", "run_id": 3}
+            )
+        # No Retry-After and X-RateLimit-Remaining is not 0: only the body says it is a limit.
+        # Like a real streamed response, the body is not read until the client asks for it.
+        body = b'{"message": "You have exceeded a secondary rate limit. Please wait."}'
+
+        class Body(httpx.SyncByteStream):
+            def __iter__(self):
+                yield body
+
+        return httpx.Response(403, headers={"X-RateLimit-Remaining": "100"}, stream=Body())
+
+    github.http = _client(upstream)
+    first = client.get(f"{ROOT}/jobs/23/log", params=PARAMS)
+    assert first.status_code == 429, first.text
+    count = len(calls)
+    assert client.get(ROOT, params=PARAMS).status_code == 429
+    assert len(calls) == count

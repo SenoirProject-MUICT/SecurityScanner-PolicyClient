@@ -31,6 +31,7 @@ LOG_MAX_BYTES = 64 * 1024 * 1024
 MAX_RUNS = 1000
 MAX_JOBS_PER_RUN = 500
 MAX_CACHED_JOB_NAMES = 512
+ERROR_BODY_BYTES = 16 * 1024
 TRUNCATION_MARKER = b"\n\n[Log truncated. Open the full log on GitHub.]\n\n"
 WORKFLOW_BYTES = 64 * 1024
 SCANNER_ACTION = "securityscanner-scanner/action"
@@ -111,7 +112,8 @@ class Actions:
                 if response.status_code == 200:
                     return _log_text(_log_chunks(response, deadline))
                 if response.status_code not in (301, 302, 303, 307, 308):
-                    _raise_for_status(response)
+                    # GitHub says "secondary rate limit" only in the body of some 403 responses.
+                    _raise_for_status(_with_error_body(response))
                     raise GitHubError("GitHub returned an unexpected response for the job log.")
                 signed_url = _signed_log_url(response.headers.get("location", ""), self.app.api_url)
             # The signed URL is itself a credential. Send a standalone request without API headers,
@@ -129,6 +131,26 @@ class Actions:
         except (httpx.HTTPError, httpx.InvalidURL):
             # HTTPX exceptions may contain the signed URL.
             raise GitHubError("GitHub could not provide the job log.") from None
+
+
+def _with_error_body(response: httpx.Response) -> httpx.Response:
+    """Copy a streamed error response with a bounded body, so the error can be classified."""
+    body = bytearray()
+    for chunk in response.iter_bytes():
+        body.extend(chunk)
+        if len(body) >= ERROR_BODY_BYTES:
+            break
+    headers = [
+        (key, value)
+        for key, value in response.headers.multi_items()
+        if key.lower() not in ("content-encoding", "content-length", "transfer-encoding")
+    ]
+    return httpx.Response(
+        response.status_code,
+        headers=headers,
+        content=bytes(body[:ERROR_BODY_BYTES]),
+        request=response.request,
+    )
 
 
 def _scanner_jobs(content: bytes) -> frozenset[str]:

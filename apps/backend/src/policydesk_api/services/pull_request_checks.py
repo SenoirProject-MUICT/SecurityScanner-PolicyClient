@@ -37,11 +37,15 @@ MAX_CACHED_CHECKS = 64
 # instead of waiting, because a waiting request would hold one of the server's worker threads.
 LOG_INSTALLATION_LIMIT = 4
 LOG_USER_LIMIT = 2
+# Across all installations, so the threads parked on GitHub stay well below the worker pool (40):
+# at most 20 + 8 here, however many installations send requests.
+LOG_GLOBAL_LIMIT = 8
+CHECKS_GLOBAL_LIMIT = 20
 LOG_RETRY_AFTER = 5
 # Reading checks is slower for big pull requests, and every waiting request holds a worker thread.
 # So only a few reads run at once per installation, and only a few requests wait on one read.
-CHECKS_INSTALLATION_LIMIT = 8
-MAX_FLIGHT_WAITERS = 4
+CHECKS_INSTALLATION_LIMIT = 4
+MAX_FLIGHT_WAITERS = 2
 CHECKS_RETRY_AFTER = 2
 # A request that shares another request's read gives up waiting after this long.
 FLIGHT_WAIT_SECONDS = 35
@@ -55,6 +59,30 @@ class _Flight:
         self.waiters = 0
         self.result: PullRequestChecks | None = None
         self.error: BaseException | None = None
+
+
+class _Budget:
+    """A count of worker threads parked on GitHub across every installation."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._used = 0
+
+    @contextmanager
+    def take(self, limit: int, retry_after: int) -> Generator[None]:
+        with self._lock:
+            if self._used >= limit:
+                raise _busy(retry_after)
+            self._used += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._used -= 1
+
+
+_checks_threads = _Budget()
+_log_threads = _Budget()
 
 
 @dataclass
@@ -119,6 +147,14 @@ def _log_slot(reads: InstallationReads, user_id: str) -> Generator[None]:
                 reads.log_downloads_by_user[user_id] -= 1
 
 
+def _busy(seconds: int) -> HTTPException:
+    return HTTPException(
+        status_code=429,
+        detail="Too many requests are reading GitHub right now. Try again in a few seconds.",
+        headers={"Retry-After": str(seconds)},
+    )
+
+
 def _rate_limited(seconds: int) -> HTTPException:
     return HTTPException(
         status_code=429,
@@ -164,49 +200,62 @@ def get_checks(user: AuthenticatedUser, workspace_id: str, request_id: str) -> P
             if cached and cached[0] > time.monotonic():
                 reads.checks.move_to_end(key)
                 return cached[1]
-            flight = reads.flights.get(key)
-            leader = flight is None
-            if flight is None:
-                if len(reads.flights) >= CHECKS_INSTALLATION_LIMIT:
-                    raise _rate_limited(CHECKS_RETRY_AFTER)
-                flight = reads.flights[key] = _Flight()
-            elif flight.waiters >= MAX_FLIGHT_WAITERS:
-                raise _rate_limited(CHECKS_RETRY_AFTER)
-            else:
-                flight.waiters += 1
-        if not leader:
-            # Another request is reading this pull request right now; share its result.
-            finished = flight.done.wait(FLIGHT_WAIT_SECONDS)
-            with reads.lock:
-                flight.waiters -= 1
-            if not finished:
-                raise _rate_limited(CHECKS_RETRY_AFTER)
-            if flight.error:
-                raise flight.error
-            return cast(PullRequestChecks, flight.result)
-        try:
-            snapshot = _checks(actions, _head_sha(actions, target), workflow, check_name)
-            active = any(
-                run.status != "completed" or any(job.status != "completed" for job in run.jobs)
-                for run in snapshot.runs
+        with _checks_threads.take(CHECKS_GLOBAL_LIMIT, CHECKS_RETRY_AFTER):
+            return _shared_read(reads, key, actions, target, workflow, check_name)
+
+
+def _shared_read(
+    reads: InstallationReads,
+    key: tuple,
+    actions: Actions,
+    target: Target,
+    workflow: str | None,
+    check_name: str | None,
+) -> PullRequestChecks:
+    """Read the checks once for all requests that ask for this pull request at the same time."""
+    with reads.lock:
+        flight = reads.flights.get(key)
+        leader = flight is None
+        if flight is None:
+            if len(reads.flights) >= CHECKS_INSTALLATION_LIMIT:
+                raise _busy(CHECKS_RETRY_AFTER)
+            flight = reads.flights[key] = _Flight()
+        elif flight.waiters >= MAX_FLIGHT_WAITERS:
+            raise _busy(CHECKS_RETRY_AFTER)
+        else:
+            flight.waiters += 1
+    if not leader:
+        finished = flight.done.wait(FLIGHT_WAIT_SECONDS)
+        with reads.lock:
+            flight.waiters -= 1
+        if not finished:
+            raise _busy(CHECKS_RETRY_AFTER)
+        if flight.error:
+            raise flight.error
+        return cast(PullRequestChecks, flight.result)
+    try:
+        snapshot = _checks(actions, _head_sha(actions, target), workflow, check_name)
+        active = any(
+            run.status != "completed" or any(job.status != "completed" for job in run.jobs)
+            for run in snapshot.runs
+        )
+        with reads.lock:
+            reads.checks[key] = (
+                time.monotonic() + (ACTIVE_TTL if active else IDLE_TTL),
+                snapshot,
             )
-            with reads.lock:
-                reads.checks[key] = (
-                    time.monotonic() + (ACTIVE_TTL if active else IDLE_TTL),
-                    snapshot,
-                )
-                reads.checks.move_to_end(key)
-                if len(reads.checks) > MAX_CACHED_CHECKS:
-                    reads.checks.popitem(last=False)
-            flight.result = snapshot
-            return snapshot
-        except BaseException as error:
-            flight.error = error
-            raise
-        finally:
-            with reads.lock:
-                del reads.flights[key]
-            flight.done.set()
+            reads.checks.move_to_end(key)
+            if len(reads.checks) > MAX_CACHED_CHECKS:
+                reads.checks.popitem(last=False)
+        flight.result = snapshot
+        return snapshot
+    except BaseException as error:
+        flight.error = error
+        raise
+    finally:
+        with reads.lock:
+            del reads.flights[key]
+        flight.done.set()
 
 
 def _checks(
@@ -242,10 +291,14 @@ def _checks(
                     **_progress(job, now),
                 )
             )
+        # GitHub allows a run without a name (display_title always exists) or without a status.
+        status = run.get("status") or "unknown"
         run_progress = {
             **run,
+            "name": run.get("name") or run.get("display_title") or "Workflow run",
+            "status": status,
             "started_at": run.get("run_started_at"),
-            "completed_at": run.get("updated_at") if run["status"] == "completed" else None,
+            "completed_at": run.get("updated_at") if status == "completed" else None,
         }
         runs.append(
             WorkflowRun(
@@ -298,6 +351,6 @@ def get_job_log(
                 detail="The job log is not available yet. Wait for the job to finish.",
             )
         url = _job_url(actions, int(job["run_id"]), job_id)
-        with _log_slot(reads, user.id):
+        with _log_threads.take(LOG_GLOBAL_LIMIT, LOG_RETRY_AFTER), _log_slot(reads, user.id):
             text, truncated = actions.job_log(job_id)
         return text, truncated, url
