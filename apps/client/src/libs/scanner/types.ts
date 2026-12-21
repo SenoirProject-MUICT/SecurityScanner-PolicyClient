@@ -31,7 +31,8 @@ export type ScannerSettingsPatch = { workflow_path_override?: string | null; che
 
 export type ScannerStepState = 'passed' | 'failed' | 'pending' | 'skipped'
 export type ScannerConnectionStep = { key: string; state: ScannerStepState; detail: string; problem: ScannerProblem | null }
-export type ScannerConnectionResult = { checked_at: string; steps: ScannerConnectionStep[] }
+/** `retry_after` is the response's Retry-After header (seconds), set when the server returned a cached result. */
+export type ScannerConnectionResult = { checked_at: string; steps: ScannerConnectionStep[]; retry_after?: number | null }
 
 /** The repository the scanner calls are about; the name only matters to mock mode. */
 export type ScannerRepository = { id: string; name: string }

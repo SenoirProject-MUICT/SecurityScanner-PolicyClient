@@ -8,7 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { useScannerSettings, useUpdateScannerSettings } from '@/libs/scanner/hooks'
-import type { ScannerRepository, ScannerSettings } from '@/libs/scanner'
+import type { ScannerRepository, ScannerSettings, ScannerSettingsPatch } from '@/libs/scanner'
 import { formatAsOf } from '@/libs/repositories/format'
 
 type Props = { repository: ScannerRepository; open: boolean; onOpenChange: (open: boolean) => void; canEdit: boolean }
@@ -39,7 +39,12 @@ function SettingsForm({ repository, settings, canEdit, onDone }: { repository: S
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     try {
-      await save({ trust_default_branch_only: trust, workflow_path_override: workflow.trim() || null, check_name: checkName.trim() || null })
+      // Only what this editor changed is sent, so a stale value never overwrites someone else's edit.
+      const patch: ScannerSettingsPatch = {}
+      if (trust !== settings.trust_default_branch_only) patch.trust_default_branch_only = trust
+      if ((workflow.trim() || null) !== settings.workflow_path_override) patch.workflow_path_override = workflow.trim() || null
+      if ((checkName.trim() || null) !== settings.check_name) patch.check_name = checkName.trim() || null
+      if (Object.keys(patch).length > 0) await save(patch)
       onDone()
     } catch { /* the message shows under the form */ }
   }

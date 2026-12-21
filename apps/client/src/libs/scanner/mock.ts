@@ -93,7 +93,7 @@ export const mockScanner: ScannerService = {
     await simulateMockLoading()
     // Like the server, a second test inside the cooldown gets the first result back, not a new probe.
     const last = readJson<ScannerConnectionResult>(key('probe', repository.id))
-    if (last && Date.now() - Date.parse(last.checked_at) < COOLDOWN_MS) return last
+    if (last && Date.now() - Date.parse(last.checked_at) < COOLDOWN_MS) return { ...last, retry_after: Math.ceil((Date.parse(last.checked_at) + COOLDOWN_MS - Date.now()) / 1000) }
     const result = { checked_at: new Date().toISOString(), steps: stepsOf(repository) }
     writeJson(key('probe', repository.id), result)
     return result

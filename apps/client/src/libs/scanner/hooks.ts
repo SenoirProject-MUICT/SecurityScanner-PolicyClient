@@ -49,33 +49,41 @@ export function useUpdateScannerSettings(repository: ScannerRepository) {
   return { save: mutation.mutateAsync, isSaving: mutation.isPending, error: message(mutation.error), reset: mutation.reset }
 }
 
-/** Runs Test connection and keeps the latest result. The cooldown comes from the result's own time, or from a 429's Retry-After. */
+type StoredProbe = { result: ScannerConnectionResult | null; until: number }
+
+/**
+ * Runs Test connection and keeps the latest result with its cooldown deadline, per repository, so leaving the tab
+ * does not lose it. The deadline is the server's Retry-After when it sent one, else 60 s after the result.
+ */
 export function useTestConnection(repository: ScannerRepository) {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const [wait, setWait] = useState<{ until: number; now: number } | null>(null)
-  const result = useQuery<ScannerConnectionResult | null>({ queryKey: keys.connection(workspaceId, repository.id), queryFn: () => null, enabled: false, staleTime: Infinity, initialData: null })
+  const queryKey = keys.connection(workspaceId, repository.id)
+  const stored = useQuery<StoredProbe | null>({ queryKey, queryFn: () => null, enabled: false, staleTime: Infinity, initialData: null })
+  const [now, setNow] = useState(() => Date.now())
   const mutation = useMutation({
     mutationFn: () => scannerService.testConnection(workspaceId, repository),
     onSuccess: (data) => {
-      queryClient.setQueryData(keys.connection(workspaceId, repository.id), data)
-      setWait({ until: Date.parse(data.checked_at) + TEST_COOLDOWN_SECONDS * 1000, now: Date.now() })
+      const until = data.retry_after ? Date.now() + data.retry_after * 1000 : Date.parse(data.checked_at) + TEST_COOLDOWN_SECONDS * 1000
+      queryClient.setQueryData<StoredProbe>(queryKey, { result: data, until })
+      setNow(Date.now())
     },
     onError: (error) => {
       const seconds = (error as { retryAfterSeconds?: number }).retryAfterSeconds
-      if (seconds) setWait({ until: Date.now() + seconds * 1000, now: Date.now() })
+      if (!seconds) return
+      queryClient.setQueryData<StoredProbe>(queryKey, { result: stored.data?.result ?? null, until: Date.now() + seconds * 1000 })
+      setNow(Date.now())
     },
   })
-  const until = wait?.until ?? null
+  const until = stored.data?.until ?? null
   useEffect(() => {
     if (until === null) return
     const timer = window.setInterval(() => {
-      const now = Date.now()
-      setWait({ until, now })
-      if (now >= until) window.clearInterval(timer)
+      setNow(Date.now())
+      if (Date.now() >= until) window.clearInterval(timer)
     }, 1000)
     return () => window.clearInterval(timer)
   }, [until])
-  const retryAfter = wait ? Math.max(0, Math.ceil((wait.until - wait.now) / 1000)) : 0
-  return { result: result.data, test: mutation.mutate, isTesting: mutation.isPending, error: message(mutation.error), retryAfter }
+  const retryAfter = until === null ? 0 : Math.max(0, Math.ceil((until - now) / 1000))
+  return { result: stored.data?.result ?? null, test: mutation.mutate, isTesting: mutation.isPending, error: message(mutation.error), retryAfter }
 }

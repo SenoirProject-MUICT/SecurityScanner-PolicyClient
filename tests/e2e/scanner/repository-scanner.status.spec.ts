@@ -38,6 +38,19 @@ test.describe('Scanner tab', () => {
     await expect(page.getByRole('button', { name: /Test again in \d+s/ })).toBeDisabled()
   })
 
+  test('the cooldown and the result survive switching tabs @regression', async ({ team }) => {
+    const page = await connectGithub(team)
+    await openRepository(page, 'payments-api')
+    await page.getByRole('tab', { name: 'Scanner' }).click()
+    await page.getByRole('button', { name: 'Test connection' }).click()
+    await expect(page.getByRole('button', { name: /Test again in \d+s/ })).toBeDisabled()
+
+    await page.getByRole('tab', { name: 'Pull requests' }).click()
+    await page.getByRole('tab', { name: 'Scanner' }).click()
+    await expect(page.getByRole('button', { name: /Test again in \d+s/ })).toBeDisabled()
+    await expect(page.getByRole('list', { name: 'Connection checks' }).getByRole('listitem')).toHaveCount(7)
+  })
+
   test('a repository without a scanner offers setup as coming soon @regression', async ({ team }) => {
     const page = await connectGithub(team)
     await openRepository(page, 'infra-config')
