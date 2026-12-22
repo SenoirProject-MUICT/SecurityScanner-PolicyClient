@@ -7,7 +7,7 @@ import { initializeAuthStore, useAuth } from '@/stores/auth-store'
 import { AppShell } from '@/components/app-shell'
 import { WorkspaceLoading } from '@/components/workspace-loading'
 import { useWorkspaceRole, useWorkspaces } from '@/libs/workspaces/hooks'
-import { canDraftWithAI, canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
+import { canAccessTrainingData, canDraftWithAI, canReviewScans, canSetUpScanner, canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
 import type { WorkspaceRole } from '@/libs/workspaces/types'
 import { WorkspaceAccessDeniedPage, WorkspaceSetupPage } from '@/pages/workspace-setup/page'
 import { WorkspacesPage } from '@/pages/workspaces/page'
@@ -37,12 +37,24 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { path: 'api-keys', lazy: async () => ({ Component: (await import('@/pages/api-keys/page')).ApiKeysPage }) },
       { path: 'repositories', lazy: async () => ({ Component: (await import('@/pages/repositories/page')).RepositoriesPage }) },
       { path: 'repositories/:repositoryId', lazy: async () => ({ Component: (await import('@/pages/repository/page')).RepositoryPage }) },
+      { element: <ScannerSetupRouteLayout />, children: [
+        { path: 'repositories/:repositoryId/scanner-setup', lazy: async () => ({ Component: (await import('@/pages/scanner-setup/page')).ScannerSetupPage }) },
+      ] },
       { path: 'repositories/:repositoryId/:requestId', lazy: async () => ({ Component: (await import('@/pages/review-detail/page')).ReviewDetailPage }) },
+      { element: <RoleRouteLayout allow={canAccessTrainingData} notice="Only a security admin or the workspace owner can open Training data" toastId="training-route-guard" />, children: [
+        { path: 'training-data', lazy: async () => ({ Component: (await import('@/pages/training-data/page')).TrainingDataPage }) },
+        { path: 'training-data/:sampleId', lazy: async () => ({ Component: (await import('@/pages/training-data/detail')).TrainingDetailPage }) },
+      ] },
       // Members and Workspace settings belong to the owner; the assistant writes policies, so it stays with the writers.
       // Team moved into Workspace settings; old links and bookmarks land on its Members section.
       { path: 'team', element: <Navigate to="../workspace-management?section=members" replace /> },
       { element: <OwnerRouteLayout />, children: [
         { path: 'workspace-management', lazy: async () => ({ Component: (await import('@/pages/workspace-management/page')).WorkspaceManagementPage }) },
+      ] },
+      { element: <ScanReviewerRouteLayout />, children: [
+        { path: 'security-reviews', lazy: async () => ({ Component: (await import('@/pages/security-reviews/page')).SecurityReviewsPage }) },
+        { path: 'security-reviews/risk-types', lazy: async () => ({ Component: (await import('@/pages/security-reviews/risk-types-page')).RiskTypesPage }) },
+        { path: 'security-reviews/:reviewId', lazy: async () => ({ Component: (await import('@/pages/security-reviews/review-page')).SecurityReviewPage }) },
       ] },
       { element: <WriterRouteLayout />, children: [
         { path: 'assistant', lazy: async () => ({ Component: (await import('@/pages/assistant/page')).AssistantPage }) },
@@ -112,13 +124,27 @@ function AuthRoot() {
  * with one notice explaining why.
  */
 function OwnerRouteLayout() {
-  return <RoleRouteLayout allow={canViewWorkspaceSettings} notice="Only the workspace owner can open this page" toastId="owner-route-guard" />
+  const [params] = useSearchParams()
+  const training = params.get('section') === 'training-data'
+  return <RoleRouteLayout allow={training ? canAccessTrainingData : canViewWorkspaceSettings}
+    notice={training ? 'Only a security admin or the workspace owner can view training retention' : 'Only the workspace owner can open this page'}
+    toastId="owner-route-guard" />
+}
+
+/** Security reviews: security admins and the owner, the same people the server lets in. */
+function ScanReviewerRouteLayout() {
+  return <RoleRouteLayout allow={canReviewScans} notice="Only a security admin or the workspace owner can open security reviews" toastId="scan-review-route-guard" />
 }
 
 /** Writer-only destinations: the assistant saves policies, so a reviewer is turned away the same way. */
 function WriterRouteLayout() {
   const draftEnabled = useFeature('draftWithAi')
   return <RoleRouteLayout allow={(role) => draftEnabled && canDraftWithAI(role)} notice={draftEnabled ? 'Only a security admin or the workspace owner can open this page' : 'Draft with AI is currently unavailable'} toastId="writer-route-guard" />
+}
+
+/** Setting up the scanner opens a pull request, so only security admins and the owner may open the page. */
+function ScannerSetupRouteLayout() {
+  return <RoleRouteLayout allow={canSetUpScanner} notice="Only a security admin or the workspace owner can set up the scanner" toastId="scanner-setup-route-guard" />
 }
 
 function RoleRouteLayout({ allow, notice, toastId }: { allow: (role: WorkspaceRole | null | undefined) => boolean; notice: string; toastId: string }) {

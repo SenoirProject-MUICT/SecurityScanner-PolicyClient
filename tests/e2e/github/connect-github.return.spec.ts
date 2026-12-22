@@ -47,7 +47,7 @@ test.describe('Returning from GitHub', () => {
     await expect.poll(() => calls.githubManifests).toEqual([{ target: 'personal' }])
   })
 
-  test('Code review redirects a legacy failed return to Workspace Settings → Integrations @regression', async ({ page }) => {
+  test('Repository redirects a legacy failed return to Workspace Settings → Integrations @regression', async ({ page }) => {
     await openMockWorkspace(page, { path: '/repositories?github_app=error&reason=expired_state', shell: false })
     await expect(page).toHaveURL(/\/workspace-management\?.*section=integrations/)
     await expect(connectDialog(page).getByRole('alert')).toContainText('The link from GitHub expired.')

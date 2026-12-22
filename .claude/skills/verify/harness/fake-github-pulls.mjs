@@ -73,7 +73,7 @@ export function graphql(state, { query, variables }, viewer) {
         pullRequest: {
           title: pull.title, state: pull.mergedAt ? 'MERGED' : pull.state.toUpperCase(), isDraft: pull.draft,
           mergeable: pull.mergeable ?? 'MERGEABLE', mergeStateStatus: mergeState(pull), reviewDecision: pull.reviewDecision ?? null,
-          viewerCanUpdate: canWrite, headRefOid: headSha(pull), headRefName: pull.head, baseRefName: 'main',
+          viewerCanUpdate: pull.viewerCanUpdate ?? canWrite, headRefOid: headSha(pull), headRefName: pull.head, baseRefName: 'main',
           mergeTitle: `Merge pull request #${pull.number} from ${owner}/${pull.head}`, mergeBody: pull.title,
           squashTitle: `${pull.title} (#${pull.number})`, squashBody: '* first commit', commits,
         },

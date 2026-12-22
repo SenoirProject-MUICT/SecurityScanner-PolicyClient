@@ -112,13 +112,13 @@ test.describe('Labels', () => {
   })
 })
 
-test.describe('Code review and Workspace GitHub settings', () => {
+test.describe('Repository and Workspace GitHub settings', () => {
   for (const persona of ['security_admin', 'reviewer'] as const) {
     test(`${persona} is told the owner connects GitHub and cannot open Workspace Integrations or Admin GitHub @regression`, async ({ team }) => {
       const page = await team.as(persona)
       const adminReads: string[] = []
       page.on('request', (request) => { if (new URL(request.url()).pathname === '/api/v1/platform/github') adminReads.push(request.url()) })
-      await page.goto(`/${team.workspaceId}/repositories`)
+      await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
       await expect(page.getByText('Ask the workspace owner to connect GitHub.')).toBeVisible()
       await expect(page.getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0)
 
@@ -131,10 +131,10 @@ test.describe('Code review and Workspace GitHub settings', () => {
     })
   }
 
-  test('the owner connects GitHub from Code review @smoke', async ({ team, mode }) => {
+  test('the owner connects GitHub from Repository @smoke', async ({ team, mode }) => {
     test.skip(mode !== 'mock', 'the mock client provides the sample repositories')
     const page = await team.as('owner')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
     await page.getByRole('button', { name: 'Connect GitHub' }).click()
     await expect(page.getByRole('link').filter({ hasText: 'payments-api' })).toBeVisible()
   })
@@ -146,13 +146,13 @@ test.describe('Pull request actions (mock data)', () => {
   test('a reviewer reads a pull request with no actions; a security admin may act @regression', async ({ page, team }) => {
     // The owner connects, because only they may.
     await team.as('owner')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
     await page.getByRole('button', { name: 'Connect GitHub' }).click()
     await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
     await page.getByRole('link').filter({ hasText: 'Add per-customer rate limiting' }).click()
 
     await team.as('reviewer')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
     await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
     await page.getByRole('link').filter({ hasText: 'Add per-customer rate limiting' }).click()
     await expect(page.getByText('Merging, closing and reopening pull requests is done by a security admin or the workspace owner.')).toBeVisible()
@@ -163,7 +163,7 @@ test.describe('Pull request actions (mock data)', () => {
     await expect(page.getByRole('region', { name: 'Pipeline' })).toBeVisible()
 
     await team.as('security_admin')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
     await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
     await page.getByRole('link').filter({ hasText: 'Add per-customer rate limiting' }).click()
     await expect(page.getByRole('button', { name: 'Authorize GitHub' })).toBeVisible()

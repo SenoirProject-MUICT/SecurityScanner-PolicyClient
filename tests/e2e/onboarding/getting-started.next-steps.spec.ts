@@ -60,20 +60,23 @@ test.describe('next steps in an empty workspace', () => {
     await expect(region.getByText('1 of 3 done')).toBeVisible()
   })
 
-  test('after the first policy the dashboard offers the next step until hidden @regression', async ({ page }) => {
+  test('after the first policy the sidebar guide offers the next step until hidden @regression', async ({ page }) => {
     await addFirstPolicy(page)
-    const next = page.getByRole('complementary', { name: 'Finish setting up' })
-    await expect(next.getByText('Next: invite your team')).toBeVisible()
-    await expect(next.getByText('2 of 3 done')).toBeVisible()
-    await next.getByRole('button', { name: 'Invite people' }).click()
+    const guide = page.getByRole('complementary', { name: 'Set up Acme Security' })
+    await expect(guide.getByRole('heading', { name: 'Invite your team' })).toBeVisible()
+    await expect(guide.getByText('2 of 3 done')).toBeVisible()
+    // The dashboard no longer carries its own one-line banner.
+    await expect(page.getByRole('complementary', { name: 'Finish setting up' })).toHaveCount(0)
+    await guide.getByRole('button', { name: 'Invite people' }).click()
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}/workspace-management\\?section=members$`))
     await page.getByRole('link', { name: 'Overview' }).first().click()
-    await next.getByRole('button', { name: 'Hide' }).press('Enter')
-    await expect(next).toHaveCount(0)
-    await expect(button(page, 'Create policy')).toBeFocused()
+    await guide.getByRole('button', { name: 'Hide setup guide' }).press('Enter')
+    await page.getByRole('button', { name: 'Don’t show again' }).click()
+    await expect(guide).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Account menu/ })).toBeFocused()
     await page.reload()
     await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
-    await expect(next).toHaveCount(0)
+    await expect(guide).toHaveCount(0)
   })
 
   test('works from the keyboard, with a focus ring on each stop @a11y', async ({ page }) => {

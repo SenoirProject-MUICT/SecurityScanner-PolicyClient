@@ -183,10 +183,25 @@ def test_errors_become_messages_safe_to_show(app, fake, status, headers, error, 
 def test_a_rate_limit_says_when_to_retry(app, fake):
     with time_machine.travel("2026-01-01T00:00:00Z", tick=False):
         reset = str(int(time.time()) + 300)
-        fake.get(f"{API}/app/installations/1").respond(429, headers={"x-ratelimit-reset": reset})
+        fake.get(f"{API}/app/installations/1").respond(
+            429, headers={"x-ratelimit-remaining": "0", "x-ratelimit-reset": reset}
+        )
 
         with pytest.raises(github.GitHubRateLimited, match="in about 5 minutes"):
             app.get_installation(1)
+
+
+def test_a_secondary_rate_limit_waits_at_least_a_minute_even_if_the_quota_resets_sooner(app, fake):
+    with time_machine.travel("2026-01-01T00:00:00Z", tick=False):
+        reset = str(int(time.time()) + 10)
+        fake.get(f"{API}/app/installations/1").respond(
+            429, headers={"x-ratelimit-remaining": "4000", "x-ratelimit-reset": reset}
+        )
+
+        with pytest.raises(github.GitHubRateLimited) as limited:
+            app.get_installation(1)
+
+    assert limited.value.retry_after >= 60
 
 
 def test_server_errors_are_retried(app, fake):
@@ -272,3 +287,53 @@ def test_browser_urls_point_at_the_matching_web_host(app, api_url, web_url):
 def test_every_setting_is_needed_to_count_as_configured(app, missing):
     assert app.configured
     assert not github.GitHubApp(app.settings.model_copy(update={missing: ""})).configured
+
+
+def test_scanner_installation_tokens_are_read_only_and_repository_scoped(app, fake):
+    import json
+
+    route = token_route(fake)
+    app.installation_token(1)
+    app.scanner_installation_token(1, 8)
+    app.scanner_installation_token(1, 8)
+    app.scanner_installation_token(1, 9)
+
+    assert route.call_count == 3
+    # The cached installation-wide token is read-only too, whatever the app itself may be allowed to write.
+    assert json.loads(route.calls[0].request.content) == {
+        "permissions": {
+            "metadata": "read",
+            "actions": "read",
+            "checks": "read",
+            "contents": "read",
+            "pull_requests": "read",
+            "statuses": "read",
+        }
+    }
+    expected = {"actions": "read", "checks": "read", "contents": "read", "pull_requests": "read"}
+    assert json.loads(route.calls[1].request.content) == {
+        "repository_ids": [8],
+        "permissions": expected,
+    }
+    assert json.loads(route.calls[2].request.content)["repository_ids"] == [9]
+
+
+def test_the_installation_wide_token_asks_only_for_read_permissions_the_installation_has(app, fake):
+    import json
+
+    route = fake.post(f"{API}/app/installations/1/access_tokens")
+    route.side_effect = [
+        httpx.Response(422, json={"message": "The permissions requested are not granted"}),
+        httpx.Response(201, json={"token": "narrow", "expires_at": "2099-01-01T00:00:00Z"}),
+    ]
+    fake.get(f"{API}/app/installations/1").respond(
+        json={
+            "id": 1,
+            "account": {"login": "octo", "type": "Organization"},
+            "permissions": {"metadata": "read", "contents": "write", "pull_requests": "write"},
+        }
+    )
+    assert app.installation_token(1) == "narrow"
+    retry = json.loads(route.calls[1].request.content)["permissions"]
+    assert retry == {"metadata": "read", "contents": "read", "pull_requests": "read"}
+    assert "write" not in retry.values()

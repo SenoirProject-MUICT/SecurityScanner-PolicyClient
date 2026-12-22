@@ -9,6 +9,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { summarizeRepositoryAttention, type RepositoryAttentionSummary } from '@/libs/repositories/attention'
 import { formatAsOf, formatRelative } from '@/libs/repositories/format'
 import { useReviewRequests } from '@/libs/repositories/hooks'
+import { useScannerStatuses } from '@/libs/scanner/hooks'
+import { ScannerRowStatus } from '@/components/scanner/scanner-row-status'
+import { rowStatus } from '@/components/scanner/scanner-copy'
+import type { RepositoryScannerStatus } from '@/libs/scanner'
 import { isOutOfDate } from '@/libs/repositories/sync-health'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -31,6 +35,7 @@ export function RepositoryList({ repositories, countsFrom, isSyncing, now, notic
   const [search, setSearch] = useState('')
   const filterRef = useRef<HTMLInputElement>(null)
   const details = useOpenRequestDetails(repositories)
+  const scanners = useScannerStatuses(repositories.filter((repository) => repository.isLinked).map(({ id, name }) => ({ id, name })))
 
   useSlashFocus(filterRef)
 
@@ -48,7 +53,7 @@ export function RepositoryList({ repositories, countsFrom, isSyncing, now, notic
       {countsFrom && <span className="ml-auto text-xs text-[var(--warning-text)]">as of {formatAsOf(countsFrom)}</span>}
     </div>
     <ul>{items.map((repository) => <li key={repository.id} className="min-w-0">
-      <RepositoryRow repository={repository} details={details.get(repository.id)} isConnectionOld={countsFrom !== null} isSyncing={isSyncing} now={now} compact={compact} />
+      <RepositoryRow repository={repository} details={details.get(repository.id)} scanner={scanners.get(repository.id) ?? null} isConnectionOld={countsFrom !== null} isSyncing={isSyncing} now={now} compact={compact} />
     </li>)}</ul>
   </div>
 
@@ -87,9 +92,9 @@ export function RepositoryListSkeleton() {
   </LoadingStatus>
 }
 
-type RowProps = { repository: ConnectedRepository; details: RepositoryAttentionSummary | undefined; isConnectionOld: boolean; isSyncing: boolean; now: number; compact: boolean }
+type RowProps = { repository: ConnectedRepository; details: RepositoryAttentionSummary | undefined; scanner: RepositoryScannerStatus | null; isConnectionOld: boolean; isSyncing: boolean; now: number; compact: boolean }
 
-function RepositoryRow({ repository, details, isConnectionOld, isSyncing, now, compact }: RowProps) {
+function RepositoryRow({ repository, details, scanner, isConnectionOld, isSyncing, now, compact }: RowProps) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const failed = repository.syncStatus === 'failed'
   const outOfDate = isOutOfDate(repository.lastSyncedAt, now)
@@ -110,6 +115,7 @@ function RepositoryRow({ repository, details, isConnectionOld, isSyncing, now, c
     hasDetails && details!.failing > 0 && `${details!.failing} with failing checks`,
     hasDetails && details!.drafts > 0 && plural(details!.drafts, 'draft'),
     failed ? 'sync failed' : syncing ? 'syncing' : activity && `updated ${formatRelative(activity)}`,
+    scanner && rowStatus(scanner).label,
   ].filter(Boolean).join(', ')
 
   const second = failed
@@ -135,6 +141,7 @@ function RepositoryRow({ repository, details, isConnectionOld, isSyncing, now, c
         <span className={cn('truncate', !compact && 'font-medium')}>{repository.name}</span>
         {repository.isPrivate && <Lock className="size-3.5 shrink-0 text-muted-foreground" />}
       </span>
+      <ScannerRowStatus status={scanner} />
       {second && <span className={cn(!failed && !syncing && !(outOfDate && !isConnectionOld) ? '' : 'lg:hidden')}>{second}</span>}
     </span>
     <span aria-hidden="true" className={cn('flex items-center gap-1.5 tabular-nums', count === 0 ? 'text-muted-foreground' : isOld ? 'text-muted-foreground underline decoration-dashed decoration-[var(--border-strong)] underline-offset-4' : '')}>

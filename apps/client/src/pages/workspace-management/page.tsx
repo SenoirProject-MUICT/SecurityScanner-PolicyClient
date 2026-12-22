@@ -11,6 +11,7 @@ import { GeneralSection } from './general-section'
 import { IntegrationsSection } from './integrations-section'
 import { MembersSection } from './members/members-section'
 import { NotificationsSection } from './notifications-section'
+import { TrainingRetentionSection } from './training-retention-section'
 import { SettingsNav } from './settings-nav'
 import { SettingsPageHeader } from './settings-page-header'
 import { isOpenableSection, sectionTitles, type SectionId } from './sections'
@@ -71,12 +72,12 @@ export function WorkspaceManagementPage() {
 
   const listView = isPhone && section === null
   return <div className={`ws-page${listView ? ' is-list' : ''}`}>
-    {(!isPhone || listView) && <div className="ws-nav-column">
+    {isAdmin && (!isPhone || listView) && <div className="ws-nav-column">
       {listView && <div className="ws-list-head"><h1 tabIndex={-1} data-settings-heading>Settings</h1><p title={displayWorkspaceName(workspace.name)}>{displayWorkspaceName(workspace.name)}</p></div>}
       <SettingsNav current={section} canAdminister={isAdmin} phone={isPhone} />
     </div>}
     {!listView && <div className="ws-content" key={section ?? 'general'}>
-      {isPhone && <Link to={{ search: '' }} className="ws-back"><ChevronLeft aria-hidden="true" />Settings</Link>}
+      {isPhone && isAdmin && <Link to={{ search: '' }} className="ws-back"><ChevronLeft aria-hidden="true" />Settings</Link>}
       {section === 'general' && <GeneralSection key={workspace.id} workspace={workspace} canEdit={isAdmin} />}
       {section === 'members' && <MembersSection inviteOpen={inviteOpen} onInviteOpenChange={setInviteOpen} />}
       {section === 'policy-review' && <>
@@ -85,6 +86,7 @@ export function WorkspaceManagementPage() {
       </>}
       {section === 'integrations' && <IntegrationsSection key={workspace.id} />}
       {section === 'notifications' && <NotificationsSection key={workspace.id} workspaceId={workspace.id} />}
+      {section === 'training-data' && <TrainingRetentionSection key={workspace.id} workspaceId={workspace.id} canEdit={isAdmin} />}
       {section === 'danger' && isAdmin && <>
         <SettingsPageHeader title={sectionTitles.danger.title} description={sectionTitles.danger.description} />
         <DangerSection workspace={workspace} />

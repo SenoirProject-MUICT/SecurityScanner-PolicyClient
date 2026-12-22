@@ -9,7 +9,7 @@ type Stored = { connection: { status: string; syncError: string | null; lastSync
 
 async function connect(team: Team) {
   const page = await team.as('admin')
-  await page.goto(`/${team.workspaceId}/repositories`)
+  await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
   await page.getByRole('button', { name: 'Connect GitHub' }).click()
   await expect(repositories(page)).toBeVisible()
   return page
@@ -42,7 +42,7 @@ const syncMenu = (page: Page) => page.getByRole('main').getByRole('button', { na
 const notice = (page: Page) => page.getByRole('status', { name: 'Sync problem' })
 const keyError = 'The GitHub App private key on this server is not valid.'
 
-test.describe('Code review list', () => {
+test.describe('Repository list', () => {
   test('shows each open pull request count with the busiest repositories first @smoke', async ({ team }) => {
     const page = await connect(team)
 
@@ -133,7 +133,7 @@ test.describe('Code review list', () => {
     const page = await connect(team)
     await seed(page, team, { status: 'suspended' })
     await team.as('member')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
 
     await expect(notice(page)).toContainText('GitHub suspended this installation.')
     await expect(notice(page).getByRole('button')).toHaveCount(0)

@@ -68,6 +68,14 @@ def _clean_scopes(scopes: list[str] | None) -> list[str]:
             status_code=422,
             detail=f"Scopes must be one or more of: {', '.join(keys.ALLOWED_SCOPES)}.",
         )
+    if any(keys.is_scanner_scope(scope) for scope in unique) and not all(
+        keys.is_scanner_scope(scope) for scope in unique
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="A scanner scope cannot be combined with another scope. "
+            "Create a separate key for each.",
+        )
     return unique
 
 

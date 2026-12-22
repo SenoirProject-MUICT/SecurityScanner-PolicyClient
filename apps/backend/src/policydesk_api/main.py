@@ -3,10 +3,12 @@ from uuid import uuid4
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 from postgrest.exceptions import APIError
 
+from policydesk_api.api.api_key_auth import release_unused_quota
 from policydesk_api.api.v1.router import api_router
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.maintenance_middleware import MaintenanceMiddleware
@@ -49,6 +51,12 @@ async def handle_already_member(request: Request, exc: AlreadyMemberError):
     )
 
 
+# Responses of 1 KiB or more are gzip-compressed for clients that ask (the scanner's fetch-all can
+# be large). It is added first, so it is the innermost layer: the two middlewares below are
+# BaseHTTPMiddleware, which hands the body on as a stream, and Starlette's gzip only applies its
+# minimum size to a body it sees whole. CORS stays outermost, and a 304 has no body to compress.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+
 app.add_middleware(MaintenanceMiddleware)
 
 
@@ -70,6 +78,8 @@ async def log_request_errors(request: Request, call_next):
             content={"detail": "Internal server error.", "request_id": request_id},
             headers={"X-Request-ID": request_id},
         )
+
+    release_unused_quota(request, response.status_code)
 
     if response.status_code >= 500:
         logger.error(
@@ -93,15 +103,14 @@ async def log_request_errors(request: Request, call_next):
 
 
 # Register CORS after log_request_errors so CORS is outermost and applies to 500 responses too.
-# Retry-After is exposed so a browser can read the wait a 429 asks for; without this, CORS
-# hides every header that is not on its short default list.
+# Expose the retry delay and job log metadata to cross-origin clients.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Retry-After"],
+    expose_headers=["Retry-After", "Link", "X-Log-Truncated"],
 )
 
 app.include_router(api_router, prefix=settings.api_prefix)

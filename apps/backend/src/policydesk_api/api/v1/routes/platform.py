@@ -45,7 +45,7 @@ class PlatformRoute(APIRoute):
 router = APIRouter(prefix="/platform", tags=["platform"], route_class=PlatformRoute)
 
 
-AuditArea = Literal["update", "github", "limits", "owner", "flags", "maintenance"]
+AuditArea = Literal["update", "github", "limits", "owner", "flags", "maintenance", "scanner"]
 
 
 class TransferInput(BaseModel):

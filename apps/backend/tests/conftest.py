@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 
 from policydesk_api.core.config import Settings, get_settings
-from policydesk_api.core.rate_limit import get_api_key_limiter, get_sign_in_limiter
+from policydesk_api.core.rate_limit import (
+    get_api_key_limiter,
+    get_api_key_usage_limiter,
+    get_sign_in_limiter,
+    get_training_download_limiter,
+)
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import get_github_app
 from policydesk_api.services import feature_flags, maintenance
@@ -35,7 +40,9 @@ def clear_caches() -> None:
         get_github_app,
         get_sign_in_limiter,
         get_api_key_limiter,
+        get_api_key_usage_limiter,
         get_setup_limiter,
+        get_training_download_limiter,
     ):
         cached.cache_clear()
     feature_flags.clear_cache()

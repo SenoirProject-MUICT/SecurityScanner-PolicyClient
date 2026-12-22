@@ -9,7 +9,7 @@ from typing import Any
 
 from postgrest.types import CountMethod, ReturnMethod
 
-COLUMNS = "id,category,type,title,body,link,workspace_id,created_at,read_at,workspaces(id,name)"
+COLUMNS = "id,category,type,title,body,link,data,workspace_id,created_at,read_at,workspaces(id,name)"
 
 
 def list_page(

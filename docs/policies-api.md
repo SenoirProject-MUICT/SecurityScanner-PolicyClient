@@ -24,11 +24,16 @@ By default `on` is **UTC today**; pass `on=YYYY-MM-DD` to evaluate against anoth
 
 > **Why this URL:** It uses plural nouns, lowercase kebab-case, the `/api/v1` version prefix, workspace scoping in the path (matching `/api/v1/workspaces/{workspace_id}/banner` and `/api/v1/workspaces/{workspace_id}/notification-rules`), and a query filter (`?status=active`) instead of a state-specific path segment like `/policies/enabled`.
 
-### Authentication (API keys coming; see follow-up)
+### Authentication
 
-> **API keys coming; see follow-up.** Workspace API keys for external tools are being built separately in a follow-up PR. The route isolates auth behind the `ExternalPoliciesClient` dependency in `apps/backend/src/policydesk_api/api/v1/routes/external_policies.py` so it can be swapped without changing the service layer.
+Two credentials are accepted on this route, both as `Authorization: Bearer <value>`:
 
-For now, the endpoint reuses the existing session authentication (`Authorization: Bearer <access_token>`), issued by `POST /api/v1/auth/sign-in` (Supabase Auth JWT).
+- **A workspace API key** (`pdk_live_…`, scope `policies:read`), made on the API keys page (see [`api-keys.md`](api-keys.md)). A key reads **only its own workspace** (`403` for another one) and only `active` and `inactive` policies (`403 {"detail": "API keys can read active and inactive policies only."}` for `draft`, `pending` and `rejected`). It must be sent over HTTPS and is limited to 120 requests per minute (`429` with `Retry-After`). Key responses carry **no person data**: `ownerId` and `createdBy` are empty strings, `submittedBy` and `createdByAvatarUrl` are `null` (the fields stay in the shape so clients keep decoding). Session callers see them as before. Other scopes are refused: a scanner key (`scanner:policies:read`) gets `403` here.
+- **A signed-in user's access token** (issued by `POST /api/v1/auth/sign-in`, a Supabase Auth JWT), exactly as before; see Authorization below.
+
+The route tells them apart by shape: a value that looks like a key goes through the key checks, anything else is treated as a user session.
+
+To fetch **every** policy in one call (the scanner), use `GET /api/v1/workspaces/{workspace_id}/scanner/policies` with a `scanner:policies:read` key; it is documented in the OpenAPI `scanner` tag and in [`api-keys.md`](api-keys.md).
 
 ### Authorization
 
@@ -124,7 +129,7 @@ Standard error responses use `ErrorResponse`:
 | Status | Meaning |
 | --- | --- |
 | `400 Bad Request` | Invalid `workspace_id` format. |
-| `401 Unauthorized` | Missing, invalid, or expired Bearer access token. |
+| `401 Unauthorized` | Missing, invalid, or expired Bearer access token or API key. |
 | `403 Forbidden` | Caller is not an active member of `workspace_id`. |
 | `422 Unprocessable Entity` | Invalid `status`, `on`, `limit`, or `offset` query parameter (FastAPI standard validation error body). |
 

@@ -19,5 +19,7 @@ export const destinations = [
   { name: 'Policies', path: /\/policies$/ },
   { name: 'Labels', path: /\/labels$/ },
   { name: 'Draft with AI', path: /\/assistant$/ },
-  { name: 'Code review', path: /\/repositories$/ },
+  { name: 'Repository', path: /\/repositories$/ },
+  { name: 'Security reviews', path: /\/security-reviews$/ },
+  { name: 'Training data', path: /\/training-data$/ },
 ]

@@ -44,6 +44,18 @@ class Settings(BaseSettings):
     # API keys are bearer secrets: refuse them over plain HTTP unless the peer is this computer
     # (a TLS proxy beside the API). Switch off only on a network you trust.
     api_key_require_tls: bool = True
+    # Successful requests per key per minute, counted in memory per process (so several workers
+    # multiply them). The paginated list and the scanner's fetch-all have their own counters.
+    api_key_requests_per_minute: int = 120
+    scanner_policy_requests_per_minute: int = 30
+    # Training data downloads: per person, in a window, and the most one download may hold.
+    training_download_limit: int = 5
+    training_download_window_seconds: int = 10 * 60
+    training_download_max_samples: int = 20_000
+    training_download_max_bytes: int = 1024 * 1024 * 1024
+    # The scanner action repository is private until the scanner team publishes it. Until then the setup
+    # pull request only works for repositories in its own organization.
+    scanner_action_public: bool = False
     rate_limit_window_seconds: int = 15 * 60
     rate_limit_max_tracked_keys: int = 10_000
     # In-app updates. See README.md "Update".

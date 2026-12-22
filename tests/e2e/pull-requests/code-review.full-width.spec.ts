@@ -4,18 +4,18 @@ import { expect, test } from '../support/fixtures'
 
 test.skip(({ mode }) => mode !== 'mock', 'Uses the mock client’s sample GitHub account.')
 
-test.describe('Code review layout', () => {
+test.describe('Repository layout', () => {
   test('fills the panel instead of sitting in a centred column @regression', async ({ team }) => {
     const page = await connectGithub(team, { width: 1440, height: 900 })
     const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!
     const main = await box('main.main-content')
     const list = (await page.getByRole('region', { name: 'Repositories' }).boundingBox())!
-    const header = (await page.getByRole('heading', { level: 1, name: 'Code review' }).boundingBox())!
+    const header = (await page.getByRole('heading', { level: 1, name: 'Repository' }).boundingBox())!
 
     expect(main.x + main.width - (list.x + list.width)).toBeLessThanOrEqual(32)
     expect(list.x - main.x).toBeLessThanOrEqual(32)
     expect(header.x - main.x).toBeLessThanOrEqual(32)
-    for (const column of ['Repository', 'Open pull requests', 'Needs attention', 'Last activity']) await expect(page.getByText(column, { exact: true })).toBeVisible()
+    for (const column of ['Repository', 'Open pull requests', 'Needs attention', 'Last activity']) await expect(page.getByRole('region', { name: 'Repositories' }).getByText(column, { exact: true })).toBeVisible()
   })
 
   test('names each row for screen readers and offers to clear an empty filter @a11y', async ({ team }) => {

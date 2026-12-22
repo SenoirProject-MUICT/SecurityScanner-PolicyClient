@@ -1,0 +1,84 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router'
+import { AlertCircle, LoaderCircle, Settings2 } from 'lucide-react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { LoadingStatus } from '@/components/ui/loading-status'
+import { Skeleton } from '@/components/ui/skeleton'
+import { StateView } from '@/components/state-view/state-view'
+import { formatRelative } from '@/libs/repositories/format'
+import { useWorkspacePermissions } from '@/libs/workspaces/hooks'
+import { useSetupPullRequest } from '@/libs/scanner-setup/hooks'
+import { withWorkspaceId } from '@/libs/workspaces/navigation'
+import { useWorkspaceStore } from '@/stores/workspace-store'
+import { useScannerStatus, useTestConnection } from '@/libs/scanner/hooks'
+import type { RepositoryScannerStatus, ScannerRepository } from '@/libs/scanner'
+import { ScannerChecklist } from './scanner-checklist'
+import { pageHeading, problemActions, problemText } from './scanner-copy'
+import { ScannerSettingsSheet } from './scanner-settings-sheet'
+
+/** The Scanner tab of a repository: the status as the heading, the checklist as its explanation. */
+export function ScannerPanel({ repository }: { repository: ScannerRepository }) {
+  const { status, isLoading, error, refetch } = useScannerStatus(repository)
+  const { role } = useWorkspacePermissions()
+  const canEdit = role === 'owner' || role === 'security_admin'
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const navigate = useNavigate()
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const setup = useSetupPullRequest(repository, canEdit)
+
+  if (isLoading) return <LoadingStatus label="Loading scanner status" className="flex flex-col gap-3"><Skeleton className="h-7 w-64" /><Skeleton className="h-4 w-96 max-w-full" />{[0, 1, 2].map((item) => <Skeleton key={item} className="h-14 w-full" />)}</LoadingStatus>
+  if (!status) return <Alert variant="destructive"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error || 'Couldn’t load the scanner status.'}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>
+
+  const settings = <ScannerSettingsSheet repository={repository} open={settingsOpen} onOpenChange={setSettingsOpen} canEdit={canEdit} />
+  if (status.status === 'not_set_up') return <>
+    <StateView kind="empty" size="section" title={pageHeading(status).title}
+      description={canEdit ? 'Policy Desk opens a pull request with the two files the scanner needs. You check it and merge it.' : 'Ask a security admin or the workspace owner to set it up. They check and merge a pull request with the two files the scanner needs.'}
+      action={canEdit ? { label: setup.pullRequest ? 'View setup pull request' : 'Set up scanner for me', disabled: setup.isLoading, onClick: () => void navigate(withWorkspaceId(`/repositories/${repository.id}/scanner-setup`, workspaceId)) } : undefined} />
+    <div className="flex justify-center"><Button variant="ghost" className="max-sm:h-11" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden="true" />Settings</Button></div>
+    {settings}
+  </>
+  return <Details repository={repository} status={status} onSettings={() => setSettingsOpen(true)} settings={settings} />
+}
+
+function Details({ repository, status, onSettings, settings }: { repository: ScannerRepository; status: RepositoryScannerStatus; onSettings: () => void; settings: React.ReactNode }) {
+  const { result, test, isTesting, error, retryAfter } = useTestConnection(repository)
+  const { title, sentence } = pageHeading(status)
+  const lastRun = status.last_run?.completed_at
+  const label = isTesting ? 'Testing…' : retryAfter > 0 ? `Test again in ${retryAfter}s` : result ? 'Test again' : 'Test connection'
+
+  return <section aria-label="Scanner">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+      <div className="min-w-0">
+        <h2 className="text-xl font-medium">{title}</h2>
+        <p className="mt-1 max-w-[62ch] text-muted-foreground">{sentence}{lastRun && <> Last scan {formatRelative(lastRun)}.</>}</p>
+        {status.scanner_version && <p className="mt-1 text-xs text-muted-foreground">Scanner {status.scanner_version}{status.pinned_sha && <> pinned to <code className="font-mono">{status.pinned_sha}</code></>}{status.workflow_path && <> · <code className="font-mono [overflow-wrap:anywhere]">{status.workflow_path}</code></>}</p>}
+      </div>
+      <div className="flex shrink-0 flex-col gap-1 sm:items-end">
+        <div className="flex gap-2">
+          <Button variant="outline" className="max-sm:h-11 max-sm:flex-1" onClick={onSettings}><Settings2 aria-hidden="true" />Settings</Button>
+          <Button className="max-sm:h-11 max-sm:flex-1" disabled={isTesting || retryAfter > 0} onClick={() => test()}>{isTesting && <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}{label}</Button>
+        </div>
+        {result && <span className="text-xs text-muted-foreground">Tested {formatRelative(result.checked_at)}</span>}
+      </div>
+    </div>
+    {error && <p role="alert" className="mt-3 text-[var(--danger-text)]">{error}</p>}
+    <div className="mt-6">
+      {result ? <ScannerChecklist steps={result.steps} /> : status.problems.length > 0 && <ProblemList problems={status.problems} />}
+    </div>
+    {settings}
+  </section>
+}
+
+function ProblemList({ problems }: { problems: RepositoryScannerStatus['problems'] }) {
+  return <ul aria-label="What needs fixing" className="divide-y divide-[var(--border-subtle)]">
+    {problems.map((problem) => {
+      const actions = problemActions(problem)
+      return <li key={problem.code} className="py-3">
+        <p className="max-w-[68ch] [overflow-wrap:anywhere]">{problemText(problem)}</p>
+        {actions.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{actions.map((action, index) =>
+          <Button key={action.key} size="sm" variant={index === 0 ? 'default' : 'outline'} className="max-sm:h-11" nativeButton={false} render={<a role="link" href={action.href} target="_blank" rel="noreferrer" />}>{action.label}</Button>)}</div>}
+      </li>
+    })}
+  </ul>
+}

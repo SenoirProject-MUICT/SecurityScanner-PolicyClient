@@ -33,6 +33,11 @@ FILE_STATUSES: dict[str, FileStatus] = {
 }
 
 
+# What the cached installation-wide token may read: pull requests, checks and statuses for the PR page,
+# contents and Actions for the scanner.
+READ_PERMISSIONS = ("metadata", "actions", "checks", "contents", "pull_requests", "statuses")
+
+
 class GitHubError(Exception):
     """A GitHub failure with a message that is safe to show to workspace members."""
 
@@ -42,7 +47,9 @@ class GitHubNotFound(GitHubError):
 
 
 class GitHubRateLimited(GitHubError):
-    pass
+    def __init__(self, message: str, retry_after: int = 60) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class GitHubUnauthorized(GitHubError):
@@ -233,7 +240,7 @@ class GitHubApp:
             else self.api_url.removesuffix("/api/v3")
         )
         self.http = http or httpx.Client(timeout=15)
-        self._tokens: dict[int, tuple[str, float]] = {}
+        self._tokens: dict[tuple[int, int | None], tuple[str, float]] = {}
         self._tokens_lock = threading.Lock()
 
     @property
@@ -307,14 +314,89 @@ class GitHubApp:
         ]
 
     def installation_token(self, installation_id: int) -> str:
+        return self._installation_token(installation_id, None)
+
+    def scanner_installation_token(self, installation_id: int, repository_id: int) -> str:
+        return self._installation_token(installation_id, repository_id)
+
+    def setup_installation_token(self, installation_id: int, repository_id: int) -> str:
+        """A short-lived token for one repository that may open the scanner setup pull request.
+
+        Never cached: setup is rare, and a write token should not outlive the request that needs it.
+        Contents and pull requests are written to create the branch, the commit and the pull request;
+        workflows is what GitHub requires to create a file under .github/workflows. Nothing else.
+        """
+        try:
+            data = self._send(
+                "POST",
+                f"{self.api_url}/app/installations/{installation_id}/access_tokens",
+                self._headers(self.app_jwt()),
+                json={
+                    "repository_ids": [repository_id],
+                    "permissions": {
+                        "contents": "write",
+                        "pull_requests": "write",
+                        "workflows": "write",
+                    },
+                },
+            ).json()
+        except GitHubNotFound as error:
+            raise GitHubNotFound(
+                "The Policy Desk app is no longer installed on this GitHub account. Disconnect, then connect GitHub again."
+            ) from error
+        return data["token"]
+
+    def _read_only_installation_token(self, installation_id: int, path: str) -> dict:
+        """The cached installation-wide token. It can read what Policy Desk shows and never write.
+
+        Without a permissions map GitHub gives a token everything the installation was granted, which
+        includes contents and workflows write. Only the uncached setup token above may carry those.
+        """
+        url, headers = self.api_url + path, self._headers(self.app_jwt())
+        try:
+            return self._send(
+                "POST",
+                url,
+                headers,
+                json={"permissions": {name: "read" for name in READ_PERMISSIONS}},
+            ).json()
+        except GitHubNotFound:
+            raise
+        except GitHubError:
+            # GitHub refuses a permission the installation was never granted. Ask only for those it has.
+            granted = self.get_installation(installation_id).permissions
+            wanted = {name: "read" for name in READ_PERMISSIONS if name in granted}
+            return self._send("POST", url, headers, json={"permissions": wanted}).json()
+
+    def _installation_token(self, installation_id: int, repository_id: int | None) -> str:
+        key = (installation_id, repository_id)
         with self._tokens_lock:
-            cached = self._tokens.get(installation_id)
-            if cached and cached[1] - 60 > time.time():
+            now = time.time()
+            cached = self._tokens.get(key)
+            if cached and cached[1] - 60 > now:
                 return cached[0]
+            self._tokens = {
+                token_key: token for token_key, token in self._tokens.items() if token[1] - 60 > now
+            }
+            path = f"/app/installations/{installation_id}/access_tokens"
             try:
-                data = self._request(
-                    "POST", f"/app/installations/{installation_id}/access_tokens", self.app_jwt()
-                ).json()
+                if repository_id is None:
+                    data = self._read_only_installation_token(installation_id, path)
+                else:
+                    data = self._send(
+                        "POST",
+                        self.api_url + path,
+                        self._headers(self.app_jwt()),
+                        json={
+                            "repository_ids": [repository_id],
+                            "permissions": {
+                                "actions": "read",
+                                "checks": "read",
+                                "contents": "read",
+                                "pull_requests": "read",
+                            },
+                        },
+                    ).json()
             except GitHubNotFound as error:
                 raise GitHubNotFound(
                     "The Policy Desk app is no longer installed on this GitHub account. Disconnect, then connect GitHub again."
@@ -322,7 +404,7 @@ class GitHubApp:
             expires_at = datetime.fromisoformat(
                 data["expires_at"].replace("Z", "+00:00")
             ).timestamp()
-            self._tokens[installation_id] = (data["token"], expires_at)
+            self._tokens[key] = (data["token"], expires_at)
             return data["token"]
 
     def list_installation_repositories(self, installation_id: int) -> list[Repository]:
@@ -346,9 +428,9 @@ class GitHubApp:
         )
 
     def list_pull_request_files(
-        self, installation_id: int, full_name: str, number: int
+        self, installation_id: int, full_name: str, number: int, *, token: str | None = None
     ) -> list[ChangedFile]:
-        token = self.installation_token(installation_id)
+        token = token or self.installation_token(installation_id)
         items = self._paginate(
             f"/repos/{full_name}/pulls/{number}/files", token, limit=MAX_PULL_REQUEST_FILES
         )
@@ -511,6 +593,10 @@ class GitHubApp:
         url: str | None = f"{self.api_url}{path}"
         query: dict | None = {**(params or {}), "per_page": 100}
         while url and (limit is None or len(items) < limit):
+            if httpx.URL(url).netloc != httpx.URL(self.api_url).netloc or (
+                httpx.URL(url).scheme != httpx.URL(self.api_url).scheme
+            ):
+                raise GitHubError("GitHub returned an unexpected pagination URL.")
             response = self._send("GET", url, headers=self._headers(token), params=query)
             data = response.json()
             items.extend(data[key] if key else data)
@@ -555,17 +641,29 @@ def _raise_for_status(response: httpx.Response) -> httpx.Response:
     if response.is_success:
         return response
     status = response.status_code
-    if status == 429 or (status == 403 and response.headers.get("x-ratelimit-remaining") == "0"):
-        reset = response.headers.get("x-ratelimit-reset")
-        minutes = (
-            max(1, round((int(reset) - time.time()) / 60)) if reset and reset.isdigit() else None
-        )
+    retry = response.headers.get("retry-after", "")
+    exhausted = response.headers.get("x-ratelimit-remaining") == "0"
+    if status == 429 or (
+        status == 403
+        and (exhausted or retry.isdecimal() or "rate limit" in _error_message(response).lower())
+    ):
+        reset = response.headers.get("x-ratelimit-reset", "")
+        if retry.isdecimal():
+            seconds = int(retry)
+        elif exhausted and reset.isdecimal():
+            # Only the primary limit resets at this time; a secondary limit asks for at least a minute.
+            seconds = int(reset) - int(time.time())
+        else:
+            seconds = 60
+        minutes = max(1, round(seconds / 60))
         wait = (
             f"in about {minutes} minute{'s' if minutes != 1 else ''}"
-            if minutes
+            if retry.isdecimal() or reset.isdecimal()
             else "in a few minutes"
         )
-        raise GitHubRateLimited(f"GitHub's rate limit was reached. Sync again {wait}.")
+        raise GitHubRateLimited(
+            f"GitHub's rate limit was reached. Sync again {wait}.", max(1, seconds)
+        )
     if status == 404:
         raise GitHubNotFound(
             "GitHub could not find this resource, or the app no longer has access to it."
@@ -590,7 +688,9 @@ def _raise_for_status(response: httpx.Response) -> httpx.Response:
 def _error_message(response: httpx.Response) -> str:
     try:
         data = response.json()
-    except ValueError:
+    except (ValueError, httpx.ResponseNotRead):
+        return "GitHub refused the request."
+    if not isinstance(data, dict):
         return "GitHub refused the request."
     details = [
         item if isinstance(item, str) else item.get("message") for item in data.get("errors") or []

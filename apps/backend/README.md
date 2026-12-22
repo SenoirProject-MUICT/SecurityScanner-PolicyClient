@@ -86,7 +86,8 @@ The counters live in the API process's memory: `pnpm start` runs a single uvicor
 - `/api/v1/auth/*` — proxies sign-in, sign-up, refresh, sign-out, current user, and profile updates to Supabase Auth. Sign-in is rate-limited ([Sign-in rate limiting](#sign-in-rate-limiting)): too many failed attempts answer `429` with a `Retry-After` header.
 - `POST /api/v1/auth/me/password` (`{"currentPassword", "newPassword"}`) — the signed-in person changes their own password; success is `204 No Content`. The current password is verified against Supabase Auth first: a wrong one is `400 {"detail": "Current password is incorrect."}`, and `newPassword` must be 8–72 UTF-8 bytes (`422`) and differ from the current one (`400 {"detail": "New password must be different."}`). The update uses the service role server-side and always targets the signed-in account; the request carries no user id.
 - `/api/v1/policies` and `/api/v1/policies/activity` — policy records and activity history.
-- `GET /api/v1/workspaces/{workspace_id}/policies?status=active&limit=50&offset=0` — paginated external-consumer endpoint (`external` OpenAPI tag); `status` defaults to `active` and excludes scheduled/expired policies using UTC today (override with `on=YYYY-MM-DD`). Auth: API keys coming; see follow-up (currently reuses the workspace user Bearer token via `ExternalPoliciesClient`; see [`docs/policies-api.md`](../../docs/policies-api.md)).
+- `GET /api/v1/workspaces/{workspace_id}/policies?status=active&limit=50&offset=0` — paginated external-consumer endpoint (`external` OpenAPI tag); `status` defaults to `active` and excludes scheduled/expired policies using UTC today (override with `on=YYYY-MM-DD`). Auth: a workspace API key with `policies:read` or a signed-in member's Bearer token (the dependency tells them apart by the key's `pdk_live_` shape). A key reads `active` and `inactive` policies of its own workspace only (`403` for `draft`, `pending`, `rejected`) and is limited per minute; see [`docs/policies-api.md`](../../docs/policies-api.md).
+- `GET /api/v1/workspaces/{workspace_id}/scanner/policies[?on=YYYY-MM-DD]` — every `active` and `inactive` policy of the workspace in one response, for the scanner (`scanner` OpenAPI tag). Key only, scope `scanner:policies:read`; user sessions and `policies:read` keys get `401`/`403`. Ordered by `id`, with `enabled`, `version`, a `contentHash` and a weak `ETag` (`W/"<contentHash>"`) (`If-None-Match` gives `304` after the key is checked). More than 5,000 policies or 1.5 MiB gives `413`; the list is never truncated. Responses of 1 KiB or more are gzipped for clients that ask, app-wide. Limited to 30 requests per key per minute. See [`docs/api-keys.md`](../../docs/api-keys.md).
 - `/api/v1/policies/{id}/submit`, `/approve`, and `/reject` — the review workflow, available only when the workspace has policy review on (`409` otherwise) and limited to security admins and the owner (a submitter who is not the only writer needs someone else to approve). `POST /api/v1/policies/{id}/publish` publishes a draft when review is off. `/history` is the per-policy history. `PATCH /api/v1/policies/{id}/status` turns published policies on or off and is limited to security admins and the owner. Reviewers can read everything but change nothing.
 - `GET` and `POST /api/v1/api-keys`, `POST /api/v1/api-keys/{id}/revoke` — workspace API keys for external tools (owner and security admins only; the secret is shown once and only its SHA-256 is stored). External routes authenticate with `require_api_key(scope)` from `api/api_key_auth.py`. See [`docs/api-keys.md`](../../docs/api-keys.md).
 - `GET` and `PUT /api/v1/workspace-settings` — the workspace's policy review setting (off by default). Any active member can read it; only the owner can change it.
@@ -239,3 +240,62 @@ Then set these backend settings:
 - `POLICYDESK_GITHUB_WEBHOOK_SECRET` is the webhook secret from step 4.
 - `POLICYDESK_APP_BASE_URL` is the web app address users return to.
 - `POLICYDESK_GITHUB_API_URL` defaults to `https://api.github.com`. Change it only for GitHub Enterprise Server.
+
+### Scanner reconciliation
+
+Schedule the scanner reconciliation job nightly in the API environment. It repairs
+workflow deliveries from the last seven days across active linked repositories.
+Opening a pull request also checks its current head in the background, at most once
+per repository and head every five minutes. Each reconciliation checks up to the
+five most recent attempts per workflow run.
+
+```cron
+20 2 * * * cd /path/to/apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.reconcile_scans
+```
+
+### Scanner review decision events
+
+The review queue exposes its API in OpenAPI under **scan reviews**. Reviewers can
+use the scan IDs in a review to load evidence through the existing scan API. A
+carried-over decision keeps the original evidence ID in `decision_scan_run_id`.
+
+The service-role-readable `scan_review_events` table is the interface for training
+capture. A `completed` or `edited` row is committed with the decision and includes
+the event ID, workspace ID, review ID, actor ID, timestamp, and original evidence
+scan ID. Its `details` contains the revision, decision, risk type keys, severity,
+reason, and catalogue version. Treat the event ID as the delivery identity and
+apply only newer revisions to the training record keyed by review ID. Assignment,
+carry-over, and supersession events do not create training records. Historical
+catalogue membership is available by version through `read_scan_risk_types`.
+An unversioned read also returns retired definitions.
+
+### Training data capture
+
+Every `completed` or `edited` review event also writes a training sample, in the same
+transaction. A sample is a snapshot of the labels, the scanner output (verdict, reasons,
+findings by line, versions), the repository name, PR and commit. It has no foreign key to
+the review, scan or repository, so it survives the repository being removed or transferred.
+Editing a finished review updates the same sample and adds a history entry. Only evidence
+from a trusted scan is captured.
+
+File text is fetched afterwards, one job per sample. Schedule the capture job every minute
+or two in the API environment. It also purges expired text:
+
+```cron
+* * * * * cd /path/to/apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.capture_training
+```
+
+Each file is read at the scan's head commit through the GitHub App installation and kept
+only if its SHA-256 matches the scan's recorded hash. A mismatch, a missing or oversized
+file (over 1 MB), text that is not UTF-8, more than 200 files, or a failed fetch marks the
+sample **incomplete** with a reason. An incomplete sample holds no text at all: once the capture ends with a failed file, the text of the files that did verify is withheld too. Jobs are claimed with a lease,
+retried with backoff, share the installation's rate-limit cooldown with the pull request
+checks, and give up after eight attempts. File text is never logged.
+
+`GET` and `PUT /workspaces/{id}/training-settings` read and change how long file text is
+kept: 30 days, 90 days, 1 year, or forever (the default). Only the owner may change it, and
+each change is recorded with who made it. Past the limit the purge deletes file text only;
+labels, scanner output and history stay, and the sample is marked incomplete.
+`PUT /workspaces/{id}/training-samples/{sample_id}/exclusion` excludes a sample from training
+exports or includes it again (security admins and owners). Samples are readable only by
+security admins and owners of the workspace and are written only by the backend.

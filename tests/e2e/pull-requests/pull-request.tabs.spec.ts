@@ -15,8 +15,8 @@ test.describe('Pull request detail tabs', () => {
     await expect(statusBar).toBeVisible()
     await expect(tabList).toBeVisible()
 
-    // Status bar sits above the tabs.
-    expect((await statusBar.boundingBox())!.y).toBeLessThan((await tabList.boundingBox())!.y)
+    // On a wide screen the lifecycle, with its merge actions, sits to the left of the tabs.
+    expect((await statusBar.boundingBox())!.x).toBeLessThan((await tabList.boundingBox())!.x)
 
     // Defaults to Detail without ?tab=.
     await expect(page.getByRole('tab', { name: 'Detail' })).toHaveAttribute('aria-selected', 'true')
@@ -121,7 +121,7 @@ test.describe('Pull request detail tabs', () => {
     await page.keyboard.press('Escape')
 
     await expect(page.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('heading', { name: 'Checks' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Checks', exact: true })).toBeVisible()
   })
 
   test('tabs, status bar, and file tree fit a phone screen without sideways scrolling @mobile', async ({ page, team }) => {

@@ -1,7 +1,7 @@
 import { OUT_OF_DATE_AFTER_MS, connectionProblem, isOutOfDate } from '../../../apps/client/src/libs/repositories/sync-health'
 import { expect, test } from '../support/fixtures'
 
-test.describe('Code review sync health', () => {
+test.describe('Repository sync health', () => {
   test.skip(({ mode }) => mode !== 'mock', 'pure logic, one run is enough')
 
   const now = Date.parse('2026-12-10T12:00:00Z')

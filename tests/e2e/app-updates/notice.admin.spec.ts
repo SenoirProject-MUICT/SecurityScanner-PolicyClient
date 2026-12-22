@@ -9,6 +9,14 @@ test.skip(({ mode }) => mode !== 'stack', 'Update checks need the production cli
 
 const releases = [release('99.0.0'), release('98.0.0')]
 const whatsNew = (page: Page) => page.getByRole('menuitem', { name: /What’s new/ })
+const card = (page: Page) => page.getByRole('complementary', { name: 'New version available' })
+/** The setup guide can hold the room, folding the update to its row; open it the way a person would. */
+async function showCard(page: Page) {
+  const row = page.getByRole('button', { name: /^Version .* is out/ })
+  await expect(card(page).or(row)).toBeVisible()
+  if (await row.isVisible()) await row.click()
+  await expect(card(page)).toBeVisible()
+}
 const toast = (page: Page) => page.getByRole('region', { name: /Notifications/ }).getByRole('listitem').filter({ hasText: 'Update available' })
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Update to v99.0.0' })
 
@@ -19,33 +27,35 @@ test.describe('Announcing an update to admins', () => {
     await fakeUpdates(page, { releases })
     await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
-    await expect(toast(page)).toBeVisible()
+    await showCard(page)
+    await expect(toast(page)).toHaveCount(0)
     await workspaceMenuButton(page).click()
     await expect(whatsNew(page)).toContainText('Update available')
     await whatsNew(page).click()
     await expect(dialog(page)).toBeVisible()
-    await expect(toast(page)).toHaveCount(0)
   })
 
-  test('shows a notice once per release, without taking focus @a11y @regression', async ({ page, team }) => {
+  test('announces the release in the sidebar card, without taking focus @a11y @regression', async ({ page, team }) => {
     await fakeUpdates(page, { releases })
     await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
-    await expect(toast(page)).toContainText(`v${installed} → v99.0.0`)
-    expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[data-sonner-toaster]')))).toBe(false)
+    await showCard(page)
+    await expect(card(page)).toContainText('99.0.0 is out')
+    await expect(card(page)).toContainText(installed)
+    expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.shell-card')))).toBe(false)
+    // It stays until the owner hides or skips it; a reload does not spend it.
     await page.reload()
-    await workspaceMenuButton(page).click()
-    await expect(whatsNew(page)).toContainText('Update available')
+    await showCard(page)
     await expect(toast(page)).toHaveCount(0)
   })
 
-  test('can be dismissed, and its action opens the changelog @regression', async ({ page, team }) => {
+  test('its Update action opens the update dialog @regression', async ({ page, team }) => {
     await fakeUpdates(page, { releases })
     await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
-    await toast(page).getByRole('button', { name: 'View update' }).click()
+    await showCard(page)
+    await card(page).getByRole('button', { name: 'Update', exact: true }).click()
     await expect(dialog(page)).toBeVisible()
-    await expect(toast(page)).toHaveCount(0)
   })
 
   test('appears in Administration > App update without a separate update query @regression', async ({ page, team }) => {
@@ -69,9 +79,10 @@ test.describe('Announcing an update to admins', () => {
     await fakeUpdates(page, { releases })
     await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
-    // The notice must not cover the menu button.
-    await expect(toast(page)).toBeVisible()
+    // The card lives in the drawer, so nothing covers the menu button.
+    await expect(toast(page)).toHaveCount(0)
     await sidebarToggle(page).click()
+    await showCard(page)
     await workspaceMenuButton(page).click()
     const sheet = page.getByRole('dialog', { name: 'Workspace menu' })
     await sheet.getByRole('button', { name: /What’s new/ }).click()

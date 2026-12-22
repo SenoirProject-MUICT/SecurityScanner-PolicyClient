@@ -9,7 +9,7 @@ import { WorkspaceAccessDeniedError } from './errors'
 import {
   canActOnPullRequests, canChangePolicyStatus, canChangeRoles, canConnectGitHub, canCreatePolicy,
   canDeletePolicies, canDeleteWorkspace, canDraftWithAI, canManageAppUpdates, canManageMembers,
-  canTransferOwnership, canViewWorkspaceSettings, canWriteLabels, canWritePolicies, isWorkspaceOwner, canManageApiKeys,
+  canTransferOwnership, canViewWorkspaceSettings, canWriteLabels, canWritePolicies, isWorkspaceOwner, canManageApiKeys, canManageRiskTypes,
 } from './permissions'
 
 const WORKSPACE_QUERY_RETRY_LIMIT = 2
@@ -246,5 +246,6 @@ export function useWorkspacePermissions() {
     canActOnPullRequests: canActOnPullRequests(role),
     canDraftWithAI: canDraftWithAI(role),
     canManageApiKeys: canManageApiKeys(role),
+    canManageRiskTypes: canManageRiskTypes(role),
   }
 }

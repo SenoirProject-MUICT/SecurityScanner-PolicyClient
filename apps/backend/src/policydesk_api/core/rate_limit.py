@@ -134,6 +134,26 @@ def get_api_key_limiter() -> BoundedRateLimiter:
     )
 
 
+API_KEY_USAGE_WINDOW_SECONDS = 60
+
+
+@lru_cache
+def get_api_key_usage_limiter() -> BoundedRateLimiter:
+    """Successful requests per API key per minute (see `api_key_auth.require_api_key`)."""
+    return BoundedRateLimiter(
+        API_KEY_USAGE_WINDOW_SECONDS, get_settings().rate_limit_max_tracked_keys
+    )
+
+
+@lru_cache
+def get_training_download_limiter() -> BoundedRateLimiter:
+    """Training data downloads per person and workspace (see `services.training_data`)."""
+    settings = get_settings()
+    return BoundedRateLimiter(
+        settings.training_download_window_seconds, settings.rate_limit_max_tracked_keys
+    )
+
+
 def too_many_attempts(wait_seconds: int) -> HTTPException:
     """The only answer a limited client gets: 429, nothing about any account, and a wait."""
     return HTTPException(

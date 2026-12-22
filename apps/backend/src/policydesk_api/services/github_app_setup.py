@@ -426,11 +426,13 @@ def _manifest(name: str, app_url: str, api_url: str, public: bool) -> dict:
         "public": public,
         # Reading checks, and merging, closing and reopening as the person who asks. "actions" reads workflow
         # runs, job logs and artifacts. "checks: write" is for a later app-owned review check run; nothing
-        # writes one yet. Asked for now so owners approve permissions once.
+        # writes one yet. Asked for now so owners approve permissions once. "workflows: write" is what GitHub
+        # requires to add the scanner workflow in the setup pull request.
         "default_permissions": {
             "metadata": "read",
             "pull_requests": "write",
             "contents": "write",
+            "workflows": "write",
             "checks": "write",
             "statuses": "read",
             "actions": "read",
@@ -449,6 +451,7 @@ def _manifest(name: str, app_url: str, api_url: str, public: bool) -> dict:
             "check_suite",
             "status",
             "workflow_run",
+            "push",
         ]
     return manifest
 

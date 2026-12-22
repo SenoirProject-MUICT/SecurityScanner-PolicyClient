@@ -4,7 +4,6 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 
-from policydesk_api.api.dependencies import get_current_user
 from policydesk_api.api.v1.routes import external_policies as external_routes
 from policydesk_api.main import app
 from policydesk_api.repositories import policies as policy_repository
@@ -245,7 +244,9 @@ def test_external_policies_route_requires_auth():
 
 
 def test_external_policies_route_validates_query_params():
-    app.dependency_overrides[external_routes.get_external_policies_reader] = lambda: object()
+    app.dependency_overrides[external_routes.get_external_policies_reader] = lambda: (
+        external_routes.PolicyReader(object(), WORKSPACE_A)
+    )
     try:
         client = TestClient(app)
         base = f"/api/v1/workspaces/{WORKSPACE_A}/policies"
@@ -277,7 +278,9 @@ def test_external_policies_route_defaults_status_to_active_and_filters_dates(mon
         lambda _admin, items, id_key, out_key: [{**item, out_key: None} for item in items],
     )
 
-    app.dependency_overrides[external_routes.get_external_policies_reader] = lambda: object()
+    app.dependency_overrides[external_routes.get_external_policies_reader] = lambda: (
+        external_routes.PolicyReader(object(), WORKSPACE_A)
+    )
     try:
         client = TestClient(app)
         response = client.get(
@@ -303,12 +306,14 @@ def test_external_policies_route_propagates_forbidden_for_non_member(monkeypatch
         )
 
     monkeypatch.setattr(external_routes, "require_reviewer_or_above", deny)
-    app.dependency_overrides[get_current_user] = lambda: make_user("stranger")
-    try:
-        client = TestClient(app)
-        response = client.get(f"/api/v1/workspaces/{WORKSPACE_A}/policies")
-    finally:
-        app.dependency_overrides.pop(get_current_user, None)
+    stranger = make_user("stranger")
+    monkeypatch.setattr(
+        external_routes, "get_current_user", lambda request, authorization: stranger
+    )
+    client = TestClient(app)
+    response = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_A}/policies", headers={"Authorization": "Bearer session"}
+    )
 
     assert response.status_code == 403
     assert response.json() == {"detail": "You are not an active member of this workspace."}
@@ -321,7 +326,8 @@ def test_openapi_documents_external_route_separately_and_leaves_client_routes_un
     operation = schema["paths"]["/api/v1/workspaces/{workspace_id}/policies"]["get"]
     assert operation["tags"] == ["external"]
     assert operation["summary"]
-    assert "api keys coming; see follow-up" in operation["description"].lower()
+    assert "api keys coming" not in operation["description"].lower()
+    assert "`policies:read`" in operation["description"]
     params_by_name = {p["name"]: p for p in operation["parameters"]}
     assert params_by_name["status"]["schema"]["default"] == "active"
     assert "on" in params_by_name
