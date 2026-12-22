@@ -17,9 +17,21 @@ export function describeChecks(status: PullRequestStatus) {
   const requiredRunning = running.filter((check) => check.required)
   const holding = requiredFailed.length ? label(requiredFailed) : requiredRunning.length ? 'required checks are still running' : null
   if (failed.length) return { status: 'failure' as const, summary: `${label(failed)}${running.length ? ` · ${running.length} running` : ''}`, holding }
+  // The list is capped, so a failure beyond it shows only in GitHub's rollup, even while listed checks still run.
+  if (status.checksTruncated && status.checksState === 'failure') return { status: 'failure' as const, summary: `A check that is not listed failed${running.length ? ` · ${running.length} running` : ''}`, holding }
   if (running.length) return { status: 'in_progress' as const, summary: `${running.length} ${running.length === 1 ? 'check' : 'checks'} running`, holding }
+  // The list is capped, so a check beyond it shows only in GitHub's rollup.
+  if (status.checksTruncated && status.checksState === 'pending') return { status: 'in_progress' as const, summary: 'Checks that are not listed are running', holding: null }
   if (!status.checks.length) return { status: 'neutral' as const, summary: 'No checks reported', holding: null }
-  return { status: 'success' as const, summary: `All ${status.checks.length} passed`, holding: null }
+  const { passed, skipped } = countQuiet(status.checks)
+  const summary = !skipped ? `All ${passed} passed` : `${passed ? `${passed} passed, ` : ''}${skipped} skipped or neutral`
+  return { status: 'success' as const, summary, holding: null }
+}
+
+/** Of checks that neither failed nor still run: skipped and neutral ones did not pass. */
+function countQuiet(checks: PullRequestStatus['checks']) {
+  const skipped = checks.filter((check) => check.status === 'skipped' || check.status === 'neutral').length
+  return { passed: checks.length - skipped, skipped }
 }
 
 /**
@@ -52,11 +64,42 @@ export function buildLifecycle(request: ReviewRequest, status: PullRequestStatus
   return [opened, { id: 'checks', label: 'Checks', status: checks.status, summary: checks.summary, holding: checks.holding }, review, merge]
 }
 
-/** The one line a phone shows: the final outcome if there is one, else the first thing holding the pull request. */
-export function nextStep(steps: Step[]) {
-  const merge = steps.find((step) => step.id === 'merge')
-  const done = steps.filter((step) => step.status === 'success').length
-  if (merge?.terminal) return { line: merge.summary, terminal: true, done, total: steps.length }
-  const held = steps.find((step) => step.holding && step.id !== 'merge')
-  return { line: held ? `${held.label.toLowerCase()} — ${held.holding}` : merge?.summary ?? '', terminal: false, done, total: steps.length }
+export type Verdict = { tone: CheckStatus | 'merged'; headline: string; why: string }
+
+/**
+ * The one sentence a person needs: what is true about this pull request, and why or what next.
+ * It holds the merge for the same reasons as the Merge step above; only the order differs, so a failed check is named before anything else.
+ */
+export function verdict(status: PullRequestStatus): Verdict {
+  if (status.state === 'merged') return { tone: 'merged', headline: 'Merged', why: 'This pull request has been merged.' }
+  if (status.state === 'closed') return { tone: 'neutral', headline: 'Closed without merging', why: 'Reopen it to continue the work.' }
+
+  // GitHub's own reason, known only once the viewer has authorized their account.
+  const reason = status.githubLogin && !status.actions.merge.allowed ? status.actions.merge.reason : null
+  const held = (tone: CheckStatus, headline: string, why: string): Verdict => ({ tone, headline, why: reason ?? why })
+  const checks = describeChecks(status)
+  const required = status.checks.filter((check) => check.required)
+  const failed = required.filter((check) => check.status === 'failure' || check.status === 'cancelled')
+  const running = required.filter((check) => check.status === 'in_progress' || check.status === 'queued')
+
+  if (failed.length) return held('failure', checks.holding!, failed.length === 1 ? 'This required check has to pass before merging.' : 'These required checks have to pass before merging.')
+  if (status.isDraft) return held('neutral', 'Still a draft', 'Mark it ready for review on GitHub to merge it.')
+  if (status.mergeable === 'conflicting') return held('failure', `Conflicts with ${status.targetBranch}`, 'Resolve the conflicts on GitHub, then it can merge.')
+  if (status.mergeState === 'behind') return held('neutral', `Behind ${status.targetBranch}`, 'Update the branch on GitHub, then it can merge.')
+  if (running.length) return held('in_progress', `Waiting for ${running.length} ${status.checks.some((check) => !check.required && (check.status === 'in_progress' || check.status === 'queued')) ? 'required ' : ''}${running.length === 1 ? 'check' : 'checks'}`, 'Merging opens up when the required checks pass.')
+  if (status.reviewDecision === 'changes_requested') return held('failure', 'Changes requested', 'A reviewer has to approve before this can merge.')
+  if (status.reviewDecision === 'review_required') return held('queued', 'Waiting for a review', 'GitHub blocks the merge until a reviewer approves it.')
+  if (status.mergeState === 'blocked') return held('queued', 'Blocked by branch protection', 'GitHub is not allowing this merge yet.')
+  if (reason) return { tone: 'neutral', headline: 'Not ready to merge', why: reason }
+  if (status.mergeable === 'unknown') return { tone: 'in_progress', headline: 'Checking whether it can merge', why: 'GitHub is still working it out.' }
+
+  // Optional checks never hold the merge, but saying "all passed" over a failing one would be wrong.
+  const { passed, skipped } = countQuiet(status.checks)
+  const checksText = checks.status === 'failure' ? 'a check that is not required failed'
+    : checks.status === 'in_progress' ? 'optional checks are still running'
+      : checks.status === 'neutral' ? 'no checks reported'
+        : !skipped || status.checksTruncated ? 'checks passed'
+          : passed ? `checks passed, ${skipped} skipped or neutral` : 'checks were skipped or neutral'
+  const facts = [checksText, status.reviewDecision === 'approved' ? 'review approved' : null, 'no conflicts'].filter(Boolean).join(', ')
+  return { tone: 'success', headline: 'Ready to merge', why: `${facts[0].toUpperCase()}${facts.slice(1)}.` }
 }

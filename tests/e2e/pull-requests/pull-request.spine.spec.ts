@@ -11,45 +11,54 @@ async function openFailing(page: import('@playwright/test').Page, workspaceId: s
   await expect(page.getByRole('region', { name: 'Merge status' })).toBeVisible()
 }
 
-test.describe('Pull request lifecycle spine', () => {
-  test('lists Opened, Checks, Review and Merge with what holds the pull request @smoke', async ({ page, team }) => {
+test.describe('Pull request status panel', () => {
+  test('states the blocker once, then the action, then the facts @smoke', async ({ page, team }) => {
     await team.as('admin')
     await openFailing(page, team.workspaceId)
 
-    const spine = page.getByRole('list', { name: 'Pull request progress' })
-    await expect(spine.getByRole('listitem')).toHaveText([/^Opened/, /^Checks/, /^Review/, /^Merge/])
-    await expect(spine.getByRole('listitem').nth(0)).toContainText('alex-morgan')
-    await expect(spine.getByRole('listitem').nth(0)).toContainText('fix/session-expiry')
-    await expect(spine.getByRole('listitem').nth(1)).toContainText('Unit tests failed')
-    await expect(spine.getByRole('listitem').nth(3)).toContainText('Not ready: Unit tests failed')
-    // Scanner data does not exist yet, so the step is not shown and nothing is invented.
-    await expect(spine.getByText('Security scan')).toHaveCount(0)
-    // Merge and Close stay person-started actions inside the Merge step.
-    await expect(spine.getByRole('listitem').nth(3).getByRole('button', { name: 'Authorize GitHub' })).toBeVisible()
-    // Tabs sit to the right of the spine.
-    const spineBox = (await spine.boundingBox())!
+    const panel = page.getByRole('region', { name: 'Merge status' })
+    await expect(panel.getByRole('heading', { name: 'Unit tests failed' })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Authorize GitHub' })).toBeVisible()
+    await expect(panel.getByText('Merging and closing use your own GitHub account.')).toBeVisible()
+
+    const facts = page.getByRole('list', { name: 'Pull request progress' })
+    await expect(facts.getByRole('listitem')).toHaveText([/^Checks/, /^Review/, /^Merge/, /^Opened/])
+    await expect(facts.getByRole('listitem').nth(0)).toContainText('Unit tests failed')
+    await expect(facts.getByRole('listitem').nth(2)).toContainText('No conflicts')
+    await expect(facts.getByRole('listitem').nth(3)).toContainText('alex-morgan')
+    await expect(facts.getByRole('listitem').nth(3)).toContainText('fix/session-expiry')
+    await expect(facts.getByRole('link', { name: 'Open on GitHub' })).toBeVisible()
+    await expect(page.getByText('1 of 4 steps done')).toBeVisible()
+    // Scanner data does not exist yet, so nothing is invented.
+    await expect(facts.getByText('Security scan')).toHaveCount(0)
+    // Tabs sit to the right of the panel.
+    const panelBox = (await facts.boundingBox())!
     const tabsBox = (await page.getByRole('tablist').boundingBox())!
-    expect(tabsBox.x).toBeGreaterThan(spineBox.x + spineBox.width - 1)
+    expect(tabsBox.x).toBeGreaterThan(panelBox.x + panelBox.width - 1)
   })
 
-  test('the Checks step opens the Pipeline tab @regression', async ({ page, team }) => {
+  test('the Checks row opens the Pipeline tab @regression', async ({ page, team }) => {
     await team.as('admin')
     await openFailing(page, team.workspaceId)
     await page.getByRole('list', { name: 'Pull request progress' }).getByRole('button', { name: 'See in Pipeline' }).click()
     await expect(page.getByRole('tab', { name: /^Pipeline\b/ })).toHaveAttribute('aria-selected', 'true')
   })
 
-  test('phone: folds into a Next step line that opens the steps @mobile @a11y', async ({ page, team }) => {
+  test('phone: verdict and action first, the facts fold under Details @mobile @a11y', async ({ page, team }) => {
     await team.as('admin')
     await openFailing(page, team.workspaceId)
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
 
-    const next = page.getByRole('button', { name: /^Next:/ })
-    await expect(next).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.getByRole('heading', { name: 'Unit tests failed' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Authorize GitHub' })).toBeInViewport()
+    const details = page.getByRole('button', { name: /^Details/ })
+    await expect(details).toContainText('1 of 4 steps done')
+    await expect(details).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByRole('list', { name: 'Pull request progress' })).toBeHidden()
-    await next.click()
-    await expect(next).toHaveAttribute('aria-expanded', 'true')
+    await details.click()
+    await expect(details).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByRole('list', { name: 'Pull request progress' }).getByRole('listitem')).toHaveCount(4)
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
   })
 
   test('phone: a closed pull request shows its outcome, not a leftover check @mobile @regression', async ({ page, team }) => {
@@ -58,10 +67,9 @@ test.describe('Pull request lifecycle spine', () => {
     await page.getByRole('link').filter({ hasText: 'infra-config' }).click()
     await page.getByRole('button', { name: 'Closed' }).click()
     await page.getByRole('link').filter({ hasText: 'Pin terraform provider versions' }).click()
-    await expect(page.getByRole('region', { name: 'Merge status' })).toBeVisible()
 
-    const summary = page.getByRole('button', { name: /Closed without merging/ })
-    await expect(summary).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Next:/ })).toHaveCount(0)
+    const panel = page.getByRole('region', { name: 'Merge status' })
+    await expect(panel.getByRole('heading', { name: 'Closed without merging' })).toBeVisible()
+    await expect(panel.getByText('Reopening uses your own GitHub account.')).toBeVisible()
   })
 })

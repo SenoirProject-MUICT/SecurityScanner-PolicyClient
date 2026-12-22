@@ -1,57 +1,65 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { CheckStatusIcon } from '@/components/pull-request-checks'
 import { formatRelative } from '@/libs/repositories/format'
-import { buildLifecycle, nextStep } from '@/libs/repositories/lifecycle'
+import { buildLifecycle, type StepId } from '@/libs/repositories/lifecycle'
 import { cn } from '@/libs/utils'
 import type { PullRequestStatus, ReviewRequest } from '@/libs/repositories'
 
-const branchChip = 'inline-block max-w-full truncate rounded-[var(--radius-item,6px)] border bg-[var(--surface-subtle)] px-1.5 py-0.5 align-middle font-mono text-xs'
+const link = 'w-fit underline underline-offset-4 decoration-[var(--border-strong)] hover:decoration-current'
 
 type Props = {
   request: ReviewRequest
   status: PullRequestStatus | null
   isLoading: boolean
-  /** The wide layout shows the steps all the time and puts the merge actions in the last step. */
+  /** The wide layout keeps the facts open beside the tabs; narrow screens fold them under "Details". */
   wide: boolean
   onOpenPipeline: () => void
-  /** The merge actions, shown inside the Merge step on a wide screen. */
+  /** The verdict and merge actions (or their skeleton or error). */
   merge: ReactNode
 }
 
-/** The pull request's life from the left: each step says what is holding it. */
+/** The pull request's status: the verdict and its action first, then the facts behind it. */
 export function PullRequestSpine({ request, status, isLoading, wide, onOpenPipeline, merge }: Props) {
   const [open, setOpen] = useState(false)
   const steps = buildLifecycle(request, status)
-  const { line, terminal, done, total } = nextStep(steps)
+  const summary = (id: StepId) => isLoading ? 'Loading…' : !status ? 'Unavailable' : steps.find((step) => step.id === id)!.summary
+  const done = `${steps.filter((step) => step.status === 'success').length} of ${steps.length} steps done`
+  const state = status?.state ?? request.state
+  const conflicting = status?.mergeable === 'conflicting'
+  const mergeFact = isLoading ? 'Loading…'
+    : state === 'merged' ? 'Merged'
+      : state === 'closed' ? 'Closed without merging'
+        : !status ? 'Unavailable'
+          : conflicting ? 'Has conflicts' : status.mergeable === 'mergeable' ? 'No conflicts' : 'Checking for conflicts…'
+  const draft = state === 'open' && (status?.isDraft ?? request.isDraft)
 
-  const list = <ol aria-label="Pull request progress" className="flex flex-col">
-    {steps.map((step, index) => <li key={step.id} className="relative flex gap-3 pb-5 last:pb-0">
-      {index < steps.length - 1 && <span aria-hidden="true" className="absolute top-6 bottom-0 left-2 w-px bg-[var(--border-subtle)]" />}
-      <CheckStatusIcon status={step.status} className="relative mt-0.5 size-4 bg-background" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="font-medium">{step.label}</span>
-        {step.id === 'opened'
-          ? <span className="flex min-w-0 flex-col gap-1 text-[length:var(--type-sm)] text-muted-foreground">
-              <span><span className="text-foreground">{request.author.login}</span> · {formatRelative(request.createdAt)}</span>
-              <span className="flex min-w-0 items-center gap-1.5"><span className={cn(branchChip, 'max-w-[45%]')} title={request.sourceBranch}>{request.sourceBranch}</span><span aria-label="into">→</span><span className={cn(branchChip, 'max-w-[45%]')} title={request.targetBranch}>{request.targetBranch}</span></span>
-              <a href={request.url} target="_blank" rel="noreferrer" className="w-fit text-foreground underline underline-offset-2">Open on GitHub</a>
-            </span>
-          : <span className={cn('text-[length:var(--type-sm)] [overflow-wrap:anywhere]', step.holding && step.id !== 'merge' ? 'text-foreground' : 'text-muted-foreground')}>{isLoading ? 'Loading…' : step.summary}</span>}
-        {step.id === 'checks' && status && <button type="button" onClick={onOpenPipeline} className="w-fit text-[length:var(--type-sm)] underline underline-offset-2 hover:text-foreground">See in Pipeline</button>}
-        {step.id === 'merge' && wide && merge}
-      </div>
-    </li>)}
-  </ol>
+  const fact = (label: string, value: ReactNode) => <li className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 border-b border-[var(--border-subtle)] py-2.5 text-sm">
+    <span className="text-muted-foreground">{label}</span>
+    <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">{value}</div>
+  </li>
+  const facts = <ul aria-label="Pull request progress">
+    {fact('Checks', <><span>{summary('checks')}</span>{status && <button type="button" onClick={onOpenPipeline} className={cn(link, 'text-left')}>See in Pipeline</button>}</>)}
+    {fact('Review', <span>{summary('review')}</span>)}
+    {fact('Merge', <span><span className={cn(conflicting && state === 'open' && 'text-[var(--danger-text)]')}>{mergeFact}</span>{draft && ' · Draft'}</span>)}
+    {fact('Opened', <>
+      <span>{request.author.login} · {formatRelative(request.createdAt)}</span>
+      <span className="font-mono text-xs"><span title={request.sourceBranch}>{request.sourceBranch}</span> <span aria-label="into">→</span> <span title={request.targetBranch}>{request.targetBranch}</span></span>
+      <a href={request.url} target="_blank" rel="noreferrer" className={link}>Open on GitHub</a>
+    </>)}
+  </ul>
 
-  if (wide) return <aside aria-label="Lifecycle" className="sticky top-4 self-start">{list}</aside>
+  if (wide) return <aside aria-label="Lifecycle" className="sticky top-4 flex flex-col self-start">
+    {merge}
+    <div className="mt-5 border-t border-[var(--border-subtle)]">{facts}</div>
+    <p className="mt-2.5 text-xs text-muted-foreground">{done}</p>
+  </aside>
 
   return <div className="mb-6">
-    <button type="button" aria-expanded={open} aria-controls="pull-request-steps" onClick={() => setOpen((value) => !value)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-[var(--radius-control)] border px-3 py-2 text-left">
-      <span className="flex min-w-0 flex-col"><span className="font-medium [overflow-wrap:anywhere]">{terminal ? line : `Next: ${line}`}</span><span className="text-xs text-muted-foreground">{done} of {total} steps done</span></span>
+    {merge}
+    <button type="button" aria-expanded={open} aria-controls="pull-request-steps" onClick={() => setOpen((value) => !value)} className="mt-4 flex min-h-11 w-full items-center justify-between gap-3 border-y border-[var(--border-subtle)] text-left text-sm">
+      <span>Details <span className="text-muted-foreground">· {done}</span></span>
       <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
     </button>
-    <div id="pull-request-steps" className="px-3 pt-4" hidden={!open}>{open && list}</div>
-    {merge}
+    <div id="pull-request-steps" hidden={!open}>{open && facts}</div>
   </div>
 }
