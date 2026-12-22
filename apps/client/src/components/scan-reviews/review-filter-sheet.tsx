@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { SEVERITIES, severityLabel } from '@/libs/scan-reviews/format'
+import '../policies.css'
 
 export type ReviewFilters = { repo: string; reviewer: string; severity: string }
 type Option = { value: string; label: string; count?: number }

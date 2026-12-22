@@ -28,6 +28,14 @@ test.describe('Security reviews queue', () => {
     await expect(reviewList(page).getByRole('listitem')).toHaveCount(2)
   })
 
+  test('the filter sheet is styled when Security reviews is the first page loaded @regression', async ({ team }) => {
+    const page = await openSecurityReviews(team)
+    await page.getByRole('button', { name: /^Filter/ }).click()
+    const options = page.getByRole('dialog', { name: 'Filter', exact: true }).getByRole('radiogroup', { name: 'Highest finding' })
+    await expect(options).toHaveCSS('flex-direction', 'column')
+    await expect(options.getByRole('radio', { name: 'High' })).toHaveCSS('display', 'flex')
+  })
+
   test('filters in a sheet and shows the applied filter above the list @regression', async ({ team }) => {
     const page = await openSecurityReviews(team)
     await page.getByRole('tab', { name: /^All open/ }).click()
@@ -53,6 +61,10 @@ test.describe('Security reviews queue', () => {
     const page = await openSecurityReviews(team, 'owner', { width: 390, height: 800 })
     await expect(reviewList(page).getByRole('listitem').first()).toBeVisible()
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+    await expect(page.getByRole('button', { name: /^Filter/ })).toBeInViewport({ ratio: 1 })
+    const done = await page.getByRole('tab', { name: /^Done/ }).boundingBox()
+    const filter = await page.getByRole('button', { name: /^Filter/ }).boundingBox()
+    expect(done!.x + done!.width, 'the Filter button does not cover the last tab').toBeLessThanOrEqual(filter!.x)
     await page.getByRole('button', { name: /^Filter/ }).click()
     await expect(page.getByRole('dialog', { name: 'Filter', exact: true })).toBeVisible()
   })
