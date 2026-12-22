@@ -532,3 +532,45 @@ def test_every_member_can_read_the_version_list_with_one_default(setup_workspace
 
 def test_the_version_list_needs_a_signed_in_user(api):
     assert api.get("/api/v1/scanner/versions").status_code == 401
+
+
+def test_transfer_discards_setup_requests_and_reconciliation_claims(setup_workspace, host, db):
+    _, admin, _, outsider, workspace, repo = setup_workspace
+    admin.post(paths(repo)[3], workspace, json=CHOICES)
+    insert(
+        db,
+        "scan_reconciliation_claims",
+        {
+            "repository_id": repo,
+            "workspace_id": workspace,
+            "head_sha": "a" * 40,
+            "claimed_at": "2026-12-21T00:00:00Z",
+        },
+    )
+    other_workspace = outsider.new_workspace()
+    destination = db.select("repositories", id=repository(db, other_workspace))[0]
+    moved = db.update(
+        "repositories",
+        {"workspace_id": other_workspace, "connection_id": destination["connection_id"]},
+        id=repo,
+    )
+    assert moved.is_success, moved.text
+    assert setup_rows(db, repo) == []
+    assert db.select("scan_reconciliation_claims", repository_id=repo, order="head_sha") == []
+    assert db.select("repository_scanner_settings", order="repository_id", repository_id=repo) == []
+
+
+def test_repeated_double_stars_collapse_and_too_many_separate_ones_are_refused(
+    setup_workspace, host
+):
+    _, admin, _, _, workspace, repo = setup_workspace
+    url = paths(repo)[2]
+    collapsed = admin.post(
+        url, workspace, json={**CHOICES, "skills": ["/".join(["**"] * 80) + "/x"]}
+    )
+    assert collapsed.status_code == 200, collapsed.text
+    assert collapsed.json()["skill_matches"][0]["glob"] == "**/x"
+    spread = admin.post(
+        url, workspace, json={**CHOICES, "skills": ["/".join(["a", "**"] * 4) + "/z"]}
+    )
+    assert spread.status_code == 422

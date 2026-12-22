@@ -32,6 +32,11 @@ FILE_STATUSES: dict[str, FileStatus] = {
 }
 
 
+# What the cached installation-wide token may read: pull requests, checks and statuses for the PR page,
+# contents and Actions for the scanner.
+READ_PERMISSIONS = ("metadata", "actions", "checks", "contents", "pull_requests", "statuses")
+
+
 class GitHubError(Exception):
     """A GitHub failure with a message that is safe to show to workspace members."""
 
@@ -317,6 +322,28 @@ class GitHubApp:
             ) from error
         return data["token"]
 
+    def _read_only_installation_token(self, installation_id: int, path: str) -> dict:
+        """The cached installation-wide token. It can read what Policy Desk shows and never write.
+
+        Without a permissions map GitHub gives a token everything the installation was granted, which
+        includes contents and workflows write. Only the uncached setup token above may carry those.
+        """
+        url, headers = self.api_url + path, self._headers(self.app_jwt())
+        try:
+            return self._send(
+                "POST",
+                url,
+                headers,
+                json={"permissions": {name: "read" for name in READ_PERMISSIONS}},
+            ).json()
+        except GitHubNotFound:
+            raise
+        except GitHubError:
+            # GitHub refuses a permission the installation was never granted. Ask only for those it has.
+            granted = self.get_installation(installation_id).permissions
+            wanted = {name: "read" for name in READ_PERMISSIONS if name in granted}
+            return self._send("POST", url, headers, json={"permissions": wanted}).json()
+
     def _installation_token(self, installation_id: int, repository_id: int | None) -> str:
         key = (installation_id, repository_id)
         with self._tokens_lock:
@@ -330,7 +357,7 @@ class GitHubApp:
             path = f"/app/installations/{installation_id}/access_tokens"
             try:
                 if repository_id is None:
-                    data = self._request("POST", path, self.app_jwt()).json()
+                    data = self._read_only_installation_token(installation_id, path)
                 else:
                     data = self._send(
                         "POST",

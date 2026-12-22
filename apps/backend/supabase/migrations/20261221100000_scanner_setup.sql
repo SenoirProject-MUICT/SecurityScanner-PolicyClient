@@ -124,6 +124,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  delete from public.scan_reconciliation_claims where repository_id = old.id;
   delete from public.scan_runs where repository_id = old.id;
   delete from public.scanner_setup_requests where repository_id = old.id;
   delete from public.repository_scanner_settings where repository_id = old.id;

@@ -160,6 +160,28 @@ def test_rejects_unsafe_globs(glob):
         SetupChoices(skills=[glob], knowledge=["knowledge/**"])
 
 
+def test_consecutive_double_stars_collapse_and_deep_globs_are_refused():
+    choices = SetupChoices(skills=["a/**/**/**/b"], knowledge=["k/**"])
+    assert choices.skills == ["a/**/b"]
+    for glob in (
+        "/".join(["**"] * 5 + ["x"] * 20),
+        "/".join(["a", "**"] * 4) + "/z",
+        "/".join("a" * 17),
+    ):
+        with pytest.raises(ValidationError):
+            SetupChoices(skills=[glob], knowledge=["k/**"])
+
+
+def test_the_most_expensive_allowed_glob_is_fast_on_a_big_tree():
+    import time
+
+    worst = "**/a/**/a/**/a"
+    paths = ["/".join(["a"] * 12) + f"/f{n}.md" for n in range(50_000)]
+    started = time.monotonic()
+    glob_matches(worst, paths)
+    assert time.monotonic() - started < 5
+
+
 def test_rejects_unknown_fields_and_modes():
     with pytest.raises(ValidationError):
         SetupChoices(skills=["a/**"], knowledge=["b/**"], extra_step="run: x")
