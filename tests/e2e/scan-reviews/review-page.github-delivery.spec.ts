@@ -66,8 +66,19 @@ test.describe('A decision reaching GitHub', () => {
     await page.getByRole('tab', { name: /Done/ }).click()
     await reviewList(page).getByRole('link').first().click()
     const decision = page.getByRole('complementary', { name: 'Your decision' })
-    await expect(decision).toContainText('Same files as before, so the earlier decision was reused.')
+    await expect(decision).toContainText('An earlier decision was carried over to this scan. Check the findings before changing it.')
+    // A risky decision also carries over when the findings differ.
+    await expect(decision).not.toContainText('Same files as before')
     await expect(page.getByRole('region', { name: 'History' })).toContainText(/Earlier decision \(risky, by .+\) sent to GitHub automatically/)
+  })
+
+  test('says the files are the same only for a reused approval @regression', async ({ team }) => {
+    const page = await openSecurityReviews(team, 'owner', undefined, withReusedDecision)
+    await page.getByRole('tab', { name: /Done/ }).click()
+    await reviewList(page).getByRole('link').nth(1).click()
+    const decision = page.getByRole('complementary', { name: 'Your decision' })
+    await expect(decision.getByRole('radio', { name: /^Safe/ })).toBeChecked()
+    await expect(decision).toContainText('Same files as before, so the earlier decision was reused.')
   })
 
   test('shows the state on a phone without opening the sheet @mobile @a11y', async ({ team }) => {

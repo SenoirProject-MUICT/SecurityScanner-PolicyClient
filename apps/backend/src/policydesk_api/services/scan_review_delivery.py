@@ -55,8 +55,8 @@ def _failed(code: str, reason: str, url: str | None = None) -> Outcome:
 SENT = Outcome("sent")
 BASE_CHANGED = _skipped(
     "base_changed",
-    "The pull request\u2019s base branch is not the one this scan compared against. "
-    "Push a new commit to scan it again.",
+    "The pull request\u2019s target branch changed since this scan, so it needs a new scan. "
+    "Push a commit to the pull request: re-running the workflow is not enough.",
 )
 SCAN_REPLACED = _skipped("scan_replaced", "A newer scan replaced the one this decision is for.")
 WORKFLOW_OUTDATED = _skipped(

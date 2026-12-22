@@ -429,6 +429,10 @@ def test_an_approval_needs_the_base_branch_the_scan_compared_against(world, chan
     change(github)
     assert _send(store) == ("skipped", "base_changed")
     assert github.writes == []
+    # A re-run replays the original event, old base included: only a push scans the new one.
+    assert "target branch changed" in store.review["github_reason"]
+    assert "Push a commit" in store.review["github_reason"]
+    assert "re-running the workflow is not enough" in store.review["github_reason"]
 
 
 def test_a_risky_decision_is_published_whatever_the_base_branch(world):
