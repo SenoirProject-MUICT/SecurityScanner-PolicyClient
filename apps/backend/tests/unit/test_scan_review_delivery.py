@@ -110,6 +110,8 @@ class FakeGitHub:
             return httpx.Response(200, json={"object": {"sha": self.tip}})
         if path.startswith("/compare/"):
             self.compared.append(path.removeprefix("/compare/"))
+            if isinstance(self.compare, Exception):
+                raise self.compare
             return self.compare
         if path == "/actions/runs/99/attempts/1/jobs":
             return httpx.Response(200, json={"jobs": self.jobs})
@@ -475,9 +477,7 @@ def test_a_target_branch_that_only_moved_forward_is_still_approved(world):
     [
         httpx.Response(200, json={"status": "diverged"}),
         httpx.Response(200, json={"status": "behind"}),
-        httpx.Response(200, json={}),
         httpx.Response(404, json={"message": "Not Found"}),  # the old commit is gone
-        httpx.Response(422, json={"message": "No common ancestor"}),
     ],
 )
 def test_a_rewritten_target_branch_is_not_approved(world, answer):
@@ -493,4 +493,23 @@ def test_a_scan_that_did_not_record_the_target_commit_is_not_approved(world):
     github, store = world
     github.notices.pop()
     assert _send(store) == ("skipped", "base_rewritten")
+    assert github.writes == []
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(500, json={"message": "Server Error"}),
+        httpx.Response(503, json={"message": "Unavailable"}),
+        httpx.Response(429, json={"message": "rate limit"}, headers={"retry-after": "60"}),
+        httpx.Response(422, json={"message": "Validation Failed"}),
+        httpx.Response(200, json={}),
+        httpx.ReadTimeout("timed out"),
+    ],
+)
+def test_a_comparison_without_an_answer_is_retried_and_approves_nothing(world, answer):
+    github, store = world
+    github.tip, github.compare = "f" * 40, answer
+    assert _send(store) == ("failed", "github_unavailable")
+    assert store.review["github_reason"] == "GitHub could not be reached."
     assert github.writes == []

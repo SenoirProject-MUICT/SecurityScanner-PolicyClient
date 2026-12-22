@@ -17,7 +17,7 @@ from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import (
     GitHubApp,
     GitHubError,
-    GitHubRateLimited,
+    GitHubNotFound,
     get_github_app,
 )
 from policydesk_api.integrations.github_reviews import GitHubReviews, review_client
@@ -60,6 +60,7 @@ def _failed(code: str, reason: str, url: str | None = None) -> Outcome:
 
 
 SENT = Outcome("sent")
+BASE_UNKNOWN = _failed("github_unavailable", "GitHub could not be reached.")
 BASE_REWRITTEN = _skipped(
     "base_rewritten",
     "The pull request\u2019s target branch was rewritten since this scan, or the scan did not record "
@@ -205,11 +206,13 @@ def _base_problem(github: GitHubReviews, scan: dict, base: str | None) -> Outcom
         return None
     try:
         status = github.compare_status(seen, tip)
-    except GitHubRateLimited:
-        raise  # nothing is known yet: "Try again" is the answer
+    except GitHubNotFound:
+        return BASE_REWRITTEN  # the commit the scan saw is gone
     except GitHubError:
-        return BASE_REWRITTEN
-    return None if status in ("ahead", "identical") else BASE_REWRITTEN
+        return BASE_UNKNOWN
+    if status in ("ahead", "identical"):
+        return None
+    return BASE_REWRITTEN if status in ("diverged", "behind") else BASE_UNKNOWN
 
 
 def _gate_of(github: GitHubReviews, path: str, head: str) -> int | None:
