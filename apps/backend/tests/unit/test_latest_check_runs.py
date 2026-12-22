@@ -91,6 +91,21 @@ def test_other_workflows_events_and_jobs_of_the_same_name_all_count():
     assert result.checks_state == "failure"
 
 
+def app_run(run_id, conclusion, *, suite=9, app="Scanner"):
+    node = run(run_id, conclusion, suite=suite, name="Scan")
+    node["checkSuite"] = {"databaseId": suite, "app": {"name": app}, "workflowRun": None}
+    return node
+
+
+def test_an_app_replacing_its_run_within_one_suite_leaves_only_the_newest():
+    app = App([app_run(2, "SUCCESS"), app_run(1, "FAILURE")], "FAILURE")
+    assert [check.check_run_id for check in overview(app).checks] == [2]
+    assert overview(app).checks_state == "success"
+    assert state_of(app) == "success"
+    other = App([app_run(1, "FAILURE"), app_run(2, "SUCCESS", suite=8, app="Other")], "FAILURE")
+    assert [check.check_run_id for check in overview(other).checks] == [1, 2]
+
+
 def test_a_failed_commit_status_still_fails():
     status = {"__typename": "StatusContext", "context": "legacy", "state": "FAILURE"}
     app = App([*FAILED_THEN_PASSED, status], "FAILURE")

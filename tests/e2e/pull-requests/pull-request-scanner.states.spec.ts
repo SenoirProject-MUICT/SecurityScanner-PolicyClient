@@ -19,9 +19,9 @@ const openScanned = (page: Page, workspaceId: string, storage?: Record<string, s
   openPipeline(page, workspaceId, 'policydesk-web', title, storage)
 
 /** Opens the pull request with no scan yet and the clock paused, so each read happens only when asked. */
-async function openScannedPaused(page: Page, workspaceId: string) {
+async function openScannedPaused(page: Page, workspaceId: string, storage: Record<string, string> = {}) {
   await connectMock(page, workspaceId)
-  await setMockStorage(page, { 'mock-scenario:scans': 'none' })
+  await setMockStorage(page, { 'mock-scenario:scans': 'none', ...storage })
   await page.clock.pauseAt(Date.now() + 60_000)
   await page.getByRole('link', { name: /policydesk-web/ }).click()
   await page.clock.runFor(500)
@@ -74,6 +74,17 @@ test.describe('Security scan states', () => {
     await setMockStorage(page, { 'mock-scenario:scans': '' })
     await readAgain(page)
     await expect(page.getByRole('heading', { name: 'Security scan: needs review' })).toBeVisible()
+  })
+
+  test('finishes checking on the last quick read when an earlier read failed @regression', async ({ page, team }) => {
+    await page.clock.install()
+    await team.as('admin')
+    await openScannedPaused(page, team.workspaceId, { 'mock-fail:pull-request-scans': '1' })
+    await expect(page.getByRole('heading', { name: 'Security scan couldn’t load' })).toBeVisible()
+    await setMockStorage(page, { 'mock-fail:pull-request-scans': '' })
+    // Seven answers after the one failure make the eight quick reads; nothing more is due for 30 seconds.
+    await readAgain(page, 7)
+    await expect(page.getByText(quiet)).toBeVisible()
   })
 
   test('checks again on a return to a pull request that had no scan @regression', async ({ page, team }) => {

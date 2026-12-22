@@ -205,8 +205,10 @@ def _latest(nodes: list[dict]) -> list[dict]:
     """Drop check runs that a newer run of the same check replaced.
 
     GitHub keeps every run on a commit, so a check that was re-run until it passed still shows its
-    old failures. "The same check" is one job name from one workflow and event (or one app); runs
-    in the newest check suite for it win. Commit statuses already arrive as the latest per context.
+    old failures. "The same check" is one job name from one workflow and event (or one app). For
+    Actions the newest check suite wins, so same-named jobs of one run all stay; an app has no job
+    identity and may replace a run within a suite, so only its newest run counts. Commit statuses
+    already arrive as the latest per context.
     """
 
     def check_of(node: dict) -> tuple:
@@ -216,20 +218,21 @@ def _latest(nodes: list[dict]) -> list[dict]:
         source = workflow or (suite.get("app") or {}).get("name")
         return source, workflow_run.get("event"), node.get("name")
 
-    def suite_of(node: dict) -> int | None:
-        return (node.get("checkSuite") or {}).get("databaseId")
+    def generation_of(node: dict) -> int | None:
+        suite = node.get("checkSuite") or {}
+        return suite.get("databaseId") if suite.get("workflowRun") else node.get("databaseId")
 
     nodes = [node for node in nodes if node]
     runs = [node for node in nodes if node.get("__typename") != "StatusContext"]
-    # Check run ids grow with time, so the last one per check names its newest suite.
+    # Check run ids grow with time, so the last one per check is its newest.
     newest = {
-        check_of(node): suite_of(node)
+        check_of(node): generation_of(node)
         for node in sorted(runs, key=lambda node: node.get("databaseId") or 0)
     }
     return [
         node
         for node in nodes
-        if node.get("__typename") == "StatusContext" or suite_of(node) == newest[check_of(node)]
+        if node.get("__typename") == "StatusContext" or generation_of(node) == newest[check_of(node)]
     ]
 
 

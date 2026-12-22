@@ -114,6 +114,8 @@ export function usePullRequestScans(request: ReviewRequest | undefined, workspac
   const visit = `${workspaceId}:${request?.id}:${headSha}`
   const [start, setStart] = useState(() => ({ visit, ...counts() }))
   if (start.visit !== visit) setStart({ visit, ...counts() })
+  // One measure for the pace and the message: every read of this visit, answered or failed.
+  const quickReadsDone = ({ answered, failed }: { answered: number; failed: number }) => answered - start.answered + failed - start.failed >= SCAN_IMPORT_POLLS
 
   const query = useQuery({
     queryKey,
@@ -123,13 +125,13 @@ export function usePullRequestScans(request: ReviewRequest | undefined, workspac
     enabled: Boolean(request && workspaceId),
     // Failed reads count here too, so an outage does not keep the quick pace up.
     refetchInterval: ({ state }) => !state.data?.some((scan) => scan.head_sha === headSha)
-      && state.dataUpdateCount + state.errorUpdateCount - start.answered - start.failed < SCAN_IMPORT_POLLS
+      && !quickReadsDone({ answered: state.dataUpdateCount, failed: state.errorUpdateCount })
       ? SCAN_IMPORT_POLL_MS : SCAN_POLL_MS,
     retry: false,
   })
-  const reads = counts().answered - start.answered
+  const now = counts()
   /** How far this visit has got in ruling out an import still on its way. */
-  const importCheck: 'first' | 'running' | 'done' = reads < 2 ? 'first' : reads < SCAN_IMPORT_POLLS ? 'running' : 'done'
+  const importCheck: 'first' | 'running' | 'done' = quickReadsDone(now) ? 'done' : now.answered - start.answered < 2 ? 'first' : 'running'
   return { ...query, importCheck }
 }
 
