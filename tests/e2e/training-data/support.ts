@@ -32,7 +32,7 @@ export async function mockTraining(page: Page, workspaceId: string) {
       case `training-samples/${sampleId}`:
         return route.fulfill({ json: {
           ...sample, head_sha: '123456789', scanner: { verdict: 'needs_review', reasons: ['Pricing differs'] },
-          links: { pr_url: 'https://github.com/example/catalogue/pull/33', repository_id: repositoryId, scan_run_id: 'scan', review_id: 'review' },
+          links: { pr_url: 'https://github.com/example/catalogue/pull/33', repository_id: repositoryId, scan_run_id: 'scan', review_id: 'review-1' },
           answer: { ...sample, risk_types: [{ key: 'misinformation', name: 'Misinformation' }], reason: 'Old pricing', decided_at: date },
           files: [{ id: 'file-id', path: sample.primary_path, status: 'captured', text: null, text_omitted: true, findings: [] }],
           history: [{ id: 1, kind: 'edited', revision: 2, actor_name: 'Alex Reviewer', created_at: date, details: {} }],

@@ -12,10 +12,10 @@ import { sectionTitles } from './sections'
 import '../training-data/training-data.css'
 
 const options = [
-  { value: null, label: 'Forever (default)' },
   { value: 30, label: '30 days' },
   { value: 90, label: '90 days' },
   { value: 365, label: '365 days' },
+  { value: null, label: 'Forever' },
 ] as const
 
 export function TrainingRetentionSection({ workspaceId, canEdit }: { workspaceId: string; canEdit: boolean }) {
@@ -42,36 +42,47 @@ function RetentionForm({ workspaceId, userId, current, canEdit }: { workspaceId:
   const changed = selected !== current
   const shortensRetention = selected !== null && (current === null || selected < current)
   const key = trainingKey(workspaceId, userId)
+  // Save and Cancel leave the page once nothing differs, so focus goes back to the chosen period.
+  const focusChoice = () => document.querySelector<HTMLInputElement>(`input[name="${id}"]:checked`)
+  const discard = () => {
+    setDraft(undefined)
+    save.reset()
+    requestAnimationFrame(() => focusChoice()?.focus())
+  }
   const save = useMutation({
     mutationFn: (days: RetentionDays) => trainingApi.saveRetention(workspaceId, days),
     onSuccess: (settings) => {
       queryClient.setQueryData([...key, 'retention'], settings)
       setDraft(undefined)
       setConfirm(false)
+      requestAnimationFrame(() => focusChoice()?.focus())
       toast.success('Training retention saved')
     },
   })
 
   return <section className="training-retention">
-    <div>
-      <h2><label htmlFor={canEdit ? id : undefined}>Keep training file text</label></h2>
-      <p id={`${id}-help`}>When a sample reaches this age, its file text is deleted and the sample is marked Incomplete. Labels, scanner output and review history are kept.</p>
-      {!canEdit && <p>Only the workspace owner can change this setting.</p>}
-    </div>
+    <h2 id={`${id}-title`}>Keep training file text</h2>
+    <p id={`${id}-help`}>When a sample reaches this age, its file text is deleted and the sample is marked Incomplete. Labels, scanner output and review history are kept.</p>
     {canEdit
-      ? <div className="training-retention-controls">
-        <select id={id} className="training-select" value={selected ?? 'forever'} aria-describedby={`${id}-help`} disabled={save.isPending} onChange={(event) => {
-          save.reset()
-          setDraft(options.find(({ value }) => String(value ?? 'forever') === event.target.value)?.value)
-        }}>
-          {options.map(({ value, label }) => <option key={label} value={value ?? 'forever'}>{label}</option>)}
-        </select>
+      ? <>
+        <div role="radiogroup" aria-labelledby={`${id}-title`} aria-describedby={`${id}-help`} className="training-retention-choices">
+          {options.map(({ value, label }) => <label key={label}>
+            <input type="radio" name={id} checked={selected === value} disabled={save.isPending} onChange={() => {
+              save.reset()
+              setDraft(value)
+            }} />
+            <span>{label}</span>
+          </label>)}
+        </div>
         <AlertDialog open={confirm} onOpenChange={(open) => { if (!save.isPending) { setConfirm(open); save.reset() } }}>
-          <Button id={`${id}-save`} disabled={!changed || save.isPending} onClick={() => {
-            if (shortensRetention) setConfirm(true)
-            else save.mutate(selected)
-          }}>{save.isPending ? 'Saving…' : 'Save retention'}</Button>
-          <AlertDialogContent finalFocus={() => document.getElementById(`${id}-save`) ?? false}>
+          {changed && <div className="training-retention-actions">
+            <Button id={`${id}-save`} className="primary-action" disabled={save.isPending} onClick={() => {
+              if (shortensRetention) setConfirm(true)
+              else save.mutate(selected)
+            }}>{save.isPending ? 'Saving…' : 'Save changes'}</Button>
+            <Button variant="ghost" disabled={save.isPending} onClick={discard}>Cancel</Button>
+          </div>}
+          <AlertDialogContent finalFocus={() => document.getElementById(`${id}-save`) ?? focusChoice() ?? false}>
             <AlertDialogHeader>
               <AlertDialogTitle>Delete older training file text?</AlertDialogTitle>
               <AlertDialogDescription>File text from samples older than {selected} days will be permanently deleted. Labels, scanner output and review history will stay.</AlertDialogDescription>
@@ -83,8 +94,11 @@ function RetentionForm({ workspaceId, userId, current, canEdit }: { workspaceId:
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-      </div>
-      : <strong>{options.find(({ value }) => value === current)?.label}</strong>}
+      </>
+      : <>
+        <strong>{current === null ? 'Forever (default)' : `${current} days`}</strong>
+        <p>Only the workspace owner can change this setting.</p>
+      </>}
     {save.isError && !confirm && <StateNotice kind="error" message="Could not save training retention. Try again." />}
   </section>
 }

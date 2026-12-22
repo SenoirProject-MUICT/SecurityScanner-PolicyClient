@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createBrowserRouter, isRouteErrorResponse, matchRoutes, Navigate, Outlet, replace, useLocation, useMatches, useNavigate, useParams, useRouteError, useSearchParams, type LoaderFunctionArgs } from 'react-router'
+import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, replace, useLocation, useMatches, useNavigate, useParams, useRouteError, useSearchParams, type LoaderFunctionArgs } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
@@ -42,14 +42,8 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       ] },
       { path: 'repositories/:repositoryId/:requestId', lazy: async () => ({ Component: (await import('@/pages/review-detail/page')).ReviewDetailPage }) },
       { element: <RoleRouteLayout allow={canAccessTrainingData} notice="Only a security admin or the workspace owner can open Training data" toastId="training-route-guard" />, children: [
-        { path: 'training-data', lazy: async () => {
-          const { TrainingDataPage } = await import('@/pages/training-data/page')
-          return { Component: () => <TrainingDataPage hasRoute={hasRoute} /> }
-        } },
-        { path: 'training-data/:sampleId', lazy: async () => {
-          const { TrainingDetailPage } = await import('@/pages/training-data/detail')
-          return { Component: () => <TrainingDetailPage hasRoute={hasRoute} /> }
-        } },
+        { path: 'training-data', lazy: async () => ({ Component: (await import('@/pages/training-data/page')).TrainingDataPage }) },
+        { path: 'training-data/:sampleId', lazy: async () => ({ Component: (await import('@/pages/training-data/detail')).TrainingDetailPage }) },
       ] },
       // Members and Workspace settings belong to the owner; the assistant writes policies, so it stays with the writers.
       // Team moved into Workspace settings; old links and bookmarks land on its Members section.
@@ -79,12 +73,6 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
   }] : []),
   { path: '*', element: <Navigate to="/" replace /> },
 ] }])
-
-/** Optional destinations may be deployed independently of the UI linking to them. */
-function hasRoute(path: string) {
-  const route = matchRoutes(router.routes, path)?.at(-1)?.route
-  return Boolean(route && route.path !== '*')
-}
 
 /** /:workspace/settings → /:workspace?settings=account, keeping the history entry flagged as an in-app open off. */
 function RedirectToSettings({ section }: { section: string }) {

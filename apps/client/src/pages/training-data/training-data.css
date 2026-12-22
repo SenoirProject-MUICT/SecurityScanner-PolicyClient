@@ -143,23 +143,35 @@
 .training-standalone-findings { padding: 12px; }
 .training-retention {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(150px, 210px);
-  align-items: start;
-  gap: 14px;
+  justify-items: start;
   border-top: 1px solid var(--border-subtle);
   padding: 18px 0;
 }
 .training-retention h2 { font-weight: 650; }
 .training-retention p { color: var(--text-secondary); margin-top: 5px; }
-.training-retention-controls { display: grid; gap: 8px; justify-items: end; }
+.training-retention p { max-width: 64ch; }
+.training-retention > strong { margin-top: 12px; }
+.training-retention-choices { display: flex; flex-wrap: wrap; margin-top: 14px; border: 1px solid var(--border-control); border-radius: var(--radius-control); overflow: hidden; }
+.training-retention-choices label { position: relative; display: flex; }
+.training-retention-choices label + label { border-left: 1px solid var(--border-control); }
+.training-retention-choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.training-retention-choices span { display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; }
+.training-retention-choices input:hover:not(:disabled):not(:checked) + span { background: var(--surface-hover); }
+.training-retention-choices input:checked + span { color: var(--brand-foreground); background: var(--brand); }
+.training-retention-choices input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: -4px; }
+.training-retention-choices input:checked:focus-visible + span { outline-color: var(--brand-foreground); }
+.training-retention-choices input:disabled { cursor: not-allowed; }
+.training-retention-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 
 @media (max-width: 767px) {
   .training-header { grid-template-columns: 1fr; gap: 10px; }
   .training-summary { grid-row: 2; }
   .training-summary-counts { gap: 4px 10px; }
   .training-toolbar { justify-content: flex-start; }
-  .training-detail-grid, .training-retention { grid-template-columns: 1fr; }
-  .training-retention-controls { justify-items: start; }
+  .training-detail-grid { grid-template-columns: 1fr; }
+  .training-retention-choices { display: grid; grid-template-columns: repeat(4, 1fr); justify-self: stretch; }
+  .training-retention-choices span { flex: 1; justify-content: center; min-height: 44px; padding: 0 2px; white-space: nowrap; }
+  .training-retention-actions button { min-height: 44px; }
   .training-chip, .training-applied .training-retention-link { min-height: 32px; }
   .training-applied .training-retention-link { display: inline-flex; align-items: center; }
   .training-sheet-actions { flex-direction: row; justify-content: space-between; }
