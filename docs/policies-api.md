@@ -312,7 +312,7 @@ No owner, author or reviewer field is included, so this endpoint carries no pers
 | `400` | The key was sent over plain HTTP from another machine (`API keys must be sent over HTTPS.`). | Use `https://` (a TLS proxy on the same machine as the API works too), or call from `localhost`. |
 | `401` | No bearer token, or a key that is malformed, unknown, revoked or expired (`Invalid or missing API key.`, with `WWW-Authenticate: Bearer`). A user session token is not accepted here and also gets `401`. | Use a `scanner:policies:read` key; check its `expiresAt` and create a new one when needed. |
 | `403` | The key lacks `scanner:policies:read` (for example a `policies:read` key) or belongs to another workspace (`This API key does not have the scope this endpoint needs.` / `This API key cannot access this workspace.`). | Create a scanner key for this workspace through the API and use that workspace's id in the URL. |
-| `413` | The workspace has more than 5,000 policies, or the response would be larger than 1.5 MiB. The list is **never** truncated to fit. | Use the [paginated endpoint](#4-endpoint-reference) instead. |
+| `413` | The workspace has more than 5,000 policies, or the response would be larger than 1.5 MiB. The list is **never** truncated to fit. | Use the [paginated endpoint](#4-endpoint-reference) with a separate `policies:read` key: a scanner key gets `403` there. Paging returns only the effective policies for the `status` and `on` you request, not the scanner's full snapshot (inactive, scheduled and expired ones with `enabled: false`); see [Fetch all pages](#fetch-all-pages). |
 | `422` | `on` is not a valid `YYYY-MM-DD` date. | Pass a real date, for example `?on=2026-01-20`. |
 | `429` | The key made more than 30 requests in a minute, the same rejected key was sent too often from your address, or too many key lookups are running at once. The answer carries `Retry-After` seconds. | Wait the number of seconds in `Retry-After`, then retry. Send `If-None-Match` so unchanged polls cost you a `304` instead of a full body. |
 
@@ -326,8 +326,19 @@ With a `policies:read` key, walk `offset` until you have collected `total` polic
 limit=200
 offset=0
 while :; do
-  page=$(curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
-    "$API/workspaces/$WORKSPACE_ID/policies?status=active&limit=$limit&offset=$offset")
+  # --fail-with-body makes a non-2xx answer exit non-zero instead of handing the
+  # {"detail": "…"} error body to jq as if it were a page.
+  page=$(curl --fail-with-body -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
+    "$API/workspaces/$WORKSPACE_ID/policies?status=active&limit=$limit&offset=$offset") || {
+    echo "Request failed; stop instead of using a partial policy set." >&2
+    exit 1
+  }
+  # Validate the page before using it: an empty or unexpected body must not look like
+  # "no more policies".
+  jq -e '(.items | type == "array") and (.total | type == "number")' >/dev/null <<<"$page" || {
+    echo "Unexpected response; stop instead of using a partial policy set." >&2
+    exit 1
+  }
   jq '.items[]' <<<"$page"
   count=$(jq '.items | length' <<<"$page")
   total=$(jq '.total' <<<"$page")
@@ -336,8 +347,17 @@ while :; do
 done
 ```
 
-For a scanner that needs everything at once, use the scanner endpoint and handle `413` by falling
-back to paging.
+This pages the policies that are **enabled on the date in `on`** (UTC today by default). Repeat with
+`status=inactive` if you also need the turned-off ones.
+
+If your workspace is too large for the scanner endpoint (`413`), paging is the fallback — but it is
+not a drop-in replacement for the scanner snapshot:
+
+- A **scanner key gets `403`** on this route, so use a separate `policies:read` key.
+- The paginated list only returns the `status` and date you ask for: `status=active` with `on`
+  leaves out inactive policies and active ones that are scheduled or expired. The scanner response
+  includes all of them with `enabled: false`. Paging can retrieve the enabled set (and the inactive
+  set separately), but it cannot reproduce that one full snapshot.
 
 ### Use ETag / If-None-Match
 
@@ -368,13 +388,17 @@ curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
   | jq '[.policies[] | select(.enabled)]'
 ```
 
-On the paginated endpoint there is no `enabled` flag; filter by `status` and pass `on` instead:
+On the paginated endpoint there is no `enabled` flag. With `status=active` and `on`, the API already
+filters out scheduled and expired policies, so every item in the page is enabled:
 
 ```sh
 curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
   "$API/workspaces/$WORKSPACE_ID/policies?status=active&on=2026-01-20&limit=200" \
-  | jq '[.items[] | select(.status == "active")]'
+  | jq '.items[]'
 ```
+
+The returned page covers only active and effective policies for that date; the scanner response
+additionally lists inactive ones with `enabled: false`.
 
 ### Postman
 
