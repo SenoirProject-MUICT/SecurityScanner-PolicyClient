@@ -83,7 +83,7 @@ def today() -> str:
     return datetime.now(UTC).date().isoformat()
 
 
-def load_policy_set(workspace_id: str, as_of: str) -> PolicySet:
+def load_policy_set(workspace_id: str, as_of: str, enabled_only: bool = False) -> PolicySet:
     try:
         rows = repository.list_scanner_policy_rows(
             get_admin_client(), workspace_id, MAX_POLICIES, MAX_RESPONSE_BYTES
@@ -99,7 +99,13 @@ def load_policy_set(workspace_id: str, as_of: str) -> PolicySet:
     ]
     if len(kept) > MAX_POLICIES:
         raise _too_big(f"{MAX_POLICIES}")
-    policies = [_map(row, as_of) for row in sorted(kept, key=lambda r: r["id"])]
+    # The 5,000-row and 1.5 MiB limits guard the whole workspace, not the filtered list: the read
+    # above is the whole read, and filtering happens only after it. `enabled_only` reuses
+    # `_enabled`, so the rule lives in one place.
+    ordered = sorted(kept, key=lambda r: r["id"])
+    if enabled_only:
+        ordered = [row for row in ordered if _enabled(row, as_of)]
+    policies = [_map(row, as_of) for row in ordered]
     digest = hashlib.sha256(
         _canonical({"asOf": as_of, "policies": policies}).encode("utf-8")
     ).hexdigest()

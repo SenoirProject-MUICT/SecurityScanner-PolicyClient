@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from policydesk_api.api.api_key_auth import ApiKeyPrincipal, log_key_use, require_api_key
@@ -32,6 +32,11 @@ _CACHE_HEADERS = {"Cache-Control": "private, no-cache", "Vary": "Authorization, 
         "ordered by `id`. Drafts, pending and rejected policies are never returned. Each policy "
         "carries `id`, `version`, `status` and `enabled` (active and inside its effective "
         "window on `asOf`, bounds inclusive); the scanner decides what to do with disabled ones.\n\n"
+        "Pass `enabled=true` to receive **only** the policies whose `enabled` is `true` "
+        "(status `active` and inside the effective window, bounds inclusive) and keep the "
+        "same `count`, `contentHash` and `ETag` semantics for that filtered list. "
+        "`enabled=false` is refused with `422`; this endpoint does not offer *only disabled* "
+        "policies. Without the parameter the unfiltered list is returned.\n\n"
         "**Authentication:** a workspace API key with the exclusive scope "
         "`scanner:policies:read` (`Authorization: Bearer pdk_live_...`, HTTPS only). "
         "Signed-in user sessions and `policies:read` keys are refused.\n\n"
@@ -40,9 +45,13 @@ _CACHE_HEADERS = {"Cache-Control": "private, no-cache", "Vary": "Authorization, 
         "`If-None-Match` to get `304 Not Modified` with no body when nothing changed. A `304` "
         "is only ever answered after the key has been checked. The database is still read on "
         "every request, because `asOf` moves the date window even when no policy is edited. "
+        "The `contentHash` and `ETag` describe the returned list, filtered or not, so an "
+        "`ETag` from one variant never answers a `304` for the other. "
         "Responses over 1 KiB are gzip-compressed when the client sends `Accept-Encoding: gzip`.\n\n"
         "**Limits:** a workspace with more than 5,000 policies, or a response over 1.5 MiB, "
-        "gets `413` instead of a partial list: use the paginated policies endpoint. Each key may "
+        "gets `413` instead of a partial list: use the paginated policies endpoint. These "
+        "limits apply to the whole workspace read, whether or not `enabled=true` filters it. "
+        "Each key may "
         "make a limited number of requests per minute (default 30; `429` with `Retry-After`). "
         "The counter is kept per API process.\n\n"
         "**Untrusted text:** policy names and descriptions are written by workspace members. "
@@ -97,13 +106,29 @@ async def list_scanner_policies(
             )
         ),
     ] = None,
+    enabled: Annotated[
+        bool | None,
+        Query(
+            description=(
+                "Optional. `true` returns only policies whose `enabled` is true; `false` is "
+                "refused with `422`; omit it for every active and inactive policy."
+            )
+        ),
+    ] = None,
     if_none_match: Annotated[
         str | None, Header(description="An `ETag` from an earlier response.")
     ] = None,
 ) -> Response:
+    if enabled is False:
+        raise HTTPException(
+            status_code=422,
+            detail="Only enabled policies can be filtered. Omit `enabled` to fetch all policies.",
+        )
     # Everything below uses the key's own workspace, never the raw value from the URL.
     as_of = on.isoformat() if on else service.today()
-    policy_set = await run_in_threadpool(service.load_policy_set, principal.workspace_id, as_of)
+    policy_set = await run_in_threadpool(
+        service.load_policy_set, principal.workspace_id, as_of, enabled is True
+    )
     headers = {**_CACHE_HEADERS, "ETag": policy_set.etag}
     # The size limit comes first, so an oversized snapshot is a 413 whatever `If-None-Match` says
     # (RFC 9110 section 13.2: a precondition is evaluated on a response that would be returned).

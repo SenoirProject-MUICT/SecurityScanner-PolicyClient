@@ -65,6 +65,16 @@ curl -H "Authorization: Bearer $POLICY_DESK_API_KEY" "$API/<external route for t
 
 `lastUsedAt` is updated at most once every 5 minutes per key.
 
+## Scanner endpoint: every policy in one call
+
+`GET /api/v1/workspaces/{workspace_id}/scanner/policies` with a `scanner:policies:read` key returns **every** `active` and `inactive` policy of one workspace in one response, ordered by `id` (drafts, pending and rejected are never returned). Each policy has `enabled` (true when `status` is `active` and `asOf` falls inside `effectiveFrom`–`effectiveUntil`, both inclusive).
+
+- `?on=YYYY-MM-DD` sets the date `enabled` is evaluated for (default: UTC today).
+- `?enabled=true` returns **only** the policies whose `enabled` is true, and the response `count`, `contentHash` and `ETag` describe that filtered list. `?enabled=false` is refused with `422`: there is no "only disabled" mode; omit `enabled` to get the unfiltered list (the default, unchanged).
+- `ETag` is weak (`W/"<contentHash>"`), and `If-None-Match` returns `304` with no body when the content is unchanged (checked after the key). The `ETag` covers the returned list, so a tag from the unfiltered list never gives a `304` for a filtered list that differs, and vice versa.
+- Size limits apply to the **whole workspace** read, not to the filtered list: a workspace with more than 5,000 policies, or a response over 1.5 MiB, gets `413` even when `enabled=true` would return fewer policies. Use the paginated list for such a workspace. Requests are limited to 30 per key per minute (`429` with `Retry-After`).
+- The API key must be a `scanner:policies:read` key for the workspace in the URL (`401` for a bad key, `403` for the wrong scope or workspace).
+
 ## List keys
 
 `GET /api/v1/api-keys?workspace_id=…` returns one page of the workspace's keys (newest first; `limit` 1–200, default 100, and `offset`; a page shorter than `limit` is the last) with `prefix`, `scopes`, `createdAt`, `lastUsedAt`, `expiresAt` and `revokedAt`. It never returns the key or its hash.
