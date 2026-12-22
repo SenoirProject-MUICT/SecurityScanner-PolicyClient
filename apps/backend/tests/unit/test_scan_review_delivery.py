@@ -37,7 +37,6 @@ AREAS = {
     "/commits": "checks",
     "/check-runs": "checks",
     "/actions": "actions",
-    "/git": "contents",
 }
 
 
@@ -50,11 +49,7 @@ class FakeGitHub:
         ]
         self.run_status = "completed"
         self.pull = {"state": "open", "head": {"sha": HEAD}, "base": {"ref": "main"}}
-        self.tip = "e" * 40  # the target branch, as the scan found it and as it is now
-        self.notices = [
-            {"title": "zentra-base-ref", "message": "main"},
-            {"title": "zentra-base-sha", "message": self.tip},
-        ]
+        self.notices = [{"title": "zentra-base-ref", "message": "main"}]
         self.workflow = _workflow()
         self.permissions = dict(GRANTED)
         self.app_permissions = dict(GRANTED)
@@ -103,8 +98,6 @@ class FakeGitHub:
             return httpx.Response(200, json={"check_runs": self.checks})
         if path == "/actions/runs/99":
             return httpx.Response(200, json={"id": 99, "status": self.run_status})
-        if path == "/git/ref/heads/main":
-            return httpx.Response(200, json={"object": {"sha": self.tip}})
         if path == "/actions/runs/99/attempts/1/jobs":
             return httpx.Response(200, json={"jobs": self.jobs})
         if path == "/check-runs/500/annotations":
@@ -428,8 +421,6 @@ def test_a_refused_approval_does_not_say_the_pull_request_can_be_merged(world):
     [
         lambda g: g.pull.update(base={"ref": "release"}),  # retargeted after the scan
         lambda g: g.notices.clear(),
-        lambda g: setattr(g, "tip", "f" * 40),  # new commits on the target branch
-        lambda g: g.notices.pop(),  # the scan did not say which commit it saw
         lambda g: g.notices.append({"title": "zentra-base-ref", "message": "release"}),
     ],
 )
@@ -439,8 +430,9 @@ def test_an_approval_needs_the_base_branch_the_scan_compared_against(world, chan
     assert _send(store) == ("skipped", "base_changed")
     assert github.writes == []
     # A re-run replays the original event, old base included: only a push scans the new one.
-    assert "target branch changed or got new commits" in store.review["github_reason"]
+    assert "target branch changed" in store.review["github_reason"]
     assert "Push a commit" in store.review["github_reason"]
+    assert "re-running the workflow is not enough" in store.review["github_reason"]
 
 
 def test_a_risky_decision_is_published_whatever_the_base_branch(world):

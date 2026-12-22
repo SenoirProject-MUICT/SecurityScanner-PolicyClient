@@ -40,7 +40,6 @@ SCAN_JOB = "scan"
 DECISION_JOB = "decision"
 EXIT_NOTICE = "zentra-exit-code"
 BASE_NOTICE = "zentra-base-ref"
-BASE_SHA_NOTICE = "zentra-base-sha"
 
 
 def review_external_id(pr_number: int, run_id: int, attempt: int) -> str:
@@ -57,9 +56,8 @@ _CONFIRM_SCAN = """\
           RUN_ATTEMPT: ${{ github.run_attempt }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
-          # An approval holds only while the target branch is the one, at the commit, seen here.
+          # An approval holds only while the pull request still targets the branch compared against.
           echo "::notice title=zentra-base-ref::${BASE_REF//%/%25}"
-          echo "::notice title=zentra-base-sha::$(git rev-parse --verify -q "refs/remotes/origin/$BASE_REF")"
           case "$EXIT_CODE" in
             0|1|2)
               echo "::notice title=zentra-exit-code::$EXIT_CODE"

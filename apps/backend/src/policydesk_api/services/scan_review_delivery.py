@@ -21,7 +21,6 @@ from policydesk_api.repositories import scan_reviews as repository
 from policydesk_api.services.scanner_configuration import file_content
 from policydesk_api.services.scanner_setup_files import (
     BASE_NOTICE,
-    BASE_SHA_NOTICE,
     DECISION_JOB,
     REVIEW_CHECK_NAME,
     SCAN_JOB,
@@ -56,8 +55,8 @@ def _failed(code: str, reason: str, url: str | None = None) -> Outcome:
 SENT = Outcome("sent")
 BASE_CHANGED = _skipped(
     "base_changed",
-    "The pull request\u2019s target branch changed or got new commits since this scan, so it "
-    "needs a new scan. Push a commit to the pull request, for example with Update branch.",
+    "The pull request\u2019s target branch changed since this scan, so it needs a new scan. "
+    "Push a commit to the pull request: re-running the workflow is not enough.",
 )
 SCAN_REPLACED = _skipped("scan_replaced", "A newer scan replaced the one this decision is for.")
 WORKFLOW_OUTDATED = _skipped(
@@ -150,7 +149,7 @@ def _send(admin, review: dict) -> Outcome:
 
     safe = review["decision"] == "safe"
     base = (pull.get("base") or {}).get("ref")
-    if safe and not _base_unchanged(reader, scan, base):
+    if safe and _scanned_base(reader, scan) != base:
         return BASE_CHANGED
     _write_check(github, app_id, number, scan, safe)
     run_id = scan["provider_run_id"]
@@ -168,22 +167,18 @@ def _send(admin, review: dict) -> Outcome:
     return outcome
 
 
-def _base_unchanged(github: GitHubReviews, scan: dict, base: str | None) -> bool:
-    """Whether the scan saw this target branch, at the commit it points to now.
-
-    The scan job says both, exactly once each. The pull request's own base.sha is not used: it does
-    not reliably follow the branch.
-    """
+def _scanned_base(github: GitHubReviews, scan: dict) -> str | None:
+    """The base branch the scan job says it compared against, if it says so exactly once."""
     jobs = github.jobs(scan["provider_run_id"], scan["run_attempt"], limit=100)
     found = [job for job in jobs if job.get("name") == SCAN_JOB]
-    if not base or len(found) != 1:
-        return False
-    notes = github.annotations(found[0]["id"], 100)
-    said = {
-        title: [note.get("message") for note in notes if note.get("title") == title]
-        for title in (BASE_NOTICE, BASE_SHA_NOTICE)
-    }
-    return said[BASE_NOTICE] == [base] and said[BASE_SHA_NOTICE] == [github.branch_head(base)]
+    if len(found) != 1:
+        return None
+    notes = [
+        note.get("message")
+        for note in github.annotations(found[0]["id"], 100)
+        if note.get("title") == BASE_NOTICE
+    ]
+    return notes[0] if len(notes) == 1 else None
 
 
 def _gate_of(github: GitHubReviews, path: str, head: str) -> int | None:

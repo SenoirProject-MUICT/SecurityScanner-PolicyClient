@@ -21,11 +21,14 @@ When a reviewer decides, Zentra stores the decision first. It then creates or up
 the `decision` job. The scan job is never re-run because of a decision, so a decision costs no intent
 analysis calls. If GitHub cannot be updated, the review page says why and offers **Try again**.
 
-An approval is only published while the pull request still targets the same branch **and that branch
-still points to the commit the scan saw** (the scan job writes both down). After a retarget, or any new
-commit on the target branch, update the pull request branch or push a commit to scan again. An
-unchanged approval is then reused and sent automatically. In a busy repository, review soon after the
-scan.
+An approval is only published while the pull request still targets the base branch the scan compared
+against (the scan job writes it down). After a retarget, push a new commit to scan again.
+
+The branch name is compared, not its commit. The target branch moves with every merge, so requiring the
+scanned commit would cancel every pending review and pay for a new scan each time; commits on the target
+branch went through their own check, which is what GitHub's normal model accepts. Block force pushes on
+the target branch, since rewriting it is not detected. Teams that want the strict behaviour can turn on
+**Require branches to be up to date before merging**, at the cost of extra scans.
 
 A new commit needs a new scan and a new decision. When the same content is scanned again under the same
 policy, and that scan is trusted and asks for review, the decision carries over and Zentra sends it
