@@ -13,6 +13,11 @@ def insert(db, table, values):
     return response.json()[0]
 
 
+def parse_timestamp(value: str) -> datetime:
+    """An aware instant from an API or Postgres timestamp, whatever its fraction or offset spelling."""
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
 def repository(db, workspace):
     provider_id = uuid.uuid4().int >> 66
     connection = insert(
@@ -436,7 +441,8 @@ def test_scanner_settings_audit_is_immutable_and_workspace_scoped(db, scanner_wo
     )
     assert imported["authority"] == "advisory"
     assert not imported["is_current_trusted"]
-    assert imported["trust_changed_at"] == change["changed_at"].replace("Z", "+00:00")
+    # Postgres drops trailing zeros from microseconds (…89876 vs …898760), so compare instants, not text.
+    assert parse_timestamp(imported["trust_changed_at"]) == parse_timestamp(change["changed_at"])
 
     response = admin.patch(path, workspace, json={"trust_default_branch_only": True})
     assert response.json()["trust_change"]["changed_by"] == admin.id
@@ -454,7 +460,7 @@ def test_scanner_settings_audit_is_immutable_and_workspace_scoped(db, scanner_wo
     assert completed["authority"] == "advisory"
     advisory = reviewer.get(f"/repositories/{repo}/scans", workspace).json()[0]
     assert advisory["advisory_reason"] == "trust_off"
-    assert advisory["trust_changed_at"] == change["changed_at"]
+    assert parse_timestamp(advisory["trust_changed_at"]) == parse_timestamp(change["changed_at"])
     assert "Trust checks were turned off" in advisory["advisory_reason_text"]
 
 
