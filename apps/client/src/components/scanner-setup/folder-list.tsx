@@ -11,12 +11,13 @@ type Props = {
   problems: Map<number, string>
   matches: GlobMatch[] | undefined
   onChange: (values: string[]) => void
+  disabled?: boolean
 }
 
 /** One editable glob per row, with how many files it matches and an example. */
-export function FolderList({ kind, heading, values, problems, matches, onChange }: Props) {
+export function FolderList({ kind, heading, values, problems, matches, onChange, disabled }: Props) {
   const noun = kind === 'skill' ? 'Skill folder' : 'Knowledge folder'
-  return <fieldset className="m-0 min-w-0 border-0 p-0">
+  return <fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0">
     <legend className="mb-2 text-[length:var(--type-base)] font-semibold">{heading}</legend>
     <ul className="m-0 flex list-none flex-col gap-3 p-0">
       {values.map((value, index) => {

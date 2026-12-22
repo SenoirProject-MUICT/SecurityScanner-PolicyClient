@@ -103,6 +103,19 @@ test.describe('Set up scanner wizard', () => {
     await expect(main.getByRole('alert')).toHaveCount(0)
   })
 
+  test('the choices are locked while the pull request is being opened, so no second request starts @regression', async ({ team }) => {
+    const page = await openWizard(team)
+    const main = page.getByRole('main')
+    const open = main.getByRole('button', { name: 'Open pull request' })
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:scanner-setup-open', '5000'))
+    await open.click()
+
+    await expect(open).toBeDisabled()
+    await expect(main.getByRole('textbox', { name: 'Skill folder 1' })).toBeDisabled()
+    await expect(main.getByRole('combobox', { name: 'Scanner version' })).toBeDisabled()
+    await expect(main.getByRole('heading', { name: /Pull request #\d+ is open/ })).toBeVisible({ timeout: 15_000 })
+  })
+
   test('existing files show as a diff, not a replacement @regression', async ({ team }) => {
     const page = await openWizard(team, 'policydesk-web')
     const main = page.getByRole('main')

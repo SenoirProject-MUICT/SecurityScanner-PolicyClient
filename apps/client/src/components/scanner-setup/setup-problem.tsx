@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { ApiError } from '@/libs/api/client'
 import type { SetupFile } from '@/libs/scanner-setup'
@@ -19,7 +20,7 @@ function grantLines(body: ApiError['body']) {
 }
 
 /** What went wrong when opening the pull request, in words, with the way forward. Rate limits get one line. */
-export function SetupProblem({ error, files }: { error: unknown; files: SetupFile[] }) {
+export function SetupProblem({ error, files, onRetry }: { error: unknown; files: SetupFile[]; onRetry?: () => void }) {
   if (!(error instanceof Error)) return null
   const api = error instanceof ApiError ? error : null
   if (api?.status === 429) {
@@ -38,6 +39,7 @@ export function SetupProblem({ error, files }: { error: unknown; files: SetupFil
       <ul className="mt-1 list-disc pl-5">{grant.map((line) => <li key={line}>{line}</li>)}</ul>
       <p className="mt-2 text-[length:var(--type-sm)] text-muted-foreground">On GitHub: Settings → Installations → Policy Desk → review the request. Then come back and open the pull request again.</p>
     </>}
+    {onRetry && <Button type="button" variant="outline" className="mt-4 max-sm:h-11" onClick={onRetry}>Check again</Button>}
     {copy.fallback && files.length > 0 && <div className="mt-4"><p className="font-medium">Or add the files yourself</p>
       <div className="mt-2 flex flex-wrap gap-2">{files.map((file) => <CopyButton key={file.path} size="sm" variant="outline" className="max-sm:h-11" content={file.content} aria-label={`Copy ${file.path}`}>{`Copy ${file.path}`}</CopyButton>)}</div></div>}
   </section>

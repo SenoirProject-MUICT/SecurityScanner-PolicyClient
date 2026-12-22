@@ -55,6 +55,18 @@ test.describe('Set up scanner, when something is in the way', () => {
     await expect(main.getByText(/Dana Reyes opened it for version 1\.3\.2/)).toBeVisible()
   })
 
+  test('offers a retry of the same choices after a preview problem the user can fix @regression', async ({ team }) => {
+    const page = await openWizard(team, 'payments-api', 'preview_workflow_name_taken')
+    const main = page.getByRole('main')
+    await expect(main.getByRole('heading', { name: 'The scanner workflow’s file name is taken' })).toBeVisible()
+    await expect(main.getByRole('button', { name: 'Open pull request' })).toBeDisabled()
+
+    await page.evaluate(() => sessionStorage.removeItem('mock-setup:preview_workflow_name_taken'))
+    await main.getByRole('button', { name: 'Check again' }).click()
+    await expect(main.getByRole('tablist', { name: 'Files in the pull request' })).toBeVisible()
+    await expect(main.getByRole('button', { name: 'Open pull request' })).toBeEnabled()
+  })
+
   test('links to a setup pull request that is already open instead of opening a second @regression', async ({ team }) => {
     const page = await openWizard(team, 'infra-config', 'existing_pr')
     const main = page.getByRole('main')

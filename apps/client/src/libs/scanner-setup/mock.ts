@@ -107,6 +107,7 @@ export const mockScannerSetup: ScannerSetupService = {
   },
   async preview(_workspaceId, repository, choices) {
     await simulateMockLoading('scanner-setup-preview')
+    if (flagged('preview_workflow_name_taken')) throw problem(409, 'workflow_name_taken', 'Both skillscan.yml and policydesk-skillscan.yml already exist and neither uses the scanner. Rename one of them and try again.')
     if (flagged('preview_permission_missing')) throw problem(409, 'permission_missing', 'A GitHub owner of this account needs to approve the new permission for the Policy Desk app. Until then, copy the files into the repository yourself.', { missing: ['workflows'], grant: ['Workflows: Read and write'] })
     if (flagged('preview_workflow_search_limited')) throw problem(409, 'workflow_search_limited', 'This repository has more than 20 workflow files, so Policy Desk cannot confirm that none of them already runs the scanner. Add the scanner files yourself, or remove workflows you no longer use and try again.')
     return buildPreview(repository, choices)
