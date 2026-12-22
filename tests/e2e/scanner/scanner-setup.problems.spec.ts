@@ -43,6 +43,15 @@ test.describe('Set up scanner, when something is in the way', () => {
     await expect(main.getByRole('button', { name: 'Open pull request' })).toBeDisabled()
   })
 
+  test('explains a missing permission as soon as the preview finds out @regression', async ({ team }) => {
+    const page = await openWizard(team, 'payments-api', 'preview_permission_missing')
+    const main = page.getByRole('main')
+
+    await expect(main.getByRole('heading', { name: 'Policy Desk needs one more permission on GitHub' })).toBeVisible()
+    await expect(main.getByText('Workflows: Read and write')).toBeVisible()
+    await expect(main.getByRole('button', { name: 'Open pull request' })).toBeDisabled()
+  })
+
   test('links to a setup pull request that is already open instead of opening a second @regression', async ({ team }) => {
     const page = await openWizard(team, 'infra-config')
     const main = page.getByRole('main')

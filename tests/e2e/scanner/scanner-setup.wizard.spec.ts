@@ -75,6 +75,7 @@ test.describe('Set up scanner wizard', () => {
     await page.evaluate(() => sessionStorage.setItem('mock-delay:scanner-setup-preview', '4000'))
     await main.getByRole('textbox', { name: 'Skill folder 1' }).fill('tools/agent-*')
     await expect(open).toBeDisabled()
+    await expect(main.getByText('Updating preview…')).toBeVisible()
     await expect(main.getByRole('tabpanel')).toContainText('tools/agent-*', { timeout: 10_000 })
     await expect(open).toBeEnabled()
   })
