@@ -49,9 +49,9 @@ export function ReviewDetailPage() {
   const { role } = useWorkspaceRole()
   const { request, isLoading, isPartial, error } = useReviewRequest(requestId)
   const live = usePullRequestStatus(requestId)
-  const scans = usePullRequestScans(request ?? undefined, workspaceId)
-  const { connections } = useRepositoryConnections()
   const headSha = live.status?.headSha ?? request?.headSha
+  const scans = usePullRequestScans(request ?? undefined, workspaceId, headSha)
+  const { connections } = useRepositoryConnections()
   const currentScan = scans.data?.find((scan) => scan.head_sha === headSha && scan.is_current_trusted && scan.authority === 'trusted')
   const verdict = trustedVerdict(currentScan)
   const defaultBranch = connections.flatMap((connection) => connection.repositories).find((repo) => repo.id === repositoryId)?.defaultBranch ?? request?.targetBranch ?? 'main'

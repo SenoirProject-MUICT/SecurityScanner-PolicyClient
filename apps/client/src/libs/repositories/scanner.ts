@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiRequest, queryString } from '@/libs/api/client'
 import type { components, paths } from '@/libs/api/scanner.generated'
@@ -94,28 +95,42 @@ export function useRepositoryVerdict(request: ReviewRequest) {
 }
 
 /**
- * Opening a pull request starts the import of its scans in the background, so an early empty answer
- * may only mean "not imported yet". Read a few more times, quickly, before settling down.
+ * Opening a pull request starts the import of its scans in the background, and nothing says when it
+ * has finished. An empty answer may only mean "not imported yet", so each visit to a head commit
+ * reads the list several times, quickly, before "there is no scan" can be said.
  */
 const SCAN_IMPORT_POLL_MS = 3_000
 const SCAN_IMPORT_POLLS = 8
 const SCAN_POLL_MS = 30_000
 
-export function usePullRequestScans(request: ReviewRequest | undefined, workspaceId: string | null | undefined) {
+export function usePullRequestScans(request: ReviewRequest | undefined, workspaceId: string | null | undefined, headSha = request?.headSha) {
   const queryClient = useQueryClient()
   const queryKey = ['pull-request-scans', workspaceId, request?.id]
+  const counts = () => {
+    const state = queryClient.getQueryState(queryKey)
+    return { answered: state?.dataUpdateCount ?? 0, failed: state?.errorUpdateCount ?? 0 }
+  }
+  // The cache outlives a visit, so reads are counted from where it stood when this one began.
+  const visit = `${workspaceId}:${request?.id}:${headSha}`
+  const [start, setStart] = useState(() => ({ visit, ...counts() }))
+  if (start.visit !== visit) setStart({ visit, ...counts() })
+
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => production
       ? listScans(`${requestPath(request!.id)}/scans`, workspaceId!, signal)
       : mockRead('pull-request-scans', () => mockScans(request!)),
     enabled: Boolean(request && workspaceId),
-    refetchInterval: ({ state }) => state.data && !state.data.some((scan) => scan.head_sha === request?.headSha) && state.dataUpdateCount < SCAN_IMPORT_POLLS
+    // Failed reads count here too, so an outage does not keep the quick pace up.
+    refetchInterval: ({ state }) => !state.data?.some((scan) => scan.head_sha === headSha)
+      && state.dataUpdateCount + state.errorUpdateCount - start.answered - start.failed < SCAN_IMPORT_POLLS
       ? SCAN_IMPORT_POLL_MS : SCAN_POLL_MS,
     retry: false,
   })
-  /** The list has been read at least twice, so an empty one is not just ahead of the import. */
-  return { ...query, isConfirmed: (queryClient.getQueryState(queryKey)?.dataUpdateCount ?? 0) > 1 }
+  const reads = counts().answered - start.answered
+  /** How far this visit has got in ruling out an import still on its way. */
+  const importCheck: 'first' | 'running' | 'done' = reads < 2 ? 'first' : reads < SCAN_IMPORT_POLLS ? 'running' : 'done'
+  return { ...query, importCheck }
 }
 
 export function useWorkflowChecks(request: ReviewRequest, enabled: boolean) {

@@ -22,7 +22,7 @@ test.describe('Checks diagram with workflow jobs', () => {
     const rail = page.getByRole('group', { name: 'Checks in start order' })
     const runs = page.getByRole('region', { name: /^Workflow runs on/ })
     await expect(rail.getByRole('group', { name: 'Policy Platform, 3 checks' })).toBeVisible()
-    await expect(page.getByText('No security scan for this pull request yet.')).toBeVisible()
+    await expect(page.getByText('Checking for a security scan…')).toBeVisible()
     await expect(runs).toBeHidden()
     const before = await rail.boundingBox()
 

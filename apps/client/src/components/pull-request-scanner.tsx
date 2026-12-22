@@ -53,13 +53,16 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   </LoadingStatus>
 
   if (scans.isPending) return loading
-  if (scans.isError && !scans.data) return <StateView kind="error" size="section" title="Security scan couldn’t load"
+  // An empty list left from an earlier read proves nothing once reading fails.
+  if (scans.isError && (!scans.data || (!runs.length && !isScanning && scanner.status?.status !== 'not_set_up'))) return <StateView kind="error" size="section" title="Security scan couldn’t load"
     description="Scanner results are temporarily unavailable." action={retry} />
   if (!runs.length && !isScanning) {
     // Without a scanner there is nothing to wait for and nothing to say.
     if (scanner.status?.status === 'not_set_up') return null
-    if (scanner.isLoading || !scans.isConfirmed) return loading
-    return <p className="mb-8 text-sm text-muted-foreground">No security scan for this pull request yet.</p>
+    if (scanner.isLoading || scans.importCheck === 'first') return loading
+    return <p role="status" className="mb-8 text-sm text-muted-foreground">
+      {scans.importCheck === 'running' ? 'Checking for a security scan…' : 'No security scan for this pull request yet.'}
+    </p>
   }
 
   let reviewStatus: string | undefined
