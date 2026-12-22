@@ -687,6 +687,40 @@ def test_enabled_true_still_applies_the_byte_limit_to_the_whole_workspace(web, t
     assert response.status_code == 413
 
 
+def test_enabled_true_checks_the_exact_unfiltered_size_before_dropping_disabled_rows(
+    web, table, scanner_key, monkeypatch
+):
+    """The repository's byte check counts only names and descriptions (a lower bound); the
+    exact limit is enforced on the rendered body. Filtering must not shrink the measured body
+    below the limit: an oversized workspace is a 413 even when `enabled=true` would drop rows."""
+    table.add("p1", "inactive", description="x" * 400)
+    full = web.get(B, params={"on": TODAY}, headers=bearer(scanner_key))
+    assert full.status_code == 200
+    size = len(full.content)
+    assert table.too_large is False  # the repository did not refuse it early
+
+    monkeypatch.setattr(scanner_service, "MAX_RESPONSE_BYTES", size - 1)
+    over = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+
+    assert over.status_code == 413
+    assert "more policies than one response can hold" in over.json()["detail"]
+    assert "Use the paginated endpoint." in over.json()["detail"]
+
+
+def test_enabled_true_with_a_filtered_list_that_fits_is_200_when_the_whole_snapshot_fits(
+    web, table, scanner_key, monkeypatch
+):
+    table.add("p1", "inactive", description="x" * 400)
+    size = len(web.get(B, params={"on": TODAY}, headers=bearer(scanner_key)).content)
+
+    monkeypatch.setattr(scanner_service, "MAX_RESPONSE_BYTES", size)
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+
+    assert response.status_code == 200
+    assert response.json()["count"] == 0
+    assert response.json()["policies"] == []
+
+
 def test_the_unfiltered_etag_never_304s_the_filtered_list_when_they_differ(web, table, scanner_key):
     table.add("p-on")
     table.add("p-off", "inactive")

@@ -83,6 +83,12 @@ def today() -> str:
     return datetime.now(UTC).date().isoformat()
 
 
+def _digest(as_of: str, policies: list[dict]) -> str:
+    return hashlib.sha256(
+        _canonical({"asOf": as_of, "policies": policies}).encode("utf-8")
+    ).hexdigest()
+
+
 def load_policy_set(workspace_id: str, as_of: str, enabled_only: bool = False) -> PolicySet:
     try:
         rows = repository.list_scanner_policy_rows(
@@ -103,12 +109,16 @@ def load_policy_set(workspace_id: str, as_of: str, enabled_only: bool = False) -
     # above is the whole read, and filtering happens only after it. `enabled_only` reuses
     # `_enabled`, so the rule lives in one place.
     ordered = sorted(kept, key=lambda r: r["id"])
-    if enabled_only:
-        ordered = [row for row in ordered if _enabled(row, as_of)]
     policies = [_map(row, as_of) for row in ordered]
-    digest = hashlib.sha256(
-        _canonical({"asOf": as_of, "policies": policies}).encode("utf-8")
-    ).hexdigest()
+    if enabled_only:
+        # The repository's byte check is only a lower bound (names and descriptions), so the
+        # exact size is enforced on the rendered body. Measure the unfiltered body before
+        # dropping disabled rows: otherwise a workspace whose full snapshot is too large could
+        # return 200 with `enabled=true` once the filtered list is small enough. The returned
+        # `contentHash` still describes the filtered list.
+        render_body(PolicySet(workspace_id, as_of, policies, _digest(as_of, policies)))
+        policies = [policy for policy in policies if policy["enabled"]]
+    digest = _digest(as_of, policies)
     return PolicySet(workspace_id, as_of, policies, digest)
 
 
