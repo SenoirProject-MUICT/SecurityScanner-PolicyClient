@@ -1,4 +1,4 @@
-import { buildLifecycle } from '../../../apps/client/src/libs/repositories/lifecycle'
+import { buildLifecycle, verdict } from '../../../apps/client/src/libs/repositories/lifecycle'
 import type { PullRequestCheck, PullRequestStatus, ReviewRequest } from '../../../apps/client/src/libs/repositories'
 import { expect, test } from '../support/fixtures'
 
@@ -50,5 +50,46 @@ test.describe('Lifecycle merge step', () => {
     expect(step.summary).not.toBe('Ready to merge')
     expect(step.summary).toContain('Checking')
     expect(step.holding).toBeNull()
+  })
+})
+
+test.describe('Pull request verdict', () => {
+  const headline = (over: Partial<PullRequestStatus>) => verdict(status(over)).headline
+  const failed = [check('Unit tests', 'failure')]
+  const running = [check('Unit tests', 'in_progress'), check('Lint', 'queued')]
+  const linked = (reason: string) => ({ githubLogin: 'sec-admin', actions: { merge: { allowed: false, reason }, close: { allowed: true, reason: null }, reopen: { allowed: false, reason: null } } })
+
+  test('says the one thing that holds the pull request @regression', async () => {
+    expect(headline({ checks: failed })).toBe('Unit tests failed')
+    expect(headline({ checks: [check('Unit tests', 'cancelled')] })).toBe('Unit tests cancelled')
+    expect(headline({ checks: running })).toBe('Waiting for 2 checks')
+    // With an optional check also running, the count says which ones it means.
+    expect(headline({ checks: [check('Unit tests', 'in_progress'), check('Preview', 'queued', false)] })).toBe('Waiting for 1 required check')
+    expect(headline({ isDraft: true })).toBe('Still a draft')
+    expect(headline({ mergeable: 'conflicting' })).toBe('Conflicts with main')
+    expect(headline({ mergeState: 'behind' })).toBe('Behind main')
+    expect(headline({ reviewDecision: 'review_required' })).toBe('Waiting for a review')
+    expect(headline({ reviewDecision: 'changes_requested' })).toBe('Changes requested')
+    expect(headline({ mergeState: 'blocked' })).toBe('Blocked by branch protection')
+    expect(headline({ mergeable: 'unknown' })).toBe('Checking whether it can merge')
+    expect(headline(linked('GitHub says no.'))).toBe('Not ready to merge')
+    expect(headline({ state: 'merged' })).toBe('Merged')
+    expect(headline({ state: 'closed' })).toBe('Closed without merging')
+    expect(headline({})).toBe('Ready to merge')
+  })
+
+  test('a failed required check outranks a draft, and a draft outranks a running check @regression', async () => {
+    expect(headline({ isDraft: true, checks: failed })).toBe('Unit tests failed')
+    expect(headline({ isDraft: true, checks: running })).toBe('Still a draft')
+  })
+
+  test('a failing optional check does not hold the merge and is still mentioned @regression', async () => {
+    const result = verdict(status({ mergeState: 'unstable', checks: [check('Lint', 'failure', false)] }))
+    expect(result.headline).toBe('Ready to merge')
+    expect(result.why).toContain('not required')
+  })
+
+  test('uses GitHub’s own reason once the account is authorized @regression', async () => {
+    expect(verdict(status({ isDraft: true, ...linked('This is a draft.') })).why).toBe('This is a draft.')
   })
 })

@@ -8,10 +8,10 @@ import { checksNoun, usePreferencesStore } from '@/stores/preferences-store'
 const bar = 'bg-[var(--surface-hover,var(--muted))]'
 
 export function MergeBarSkeleton() {
-  return <div aria-busy="true" className="mb-8 min-h-[96px] max-sm:min-h-[168px]"><div className="flex min-h-[72px] flex-col gap-3 rounded-[var(--radius-surface,0.75rem)] border p-3 max-sm:min-h-[150px] sm:flex-row sm:items-center sm:justify-between sm:px-4">
-    <div className="flex gap-5"><Skeleton className={cn('h-4 w-24', bar)} /><Skeleton className={cn('h-4 w-28', bar)} /><Skeleton className={cn('h-4 w-24', bar)} /></div>
-    <div className="flex gap-2"><Skeleton className={cn('h-8 w-36', bar)} /><Skeleton className={cn('h-8 w-24', bar)} /></div>
-  </div></div>
+  return <div aria-busy="true" className="flex flex-col gap-3 max-lg:min-h-[8.75rem]">
+    <div className="flex gap-2.5"><Skeleton className={cn('size-5 rounded-full', bar)} /><div className="flex flex-col gap-2"><Skeleton className={cn('h-5 w-40', bar)} /><Skeleton className={cn('h-4 w-52', bar)} /></div></div>
+    <div className="flex gap-2 pl-[1.875rem]"><Skeleton className={cn('h-8 w-24 max-sm:h-11', bar)} /><Skeleton className={cn('h-8 w-36 max-sm:h-11', bar)} /></div>
+  </div>
 }
 
 export function ChecksSkeleton() {

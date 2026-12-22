@@ -121,7 +121,7 @@ test.describe('Pull request detail tabs', () => {
     await page.keyboard.press('Escape')
 
     await expect(page.getByRole('tab', { name: 'Checks' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('heading', { name: 'Checks' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Checks', exact: true })).toBeVisible()
   })
 
   test('tabs, status bar, and file tree fit a phone screen without sideways scrolling @mobile', async ({ page, team }) => {

@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { AlertCircle, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, LoaderCircle, ShieldAlert } from 'lucide-react'
+import { AlertCircle, ExternalLink, GitMerge, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { ChecksBadge } from '@/components/pull-request-checks'
+import { CheckStatusIcon } from '@/components/pull-request-checks'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/u
 import { Textarea } from '@/components/ui/textarea'
 import { BRAND } from '@/constants/brand'
 import { usePullRequestActions } from '@/libs/repositories/hooks'
+import { verdict } from '@/libs/repositories/lifecycle'
 import type { MergeMethod, PullRequestStatus, ReviewRequest } from '@/libs/repositories'
 
 const methodLabels: Record<MergeMethod, { name: string; action: string }> = {
@@ -19,56 +20,56 @@ const methodLabels: Record<MergeMethod, { name: string; action: string }> = {
   squash: { name: 'Squash and merge', action: 'Squash and merge' },
   rebase: { name: 'Rebase and merge', action: 'Rebase and merge' },
 }
-const reviewLabels = { approved: 'Approved', changes_requested: 'Changes requested', review_required: 'Review required' }
 // Busy and unavailable buttons stay focusable, so keyboard users keep their place and can read why.
 const keepFocus = { focusableWhenDisabled: true, className: 'aria-disabled:opacity-50' } as const
 
 function messageOf(cause: unknown) { return cause instanceof Error ? cause.message : 'Please try again.' }
 
-/** `embedded` drops the card and spacing, for use inside the Merge step of the lifecycle. */
-export function PullRequestActions({ request, status, canAct, embedded = false }: { request: ReviewRequest; status: PullRequestStatus; canAct: boolean; embedded?: boolean }) {
+/** The verdict on a pull request and what the viewer can do about it. `page.tsx` still passes `embedded`; the layout no longer differs. */
+export function PullRequestActions({ request, status, canAct }: { request: ReviewRequest; status: PullRequestStatus; canAct: boolean; embedded?: boolean }) {
   const actions = usePullRequestActions(request.id)
   const [dialog, setDialog] = useState<'merge' | 'close' | 'reopen' | null>(null)
   const open = status.state === 'open'
+  const merged = status.state === 'merged'
   const blockedReason = !status.githubLogin ? null
     : open ? status.actions.merge.reason ?? status.actions.close.reason
       : status.state === 'closed' ? status.actions.reopen.reason : null
+  const { tone, headline, why } = verdict(status)
 
   async function authorize() {
     try { await actions.authorize() } catch (cause) { toast.error('Could not authorize GitHub', { description: messageOf(cause) }) }
   }
 
-  return <section aria-label="Merge status" className={embedded ? 'mt-1 flex flex-col gap-2' : 'mb-8 flex min-h-[96px] flex-col gap-2 max-sm:min-h-[168px]'}>
-    <PermissionNotice permissions={status.permissions} />
-    <div className={embedded ? 'flex flex-col gap-3' : 'flex min-h-[72px] flex-col gap-3 max-sm:min-h-[150px] rounded-[var(--radius-surface,0.75rem)] border bg-card p-3 text-card-foreground sm:flex-row sm:items-center sm:justify-between sm:px-4'}>
-      <div className="flex min-w-0 flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
-          {status.checksState && <span className="font-medium text-foreground"><ChecksBadge state={status.checksState} /></span>}
-          {status.reviewDecision && <span>Review: <span className="font-medium text-foreground">{reviewLabels[status.reviewDecision]}</span></span>}
-          {open && <span>Conflicts: <span className={status.mergeable === 'conflicting' ? 'font-medium text-[var(--danger-text)]' : 'font-medium text-foreground'}>{status.mergeable === 'conflicting' ? 'Yes' : status.mergeable === 'mergeable' ? 'None' : 'Checking…'}</span></span>}
-          {request.isDraft && <span className="font-medium text-foreground">Draft</span>}
-        </div>
-        {status.state === 'merged'
-          ? <p id="merged-notice" tabIndex={-1} className="flex items-center gap-2 rounded text-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"><GitMerge aria-hidden="true" className="size-4 text-[var(--violet-text,currentColor)]" />This pull request has been merged.</p>
-          : !canAct
-            ? <p className="max-w-[72ch] text-sm text-muted-foreground">Merging, closing and reopening pull requests is done by a security admin or the workspace owner.</p>
-            : !status.githubLogin
-              ? <p className="max-w-[72ch] text-sm text-muted-foreground">To {open ? 'merge or close' : 'reopen'} this pull request, authorize your own GitHub account. GitHub applies your permissions and records you as the person who did it.</p>
-              : <p className="text-xs text-muted-foreground">Acting on GitHub as <span className="font-medium">@{status.githubLogin}</span> · <Button variant="link" size="sm" className="h-auto min-h-11 p-0 text-xs sm:min-h-0" disabled={actions.isUnlinking} onClick={() => void actions.unlink()}>Stop using this account</Button></p>}
+  return <section aria-label="Merge status" className="flex flex-col">
+    <div className="flex items-start gap-2.5">
+      {tone === 'merged'
+        ? <GitMerge aria-hidden="true" className="mt-1 size-5 shrink-0 text-[var(--violet-text,currentColor)]" />
+        : <CheckStatusIcon status={tone} className="mt-1 size-5" />}
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <h2 className="text-lg leading-snug font-semibold tracking-tight">{headline}</h2>
+        {/* The merged notice takes focus after a merge; a blocked action points at the reason. */}
+        <p id={merged ? 'merged-notice' : blockedReason ? 'action-reason' : undefined} tabIndex={merged ? -1 : undefined} className="rounded text-sm text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none">{blockedReason ?? why}</p>
       </div>
-      {status.state !== 'merged' && canAct && <div className="flex shrink-0 flex-wrap gap-2 [&>button]:min-h-11 sm:[&>button]:min-h-0">
+    </div>
+    <div className="flex flex-col items-start gap-3 pl-[1.875rem] empty:hidden">
+      {!merged && canAct && <div className="mt-3 flex flex-wrap gap-2 [&>button]:min-h-11 sm:[&>button]:min-h-0">
         {!status.githubLogin
           ? <Button {...keepFocus} disabled={actions.isAuthorizing || actions.isCompletingLink} onClick={() => void authorize()}>{(actions.isAuthorizing || actions.isCompletingLink) && <LoaderCircle className="animate-spin" data-icon="inline-start" />}Authorize GitHub</Button>
           : <>
             {open && <>
-              <Button id="close-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.close.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('close')}><GitPullRequestClosed data-icon="inline-start" />Close pull request</Button>
-              <Button id="merge-pull-request" {...keepFocus} disabled={!status.actions.merge.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('merge')}><GitMerge data-icon="inline-start" />Merge…</Button>
+              <Button id="merge-pull-request" {...keepFocus} disabled={!status.actions.merge.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('merge')}>Merge…</Button>
+              <Button id="close-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.close.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('close')}>Close pull request</Button>
             </>}
-            {status.state === 'closed' && <Button id="reopen-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.reopen.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('reopen')}><GitPullRequest data-icon="inline-start" />Reopen pull request</Button>}
+            {status.state === 'closed' && <Button id="reopen-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.reopen.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('reopen')}>Reopen pull request</Button>}
           </>}
       </div>}
+      {!merged && (!canAct
+        ? <p className="mt-2 text-sm text-muted-foreground">Merging, closing and reopening pull requests is done by a security admin or the workspace owner.</p>
+        : !status.githubLogin
+          ? <p className="text-xs text-muted-foreground">{open ? 'Merging and closing use' : 'Reopening uses'} your own GitHub account.</p>
+          : <p className="text-xs text-muted-foreground">Acting on GitHub as <span className="font-medium">@{status.githubLogin}</span> · <Button variant="link" size="sm" className="h-auto min-h-11 p-0 text-xs sm:min-h-0" disabled={actions.isUnlinking} onClick={() => void actions.unlink()}>Stop using this account</Button></p>)}
+      <PermissionNotice permissions={status.permissions} />
     </div>
-    {blockedReason && <p id="action-reason" className="text-xs text-muted-foreground">{blockedReason}</p>}
     <MergeDialog open={dialog === 'merge'} request={request} status={status} actions={actions} onClose={() => setDialog(null)} />
     <StateDialog action={dialog === 'close' || dialog === 'reopen' ? dialog : null} request={request} status={status} actions={actions} onClose={() => setDialog(null)} />
   </section>
@@ -188,17 +189,14 @@ function StateDialog({ action, request, status, actions, onClose }: DialogProps 
 
 function PermissionNotice({ permissions }: { permissions: PullRequestStatus['permissions'] }) {
   if (!permissions.fixedBy) return null
-  return <Alert>
-    <ShieldAlert />
-    <AlertTitle>The GitHub App needs more permissions</AlertTitle>
-    <AlertDescription className="flex flex-col items-start gap-2">
-      <span>
-        {permissions.fixedBy === 'owner'
-          ? `An owner of ${permissions.account} has to approve the App’s new permissions on GitHub.`
-          : `Whoever runs ${BRAND.name} has to add these to the App on GitHub, and then an owner approves them.`}
-        {' '}Missing: {permissions.grant.join(', ')}. Until then some checks or actions are unavailable.
-      </span>
-      {permissions.url && <a href={permissions.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">{permissions.fixedBy === 'owner' ? 'Review permissions on GitHub' : 'Open the App’s permissions'}<ExternalLink aria-hidden="true" className="size-3.5" /></a>}
-    </AlertDescription>
-  </Alert>
+  return <p className="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+    <span className="font-medium text-foreground">The GitHub App needs more permissions.</span>{' '}
+    <span>
+      {permissions.fixedBy === 'owner'
+        ? `An owner of ${permissions.account} has to approve the App’s new permissions on GitHub.`
+        : `Whoever runs ${BRAND.name} has to add these to the App on GitHub, and then an owner approves them.`}
+      {' '}Missing: {permissions.grant.join(', ')}. Until then some checks or actions are unavailable.
+    </span>
+    {permissions.url && <> <a href={permissions.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-foreground underline underline-offset-4">{permissions.fixedBy === 'owner' ? 'Review permissions on GitHub' : 'Open the App’s permissions'}<ExternalLink aria-hidden="true" className="size-3" /></a></>}
+  </p>
 }
