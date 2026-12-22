@@ -1,0 +1,90 @@
+import { useId, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { StateNotice, StateView } from '@/components/state-view/state-view'
+import { trainingApi, trainingKey, type RetentionDays } from '@/libs/training-data/api'
+import { useAuth } from '@/stores/auth-store'
+import { SettingsPageHeader } from './settings-page-header'
+import { sectionTitles } from './sections'
+import '../training-data/training-data.css'
+
+const options = [
+  { value: null, label: 'Forever (default)' },
+  { value: 30, label: '30 days' },
+  { value: 90, label: '90 days' },
+  { value: 365, label: '365 days' },
+] as const
+
+export function TrainingRetentionSection({ workspaceId, canEdit }: { workspaceId: string; canEdit: boolean }) {
+  const { user } = useAuth()
+  const key = [...trainingKey(workspaceId, user?.id ?? ''), 'retention'] as const
+  const query = useQuery({ queryKey: key, queryFn: ({ signal }) => trainingApi.retention(workspaceId, signal) })
+
+  return <>
+    <SettingsPageHeader {...sectionTitles['training-data']} />
+    {query.data
+      ? <RetentionForm workspaceId={workspaceId} userId={user?.id ?? ''} current={query.data.retention_days} canEdit={canEdit} />
+      : query.isPending
+        ? <Skeleton className="h-28 w-full" aria-label="Loading training retention" role="status" />
+        : <StateView kind="error" size="section" title="Could not load training retention" action={{ label: 'Try again', onClick: () => void query.refetch() }} />}
+  </>
+}
+
+function RetentionForm({ workspaceId, userId, current, canEdit }: { workspaceId: string; userId: string; current: RetentionDays; canEdit: boolean }) {
+  const id = useId()
+  const queryClient = useQueryClient()
+  const [draft, setDraft] = useState<RetentionDays>()
+  const [confirm, setConfirm] = useState(false)
+  const selected = draft === undefined ? current : draft
+  const changed = selected !== current
+  const shortensRetention = selected !== null && (current === null || selected < current)
+  const key = trainingKey(workspaceId, userId)
+  const save = useMutation({
+    mutationFn: (days: RetentionDays) => trainingApi.saveRetention(workspaceId, days),
+    onSuccess: (settings) => {
+      queryClient.setQueryData([...key, 'retention'], settings)
+      setDraft(undefined)
+      setConfirm(false)
+      toast.success('Training retention saved')
+    },
+  })
+
+  return <section className="training-retention">
+    <div>
+      <h2><label htmlFor={canEdit ? id : undefined}>Keep training file text</label></h2>
+      <p id={`${id}-help`}>When a sample reaches this age, its file text is deleted and the sample is marked Incomplete. Labels, scanner output and review history are kept.</p>
+      {!canEdit && <p>Only the workspace owner can change this setting.</p>}
+    </div>
+    {canEdit
+      ? <div className="training-retention-controls">
+        <select id={id} className="training-select" value={selected ?? 'forever'} aria-describedby={`${id}-help`} disabled={save.isPending} onChange={(event) => {
+          save.reset()
+          setDraft(options.find(({ value }) => String(value ?? 'forever') === event.target.value)?.value)
+        }}>
+          {options.map(({ value, label }) => <option key={label} value={value ?? 'forever'}>{label}</option>)}
+        </select>
+        <AlertDialog open={confirm} onOpenChange={(open) => { if (!save.isPending) { setConfirm(open); save.reset() } }}>
+          <Button id={`${id}-save`} disabled={!changed || save.isPending} onClick={() => {
+            if (shortensRetention) setConfirm(true)
+            else save.mutate(selected)
+          }}>{save.isPending ? 'Saving…' : 'Save retention'}</Button>
+          <AlertDialogContent finalFocus={() => document.getElementById(`${id}-save`) ?? false}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete older training file text?</AlertDialogTitle>
+              <AlertDialogDescription>File text from samples older than {selected} days will be permanently deleted. Labels, scanner output and review history will stay.</AlertDialogDescription>
+            </AlertDialogHeader>
+            {save.isError && <StateNotice kind="error" message="Could not save training retention. Try again." />}
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={save.isPending}>Cancel</AlertDialogCancel>
+              <AlertDialogAction disabled={save.isPending || !shortensRetention} onClick={() => save.mutate(selected)}>{save.isPending ? 'Saving…' : `Keep ${selected} days`}</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+      : <strong>{options.find(({ value }) => value === current)?.label}</strong>}
+    {save.isError && !confirm && <StateNotice kind="error" message="Could not save training retention. Try again." />}
+  </section>
+}

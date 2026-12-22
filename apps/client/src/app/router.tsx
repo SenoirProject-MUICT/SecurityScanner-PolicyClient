@@ -7,7 +7,7 @@ import { initializeAuthStore, useAuth } from '@/stores/auth-store'
 import { AppShell } from '@/components/app-shell'
 import { WorkspaceLoading } from '@/components/workspace-loading'
 import { useWorkspaceRole, useWorkspaces } from '@/libs/workspaces/hooks'
-import { canDraftWithAI, canReviewScans, canSetUpScanner, canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
+import { canAccessTrainingData, canDraftWithAI, canReviewScans, canSetUpScanner, canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
 import type { WorkspaceRole } from '@/libs/workspaces/types'
 import { WorkspaceAccessDeniedPage, WorkspaceSetupPage } from '@/pages/workspace-setup/page'
 import { WorkspacesPage } from '@/pages/workspaces/page'
@@ -41,6 +41,10 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
         { path: 'repositories/:repositoryId/scanner-setup', lazy: async () => ({ Component: (await import('@/pages/scanner-setup/page')).ScannerSetupPage }) },
       ] },
       { path: 'repositories/:repositoryId/:requestId', lazy: async () => ({ Component: (await import('@/pages/review-detail/page')).ReviewDetailPage }) },
+      { element: <RoleRouteLayout allow={canAccessTrainingData} notice="Only a security admin or the workspace owner can open Training data" toastId="training-route-guard" />, children: [
+        { path: 'training-data', lazy: async () => ({ Component: (await import('@/pages/training-data/page')).TrainingDataPage }) },
+        { path: 'training-data/:sampleId', lazy: async () => ({ Component: (await import('@/pages/training-data/detail')).TrainingDetailPage }) },
+      ] },
       // Members and Workspace settings belong to the owner; the assistant writes policies, so it stays with the writers.
       // Team moved into Workspace settings; old links and bookmarks land on its Members section.
       { path: 'team', element: <Navigate to="../workspace-management?section=members" replace /> },
@@ -120,7 +124,11 @@ function AuthRoot() {
  * with one notice explaining why.
  */
 function OwnerRouteLayout() {
-  return <RoleRouteLayout allow={canViewWorkspaceSettings} notice="Only the workspace owner can open this page" toastId="owner-route-guard" />
+  const [params] = useSearchParams()
+  const training = params.get('section') === 'training-data'
+  return <RoleRouteLayout allow={training ? canAccessTrainingData : canViewWorkspaceSettings}
+    notice={training ? 'Only a security admin or the workspace owner can view training retention' : 'Only the workspace owner can open this page'}
+    toastId="owner-route-guard" />
 }
 
 /** Security reviews: security admins and the owner, the same people the server lets in. */

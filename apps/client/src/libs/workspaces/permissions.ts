@@ -134,3 +134,8 @@ export function canManageRiskTypes(role: WorkspaceRole | null | undefined): bool
 export function canSetUpScanner(role: WorkspaceRole | null | undefined): boolean {
   return isWriter(role)
 }
+
+/** Training samples, download history and retention settings are restricted to workspace administrators. */
+export function canAccessTrainingData(role: WorkspaceRole | null | undefined): boolean {
+  return isWriter(role)
+}
