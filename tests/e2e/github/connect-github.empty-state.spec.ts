@@ -21,7 +21,7 @@ test.describe('A workspace without GitHub', () => {
 
   test('tells a member which owner to ask, by name only @regression @a11y', async ({ page }) => {
     await seedConfiguredGithubApp(page)
-    await openMockWorkspace(page, { path: '/repositories', role: 'developer' })
+    await openMockWorkspace(page, { path: '/repositories', role: 'reviewer' })
 
     await expect(heading(page, 'GitHub isn’t connected yet')).toBeVisible()
     await expect(page.getByText('Only a workspace owner can connect it. Ask Mai Tanaka.')).toBeVisible()

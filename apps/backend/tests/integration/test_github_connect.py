@@ -125,6 +125,9 @@ def test_authorizing_offers_the_installed_account(team, installation):
             "installationId": installation["id"],
             "accountLogin": installation["login"],
             "accountType": "Organization",
+            "avatarUrl": None,
+            "viewerLogin": "ada",
+            "repositoryCount": 2,
         }
     ]
 

@@ -31,7 +31,7 @@ test.describe('Coming back from GitHub without a connection', () => {
 
   test('not_admin shows a member who to ask @regression', async ({ page }) => {
     await seedConfiguredGithubApp(page)
-    await openMockWorkspace(page, { path: '/repositories?github=error&reason=not_admin', role: 'developer' })
+    await openMockWorkspace(page, { path: '/repositories?github=error&reason=not_admin', role: 'reviewer' })
 
     await expect(heading(page, 'GitHub isn’t connected yet')).toBeVisible()
   })

@@ -115,6 +115,8 @@ class FakeGitHub:
                     ]
                 }
             )
+        if path == "/user":
+            return self._json({"id": 1, "login": "ada"})
         if path == "/user/installations":
             return self._json(
                 {

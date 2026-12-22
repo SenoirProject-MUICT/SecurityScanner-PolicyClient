@@ -186,7 +186,7 @@ function ImportNotice({ connection, count, canManage, onChoose }: { connection: 
     </p>
     <p role="status" className="text-sm text-muted-foreground">
       Importing pull requests from {count ? plural(count, 'repository', 'repositories') : 'your repositories'}. Each one appears here when it’s ready.
-      {canManage && count > 0 && <>{' '}<button type="button" className="min-h-11 text-foreground underline underline-offset-2 sm:min-h-0" onClick={onChoose}>Choose repositories</button></>}
+      {canManage && count > 0 && <>{' '}<button type="button" className="-my-3 py-3 text-foreground underline underline-offset-2 sm:my-0 sm:py-0" onClick={onChoose}>Choose repositories</button></>}
     </p>
   </div>
 }

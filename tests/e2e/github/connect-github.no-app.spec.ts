@@ -26,7 +26,7 @@ test.describe('A server without a GitHub App', () => {
 
   test('tells a member to ask a workspace owner @regression', async ({ page }) => {
     await seedPlatform(page)
-    await openMockWorkspace(page, { path: '/repositories', githubApp: 'none', role: 'developer' })
+    await openMockWorkspace(page, { path: '/repositories', githubApp: 'none', role: 'reviewer' })
 
     await expect(heading(page, 'GitHub isn’t connected yet')).toBeVisible()
   })
