@@ -313,6 +313,10 @@ class GitHubApp:
             for item in self._paginate("/app/installations", self.app_jwt())
         ]
 
+    def has_installations(self) -> bool:
+        """Whether any account has installed the App. Reads one, however many strangers installed it."""
+        return bool(self._request("GET", "/app/installations?per_page=1", self.app_jwt()).json())
+
     def installation_token(self, installation_id: int) -> str:
         return self._installation_token(installation_id, None)
 
@@ -712,7 +716,8 @@ def get_github_app() -> GitHubApp:
     global _app_cache
     with _app_lock:
         now = time.monotonic()
-        if _app_cache and now - _app_cache[0] < APP_REFRESH_SECONDS:
+        # "No App" is never kept: the callback that stores one may run in another process.
+        if _app_cache and _app_cache[1].configured and now - _app_cache[0] < APP_REFRESH_SECONDS:
             return _app_cache[1]
         from policydesk_api.services import github_app_credentials
 

@@ -165,7 +165,6 @@ class World:
             workspace,
             options.get("target", "personal"),
             options.get("organization"),
-            options.get("public", False),
             options.get("confirm_replace", False),
         )
 
@@ -207,7 +206,7 @@ def test_start_builds_the_manifest_for_a_personal_account(world):
     assert manifest["redirect_url"] == "https://api.test/api/v1/integrations/github/app/callback"
     assert manifest["callback_urls"] == ["https://api.test/api/v1/integrations/github/callback"]
     assert manifest["url"] == "https://app.test"
-    assert manifest["public"] is False
+    assert manifest["public"] is True
     assert manifest["default_permissions"]["pull_requests"] == "write"
     assert {"workflow_run", "check_run", "push"} <= set(manifest["default_events"])
     assert (

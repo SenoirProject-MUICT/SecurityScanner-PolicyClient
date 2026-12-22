@@ -14,7 +14,6 @@ class StartGithubAppInput(BaseModel):
     workspace_id: str = Field(min_length=1, max_length=64)
     target: Literal["personal", "organization"] = "personal"
     organization: str | None = Field(default=None, max_length=39)
-    public: bool = False
     confirm_replace: bool = False
 
 
@@ -54,6 +53,5 @@ class StartPlatformGithubAppInput(BaseModel):
 
     target: Literal["personal", "organization"] = "personal"
     organization: str | None = Field(default=None, max_length=39)
-    public: bool = False
     replace: bool = False
     confirm_slug: str | None = Field(default=None, max_length=100)

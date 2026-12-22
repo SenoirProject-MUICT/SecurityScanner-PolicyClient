@@ -369,16 +369,16 @@ def test_events_that_are_not_followed_are_recorded_and_ignored(connected, db):
         connected.admin.api, "pull_request", event(connected, "labeled"), unfollowed
     ).json() == {"status": "ignored"}
     send_webhook(connected.admin.api, "pull_request", event(connected), unlinked)
-    send_webhook(
+    # The App is public: an installation no workspace linked is answered, imported nowhere and not stored.
+    assert send_webhook(
         connected.admin.api,
         "pull_request",
         {**event(connected), "installation": {"id": 1}},
         stranger,
-    )
+    ).json() == {"status": "ignored"}
 
-    assert [outcome(db, delivery) for delivery in (unfollowed, unlinked, stranger)] == [
-        "ignored"
-    ] * 3
+    assert [outcome(db, delivery) for delivery in (unfollowed, unlinked)] == ["ignored"] * 2
+    assert db.select("provider_webhook_deliveries", delivery_id=stranger) == []
     assert titles(connected.admin, connected.workspace) == ["Second"]
 
 

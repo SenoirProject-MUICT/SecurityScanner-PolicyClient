@@ -9,7 +9,7 @@ test.skip(({ mode }) => mode !== 'mock', 'The mock client holds the GitHub App s
 
 test.describe('Connect GitHub on a phone', () => {
   test('is a bottom sheet with Continue first and 44px targets @mobile', async ({ page }) => {
-    await fakePlatformAdmin(page, { github: { connected: false, source: null, app: null, target: null, installation: null, manageUrl: null, canReplace: false, sync: null } })
+    await fakePlatformAdmin(page, { github: { connected: false, source: null, app: null, target: null, manageUrl: null, canReplace: false } })
     await openMockWorkspace(page, { path: '?settings=admin-github', shell: false })
     await settingsDialog(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
     const sheet = connectDialog(page)
@@ -26,12 +26,9 @@ test.describe('Connect GitHub on a phone', () => {
     expect(continueBox.y).toBeLessThan(notNowBox.y)
     expect(continueBox.height).toBeGreaterThanOrEqual(44)
     expect(notNowBox.height).toBeGreaterThanOrEqual(44)
-    for (const radio of await sheet.getByRole('radio').all()) {
-      const card = radio.locator('xpath=ancestor::label')
-      expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    }
-
-    await sheet.getByRole('radio', { name: /An organization/ }).check()
+    const disclosure = sheet.getByRole('button', { name: 'Register it under an organization instead' })
+    expect((await disclosure.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await disclosure.click()
     expect((await sheet.locator('.connect-github-input').boundingBox())!.height).toBeGreaterThanOrEqual(44)
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
     await sheet.getByRole('button', { name: 'Not now' }).click()

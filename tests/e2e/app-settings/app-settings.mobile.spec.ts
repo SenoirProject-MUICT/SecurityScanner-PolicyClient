@@ -7,7 +7,7 @@ import { settleLayout } from '../support/settings'
 test.skip(({ mode }) => mode !== 'mock', 'App settings are drawn by the mock client.')
 
 test.describe('Installation settings on a phone', () => {
-  test('stacks rows and makes Continue on GitHub full width with 44px controls @mobile', async ({ page }) => {
+  test('stacks rows and makes Connect GitHub full width with 44px controls @mobile', async ({ page }) => {
     await seedConfiguredGithubApp(page)
     const { workspaceId } = await openMockWorkspace(page, { path: '/workspace-management?section=integrations' })
     await settleLayout(page)
@@ -19,7 +19,7 @@ test.describe('Installation settings on a phone', () => {
     expect(controlBox.y).toBeGreaterThanOrEqual(labelBox.y + labelBox.height)
     expect(Math.abs(controlBox.x - labelBox.x)).toBeLessThanOrEqual(1)
 
-    const connect = github.getByRole('button', { name: 'Continue on GitHub', exact: true })
+    const connect = github.getByRole('button', { name: 'Connect GitHub', exact: true })
     const connectBox = (await connect.boundingBox())!
     expect(connectBox.height).toBeGreaterThanOrEqual(44)
     expect(Math.abs(connectBox.width - controlBox.width)).toBeLessThanOrEqual(1)

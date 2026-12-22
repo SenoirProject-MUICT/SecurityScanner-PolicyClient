@@ -17,24 +17,24 @@ test.describe('GitHub in the backend-free mock', () => {
     await github.getByRole('button', { name: 'Open GitHub App settings', exact: true }).click()
     const dialog = settingsDialog(page)
     await dialog.getByRole('button', { name: 'Connect GitHub', exact: true }).click()
-    await connectDialog(page).getByRole('radio', { name: /An organization/ }).check()
+    await connectDialog(page).getByRole('button', { name: 'Register it under an organization instead' }).click()
     await connectDialog(page).getByLabel('Organization name').fill('acme-labs')
     await connectDialog(page).getByRole('button', { name: 'Continue to GitHub' }).click()
     await expect(connectDialog(page)).toHaveCount(0)
     await expect(dialog.getByText('Zentra (acme-labs)').first()).toBeVisible()
-    // Before any workspace installs the app, Administration must not report it as Connected.
-    await expect(dialog.getByText('Connected', { exact: true })).toHaveCount(0)
+    // The App is registered: that is all Administration reports, whoever has or has not installed it.
+    await expect(dialog.getByText('Connected', { exact: true })).toBeVisible()
 
     // Closing Settings keeps Integrations mounted; its cached status must refresh without a navigation.
     await dialog.getByRole('button', { name: 'Close settings' }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(github.getByText('Setup not finished', { exact: true })).toBeVisible()
-    await expect(github.getByText('acme-labs', { exact: true })).toBeVisible()
+    await expect(github.getByText('Not connected', { exact: true })).toBeVisible()
+    await expect(github.getByText('acme-labs', { exact: true })).toHaveCount(0)
 
-    await github.getByRole('button', { name: 'Continue on GitHub', exact: true }).click()
+    await github.getByRole('button', { name: 'Connect GitHub', exact: true }).click()
     await expect(github.getByText('Connected', { exact: true })).toBeVisible()
 
-    // Once installed in a workspace, Administration reports Connected.
+    // Installing it in a workspace changes nothing for Administration.
     await quickSettingsButton(page).click()
     await quickSettingsMenu(page).getByRole('menuitem', { name: 'Settings', exact: true }).click()
     await settingsDialog(page).getByRole('tab', { name: 'GitHub App', exact: true }).click()

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { AlertCircle, GitBranch, LoaderCircle, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { PrivateAppNote } from '@/components/github/private-app-note'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -48,7 +49,7 @@ export function GithubFinishConnect({ token, installationId, onDone }: { token: 
     ).finally(onDone)
   }, [linkInstallation, token, installationId, onDone])
 
-  return <p role="status" className="mb-4 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Connecting GitHub…</p>
+  return <p role="status" className="mb-4 flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Finishing the connection…</p>
 }
 
 /** Shown when the app is already installed on GitHub: pick the account to bring into this workspace. */
@@ -73,6 +74,7 @@ export function GithubAccountChoice({ token, onDone }: { token: string; onDone: 
     <CardContent className="flex flex-col gap-3">
       {isLoading && <Skeleton className="h-12 w-full" aria-label="Loading GitHub accounts" />}
       {error && <p className="text-sm text-destructive">{error}</p>}
+      <PrivateAppNote className="text-sm" />
       {installations.length > 0 && <ul className="flex flex-col gap-2">{installations.map((installation) => <li key={installation.installationId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
         <span className="min-w-0 [overflow-wrap:anywhere]"><span className="block font-medium">{installation.accountLogin}</span><span className="text-sm text-muted-foreground">{installation.accountType === 'Organization' ? 'Organization' : 'Personal account'}</span></span>
         <Button focusableWhenDisabled className="primary-action max-w-full min-w-0 aria-disabled:opacity-50" disabled={linkingInstallationId !== null} onClick={() => void choose(installation.installationId)}>

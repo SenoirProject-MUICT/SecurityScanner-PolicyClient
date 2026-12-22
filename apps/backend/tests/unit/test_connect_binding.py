@@ -238,3 +238,73 @@ def test_a_forged_state_returns_to_the_app_without_a_workspace(github):
     url, connection = connections.complete_github_installation("77", "forged", "code")
 
     assert (url, connection) == ("https://app.test/?github=error&reason=invalid_state", None)
+
+
+# A public App is installed by many accounts: a workspace only ever gets the ones its own owner reaches.
+
+
+def test_the_choice_never_offers_an_account_another_workspace_holds(github):
+    mine = Installation(id=88, account_login="ada", account_type="User", suspended=False)
+    github.installations = [INSTALLATION, mine]
+    github.store.claims[77] = "w-other"
+
+    _, query, _ = callback(None)
+
+    offered = connections.list_pending_installations(make_user("initiator"), "w-1", query["token"])
+    assert [item["installationId"] for item in offered] == [88]
+
+
+def test_an_account_claimed_after_the_choice_was_offered_cannot_be_linked(github):
+    _, query, _ = callback(None)
+    github.store.claims[77] = "w-other"
+
+    with pytest.raises(HTTPException) as refused:
+        connections.link_pending_installation(make_user("initiator"), "w-1", query["token"], 77)
+
+    assert refused.value.status_code == 409
+    assert github.store.saved == []
+
+
+# One account per workspace: the app only ever shows one, so a second would sync unseen.
+
+
+def connected_to(github, monkeypatch, *rows):
+    monkeypatch.setattr(github.store, "list_connection_rows", lambda *_: list(rows))
+
+
+def test_a_second_account_is_refused_until_the_first_is_disconnected(github, monkeypatch):
+    _, query, _ = callback(None)
+    connected_to(
+        github, monkeypatch, {"id": "c-1", "installation_id": 5, "account_login": "other-org"}
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        connections.link_pending_installation(make_user("initiator"), "w-1", query["token"], 77)
+
+    assert refused.value.status_code == 409
+    assert "Disconnect other-org first" in refused.value.detail
+    assert github.store.saved == []
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        # The same connection again.
+        [{"id": "c-1", "installation_id": 77, "account_login": "octo"}],
+        # The same account after a reinstall nobody told us about.
+        [{"id": "c-1", "installation_id": 5, "account_login": "Octo"}],
+        # A workspace that already holds two keeps both, and can still reconnect either.
+        [
+            {"id": "c-1", "installation_id": 5, "account_login": "other-org"},
+            {"id": "c-2", "installation_id": 77, "account_login": "octo"},
+        ],
+    ],
+)
+def test_the_same_account_can_always_be_reconnected(github, monkeypatch, rows):
+    _, query, _ = callback(None)
+    connected_to(github, monkeypatch, *rows)
+    monkeypatch.setattr(github.store, "delete_connection_row", lambda *_: True, raising=False)
+
+    connections.link_pending_installation(make_user("initiator"), "w-1", query["token"], 77)
+
+    assert [row["installation_id"] for row in github.store.saved] == [77]

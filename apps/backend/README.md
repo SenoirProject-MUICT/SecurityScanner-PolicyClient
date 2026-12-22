@@ -96,6 +96,7 @@ The API decides a saved policy's status from the review setting and is the only 
 - `/api/v1/labels` — workspace label CRUD and policy label propagation.
 - `/api/v1/workspace-members` — membership, invitations, and expiring join-code actions.
 - `GET /api/v1/integrations/github/status` — whether this server has a GitHub App configured.
+- `GET /api/v1/integrations/github/app/visibility` — `{"visibility": "public" | "private" | "unknown"}`: whether accounts other than the App's own can install it, from an anonymous `GET /apps/{slug}` against `POLICYDESK_GITHUB_API_URL` (cached; `refresh=true` re-asks, platform owner only). Rate limits and network errors are `unknown`.
 - `GET /api/v1/integrations/github/install-url` — where **Connect GitHub** goes (install or authorize page) with a signed, 10-minute `state`; `new_account=true` forces the install page. Owners only: an active owner of at least one workspace (not necessarily this one) may use the GitHub App connection.
 - `GET` and `POST /api/v1/integrations/github/pending-installations` — list and connect the accounts an owner may choose after authorizing. Owners only, as above.
 - `GET /api/v1/integrations/github/callback` — GitHub App Callback URL. Redirects to `{POLICYDESK_APP_BASE_URL}/{workspaceId}/repositories` with `?github=confirm&installation=…&token=…` after an install (the web app then finishes with `POST pending-installations`), `?github=choose&token=…` when the owner still has to pick an account, `?github=connected` when the workspace already had that installation (it is refreshed), or `?github=error&reason=<code>`. It never links a new account itself.
@@ -120,12 +121,17 @@ Apply `20261022000000_repository_integrations.sql`, `20261023000000_repository_l
 Policy Desk has no shared GitHub App. Each installation creates its own, so your repository data and credentials stay with you. An owner does it in the app, using GitHub's App-manifest flow:
 
 1. Set `POLICYDESK_API_BASE_URL` (where GitHub and browsers reach this API, default `http://localhost:8000`) and `POLICYDESK_APP_BASE_URL`, and apply `20261215000000_in_app_github_app.sql`.
-2. An owner opens **Code review**, clicks **Connect GitHub**, and chooses a personal account or an organization (an organization needs permission to create GitHub Apps there; a private app can only be installed on the account that owns it).
-3. GitHub shows **Create GitHub App** with everything filled in. After confirming, GitHub returns to the API, which exchanges the one-time code for the App's credentials, stores them encrypted, and sends the owner on to install the App.
+2. The platform owner (first-run wizard or **Settings > GitHub App**) clicks **Connect GitHub**. The App is registered under the GitHub account they are signed in to, or under an organization they name (which needs permission to create GitHub Apps there). The App is always **public**, so any account can install it; registering it does not decide which account a workspace uses.
+3. GitHub shows **Create GitHub App** with everything filled in. After confirming, GitHub returns to the API, which exchanges the one-time code for the App's credentials and stores them encrypted.
+4. Each workspace owner clicks **Connect GitHub** on the **Repository** page and installs the App on their own account or organization. A workspace only sees the installation its owner linked.
+
+**Apps created before this change may be private**, which limits installs to the account the App is registered under. **Settings > GitHub App** says so ("Only <account> can install this app"). GitHub has no API to change it: open the App's **Advanced** settings on GitHub, click **Make public**, then **Check again**.
+
+Because the App is public, strangers can install it. Their installations are linked to no workspace, so their webhooks are answered and dropped without being stored or processed.
 
 Only an active owner of at least one workspace who also belongs to the workspace they connect from may do this; security admins and reviewers are refused. The state value that travels to GitHub and back is signed, expires after 10 minutes, is bound to that user and workspace, and works once. Connecting again while an App exists needs `confirmReplace: true`, and only an owner of the workspace that connected it may replace it; repositories connected through the old App stop syncing. An App set in `POLICYDESK_GITHUB_APP_*` settings (manual setup) is managed by the server and cannot be replaced from the app.
 
-The private key, client secret and webhook secret are Fernet-encrypted (with `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY`, or the service role key if unset) in `github_app_credentials`, a table only the API's service role can read. Changing that key makes the stored App unreadable: the app then refuses to connect or replace (503) instead of guessing, so delete the row in `github_app_credentials` and connect GitHub again. A temporary database error is handled the same way, and the API keeps using the App it already had. They are never logged or returned. Stored credentials win over `POLICYDESK_GITHUB_APP_*`, and other API processes pick up a new connection within 30 seconds.
+The private key, client secret and webhook secret are Fernet-encrypted (with `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY`, or the service role key if unset) in `github_app_credentials`, a table only the API's service role can read. Changing that key makes the stored App unreadable: the app then refuses to connect or replace (503) instead of guessing, so delete the row in `github_app_credentials` and connect GitHub again. A temporary database error is handled the same way, and the API keeps using the App it already had. They are never logged or returned. Stored credentials win over `POLICYDESK_GITHUB_APP_*`, and other API processes pick up a first connection at once and a replaced App within 30 seconds.
 
 A local API cannot receive webhooks, so the App is created without one; with an `https` public `POLICYDESK_API_BASE_URL`, the manifest includes the webhook.
 
@@ -134,9 +140,9 @@ A local API cannot receive webhooks, so the App is created without one; with an 
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /integrations/github/app/status?workspace_id=` | Any member: whether an App is connected, its slug and target, installation state, and what the caller may do. No secrets. |
-| `POST /integrations/github/app/manifest` | Owner: body `{workspaceId, target: "personal" \| "organization", organization?, public?, confirmReplace?}`. Returns `{postUrl, manifest, state, expiresInSeconds, appName, target}`; the browser POSTs `manifest` (JSON string, form field `manifest`) to `postUrl`. |
+| `POST /integrations/github/app/manifest` | Owner: body `{workspaceId, target: "personal" \| "organization", organization?, confirmReplace?}` (the App is always public). Returns `{postUrl, manifest, state, expiresInSeconds, appName, target}`; the browser POSTs `manifest` (JSON string, form field `manifest`) to `postUrl`. |
 | `GET /integrations/github/app/callback?code&state` | GitHub's redirect (no session). Always 302s: to the App's install page on success, or to `{app}/<workspaceId>/repositories?github_app=error&reason=<reason>`. Reasons: `invalid_state`, `expired_state`, `not_admin`, `cancelled`, `already_connected`, `owner_mismatch`, `github_error`. |
-| `POST /platform/github/app/manifest` | Platform owner only (first-run wizard; 401 anonymous, 403 everyone else including workspace Owners). Body `{target: "personal" \| "organization", organization?, public?}`, no workspace and no replace flag. Same response shape as the workspace endpoint. 409 `{detail: {reason: "already_connected" \| "server_settings", message}}` when an App exists; it never replaces one. The callback then redirects to `{app}/setup/github?result=connected\|cancelled\|github_error\|already_connected\|not_owner`. |
+| `POST /platform/github/app/manifest` | Platform owner only (first-run wizard; 401 anonymous, 403 everyone else including workspace Owners). Body `{target: "personal" \| "organization", organization?}` (the App is always public), no workspace and no replace flag. Same response shape as the workspace endpoint. 409 `{detail: {reason: "already_connected" \| "server_settings", message}}` when an App exists; it never replaces one. The callback then redirects to `{app}/setup/github?result=connected\|cancelled\|github_error\|already_connected\|not_owner`. |
 
 Rollback: stop using the routes and delete the row in `github_app_credentials` (the App then falls back to the `POLICYDESK_GITHUB_APP_*` settings); the two tables can be dropped.
 
@@ -196,7 +202,7 @@ Webhooks deliver changes as they happen. GitHub cannot reach a local API, so wit
 
 ### Going to production
 
-**Recommended: a separate production app**, so development never shares credentials or callback addresses with production. Set `POLICYDESK_API_BASE_URL` and `POLICYDESK_APP_BASE_URL` to the production https addresses, then connect GitHub from the app as above: the manifest then includes the webhook. Choose an organization as the target to have it own the App. To let other accounts install it, make the App public under **GitHub > Settings > Developer settings > GitHub Apps > the app > Advanced** (or pass `public: true` to the manifest endpoint).
+**Recommended: a separate production app**, so development never shares credentials or callback addresses with production. Set `POLICYDESK_API_BASE_URL` and `POLICYDESK_APP_BASE_URL` to the production https addresses, then connect GitHub from the app as above: the manifest then includes the webhook. Choose an organization as the target to have it own the App. Manually created apps must be made public under **GitHub > Settings > Developer settings > GitHub Apps > the app > Advanced**. Apps created from Policy Desk are public already.
 
 **Alternative: edit the existing app** in **GitHub > Settings > Developer settings > GitHub Apps** (under the organization if it owns the app). Change **Homepage URL** and **Callback URL**, activate the webhook with `{API}/api/v1/integrations/github/webhook` and the secret from `POLICYDESK_GITHUB_WEBHOOK_SECRET`, subscribe to **Pull request**, **Check run**, **Check suite**, and **Status**, and under **Advanced** make the app public if other accounts will install it. Local development can no longer use that app.
 
@@ -223,7 +229,7 @@ Webhooks deliver changes as they happen. GitHub cannot reach a local API, so wit
 
 Use this instead of the in-app flow if you prefer to create the app by hand. An App set this way lives in the server settings and cannot be replaced from the app.
 
-1. In GitHub, open **Settings > Developer settings > GitHub Apps > New GitHub App**. Create it under the organization if it will be installed there.
+1. In GitHub, open **Settings > Developer settings > GitHub Apps > New GitHub App**. Under **Where can this GitHub App be installed?** choose **Any account**, so each workspace owner can use their own.
 2. Set **Callback URL** to `{API}/api/v1/integrations/github/callback`, where `{API}` is the base URL of this API.
 3. Select **Request user authorization (OAuth) during installation**. GitHub then sends users to the Callback URL after installing (the Setup URL is not used).
 4. Set **Webhook URL** to `{API}/api/v1/integrations/github/webhook` and enter a random **Webhook secret**, or clear **Active** if GitHub cannot reach the API.

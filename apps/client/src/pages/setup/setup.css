@@ -137,3 +137,4 @@ b.setup-tone-danger, b.setup-tone-warning, b.setup-tone-success { color: var(--t
   .setup-term pre { font-size: 10.5px; }
   .setup-code { font-size: 18px; letter-spacing: 0.08em; }
 }
+@media (max-width: 640px) { .setup-field .setup-link { min-height: 44px; } }

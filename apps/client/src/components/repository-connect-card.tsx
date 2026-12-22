@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { GitPullRequest, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { PrivateAppNote } from '@/components/github/private-app-note'
 import { useOpenSettings } from '@/components/shell/open-settings'
 import { BRAND } from '@/constants/brand'
 import { usePlatformRole } from '@/libs/platform/hooks'
@@ -29,6 +30,7 @@ export function RepositoryConnectCard({ canManage, isConfigured, isConnecting, t
         ? <>
             <Button ref={buttonRef} id="connect-github" focusableWhenDisabled className="rounded-full px-3.5 aria-disabled:opacity-50 max-sm:h-11" disabled={isConnecting} onClick={onConnect}>{isConnecting ? <LoaderCircle className="animate-spin" data-icon="inline-start" /> : <GitPullRequest aria-hidden="true" data-icon="inline-start" />}{isConnecting ? 'Opening GitHub…' : 'Connect GitHub'}</Button>
             <p className="text-muted-foreground">You approve the access on GitHub, then come straight back here.</p>
+            <PrivateAppNote />
           </>
         : <div className="flex max-w-[56ch] flex-col gap-1 [overflow-wrap:anywhere]">
             <p className="font-medium">GitHub isn’t set up on this server yet.</p>

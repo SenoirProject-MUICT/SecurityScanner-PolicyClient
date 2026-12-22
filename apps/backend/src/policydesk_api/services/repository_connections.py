@@ -102,7 +102,7 @@ def github_install_url(
     if new_account:
         return {"url": app.install_url(state)}
     try:
-        installed = app.list_app_installations()
+        installed = app.has_installations()
     except GitHubError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
     return {"url": app.authorize_url(state) if installed else app.install_url(state)}
@@ -400,12 +400,21 @@ def _save_connection(workspace_id: str, user_id: str, installation: Installation
     mid-flight (a concurrent disconnect) is retried a bounded number of times.
     """
     admin = get_admin_client()
+    rows = repository.list_connection_rows(admin, workspace_id)
+    login = installation.account_login.casefold()
+    # The app shows one account per workspace, so a second would sync where nobody can see it. Workspaces that
+    # already hold two keep them, and can still reconnect either.
+    if not any(row["installation_id"] == installation.id for row in rows):
+        other = next((row for row in rows if row["account_login"].casefold() != login), None)
+        if other:
+            raise HTTPException(
+                status_code=409,
+                detail=f"This workspace is already connected to {other['account_login']}. "
+                f"Disconnect {other['account_login']} first, then connect {installation.account_login}.",
+            )
     # An account has one installation of an app, so an older ID for it was uninstalled while no webhook arrived.
-    for row in repository.list_connection_rows(admin, workspace_id):
-        if (
-            row["account_login"] == installation.account_login
-            and row["installation_id"] != installation.id
-        ):
+    for row in rows:
+        if row["account_login"].casefold() == login and row["installation_id"] != installation.id:
             repository.delete_connection_row(admin, row["id"], workspace_id)
     values = {
         "workspace_id": workspace_id,

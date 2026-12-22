@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { ExternalLink, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PrivateAppNote } from '@/components/github/private-app-note'
 import { GithubReturnDialog } from '@/components/github/github-return-dialog'
 import { GithubIcon } from '@/components/github-icon'
 import { useOpenSettings } from '@/components/shell/open-settings'
@@ -65,47 +66,41 @@ export function GithubConnection() {
         </>
         : <p className="app-settings-github-description">GitHub isn’t set up on this server yet. Ask the platform owner to connect a GitHub App in Administration first. Your policies work without it.</p>}
     </div>
-  } else if (!(status.installation.connected && connection !== null) && status.source === 'server_settings') {
+  } else if (!(status.installation.connected && connection !== null)) {
+    // The App's own account is never this workspace's: until its owner links one, there is nothing to name.
     body = <div className="app-settings-github-copy">
       <strong className="app-settings-heading">Not connected</strong>
       {canConnect
         ? <>
-          <p className="app-settings-github-description">Connect a GitHub account or organization so Zentra can review its pull requests against your policies. Your policies work without it.</p>
+          <p className="app-settings-github-description">Connect your own GitHub account or organization so Zentra can review its pull requests against your policies. Your policies work without it.</p>
           <div className="app-settings-github-actions">
             <Button type="button" className={`${buttonClass} settings-button-primary app-settings-connect`} disabled={isConnecting} onClick={() => void startConnect()}>
               {connectLabel(isConnecting, 'Connect GitHub')}
             </Button>
           </div>
+          <PrivateAppNote className="app-settings-github-description" />
         </>
         : <p className="app-settings-github-description">Ask the workspace owner to connect GitHub. Your policies work without it.</p>}
     </div>
   } else {
-    const linked = status.installation.connected && connection !== null
-    const login = connection?.accountLogin ?? status.target?.login ?? status.appSlug ?? 'GitHub'
-    const isOrganization = connection ? connection.accountType === 'Organization' : status.target?.type === 'organization'
-    const manageUrl = safeHttpsUrl(connection?.manageUrl) ?? safeHttpsUrl(status.appUrl)
+    const isOrganization = connection.accountType === 'Organization'
+    const manageUrl = safeHttpsUrl(connection.manageUrl) ?? safeHttpsUrl(status.appUrl)
     body = <div className="app-settings-github">
       <span className="app-settings-github-mark" aria-hidden="true"><GithubIcon /></span>
       <div className="app-settings-github-body">
         <div className="app-settings-owner">
-          <strong>{login}</strong>
+          <strong>{connection.accountLogin}</strong>
           <span className="sr-only">, </span>
           <span className="app-settings-pill">{isOrganization ? 'Organization' : 'Personal'}</span>
         </div>
-        {linked
-          ? <span className="app-settings-status is-success"><i aria-hidden="true" />Connected</span>
-          : <span className="app-settings-status is-warning"><i aria-hidden="true" />Setup not finished</span>}
-        {!linked && <p className="app-settings-github-description">{canConnect ? 'The Zentra GitHub app exists but isn’t installed for this workspace yet.' : 'The Zentra GitHub app exists but isn’t installed for this workspace yet. Ask the workspace owner to finish connecting it.'}</p>}
+        <span className="app-settings-status is-success"><i aria-hidden="true" />Connected</span>
         <dl className="app-settings-kv">
           <dt>GitHub App</dt><dd>{status.appName ?? status.appSlug ?? 'Set by server settings'}</dd>
-          {connection && <><dt>Connected on</dt><dd>{dateFormat.format(new Date(connection.connectedAt))}</dd></>}
-          <dt>Repositories</dt><dd>{!linked ? 'Not linked yet' : linkedCount === 0 ? 'No repositories linked yet' : `${linkedCount} ${linkedCount === 1 ? 'repository' : 'repositories'} linked`}</dd>
+          <dt>Connected on</dt><dd>{dateFormat.format(new Date(connection.connectedAt))}</dd>
+          <dt>Repositories</dt><dd>{linkedCount === 0 ? 'No repositories linked yet' : `${linkedCount} ${linkedCount === 1 ? 'repository' : 'repositories'} linked`}</dd>
         </dl>
         <div className="app-settings-github-actions">
-          {linked && <Button variant="outline" size="sm" className={`${buttonClass} settings-button-secondary`} nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Open Repository</Button>}
-          {!linked && canConnect && <Button type="button" size="sm" className={`${buttonClass} settings-button-primary app-settings-connect`} disabled={isConnecting} onClick={() => void startConnect()}>
-            {connectLabel(isConnecting, 'Continue on GitHub')}
-          </Button>}
+          <Button variant="outline" size="sm" className={`${buttonClass} settings-button-secondary`} nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Open Repository</Button>
           {canConnect && manageUrl && <a className={`${buttonClass} settings-button-ghost app-settings-external`} href={manageUrl} target="_blank" rel="noopener noreferrer" aria-label="Manage on GitHub, opens in a new tab">Manage on GitHub <ExternalLink aria-hidden="true" /></a>}
         </div>
       </div>

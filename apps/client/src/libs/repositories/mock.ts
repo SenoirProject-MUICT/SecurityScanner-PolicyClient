@@ -4,7 +4,7 @@ import { buildMockRepositories, buildMockRequests, mockAccount, repositoryId } f
 import { buildMockStatus } from './mock-status'
 import { ApiError } from '@/libs/api/client'
 import type { PlatformGithubInfo, PlatformGithubManifestInput, PlatformGithubManifestResult } from '@/libs/platform/types'
-import type { ConnectedRepository, GithubAppStatus, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail, ReviewRequestState } from './types'
+import type { AppVisibility, ConnectedRepository, GithubAppStatus, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail, ReviewRequestState } from './types'
 
 const storageKey = 'policy-desk.repositories.v2'
 const FAILING_REPOSITORY_INDEX = 2
@@ -49,11 +49,22 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     return { kind: 'connected', status: appStatusOf(workspaceId) }
   },
   // Mock mode never leaves the app, so there is no "already installed" choice to make.
-  async listPendingInstallations() {
-    return []
+  async listPendingInstallations(_workspaceId, token) {
+    await simulateMockLoading()
+    return token === MOCK_CHOICE_TOKEN ? mockChoices().map(({ installationId, accountLogin, accountType }) => ({ installationId, accountLogin, accountType })) : []
   },
-  async linkInstallation() {
-    throw new Error('Use Connect GitHub in mock mode.')
+  async linkInstallation(workspaceId, token, installationId) {
+    await simulateMockLoading('link-installation')
+    const account = token === MOCK_CHOICE_TOKEN ? mockChoices().find((item) => item.installationId === installationId) : undefined
+    if (!account) throw new Error('Use Connect GitHub in mock mode.')
+    requireAdmin(workspaceId)
+    const record = buildRecord(workspaceId, account)
+    writeStore({ ...readStore(), [workspaceId]: record })
+    return withOpenCounts(record)
+  },
+  async getAppVisibility() {
+    await simulateMockLoading()
+    return mockVisibility()
   },
   async connect(workspaceId) {
     await simulateMockLoading()
@@ -233,12 +244,25 @@ function writeStore(store: MockStore) {
 type MockApp = { appName: string; appSlug: string; appUrl: string; target: { type: 'personal' | 'organization'; login: string }; connectedAt: string; workspaceId: string }
 type MockAccount = Pick<RepositoryConnection, 'accountLogin' | 'accountType' | 'installationId' | 'manageUrl'>
 
+/** The mock's stand-in for GitHub's account choice (`?github=choose&token=mock-choose`). */
+const MOCK_CHOICE_TOKEN = 'mock-choose'
+const personalAccount: MockAccount = { accountLogin: 'ada-lovelace', accountType: 'User', installationId: 2002, manageUrl: 'https://github.com/settings/installations/2002' }
+
+/** `zentra.mock.github.visibility` is what GitHub's anonymous check of the App would answer; public unless a test says otherwise. */
+function mockVisibility(): AppVisibility {
+  const value = window.localStorage.getItem('zentra.mock.github.visibility')
+  return value === 'private' || value === 'unknown' ? value : 'public'
+}
+
+// A private App can only be installed on the account it is registered under.
+const mockChoices = (): MockAccount[] => mockVisibility() === 'private' ? [mockAccount] : [mockAccount, personalAccount]
+
 function buildRecord(workspaceId: string, account: MockAccount): MockWorkspaceRecord {
   const now = new Date().toISOString()
   const connectionId = crypto.randomUUID()
   const connection: RepositoryConnection = {
     id: connectionId, workspaceId, provider: 'github', ...account, status: 'active', connectedAt: now, lastSyncedAt: now, syncError: null,
-    repositories: buildMockRepositories(connectionId, now),
+    repositories: buildMockRepositories(connectionId, now, account.accountLogin),
   }
   return { connection, requests: buildMockRequests(workspaceId, connectionId, now), syncCount: 0 }
 }
@@ -271,7 +295,7 @@ function appStatusOf(workspaceId: string): GithubAppStatus {
   return {
     configured: Boolean(app), source: app ? 'in_app' : null,
     appSlug: app?.appSlug ?? null, appName: app?.appName ?? null, appUrl: app?.appUrl ?? null,
-    target: app?.target ?? null, connectedAt: app?.connectedAt ?? null,
+    target: app?.workspaceId === workspaceId ? app.target : null, connectedAt: app?.connectedAt ?? null,
     installation: { connected: count > 0, count }, canManage,
     canReplace: canManage && app?.workspaceId === workspaceId,
   }
@@ -279,17 +303,16 @@ function appStatusOf(workspaceId: string): GithubAppStatus {
 
 /** Backend-free platform view of the same stored GitHub App the workspace Integrations page reads. */
 export async function mockGetPlatformGithub(): Promise<PlatformGithubInfo> {
-  await simulateMockLoading()
+  await simulateMockLoading('platform-github')
   failOnRequest()
   const app = readApp()
   const checkedAt = new Date().toISOString()
-  if (!app) return { connected: false, source: null, app: null, target: null, installation: null, manageUrl: null, canReplace: false, sync: null, checkError: null, checkedAt }
-  const hasInstallation = Object.keys(readStore()).length > 0
+  if (!app) return { connected: false, source: null, app: null, target: null, manageUrl: null, canReplace: false, checkError: null, checkedAt }
   return {
     connected: true, source: 'in_app',
     app: { name: app.appName, slug: app.appSlug, url: app.appUrl, createdAt: app.connectedAt },
     target: { login: app.target.login, type: app.target.type === 'organization' ? 'Organization' : 'User' },
-    installation: hasInstallation ? 'active' : 'uninstalled', manageUrl: app.appUrl, canReplace: true, sync: null, checkError: null, checkedAt,
+    manageUrl: `https://github.com/settings/apps/${app.appSlug}/permissions`, canReplace: true, checkError: null, checkedAt,
   }
 }
 

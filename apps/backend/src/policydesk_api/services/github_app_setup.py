@@ -88,7 +88,6 @@ def start(
     workspace_id: str,
     target: Target,
     organization: str | None,
-    public: bool,
     confirm_replace: bool,
 ) -> dict:
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
@@ -117,7 +116,6 @@ def start(
             "n": nonce,
             "t": target,
             "o": login or "",
-            "p": public,
             "r": replacing,
         },
         _signing_secret(),
@@ -129,14 +127,13 @@ def start(
         target,
         replacing,
     )
-    return _start_response(state, login, target, public)
+    return _start_response(state, login, target)
 
 
 def start_for_platform(
     user: AuthenticatedUser,
     target: Target,
     organization: str | None,
-    public: bool,
     *,
     replace: bool = False,
     confirm_slug: str | None = None,
@@ -175,7 +172,6 @@ def start_for_platform(
             "n": nonce,
             "t": target,
             "o": login or "",
-            "p": public,
             "r": replace,
             "app": int(stored.app_id) if stored else None,
         },
@@ -183,14 +179,14 @@ def start_for_platform(
         PURPOSE,
     )
     logger.info("GitHub App setup started origin=setup target=%s", target)
-    return _start_response(state, login, target, public)
+    return _start_response(state, login, target)
 
 
 def _server_configured() -> bool:
     return get_github_app().configured
 
 
-def _start_response(state: str, login: str | None, target: Target, public: bool) -> dict:
+def _start_response(state: str, login: str | None, target: Target) -> dict:
     settings = get_settings()
     web = get_github_app().web_url
     registration = (
@@ -199,7 +195,7 @@ def _start_response(state: str, login: str | None, target: Target, public: bool)
     name = f"Policy Desk {secrets.token_hex(3)}"
     return {
         "postUrl": f"{registration}?{urlencode({'state': state})}",
-        "manifest": _manifest(name, settings.app_base_url, settings.api_base_url, public),
+        "manifest": _manifest(name, settings.app_base_url, settings.api_base_url),
         "state": state,
         "expiresInSeconds": STATE_TTL_SECONDS,
         "appName": name,
@@ -358,13 +354,15 @@ def status(user: AuthenticatedUser, workspace_id: str) -> dict:
         can_manage and source == "in_app" and _may_replace(admin, stored.workspace_id, user.id)
     )
     connections = repository_integrations.list_connection_rows(user.supabase, workspace_id)
+    # The App's account is only this workspace's business when the App was registered from this workspace.
+    own = stored is not None and stored.workspace_id == workspace_id
     return {
         "configured": app.configured,
         "source": source,
         "appSlug": app.settings.github_app_slug or None,
         "appName": stored.name if stored else None,
         "appUrl": stored.html_url if stored else None,
-        "target": {"type": stored.target_type, "login": stored.target_login} if stored else None,
+        "target": {"type": stored.target_type, "login": stored.target_login} if own else None,
         "connectedAt": stored.created_at if stored else None,
         "installation": {"connected": bool(connections), "count": len(connections)},
         "canManage": can_manage,
@@ -415,7 +413,7 @@ def _target_login(target: Target, organization: str | None) -> str | None:
     return organization
 
 
-def _manifest(name: str, app_url: str, api_url: str, public: bool) -> dict:
+def _manifest(name: str, app_url: str, api_url: str) -> dict:
     api = api_url.rstrip("/")
     manifest: dict = {
         "name": name[:APP_NAME_MAX],
@@ -423,7 +421,9 @@ def _manifest(name: str, app_url: str, api_url: str, public: bool) -> dict:
         "redirect_url": f"{api}/api/v1/integrations/github/app/callback",
         "callback_urls": [f"{api}/api/v1/integrations/github/callback"],
         "request_oauth_on_install": True,
-        "public": public,
+        # Always public: each workspace owner installs it on their own account or organization. A private App
+        # can only be installed on the account it is registered under.
+        "public": True,
         # Reading checks, and merging, closing and reopening as the person who asks. "actions" reads workflow
         # runs, job logs and artifacts. "checks: write" is for a later app-owned review check run; nothing
         # writes one yet. Asked for now so owners approve permissions once. "workflows: write" is what GitHub

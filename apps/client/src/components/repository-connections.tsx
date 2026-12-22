@@ -80,7 +80,7 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
   const isPending = isLoading || isAccessLoading || (!connection && isStatusLoading)
   const description = isPending
     ? <Skeleton aria-hidden="true" className="h-5 w-60" />
-    : !connection ? 'Connect GitHub to review pull requests here.'
+    : !connection ? (isChoosingAccount ? null : 'Connect GitHub to review pull requests here.')
       : isFirstImport(connection) ? 'Importing repositories from GitHub…'
         : repositories.length === 0 ? null
           : total === 0 ? 'No open pull requests.'
@@ -131,7 +131,7 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
       <AlertDialogContent finalFocus={() => document.getElementById('connect-github') ?? syncMenuRef.current ?? true}>
         <AlertDialogHeader>
           <AlertDialogTitle>Disconnect GitHub?</AlertDialogTitle>
-          <AlertDialogDescription>{disconnectTarget?.accountLogin} will be disconnected and its imported pull requests removed from the review queue. Your policies are not affected. The app stays installed on GitHub until you remove it there, and you can connect again at any time.</AlertDialogDescription>
+          <AlertDialogDescription>{disconnectTarget?.accountLogin} will be disconnected. This permanently deletes, for its repositories, the imported pull requests, scan results and findings, security review decisions and their history, and scanner settings. Connecting again imports pull requests, but deleted reviews do not come back. Your policies and the training samples already collected are kept. The app stays installed on GitHub until you remove it there.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>

@@ -1,5 +1,5 @@
 import { apiRequest, ApiRoute, HttpMethod, queryString } from '@/libs/api/client'
-import type { ChangedFile, GithubAppStatus, PendingInstallation, PullRequestAction, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail } from './types'
+import type { AppVisibility, ChangedFile, GithubAppStatus, PendingInstallation, PullRequestAction, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail } from './types'
 
 export const apiRepositoryIntegration: RepositoryIntegrationRepository = {
   listConnections(workspaceId) {
@@ -10,6 +10,10 @@ export const apiRepositoryIntegration: RepositoryIntegrationRepository = {
   },
   getAppStatus(workspaceId) {
     return apiRequest<GithubAppStatus>(`${ApiRoute.integrations.githubAppStatus}?${queryString({ workspace_id: workspaceId })}`)
+  },
+  async getAppVisibility(refresh) {
+    const query = refresh ? `?${queryString({ refresh: 'true' })}` : ''
+    return (await apiRequest<{ visibility: AppVisibility }>(`${ApiRoute.integrations.githubAppVisibility}${query}`)).visibility
   },
   async startAppManifest(workspaceId, input) {
     const data: Record<string, unknown> = { workspaceId, target: input.target }

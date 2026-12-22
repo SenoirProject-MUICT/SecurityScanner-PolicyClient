@@ -68,7 +68,7 @@ export const mockSetupService: SetupService = {
     return { isPlatformOwner: read(`${SETUP}.owner`) === userId, setupCompleted: state() === 'done' }
   },
   async getGithubStatus(): Promise<GithubSetupStatus> {
-    await simulateMockLoading()
+    await simulateMockLoading('github-status')
     if (read(`${SETUP}.github`) === 'server') return { configured: true, source: 'server_settings' }
     if (read(`${SETUP}.github.created`) === '1') return { configured: true, source: 'in_app' }
     return { configured: false, source: null }
