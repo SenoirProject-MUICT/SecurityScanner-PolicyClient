@@ -150,11 +150,12 @@ def test_scanner_settings_and_version_catalog_have_distinct_write_permissions(
     table = "repository_scanner_settings"
     version = f"test-{uuid.uuid4().hex}"
     catalog = "scanner_versions"
-    insert(db, catalog, {"version": version, "pinned_sha": "a" * 40, "is_default": True})
+    # The platform ships one default version, so a second default is refused.
+    insert(db, catalog, {"version": version, "pinned_sha": "a" * 40})
     duplicate = {"version": version + "-next", "pinned_sha": "b" * 40, "is_default": True}
     try:
         assert db.insert(catalog, duplicate).json()["code"] == "23505"
-        assert reviewer.rest.select(catalog, order="version", version=version)[0]["is_default"]
+        assert reviewer.rest.select(catalog, order="version", version=version)[0]["version"]
         assert (
             owner.rest.insert(catalog, {**duplicate, "is_default": False}).json()["code"] == "42501"
         )

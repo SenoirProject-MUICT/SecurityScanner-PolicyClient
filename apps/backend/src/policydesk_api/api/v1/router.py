@@ -22,6 +22,11 @@ from policydesk_api.api.v1.routes.review_requests import router as review_reques
 from policydesk_api.api.v1.routes.scan_reviews import router as scan_reviews_router
 from policydesk_api.api.v1.routes.scanner_policies import router as scanner_policies_router
 from policydesk_api.api.v1.routes.scanner_repository import router as scanner_repository_router
+from policydesk_api.api.v1.routes.scanner_setup import router as scanner_setup_router
+from policydesk_api.api.v1.routes.scanner_versions import (
+    platform_router as scanner_versions_platform_router,
+)
+from policydesk_api.api.v1.routes.scanner_versions import router as scanner_versions_router
 from policydesk_api.api.v1.routes.scans import router as scans_router
 from policydesk_api.api.v1.routes.setup import router as setup_router
 from policydesk_api.api.v1.routes.training import router as training_router
@@ -53,6 +58,9 @@ api_router.include_router(scans_router)
 api_router.include_router(scan_reviews_router)
 api_router.include_router(training_router)
 api_router.include_router(scanner_repository_router)
+api_router.include_router(scanner_setup_router)
+api_router.include_router(scanner_versions_router)
+api_router.include_router(scanner_versions_platform_router)
 api_router.include_router(updates_router)
 api_router.include_router(setup_router)
 api_router.include_router(platform_router)

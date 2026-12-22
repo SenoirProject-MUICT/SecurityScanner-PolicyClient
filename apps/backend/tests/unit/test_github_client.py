@@ -299,10 +299,41 @@ def test_scanner_installation_tokens_are_read_only_and_repository_scoped(app, fa
     app.scanner_installation_token(1, 9)
 
     assert route.call_count == 3
-    assert not route.calls[0].request.content
+    # The cached installation-wide token is read-only too, whatever the app itself may be allowed to write.
+    assert json.loads(route.calls[0].request.content) == {
+        "permissions": {
+            "metadata": "read",
+            "actions": "read",
+            "checks": "read",
+            "contents": "read",
+            "pull_requests": "read",
+            "statuses": "read",
+        }
+    }
     expected = {"actions": "read", "checks": "read", "contents": "read", "pull_requests": "read"}
     assert json.loads(route.calls[1].request.content) == {
         "repository_ids": [8],
         "permissions": expected,
     }
     assert json.loads(route.calls[2].request.content)["repository_ids"] == [9]
+
+
+def test_the_installation_wide_token_asks_only_for_read_permissions_the_installation_has(app, fake):
+    import json
+
+    route = fake.post(f"{API}/app/installations/1/access_tokens")
+    route.side_effect = [
+        httpx.Response(422, json={"message": "The permissions requested are not granted"}),
+        httpx.Response(201, json={"token": "narrow", "expires_at": "2099-01-01T00:00:00Z"}),
+    ]
+    fake.get(f"{API}/app/installations/1").respond(
+        json={
+            "id": 1,
+            "account": {"login": "octo", "type": "Organization"},
+            "permissions": {"metadata": "read", "contents": "write", "pull_requests": "write"},
+        }
+    )
+    assert app.installation_token(1) == "narrow"
+    retry = json.loads(route.calls[1].request.content)["permissions"]
+    assert retry == {"metadata": "read", "contents": "read", "pull_requests": "read"}
+    assert "write" not in retry.values()
