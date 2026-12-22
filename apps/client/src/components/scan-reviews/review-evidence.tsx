@@ -21,7 +21,7 @@ const fileProblem: Record<Exclude<ReviewFileStatus, 'verified'>, string> = {
  * `files` holds each file's full text as the server read it from GitHub. A verified file is shown as a
  * document with the flagged lines marked; in every other state the findings keep their own snippets.
  */
-export function ReviewEvidence({ scan, findings, loading, error, onRetry, scanLookupIncomplete = false, pullRequestUrl = null, files: fileViews = {} }: { scan: ScanRun | null; findings: ScanFinding[]; loading: boolean; error: string; onRetry: () => void; scanLookupIncomplete?: boolean; pullRequestUrl?: string | null; files?: Record<string, FileView> }) {
+export function ReviewEvidence({ scan, findings, loading, error, onRetry, scanLookupIncomplete = false, pullRequestUrl = null, scanRunId = null, files: fileViews = {} }: { scan: ScanRun | null; findings: ScanFinding[]; loading: boolean; error: string; onRetry: () => void; scanLookupIncomplete?: boolean; pullRequestUrl?: string | null; scanRunId?: string | null; files?: Record<string, FileView> }) {
   const files = groupByFile(findings)
   const counts = Object.entries(scan?.severity_counts ?? {}).filter(([, count]) => count > 0)
   const total = scan?.finding_count_total ?? findings.length
@@ -36,12 +36,15 @@ export function ReviewEvidence({ scan, findings, loading, error, onRetry, scanLo
       : error ? <StateView kind="error" size="section" title="Couldn’t load the findings" description={error} action={{ label: 'Try again', onClick: onRetry }} />
       : files.length === 0 ? <p className="text-muted-foreground">The scanner reported no findings with lines to show.</p>
       : <>
-        {files.map((file) => { const view = Object.hasOwn(fileViews, file.path) ? fileViews[file.path] : undefined; const verified = view?.state === 'ready' && view.file.status === 'verified' && view.file.content !== null ? view.file : null; return <section key={file.path} aria-label={file.path} className="mb-7">
+        {files.map((file) => { const view = Object.hasOwn(fileViews, file.path) ? fileViews[file.path] : undefined; const sameScan = view?.state === 'ready' && view.file.scan_run_id === scanRunId
+          // Text read from a different (newer) scan must not replace the snippets or mark lines under this scan's verdict.
+          const verified = view?.state === 'ready' && sameScan && view.file.status === 'verified' && view.file.content !== null ? view.file : null; return <section key={file.path} aria-label={file.path} className="mb-7">
           <h3 className="mb-2 font-mono text-[length:var(--type-sm)] font-medium [overflow-wrap:anywhere]">{file.path} <span className="font-sans font-normal text-muted-foreground">· {file.findings.length} {file.findings.length === 1 ? 'finding' : 'findings'}</span></h3>
           {view?.state === 'loading' && <p role="status" className="mb-2 text-[length:var(--type-sm)] text-muted-foreground">Loading the full file…</p>}
           {view?.state === 'rate-limited' && <p role="status" className="mb-2 text-[length:var(--type-sm)] text-muted-foreground">GitHub is limiting reads for this repository{view.retryAfterSeconds ? `. Try again in ${view.retryAfterSeconds} seconds` : ''}. <button type="button" className="underline" onClick={view.retry}>Try again</button></p>}
           {view?.state === 'failed' && <p role="status" className="mb-2 text-[length:var(--type-sm)] text-muted-foreground">{view.message} <button type="button" className="underline" onClick={view.retry}>Try again</button></p>}
-          {view?.state === 'ready' && !verified && view.file.status !== 'verified' && <p role="status" className="mb-2 text-[length:var(--type-sm)] text-muted-foreground">{fileProblem[view.file.status]}</p>}
+          {view?.state === 'ready' && !sameScan && <p role="status" className="mb-2 text-[length:var(--type-sm)] text-muted-foreground">Full file shown only for the scan this review was decided on. The snippets below are from that scan.</p>}
+          {view?.state === 'ready' && sameScan && !verified && view.file.status !== 'verified' && <p role="status" className="mb-2 text-[length:var(--type-sm)] text-muted-foreground">{fileProblem[view.file.status]}</p>}
           {verified && <>
             {verified.hidden_text && <p className="mb-2 text-[length:var(--type-sm)] [overflow-wrap:anywhere]"><span className="font-medium">Text hidden in this file, decoded:</span> <code className="font-mono text-xs">{verified.hidden_text}</code></p>}
             {verified.invisible_count > 0 && <p className="mb-2 text-xs text-muted-foreground">{verified.invisible_count} hidden {verified.invisible_count === 1 ? 'character is' : 'characters are'} shown as {'⟨U+…⟩'} codes.</p>}

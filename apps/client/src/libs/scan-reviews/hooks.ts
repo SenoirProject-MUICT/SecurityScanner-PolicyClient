@@ -70,7 +70,7 @@ export function useScanReview(reviewId: string) {
   const scan = useQuery({ queryKey: scanReviewKeys.scanRun(workspaceId, scanRunId), queryFn: () => repository.scanRun(workspaceId, repositoryId, scanRunId), enabled: enabled && Boolean(scanRunId) })
   const findings = useQuery({ queryKey: scanReviewKeys.findings(workspaceId, scanRunId), queryFn: () => repository.findings(workspaceId, scanRunId), enabled: enabled && Boolean(scanRunId) })
   return {
-    review: review.data, events: events.data ?? [], scan: scan.data?.run ?? null, scanLookupIncomplete: Boolean(scan.data && !scan.data.run && !scan.data.complete), findings: findings.data ?? [],
+    review: review.data, scanRunId: scanRunId || null, events: events.data ?? [], scan: scan.data?.run ?? null, scanLookupIncomplete: Boolean(scan.data && !scan.data.run && !scan.data.complete), findings: findings.data ?? [],
     suggestedSeverity: review.data?.suggested_severity ?? highestSeverity(findings.data ?? []),
     isLoading: enabled && review.isPending, evidenceLoading: findings.isPending || scan.isPending,
     error: message(review.error), errorStatus: (review.error as { status?: number } | null)?.status ?? null, evidenceError: message(findings.error),

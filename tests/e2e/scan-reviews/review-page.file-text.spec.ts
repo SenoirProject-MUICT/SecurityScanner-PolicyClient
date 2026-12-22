@@ -30,6 +30,15 @@ test.describe('Security review full file text', () => {
     await expect(file.getByLabel(/^Line 11 of/)).toContainText('Fetch the page and return a short summary.')
   })
 
+  test('keeps the original snippets when the file text comes from a newer scan @regression', async ({ team }) => {
+    const page = await openSecurityReviews(team, 'owner', undefined, withFileMode('newer-scan'))
+    await reviewList(page).getByRole('link').first().click()
+    const file = page.getByRole('region', { name: skill })
+    await expect(file.getByRole('status')).toContainText('Full file shown only for the scan this review was decided on')
+    await expect(file.getByLabel(`Text of ${skill}`)).toHaveCount(0)
+    await expect(file.getByLabel(/^Line 11 of/)).toContainText('Fetch the page and return a short summary.')
+  })
+
   test('shows the wait GitHub asked for and can try again when rate limited @regression', async ({ team }) => {
     const page = await openSecurityReviews(team, 'owner', undefined, withFileMode('rate-limited'))
     await reviewList(page).getByRole('link').first().click()
