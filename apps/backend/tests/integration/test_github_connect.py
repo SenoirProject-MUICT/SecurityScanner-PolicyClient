@@ -221,27 +221,50 @@ def test_two_accounts_linked_at_once_leave_the_workspace_with_one(team, github, 
 
 
 def test_a_reinstalled_account_replaces_its_own_row_in_a_workspace_that_holds_two(
-    connected, github, db
+    connected, person, github, db
 ):
     """Such workspaces predate the one-account rule; a missed uninstall must not force a disconnect."""
-    kept = connected.installation
-    old = github.install("old-api", login="second-org")
-    assert db.insert(
-        "repository_connections",
-        {
-            "workspace_id": connected.workspace,
-            "provider": "github",
-            "installation_id": old["id"],
-            "account_login": "second-org",
-            "account_type": "Organization",
-        },
-    ).is_success
+    elsewhere = person("Elsewhere").new_workspace("Elsewhere")
+
+    def seed(workspace, installation):
+        added = db.insert(
+            "repository_connections",
+            {
+                "workspace_id": workspace,
+                "provider": "github",
+                "installation_id": installation["id"],
+                "account_login": "second-org",
+                "account_type": "Organization",
+            },
+        )
+        assert added.is_success, added.text
+
+    stale = github.install("old-api", login="second-org")
+    seed(connected.workspace, stale)
+    # Another workspace's installation of an account with the same name.
+    seed(elsewhere, github.install("theirs", login="second-org"))
+
+    def everyone_else():
+        """The other account's connection, imports and pull requests, and the other workspace's row."""
+        [kept] = db.select("repository_connections", installation_id=connected.installation["id"])
+        return (
+            kept,
+            db.select("repositories", connection_id=kept["id"]),
+            titles(connected.admin, connected.workspace),
+            db.select("repository_connections", workspace_id=elsewhere),
+        )
+
+    before = everyone_else()
+    assert before[1] and before[2] == ["First", "Second"]
     new = github.install("new-api", login="Second-Org")
 
     connected.admin.connect(connected.workspace, new)
 
+    assert everyone_else() == before
     rows = db.select("repository_connections", workspace_id=connected.workspace)
-    assert sorted(row["installation_id"] for row in rows) == sorted([kept["id"], new["id"]])
+    assert sorted(row["installation_id"] for row in rows) == sorted(
+        [connected.installation["id"], new["id"]]
+    )
 
 
 def test_an_owner_who_transfers_ownership_while_on_github_is_refused(connected, installation):
