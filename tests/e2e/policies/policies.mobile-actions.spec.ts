@@ -63,8 +63,9 @@ test.describe('policy actions on a phone', () => {
     await moreButton(page, 'Swipe policy').click()
     const sheet = page.getByRole('dialog', { name: 'Swipe policy' })
     await expect(sheet).toBeVisible()
-    // Wait for the entry slide to finish, so the grab handle is where the drag starts.
-    await expect(sheet).toHaveCSS('transform', 'none')
+    // The bottom sheet slides in on the CSS `translate` property (translate-y-[2.5rem] over 200 ms), not
+    // `transform`, so wait for that to settle. Otherwise the grab handle is still moving when the mouse goes down.
+    await expect(sheet).toHaveCSS('translate', 'none')
 
     const handle = sheet.locator('[data-slot="policy-sheet-handle"]')
     const box = await handle.boundingBox()
