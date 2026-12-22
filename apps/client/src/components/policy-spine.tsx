@@ -6,6 +6,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { PolicyLabelBadge } from '@/components/policy-label-badge'
+import { SeverityWord } from '@/components/scan-reviews/severity'
+import { policySeverity } from '@/libs/policies'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { getPolicyLifecycle, type Policy, type PolicyApprovalAction, type PolicyApprovalEvent } from '@/libs/policies'
 import { formatAppliesWhen, formatDateTime, formatDay, formatRelative, type PolicyStatusView } from '@/libs/policies/status-view'
@@ -498,6 +500,10 @@ export function PolicySpine({
 
       {showFacts && (
         <div className="policy-facts">
+          <div role="group" aria-label="Severity">
+            <div className="policy-facts-k">Severity</div>
+            <div className="policy-facts-v"><SeverityWord severity={policySeverity(policy)} /></div>
+          </div>
           <div>
             <div className="policy-facts-k">
               When it applies <AppliesHelp />

@@ -5,7 +5,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
-import { policyLifecycleLabels, type Policy, type PolicyVersion } from '@/libs/policies'
+import { SeverityWord } from '@/components/scan-reviews/severity'
+import { policyLifecycleLabels, policySeverity, type Policy, type PolicyVersion } from '@/libs/policies'
 import { formatDay } from '@/libs/policies/status-view'
 import {
   diffVersionText,
@@ -83,7 +84,7 @@ export function VersionCompare({ policy, open, onOpenChange, initialFromVersion,
       <span className="policy-dialog-handle" aria-hidden="true" />
       <DialogHeader className="policy-dialog-header">
         <DialogTitle>Compare versions</DialogTitle>
-        <DialogDescription>See what changed in the policy text between two versions.</DialogDescription>
+        <DialogDescription>See what changed in the policy text and severity between two versions.</DialogDescription>
       </DialogHeader>
       <div className="version-compare-scroll">
         {isLoading ? <VersionCompareSkeleton />
@@ -95,6 +96,7 @@ export function VersionCompare({ policy, open, onOpenChange, initialFromVersion,
             : <>
               {error && <StateNotice kind="error" message="Couldn’t refresh the versions. You’re seeing the ones loaded earlier." action={{ label: 'Try again', onClick: () => void refetch() }} />}
               {ordered.length >= 2 && fromVersion && toVersion && <VersionControls versions={ordered} fromVersion={fromVersion} toVersion={toVersion} onSelect={selectVersion} />}
+              {ordered.length >= 2 && fromVersion && toVersion && <VersionSeverity fromVersion={fromVersion} toVersion={toVersion} />}
               {pairState && pairState !== 'ready' && fromVersion && toVersion
                 ? <VersionPairState state={pairState} fromVersion={fromVersion} toVersion={toVersion} />
                 : ready && fromVersion && toVersion && diff
@@ -159,6 +161,17 @@ function VersionControls({ versions, fromVersion, toVersion, onSelect }: {
       </select>
     </div>
   </div>
+}
+
+/** Severity sits above the text comparison, so a version that only changed severity still shows it. */
+function VersionSeverity({ fromVersion, toVersion }: { fromVersion: PolicyVersion; toVersion: PolicyVersion }) {
+  const from = policySeverity(fromVersion)
+  const to = policySeverity(toVersion)
+  return <p className="version-compare-summary" role="group" aria-label="Severity">
+    {from === to
+      ? <>Severity is <SeverityWord severity={to} /> in both versions</>
+      : <>Severity changed from <SeverityWord severity={from} /> to <SeverityWord severity={to} /></>}
+  </p>
 }
 
 function VersionPairState({ state, fromVersion, toVersion }: { state: Exclude<VersionComparisonState, 'ready'>; fromVersion: ComparableVersion; toVersion: ComparableVersion }) {

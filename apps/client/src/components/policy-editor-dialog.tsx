@@ -19,17 +19,19 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { DateRangePicker } from '@/components/ui/date-range-picker'
 import { daysInRange, formatDateKey, isValidEffectiveDate, MAX_EFFECTIVE_YEAR, MIN_EFFECTIVE_YEAR } from '@/libs/policies/effective-dates'
 import { POLICY_NAME_COUNTER_FROM, POLICY_NAME_MAX_LENGTH, POLICY_SUMMARY_ANNOUNCE_TEN_LEFT, POLICY_SUMMARY_MAX_LENGTH, POLICY_SUMMARY_WARNING_LENGTH } from '@/constants/policy'
-import { isPolicyApproved, toDateKey, type Policy, type PolicyDraftInput, type PolicySubmitStatus } from '@/libs/policies'
+import { isPolicyApproved, POLICY_SEVERITIES, policySeverity, toDateKey, type Policy, type PolicyDraftInput, type PolicySubmitStatus } from '@/libs/policies'
 import { useLabels } from '@/libs/labels/hooks'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { PolicyLabelBadge } from '@/components/policy-label-badge'
+import { severityLabel } from '@/libs/scan-reviews/format'
 import { SettingsUnavailableNotice } from '@/components/settings-unavailable-notice'
 
 const schema = z.object({
   name: z.string().trim().min(3, 'Use at least 3 characters for the policy name.').max(POLICY_NAME_MAX_LENGTH, `Keep the policy name under ${POLICY_NAME_MAX_LENGTH} characters.`),
   description: z.string().trim().max(POLICY_SUMMARY_MAX_LENGTH, `Keep the summary under ${POLICY_SUMMARY_MAX_LENGTH} characters.`),
   labels: z.array(z.string()),
+  severity: z.enum(['low', 'medium', 'high']),
   duration: z.enum(['permanent', 'range']),
   effectiveFrom: z.string(),
   effectiveUntil: z.string(),
@@ -44,13 +46,13 @@ const schema = z.object({
   if (fromValid && untilValid && values.effectiveUntil < values.effectiveFrom) context.addIssue({ code: 'custom', path: ['effectiveUntil'], message: 'The end date must be after the start date.' })
 })
 type Values = z.infer<typeof schema>
-const emptyValues: Values = { name: '', description: '', labels: [], duration: 'permanent', effectiveFrom: '', effectiveUntil: '' }
+const emptyValues: Values = { name: '', description: '', labels: [], severity: 'medium', duration: 'permanent', effectiveFrom: '', effectiveUntil: '' }
 
 const dayCountLabel = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`
 
 function toFormValues(policy: Policy): Values {
   return {
-    name: policy.name, description: policy.description, labels: policy.labels,
+    name: policy.name, description: policy.description, labels: policy.labels, severity: policySeverity(policy),
     duration: policy.effectiveFrom || policy.effectiveUntil ? 'range' : 'permanent',
     effectiveFrom: policy.effectiveFrom ?? '', effectiveUntil: policy.effectiveUntil ?? '',
   }
@@ -117,6 +119,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   const { isDirty, errors } = useFormState({ control: form.control })
   const currentLabels = useWatch({ control: form.control, name: 'labels' }) ?? []
   const duration = useWatch({ control: form.control, name: 'duration' })
+  const severity = useWatch({ control: form.control, name: 'severity' })
   const nameValue = useWatch({ control: form.control, name: 'name' }) ?? ''
   const description = useWatch({ control: form.control, name: 'description' }) ?? ''
   const effectiveFrom = useWatch({ control: form.control, name: 'effectiveFrom' }) ?? ''
@@ -198,7 +201,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     setConflictMessage('')
     try {
       await onSave({
-        name: values.name.trim(), description: values.description.trim(), labels: values.labels,
+        name: values.name.trim(), description: values.description.trim(), labels: values.labels, severity: values.severity,
         status, effectiveFrom: values.duration === 'range' ? values.effectiveFrom : null,
         effectiveUntil: values.duration === 'range' ? values.effectiveUntil : null,
       }, controller.signal, baseVersion ?? undefined)
@@ -287,7 +290,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   const isPublished = Boolean(policy && isPolicyApproved(policy))
   const saveStatus: PolicySubmitStatus = isStarterDraft ? 'draft' : reviewEnabled ? 'pending' : 'active'
   const notice = reviewEnabled
-    ? isPublished ? 'This policy is approved. Changing its name, summary, labels, or dates sends it back for admin approval, and it stops applying until an admin approves it again.' : policy?.status === 'pending' ? 'This policy is waiting for approval. Saving it as a draft withdraws it from review.' : ''
+    ? isPublished ? 'This policy is approved. Changing its name, summary, severity, labels, or dates sends it back for admin approval, and it stops applying until an admin approves it again.' : policy?.status === 'pending' ? 'This policy is waiting for approval. Saving it as a draft withdraws it from review.' : ''
     : reviewEnabled === false && policy?.status === 'inactive' ? 'This policy is turned off. Saving keeps it off until an admin turns it on.' : ''
   const intro = reviewEnabled === undefined ? '' : reviewEnabled ? ' A workspace admin approves it before AI checks use it.' : isPublished ? ' Changes apply as soon as you save.' : ' Publish it now, or keep it as a draft.'
   // Without review, a published policy stays published; admins switch it off from its page.
@@ -317,7 +320,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   const dateError = errors.effectiveFrom || errors.effectiveUntil
   const dateDescribedBy = dateError ? 'policy-effective-error' : undefined
 
-  return <><Dialog open={open} onOpenChange={handleOpenChange}><DialogContent className={`policy-dialog ${bodyScrolled ? 'is-scrolled' : ''}`} overlayClassName="policy-dialog-overlay">
+  return <><Dialog open={open} onOpenChange={handleOpenChange}><DialogContent className={`policy-dialog policy-editor-dialog ${bodyScrolled ? 'is-scrolled' : ''}`} overlayClassName="policy-dialog-overlay">
     <span className="policy-dialog-handle" aria-hidden="true" />
     <DialogHeader className="policy-dialog-header">
       <DialogTitle>{policy ? 'Update policy' : 'Create a policy'}</DialogTitle>
@@ -361,22 +364,39 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
             {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
           </Field>} />
 
-          <Field>
-            <div className="policy-field-head">
-              <span className="policy-field-label">Labels <span className="optional-label">Optional</span></span>
-              <HelpTip label="What are labels?">
-                <p><strong>Labels</strong> group related policies, like “Security” or “Privacy”, so your team can filter the policy list and find them later. They don’t change what the policy checks.</p>
-              </HelpTip>
-            </div>
-            <div className="label-select-row">
-              <button ref={labelTriggerRef} type="button" className="label-select-trigger" aria-haspopup="dialog" aria-expanded={labelDialogOpen} onClick={() => { setLabelSearch(''); setLabelDialogOpen(true) }}>
-                <span className="label-select-value">{currentLabels.length ? currentLabels.map((label) => <PolicyLabelBadge label={label} className="label-select-chip" key={label} />) : <span className="label-none">Choose labels</span>}</span>
-                <ChevronDown aria-hidden="true" />
-              </button>
-              <Button type="button" variant="outline" size="icon" className="label-settings-button" aria-label="Manage labels" title="Manage labels" onClick={() => navigate('/labels')}><Settings2 /></Button>
-            </div>
-            <FieldDescription>Pick from labels in this workspace.</FieldDescription>
-          </Field>
+          {/* Side by side on a wide screen; elsewhere the wrapper has no box of its own. */}
+          <div className="policy-field-pair">
+            <Field>
+              <div className="policy-field-head">
+                <span className="policy-field-label" id="policy-severity-label">Severity</span>
+              </div>
+              <div className="policy-severity-options" role="radiogroup" aria-labelledby="policy-severity-label" aria-describedby="policy-severity-help">
+                {POLICY_SEVERITIES.map((value) => (
+                  <label key={value} className={`policy-severity-option ${severity === value ? 'is-selected' : ''}`}>
+                    <input type="radio" name="policy-severity" value={value} checked={severity === value} onChange={() => form.setValue('severity', value, { shouldDirty: true })} />
+                    {severityLabel[value]}
+                  </label>
+                ))}
+              </div>
+              <FieldDescription id="policy-severity-help">How serious it is if this policy is broken.</FieldDescription>
+            </Field>
+            <Field>
+              <div className="policy-field-head">
+                <span className="policy-field-label">Labels <span className="optional-label">Optional</span></span>
+                <HelpTip label="What are labels?">
+                  <p><strong>Labels</strong> group related policies, like “Security” or “Privacy”, so your team can filter the policy list and find them later. They don’t change what the policy checks.</p>
+                </HelpTip>
+              </div>
+              <div className="label-select-row">
+                <button ref={labelTriggerRef} type="button" className="label-select-trigger" aria-haspopup="dialog" aria-expanded={labelDialogOpen} onClick={() => { setLabelSearch(''); setLabelDialogOpen(true) }}>
+                  <span className="label-select-value">{currentLabels.length ? currentLabels.map((label) => <PolicyLabelBadge label={label} className="label-select-chip" key={label} />) : <span className="label-none">Choose labels</span>}</span>
+                  <ChevronDown aria-hidden="true" />
+                </button>
+                <Button type="button" variant="outline" size="icon" className="label-settings-button" aria-label="Manage labels" title="Manage labels" onClick={() => navigate('/labels')}><Settings2 /></Button>
+              </div>
+              <FieldDescription>Pick from labels in this workspace.</FieldDescription>
+            </Field>
+          </div>
 
           <Field>
             <div className="policy-field-head">

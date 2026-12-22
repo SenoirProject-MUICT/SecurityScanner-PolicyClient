@@ -6,7 +6,8 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PolicyLabelDot } from '@/components/policy-label-badge'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
-import { getPolicyLifecycle, type Policy } from '@/libs/policies'
+import { SeverityWord } from '@/components/scan-reviews/severity'
+import { getPolicyLifecycle, policySeverity, type Policy } from '@/libs/policies'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import {
   formatEditedDate,
@@ -59,6 +60,8 @@ export function PolicyEntry({
   const visibleLabels = policy.labels.slice(0, isMobile ? 1 : 2)
   const hiddenLabels = policy.labels.slice(visibleLabels.length)
   const edited = formatEditedDate(policy.updatedAt, now)
+
+  const severityEl = <SeverityWord severity={policySeverity(policy)} suffix=" severity" />
 
   function open() {
     onOpen(policy)
@@ -126,6 +129,7 @@ export function PolicyEntry({
                 <PolicyStatusMark status={lifecycle} />
                 <span>{lifecycleDetail ? `${lifecycleLabel} · ${lifecycleDetail}` : lifecycleLabel}</span>
               </span>
+              {severityEl}
               {labelsEl}
             </div>
             <div className="policy-entry-meta policy-entry-meta--mobile">
@@ -146,6 +150,8 @@ export function PolicyEntry({
               <strong>{lifecycleLabel}</strong>
               {lifecycleDetail && <span> {lifecycleDetail}</span>}
             </span>
+            <span className="policy-entry-sep" aria-hidden="true" />
+            {severityEl}
             {labelsEl && (
               <>
                 <span className="policy-entry-sep" aria-hidden="true" />
