@@ -16,7 +16,6 @@ from policydesk_api.core.permissions import (
 )
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import (
-    GitHubApp,
     GitHubError,
     GitHubNotFound,
     Installation,
@@ -325,7 +324,8 @@ def _link_installed(
         }:
             raise CallbackRejected("installation_not_accessible")
         installation = app.get_installation(int(installation_id))
-        if not app.user_can_see_all(user_token, installation):
+        user_id, _ = app.get_user(user_token)
+        if app.controlled_repository_count(user_token, user_id, installation) is None:
             raise CallbackRejected("installation_not_accessible")
     except GitHubNotFound as error:
         raise CallbackRejected("installation_not_found") from error
@@ -357,25 +357,35 @@ def _resume_authorization(install_state: InstallState, code: str) -> tuple[str |
         unclaimed = [
             installation for installation in installations if installation.id not in claims
         ]
-        # Counted by the access check itself, so the picker's "12 repositories" costs no further call.
+        # Only accounts the user controls are offered. The check counts their repositories, so the
+        # picker's "12 repositories" costs no further call.
+        user_id, login = app.get_user(user_token) if installations else (None, None)
         counts = {
             installation.id: count
             for installation in unclaimed
-            if (count := app.seen_repository_count(user_token, installation)) is not None
+            if (count := app.controlled_repository_count(user_token, user_id, installation))
+            is not None
         }
         offered = list(counts)
+        held = [item for item in installations if claims.get(item.id) == workspace_id]
+        # Refreshing the connection this workspace already has takes the same proof.
+        reconnect = next(
+            (
+                item
+                for item in ([] if offered else held)
+                if app.controlled_repository_count(user_token, user_id, item) is not None
+            ),
+            None,
+        )
     except GitHubError as error:
         raise CallbackRejected("github_error") from error
     if offered:
         # Linking exposes the account's repositories to the workspace, so the owner picks which account.
-        token = _approval_token(
-            install_state, offered, login=_viewer_login(app, user_token), counts=counts
-        )
+        token = _approval_token(install_state, offered, login=login, counts=counts)
         return _callback_url(workspace_id, {"github": "choose", "token": token}), None
-    for installation in installations:
-        if claims.get(installation.id) == workspace_id:
-            return None, _save_connection(workspace_id, install_state.user_id, installation)
-    if unclaimed:
+    if reconnect:
+        return None, _save_connection(workspace_id, install_state.user_id, reconnect)
+    if unclaimed or held:
         raise CallbackRejected("installation_not_accessible")
     if installations:
         raise CallbackRejected("already_connected")
@@ -384,14 +394,6 @@ def _resume_authorization(install_state: InstallState, code: str) -> tuple[str |
             workspace_id, install_state.user_id, get_github_app().settings.github_app_client_secret
         )
     ), None
-
-
-def _viewer_login(app: GitHubApp, user_token: str) -> str | None:
-    """Whose accounts the picker is showing. Only for its wording, so a failure here blocks nothing."""
-    try:
-        return app.get_user(user_token)[1]
-    except GitHubError:
-        return None
 
 
 def _approval_token(

@@ -73,7 +73,7 @@ export function GithubAccountPicker({ token, onLinked, onCancel, onFailed }: Pro
         action={isPlatformOwner ? { label: 'Make the app public', onClick: () => openSettings('admin-github') } : undefined}
         secondaryAction={{ label: 'Cancel', onClick: onCancel }} />
     : <StateView kind="empty" illustration={<SearchIllustration />} headingRef={headingRef} title="None of your GitHub accounts can be connected"
-        description={`${BRAND.name} isn’t installed on an account you can access, or those accounts already belong to other workspaces.`}
+        description={`${BRAND.name} isn’t installed on an account you manage, or those accounts already belong to other workspaces. For an organization, you need to be its admin.`}
         action={{ label: `Install ${BRAND.name} on an account`, onClick: () => void startConnect({ newAccount: true }) }}
         secondaryAction={{ label: 'Cancel', onClick: onCancel }} />
 
@@ -117,7 +117,7 @@ export function GithubAccountPicker({ token, onLinked, onCancel, onFailed }: Pro
   return <form id={formId} className={isPhone ? 'pk pk-docked' : 'pk'} aria-busy={linking ? true : undefined} onSubmit={(event) => void connect(event)}>
     <h2 className="pk-heading" id={headingId} ref={headingRef} tabIndex={-1}>{single ? `Connect ${accounts[0].accountLogin} to this workspace?` : 'Which GitHub account is this workspace for?'}</h2>
     <p className="pk-intro">{viewer
-      ? <>As <span className="pk-viewer"><Avatar name={viewer} size={24} src={accounts.find((account) => account.accountLogin === viewer)?.avatarUrl} /> {viewer}</span> on GitHub, {single ? `this is the only account with ${BRAND.name} installed that you can access.` : `you can access these accounts with ${BRAND.name} installed.`}</>
+      ? <>As <span className="pk-viewer"><Avatar name={viewer} size={24} src={accounts.find((account) => account.accountLogin === viewer)?.avatarUrl} /> {viewer}</span> on GitHub, {single ? `this is the only account with ${BRAND.name} installed that you can connect.` : `you can connect these accounts, which have ${BRAND.name} installed.`}</>
       : `Your GitHub accounts that already have ${BRAND.name} installed.`}</p>
     <fieldset className="pk-field" aria-labelledby={single ? undefined : headingId}>
       {accounts.length >= SEARCHABLE && <label className="pk-find"><Search aria-hidden="true" /><input type="search" aria-label="Find an account" placeholder="Find an account" value={query} onChange={(event) => setQuery(event.target.value)} /></label>}

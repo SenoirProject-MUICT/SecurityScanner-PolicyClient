@@ -28,7 +28,7 @@ class FakeApp:
 
     def __init__(self) -> None:
         self.installations = [INSTALLATION]
-        self.sees_all = True
+        self.controls = True
 
     def exchange_code(self, code):
         return "user-token"
@@ -39,11 +39,8 @@ class FakeApp:
     def get_installation(self, installation_id):
         return next(item for item in self.installations if item.id == installation_id)
 
-    def user_can_see_all(self, token, installation):
-        return self.sees_all
-
-    def seen_repository_count(self, token, installation):
-        return 3 if self.sees_all else None
+    def controlled_repository_count(self, token, user_id, installation):
+        return 3 if self.controls else None
 
     def get_user(self, token):
         return 1, "ada"
@@ -195,8 +192,8 @@ def test_an_installation_another_workspace_has_is_refused(github):
 
 
 @pytest.mark.parametrize("installation_id", ["77", None], ids=["after-install", "after-authorize"])
-def test_the_connecting_admin_must_see_every_selected_repository(github, installation_id):
-    github.sees_all = False
+def test_the_connecting_user_must_control_the_account(github, installation_id):
+    github.controls = False
 
     _, query, connection = callback(installation_id)
 
@@ -378,15 +375,18 @@ def test_each_offered_account_says_its_picture_size_and_who_is_choosing(github):
     ]
 
 
-def test_accounts_are_still_offered_when_github_will_not_say_who_is_choosing(github, monkeypatch):
+@pytest.mark.parametrize("installation_id", ["77", None], ids=["after-install", "after-authorize"])
+def test_nothing_is_connected_when_github_will_not_say_who_is_asking(
+    github, monkeypatch, installation_id
+):
+    """Control of a personal account is the user's ID matching it, so without the ID there is no proof."""
+
     def unavailable(token):
         raise GitHubError("GitHub is unavailable.")
 
     monkeypatch.setattr(github, "get_user", unavailable)
-    _, query, _ = callback(None)
 
-    [account] = connections.list_pending_installations(
-        make_user("initiator"), "w-1", query["token"]
-    )
+    _, query, connection = callback(installation_id)
 
-    assert (account["accountLogin"], account["viewerLogin"]) == ("octo", None)
+    assert query == {"github": "error", "reason": "github_error"}
+    assert (connection, github.store.saved) == (None, [])

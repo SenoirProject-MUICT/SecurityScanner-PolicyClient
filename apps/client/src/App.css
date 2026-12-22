@@ -2372,10 +2372,6 @@ select:disabled,
   width: auto;
   max-width: 100%;
 }
-/* Focus moves to a heading so it is read first; it is not a control, so it draws no ring. */
-.state-view-title:focus {
-  outline: none;
-}
 .state-view-quiet {
   margin: 12px 0 0;
   max-width: 42ch;

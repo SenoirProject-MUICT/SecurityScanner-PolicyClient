@@ -23,7 +23,7 @@ const FAILURES: Record<Exclude<GithubCallbackReason, 'not_admin'>, Failure> = {
   cancelled: { illustration: <ConnectIllustration />, title: 'Nothing was connected', description: 'You left GitHub before choosing an account. You can start again at any time.', action: 'Connect GitHub' },
   approval_requested: { illustration: <WaitingIllustration />, title: 'Waiting for an organization owner', description: `GitHub asked the organization’s owners to approve ${BRAND.name}. When one does, connect again to choose it.`, action: 'Connect GitHub' },
   already_connected: { illustration: <LockedIllustration />, title: 'That account is linked to another workspace', description: 'A GitHub account can belong to one workspace only. Disconnect it there, or choose a different account.', action: 'Choose another account', newAccount: true },
-  installation_not_accessible: { illustration: <LockedIllustration />, title: 'You can’t see all of that account’s repositories', description: `${BRAND.name} connects an account only for someone who can see every repository it’s installed on. Ask that person, or choose another account.`, action: 'Choose another account', newAccount: true },
+  installation_not_accessible: { illustration: <LockedIllustration />, title: 'You need to be an admin of that GitHub organization', description: `That means admin on every repository ${BRAND.name} is installed on there, at least one. A personal account can only be connected by its owner. Ask an admin to connect it, or choose another account.`, action: 'Choose another account', newAccount: true },
   github_error: finished,
   installation_not_found: finished,
   expired_state: expired,

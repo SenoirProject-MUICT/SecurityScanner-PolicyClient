@@ -9,7 +9,7 @@ const STATES = [
   ['cancelled', 'Nothing was connected', 'Connect GitHub'],
   ['approval_requested', 'Waiting for an organization owner', 'Connect GitHub'],
   ['already_connected', 'That account is linked to another workspace', 'Choose another account'],
-  ['installation_not_accessible', 'You can’t see all of that account’s repositories', 'Choose another account'],
+  ['installation_not_accessible', 'You need to be an admin of that GitHub organization', 'Choose another account'],
   ['github_error', 'GitHub didn’t finish the connection', 'Try again'],
   ['installation_not_found', 'GitHub didn’t finish the connection', 'Try again'],
   ['expired_state', 'The link from GitHub expired', 'Start again'],

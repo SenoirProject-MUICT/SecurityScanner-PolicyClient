@@ -21,6 +21,7 @@ class FakeGitHub:
         self.pulls: dict[str, dict[int, dict]] = {}
         self.files: dict[tuple[str, int], list[dict]] = {}
         self.hidden: set[int] = set()  # repository ids the connecting user cannot see
+        self.read_only: set[int] = set()  # repository ids the connecting user does not administer
         self.failing: set[str] = set()  # paths that answer 500
         self.manifest_apps: dict[
             str, dict
@@ -128,7 +129,13 @@ class FakeGitHub:
         if match := re.fullmatch(r"/user/installations/(\d+)/repositories", path):
             repositories = self.installations[int(match[1])]["repositories"]
             return self._json(
-                {"repositories": [item for item in repositories if item["id"] not in self.hidden]}
+                {
+                    "repositories": [
+                        item | {"permissions": {"admin": item["id"] not in self.read_only}}
+                        for item in repositories
+                        if item["id"] not in self.hidden
+                    ]
+                }
             )
         if match := re.fullmatch(r"/repos/([^/]+/[^/]+)/pulls(?:/(\d+)(/files)?)?", path):
             full_name, number, files = match[1], match[2], match[3]

@@ -43,51 +43,103 @@ def token_route(fake, installation_id=1, expires_at="2099-01-01T00:00:00Z"):
     )
 
 
-def visibility(fake, mine: list[int], installed: list[int]):
+def visibility(fake, mine: list[int], installed: list[int], admin=True):
+    """The repositories the user can reach (and whether they administer them), and those installed."""
     token_route(fake)
+    permissions = {} if admin is None else {"permissions": {"admin": admin, "pull": True}}
     fake.get(f"{API}/user/installations/1/repositories").respond(
-        json={"repositories": [data.repository(i, f"r{i}") for i in mine]}
+        json={"repositories": [data.repository(i, f"r{i}", **permissions) for i in mine]}
     )
     fake.get(f"{API}/installation/repositories").respond(
         json={"repositories": [data.repository(i, f"r{i}") for i in installed]}
     )
 
 
+USER_ID = 7
+
+
+def organization(suspended=False):
+    return github.Installation(1, "octo", "Organization", suspended, account_id=500)
+
+
+def personal(account_id=USER_ID, suspended=False):
+    return github.Installation(1, "octo", "User", suspended, account_id=account_id)
+
+
+def controlled(app, installation):
+    return app.controlled_repository_count("user-token", USER_ID, installation)
+
+
 @pytest.mark.parametrize(
-    ("mine", "installed", "allowed"),
+    ("mine", "installed", "count"),
     [
-        ([1, 2], [1, 2], True),
-        ([1, 2, 3], [1, 2], True),
-        ([1], [1, 2], False),
-        ([], [1], False),
-        ([2], [1], False),
+        ([1, 2], [1, 2], 2),
+        ([1, 2, 3], [1, 2], 2),
+        ([1], [1, 2], None),
+        ([2], [1], None),
+        ([], [], None),
     ],
-    ids=["all", "more-than-all", "some", "none", "different"],
+    ids=["all", "more-than-all", "some", "different", "no-repositories"],
 )
-def test_the_connecting_user_must_see_every_selected_repository(
-    app, fake, mine, installed, allowed
+def test_an_organization_needs_an_admin_of_every_covered_repository(
+    app, fake, mine, installed, count
 ):
     visibility(fake, mine, installed)
 
-    assert (
-        app.user_can_see_all("user-token", github.Installation(1, "octo", "Organization", False))
-        is allowed
-    )
+    assert controlled(app, organization()) == count
 
 
-def test_a_suspended_installation_is_never_offered(app, fake):
-    assert (
-        app.user_can_see_all("user-token", github.Installation(1, "octo", "Organization", True))
-        is False
+@pytest.mark.parametrize("admin", [False, None], ids=["read-only", "no-permission-data"])
+def test_seeing_an_organizations_repositories_is_not_control(app, fake, admin):
+    visibility(fake, [1, 2], [1, 2], admin=admin)
+
+    assert controlled(app, organization()) is None
+
+
+def test_one_repository_without_admin_is_enough_to_refuse(app, fake):
+    token_route(fake)
+    fake.get(f"{API}/user/installations/1/repositories").respond(
+        json={
+            "repositories": [
+                data.repository(1, "r1", permissions={"admin": True}),
+                data.repository(2, "r2", permissions={"admin": False}),
+            ]
+        }
     )
+    fake.get(f"{API}/installation/repositories").respond(
+        json={"repositories": [data.repository(1, "r1"), data.repository(2, "r2")]}
+    )
+
+    assert controlled(app, organization()) is None
+
+
+@pytest.mark.parametrize("installed", [[1, 2], []], ids=["repositories", "none"])
+def test_a_personal_account_belongs_to_the_user_it_is(app, fake, installed):
+    visibility(fake, installed, installed)
+
+    assert controlled(app, personal()) == len(installed)
+
+
+@pytest.mark.parametrize("account_id", [USER_ID + 1, None], ids=["someone-else", "unknown"])
+def test_a_collaborator_does_not_control_someones_personal_account(app, fake, account_id):
+    visibility(fake, [1], [1])
+
+    assert controlled(app, personal(account_id)) is None
+
+
+@pytest.mark.parametrize(
+    "installation", [organization(True), personal(suspended=True)], ids=["organization", "personal"]
+)
+def test_a_suspended_installation_is_never_offered(app, fake, installation):
+    assert controlled(app, installation) is None
     assert not fake.calls
 
 
-def test_visibility_counts_every_page(app, fake):
+def test_every_page_of_covered_repositories_counts(app, fake):
     token_route(fake)
     next_page = f"{API}/installation/repositories?page=2"
     fake.get(f"{API}/user/installations/1/repositories").respond(
-        json={"repositories": [data.repository(1, "r1")]}
+        json={"repositories": [data.repository(1, "r1", permissions={"admin": True})]}
     )
     fake.get(next_page).respond(json={"repositories": [data.repository(2, "r2")]})
     fake.get(f"{API}/installation/repositories").respond(
@@ -95,10 +147,7 @@ def test_visibility_counts_every_page(app, fake):
         headers={"Link": f'<{next_page}>; rel="next"'},
     )
 
-    assert (
-        app.user_can_see_all("user-token", github.Installation(1, "octo", "Organization", False))
-        is False
-    )
+    assert controlled(app, organization()) is None
 
 
 def test_pagination_follows_next_links_and_asks_for_full_pages(app, fake):
@@ -339,21 +388,9 @@ def test_the_installation_wide_token_asks_only_for_read_permissions_the_installa
     assert "write" not in retry.values()
 
 
-@pytest.mark.parametrize(("mine", "count"), [([1, 2], 2), ([1], None)], ids=["all", "some"])
-def test_the_access_check_also_counts_the_repositories(app, fake, mine, count):
-    visibility(fake, mine, [1, 2])
-
-    assert (
-        app.seen_repository_count(
-            "user-token", github.Installation(1, "octo", "Organization", False)
-        )
-        == count
-    )
-
-
 def test_an_installation_carries_the_accounts_picture():
     parsed = github.parse_installation(
-        {"id": 1, "account": {"login": "octo", "avatar_url": "https://avatars.test/u/1"}}
+        {"id": 1, "account": {"id": 9, "login": "octo", "avatar_url": "https://avatars.test/u/1"}}
     )
 
-    assert parsed.avatar_url == "https://avatars.test/u/1"
+    assert (parsed.avatar_url, parsed.account_id) == ("https://avatars.test/u/1", 9)

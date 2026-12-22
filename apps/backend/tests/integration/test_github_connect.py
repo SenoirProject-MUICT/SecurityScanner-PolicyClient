@@ -146,6 +146,23 @@ def test_a_user_who_cannot_see_every_repository_connects_nothing(team, installat
     assert db.select("repository_connections", workspace_id=team.workspace) == []
 
 
+@pytest.mark.parametrize("path", ["after-authorizing", "after-installing"])
+def test_reading_an_organizations_repositories_does_not_let_you_connect_it(
+    team, installation, github, db, path
+):
+    """A read-only collaborator must not take an organization's installation into their workspace."""
+    github.read_only = {repo["id"] for repo in installation["repositories"]}
+
+    query = github_returns(
+        team.admin.api,
+        team.admin.start_connect(team.workspace),
+        installation["id"] if path == "after-installing" else None,
+    )
+
+    assert query == {"github": "error", "reason": "installation_not_accessible"}
+    assert db.select("repository_connections", workspace_id=team.workspace) == []
+
+
 def test_an_account_belongs_to_one_workspace(connected, person):
     other = person("Other")
     workspace = other.new_workspace()

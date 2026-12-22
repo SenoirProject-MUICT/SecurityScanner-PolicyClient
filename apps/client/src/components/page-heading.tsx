@@ -16,7 +16,7 @@ type PageHeadingProps = {
 export function PageHeading({ title, description, actions, className, titleRef }: PageHeadingProps) {
   return <header className={cn('mb-5 flex items-start justify-between gap-3 sm:mb-8', className)}>
     <div className="flex min-w-0 flex-col gap-1">
-      <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="focus:outline-none text-[length:var(--type-lg)] leading-[var(--leading-lg)] font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] sm:text-[length:var(--type-xl)] sm:leading-[var(--leading-xl)]">{title}</h1>
+      <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="page-title text-[length:var(--type-lg)] leading-[var(--leading-lg)] font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] sm:text-[length:var(--type-xl)] sm:leading-[var(--leading-xl)]">{title}</h1>
       {description && <div className="max-w-[60ch] text-[length:var(--type-sm)] leading-[var(--leading-sm)] text-muted-foreground sm:text-[length:var(--type-base)]">{description}</div>}
     </div>
     {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

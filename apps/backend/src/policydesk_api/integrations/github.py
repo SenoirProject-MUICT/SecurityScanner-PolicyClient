@@ -77,6 +77,7 @@ class Installation:
     # What this installation has been granted, which lags behind the App until an owner approves changes.
     permissions: dict[str, str] = field(default_factory=dict)
     avatar_url: str | None = None
+    account_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -152,6 +153,7 @@ def parse_installation(data: dict) -> Installation:
         suspended=bool(data.get("suspended_at")),
         permissions=data.get("permissions") or {},
         avatar_url=account.get("avatar_url"),
+        account_id=account.get("id"),
     )
 
 
@@ -572,22 +574,32 @@ class GitHubApp:
             for item in self._paginate("/user/installations", user_token, key="installations")
         ]
 
-    def user_can_see_all(self, user_token: str, installation: Installation) -> bool:
-        return self.seen_repository_count(user_token, installation) is not None
+    def controlled_repository_count(
+        self, user_token: str, user_id: int, installation: Installation
+    ) -> int | None:
+        """How many repositories the installation covers, or None unless the user controls the account.
 
-    def seen_repository_count(self, user_token: str, installation: Installation) -> int | None:
-        """How many repositories the installation covers, or None unless the user can see every one.
-
-        GitHub lists an organization's installation for anyone who can see just one of its repositories.
+        Seeing is not control: with a public App, anyone who can read an organization's repositories
+        could otherwise take its installation into their own workspace. A personal account is controlled
+        by that user alone. An organization needs admin on every covered repository, and at least one to
+        prove it with. Missing permission data refuses.
         """
         if installation.suspended:
             return None
+        if installation.account_type == "User":
+            if installation.account_id != user_id:
+                return None
+            return len(self.list_installation_repositories(installation.id))
         mine = self._paginate(
             f"/user/installations/{installation.id}/repositories", user_token, key="repositories"
         )
-        visible = {int(item["id"]) for item in mine}
+        administered = {
+            int(item["id"]) for item in mine if (item.get("permissions") or {}).get("admin") is True
+        }
         covered = self.list_installation_repositories(installation.id)
-        return len(covered) if all(repo.id in visible for repo in covered) else None
+        if not covered or any(repo.id not in administered for repo in covered):
+            return None
+        return len(covered)
 
     def _paginate(
         self,

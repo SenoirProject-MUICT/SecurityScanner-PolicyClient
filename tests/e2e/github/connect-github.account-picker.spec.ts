@@ -18,7 +18,8 @@ test.describe('Choosing the account for a workspace', () => {
     await open(page)
 
     await expect(heading(page, 'Which GitHub account is this workspace for?')).toBeFocused()
-    await expect(page.getByText(/^As .*ada-lovelace on GitHub, you can access these accounts with Zentra installed\.$/)).toBeVisible()
+    await expect(heading(page, 'Which GitHub account is this workspace for?')).toHaveCSS('outline-style', 'none')
+    await expect(page.getByText(/^As .*ada-lovelace on GitHub, you can connect these accounts, which have Zentra installed\.$/)).toBeVisible()
     const group = page.getByRole('group', { name: 'Which GitHub account is this workspace for?' })
     // The personal account comes first, and nothing is chosen for the person.
     await expect(group.getByRole('radio')).toHaveCount(2)
@@ -41,7 +42,7 @@ test.describe('Choosing the account for a workspace', () => {
     await open(page, '1')
 
     await expect(heading(page, 'Connect ada-lovelace to this workspace?')).toBeVisible()
-    await expect(page.getByText(/^As .*ada-lovelace on GitHub, this is the only account with Zentra installed that you can access\.$/)).toBeVisible()
+    await expect(page.getByText(/^As .*ada-lovelace on GitHub, this is the only account with Zentra installed that you can connect\.$/)).toBeVisible()
     await expect(page.getByRole('radio')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Connect ada-lovelace' })).toBeVisible()
     await expect(page.getByRole('tab', { name: /Repositories/ })).toHaveCount(0)
@@ -61,6 +62,7 @@ test.describe('Choosing the account for a workspace', () => {
     await open(page, '0')
 
     await expect(heading(page, 'None of your GitHub accounts can be connected')).toBeVisible()
+    await expect(page.getByText('For an organization, you need to be its admin.', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Install Zentra on an account' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
     await expect(heading(page, 'Review pull requests against your policies')).toBeVisible()
