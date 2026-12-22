@@ -320,7 +320,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   const dateError = errors.effectiveFrom || errors.effectiveUntil
   const dateDescribedBy = dateError ? 'policy-effective-error' : undefined
 
-  return <><Dialog open={open} onOpenChange={handleOpenChange}><DialogContent className={`policy-dialog ${bodyScrolled ? 'is-scrolled' : ''}`} overlayClassName="policy-dialog-overlay">
+  return <><Dialog open={open} onOpenChange={handleOpenChange}><DialogContent className={`policy-dialog policy-editor-dialog ${bodyScrolled ? 'is-scrolled' : ''}`} overlayClassName="policy-dialog-overlay">
     <span className="policy-dialog-handle" aria-hidden="true" />
     <DialogHeader className="policy-dialog-header">
       <DialogTitle>{policy ? 'Update policy' : 'Create a policy'}</DialogTitle>
@@ -364,37 +364,39 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
             {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
           </Field>} />
 
-          <Field>
-            <div className="policy-field-head">
-              <span className="policy-field-label" id="policy-severity-label">Severity</span>
-            </div>
-            <div className="policy-severity-options" role="radiogroup" aria-labelledby="policy-severity-label" aria-describedby="policy-severity-help">
-              {POLICY_SEVERITIES.map((value) => (
-                <label key={value} className={`policy-severity-option ${severity === value ? 'is-selected' : ''}`}>
-                  <input type="radio" name="policy-severity" value={value} checked={severity === value} onChange={() => form.setValue('severity', value, { shouldDirty: true })} />
-                  {severityLabel[value]}
-                </label>
-              ))}
-            </div>
-            <FieldDescription id="policy-severity-help">How serious it is if this policy is broken.</FieldDescription>
-          </Field>
-
-          <Field>
-            <div className="policy-field-head">
-              <span className="policy-field-label">Labels <span className="optional-label">Optional</span></span>
-              <HelpTip label="What are labels?">
-                <p><strong>Labels</strong> group related policies, like “Security” or “Privacy”, so your team can filter the policy list and find them later. They don’t change what the policy checks.</p>
-              </HelpTip>
-            </div>
-            <div className="label-select-row">
-              <button ref={labelTriggerRef} type="button" className="label-select-trigger" aria-haspopup="dialog" aria-expanded={labelDialogOpen} onClick={() => { setLabelSearch(''); setLabelDialogOpen(true) }}>
-                <span className="label-select-value">{currentLabels.length ? currentLabels.map((label) => <PolicyLabelBadge label={label} className="label-select-chip" key={label} />) : <span className="label-none">Choose labels</span>}</span>
-                <ChevronDown aria-hidden="true" />
-              </button>
-              <Button type="button" variant="outline" size="icon" className="label-settings-button" aria-label="Manage labels" title="Manage labels" onClick={() => navigate('/labels')}><Settings2 /></Button>
-            </div>
-            <FieldDescription>Pick from labels in this workspace.</FieldDescription>
-          </Field>
+          {/* Side by side on a wide screen; elsewhere the wrapper has no box of its own. */}
+          <div className="policy-field-pair">
+            <Field>
+              <div className="policy-field-head">
+                <span className="policy-field-label" id="policy-severity-label">Severity</span>
+              </div>
+              <div className="policy-severity-options" role="radiogroup" aria-labelledby="policy-severity-label" aria-describedby="policy-severity-help">
+                {POLICY_SEVERITIES.map((value) => (
+                  <label key={value} className={`policy-severity-option ${severity === value ? 'is-selected' : ''}`}>
+                    <input type="radio" name="policy-severity" value={value} checked={severity === value} onChange={() => form.setValue('severity', value, { shouldDirty: true })} />
+                    {severityLabel[value]}
+                  </label>
+                ))}
+              </div>
+              <FieldDescription id="policy-severity-help">How serious it is if this policy is broken.</FieldDescription>
+            </Field>
+            <Field>
+              <div className="policy-field-head">
+                <span className="policy-field-label">Labels <span className="optional-label">Optional</span></span>
+                <HelpTip label="What are labels?">
+                  <p><strong>Labels</strong> group related policies, like “Security” or “Privacy”, so your team can filter the policy list and find them later. They don’t change what the policy checks.</p>
+                </HelpTip>
+              </div>
+              <div className="label-select-row">
+                <button ref={labelTriggerRef} type="button" className="label-select-trigger" aria-haspopup="dialog" aria-expanded={labelDialogOpen} onClick={() => { setLabelSearch(''); setLabelDialogOpen(true) }}>
+                  <span className="label-select-value">{currentLabels.length ? currentLabels.map((label) => <PolicyLabelBadge label={label} className="label-select-chip" key={label} />) : <span className="label-none">Choose labels</span>}</span>
+                  <ChevronDown aria-hidden="true" />
+                </button>
+                <Button type="button" variant="outline" size="icon" className="label-settings-button" aria-label="Manage labels" title="Manage labels" onClick={() => navigate('/labels')}><Settings2 /></Button>
+              </div>
+              <FieldDescription>Pick from labels in this workspace.</FieldDescription>
+            </Field>
+          </div>
 
           <Field>
             <div className="policy-field-head">

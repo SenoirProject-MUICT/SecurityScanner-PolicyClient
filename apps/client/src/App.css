@@ -1049,6 +1049,28 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 @keyframes spin { to { transform: rotate(360deg); } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
+.policy-field-pair { display: contents; }
+/* The policy editor alone gets more room above phone size; the phone bottom sheet stays as it is. */
+@media (min-width: 768px) and (min-height: 481px) {
+  .policy-dialog.policy-editor-dialog { width: min(100% - 32px, 680px); max-width: 680px; }
+  .policy-editor-dialog .policy-dialog-header { padding: 28px 28px 16px; }
+  .policy-editor-dialog [data-slot="dialog-close"] { top: 24px; right: 20px; }
+  .policy-editor-dialog .policy-dialog-body { padding: 8px 28px 28px; }
+  .policy-editor-dialog .policy-dialog-footer { padding: 16px 28px; }
+}
+@media (min-width: 1024px) and (min-height: 481px) {
+  .policy-dialog.policy-editor-dialog { width: min(100% - 32px, 800px); max-width: 800px; }
+  .policy-editor-dialog .policy-dialog-header { padding-inline: var(--space-8); }
+  .policy-editor-dialog .policy-dialog-body { padding: 8px var(--space-8) var(--space-8); }
+  .policy-editor-dialog .policy-dialog-footer { padding-inline: var(--space-8); }
+  .policy-editor-dialog .policy-dialog-header [data-slot="dialog-description"] { max-width: none; }
+  .policy-editor-dialog .policy-fields { gap: 28px; }
+  .policy-editor-dialog .policy-fields textarea { min-height: 192px; }
+  .policy-editor-dialog .policy-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-6); }
+  .policy-editor-dialog .policy-timing-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .policy-editor-dialog .policy-timing-option + .policy-timing-option { border-top: 0; border-left: 1px solid var(--border-subtle); }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .nav-link:hover:not(.is-active) { color: var(--action-hover-text); background: var(--action-hover-surface); }
   .top-create:hover, .primary-action:hover { background: var(--green-dark); }
