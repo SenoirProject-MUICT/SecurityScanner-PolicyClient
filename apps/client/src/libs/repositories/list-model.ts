@@ -6,7 +6,6 @@ export type RepositoryVisibilityFilter = 'all' | 'public' | 'private' | 'interna
 
 export type RepositoryFilters = {
   search: string
-  hasOpenPrs: boolean
   needsAttention: boolean
   visibility: RepositoryVisibilityFilter
   language: string
@@ -15,7 +14,6 @@ export type RepositoryFilters = {
 
 export const DEFAULT_REPOSITORY_FILTERS: RepositoryFilters = {
   search: '',
-  hasOpenPrs: false,
   needsAttention: false,
   visibility: 'all',
   language: 'all',
@@ -95,7 +93,6 @@ export function collectLanguages(repositories: ConnectedRepository[]): string[] 
 export function hasActiveRepositoryFilters(filters: RepositoryFilters): boolean {
   return (
     filters.search.trim() !== '' ||
-    filters.hasOpenPrs ||
     filters.needsAttention ||
     filters.visibility !== 'all' ||
     filters.language !== 'all'
@@ -105,7 +102,6 @@ export function hasActiveRepositoryFilters(filters: RepositoryFilters): boolean 
 export function hasOnlySearchFilter(filters: RepositoryFilters): boolean {
   return (
     filters.search.trim() !== '' &&
-    !filters.hasOpenPrs &&
     !filters.needsAttention &&
     filters.visibility === 'all' &&
     filters.language === 'all'
@@ -142,7 +138,6 @@ export function filterAndSortRepositories(
       const matchesLanguage = (repository.language ?? '').toLowerCase().includes(term)
       if (!matchesName && !matchesFullName && !matchesDescription && !matchesLanguage) return false
     }
-    if (filters.hasOpenPrs && repository.openRequestCount === 0) return false
     if (filters.needsAttention && (details.get(repository.id)?.failing ?? 0) === 0) return false
     if (filters.visibility !== 'all' && effectiveVisibility(repository) !== filters.visibility) return false
     if (filters.language !== 'all' && repository.language !== filters.language) return false

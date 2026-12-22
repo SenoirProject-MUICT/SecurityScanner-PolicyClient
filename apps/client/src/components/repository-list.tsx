@@ -103,19 +103,6 @@ export function RepositoryList({ repositories, countsFrom, isSyncing, now, notic
         type="button"
         variant="outline"
         size="sm"
-        aria-pressed={effectiveFilters.hasOpenPrs}
-        onClick={() => setFilters((current) => ({ ...current, hasOpenPrs: !current.hasOpenPrs }))}
-        className={cn(
-          'rounded-[var(--radius-control)] max-sm:h-11',
-          effectiveFilters.hasOpenPrs && 'border-[var(--border-strong)] bg-muted font-medium text-foreground',
-        )}
-      >
-        Has open PRs
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
         aria-pressed={effectiveFilters.needsAttention}
         onClick={() => setFilters((current) => ({ ...current, needsAttention: !current.needsAttention }))}
         className={cn(
@@ -160,19 +147,22 @@ export function RepositoryList({ repositories, countsFrom, isSyncing, now, notic
           ))}
         </SelectContent>
       </Select>}
-      <Select
-        value={effectiveFilters.sort}
-        onValueChange={(value) => setFilters((current) => ({ ...current, sort: (value ?? 'open-prs') as RepositorySortKey }))}
-      >
-        <SelectTrigger aria-label="Sort repositories" className="min-w-[152px] rounded-[var(--radius-control)] max-sm:h-11 sm:ml-auto">
-          <span>{REPOSITORY_SORT_LABELS[effectiveFilters.sort]}</span>
-        </SelectTrigger>
-        <SelectContent align="end">
-          {sortKeys.map((option) => (
-            <SelectItem key={option} value={option}>{REPOSITORY_SORT_LABELS[option]}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <div className="flex items-center gap-2 sm:ml-auto">
+        <span className="shrink-0 text-sm text-muted-foreground">Sort by</span>
+        <Select
+          value={effectiveFilters.sort}
+          onValueChange={(value) => setFilters((current) => ({ ...current, sort: (value ?? 'open-prs') as RepositorySortKey }))}
+        >
+          <SelectTrigger aria-label="Sort repositories" className="min-w-[152px] rounded-[var(--radius-control)] max-sm:h-11">
+            <span>{REPOSITORY_SORT_LABELS[effectiveFilters.sort]}</span>
+          </SelectTrigger>
+          <SelectContent align="end">
+            {sortKeys.map((option) => (
+              <SelectItem key={option} value={option}>{REPOSITORY_SORT_LABELS[option]}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       {filtersActive && <Button type="button" variant="ghost" size="sm" className="max-sm:h-11" onClick={clearFilters}>Clear filters</Button>}
     </div>
     {notice}
@@ -209,7 +199,6 @@ export function RepositoryListSkeleton() {
   return <LoadingStatus label="Loading repositories">
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <Skeleton className="h-9 w-full sm:w-64 lg:w-72 max-sm:h-11" />
-      <Skeleton className="h-8 w-28 max-sm:h-11" />
       <Skeleton className="h-8 w-32 max-sm:h-11" />
       <Skeleton className="h-8 w-32 max-sm:h-11" />
       <Skeleton className="h-8 w-40 sm:ml-auto max-sm:h-11" />

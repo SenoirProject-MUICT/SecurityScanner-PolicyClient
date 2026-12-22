@@ -85,9 +85,9 @@ test.describe('Repositories page redesign', () => {
     await expect(infra).toContainText('HCL')
   })
 
-  test('filters by visibility, language, open PRs, needs attention, and sorts cleanly @regression', async ({ team }) => {
+  test('filters by visibility, language, needs attention, and sorts cleanly @regression', async ({ team }) => {
     const page = await connect(team)
-    // Link docs-site (0 open PRs) so Has open PRs has a repository to hide.
+    // Link docs-site (0 open PRs) so visibility and sorting include a repository with no open PRs.
     await page.evaluate(({ workspaceId }) => {
       const key = 'policy-desk.repositories.v2'
       const store = JSON.parse(localStorage.getItem(key)!) as Record<string, Stored>
@@ -97,13 +97,6 @@ test.describe('Repositories page redesign', () => {
       localStorage.setItem(key, JSON.stringify(store))
     }, { workspaceId: team.workspaceId })
     await page.reload()
-    await expect(rows(page)).toHaveCount(4)
-
-    // Has open PRs filter.
-    await page.getByRole('button', { name: 'Has open PRs' }).click()
-    await expect(rows(page)).toHaveCount(3)
-    await expect(repositories(page).getByRole('link').filter({ hasText: 'docs-site' })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Has open PRs' }).click()
     await expect(rows(page)).toHaveCount(4)
 
     // Needs attention filter.

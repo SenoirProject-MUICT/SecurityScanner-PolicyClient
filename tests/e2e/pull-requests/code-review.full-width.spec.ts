@@ -17,7 +17,6 @@ test.describe('Repository layout', () => {
     expect(header.x - main.x).toBeLessThanOrEqual(32)
     for (const control of [
       page.getByRole('searchbox', { name: 'Filter repositories' }),
-      page.getByRole('button', { name: 'Has open PRs' }),
       page.getByRole('button', { name: 'Needs attention' }),
       page.getByRole('combobox', { name: 'Visibility' }),
       page.getByRole('combobox', { name: 'Language' }),
