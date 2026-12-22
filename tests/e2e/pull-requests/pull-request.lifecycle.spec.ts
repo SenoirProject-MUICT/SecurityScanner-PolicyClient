@@ -89,6 +89,11 @@ test.describe('Pull request verdict', () => {
     expect(result.why).toContain('not required')
   })
 
+  test('names a failed check once when several runs of it failed @regression', async () => {
+    const twice = [check('Conventional Commits title', 'failure', false), check('Conventional Commits title', 'failure', false)]
+    expect(describeChecks(status({ checks: twice })).summary).toBe('Conventional Commits title failed')
+  })
+
   test('does not call skipped or neutral checks passed @regression', async () => {
     const why = (checks: PullRequestCheck[]) => verdict(status({ checks })).why
     expect(why([check('Docs', 'skipped', false), check('Preview', 'neutral', false)])).toBe('Checks were skipped or neutral, no conflicts.')

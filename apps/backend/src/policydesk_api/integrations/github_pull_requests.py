@@ -50,7 +50,7 @@ commits(last: 1) { nodes { commit { statusCheckRollup {
       __typename
       ... on CheckRun {
         databaseId name status conclusion startedAt completedAt detailsUrl title summary text isRequired(pullRequestNumber: $number)
-        checkSuite { app { name } workflowRun { databaseId workflow { name } } }
+        checkSuite { databaseId app { name } workflowRun { databaseId event workflow { databaseId name } } }
       }
       ... on StatusContext { context state targetUrl description createdAt isRequired(pullRequestNumber: $number) }
     }
@@ -80,7 +80,20 @@ query PullRequestOverview($owner: String!, $name: String!, $number: Int!, $after
 STATE_QUERY = """
 query PullRequestChecksState($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-    commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+    commits(last: 1) { nodes { commit { statusCheckRollup {
+      state
+      contexts(first: 100) {
+        pageInfo { hasNextPage }
+        nodes {
+          __typename
+          ... on CheckRun {
+            databaseId name status conclusion
+            checkSuite { databaseId app { name } workflowRun { event workflow { databaseId } } }
+          }
+          ... on StatusContext { context state }
+        }
+      }
+    } } } }
   } }
 }
 """
@@ -169,8 +182,8 @@ def get_overview(app: GitHubApp, token: str, owner: str, name: str, number: int)
                 "message": pull.get("squashBody") or "",
             },
         },
-        checks=[_parse_check(node) for node in nodes if node],
-        checks_state=ROLLUP_STATES.get((rollup or {}).get("state") or ""),
+        checks=[_parse_check(node) for node in _latest(nodes)],
+        checks_state=_checks_state(rollup, nodes, truncated=bool(page.get("hasNextPage"))),
         checks_truncated=bool(page.get("hasNextPage")),
     )
 
@@ -183,7 +196,54 @@ def get_checks_state(
         _, pull = _read(app, token, STATE_QUERY, {"owner": owner, "name": name, "number": number})
     except GitHubError:
         return None
-    return ROLLUP_STATES.get((_rollup(pull) or {}).get("state") or "")
+    rollup = _rollup(pull)
+    nodes, page = _contexts(rollup)
+    return _checks_state(rollup, nodes, truncated=bool(page.get("hasNextPage")))
+
+
+def _latest(nodes: list[dict]) -> list[dict]:
+    """Drop check runs that a newer run of the same check replaced.
+
+    GitHub keeps every run on a commit, so a check that was re-run until it passed still shows its
+    old failures. "The same check" is one job name from one workflow and event (or one app); runs
+    in the newest check suite for it win. Commit statuses already arrive as the latest per context.
+    """
+
+    def check_of(node: dict) -> tuple:
+        suite = node.get("checkSuite") or {}
+        workflow_run = suite.get("workflowRun") or {}
+        workflow = (workflow_run.get("workflow") or {}).get("databaseId")
+        source = workflow or (suite.get("app") or {}).get("name")
+        return source, workflow_run.get("event"), node.get("name")
+
+    def suite_of(node: dict) -> int | None:
+        return (node.get("checkSuite") or {}).get("databaseId")
+
+    nodes = [node for node in nodes if node]
+    runs = [node for node in nodes if node.get("__typename") != "StatusContext"]
+    # Check run ids grow with time, so the last one per check names its newest suite.
+    newest = {
+        check_of(node): suite_of(node)
+        for node in sorted(runs, key=lambda node: node.get("databaseId") or 0)
+    }
+    return [
+        node
+        for node in nodes
+        if node.get("__typename") == "StatusContext" or suite_of(node) == newest[check_of(node)]
+    ]
+
+
+def _checks_state(rollup: dict | None, nodes: list[dict], *, truncated: bool) -> ChecksState | None:
+    """GitHub's one-word summary, except for a failure that only replaced runs still carry."""
+    state = ROLLUP_STATES.get((rollup or {}).get("state") or "")
+    latest = _latest(nodes)
+    # With checks missing from the list, the failure could be one of those.
+    if state != "failure" or truncated or len(latest) == len([node for node in nodes if node]):
+        return state
+    statuses = {_parse_check(node).status for node in latest}
+    if statuses & {"failure", "cancelled"}:
+        return "failure"
+    return "pending" if statuses & {"queued", "in_progress"} else "success"
 
 
 def _read(app: GitHubApp, token: str, query: str, variables: dict) -> tuple[dict, dict]:

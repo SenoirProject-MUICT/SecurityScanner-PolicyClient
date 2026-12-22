@@ -1,10 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiRequest, queryString } from '@/libs/api/client'
 import type { components, paths } from '@/libs/api/scanner.generated'
 import { listWorkspaceMembers } from '@/libs/workspaces'
 import { workspaceQueryKeys } from '@/libs/workspaces/query-keys'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import type { ReviewRequest } from './types'
+import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
 import { mockChecks, mockFindings, mockScans } from './mock-scanner'
 
 type GetJson<Path extends keyof paths> = paths[Path]['get']['responses'][200] extends {
@@ -29,6 +30,12 @@ type Reviews = GetJson<'/api/v1/workspaces/{workspace_id}/scan-reviews'>
 
 const production = useRuntimeModeStore.getState().isProd
 const PAGE_SIZE = 100
+/** Mock data behind the same delay and outage switches as the other mock services. */
+async function mockRead<T>(name: string, read: () => T) {
+  await simulateMockLoading(name)
+  failMockRequest(name)
+  return read()
+}
 const scope = (workspaceId: string) => queryString({ workspace_id: workspaceId })
 const requestPath = (id: string) => `/review-requests/${encodeURIComponent(id)}`
 
@@ -86,16 +93,29 @@ export function useRepositoryVerdict(request: ReviewRequest) {
   return recentVerdict ?? (data?.hasOlderScans ? older.data ?? undefined : undefined)
 }
 
+/**
+ * Opening a pull request starts the import of its scans in the background, so an early empty answer
+ * may only mean "not imported yet". Read a few more times, quickly, before settling down.
+ */
+const SCAN_IMPORT_POLL_MS = 3_000
+const SCAN_IMPORT_POLLS = 8
+const SCAN_POLL_MS = 30_000
+
 export function usePullRequestScans(request: ReviewRequest | undefined, workspaceId: string | null | undefined) {
-  return useQuery({
-    queryKey: ['pull-request-scans', workspaceId, request?.id],
+  const queryClient = useQueryClient()
+  const queryKey = ['pull-request-scans', workspaceId, request?.id]
+  const query = useQuery({
+    queryKey,
     queryFn: ({ signal }) => production
       ? listScans(`${requestPath(request!.id)}/scans`, workspaceId!, signal)
-      : Promise.resolve(mockScans(request!)),
+      : mockRead('pull-request-scans', () => mockScans(request!)),
     enabled: Boolean(request && workspaceId),
-    refetchInterval: production ? 30_000 : false,
+    refetchInterval: ({ state }) => state.data && !state.data.some((scan) => scan.head_sha === request?.headSha) && state.dataUpdateCount < SCAN_IMPORT_POLLS
+      ? SCAN_IMPORT_POLL_MS : SCAN_POLL_MS,
     retry: false,
   })
+  /** The list has been read at least twice, so an empty one is not just ahead of the import. */
+  return { ...query, isConfirmed: (queryClient.getQueryState(queryKey)?.dataUpdateCount ?? 0) > 1 }
 }
 
 export function useWorkflowChecks(request: ReviewRequest, enabled: boolean) {
@@ -103,7 +123,7 @@ export function useWorkflowChecks(request: ReviewRequest, enabled: boolean) {
     queryKey: ['workflow-checks', request.workspaceId, request.id, request.headSha],
     queryFn: ({ signal }) => production
       ? apiRequest<Checks>(`${requestPath(request.id)}/checks?${scope(request.workspaceId)}`, { signal })
-      : Promise.resolve(mockChecks(request)),
+      : mockRead('workflow-checks', () => mockChecks(request)),
     enabled,
     retry: false,
     refetchInterval: ({ state }) => {

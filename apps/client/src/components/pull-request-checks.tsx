@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleMinus, CircleSlash, CircleX, Clock, ExternalLink, LoaderCircle } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/libs/utils'
@@ -57,6 +57,9 @@ export function ChecksBadge({ state }: { state: ChecksState }) {
   return <span className="flex items-center gap-1"><CheckStatusIcon status={status} className="size-3.5" />{label}</span>
 }
 
+/** Extra actions for one check's detail, for callers that know more about it (its job log and run). */
+const CheckActions = createContext<((check: PullRequestCheck) => ReactNode) | undefined>(undefined)
+
 type Stage = { name: string; checks: PullRequestCheck[]; status: CheckStatus; done: number }
 
 /** Stages are the checks of one workflow or app, in the order they started. This is start order, not a dependency graph. */
@@ -86,7 +89,7 @@ function summaryOf(checks: PullRequestCheck[], running: boolean) {
   return `Passed · ${checks.length} ${checks.length === 1 ? 'check' : 'checks'}`
 }
 
-export function PullRequestChecks({ status, requestUrl }: { status: PullRequestStatus; requestUrl: string }) {
+export function PullRequestChecks({ status, requestUrl, checkActions }: { status: PullRequestStatus; requestUrl: string; checkActions?: (check: PullRequestCheck) => ReactNode }) {
   const checksLabel = usePreferencesStore((state) => state.checksLabel)
   const running = status.checks.some((check) => check.status === 'in_progress' || check.status === 'queued')
   const now = useNow(running)
@@ -105,7 +108,7 @@ export function PullRequestChecks({ status, requestUrl }: { status: PullRequestS
     </div>
     {status.checks.length === 0
       ? <p className="text-sm text-muted-foreground">{missing ? 'No checks to show. The GitHub App is not yet allowed to read checks, so some may be missing.' : 'No checks have reported for the latest commit.'}</p>
-      : isMobile ? <ChecksStacked stages={stages} now={now} /> : <ChecksPipeline stages={stages} now={now} />}
+      : <CheckActions.Provider value={checkActions}>{isMobile ? <ChecksStacked stages={stages} now={now} /> : <ChecksPipeline stages={stages} now={now} />}</CheckActions.Provider>}
     {status.checksTruncated && <p className="text-sm text-muted-foreground">Not every check is listed. <a href={`${requestUrl}/checks`} target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">See all on GitHub</a></p>}
   </section>
 }
@@ -249,6 +252,7 @@ function CheckNode({ check, now, tabIndex, buttonRef, onFocus, tall }: { check: 
 }
 
 function CheckDetail({ check, duration }: { check: PullRequestCheck; duration: string | null }) {
+  const actions = useContext(CheckActions)
   const label = statusMeta[check.status].label
   const extra = check.conclusion && check.conclusion.toLowerCase().replace(/_/g, ' ') !== label.toLowerCase() ? check.conclusion.replace(/_/g, ' ') : null
   return <>
@@ -259,6 +263,7 @@ function CheckDetail({ check, duration }: { check: PullRequestCheck; duration: s
     {check.output.title && <p className="text-sm font-medium [overflow-wrap:anywhere]">{check.output.title}</p>}
     {check.output.summary && <p className="max-h-60 overflow-y-auto text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{check.output.summary}</p>}
     {check.url && <a href={check.url} target="_blank" rel="noreferrer" aria-label={`Open ${check.name} on GitHub`} className="inline-flex min-h-11 items-center gap-1 self-start text-sm text-primary underline-offset-4 hover:underline sm:min-h-0">Open on GitHub<ExternalLink aria-hidden="true" className="size-3.5" /></a>}
+    {actions?.(check)}
   </>
 }
 

@@ -1,8 +1,13 @@
 import type { components } from '@/libs/api/scanner.generated'
-import type { ReviewRequest } from './types'
+import type { PullRequestCheck, ReviewRequest } from './types'
+
+/** A test can pick a scenario for this tab only (sessionStorage `mock-scenario:<name>`). */
+export function mockScenario(name: string) {
+  try { return window.sessionStorage.getItem(`mock-scenario:${name}`) } catch { return null }
+}
 
 export function mockScans(request: ReviewRequest): components['schemas']['ScanRun'][] {
-  if (request.number !== 131) return []
+  if (request.number !== 131 || mockScenario('scans') === 'none') return []
   const trusted: components['schemas']['ScanRun'] = {
     id: 'mock-trusted-scan', repository_id: request.repositoryId, merge_request_id: request.id,
     provider_run_id: 48, run_attempt: 1, pr_number: request.number, head_sha: request.headSha,
@@ -29,6 +34,7 @@ export const mockFindings: components['schemas']['ScanFinding'][] = [
 
 export function mockChecks(request: ReviewRequest): components['schemas']['PullRequestChecks'] {
   const empty = { head_sha: request.headSha, runs: [], too_many_runs: false }
+  if (mockScenario('checks') === 'repeated-runs') return { ...empty, runs: repeatedRuns(request) }
   if (request.number !== 131) return empty
   const repo = `https://github.com/${request.repositoryFullName}`
   const success = { status: 'completed', conclusion: 'success', duration_seconds: 72 }
@@ -46,4 +52,36 @@ export function mockChecks(request: ReviewRequest): components['schemas']['PullR
       { ...success, name: 'Scan', id: 481, html_url: `${repo}/actions/runs/48/job/481`, is_scanner: true, steps: [] },
     ] },
   ] }
+}
+
+// One commit with a re-run pull request title: two failed runs, then a passing one.
+const repeated = [
+  { id: 73, workflow: 'PR title', attempt: 1, jobs: [{ id: 731, name: 'Conventional Commits title', conclusion: 'success', seconds: 2, at: 180 }] },
+  { id: 72, workflow: 'PR title', attempt: 2, jobs: [{ id: 721, name: 'Conventional Commits title', conclusion: 'failure', seconds: 4, at: 120 }] },
+  { id: 71, workflow: 'PR title', attempt: 1, jobs: [{ id: 711, name: 'Conventional Commits title', conclusion: 'failure', seconds: 3, at: 60 }] },
+  { id: 60, workflow: 'CodeQL', attempt: 1, jobs: [{ id: 601, name: 'Analyze (python)', conclusion: 'success', seconds: 48, at: 0 }, { id: 602, name: 'Analyze (javascript-typescript)', conclusion: 'success', seconds: 71, at: 1 }] },
+  { id: 62, workflow: 'Policy Platform', attempt: 1, jobs: [{ id: 621, name: 'Plan', conclusion: 'success', seconds: 42, at: 5 }, { id: 622, name: 'Backend / Checks', conclusion: 'success', seconds: 55, at: 50 }, { id: 623, name: 'Database', conclusion: 'skipped', seconds: 0, at: 51 }] },
+]
+
+const jobUrl = (request: ReviewRequest, run: number, job: number) => `https://github.com/${request.repositoryFullName}/actions/runs/${run}/job/${job}`
+
+function repeatedRuns(request: ReviewRequest): components['schemas']['PullRequestChecks']['runs'] {
+  return repeated.map((run) => ({
+    name: run.workflow, id: run.id, run_attempt: run.attempt, status: 'completed', too_many_jobs: false,
+    conclusion: run.jobs.some((job) => job.conclusion === 'failure') ? 'failure' : 'success',
+    duration_seconds: Math.max(...run.jobs.map((job) => job.seconds)) + 4,
+    html_url: `https://github.com/${request.repositoryFullName}/actions/runs/${run.id}`,
+    jobs: run.jobs.map((job) => ({ id: job.id, name: job.name, status: 'completed', conclusion: job.conclusion, duration_seconds: job.seconds, html_url: jobUrl(request, run.id, job.id), is_scanner: false, steps: [] })),
+  }))
+}
+
+/** The same commit as the live status reports it: only the newest run of each check. */
+export function repeatedChecks(request: ReviewRequest): PullRequestCheck[] {
+  const started = Date.parse(request.updatedAt)
+  return repeated.filter((run) => run.id !== 71 && run.id !== 72).flatMap((run) => run.jobs.map((job): PullRequestCheck => ({
+    name: job.name, source: run.workflow, status: job.conclusion as PullRequestCheck['status'], required: false,
+    startedAt: new Date(started + job.at * 1000).toISOString(), completedAt: new Date(started + (job.at + job.seconds) * 1000).toISOString(),
+    url: jobUrl(request, run.id, job.id), description: '', checkRunId: job.id, workflowRunId: run.id, jobId: job.id, conclusion: job.conclusion,
+    output: { title: '', summary: '', text: '' },
+  })))
 }

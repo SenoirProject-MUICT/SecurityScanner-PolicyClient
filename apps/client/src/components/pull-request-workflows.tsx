@@ -6,7 +6,7 @@ import { ChecksSkeleton } from '@/components/pull-request-skeleton'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
 import { formatDuration } from '@/libs/repositories/format'
 import { githubUrl, visibleText, type useWorkflowChecks } from '@/libs/repositories/scanner'
-import type { CheckStatus, PullRequestStatus, ReviewRequest } from '@/libs/repositories/types'
+import type { CheckStatus, PullRequestCheck, PullRequestStatus, ReviewRequest } from '@/libs/repositories/types'
 
 const statuses: Record<string, { icon: CheckStatus; label: string }> = {
   success: { icon: 'success', label: 'Successful' },
@@ -50,22 +50,35 @@ export function PullRequestWorkflows({ request, status, statusLoading, canViewLo
   checks: ReturnType<typeof useWorkflowChecks>
 }) {
   const runs = checks.data?.head_sha === request.headSha ? checks.data.runs : []
-  const jobIds = new Set(runs.flatMap((run) => run.jobs.map((job) => job.id)))
-  const remaining = status?.checks.filter((check) => check.jobId == null || !jobIds.has(check.jobId))
-  const jobCount = runs.reduce((total, run) => total + run.jobs.length, 0)
-  const hasChecks = Boolean(remaining?.length)
+  const jobs = new Map(runs.flatMap((run) => run.jobs.map((job) => [job.id, { job, run }] as const)))
+  const jobCount = jobs.size
   const missingPermissions = status?.permissions.missing.some((permission) => permission === 'checks' || permission === 'statuses')
+  const showDiagram = status && (status.checks.length > 0 || status.checksTruncated || missingPermissions || (!canViewLogs && !runs.length))
+  // The diagram comes first: until the live status answers, nothing is drawn where it will go.
+  const awaitingStatus = statusLoading && !status
   const requestChecksUrl = `${request.url}/checks`
   const errorAction = { label: 'Try again', onClick: () => void checks.refetch() }
 
+  function jobActions(check: PullRequestCheck) {
+    const found = check.jobId == null ? undefined : jobs.get(check.jobId)
+    if (!found) return null
+    return <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {found.job.status === 'completed' && canViewLogs && <PullRequestJobLog request={request} job={found.job} workflow={found.run.name} />}
+      <PipelineGithubLink href={found.run.html_url}>Open run on GitHub</PipelineGithubLink>
+    </div>
+  }
+
+  if (awaitingStatus) return <ChecksSkeleton />
+
   return <>
+    {showDiagram && <PullRequestChecks status={status} requestUrl={request.url} checkActions={jobActions} />}
     {checks.isError && (checks.data || status
       ? <StateNotice kind="error" message="Workflow jobs couldn’t refresh." action={errorAction} />
       : <StateView kind="error" size="section" title="Checks couldn’t load" description="GitHub Actions is temporarily unavailable." action={errorAction} />)}
     {runs.length > 0 && <section aria-labelledby="workflow-heading" className="mb-8 min-w-0">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
-        <h2 id="workflow-heading" className="text-lg font-medium">All checks on <code className="text-sm">{request.headSha.slice(0, 7)}</code></h2>
-        <PipelineGithubLink href={requestChecksUrl}>View all on GitHub</PipelineGithubLink>
+        <h2 id="workflow-heading" className="text-lg font-medium">Workflow runs on <code className="text-sm">{request.headSha.slice(0, 7)}</code></h2>
+        {!showDiagram && <PipelineGithubLink href={requestChecksUrl}>View all on GitHub</PipelineGithubLink>}
       </div>
       <p role="status" className="mb-2 text-xs text-muted-foreground">{jobCount} {jobCount === 1 ? 'job' : 'jobs'} in {runs.length} workflow {runs.length === 1 ? 'run' : 'runs'}</p>
       <ul className="divide-y border-y">
@@ -96,8 +109,7 @@ export function PullRequestWorkflows({ request, status, statusLoading, canViewLo
       </ul>
       {checks.data?.too_many_runs && <PipelineGithubLink href={requestChecksUrl}>See remaining runs on GitHub</PipelineGithubLink>}
     </section>}
-    {status && (hasChecks || status.checksTruncated || missingPermissions || (!canViewLogs && !runs.length)) && <PullRequestChecks status={{ ...status, checks: remaining ?? [] }} requestUrl={request.url} />}
-    {!runs.length && !hasChecks && (!checks.isError || status) && (statusLoading || (canViewLogs && checks.isPending)
+    {!runs.length && !status?.checks.length && (!checks.isError || status) && (canViewLogs && checks.isPending
       ? <ChecksSkeleton />
       : canViewLogs && !status?.checksTruncated && !missingPermissions && <StateView kind="empty" size="section" title="No checks reported" description="No checks have reported for the latest commit." />)}
   </>

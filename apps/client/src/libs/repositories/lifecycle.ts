@@ -10,8 +10,10 @@ export function describeChecks(status: PullRequestStatus) {
   const failed = status.checks.filter((check) => check.status === 'failure' || check.status === 'cancelled')
   const running = status.checks.filter((check) => check.status === 'in_progress' || check.status === 'queued')
   const label = (list: typeof failed) => {
-    const shown = list.slice(0, 3).map((check) => check.name).join(', ')
-    return `${list.length > 3 ? `${shown} and ${list.length - 3} more` : shown} ${list.every((check) => check.status === 'cancelled') ? 'cancelled' : 'failed'}`
+    // Several runs or workflows can share a check name; say it once.
+    const names = [...new Set(list.map((check) => check.name))]
+    const shown = names.slice(0, 3).join(', ')
+    return `${names.length > 3 ? `${shown} and ${names.length - 3} more` : shown} ${list.every((check) => check.status === 'cancelled') ? 'cancelled' : 'failed'}`
   }
   const requiredFailed = failed.filter((check) => check.required)
   const requiredRunning = running.filter((check) => check.required)
