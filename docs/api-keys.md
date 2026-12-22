@@ -67,13 +67,13 @@ curl -H "Authorization: Bearer $POLICY_DESK_API_KEY" "$API/<external route for t
 
 ## Scanner endpoint: every policy in one call
 
-`GET /api/v1/workspaces/{workspace_id}/scanner/policies` with a `scanner:policies:read` key returns **every** `active` and `inactive` policy of one workspace in one response, ordered by `id` (drafts, pending and rejected are never returned). Each policy has `enabled` (true when `status` is `active` and `asOf` falls inside `effectiveFrom`–`effectiveUntil`, both inclusive).
+`GET /api/v1/scanner/policies` with a `scanner:policies:read` key returns **every** `active` and `inactive` policy of the key's workspace in one response, ordered by `id` (drafts, pending and rejected are never returned). Each policy has `enabled` (true when `status` is `active` and `asOf` falls inside `effectiveFrom`–`effectiveUntil`, both inclusive). A key already belongs to one workspace, so no workspace ID is sent: the workspace is the key's own, and a `workspace_id` in the query string or a header is ignored. The longer `GET /api/v1/workspaces/{workspace_id}/scanner/policies` is still supported and returns the same body and `ETag` (a workspace ID that is not the key's own is refused with `403`); both addresses share one per-key limit.
 
 - `?on=YYYY-MM-DD` sets the date `enabled` is evaluated for (default: UTC today).
 - `?enabled=true` returns **only** the policies whose `enabled` is true, and the response `count`, `contentHash` and `ETag` describe that filtered list. `?enabled=false` is refused with `422`: there is no "only disabled" mode; omit `enabled` to get the unfiltered list (the default, unchanged).
-- `ETag` is weak (`W/"<contentHash>"`), and `If-None-Match` returns `304` with no body when the content is unchanged (checked after the key). The `ETag` covers the returned list, so a tag from the unfiltered list never gives a `304` for a filtered list that differs, and vice versa.
-- Size limits apply to the **whole workspace** read, not to the filtered list: a workspace with more than 5,000 policies, or a response over 1.5 MiB, gets `413` even when `enabled=true` would return fewer policies. Use the paginated list for such a workspace. Requests are limited to 30 per key per minute (`429` with `Retry-After`).
-- The API key must be a `scanner:policies:read` key for the workspace in the URL (`401` for a bad key, `403` for the wrong scope or workspace).
+- `ETag` is weak (`W/"<contentHash>"`), and `If-None-Match` returns `304` with no body when the content is unchanged (checked after the key). The `ETag` covers the returned list, so a tag from the unfiltered list never gives a `304` for a filtered list that differs, and vice versa. An `ETag` from one address is valid on the other.
+- Size limits apply to the **whole workspace** read, not to the filtered list: a workspace with more than 5,000 policies, or a response over 1.5 MiB, gets `413` even when `enabled=true` would return fewer policies. Use the paginated list for such a workspace. Requests are limited to 30 per key per minute across both addresses (`429` with `Retry-After`).
+- The API key must be a `scanner:policies:read` key (`401` for a bad key, `403` for the wrong scope; on the longer address also `403` for another workspace).
 
 ## List keys
 

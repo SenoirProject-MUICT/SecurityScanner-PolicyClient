@@ -3,8 +3,11 @@
 A short guide for a developer connecting the scanner or a script to the read-only external API.
 Two endpoints read workspace policies with a workspace API key:
 
-- `GET /api/v1/workspaces/{workspace_id}/policies` — a paginated list.
-- `GET /api/v1/workspaces/{workspace_id}/scanner/policies` — every policy in one response, for the scanner.
+- `GET /api/v1/workspaces/{workspace_id}/policies` — a paginated list. Needs the workspace ID.
+- `GET /api/v1/scanner/policies` — every policy in one response, for the scanner. The workspace
+  is the one your key belongs to, so no workspace ID is needed. The longer address
+  `GET /api/v1/workspaces/{workspace_id}/scanner/policies` is still supported and returns the
+  same response; a key for another workspace is refused there with `403`.
 
 Keys and their scopes are covered in [Workspace API keys](api-keys.md). The interactive OpenAPI
 document is served by the running API at `/docs` and `/openapi.json` (tags `external` and `scanner`).
@@ -61,7 +64,7 @@ A trimmed example response (one policy instead of a full page):
 | You need | Endpoint | Key scope | What you get |
 | --- | --- | --- | --- |
 | A page of policies, optionally filtered by `status` and `on` | `GET /api/v1/workspaces/{workspace_id}/policies` | `policies:read` | Up to `limit` policies per call (`limit` 1–200, default 50), ordered by most recently updated first, plus the `total` matching count. Good for large workspaces. |
-| Every policy in one response | `GET /api/v1/workspaces/{workspace_id}/scanner/policies` | `scanner:policies:read` | All `active` and `inactive` policies, ordered by `id`, each with an `enabled` flag, plus an `ETag` for change detection. Refused with `413` when the workspace is too large for one response. |
+| Every policy in one response | `GET /api/v1/scanner/policies` | `scanner:policies:read` | All `active` and `inactive` policies of your workspace, ordered by `id` (each with an `enabled` flag) plus an `ETag` for change detection. Refused with `413` when the workspace is too large for one response. The workspace is taken from the key; the longer address `GET /api/v1/workspaces/{workspace_id}/scanner/policies` is still supported. |
 
 A key holds one purpose: the `scanner:policies:read` scope is **exclusive**, so a scanner key cannot
 also read the paginated list, and a `policies:read` key gets `403` on the scanner endpoint. Create a
@@ -221,27 +224,42 @@ Errors carry `{"detail": "…"}`; parameter validation failures carry the usual 
 | `422` | A parameter failed validation: `status` is not one of the five values, `on` is not `YYYY-MM-DD`, `limit` is outside 1–200, or `offset` is negative or too large. | Fix the parameter. Defaults are `status=active`, `limit=50`, `offset=0`. |
 | `429` | The key made more than 120 requests in a minute, the same rejected key was sent too often from your address, or too many key lookups are running at once (`The API is busy. Try again in a moment.`, `Retry-After: 1`). The answer carries `Retry-After` seconds. | Wait the number of seconds in `Retry-After`, then retry. Fetch larger pages with `limit=200` to use fewer requests. |
 
-### 4.2 Fetch all for the scanner — `GET /api/v1/workspaces/{workspace_id}/scanner/policies`
+### 4.2 Fetch all for the scanner — `GET /api/v1/scanner/policies`
 
-Returns **all** `active` and `inactive` policies of the workspace in one response, ordered by `id`.
-Drafts, pending and rejected policies are never returned. `enabled` tells the scanner whether a
-policy applies today; disabled ones are returned so the scanner can decide what to do with them.
-The response carries a weak `ETag` (`W/"<contentHash>"`) and `Cache-Control: private, no-cache`.
+Returns **all** `active` and `inactive` policies of your workspace in one response, ordered by
+`id`. Drafts, pending and rejected policies are never returned. `enabled` tells the scanner
+whether a policy applies today; disabled ones are returned so the scanner can decide what to do
+with them. The response carries a weak `ETag` (`W/"<contentHash>"`) and
+`Cache-Control: private, no-cache`.
+
+The workspace is the one the API key belongs to: there is no workspace ID in the address, and a
+`workspace_id` sent in the query string or a header is ignored. The longer address
+`GET /api/v1/workspaces/{workspace_id}/scanner/policies` is still supported, takes the same
+parameters, returns the same body and `ETag`, and is refused with `403` when the path's workspace
+is not the key's own.
 
 **Parameters**
 
 | Parameter | In | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- | --- |
-| `workspace_id` | path | string (UUID) | Yes | — | The workspace to read. The key's own workspace is always used. |
 | `on` | query | `YYYY-MM-DD` | No | UTC today | Date that `enabled` is evaluated for. |
+| `enabled` | query | `true` or `false` | No | — | `true` returns only the policies whose `enabled` is `true` (active and inside the effective window on `on`). `false` is refused with `422`; omit it to get every active and inactive policy. |
 | `If-None-Match` | header | an `ETag` from an earlier response | No | — | Send it back to get `304 Not Modified` when nothing changed. |
 
 **curl**
 
 ```sh
+# Only the policies enabled on a date (see Parameters):
 curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
-  "$API/workspaces/$WORKSPACE_ID/scanner/policies"
+  "$API/scanner/policies?enabled=true"
+
+# Every active and inactive policy:
+curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
+  "$API/scanner/policies"
 ```
+
+The longer address works the same way:
+`$API/workspaces/$WORKSPACE_ID/scanner/policies`.
 
 **Full example response** (`200 OK`)
 
@@ -311,9 +329,9 @@ No owner, author or reviewer field is included, so this endpoint carries no pers
 | `304 Not Modified` | `If-None-Match` matched the current `ETag`: the policies have not changed. There is no body, and the key was still checked. | Keep your stored body and send `If-None-Match` again on the next call. |
 | `400` | The key was sent over plain HTTP from another machine (`API keys must be sent over HTTPS.`). | Use `https://` (a TLS proxy on the same machine as the API works too), or call from `localhost`. |
 | `401` | No bearer token, or a key that is malformed, unknown, revoked or expired (`Invalid or missing API key.`, with `WWW-Authenticate: Bearer`). A user session token is not accepted here and also gets `401`. | Use a `scanner:policies:read` key; check its `expiresAt` and create a new one when needed. |
-| `403` | The key lacks `scanner:policies:read` (for example a `policies:read` key) or belongs to another workspace (`This API key does not have the scope this endpoint needs.` / `This API key cannot access this workspace.`). | Create a scanner key for this workspace through the API and use that workspace's id in the URL. |
-| `413` | The workspace has more than 5,000 policies, or the response would be larger than 1.5 MiB. The list is **never** truncated to fit. | Use the [paginated endpoint](#4-endpoint-reference) with a separate `policies:read` key: a scanner key gets `403` there. Paging returns only the effective policies for the `status` and `on` you request, not the scanner's full snapshot (inactive, scheduled and expired ones with `enabled: false`); see [Fetch all pages](#fetch-all-pages). |
-| `422` | `on` is not a valid `YYYY-MM-DD` date. | Pass a real date, for example `?on=2026-01-20`. |
+| `403` | The key lacks `scanner:policies:read` (for example a `policies:read` key), or on the longer address the path's workspace is not the key's own (`This API key does not have the scope this endpoint needs.` / `This API key cannot access this workspace.`). | Create a scanner key for this workspace through the API and use that key. |
+| `413` | The workspace has more than 5,000 policies, or the response would be larger than 1.5 MiB. The list is **never** truncated to fit, and the limits cover the whole workspace read whether or not `enabled=true` filters it. | Use the [paginated endpoint](#4-endpoint-reference) with a separate `policies:read` key: a scanner key gets `403` there. Paging returns only the effective policies for the `status` and `on` you request, not the scanner's full snapshot (inactive, scheduled and expired ones with `enabled: false`); see [Fetch all pages](#fetch-all-pages). |
+| `422` | `on` is not a valid `YYYY-MM-DD` date, or `enabled=false` was sent (this endpoint does not offer only-disabled policies). | Pass a real date, for example `?on=2026-01-20`; omit `enabled` or send `enabled=true`. |
 | `429` | The key made more than 30 requests in a minute, the same rejected key was sent too often from your address, or too many key lookups are running at once. The answer carries `Retry-After` seconds. | Wait the number of seconds in `Retry-After`, then retry. Send `If-None-Match` so unchanged polls cost you a `304` instead of a full body. |
 
 ## 5. Recipes
@@ -368,23 +386,38 @@ revoked key never gets a free `304`:
 # First call: save the body and read the ETag header.
 curl -sS -D /tmp/policies.headers -o /tmp/policies.json \
   -H "Authorization: Bearer $POLICYDESK_API_KEY" \
-  "$API/workspaces/$WORKSPACE_ID/scanner/policies"
+  "$API/scanner/policies"
 etag=$(awk 'tolower($1) == "etag:" {print $2}' /tmp/policies.headers | tr -d '\r')
 
 # Later: send the tag back. 304 means keep the stored body.
 curl -sS -o /dev/null -w '%{http_code}\n' \
   -H "Authorization: Bearer $POLICYDESK_API_KEY" \
   -H "If-None-Match: $etag" \
-  "$API/workspaces/$WORKSPACE_ID/scanner/policies"
+  "$API/scanner/policies"
 ```
 
-### Keep only enabled policies with jq
+The `ETag` from one of the two addresses is valid on the other: both serve the same policies, so
+you can poll `$API/scanner/policies` and keep an `ETag` obtained from the longer address (or the
+other way round).
 
-The scanner response has an `enabled` flag per policy:
+### Keep only enabled policies
+
+Pass `enabled=true` to have the API list only the policies that apply on `on` (UTC today by
+default): active ones inside their effective window. No client-side filter is needed.
 
 ```sh
 curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
-  "$API/workspaces/$WORKSPACE_ID/scanner/policies" \
+  "$API/scanner/policies?enabled=true" \
+  | jq '.policies[]'
+```
+
+`enabled=false` is refused with `422`; this endpoint does not offer only-disabled policies. Without
+the parameter you get every active and inactive policy, each with its `enabled` flag, so you can
+still filter client-side if you want all of them:
+
+```sh
+curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
+  "$API/scanner/policies" \
   | jq '[.policies[] | select(.enabled)]'
 ```
 
@@ -403,7 +436,8 @@ additionally lists inactive ones with `enabled: false`.
 ### Postman
 
 1. Create a request, choose **GET**, and paste the URL, for example
-   `{{api}}/workspaces/{{workspaceId}}/scanner/policies`.
+   `{{api}}/scanner/policies` (or `{{api}}/workspaces/{{workspaceId}}/scanner/policies` for the
+   longer address).
 2. In **Authorization**, choose **Bearer Token** and paste your key. Postman sends
    `Authorization: Bearer <key>`; leave the body empty.
 3. To avoid downloading the same policies twice, add a header `If-None-Match` with the `ETag` from
@@ -418,18 +452,18 @@ additionally lists inactive ones with `enabled: false`.
 - name: Fetch enabled policies
   env:
     POLICYDESK_API_KEY: ${{ secrets.POLICYDESK_API_KEY }}
-    WORKSPACE_ID: ${{ vars.POLICYDESK_WORKSPACE_ID }}
     API: https://api.example.com/api/v1
   run: |
     curl -sS --fail-with-body \
       -H "Authorization: Bearer $POLICYDESK_API_KEY" \
-      "$API/workspaces/$WORKSPACE_ID/scanner/policies" \
-      | jq '[.policies[] | select(.enabled)]'
+      "$API/scanner/policies?enabled=true" \
+      | jq '.policies[]'
 ```
 
-Add `POLICYDESK_API_KEY` under **Settings → Secrets and variables → Actions** and
-`POLICYDESK_WORKSPACE_ID` under **Variables**. The key must arrive over HTTPS; a plain-HTTP
-`https://` mix-up shows up as `400`.
+Add `POLICYDESK_API_KEY` under **Settings → Secrets and variables → Actions**. The key must arrive
+over HTTPS; a plain-HTTP `https://` mix-up shows up as `400`. No `WORKSPACE_ID` variable is needed:
+the key selects the workspace. The longer
+`$API/workspaces/$WORKSPACE_ID/scanner/policies` also works if you keep a workspace variable.
 
 ### Python
 
@@ -441,30 +475,35 @@ import os
 import urllib.request
 
 api = os.environ["API"]  # for example https://api.example.com/api/v1
-workspace = os.environ["WORKSPACE_ID"]
 key = os.environ["POLICYDESK_API_KEY"]
 
 request = urllib.request.Request(
-    f"{api}/workspaces/{workspace}/scanner/policies",
+    f"{api}/scanner/policies?enabled=true",
     headers={"Authorization": f"Bearer {key}"},
 )
 with urllib.request.urlopen(request) as response:
     body = json.load(response)
 
-enabled = [policy for policy in body["policies"] if policy["enabled"]]
+enabled = body["policies"]
 print(body["asOf"], len(enabled), "enabled policies")
 ```
+
+The key's workspace is read, so no workspace ID is needed. To fetch every active and inactive
+policy (for example to keep the whole snapshot), omit `enabled` and filter on each policy's
+`enabled` flag if you want only the ones in effect.
 
 ## 6. Good to know
 
 - **UTC dates.** `on` and `asOf` are calendar dates in UTC and default to UTC today, so a request
   made just after midnight UTC evaluates a different day. Pass `on=YYYY-MM-DD` when you need a fixed
   date. Timestamps are ISO 8601; `generatedAt` uses `Z` for UTC.
-- **Limits.** The paginated list allows 120 requests per key per minute, the scanner endpoint 30.
+- **Limits.** The paginated list allows 120 requests per key per minute, the scanner endpoint 30,
+  shared across its two addresses (a key calling both in the same minute still gets 30 in total).
   Both counters live in the API process's memory, so several workers multiply them. The scanner
-  endpoint refuses more than 5,000 policies or a response over 1.5 MiB with `413`; responses of
-  1 KiB or more are gzip-compressed when you send `Accept-Encoding: gzip`. A workspace holds at most
-  25 active keys, and every key expires (default 90 days, maximum 730).
+  endpoint refuses more than 5,000 policies or a response over 1.5 MiB with `413`, whether or not
+  `enabled=true` filters the result; responses of 1 KiB or more are gzip-compressed when you send
+  `Accept-Encoding: gzip`. A workspace holds at most 25 active keys, and every key expires (default
+  90 days, maximum 730).
 - **HTTPS only for keys.** A key is a bearer secret, so the API refuses one sent over plain HTTP
   from another machine with `400`. Use `https://`, or run the call from the same machine as the API
   (`localhost`). See [Workspace API keys](api-keys.md#transport-security-https-only).

@@ -37,6 +37,16 @@ def scanner(https, key: str, workspace: str, **kwargs):
     )
 
 
+def scanner_short(https, key: str, **kwargs):
+    headers = {"Authorization": f"Bearer {key}", **kwargs.pop("headers", {})}
+    return https.get(
+        "/api/v1/scanner/policies",
+        params={"on": ON, **kwargs.pop("params", {})},
+        headers=headers,
+        **kwargs,
+    )
+
+
 def listing(https, key: str, workspace: str, **params):
     return https.get(
         f"/api/v1/workspaces/{workspace}/policies",
@@ -198,6 +208,56 @@ def test_keys_are_isolated_between_workspaces(team, person, db, https):
         refused = scanner(https, my_key, url_workspace)
         assert refused.status_code == 403, refused.text
         assert theirs["id"] not in refused.text
+
+
+def test_the_short_address_is_isolated_between_workspaces_and_never_takes_a_workspace_id(
+    team, person, db, https
+):
+    other_owner = person("Other")
+    other_workspace = other_owner.new_workspace("Other team")
+    mine = insert_policies(db, team.workspace, team.admin, [spec("Mine")])[0]
+    theirs = insert_policies(db, other_workspace, other_owner, [spec("Theirs")])[0]
+    my_key = make_key(team.admin, team.workspace)["key"]
+    their_key = make_key(other_owner, other_workspace)["key"]
+
+    mine_back = scanner_short(https, my_key)
+    theirs_back = scanner_short(https, their_key)
+    assert mine_back.status_code == 200, mine_back.text
+    assert theirs_back.status_code == 200, theirs_back.text
+    assert [p["id"] for p in mine_back.json()["policies"]] == [mine["id"]]
+    assert [p["id"] for p in theirs_back.json()["policies"]] == [theirs["id"]]
+    # A workspace_id in the query string or in a header is ignored: the key decides.
+    for response in (
+        scanner_short(https, my_key, params={"workspace_id": other_workspace}),
+        scanner_short(https, my_key, headers={"workspace_id": other_workspace}),
+    ):
+        assert response.status_code == 200, response.text
+        assert [p["id"] for p in response.json()["policies"]] == [mine["id"]]
+        assert theirs["id"] not in response.text
+
+
+def test_the_short_and_long_addresses_give_the_same_body_and_etag_and_share_the_quota(
+    team, db, https, monkeypatch
+):
+    monkeypatch.setenv("POLICYDESK_SCANNER_POLICY_REQUESTS_PER_MINUTE", "3")
+    clear_caches()
+    insert_policies(db, team.workspace, team.admin, [spec("One"), spec("Off", "inactive")])
+    key = make_key(team.admin, team.workspace)["key"]
+
+    long = scanner(https, key, team.workspace)
+    short = scanner_short(https, key)
+    assert long.status_code == short.status_code == 200
+    assert long.headers["etag"] == short.headers["etag"]
+    assert long.json()["contentHash"] == short.json()["contentHash"]
+    assert long.json()["policies"] == short.json()["policies"]
+    assert (
+        scanner_short(https, key, headers={"If-None-Match": long.headers["etag"]}).status_code
+        == 304
+    )
+    # Third request spends the shared allowance of 3; both addresses are then limited.
+    assert scanner(https, key, team.workspace).status_code == 200
+    assert scanner_short(https, key).status_code == 429
+    assert scanner(https, key, team.workspace).status_code == 429
 
 
 def test_scope_enforcement_both_ways_and_user_sessions_never_work_on_the_scanner_route(
