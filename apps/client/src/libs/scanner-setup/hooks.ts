@@ -40,6 +40,16 @@ function useSettledKey(key: string, delayMs: number) {
   return settled
 }
 
+/** How long a preview may take before the person is offered another try. */
+const PREVIEW_DEADLINE_MS = 30_000
+
+function withDeadline<T>(request: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error('The preview is taking too long. GitHub may be slow right now.')), PREVIEW_DEADLINE_MS)
+    request.then(resolve, reject).finally(() => window.clearTimeout(timer))
+  })
+}
+
 /** The two files for these choices. While new choices load, the previous files stay on screen. */
 export function useSetupPreview(repository: SetupRepository, choices: SetupChoices, enabled: boolean) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -48,8 +58,9 @@ export function useSetupPreview(repository: SetupRepository, choices: SetupChoic
   const settled = JSON.parse(settledKey) as SetupChoices
   const query = useQuery({
     queryKey: keys.preview(workspaceId, repository.id, settled),
-    queryFn: () => scannerSetupService.preview(workspaceId, repository, settled),
-    enabled: enabled && Boolean(workspaceId), retry: false, placeholderData: keepPreviousData,
+    queryFn: () => withDeadline(scannerSetupService.preview(workspaceId, repository, settled)),
+    // `enabled` describes the current choices, so it applies only once they have settled into the request.
+    enabled: enabled && settledKey === key && Boolean(workspaceId), retry: false, placeholderData: keepPreviousData,
   })
   return { preview: query.data ?? null, isLoading: query.isPending && query.fetchStatus !== 'idle', isUpdating: query.isPlaceholderData || settledKey !== key, error: message(query.error), failure: query.error, refetch: query.refetch }
 }

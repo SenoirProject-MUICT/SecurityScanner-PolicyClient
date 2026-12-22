@@ -49,6 +49,11 @@ def list_reviews(
     )
 
 
+def count_reviews(user: AuthenticatedUser, workspace_id: str) -> dict:
+    _require_reviewer(user, workspace_id)
+    return {"completed": repository.count_completed_reviews(user.supabase, workspace_id)}
+
+
 def get_review(user: AuthenticatedUser, workspace_id: str, review_id: str) -> dict:
     _require_reviewer(user, workspace_id)
     review = repository.get_review(user.supabase, workspace_id, review_id)

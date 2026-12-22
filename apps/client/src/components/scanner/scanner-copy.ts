@@ -18,7 +18,9 @@ const reasons: Record<string, string> = {
 }
 
 /** The one line a repository row shows: what the scanner is doing and, if it is broken, why. */
-export function rowStatus(status: RepositoryScannerStatus): { label: string; tone: ScannerTone } {
+export function rowStatus(status: RepositoryScannerStatus | 'checking' | 'failed'): { label: string; tone: ScannerTone } {
+  if (status === 'checking') return { label: 'Checking scanner…', tone: 'none' }
+  if (status === 'failed') return { label: 'Couldn’t check scanner', tone: 'none' }
   switch (status.status) {
     case 'active': return { label: 'Scanner active', tone: 'ok' }
     case 'detected_waiting': return { label: 'Scanner set up, waiting for the first scan', tone: 'waiting' }

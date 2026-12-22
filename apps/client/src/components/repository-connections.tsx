@@ -14,6 +14,7 @@ import { RepositoryConnectCard } from '@/components/repository-connect-card'
 import { PageHeading } from '@/components/page-heading'
 import { RepositoryList, RepositoryListSkeleton } from '@/components/repository-list'
 import { formatAsOf } from '@/libs/repositories/format'
+import { useMergedCount } from '@/libs/repositories/merged-count'
 import { isFirstImport, useGithubStatus, useRepositoryConnectionActions, useRepositoryConnections } from '@/libs/repositories/hooks'
 import { connectionProblem, countsAsOf } from '@/libs/repositories/sync-health'
 import { useConnectGithub } from '@/libs/repositories/use-connect-github'
@@ -52,6 +53,7 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
   const linkedIds = repositories.map((repository) => repository.id)
   const syncKey = repositories.map((repository) => `${repository.id}:${repository.syncStatus}:${repository.lastSyncedAt}:${repository.openRequestCount}`).join('|')
   const withOpen = repositories.filter((repository) => repository.openRequestCount > 0).length
+  const mergedCount = useMergedCount(syncKey, repositories.length > 0)
 
   async function runSync(target: RepositoryConnection) {
     try {
@@ -110,7 +112,7 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
             })}>
               <TabsList variant="line" className="mb-4 w-full justify-start border-b">
                 <TabsTrigger value="open">Open <span className="ml-1 text-muted-foreground tabular-nums">{total}<span className="sr-only"> pull requests</span></span></TabsTrigger>
-                <TabsTrigger value="merged">Merged</TabsTrigger>
+                <TabsTrigger value="merged">Merged{mergedCount !== null && <> <span className="ml-1 text-muted-foreground tabular-nums">{mergedCount}<span className="sr-only"> pull {mergedCount === 1 ? 'request' : 'requests'}</span></span></>}</TabsTrigger>
                 <TabsTrigger value="repositories">Repositories <span className="ml-1 text-muted-foreground tabular-nums">{repositories.length}</span></TabsTrigger>
               </TabsList>
               <TabsContent value="open">{notice}<AllPullRequests state="open" linkedRepositoryIds={linkedIds} isImporting={isSyncing || isFirstImport(connection)} syncKey={syncKey} /></TabsContent>

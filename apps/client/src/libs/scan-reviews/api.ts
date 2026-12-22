@@ -10,6 +10,7 @@ export const apiScanReviewRepository: ScanReviewRepository = {
   list(workspaceId, { status }) {
     return readAllPages((offset, limit) => apiRequest<ScanReview[]>(`${base(workspaceId)}/scan-reviews?${queryString({ status, offset: String(offset), limit: String(limit) })}`)).then(({ items, complete }) => ({ reviews: items, complete }))
   },
+  counts: (workspaceId) => apiRequest<{ completed: number }>(`${base(workspaceId)}/scan-reviews/counts`),
   get: (workspaceId, reviewId) => apiRequest<ScanReview>(reviewPath(workspaceId, reviewId)),
   events: (workspaceId, reviewId) => apiRequest<ScanReviewEvent[]>(`${reviewPath(workspaceId, reviewId)}/events?limit=100`),
   take: (workspaceId, reviewId) => apiRequest<ScanReview>(`${reviewPath(workspaceId, reviewId)}/take`, { method: HttpMethod.Post }),

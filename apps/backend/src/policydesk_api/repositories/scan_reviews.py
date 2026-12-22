@@ -4,6 +4,18 @@ from policydesk_api.repositories.pagination import fetch_all_rows
 from policydesk_api.schemas.scan_reviews import ReviewStatus, ScanReview, ScanReviewEvent
 
 
+def count_completed_reviews(client: Any, workspace_id: str) -> int:
+    response = (
+        client.table("scan_reviews")
+        .select("id", count="exact", head=True)
+        .eq("workspace_id", workspace_id)
+        .is_("superseded_at", "null")
+        .not_.is_("decision", "null")
+        .execute()
+    )
+    return response.count or 0
+
+
 def list_reviews(
     client: Any,
     workspace_id: str,

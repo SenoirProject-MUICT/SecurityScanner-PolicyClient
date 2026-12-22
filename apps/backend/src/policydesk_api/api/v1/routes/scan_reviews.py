@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
 
 from policydesk_api.api.dependencies import CurrentUser
+from policydesk_api.schemas.counts import ScanReviewCounts
 from policydesk_api.schemas.policy import ErrorResponse
 from policydesk_api.schemas.scan_reviews import (
     ReviewAssigneeInput,
@@ -72,6 +73,12 @@ def list_scan_reviews(
         limit=limit,
     )
     return [ScanReview.model_validate(row) for row in rows]
+
+
+@router.get("/scan-reviews/counts")
+def count_scan_reviews(workspace_id: UUID, user: CurrentUser) -> ScanReviewCounts:
+    """Count the finished reviews in the workspace."""
+    return ScanReviewCounts.model_validate(service.count_reviews(user, str(workspace_id)))
 
 
 @router.get("/scan-reviews/{review_id}", responses=_NOT_FOUND)

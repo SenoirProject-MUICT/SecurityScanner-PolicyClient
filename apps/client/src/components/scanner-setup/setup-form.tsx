@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { folderProblems } from '@/libs/scanner-setup/folders'
 import { useOpenSetupPullRequest, useSetupPreview } from '@/libs/scanner-setup/hooks'
+import { missingChoice } from '@/libs/scanner-setup/missing'
 import type { SetupPullRequest, SetupRepository, SetupSuggestions, SetupVersion } from '@/libs/scanner-setup'
 import { FilePreview } from './file-preview'
 import { FolderList } from './folder-list'
@@ -28,7 +29,8 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
   const skillProblems = folderProblems(skills)
   const knowledgeProblems = folderProblems(knowledge)
   const clean = (values: string[]) => values.filter(Boolean)
-  const valid = skillProblems.size === 0 && knowledgeProblems.size === 0 && clean(skills).length > 0 && clean(knowledge).length > 0 && version !== null
+  const missing = missingChoice(skills, knowledge, skillProblems.size > 0 || knowledgeProblems.size > 0, version)
+  const valid = missing === null
   const choices = { version, skills: clean(skills), knowledge: clean(knowledge), mode: 'pr' as const }
   const { preview, isLoading, isUpdating, error, failure, refetch } = useSetupPreview(repository, choices, valid)
   const { open, isOpening, error: openError, reset } = useOpenSetupPullRequest(repository)
@@ -90,13 +92,14 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
     </div>
   </section>
 
-  const files = structured && !preview ? null : <div className="md:sticky md:top-4"><FilePreview preview={preview} isLoading={isLoading} isUpdating={isUpdating} error={structured ? '' : error} onRetry={() => void refetch()} /></div>
+  const files = valid && structured && !preview ? null : <div className="md:sticky md:top-4"><FilePreview missing={missing} preview={preview} isLoading={isLoading} isUpdating={isUpdating} error={structured ? '' : error} onRetry={() => void refetch()} /></div>
 
   if (isMobile) return <div className="flex flex-col gap-6">
     <p className="text-[length:var(--type-sm)] text-muted-foreground">Step {step} of {STEPS}</p>
     {folders}{versionPicker}
     {showReview && files}
     {openIt}
+    {step === 1 && missing && <p role="status" className="text-[length:var(--type-sm)] text-muted-foreground">{missing.title}.</p>}
     {step < STEPS && <div className="flex gap-3">
       {step > 1 && <Button type="button" variant="outline" className="max-sm:h-11" onClick={() => setStep(step - 1)}>Back</Button>}
       <Button type="button" className="max-sm:h-11 max-sm:flex-1" disabled={step === 1 && !valid} onClick={() => setStep(step + 1)}>Next</Button>

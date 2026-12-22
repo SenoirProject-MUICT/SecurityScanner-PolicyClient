@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import { scannerService, type ScannerConnectionResult, type ScannerRepository, type ScannerSettingsPatch } from './index'
+import { scannerService, type RepositoryScannerStatus, type ScannerConnectionResult, type ScannerRepository, type ScannerSettingsPatch } from './index'
 
 /** The server lets one probe run per repository every 60 seconds. */
 export const TEST_COOLDOWN_SECONDS = 60
@@ -20,13 +20,16 @@ export function useScannerStatus(repository: ScannerRepository) {
   return { status: query.data ?? null, isLoading: query.isPending, error: message(query.error), refetch: query.refetch }
 }
 
-/** Statuses for a whole list, read side by side. A failed one is simply missing, so a row never blocks the list. */
+/** A row's scanner: the answer, or why there is none yet. */
+export type ScannerRowState = RepositoryScannerStatus | 'checking' | 'failed'
+
+/** Statuses for a whole list, read side by side, so a slow or failed one never blocks the list. */
 export function useScannerStatuses(repositories: ScannerRepository[]) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const results = useQueries({
     queries: repositories.map((repository) => ({ queryKey: keys.status(workspaceId, repository.id), queryFn: () => scannerService.getStatus(workspaceId, repository), enabled: Boolean(workspaceId), retry: false, staleTime: 30_000 })),
   })
-  return new Map(repositories.map((repository, index) => [repository.id, results[index]?.data ?? null]))
+  return new Map(repositories.map((repository, index): [string, ScannerRowState] => [repository.id, results[index]?.data ?? (results[index]?.isError ? 'failed' : 'checking')]))
 }
 
 export function useScannerSettings(repository: ScannerRepository, enabled: boolean) {

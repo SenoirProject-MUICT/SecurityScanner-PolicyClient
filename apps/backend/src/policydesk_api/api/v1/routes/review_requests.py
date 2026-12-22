@@ -3,6 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, Query
 
 from policydesk_api.api.dependencies import CurrentUser
+from policydesk_api.schemas.counts import ReviewRequestCounts
 from policydesk_api.schemas.repository import MergeInput
 from policydesk_api.services import pull_requests, scan_reconciliation
 from policydesk_api.services import review_requests as service
@@ -18,6 +19,14 @@ def list_review_requests(
     state: Literal["open", "closed", "merged", "all"] = "open",
 ) -> list[dict]:
     return service.list_review_requests(user, workspace_id, repository_id, state)
+
+
+@router.get("/counts")
+def count_review_requests(
+    user: CurrentUser, workspace_id: str = Query(min_length=1)
+) -> ReviewRequestCounts:
+    """Count the merged pull requests of the workspace's linked repositories."""
+    return ReviewRequestCounts.model_validate(service.count_review_requests(user, workspace_id))
 
 
 @router.get("/{request_id}")

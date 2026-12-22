@@ -16,6 +16,11 @@ def list_review_requests(
     return [_map_review_request(row) for row in rows]
 
 
+def count_review_requests(user: AuthenticatedUser, workspace_id: str) -> dict:
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    return {"merged": repository.count_merged_request_rows(user.supabase, workspace_id)}
+
+
 def get_review_request(
     user: AuthenticatedUser, workspace_id: str, request_id: str, *, include_files: bool = True
 ) -> dict:

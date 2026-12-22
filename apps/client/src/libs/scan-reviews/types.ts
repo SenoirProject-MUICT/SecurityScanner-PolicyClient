@@ -97,6 +97,8 @@ export type ReviewListQuery = { status: ReviewStatus; offset?: number; limit?: n
 /** What the screens use; the API and the mock mode both implement it. */
 export type ScanReviewRepository = {
   list(workspaceId: string, query: ReviewListQuery): Promise<ReviewPage>
+  /** Totals counted by the server, so a tab can show one without loading its rows. */
+  counts(workspaceId: string): Promise<{ completed: number }>
   get(workspaceId: string, reviewId: string): Promise<ScanReview>
   events(workspaceId: string, reviewId: string): Promise<ScanReviewEvent[]>
   take(workspaceId: string, reviewId: string): Promise<ScanReview>
