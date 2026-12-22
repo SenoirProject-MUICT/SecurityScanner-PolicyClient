@@ -425,9 +425,9 @@ def _manifest(name: str, app_url: str, api_url: str, public: bool) -> dict:
         "request_oauth_on_install": True,
         "public": public,
         # Reading checks, and merging, closing and reopening as the person who asks. "actions" reads workflow
-        # runs, job logs and artifacts. "checks: write" is for a later app-owned review check run; nothing
-        # writes one yet. Asked for now so owners approve permissions once. "workflows: write" is what GitHub
-        # requires to add the scanner workflow in the setup pull request.
+        # runs, job logs and artifacts, and re-runs the decision job after a review ("checks: write" is for
+        # the "Zentra security review" check run it reads). "workflows: write" is what GitHub requires to
+        # add the scanner workflow in the setup pull request.
         "default_permissions": {
             "metadata": "read",
             "pull_requests": "write",
@@ -435,7 +435,7 @@ def _manifest(name: str, app_url: str, api_url: str, public: bool) -> dict:
             "workflows": "write",
             "checks": "write",
             "statuses": "read",
-            "actions": "read",
+            "actions": "write",
         },
     }
     # GitHub rejects webhook URLs it cannot reach, so a local API is created without one.

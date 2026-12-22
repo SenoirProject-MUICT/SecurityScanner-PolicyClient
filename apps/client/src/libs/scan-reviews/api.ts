@@ -16,6 +16,7 @@ export const apiScanReviewRepository: ScanReviewRepository = {
   take: (workspaceId, reviewId) => apiRequest<ScanReview>(`${reviewPath(workspaceId, reviewId)}/take`, { method: HttpMethod.Post }),
   assign: (workspaceId, reviewId, userId) => apiRequest<ScanReview>(`${reviewPath(workspaceId, reviewId)}/assignee`, { method: HttpMethod.Put, data: { user_id: userId } }),
   saveDecision: (workspaceId, reviewId, input) => apiRequest<ScanReview>(`${reviewPath(workspaceId, reviewId)}/decision`, { method: HttpMethod.Put, data: input }),
+  sendToGithub: (workspaceId, reviewId) => apiRequest<ScanReview>(`${reviewPath(workspaceId, reviewId)}/github`, { method: HttpMethod.Post }),
   riskTypes: (workspaceId) => apiRequest<RiskTypeCatalogue>(`${base(workspaceId)}/scan-risk-types`),
   addRiskType: (workspaceId, input) => apiRequest<RiskTypeCatalogue>(`${base(workspaceId)}/scan-risk-types`, { method: HttpMethod.Post, data: input }),
   removeRiskType: (workspaceId, key) => apiRequest<RiskTypeCatalogue>(`${base(workspaceId)}/scan-risk-types/${encodeURIComponent(key)}`, { method: HttpMethod.Delete }),

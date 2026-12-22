@@ -159,7 +159,7 @@ function Pipeline({ request, scans, currentScan, defaultBranch, canViewLogs, can
   const checks = useWorkflowChecks(request, canViewLogs)
   const scannerJobs = new Map((checks.data?.head_sha === request.headSha ? checks.data.runs : []).flatMap((run) => {
     const job = run.jobs.find((item) => item.is_scanner)
-    return job ? [[`${run.id}:${run.run_attempt}`, job] as const] : []
+    return job ? [[`${run.id}:${run.run_attempt}`, job] as const, [String(run.id), job] as const] : []
   }))
   const isScanning = [...scannerJobs.values()].some((job) => job.status !== 'completed')
     || Boolean(scans.data?.some((scan) => scan.head_sha === request.headSha && scan.status === 'scanning'))

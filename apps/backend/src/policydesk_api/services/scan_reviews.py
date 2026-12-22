@@ -95,6 +95,11 @@ def save_decision(
     )
 
 
+def send_again(user: AuthenticatedUser, workspace_id: str, review_id: str) -> dict:
+    _require_reviewer(user, workspace_id)
+    return _rpc(user, "request_scan_review_delivery", workspace_id, p_review_id=review_id)
+
+
 def list_risk_types(user: AuthenticatedUser, workspace_id: str, version: int | None) -> dict:
     _require_reviewer(user, workspace_id)
     return _rpc(user, "read_scan_risk_types", workspace_id, p_version=version)

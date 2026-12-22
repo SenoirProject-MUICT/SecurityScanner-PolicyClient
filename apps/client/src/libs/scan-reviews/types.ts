@@ -22,6 +22,12 @@ export type ScanReview = {
   decided_at: string | null
   superseded_at: string | null
   created_at: string
+  /** Where sending the decision to GitHub stands; null when nothing is sent. */
+  github_state?: 'pending' | 'sent' | 'failed' | 'skipped' | null
+  github_code?: string | null
+  github_reason?: string | null
+  github_url?: string | null
+  github_updated_at?: string | null
 }
 
 export type ScanReviewEventKind = 'assigned' | 'taken' | 'reassigned' | 'carried_over' | 'superseded' | 'completed' | 'edited'
@@ -104,6 +110,8 @@ export type ScanReviewRepository = {
   take(workspaceId: string, reviewId: string): Promise<ScanReview>
   assign(workspaceId: string, reviewId: string, userId: string): Promise<ScanReview>
   saveDecision(workspaceId: string, reviewId: string, input: ReviewDecisionInput): Promise<ScanReview>
+  /** Asks the server to send the recorded decision to GitHub again. */
+  sendToGithub(workspaceId: string, reviewId: string): Promise<ScanReview>
   riskTypes(workspaceId: string): Promise<RiskTypeCatalogue>
   addRiskType(workspaceId: string, input: RiskTypeInput): Promise<RiskTypeCatalogue>
   removeRiskType(workspaceId: string, key: string): Promise<RiskTypeCatalogue>

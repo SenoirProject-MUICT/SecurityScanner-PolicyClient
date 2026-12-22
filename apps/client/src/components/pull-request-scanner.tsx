@@ -76,7 +76,7 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   return <section aria-label="Security scan" className="mb-8 min-w-0 space-y-3 [overflow-wrap:anywhere]">
     {scans.isError && <StateNotice kind="error" message="Scanner results couldn’t refresh." action={retry} />}
     {isScanning && <div className="flex flex-wrap items-center gap-3 text-sm" role="status"><ScannerVerdict verdict="scanning" /> <span>Security scan in progress</span></div>}
-    {current && <ScannerRun key={current.id} request={request} scan={current} defaultBranch={defaultBranch} reviewStatus={reviewStatus} job={jobForRun(scannerJobs, current)} />}
+    {current && <ScannerRun key={current.id} request={request} scan={current} defaultBranch={defaultBranch} reviewStatus={reviewStatus} job={jobForRun(scannerJobs, current) ?? scannerJobs?.get(String(current.provider_run_id))} />}
     {advisory.map((scan) => <ScannerRun key={scan.id} request={request} scan={scan} defaultBranch={defaultBranch} job={jobForRun(scannerJobs, scan)} />)}
     {!!history.length && <details className="rounded-lg border px-4">
       <summary className="cursor-pointer py-3 text-sm font-medium">{history.length} earlier {history.length === 1 ? 'run' : 'runs'}</summary>

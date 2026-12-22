@@ -1,0 +1,244 @@
+"""Send a recorded review decision to GitHub.
+
+The decision is already stored; nothing here can lose or block it. One sender at a time per review
+(a database claim) writes the "Zentra security review" check run for the scan's commit and re-runs only
+the workflow's decision job. The scan job is never re-run: it costs paid intent analysis calls.
+If the decision changes while it is being sent, the same sender sends the newer one.
+"""
+
+import logging
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from time import sleep
+from uuid import uuid4
+
+from policydesk_api.core.supabase import get_admin_client
+from policydesk_api.integrations.github import GitHubApp, GitHubError, get_github_app
+from policydesk_api.integrations.github_reviews import GitHubReviews, review_client
+from policydesk_api.integrations.workflow_yaml import load_workflow
+from policydesk_api.repositories import repository_integrations as integrations
+from policydesk_api.repositories import scan_reviews as repository
+from policydesk_api.services.scanner_configuration import file_content
+from policydesk_api.services.scanner_setup_files import (
+    DECISION_JOB,
+    REVIEW_CHECK_NAME,
+    gate_app_id,
+    review_external_id,
+)
+
+logger = logging.getLogger("policydesk.api.scan_review_delivery")
+
+MAX_ROUNDS = 5  # decisions changed while sending
+JOB_WAIT_SECONDS = 3
+JOB_WAITS = 20
+QUEUED = ("queued", "waiting", "pending", "requested")
+
+
+@dataclass(frozen=True)
+class Outcome:
+    state: str
+    code: str | None = None
+    reason: str | None = None
+    url: str | None = None
+
+
+def _skipped(code: str, reason: str) -> Outcome:
+    return Outcome("skipped", code, reason)
+
+
+def _failed(code: str, reason: str, url: str | None = None) -> Outcome:
+    return Outcome("failed", code, reason, url)
+
+
+SENT = Outcome("sent")
+SCAN_REPLACED = _skipped("scan_replaced", "A newer scan replaced the one this decision is for.")
+WORKFLOW_OUTDATED = _skipped(
+    "workflow_outdated",
+    "This repository's scanner workflow does not read Zentra's decision, so its check stays red. "
+    "Update the scanner workflow.",
+)
+NOT_CONNECTED = _failed("not_connected", "Reconnect GitHub for this repository, then try again.")
+
+
+def deliver(review_id: str) -> None:
+    """Send the review's pending decision. Safe to call at any time and from several places."""
+    admin = get_admin_client()
+    claim = str(uuid4())
+    try:
+        for _ in range(MAX_ROUNDS):
+            review = repository.claim_delivery(admin, review_id, claim)
+            if review is None:
+                return
+            try:
+                outcome = _send(admin, review)
+            except GitHubError as error:
+                outcome = _failed("github_unavailable", str(error))
+            except Exception:
+                logger.exception("Sending a review decision failed review_id=%s", review_id)
+                outcome = _failed("unexpected", "Something went wrong while updating GitHub.")
+            if repository.finish_delivery(admin, review, claim, outcome):
+                return
+    except Exception:
+        # The row stays pending: "Try again" and the nightly reconciliation send it later.
+        logger.exception("Review delivery could not be recorded review_id=%s", review_id)
+
+
+def deliver_pending(repository_id: str) -> None:
+    """Decisions waiting to be sent, for example carried over to a new scan of the same content."""
+    try:
+        pending = repository.pending_deliveries(get_admin_client(), repository_id)
+    except Exception:
+        logger.exception(
+            "Pending review decisions could not be read repository_id=%s", repository_id
+        )
+        return
+    for review_id in pending:
+        deliver(review_id)
+
+
+def _send(admin, review: dict) -> Outcome:
+    scan = repository.get_delivery_scan(admin, review["workspace_id"], review["scan_run_id"])
+    if (
+        not scan
+        or review["superseded_at"]
+        or not scan["is_current_trusted"]
+        or (scan["authority"], scan["status"], scan["verdict"])
+        != ("trusted", "completed", "review")
+    ):
+        return SCAN_REPLACED
+    repo = integrations.get_repository_row(admin, review["repository_id"], review["workspace_id"])
+    connection = (
+        integrations.get_connection_row(admin, repo["connection_id"], review["workspace_id"])
+        if repo and repo["is_linked"]
+        else None
+    )
+    if not connection or connection["status"] != "active":
+        return NOT_CONNECTED
+
+    app = get_github_app()
+    installation = app.get_installation(connection["installation_id"])
+    if installation.permissions.get("checks") != "write":
+        return _permission_missing(app, installation, "checks", "Checks")
+    may_rerun = installation.permissions.get("actions") == "write"
+    token = app.review_installation_token(
+        installation.id, repo["provider_repository_id"], rerun=may_rerun
+    )
+    github = review_client(app, token, repo["owner"], repo["name"])
+
+    number, head = review["pr_number"], scan["head_sha"]
+    pull = github.pull_request(number)
+    if pull.get("state") != "open":
+        return _skipped("pr_closed", "The pull request is closed.")
+    if (pull.get("head") or {}).get("sha") != head:
+        return _skipped(
+            "head_changed", "A newer commit was pushed. It needs its own scan and decision."
+        )
+    app_id = int(app.settings.github_app_id)
+    if _gate_of(github, scan["workflow_path"], head) != app_id:
+        return WORKFLOW_OUTDATED
+
+    safe = review["decision"] == "safe"
+    _write_check(github, app_id, number, scan, safe)
+    if not may_rerun:
+        return _permission_missing(app, installation, "actions", "Actions")
+    return _rerun_decision(github, app, installation, scan["provider_run_id"], safe)
+
+
+def _gate_of(github: GitHubReviews, path: str, head: str) -> int | None:
+    blob = github.workflow(path, head)
+    data = file_content(blob) if blob else None
+    workflow = load_workflow(data) if data is not None else None
+    return gate_app_id(workflow) if workflow else None
+
+
+def _write_check(github: GitHubReviews, app_id: int, number: int, scan: dict, safe: bool) -> None:
+    external_id = review_external_id(number, scan["provider_run_id"], scan["run_attempt"])
+    title = "Approved in Zentra" if safe else "Marked risky in Zentra"
+    body = {
+        "status": "completed",
+        "conclusion": "success" if safe else "failure",
+        "completed_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "external_id": external_id,
+        # The reviewer's reason stays in Zentra: a check run can be public.
+        "output": {"title": title, "summary": f"{title} for this commit."},
+    }
+    head = scan["head_sha"]
+    existing = [
+        check
+        for check in github.check_runs(head, REVIEW_CHECK_NAME, app_id)
+        if check.get("external_id") == external_id and (check.get("app") or {}).get("id") == app_id
+    ]
+    if existing:
+        github.update_check_run(max(check["id"] for check in existing), body)
+    else:
+        github.create_check_run({**body, "name": REVIEW_CHECK_NAME, "head_sha": head})
+
+
+def _decision_job(github: GitHubReviews, run_id: int) -> dict | None:
+    return next(
+        (job for job in github.latest_jobs(run_id) if job.get("name") == DECISION_JOB), None
+    )
+
+
+def _rerun_decision(
+    github: GitHubReviews, app: GitHubApp, installation, run_id: int, safe: bool
+) -> Outcome:
+    job = _decision_job(github, run_id)
+    # A running job may have read the old answer: wait for it, then look at what it concluded.
+    for _ in range(JOB_WAITS):
+        if not job or job.get("status") != "in_progress":
+            break
+        sleep(JOB_WAIT_SECONDS)
+        job = _decision_job(github, run_id)
+    if job is None:
+        if github.run(run_id).get("status") != "completed":
+            return SENT  # it has not started: it will read the check run when it does
+        return _failed("job_missing", "The decision job was not found in the workflow run.")
+    if job.get("status") in QUEUED:
+        return SENT
+    if job.get("status") != "completed":
+        return _failed("run_in_progress", "The workflow is still running. Try again in a minute.")
+    green = job.get("conclusion") == "success"
+    if green == safe:
+        return SENT
+    status, message = github.rerun_job(job["id"])
+    if status == 201:
+        return SENT
+    lowered = message.lower()
+    if "not accessible" in lowered:
+        return _permission_missing(app, installation, "actions", "Actions")
+    if "already running" in lowered:
+        return _failed("run_in_progress", "The workflow is still running. Try again in a minute.")
+    if "month" in lowered or "30 days" in lowered or "too old" in lowered:
+        return _failed(
+            "run_too_old",
+            "This workflow run is too old for GitHub to re-run. Push a new commit to scan again.",
+        )
+    if "maximum" in lowered:
+        return _failed(
+            "rerun_limit",
+            "This workflow run reached GitHub's re-run limit. Push a new commit to scan again.",
+        )
+    return _failed("github_refused", f"GitHub did not re-run the decision job: {message[:300]}")
+
+
+def _permission_missing(app: GitHubApp, installation, name: str, label: str) -> Outcome:
+    info = app.get_app_info()
+    owner = f"a GitHub owner of {installation.account_login}"
+    accept = f"{owner} accepts the request on GitHub"
+    if info.permissions.get(name) != "write":
+        return _failed(
+            "permission_missing",
+            f"The GitHub App needs {label}: Read and write. The platform owner adds it in the App's "
+            f"GitHub settings, then {accept}.",
+            info.settings_url,
+        )
+    url = app.installation_settings_url(
+        installation.account_login, installation.account_type, installation.id
+    )
+    return _failed(
+        "permission_missing",
+        f"The GitHub App needs {label}: Read and write on this account. "
+        f"{owner[0].upper()}{owner[1:]} accepts the request on GitHub.",
+        url,
+    )

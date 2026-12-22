@@ -1,0 +1,349 @@
+"""Sending a recorded review decision to GitHub, against a fake GitHub behind the real client."""
+
+import base64
+import json
+import re
+
+import httpx
+import pytest
+
+from policydesk_api.core.config import Settings
+from policydesk_api.integrations.github import GitHubApp
+from policydesk_api.services import scan_review_delivery as delivery
+from policydesk_api.services.scanner_setup_files import render_workflow
+
+HEAD = "c" * 40
+APP = 4242
+PATH = ".github/workflows/skillscan.yml"
+REPO = {
+    "id": "repo",
+    "workspace_id": "ws",
+    "provider_repository_id": 45,
+    "owner": "octo",
+    "name": "skills",
+    "connection_id": "conn",
+    "is_linked": True,
+}
+GRANTED = {"metadata": "read", "checks": "write", "actions": "write"}
+
+
+def _workflow(app_id=APP) -> str:
+    return render_workflow(scanner_sha="a" * 40, mode="pr", default_branch="main", app_id=app_id)
+
+
+class FakeGitHub:
+    def __init__(self) -> None:
+        self.checks: list[dict] = []
+        self.jobs = [
+            {"id": 500, "name": "scan", "status": "completed", "conclusion": "success"},
+            {"id": 501, "name": "decision", "status": "completed", "conclusion": "failure"},
+        ]
+        self.run_status = "completed"
+        self.pull = {"state": "open", "head": {"sha": HEAD}}
+        self.workflow = _workflow()
+        self.permissions = dict(GRANTED)
+        self.app_permissions = dict(GRANTED)
+        self.writes: list[tuple[str, str]] = []
+        self.token_requests: list[dict] = []
+        self.rerun_response = httpx.Response(201, json={})
+        self.down = False
+        self.on_check_write = None
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path, method = request.url.path, request.method
+        if path == "/app":
+            return httpx.Response(200, json={"permissions": self.app_permissions})
+        if path == "/app/installations/1":
+            account = {"login": "octo", "type": "Organization"}
+            return httpx.Response(
+                200, json={"id": 1, "account": account, "permissions": self.permissions}
+            )
+        if path == "/app/installations/1/access_tokens":
+            self.token_requests.append(json.loads(request.content))
+            return httpx.Response(201, json={"token": "t", "expires_at": "2099-01-01T00:00:00Z"})
+        if self.down:
+            return httpx.Response(502, json={"message": "Bad gateway"})
+        base = "/repos/octo/skills"
+        assert path.startswith(base), path
+        path = path.removeprefix(base)
+        if method != "GET":
+            self.writes.append((method, path))
+        if path == "/pulls/7":
+            return httpx.Response(200, json=self.pull)
+        if path == f"/contents/{PATH}":
+            content = base64.b64encode(self.workflow.encode()).decode()
+            return httpx.Response(
+                200, json={"type": "file", "encoding": "base64", "content": content}
+            )
+        if path == f"/commits/{HEAD}/check-runs":
+            return httpx.Response(200, json={"check_runs": self.checks})
+        if path == "/actions/runs/99":
+            return httpx.Response(200, json={"id": 99, "status": self.run_status})
+        if path == "/actions/runs/99/jobs":
+            return httpx.Response(200, json={"jobs": self.jobs})
+        if path == "/check-runs" and method == "POST":
+            body = json.loads(request.content)
+            self.checks.append({"id": 900 + len(self.checks), "app": {"id": APP}, **body})
+            self._written()
+            return httpx.Response(201, json=self.checks[-1])
+        if match := re.fullmatch(r"/check-runs/(\d+)", path):
+            check = next(item for item in self.checks if item["id"] == int(match[1]))
+            check.update(json.loads(request.content))
+            self._written()
+            return httpx.Response(200, json=check)
+        if re.fullmatch(r"/actions/jobs/\d+/rerun", path):
+            return self.rerun_response
+        raise AssertionError(f"Unexpected request {method} {path}")
+
+    def _written(self) -> None:
+        if self.on_check_write:
+            hook, self.on_check_write = self.on_check_write, None
+            hook()
+
+    @property
+    def reruns(self) -> list[str]:
+        return [path for _, path in self.writes if "rerun" in path]
+
+
+class Store:
+    """The delivery columns and their two database functions, in memory."""
+
+    def __init__(self) -> None:
+        self.review = {
+            "id": "review",
+            "workspace_id": "ws",
+            "repository_id": "repo",
+            "pr_number": 7,
+            "scan_run_id": "scan",
+            "decision": "safe",
+            "revision": 1,
+            "superseded_at": None,
+            "github_state": "pending",
+        }
+        self.scan = {
+            "id": "scan",
+            "head_sha": HEAD,
+            "provider_run_id": 99,
+            "run_attempt": 1,
+            "workflow_path": PATH,
+            "authority": "trusted",
+            "status": "completed",
+            "is_current_trusted": True,
+            "verdict": "review",
+        }
+        self.claim = None
+
+    def claim_delivery(self, _admin, review_id, claim):
+        if self.review["github_state"] != "pending" or self.claim not in (None, claim):
+            return None
+        self.claim = claim
+        return dict(self.review)
+
+    def finish_delivery(self, _admin, review, claim, outcome):
+        if (review["revision"], review["scan_run_id"]) != (
+            self.review["revision"],
+            self.review["scan_run_id"],
+        ):
+            return False
+        self.review.update(
+            github_state=outcome.state,
+            github_code=outcome.code,
+            github_reason=outcome.reason,
+            github_url=outcome.url,
+        )
+        self.claim = None
+        return True
+
+    def decide(self, decision):
+        self.review.update(
+            decision=decision, revision=self.review["revision"] + 1, github_state="pending"
+        )
+
+
+@pytest.fixture
+def world(monkeypatch):
+    github, store = FakeGitHub(), Store()
+    app = GitHubApp(
+        Settings(github_app_id=str(APP), github_app_slug="zentra"),
+        http=httpx.Client(transport=httpx.MockTransport(github)),
+    )
+    app.app_jwt = lambda: "jwt"
+    monkeypatch.setattr(delivery, "get_github_app", lambda: app)
+    monkeypatch.setattr(delivery, "get_admin_client", lambda: None)
+    monkeypatch.setattr(delivery.repository, "claim_delivery", store.claim_delivery)
+    monkeypatch.setattr(delivery.repository, "finish_delivery", store.finish_delivery)
+    monkeypatch.setattr(delivery.repository, "get_delivery_scan", lambda *_: store.scan)
+    monkeypatch.setattr(delivery.integrations, "get_repository_row", lambda *_: REPO)
+    monkeypatch.setattr(
+        delivery.integrations,
+        "get_connection_row",
+        lambda *_: {"installation_id": 1, "status": "active"},
+    )
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        for job in github.jobs:
+            job["status"] = "completed"
+
+    monkeypatch.setattr(delivery, "sleep", sleep)
+    return github, store
+
+
+def _send(store):
+    delivery.deliver("review")
+    return store.review["github_state"], store.review.get("github_code")
+
+
+def test_approval_writes_the_check_then_re_runs_only_the_decision_job(world):
+    github, store = world
+    assert _send(store) == ("sent", None)
+    [check] = github.checks
+    assert (check["name"], check["head_sha"], check["conclusion"], check["status"]) == (
+        "Zentra security review",
+        HEAD,
+        "success",
+        "completed",
+    )
+    assert check["external_id"] == "zentra:pr:7:scan:99.1"
+    # The scan job (500) costs paid intent calls: no decision may ever run it again.
+    assert github.writes == [("POST", "/check-runs"), ("POST", "/actions/jobs/501/rerun")]
+    assert github.token_requests == [
+        {"repository_ids": [45], "permissions": {"checks": "write", "actions": "write"}}
+    ]
+
+
+def test_sending_again_updates_the_same_check_and_re_runs_nothing_that_is_green(world):
+    github, store = world
+    _send(store)
+    github.jobs[1]["conclusion"] = "success"
+    store.review["github_state"] = "pending"
+    github.writes.clear()
+    assert _send(store) == ("sent", None)
+    assert len(github.checks) == 1
+    assert github.writes == [("PATCH", "/check-runs/900")]
+
+
+def test_risky_after_approval_fails_the_check_and_re_runs_the_green_job(world):
+    github, store = world
+    _send(store)
+    github.jobs[1]["conclusion"] = "success"
+    store.decide("risky")
+    github.writes.clear()
+    assert _send(store) == ("sent", None)
+    assert [check["conclusion"] for check in github.checks] == ["failure"]
+    assert github.writes == [("PATCH", "/check-runs/900"), ("POST", "/actions/jobs/501/rerun")]
+
+
+def test_risky_on_a_red_job_re_runs_nothing(world):
+    github, store = world
+    store.review["decision"] = "risky"
+    assert _send(store) == ("sent", None)
+    assert github.reruns == []
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        (lambda g, s: g.pull.update(head={"sha": "d" * 40}), "head_changed"),
+        (lambda g, s: g.pull.update(state="closed"), "pr_closed"),
+        (lambda g, s: s.scan.update(is_current_trusted=False), "scan_replaced"),
+        (lambda g, s: s.scan.update(authority="advisory"), "scan_replaced"),
+        (lambda g, s: s.scan.update(verdict="block"), "scan_replaced"),
+        (
+            lambda g, s: setattr(g, "workflow", "jobs: {skillscan: {steps: []}}"),
+            "workflow_outdated",
+        ),
+        (lambda g, s: setattr(g, "workflow", _workflow(app_id=1)), "workflow_outdated"),
+    ],
+)
+def test_a_decision_that_cannot_apply_is_kept_and_skipped(world, change, code):
+    github, store = world
+    change(github, store)
+    assert _send(store) == ("skipped", code)
+    assert store.review["github_reason"]
+    assert github.writes == []
+
+
+@pytest.mark.parametrize(("app_has_it", "who"), [(False, "platform owner"), (True, "octo")])
+def test_a_missing_actions_permission_says_who_must_do_what(world, app_has_it, who):
+    github, store = world
+    github.permissions["actions"] = "read"
+    if not app_has_it:
+        github.app_permissions["actions"] = "read"
+    assert _send(store) == ("failed", "permission_missing")
+    assert who in store.review["github_reason"]
+    assert "Actions" in store.review["github_reason"]
+    assert store.review["github_url"].startswith("https://github.com/")
+    # The check still records the decision, so a manual re-run on GitHub works.
+    assert [check["conclusion"] for check in github.checks] == ["success"]
+    assert github.reruns == []
+
+
+@pytest.mark.parametrize(
+    ("status", "message", "code"),
+    [
+        (
+            403,
+            "Unable to re-run this workflow run because it was created over a month ago",
+            "run_too_old",
+        ),
+        (403, "This workflow is already running", "run_in_progress"),
+        (403, "Resource not accessible by integration", "permission_missing"),
+        (403, "This workflow run has been re-run the maximum number of times", "rerun_limit"),
+        (422, "Something else", "github_refused"),
+    ],
+)
+def test_a_refused_re_run_is_explained_and_can_be_retried(world, status, message, code):
+    github, store = world
+    github.rerun_response = httpx.Response(status, json={"message": message})
+    assert _send(store) == ("failed", code)
+    github.rerun_response = httpx.Response(201, json={})
+    store.review["github_state"] = "pending"
+    assert _send(store) == ("sent", None)
+    assert len(github.checks) == 1
+
+
+def test_a_github_outage_keeps_the_decision_for_a_retry(world):
+    github, store = world
+    github.down = True
+    assert _send(store) == ("failed", "github_unavailable")
+    assert store.review["decision"] == "safe"
+    github.down = False
+    store.review["github_state"] = "pending"
+    assert _send(store) == ("sent", None)
+
+
+def test_a_running_decision_job_is_waited_for(world):
+    github, store = world
+    github.jobs[1].update(status="in_progress", conclusion=None)
+    assert _send(store) == ("sent", None)
+    assert github.reruns == ["/actions/jobs/501/rerun"]
+
+
+def test_a_run_that_has_not_reached_the_decision_job_will_read_the_check(world):
+    github, store = world
+    github.jobs, github.run_status = [github.jobs[0]], "in_progress"
+    assert _send(store) == ("sent", None)
+    assert github.reruns == []
+
+
+def test_a_decision_changed_while_sending_ends_with_the_latest_on_github(world):
+    github, store = world
+
+    def change_of_mind():
+        store.decide("risky")
+        delivery.deliver("review")  # the second sender finds the claim taken
+        assert [check["conclusion"] for check in github.checks] == ["success"]
+
+    github.on_check_write = change_of_mind
+    assert _send(store) == ("sent", None)
+    assert [check["conclusion"] for check in github.checks] == ["failure"]
+    assert store.review["revision"] == 2
+
+
+def test_a_decision_that_is_not_pending_sends_nothing(world):
+    github, store = world
+    store.review["github_state"] = "sent"
+    delivery.deliver("review")
+    assert github.writes == [] and github.token_requests == []

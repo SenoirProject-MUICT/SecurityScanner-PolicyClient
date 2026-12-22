@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 
 class ScannerProblem(BaseModel):
@@ -88,6 +88,10 @@ class RepositoryScannerStatus(BaseModel):
     job_file: ScannerJobFile | None = None
     last_run: ScannerRunSummary | None = None
     problems: list[ScannerProblem] = []
+    workflow_outdated: bool = Field(
+        False,
+        description="The pull request workflow cannot read Zentra's decision: offer to update it.",
+    )
 
 
 class ScannerConnectionResult(BaseModel):

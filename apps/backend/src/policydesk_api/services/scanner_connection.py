@@ -13,6 +13,7 @@ from policydesk_api.schemas.scanner_repository import (
 )
 from policydesk_api.services import scan_import
 from policydesk_api.services.pull_request_checks import scanner_read
+from policydesk_api.services.scanner_setup_files import SCAN_JOB
 from policydesk_api.services.scanner_status import (
     APP_ACCESS,
     WORKFLOW_MISSING,
@@ -184,8 +185,21 @@ def _probe(
         return _result(steps)
 
     job_succeeded = False
+    gated = detection.job_name == SCAN_JOB
     try:
         jobs = client.jobs(run_id, attempt, limit=100)
+        # A re-run of only the decision job did not scan: probe the attempt that did.
+        while (
+            gated
+            and attempt > max(1, run["run_attempt"] - 5)
+            and not any(
+                job.get("name") == SCAN_JOB and scan_import.ran_in_attempt(job, attempt, run)
+                for job in jobs
+            )
+        ):
+            attempt -= 1
+            run = client.run(run_id, attempt)
+            jobs = client.jobs(run_id, attempt, limit=100)
         matching = [
             job
             for job in jobs
@@ -197,9 +211,11 @@ def _probe(
         if type(check_id) is not int or check_id <= 0:
             steps["annotations"] = _failed("annotations", ANNOTATIONS_UNAVAILABLE)
         else:
-            client.annotations(check_id, 1)
+            annotations = client.annotations(check_id, 100 if gated else 1)
             steps["annotations"] = _passed("annotations", "GitHub check annotations are readable.")
-            job_succeeded = job.get("conclusion") == "success"
+            job_succeeded = job.get("conclusion") == "success" and (
+                not gated or scan_import.clean_exit(annotations)
+            )
     except GitHubRateLimited:
         raise
     except GitHubError:

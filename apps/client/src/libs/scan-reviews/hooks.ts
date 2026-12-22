@@ -26,6 +26,7 @@ export const scanReviewKeys = {
 }
 
 const message = (error: unknown) => error instanceof Error ? error.message : ''
+const isStalled = (review: ScanReview | undefined, readAt: number) => review?.github_state === 'pending' && readAt - Date.parse(review.github_updated_at ?? '') > 60_000
 
 export function useScanReviewList(status: ReviewStatus, { enabled = true }: { enabled?: boolean } = {}) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -70,7 +71,11 @@ export function useReviewContext() {
 export function useScanReview(reviewId: string) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const enabled = Boolean(workspaceId && reviewId)
-  const review = useQuery({ queryKey: scanReviewKeys.detail(workspaceId, reviewId), queryFn: () => repository.get(workspaceId, reviewId), enabled })
+  const review = useQuery({
+    queryKey: scanReviewKeys.detail(workspaceId, reviewId), queryFn: () => repository.get(workspaceId, reviewId), enabled,
+    // Follow a decision on its way to GitHub; slow down once it is taking long.
+    refetchInterval: ({ state }) => state.data?.github_state !== 'pending' ? false : isStalled(state.data, state.dataUpdatedAt) ? 15_000 : 2_000,
+  })
   const events = useQuery({ queryKey: scanReviewKeys.events(workspaceId, reviewId), queryFn: () => repository.events(workspaceId, reviewId), enabled })
   // A finished review shows what was decided on; an open one shows the current scan.
   const scanRunId = review.data ? review.data.decision_scan_run_id ?? review.data.scan_run_id : ''
@@ -78,7 +83,7 @@ export function useScanReview(reviewId: string) {
   const scan = useQuery({ queryKey: scanReviewKeys.scanRun(workspaceId, scanRunId), queryFn: () => repository.scanRun(workspaceId, repositoryId, scanRunId), enabled: enabled && Boolean(scanRunId) })
   const findings = useQuery({ queryKey: scanReviewKeys.findings(workspaceId, scanRunId), queryFn: () => repository.findings(workspaceId, scanRunId), enabled: enabled && Boolean(scanRunId) })
   return {
-    review: review.data, scanRunId: scanRunId || null, events: events.data ?? [], scan: scan.data?.run ?? null, scanLookupIncomplete: Boolean(scan.data && !scan.data.run && !scan.data.complete), findings: findings.data ?? [],
+    review: review.data, deliveryStalled: isStalled(review.data, review.dataUpdatedAt), scanRunId: scanRunId || null, events: events.data ?? [], scan: scan.data?.run ?? null, scanLookupIncomplete: Boolean(scan.data && !scan.data.run && !scan.data.complete), findings: findings.data ?? [],
     suggestedSeverity: review.data?.suggested_severity ?? highestSeverity(findings.data ?? []),
     isLoading: enabled && review.isPending, evidenceLoading: findings.isPending || scan.isPending,
     error: message(review.error), errorStatus: (review.error as { status?: number } | null)?.status ?? null, evidenceError: message(findings.error),
@@ -100,9 +105,10 @@ export function useScanReviewActions() {
   const take = useMutation({ mutationFn: (reviewId: string) => repository.take(workspaceId, reviewId), onSettled: refresh })
   const assign = useMutation({ mutationFn: ({ reviewId, userId }: { reviewId: string; userId: string }) => repository.assign(workspaceId, reviewId, userId), onSettled: refresh })
   const save = useMutation({ mutationFn: ({ reviewId, input }: { reviewId: string; input: ReviewDecisionInput }) => repository.saveDecision(workspaceId, reviewId, input), onSettled: refresh })
+  const sendToGithub = useMutation({ mutationFn: (reviewId: string) => repository.sendToGithub(workspaceId, reviewId), onSettled: refresh })
   const addRiskType = useMutation({ mutationFn: (input: RiskTypeInput) => repository.addRiskType(workspaceId, input), onSettled: () => queryClient.invalidateQueries({ queryKey: scanReviewKeys.riskTypes(workspaceId) }) })
   const removeRiskType = useMutation({ mutationFn: (key: string) => repository.removeRiskType(workspaceId, key), onSettled: () => queryClient.invalidateQueries({ queryKey: scanReviewKeys.riskTypes(workspaceId) }) })
-  return { currentUserId: user?.id ?? null, take, assign, save, addRiskType, removeRiskType }
+  return { currentUserId: user?.id ?? null, take, assign, save, sendToGithub, addRiskType, removeRiskType }
 }
 
 /** What the evidence panel knows about one file's full text. */

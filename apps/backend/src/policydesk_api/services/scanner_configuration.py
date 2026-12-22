@@ -8,6 +8,7 @@ import yaml
 from policydesk_api.integrations.github_actions import WORKFLOW_BYTES
 from policydesk_api.integrations.workflow_yaml import load_workflow
 from policydesk_api.schemas.scanner_repository import ScannerJobFile, ScannerProblem
+from policydesk_api.services.scanner_setup_files import SCAN_JOB, gate_app_id
 
 WORKFLOW_PATH = re.compile(r"\.github/workflows/[A-Za-z0-9_. -]{1,200}\.ya?ml")
 SCANNER_ACTION = re.compile(r"senoirproject-muict/securityscanner-scanner/action@([^\s@]+)", re.I)
@@ -23,6 +24,8 @@ class Workflow:
     job_name: str | None
     pinned_sha: str | None
     problems: list[ScannerProblem]
+    scans_pull_requests: bool = False
+    gate_app_id: int | None = None
 
 
 def file_content(blob: dict) -> bytes | None:
@@ -58,6 +61,12 @@ def inspect_workflow(
                 scanners.append((name, steps, step, match[1]))
     if not scanners:
         return None
+    # The generated two-job workflow names its own scanner job, whatever an older setting says.
+    app_id = gate_app_id(workflow)
+    triggers = workflow.get("on")
+    pulls = "pull_request" in (triggers if isinstance(triggers, (list, dict)) else [triggers])
+    if app_id is not None:
+        check_name = SCAN_JOB
     matches = [scanner for scanner in scanners if check_name is None or scanner[0] == check_name]
     if len(matches) != 1 or not isinstance(matches[0][0], str):
         return Workflow(
@@ -110,7 +119,7 @@ def inspect_workflow(
                 fix="Add a Save the scan record step that uploads the scanner's audit-file output.",
             )
         )
-    return Workflow(name, pinned_sha, problems)
+    return Workflow(name, pinned_sha, problems, pulls, app_id)
 
 
 def _uploads_record(step: dict, scanner_id: str, artifact_name: str) -> bool:

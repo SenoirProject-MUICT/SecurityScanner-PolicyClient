@@ -55,6 +55,25 @@ async function seed(store: Store, workspaceId: string) {
   store.seeded[workspaceId] = true
 }
 
+/** The mock's GitHub: answers on the second read, so "Sending…" shows once. sessionStorage 'e2e-scan-github' picks how it ends. */
+let sendingReads = 0
+function answerFromGithub(review: ScanReview) {
+  if (review.github_state !== 'pending') return false
+  const mode = window.sessionStorage.getItem('e2e-scan-github')
+  if (mode === 'pending' || ++sendingReads < 2) return false
+  const retried = review.github_code === 'retrying'
+  const answer: Partial<ScanReview> = retried || !mode ? { github_state: 'sent', github_code: null, github_reason: null, github_url: null }
+    : mode === 'outdated' ? { github_state: 'skipped', github_code: 'workflow_outdated', github_reason: 'This repository\u2019s scanner workflow does not read Zentra\u2019s decision, so its check stays red.' }
+    : mode === 'permission' ? { github_state: 'failed', github_code: 'permission_missing', github_reason: 'The GitHub App needs Actions: Read and write. The platform owner adds it in the App\u2019s GitHub settings, then a GitHub owner of acme-labs accepts the request on GitHub.', github_url: 'https://github.com/organizations/acme-labs/settings/apps/zentra/permissions' }
+    : { github_state: 'failed', github_code: 'run_too_old', github_reason: 'This workflow run is too old for GitHub to re-run. Push a new commit to scan again.' }
+  Object.assign(review, answer, { github_updated_at: new Date().toISOString() })
+  return true
+}
+const startSending = (review: ScanReview, code: string | null = null) => {
+  sendingReads = 0
+  Object.assign(review, { github_state: review.pr_number ? 'pending' : null, github_code: code, github_reason: null, github_url: null, github_updated_at: new Date().toISOString() })
+}
+
 function find(store: Store, workspaceId: string, reviewId: string) {
   const review = store.reviews[workspaceId]?.find((item) => item.id === reviewId)
   if (!review) throw new ApiError('Review not found.', 404)
@@ -96,7 +115,17 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     await simulateMockLoading()
     const store = read()
     await seed(store, workspaceId)
-    return find(store, workspaceId, reviewId)
+    const review = find(store, workspaceId, reviewId)
+    if (answerFromGithub(review)) write(store)
+    return review
+  },
+  async sendToGithub(workspaceId, reviewId) {
+    await simulateMockLoading()
+    const store = read()
+    const review = find(store, workspaceId, reviewId)
+    startSending(review, 'retrying')
+    write(store)
+    return review
   },
   async events(_workspaceId, reviewId) {
     await simulateMockLoading()
@@ -129,6 +158,7 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     if (review.revision !== input.revision) throw new ApiError('This review changed while you were editing it.', 409)
     const edited = Boolean(review.decided_at)
     Object.assign(review, { decision: input.decision, risk_type_keys: input.risk_type_keys, severity: input.severity, reason: input.reason, risk_type_version: catalogueOf(store, workspaceId).version, revision: review.revision + 1, decided_by: currentUserId(), decided_at: new Date().toISOString(), decision_scan_run_id: review.scan_run_id, assignee_id: review.assignee_id ?? currentUserId() })
+    startSending(review)
     log(store, review, edited ? 'edited' : 'completed', { decision: input.decision, severity: input.severity })
     write(store)
     return review

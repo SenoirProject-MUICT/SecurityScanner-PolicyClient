@@ -120,3 +120,54 @@ def list_file_findings(client: Any, scan_id: str, path: str) -> list[dict]:
             .order("id")
         )
     )
+
+
+# --- sending a decision to GitHub (service role) ---
+
+
+def claim_delivery(client: Any, review_id: str, claim: str) -> dict | None:
+    params = {"p_review_id": review_id, "p_claim": claim}
+    return client.rpc("claim_scan_review_delivery", params).execute().data or None
+
+
+def finish_delivery(client: Any, review: dict, claim: str, outcome: Any) -> bool:
+    params = {
+        "p_review_id": review["id"],
+        "p_claim": claim,
+        "p_revision": review["revision"],
+        "p_scan_run_id": review["scan_run_id"],
+        "p_state": outcome.state,
+        "p_code": outcome.code,
+        "p_reason": outcome.reason,
+        "p_url": outcome.url,
+    }
+    return bool(client.rpc("finish_scan_review_delivery", params).execute().data)
+
+
+def get_delivery_scan(client: Any, workspace_id: str, scan_id: str) -> dict | None:
+    result = (
+        client.table("scan_runs")
+        .select(
+            "head_sha,provider_run_id,run_attempt,workflow_path,authority,status,"
+            "is_current_trusted,verdict"
+        )
+        .eq("workspace_id", workspace_id)
+        .eq("id", scan_id)
+        .maybe_single()
+        .execute()
+    )
+    return result.data if result else None
+
+
+def pending_deliveries(client: Any, repository_id: str) -> list[str]:
+    rows = (
+        client.table("scan_reviews")
+        .select("id")
+        .eq("repository_id", repository_id)
+        .eq("github_state", "pending")
+        .is_("superseded_at", "null")
+        .limit(100)
+        .execute()
+        .data
+    )
+    return [row["id"] for row in rows]

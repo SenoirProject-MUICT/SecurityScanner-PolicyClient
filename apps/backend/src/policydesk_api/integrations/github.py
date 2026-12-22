@@ -326,19 +326,32 @@ class GitHubApp:
         Contents and pull requests are written to create the branch, the commit and the pull request;
         workflows is what GitHub requires to create a file under .github/workflows. Nothing else.
         """
+        return self._write_token(
+            installation_id,
+            repository_id,
+            {"contents": "write", "pull_requests": "write", "workflows": "write"},
+        )
+
+    def review_installation_token(
+        self, installation_id: int, repository_id: int, *, rerun: bool
+    ) -> str:
+        """A short-lived token for one repository that may report a review decision.
+
+        Checks writes the check run; actions re-runs the decision job (left out when the installation
+        has not granted it). Never cached.
+        """
+        permissions = {"checks": "write", **({"actions": "write"} if rerun else {})}
+        return self._write_token(installation_id, repository_id, permissions)
+
+    def _write_token(
+        self, installation_id: int, repository_id: int, permissions: dict[str, str]
+    ) -> str:
         try:
             data = self._send(
                 "POST",
                 f"{self.api_url}/app/installations/{installation_id}/access_tokens",
                 self._headers(self.app_jwt()),
-                json={
-                    "repository_ids": [repository_id],
-                    "permissions": {
-                        "contents": "write",
-                        "pull_requests": "write",
-                        "workflows": "write",
-                    },
-                },
+                json={"repository_ids": [repository_id], "permissions": permissions},
             ).json()
         except GitHubNotFound as error:
             raise GitHubNotFound(

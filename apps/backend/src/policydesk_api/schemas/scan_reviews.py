@@ -58,6 +58,13 @@ class ScanReview(BaseModel):
     decided_at: datetime | None
     superseded_at: datetime | None
     created_at: datetime
+    github_state: Literal["pending", "sent", "failed", "skipped"] | None = Field(
+        None, description="Where sending the decision to GitHub stands. Null when nothing is sent."
+    )
+    github_code: str | None = Field(None, description="Why sending failed or was skipped.")
+    github_reason: str | None = None
+    github_url: str | None = Field(None, description="Where the missing permission is granted.")
+    github_updated_at: datetime | None = None
 
 
 class ScanReviewEvent(BaseModel):

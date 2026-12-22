@@ -8,12 +8,20 @@ import yaml
 
 from policydesk_api.integrations.github import GitHubError, GitHubNotFound, get_github_app
 from policydesk_api.integrations.github_scans import GitHubScans, InvalidArtifact
+from policydesk_api.integrations.workflow_yaml import load_workflow
 from policydesk_api.services.scan_records import (
     MAX_FINDINGS,
     ZIP_LIMIT,
     InvalidScanRecord,
     parse_annotations,
     parse_record,
+)
+from policydesk_api.services.scanner_configuration import file_content
+from policydesk_api.services.scanner_setup_files import (
+    EXIT_NOTICE,
+    SCAN_JOB,
+    gate_app_id,
+    is_gate_candidate,
 )
 
 _WORKFLOW = re.compile(r"\.github/workflows/[A-Za-z0-9_. -]+\.ya?ml")
@@ -98,6 +106,20 @@ def _inspect_workflow(_blob_sha: str | None, content: str) -> tuple[bool, bool] 
                 local |= uses.startswith("./")
                 scanner |= _ACTION.fullmatch(uses) is not None
     return scanner, local
+
+
+def gate_workflow(blob: dict | None) -> dict | None:
+    """The parsed workflow when it has (or imitates) the two-job shape with a decision job."""
+    data = file_content(blob) if blob else None
+    workflow = load_workflow(data) if data is not None else None
+    return workflow if workflow and is_gate_candidate(workflow) else None
+
+
+def clean_exit(annotations: list[dict]) -> bool:
+    """The two-job workflow's scan job is green for every finished scan: only this says "allow"."""
+    return any(
+        item.get("title") == EXIT_NOTICE and item.get("message") == "0" for item in annotations
+    )
 
 
 def authority_for(
@@ -269,7 +291,12 @@ def import_run(
     *,
     source: str,
     active_check_id: int | None = None,
-) -> bool:
+) -> bool | None:
+    """Store one attempt of a scanner workflow run.
+
+    False: not a scanner run. None: a scanner run whose attempt did not run the scan (only other jobs
+    were re-run), so earlier attempts still matter.
+    """
     run_id = _identifier(run.get("id"))
     attempt = _identifier(run.get("run_attempt"))
     head_sha = valid_head_sha(run.get("head_sha"))
@@ -311,17 +338,24 @@ def import_run(
     )
     if reason is None and (traits is None or traits[1]):
         reason = "workflow_unverified_dependencies"
+    gate = gate_workflow(head)
+    if reason is None and gate and gate_app_id(gate) is None:
+        reason = "workflow_changed"
+    check_name = SCAN_JOB if gate else scanner_check_name(settings)
+    listed = client.jobs(run_id, attempt)
     named = [
         job
-        for job in client.jobs(run_id, attempt)
-        if job.get("name") == scanner_check_name(settings)
+        for job in listed
+        if job.get("name") == check_name
         and (active_check_id is None or job.get("id") == active_check_id)
     ]
     # A re-run of other jobs lists the scanner job carried over from an earlier attempt: that is not
     # this attempt's result and must not replace the earlier verdict.
     jobs = [job for job in named if ran_in_attempt(job, attempt, run)]
     if named and not jobs:
-        return False
+        return None
+    if gate and not jobs and attempt > 1 and any(ran_in_attempt(j, attempt, run) for j in listed):
+        return None
     if active_check_id is not None and not jobs:
         return False
     job = jobs[0] if len(jobs) == 1 else {}
@@ -355,6 +389,8 @@ def import_run(
             # The workflow's own conclusion says nothing about the scanner: never turn it into "nothing to scan".
             error = "The scanner check was not found, or matched more than one job, in the workflow run."
         conclusion = job.get("conclusion") if job else None
+        if gate and conclusion == "success" and not clean_exit(annotations):
+            conclusion = "failure"
         outcome = scan_outcome(record, annotations, conclusion, error)
         findings = outcome.pop("findings")
         values.update(outcome, ingested_at=datetime.now(UTC).isoformat())
@@ -388,13 +424,13 @@ def import_active_check(admin, client: GitHubScans, repo: dict, check: dict) -> 
     if not match or not check_id or int(match[2]) != check_id:
         return False
     settings = scanner_settings(admin, repo)
-    if check.get("name") != scanner_check_name(settings):
+    if check.get("name") not in (scanner_check_name(settings), SCAN_JOB):
         return False
     run = client.run(int(match[1]))
     if check.get("head_sha") != run.get("head_sha") or (check.get("check_suite") or {}).get(
         "id"
     ) != run.get("check_suite_id"):
         return False
-    return import_run(
-        admin, client, repo, settings, run, source="webhook", active_check_id=check_id
+    return bool(
+        import_run(admin, client, repo, settings, run, source="webhook", active_check_id=check_id)
     )

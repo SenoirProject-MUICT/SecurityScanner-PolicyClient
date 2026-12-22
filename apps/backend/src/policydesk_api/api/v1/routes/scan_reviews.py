@@ -1,7 +1,7 @@
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Query, Response
 from pydantic import BaseModel
 
 from policydesk_api.api.dependencies import CurrentUser
@@ -18,7 +18,7 @@ from policydesk_api.schemas.scan_reviews import (
     ScanReview,
     ScanReviewEvent,
 )
-from policydesk_api.services import review_files
+from policydesk_api.services import review_files, scan_review_delivery
 from policydesk_api.services import scan_reviews as service
 
 
@@ -153,12 +153,32 @@ def set_scan_review_assignee(
 
 @router.put("/scan-reviews/{review_id}/decision", responses=_REVIEW_WRITE_ERRORS)
 def save_scan_review_decision(
-    workspace_id: UUID, review_id: UUID, payload: ReviewDecisionInput, user: CurrentUser
+    workspace_id: UUID,
+    review_id: UUID,
+    payload: ReviewDecisionInput,
+    user: CurrentUser,
+    background: BackgroundTasks,
 ) -> ScanReview:
-    """Complete a review or edit its decision using the displayed revision."""
-    return ScanReview.model_validate(
+    """Complete a review or edit its decision using the displayed revision.
+
+    The decision is recorded first. Sending it to GitHub happens after the answer; follow it in
+    `github_state`.
+    """
+    review = ScanReview.model_validate(
         service.save_decision(user, str(workspace_id), str(review_id), payload.model_dump())
     )
+    background.add_task(scan_review_delivery.deliver, str(review.id))
+    return review
+
+
+@router.post("/scan-reviews/{review_id}/github", responses=_REVIEW_WRITE_ERRORS)
+def send_scan_review_to_github(
+    workspace_id: UUID, review_id: UUID, user: CurrentUser, background: BackgroundTasks
+) -> ScanReview:
+    """Try sending the recorded decision to GitHub again. Safe to repeat."""
+    review = ScanReview.model_validate(service.send_again(user, str(workspace_id), str(review_id)))
+    background.add_task(scan_review_delivery.deliver, str(review.id))
+    return review
 
 
 @router.get("/scan-risk-types", responses=_NOT_FOUND)

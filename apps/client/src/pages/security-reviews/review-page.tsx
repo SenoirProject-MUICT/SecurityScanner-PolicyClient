@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useParams } from 'react-router'
 import { ArrowUpRight } from 'lucide-react'
 import { toast } from 'sonner'
@@ -8,6 +9,7 @@ import { LoadingStatus } from '@/components/ui/loading-status'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { PageHeading } from '@/components/page-heading'
 import { StateView } from '@/components/state-view/state-view'
+import { GithubDelivery } from '@/components/scan-reviews/github-delivery'
 import { ReviewEvidence } from '@/components/scan-reviews/review-evidence'
 import { ReviewForm } from '@/components/scan-reviews/review-form'
 import { ApiError } from '@/libs/api/client'
@@ -17,6 +19,7 @@ import { formatRelative, shortSha } from '@/libs/repositories/format'
 import { eventText } from '@/libs/scan-reviews/format'
 import { useReviewContext, useReviewFiles, useReviewers, useRiskTypes, useScanReview, useScanReviewActions, useScanReviewList } from '@/libs/scan-reviews/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
+import { useOutdatedWorkflow } from '@/libs/scanner/hooks'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
 export function SecurityReviewPage() {
@@ -36,6 +39,7 @@ export function SecurityReviewPage() {
   const queuePath = '/security-reviews'
   const queueHref = withWorkspaceId(queuePath, workspaceId)
   const title = review ? context.title(review) : 'Review'
+  const outdatedWorkflow = useOutdatedWorkflow(context.repositoryList.find((repo) => repo.id === review?.repository_id) ?? null)
   usePageBreadcrumb([{ label: 'Security reviews', to: queuePath }, detail.isLoading ? { label: 'Review', pending: true } : { label: review ? `${title}${review.pr_number != null ? ` #${review.pr_number}` : ''}` : 'Review' }])
 
   if (detail.isLoading) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
@@ -61,6 +65,12 @@ export function SecurityReviewPage() {
     {done && review.decided_by && <p className="mb-4 text-[length:var(--type-sm)] text-muted-foreground">Decided by {nameOf(review.decided_by)} {review.decided_at ? formatRelative(review.decided_at) : ''}{review.revision > 1 ? ` · edited ${review.revision - 1} ${review.revision === 2 ? 'time' : 'times'}` : ''}.</p>}
   </>
 
+  const delivery = (className: string) => <GithubDelivery review={review} stalled={detail.deliveryStalled} outdatedWorkflow={outdatedWorkflow} className={className}
+    updatePath={withWorkspaceId(`/repositories/${review.repository_id}/scanner-setup`, workspaceId)}
+    retrying={actions.sendToGithub.isPending} onRetry={() => actions.sendToGithub.mutate(review.id, { onError: (error) => toast.error(error.message) })} />
+
+  const tallBar = outdatedWorkflow || review.github_state === 'failed' || review.github_state === 'skipped'
+
   return <div className="w-full">
     <PageHeading title={<>{title}{review.pr_number != null && <span className="ml-2 font-normal text-muted-foreground">#{review.pr_number}</span>}</>}
       description={<span className="flex flex-wrap items-center gap-x-1.5"><span>{context.repositoryName(review)}</span>{detail.scan && <><span aria-hidden="true">·</span><span>commit <code className="font-mono text-xs text-foreground">{shortSha(detail.scan.head_sha)}</code></span>{detail.scan.scanner_version && <><span aria-hidden="true">·</span><span>scanner {detail.scan.scanner_version}</span></>}</>}
@@ -71,8 +81,10 @@ export function SecurityReviewPage() {
       <ReviewEvidence scan={detail.scan} findings={detail.findings} loading={detail.evidenceLoading} error={detail.evidenceError} onRetry={detail.refetch} scanLookupIncomplete={detail.scanLookupIncomplete} pullRequestUrl={request?.url ?? null} files={files} scanRunId={detail.scanRunId} />
       {!superseded && (isMobile
         ? <>
-          <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><Button className="h-11 w-full" onClick={() => setSheetOpen(true)}>{done ? 'Edit your decision' : 'Your decision'}</Button></div>
-          <div className="h-16" aria-hidden="true" />
+          {/* In the body: the page wrapper has a transform, which would pin this to the end of the page instead. */}
+          {createPortal(<div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{delivery('mb-2')}<Button className="h-11 w-full" onClick={() => setSheetOpen(true)}>{done ? 'Edit your decision' : 'Your decision'}</Button></div>, document.body)}
+          {/* Room for the bar, which is taller while it explains why GitHub was not updated. */}
+          <div className={tallBar ? 'h-48' : 'h-24'} aria-hidden="true" />
           <Sheet open={sheetOpen} onOpenChange={setSheetOpen}><SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-2xl p-4" aria-label="Your decision">
             <SheetHeader className="p-0"><SheetTitle>{done ? 'Edit your decision' : 'Your decision'}</SheetTitle><SheetDescription className="sr-only">Decide whether this scan result is safe or risky.</SheetDescription></SheetHeader>
             <div className="pt-3">{notices}{form}<History events={detail.events} nameOf={nameOf} /></div>
@@ -80,7 +92,7 @@ export function SecurityReviewPage() {
         </>
         : <aside aria-label="Your decision" className="rounded-[var(--radius-card)] border p-5 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
           {!review.assignee_id && !done && <div className="mb-4 flex items-center justify-between gap-3 text-[length:var(--type-sm)] text-muted-foreground"><span>Nobody has this review yet.</span><Button size="sm" variant="outline" disabled={actions.take.isPending} onClick={() => actions.take.mutate(review.id, { onSuccess: () => toast.success('You took this review'), onError: (error) => toast.error(error.message) })}>Take it</Button></div>}
-          {notices}{form}<History events={detail.events} nameOf={nameOf} />
+          {notices}{delivery('mb-4')}{form}<History events={detail.events} nameOf={nameOf} />
         </aside>)}
       {superseded && <div><History events={detail.events} nameOf={nameOf} /></div>}
     </div>

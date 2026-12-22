@@ -213,29 +213,33 @@ def test_job_yml_keeps_an_existing_job_name():
 
 
 def test_workflow_matches_what_detection_expects():
-    text = render_workflow(scanner_sha=SHA, mode="pr", default_branch="main")
+    text = render_workflow(scanner_sha=SHA, mode="pr", default_branch="main", app_id=1)
     workflow = inspect_workflow(blob(text), None, "skillscan-record")
     assert workflow is not None
-    assert workflow.job_name == "skillscan"
+    assert workflow.job_name == "scan"
     assert workflow.pinned_sha == SHA
     assert workflow.problems == []
 
 
-def test_workflow_pins_every_action_and_has_no_run_steps():
-    text = render_workflow(scanner_sha=SHA, mode="pr", default_branch="main")
+def test_workflow_pins_every_action_and_only_runs_its_own_two_scripts():
+    text = render_workflow(scanner_sha=SHA, mode="pr", default_branch="main", app_id=1)
     data = yaml.safe_load(text)
-    steps = data["jobs"]["skillscan"]["steps"]
-    assert all("run" not in step for step in steps)
-    assert [step["uses"].split("@")[1] for step in steps] == [CHECKOUT_SHA, SHA, UPLOAD_SHA]
-    assert data["permissions"] == {"contents": "read"}
-    assert data["jobs"]["skillscan"]["steps"][1]["env"] == {
+    steps = data["jobs"]["scan"]["steps"]
+    assert [step.get("name") for step in steps if "run" in step] == ["Confirm the scan finished"]
+    assert [step["uses"].split("@")[1] for step in steps if "uses" in step] == [
+        CHECKOUT_SHA,
+        SHA,
+        UPLOAD_SHA,
+    ]
+    assert data["permissions"] == {}
+    assert data["jobs"]["scan"]["steps"][1]["env"] == {
         "TYPESAFE_API_KEY": "${{ secrets.TYPESAFE_API_KEY }}"
     }
     assert "pull_request_target" not in text
 
 
 def test_full_scan_mode_runs_on_the_default_branch_and_by_hand():
-    text = render_workflow(scanner_sha=SHA, mode="full-scan", default_branch="main")
+    text = render_workflow(scanner_sha=SHA, mode="full-scan", default_branch="main", app_id=1)
     data = yaml.safe_load(text)
     assert data[True if True in data else "on"] == {
         "push": {"branches": ["main"]},
@@ -246,7 +250,7 @@ def test_full_scan_mode_runs_on_the_default_branch_and_by_hand():
 
 @pytest.mark.parametrize("branch", ['main"\n  evil: 1', "a\nb", "x: y\n- run: z", "ma in"])
 def test_branch_names_cannot_inject_yaml(branch):
-    text = render_workflow(scanner_sha=SHA, mode="full-scan", default_branch=branch)
+    text = render_workflow(scanner_sha=SHA, mode="full-scan", default_branch=branch, app_id=1)
     data = yaml.safe_load(text)
     assert list(data["jobs"]) == ["skillscan"]
     assert set(data) == {
@@ -262,7 +266,7 @@ def test_branch_names_cannot_inject_yaml(branch):
 @pytest.mark.parametrize("sha", ["main", "4f5514d", SHA.upper(), SHA + "\n- run: x", ""])
 def test_the_scanner_sha_must_be_a_full_lowercase_commit_id(sha):
     with pytest.raises(ValueError):
-        render_workflow(scanner_sha=sha, mode="pr", default_branch="main")
+        render_workflow(scanner_sha=sha, mode="pr", default_branch="main", app_id=1)
 
 
 def test_unified_diff_names_the_file_and_is_empty_when_unchanged():

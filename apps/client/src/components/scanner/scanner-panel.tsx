@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { AlertCircle, LoaderCircle, Settings2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -43,6 +43,8 @@ export function ScannerPanel({ repository }: { repository: ScannerRepository }) 
 
 function Details({ repository, status, onSettings, settings }: { repository: ScannerRepository; status: RepositoryScannerStatus; onSettings: () => void; settings: React.ReactNode }) {
   const { result, test, isTesting, error, retryAfter } = useTestConnection(repository)
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const updatePath = withWorkspaceId(`/repositories/${repository.id}/scanner-setup`, workspaceId)
   const { title, sentence } = pageHeading(status)
   const lastRun = status.last_run?.completed_at
   const label = isTesting ? 'Testing…' : retryAfter > 0 ? `Test again in ${retryAfter}s` : result ? 'Test again' : 'Test connection'
@@ -62,6 +64,7 @@ function Details({ repository, status, onSettings, settings }: { repository: Sca
         {result && <span className="text-xs text-muted-foreground">Tested {formatRelative(result.checked_at)}</span>}
       </div>
     </div>
+    {status.workflow_outdated && <p className="mt-3 text-muted-foreground">This workflow is older: a decision in Zentra doesn’t change its GitHub check. <Button variant="link" className="h-auto px-0 max-sm:min-h-11" nativeButton={false} render={<Link role="link" to={updatePath} />}>Update the scanner workflow</Button></p>}
     {error && <p role="alert" className="mt-3 text-[var(--danger-text)]">{error}</p>}
     <div className="mt-6">
       {result ? <ScannerChecklist steps={result.steps} /> : status.problems.length > 0 && <ProblemList problems={status.problems} />}

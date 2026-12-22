@@ -62,6 +62,10 @@ BRANCH = "policydesk/skillscan-setup"
 COMMIT_MESSAGE = "Set up Policy Desk skill scanning"
 PR_TITLE = "Set up Policy Desk skill scanning"
 SCANNER_OWNER = "senoirproject-muict"
+REQUIRED_CHECK_NOTICE = (
+    "To block merging until a scan passes, require the `decision` check in branch protection "
+    "(not `scan` or the old `skillscan`)."
+)
 PENDING_STALE = timedelta(minutes=5)
 MAX_WORKFLOW_FILES = 24
 MAX_EXISTING_NAME = 200
@@ -167,6 +171,13 @@ def missing_permissions(connection: dict, repo: dict) -> dict | None:
         "account": connection["account_login"],
         "fallback": "copy_files",
     }
+
+
+def _app_id() -> int:
+    app_id = get_github_app().settings.github_app_id
+    if not app_id.isdigit():
+        raise problem(409, "github_app_missing", "Set up the GitHub App first.")
+    return int(app_id)
 
 
 def client_for(connection: dict, repo: dict, *, write: bool = False) -> GitHubSetup:
@@ -281,7 +292,10 @@ def plan(client: GitHubSetup, repo: dict, choices: SetupChoices, version: dict) 
         workflow_path,
         workflow_current,
         render_workflow(
-            scanner_sha=version["pinned_sha"], mode=choices.mode, default_branch=branch
+            scanner_sha=version["pinned_sha"],
+            mode=choices.mode,
+            default_branch=branch,
+            app_id=_app_id() if choices.mode == "pr" else None,
         ),
     )
 
@@ -296,6 +310,8 @@ def plan(client: GitHubSetup, repo: dict, choices: SetupChoices, version: dict) 
             f"{workflow_path} already runs the scanner. Policy Desk replaces the whole file; "
             "check the changes before merging."
         )
+        if choices.mode == "pr":
+            warnings.append(REQUIRED_CHECK_NOTICE.replace("`", ""))
     return Plan(branch, head, paths, truncated, [job, workflow], warnings)
 
 
@@ -490,6 +506,13 @@ def _body(repo: dict, version: dict, choices: SetupChoices, files: list[SetupFil
         if choices.mode == "full-scan"
         else "the files each pull request changes"
     )
+    checks = (
+        "- The `scan` job reads the repository with `contents: read` only. The `decision` job reads "
+        "check runs (`checks: read`) and passes or fails the pull request.\n"
+        f"- {REQUIRED_CHECK_NOTICE}\n"
+        if choices.mode == "pr"
+        else "- The scanner job has no `run:` steps and reads the repository with `contents: read` only.\n"
+    )
     return (
         "Policy Desk opened this pull request to add skill scanning to this repository.\n\n"
         f"**What it adds**\n{listing}\n\n"
@@ -502,7 +525,7 @@ def _body(repo: dict, version: dict, choices: SetupChoices, files: list[SetupFil
         "Without it, scans fail closed.\n\n"
         "**Good to know**\n"
         f"- Scanner version: `{version['version']}`, pinned to commit `{version['pinned_sha']}`.\n"
-        "- The scanner job has no `run:` steps and reads the repository with `contents: read` only.\n"
+        f"{checks}"
         "- Policy Desk never merges pull requests. Merge this one like any other change; "
         "your review and branch protection rules apply."
     )
