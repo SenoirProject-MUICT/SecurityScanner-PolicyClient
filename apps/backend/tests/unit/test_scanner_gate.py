@@ -412,7 +412,11 @@ def test_the_scan_job_writes_down_the_target_branch_and_its_commit(tmp_path):
     git("commit", "-qm", "base", "--allow-empty")
     git("update-ref", f"refs/remotes/origin/{branch}", "HEAD")
     env = {"PATH": os.environ["PATH"], "EXIT_CODE": "1", "RUN_ATTEMPT": "1"}
-    env |= {"BASE_REF": branch, "GITHUB_OUTPUT": str(tmp_path / "out")}
+    # The action scans the event's base commit. The branch was rewritten before checkout fetched it.
+    assert step["env"]["BASE_SHA"] == "${{ github.event.pull_request.base.sha }}"
+    scanned = "d" * 40
+    assert scanned != git("rev-parse", "HEAD")
+    env |= {"BASE_REF": branch, "BASE_SHA": scanned, "GITHUB_OUTPUT": str(tmp_path / "out")}
     done = subprocess.run(
         ["bash", "-e", "-c", step["run"]],
         cwd=tmp_path,
@@ -424,4 +428,4 @@ def test_the_scan_job_writes_down_the_target_branch_and_its_commit(tmp_path):
     lines = done.stdout.splitlines()
     # "%" is escaped, or GitHub would decode the name into another one.
     assert "::notice title=zentra-base-ref::release/100%250A" in lines
-    assert f"::notice title=zentra-base-sha::{git('rev-parse', 'HEAD')}" in lines
+    assert f"::notice title=zentra-base-sha::{scanned}" in lines

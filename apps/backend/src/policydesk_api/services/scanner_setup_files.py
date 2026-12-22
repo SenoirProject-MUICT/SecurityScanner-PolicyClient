@@ -56,10 +56,11 @@ _CONFIRM_SCAN = """\
           EXIT_CODE: ${{ steps.skillscan.outputs.exit-code }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          # An approval holds only while the target branch is the one, at the commit, seen here.
+          # What the scanner compared against: an approval needs it still in the target branch.
           echo "::notice title=zentra-base-ref::${BASE_REF//%/%25}"
-          echo "::notice title=zentra-base-sha::$(git rev-parse --verify -q "refs/remotes/origin/$BASE_REF")"
+          echo "::notice title=zentra-base-sha::$BASE_SHA"
           case "$EXIT_CODE" in
             0|1|2)
               echo "::notice title=zentra-exit-code::$EXIT_CODE"

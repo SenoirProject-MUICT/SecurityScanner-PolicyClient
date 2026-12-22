@@ -24,8 +24,9 @@ analysis calls. If GitHub cannot be updated, the review page says why and offers
 An approval is only published while the pull request still targets the base branch the scan compared
 against (the scan job writes it down). After a retarget, push a new commit to scan again.
 
-The scan job also writes down the commit the target branch pointed to. An approval is published only
-when the branch still points to that commit or has moved forward from it, so normal merges cancel
+The scan job also writes down the base commit the scanner compared against (the one in the pull request
+event). An approval is published only
+when the branch is at that commit or has moved forward from it, so normal merges cancel
 nothing and start no scan. If the branch was rewritten, nothing is approved: push a commit to the pull
 request to scan again. If GitHub cannot be reached for the comparison, nothing is approved either, and
 **Try again** sends the decision later. Teams that want every merge to require a new
