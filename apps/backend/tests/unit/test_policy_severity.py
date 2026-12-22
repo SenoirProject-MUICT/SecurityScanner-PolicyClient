@@ -59,9 +59,7 @@ def test_anything_else_is_a_422(severity):
 def test_an_explicit_null_severity_on_update_is_refused():
     """Omitted means unchanged; `null` is not a value, so it is a 422."""
     with pytest.raises(ValidationError):
-        PolicyUpdateInput.model_validate(
-            {"name": "MFA", "expectedVersion": 1, "severity": None}
-        )
+        PolicyUpdateInput.model_validate({"name": "MFA", "expectedVersion": 1, "severity": None})
 
 
 def test_the_api_speaks_camel_case_for_severity():
@@ -111,7 +109,18 @@ class FakePolicyRepository:
     def create_policy_row(self, client, values):
         return dict(self.add(**values))
 
-    def transition_policy_row(self, client, policy_id, workspace_id, from_statuses, version, values, *, actor_id=None, actor_name=None):
+    def transition_policy_row(
+        self,
+        client,
+        policy_id,
+        workspace_id,
+        from_statuses,
+        version,
+        values,
+        *,
+        actor_id=None,
+        actor_name=None,
+    ):
         row = self.rows[policy_id]
         if row["status"] not in from_statuses or row["version"] != version:
             return None
@@ -121,7 +130,9 @@ class FakePolicyRepository:
     def create_approval_event_row(self, admin, values):
         self.events.append(values)
 
-    def create_activity_row(self, client, workspace_id, owner_id, policy_id, policy_name, activity_type):
+    def create_activity_row(
+        self, client, workspace_id, owner_id, policy_id, policy_name, activity_type
+    ):
         return None
 
     def list_policy_version_rows(self, client, workspace_id, policy_id):
@@ -406,7 +417,17 @@ def test_the_scanner_maps_severity_and_includes_it_in_the_hash():
     from policydesk_api.services import scanner_policies as scanner_service
 
     rows = [
-        {"id": "p-1", "workspace_id": WORKSPACE, "name": "N", "description": "D", "labels": [], "status": "active", "version": 1, "updated_at": "2026-01-01T00:00:00+00:00", "severity": "high"},
+        {
+            "id": "p-1",
+            "workspace_id": WORKSPACE,
+            "name": "N",
+            "description": "D",
+            "labels": [],
+            "status": "active",
+            "version": 1,
+            "updated_at": "2026-01-01T00:00:00+00:00",
+            "severity": "high",
+        },
     ]
     policy_set = scanner_service.PolicySet(
         WORKSPACE, "2026-12-20", [scanner_service._map(rows[0], "2026-12-20")], "x"
@@ -416,7 +437,10 @@ def test_the_scanner_maps_severity_and_includes_it_in_the_hash():
     # The hash is computed over the mapped payload, so severity is part of the content.
     body = scanner_service.render_body(
         scanner_service.PolicySet(
-            WORKSPACE, "2026-12-20", policy_set.policies, scanner_service._digest("2026-12-20", policy_set.policies)
+            WORKSPACE,
+            "2026-12-20",
+            policy_set.policies,
+            scanner_service._digest("2026-12-20", policy_set.policies),
         )
     )
     assert b'"severity":"high"' in body
@@ -435,7 +459,16 @@ def test_changing_only_severity_changes_the_scanner_hash():
 def test_the_scanner_reads_old_rows_as_medium():
     from policydesk_api.services import scanner_policies as scanner_service
 
-    row = {"id": "p-1", "workspace_id": WORKSPACE, "name": "N", "description": "D", "labels": [], "status": "active", "version": 1, "updated_at": "2026-01-01T00:00:00+00:00"}
+    row = {
+        "id": "p-1",
+        "workspace_id": WORKSPACE,
+        "name": "N",
+        "description": "D",
+        "labels": [],
+        "status": "active",
+        "version": 1,
+        "updated_at": "2026-01-01T00:00:00+00:00",
+    }
     assert scanner_service._map(row, "2026-12-20")["severity"] == "medium"
 
 
@@ -453,6 +486,21 @@ def test_openapi_documents_severity_on_the_policy_schemas():
     assert scanner_props["severity"]["enum"] == list(SEVERITY_VALUES)
     for props in (policy_props, version_props, scanner_props):
         assert props["severity"].get("description")
+
+
+def test_openapi_publishes_severity_on_update_as_optional_and_not_nullable():
+    """A schema-valid request must not be refused: `null` is a 422, so it is not published."""
+    schema = app.openapi()
+    body = schema["paths"]["/api/v1/policies/{policy_id}"]["put"]["requestBody"]
+    name = body["content"]["application/json"]["schema"]["$ref"].rsplit("/", 1)[-1]
+    update = schema["components"]["schemas"][name]
+    severity = update["properties"]["severity"]
+
+    assert severity["type"] == "string"
+    assert severity["enum"] == list(SEVERITY_VALUES)
+    assert "anyOf" not in severity
+    assert "default" not in severity
+    assert "severity" not in update.get("required", [])
 
 
 def test_openapi_documents_the_severity_query_parameter():

@@ -182,17 +182,13 @@ class PolicyInput(PolicyEditableFields):
 class PolicyUpdateInput(PolicyInput):
     expected_version: int = Field(ge=1)
 
-    # Omitted severity means "unchanged"; an explicit `null` is not a value and is refused.
-    severity: PolicySeverity | None = Field(  # ty: ignore[incompatible-attribute-override]
+    # Omitted severity means "unchanged". Defaults are not validated, so `None` only ever means
+    # omitted: a sent `null` is refused, and the published schema offers neither null nor a default.
+    severity: PolicySeverity = Field(  # ty: ignore[no-matching-overload]
         default=None,
         description=_SEVERITY_DESCRIPTION,
+        json_schema_extra=lambda schema: schema.pop("default", None),
     )
-
-    @model_validator(mode="after")
-    def _reject_null_severity(self) -> "PolicyUpdateInput":
-        if "severity" in self.model_fields_set and self.severity is None:
-            raise ValueError("severity cannot be null; omit it to keep the current value.")
-        return self
 
 
 PolicyStatus = Literal["draft", "pending", "active", "inactive", "rejected"]
