@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     # multiply them). The paginated list and the scanner's fetch-all have their own counters.
     api_key_requests_per_minute: int = 120
     scanner_policy_requests_per_minute: int = 30
+    # Training data downloads: per person, in a window, and the most one download may hold.
+    training_download_limit: int = 5
+    training_download_window_seconds: int = 10 * 60
+    training_download_max_samples: int = 20_000
+    training_download_max_bytes: int = 1024 * 1024 * 1024
     rate_limit_window_seconds: int = 15 * 60
     rate_limit_max_tracked_keys: int = 10_000
     # In-app updates. See README.md "Update".
