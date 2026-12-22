@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
+import { SeverityWord } from '@/components/scan-reviews/severity'
+import { POLICY_SEVERITIES, type PolicySeverity } from '@/libs/policies'
 import { POLICY_STATE_OPTIONS, type PolicyFacetCounts, type PolicyLifecycle } from '@/libs/policies/library'
 
 const COLLAPSED_LABEL_LIMIT = 8
@@ -19,10 +21,12 @@ export function PolicyFilterSheet({
   selectedStatus,
   selectedLabels,
   selectedAuthors,
+  selectedSeverities,
   resultCount,
   onChangeStatus,
   onToggleLabel,
   onToggleAuthor,
+  onToggleSeverity,
   onClearAll,
 }: {
   open: boolean
@@ -33,10 +37,12 @@ export function PolicyFilterSheet({
   selectedStatus: string
   selectedLabels: string[]
   selectedAuthors: string[]
+  selectedSeverities: PolicySeverity[]
   resultCount: number
   onChangeStatus: (status: string) => void
   onToggleLabel: (label: string) => void
   onToggleAuthor: (authorId: string) => void
+  onToggleSeverity: (severity: PolicySeverity) => void
   onClearAll: () => void
 }) {
   const [labelSearch, setLabelSearch] = useState('')
@@ -65,7 +71,7 @@ export function PolicyFilterSheet({
   const visibleLabels =
     labelSearch.trim() || showAllLabels ? filteredLabels : filteredLabels.slice(0, COLLAPSED_LABEL_LIMIT)
   const hiddenLabelCount = Math.max(0, filteredLabels.length - visibleLabels.length)
-  const hasFilters = Boolean(selectedStatus || selectedLabels.length || selectedAuthors.length)
+  const hasFilters = Boolean(selectedStatus || selectedLabels.length || selectedAuthors.length || selectedSeverities.length)
   const showCountLabel =
     resultCount === 1 ? 'Show 1 policy' : `Show ${resultCount} policies`
 
@@ -88,7 +94,7 @@ export function PolicyFilterSheet({
         <SheetHeader className="policy-filter-header">
           <SheetTitle>Filter</SheetTitle>
           <SheetDescription className="sr-only">
-            Narrow the policy library by state, label, or author.
+            Narrow the policy library by state, severity, label, or author.
           </SheetDescription>
           {isMobile && (
             <button
@@ -133,6 +139,31 @@ export function PolicyFilterSheet({
                       <PolicyStatusMark status={option.value} />
                       <span className="policy-filter-label">{option.label}</span>
                       <span className="policy-filter-count">{facets.states[option.value] ?? 0}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+
+            <section className="policy-filter-section" aria-labelledby="policy-filter-severity-heading">
+              <h3 id="policy-filter-severity-heading">Severity</h3>
+              <div className="policy-filter-options">
+                {POLICY_SEVERITIES.map((severity) => {
+                  const checked = selectedSeverities.includes(severity)
+                  return (
+                    <button
+                      key={severity}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={checked}
+                      className={`policy-filter-row${checked ? ' is-picked' : ''}`}
+                      onClick={() => onToggleSeverity(severity)}
+                    >
+                      <span className={`policy-filter-check${checked ? ' is-checked' : ''}`} aria-hidden="true">
+                        {checked && <Check aria-hidden="true" />}
+                      </span>
+                      <span className="policy-filter-label"><SeverityWord severity={severity} /></span>
+                      <span className="policy-filter-count">{facets.severities[severity]}</span>
                     </button>
                   )
                 })}

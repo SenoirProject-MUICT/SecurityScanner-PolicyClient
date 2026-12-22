@@ -962,6 +962,12 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .field-help-popover { width: 280px; max-width: 280px; padding: 12px; color: var(--text-secondary); background: var(--surface-raised); border: 1px solid var(--border-default); border-radius: var(--radius-surface); box-shadow: var(--shadow-popover); font-size: var(--type-sm); line-height: var(--leading-sm); }
 .field-help-popover p { margin: 0; }
 .field-help-popover strong { color: var(--text-primary); font-weight: 600; }
+.policy-severity-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--border-control); border-radius: var(--radius-control); }
+.policy-severity-option { display: flex; min-height: 44px; align-items: center; gap: 8px; padding: 0 14px; color: var(--text-primary); font-size: var(--type-sm); font-weight: 500; cursor: pointer; }
+.policy-severity-option + .policy-severity-option { border-left: 1px solid var(--border-subtle); }
+.policy-severity-option.is-selected { background: var(--surface-selected); }
+.policy-severity-option > input[type="radio"] { width: 16px; height: 16px; flex: 0 0 auto; margin: 0; accent-color: var(--brand); }
+.policy-severity-option > input[type="radio"]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .policy-timing-options { overflow: hidden; border: 1px solid var(--border-control); border-radius: var(--radius-control); }
 .policy-timing-option { display: flex; min-height: 56px; align-items: flex-start; gap: 12px; padding: 12px 14px; }
 .policy-timing-option + .policy-timing-option { border-top: 1px solid var(--border-subtle); }

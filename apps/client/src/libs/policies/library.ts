@@ -1,17 +1,19 @@
 import { roleLabels } from '@/libs/workspaces/permissions'
 import { daysInRange } from './effective-dates'
+import { policySeverity } from './severity'
 import { getPolicyLifecycle, toDateKey } from './status'
-import type { Policy } from './types'
+import type { Policy, PolicySeverity } from './types'
 
 export type PolicyLifecycle = ReturnType<typeof getPolicyLifecycle>
 export type PolicyLibraryTab = 'all' | 'turn'
-export type PolicySortKey = 'updated-desc' | 'updated-asc' | 'name-asc' | 'ending-soon'
+export type PolicySortKey = 'updated-desc' | 'updated-asc' | 'name-asc' | 'ending-soon' | 'severity-desc'
 
 export const POLICY_SORT_OPTIONS: { value: PolicySortKey; label: string; appliedLabel: string }[] = [
   { value: 'updated-desc', label: 'Newest changes', appliedLabel: 'newest changes first' },
   { value: 'updated-asc', label: 'Oldest changes', appliedLabel: 'oldest changes first' },
   { value: 'name-asc', label: 'Name A–Z', appliedLabel: 'sorted A–Z' },
   { value: 'ending-soon', label: 'Ending soon', appliedLabel: 'ending soonest' },
+  { value: 'severity-desc', label: 'Highest severity', appliedLabel: 'highest severity first' },
 ]
 
 export const POLICY_STATE_OPTIONS: { value: PolicyLifecycle; label: string }[] = [
@@ -22,6 +24,8 @@ export const POLICY_STATE_OPTIONS: { value: PolicyLifecycle; label: string }[] =
   { value: 'draft', label: 'Drafts' },
   { value: 'inactive', label: 'Off or ended' },
 ]
+
+const severityRank: Record<PolicySeverity, number> = { low: 0, medium: 1, high: 2 }
 
 export function getLifecycleEntryLabel(policy: Policy, lifecycle: PolicyLifecycle): string {
   switch (lifecycle) {
@@ -134,6 +138,7 @@ export interface PolicyFacetCounts {
   total: number
   states: Record<PolicyLifecycle, number>
   labels: Record<string, number>
+  severities: Record<PolicySeverity, number>
   authors: AuthorFacet[]
 }
 
@@ -149,9 +154,11 @@ export function computeFacetCounts(policies: Policy[], workspaceLabels: string[]
   const labels: Record<string, number> = {}
   for (const label of workspaceLabels) labels[label] = 0
   const authorMap = new Map<string, AuthorFacet>()
+  const severities: Record<PolicySeverity, number> = { low: 0, medium: 0, high: 0 }
 
   for (const policy of policies) {
     states[getPolicyLifecycle(policy, now)] += 1
+    severities[policySeverity(policy)] += 1
     for (const label of policy.labels) {
       labels[label] = (labels[label] ?? 0) + 1
     }
@@ -172,7 +179,7 @@ export function computeFacetCounts(policies: Policy[], workspaceLabels: string[]
   }
 
   const authors = Array.from(authorMap.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-  return { total: policies.length, states, labels, authors }
+  return { total: policies.length, states, labels, severities, authors }
 }
 
 export function getAuthorKey(policy: Policy): string {
@@ -191,6 +198,7 @@ export function filterAndSortPolicies(
     status: string
     labels: string[]
     authors: string[]
+    severities: string[]
     sort: PolicySortKey
     reviewEnabled: boolean
     now?: Date
@@ -203,6 +211,7 @@ export function filterAndSortPolicies(
     if (options.tab === 'turn' && !isYourTurn(policy, { reviewEnabled: options.reviewEnabled, now })) return false
     if (options.status && getPolicyLifecycle(policy, now) !== options.status) return false
     if (options.labels.length > 0 && !options.labels.some((label) => policy.labels.includes(label))) return false
+    if (options.severities.length > 0 && !options.severities.includes(policySeverity(policy))) return false
     if (options.authors.length > 0 && !options.authors.includes(getAuthorKey(policy))) return false
     if (search) {
       const haystack = [
@@ -231,6 +240,8 @@ export function filterAndSortPolicies(
         if (aEnd !== bEnd) return aEnd.localeCompare(bEnd)
         return Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
       }
+      case 'severity-desc':
+        return severityRank[policySeverity(b)] - severityRank[policySeverity(a)] || Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
       case 'updated-desc':
       default:
         return Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.name.localeCompare(b.name)

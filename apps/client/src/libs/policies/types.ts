@@ -6,6 +6,8 @@ export type Policy = {
   name: string
   description: string
   labels: string[]
+  /** How serious it is if this policy is broken. Read it with `policySeverity`: older data has none. */
+  severity?: PolicySeverity
   status: PolicyStatus
   effectiveFrom: string | null
   effectiveUntil: string | null
@@ -34,6 +36,7 @@ export type PolicyVersion = {
   name: string
   description: string
   labels: string[]
+  severity?: PolicySeverity
   effectiveFrom: string | null
   effectiveUntil: string | null
   status: PolicyStatus
@@ -43,6 +46,7 @@ export type PolicyVersion = {
   createdAt: string | null
 }
 
+export type PolicySeverity = 'low' | 'medium' | 'high'
 export type PolicyStatus = 'draft' | 'pending' | 'active' | 'inactive' | 'rejected'
 /** Authors keep a draft or save it. With review on, saving submits it; with review off, it publishes. */
 export type PolicySubmitStatus = Extract<PolicyStatus, 'draft' | 'pending' | 'active'>
@@ -65,7 +69,7 @@ export type PolicyApprovalEvent = {
   selfApproved: boolean
   occurredAt: string
 }
-export type PolicyFields = Pick<Policy, 'name' | 'description' | 'labels' | 'effectiveFrom' | 'effectiveUntil'> & { status: PolicySubmitStatus }
+export type PolicyFields = Pick<Policy, 'name' | 'description' | 'labels' | 'severity' | 'effectiveFrom' | 'effectiveUntil'> & { status: PolicySubmitStatus }
 /** Context the server needs to record history for a change: the acting user's local date. */
 export type ChangeContext = { localDate: string }
 export type PolicyInput = PolicyFields & Pick<Policy, 'workspaceId' | 'ownerId' | 'createdBy'> & ChangeContext

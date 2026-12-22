@@ -48,6 +48,8 @@ function toPolicyPayload(input: PolicyInput) {
     name: input.name,
     description: input.description,
     labels: input.labels,
+    // Left out, the server keeps the current value (medium for a new policy).
+    severity: input.severity,
     status: input.status,
     effectiveFrom: input.effectiveFrom,
     effectiveUntil: input.effectiveUntil,

@@ -3,7 +3,8 @@ import { apiPolicyRepository } from './api'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyInput, PolicyToggleStatus, PolicyUpdateInput, PolicyVersion } from './types'
 
-export type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyDraftInput, PolicyFields, PolicyInput, PolicyStatus, PolicySubmitStatus, PolicyToggleStatus, PolicyUpdateInput, PolicyVersion } from './types'
+export type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyDraftInput, PolicyFields, PolicyInput, PolicySeverity, PolicyStatus, PolicySubmitStatus, PolicyToggleStatus, PolicyUpdateInput, PolicyVersion } from './types'
+export { POLICY_SEVERITIES, policySeverity } from './severity'
 export { getPolicyLifecycle, isPolicyApproved, policyLifecycleLabels, toDateKey } from './status'
 
 const isProd = useRuntimeModeStore.getState().isProd

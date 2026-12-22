@@ -20,6 +20,8 @@ export type MockVersionSeed = {
   createdAt?: string | null
   createdByName?: string
   name?: string
+  /** Leave out for a snapshot saved before policies had a severity. */
+  severity?: 'low' | 'medium' | 'high'
 }
 
 /** Replaces a mock policy's stored version snapshots, for compare states the UI cannot build quickly. */
@@ -47,6 +49,7 @@ export async function seedMockVersions(page: Page, policyId: string, versions: M
       name: row.name ?? policy.name,
       description: row.description,
       labels: policy.labels ?? [],
+      severity: row.severity,
       effectiveFrom: policy.effectiveFrom ?? null,
       effectiveUntil: policy.effectiveUntil ?? null,
       status: row.status ?? policy.status ?? 'active',
