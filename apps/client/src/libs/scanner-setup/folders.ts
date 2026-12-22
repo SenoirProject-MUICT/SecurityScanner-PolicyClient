@@ -5,7 +5,7 @@ export const FOLDER_HINT = 'Use a repository-relative folder such as skills/** (
 
 export function folderProblem(glob: string): string | null {
   if (!ALLOWED.test(glob) || glob !== glob.trim() || glob.startsWith('/') || glob.split('/').some((part) => part === '' || part === '..')) return FOLDER_HINT
-  const parts = glob.split('/').filter((part, index, all) => !(part === '**' && all[index - 1] === '**'))
+  const parts = normalizeGlob(glob).split('/')
   if (parts.length > 16 || parts.filter((part) => part === '**').length > 3) return 'Use at most 16 folder levels and 3 ** in one folder.'
   return null
 }
@@ -22,4 +22,9 @@ export function folderProblems(globs: string[]): Map<number, string> {
     seen.add(glob)
   })
   return problems
+}
+
+// The server collapses repeated double-star folders into one, and reports matches under that shorter form.
+export function normalizeGlob(glob: string): string {
+  return glob.split('/').filter((part, index, all) => !(part === '**' && all[index - 1] === '**')).join('/')
 }

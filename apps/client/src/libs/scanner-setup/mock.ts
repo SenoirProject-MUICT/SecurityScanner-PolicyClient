@@ -1,4 +1,5 @@
 import { ApiError } from '@/libs/api/client'
+import { normalizeGlob } from './folders'
 import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
 import type { GlobMatch, GlobSuggestion, ScannerSetupService, SetupChoices, SetupFile, SetupPreview, SetupPullRequest, SetupRepository, SetupVersion } from './types'
 
@@ -39,8 +40,8 @@ function readCurrent(repository: SetupRepository): SetupPullRequest | null {
     const saved = JSON.parse(window.localStorage.getItem(key(repository.id)) ?? 'null') as SetupPullRequest | null
     if (saved) return saved
   } catch { /* nothing saved */ }
-  // One sample repository already has a setup pull request, so that state can be seen.
-  return repository.name === 'infra-config' ? pullRequest(58, '1.3.2', 'Dana Reyes') : null
+  // A test can ask for a setup pull request somebody else already opened (sessionStorage `mock-setup:existing_pr`).
+  return flagged('existing_pr') ? pullRequest(58, '1.3.2', 'Dana Reyes') : null
 }
 
 function pullRequest(number: number, version: string, name: string | null): SetupPullRequest {
@@ -69,12 +70,12 @@ function buildPreview(repository: SetupRepository, choices: SetupChoices): Setup
     { path: 'job.yml', action: exists ? 'update' : 'create', content: job, diff: exists ? diffOf(existingJob, job) : null },
     { path: '.github/workflows/skillscan.yml', action: 'create', content: workflow(version), diff: null },
   ]
-  const skillMatches = choices.skills.map(match)
+  const skillMatches = choices.skills.map(normalizeGlob).map(match)
   const covered = skillMatches.flatMap((item) => item.files)
   return {
-    version, mode: 'pr', branch_base: 'main', files, skill_matches: skillMatches, knowledge_matches: choices.knowledge.map(match),
+    version, mode: 'pr', branch_base: 'main', files, skill_matches: skillMatches, knowledge_matches: choices.knowledge.map(normalizeGlob).map(match),
     skills_outside: FILES.filter((file) => file.endsWith('/SKILL.md') && !covered.includes(file)),
-    warnings: [], key_notice: 'The scanner’s Jev intent analysis needs a TypeSafe key, which is a paid service. Policy Desk never handles the key.', key_url: KEY_URL,
+    warnings: exists ? ['The existing .github/workflows/skillscan.yml will be replaced as a whole file.'] : [], key_notice: 'The scanner’s Jev intent analysis needs a TypeSafe key, which is a paid service. Policy Desk never handles the key.', key_url: KEY_URL,
   }
 }
 
@@ -114,6 +115,7 @@ export const mockScannerSetup: ScannerSetupService = {
     await simulateMockLoading('scanner-setup-open')
     const existing = readCurrent(repository)
     if (existing) return { ...existing, reused: true }
+    if (flagged('reused')) return { ...pullRequest(58, '1.3.2', 'Dana Reyes'), reused: true }
     if (flagged('permission_missing')) throw problem(409, 'permission_missing', 'A GitHub owner of this account needs to approve the new permission for the Policy Desk app. Until then, copy the files into the repository yourself.', { missing: ['workflows'], grant: ['Workflows: Read and write'] })
     if (flagged('workflow_search_limited')) throw problem(409, 'workflow_search_limited', 'This repository has more than 20 workflow files, so Policy Desk cannot confirm that none of them already runs the scanner. Add the scanner files yourself, or remove workflows you no longer use and try again.')
     if (flagged('rate_limited')) throw new ApiError('GitHub is limiting requests right now.', 429, { retryAfterSeconds: 30 })

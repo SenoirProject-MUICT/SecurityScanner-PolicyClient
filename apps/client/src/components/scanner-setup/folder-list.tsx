@@ -1,7 +1,7 @@
 import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { MAX_FOLDERS } from '@/libs/scanner-setup/folders'
+import { MAX_FOLDERS, normalizeGlob } from '@/libs/scanner-setup/folders'
 import type { GlobMatch } from '@/libs/scanner-setup'
 
 type Props = {
@@ -21,7 +21,7 @@ export function FolderList({ kind, heading, values, problems, matches, onChange 
     <ul className="m-0 flex list-none flex-col gap-3 p-0">
       {values.map((value, index) => {
         const problem = problems.get(index)
-        const found = value && !problem ? matches?.find((item) => item.glob === value) : undefined
+        const found = value && !problem ? matches?.find((item) => item.glob === normalizeGlob(value)) : undefined
         const id = `${kind}-folder-${index}`
         return <li key={index}>
           <div className="flex items-center gap-2">

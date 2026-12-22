@@ -44,7 +44,7 @@ export function ScannerSetupPage() {
   const existing = opened ?? current.pullRequest
 
   let body
-  if (opened) body = <SetupResult pullRequest={opened} repositoryUrl={repository.url} backTo={backTo} alreadyOpen={false} />
+  if (opened) body = <SetupResult pullRequest={opened} repositoryUrl={repository.url} backTo={backTo} alreadyOpen={opened.reused} />
   else if (current.isLoading || suggestions.isLoading || versions.isLoading) body = <Skeletons bare />
   else if (existing) body = <SetupResult pullRequest={existing} repositoryUrl={repository.url} backTo={backTo} alreadyOpen />
   else if (suggestions.error || !suggestions.suggestions || versions.error) body = <StateView kind="error" size="section" title="We couldn’t read this repository" description={suggestions.error || versions.error || 'GitHub didn’t answer. Try again in a moment.'} action={{ label: 'Try again', onClick: () => { void suggestions.refetch(); void versions.refetch() } }} secondaryAction={{ label: 'Back to repository', onClick: () => void navigate(backTo) }} />

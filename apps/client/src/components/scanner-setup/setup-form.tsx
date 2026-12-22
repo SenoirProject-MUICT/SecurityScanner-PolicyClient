@@ -33,6 +33,8 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
   const { preview, isLoading, isUpdating, error, failure, refetch } = useSetupPreview(repository, choices, valid)
   const { open, isOpening, error: openError, reset } = useOpenSetupPullRequest(repository)
 
+  // A structured problem (such as too many workflow files) is explained in the recovery section, not beside the files.
+  const structured = failure instanceof ApiError && Boolean(failure.code)
   // Only the files the person is looking at may be submitted: the preview must be of the current choices.
   const ready = valid && Boolean(preview) && !isUpdating && !error
 
@@ -50,8 +52,8 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
     <h2 id="folders-heading" className="text-[length:var(--type-lg)] font-semibold">What should it scan?</h2>
     <p className="mt-0.5 mb-4 text-muted-foreground">Found on <code className="font-mono">{suggestions.default_branch}</code>. Edit any line; the matches update as you type.</p>
     <div className="flex flex-col gap-6">
-      <FolderList kind="skill" heading="Skill folders" values={skills} problems={skillProblems} matches={preview?.skill_matches} onChange={setSkills} />
-      <FolderList kind="knowledge" heading="Knowledge folders" values={knowledge} problems={knowledgeProblems} matches={preview?.knowledge_matches} onChange={setKnowledge} />
+      <FolderList kind="skill" heading="Skill folders" values={skills} problems={skillProblems} matches={preview?.skill_matches} onChange={(next) => { reset(); setSkills(next) }} />
+      <FolderList kind="knowledge" heading="Knowledge folders" values={knowledge} problems={knowledgeProblems} matches={preview?.knowledge_matches} onChange={(next) => { reset(); setKnowledge(next) }} />
     </div>
     {preview && preview.skills_outside.length > 0 && <p className="mt-4 text-[length:var(--type-sm)] text-muted-foreground">{preview.skills_outside.length} SKILL.md {preview.skills_outside.length === 1 ? 'is' : 'files are'} outside these folders and won’t be scanned as {preview.skills_outside.length === 1 ? 'a skill' : 'skills'}: <code className="font-mono [overflow-wrap:anywhere]">{preview.skills_outside.join(', ')}</code></p>}
     {suggestions.tree_truncated && <p className="mt-2 text-[length:var(--type-sm)] text-muted-foreground">This repository is large, so some folders may not be suggested. Add any that are missing.</p>}
@@ -59,7 +61,7 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
 
   const versionPicker = showVersion && <section aria-labelledby="version-heading">
     <h2 id="version-heading" className="text-[length:var(--type-base)] font-semibold">Scanner version</h2>
-    <Select value={version ?? undefined} onValueChange={(next) => setPicked(next as string)}>
+    <Select value={version ?? undefined} onValueChange={(next) => { reset(); setPicked(next as string) }}>
       <SelectTrigger aria-label="Scanner version" className="mt-2 w-full max-w-sm max-sm:h-11">
         <SelectValue>{version && <span>{version}{version === latest?.version && <span className="ml-2 text-muted-foreground">Latest</span>}</span>}</SelectValue>
       </SelectTrigger>
@@ -76,7 +78,7 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
       <li>It never merges. Your branch rules and required reviews apply as usual.</li>
     </ul>
     <p>The scanner’s Jev intent analysis needs a TypeSafe key, which is a paid service. <a className="inline-flex items-center gap-0.5 underline" href="https://typesafe.ai/" target="_blank" rel="noreferrer">Buy one at typesafe.ai<ArrowUpRight aria-hidden="true" className="size-3.5" /></a> and add it as the <code className="font-mono">TYPESAFE_API_KEY</code> secret before merging. Policy Desk never handles the key.</p>
-    <SetupProblem error={openError ?? (valid ? failure : null)} files={preview?.files ?? []} />
+    <SetupProblem error={openError ?? (valid && structured ? failure : null)} files={preview?.files ?? []} />
     <div className="flex items-center gap-3">
       {isMobile && <Button type="button" variant="outline" className="max-sm:h-11" onClick={() => setStep(2)}>Back</Button>}
       <Button type="button" className="max-sm:h-11 max-sm:flex-1" disabled={!ready || isOpening} onClick={() => void submit()}>
@@ -85,8 +87,6 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
     </div>
   </section>
 
-  // A structured problem (such as too many workflow files) is explained in the recovery section, not here.
-  const structured = failure instanceof ApiError && Boolean(failure.code)
   const files = structured && !preview ? null : <div className="md:sticky md:top-4"><FilePreview preview={preview} isLoading={isLoading} isUpdating={isUpdating} error={structured ? '' : error} onRetry={() => void refetch()} /></div>
 
   if (isMobile) return <div className="flex flex-col gap-6">

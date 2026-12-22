@@ -30,26 +30,28 @@ export function useSetupSuggestions(repository: SetupRepository) {
   return { suggestions: query.data ?? null, isLoading: query.isPending, error: message(query.error), refetch: query.refetch }
 }
 
-/** Waits for typing to pause, so the preview is asked for once per edit, not once per key. */
-function useSettled<T>(value: T, delayMs: number) {
-  const [settled, setSettled] = useState(value)
+/** Waits for typing to pause, so the preview is asked for once per edit, not once per key. Compared by value. */
+function useSettledKey(key: string, delayMs: number) {
+  const [settled, setSettled] = useState(key)
   useEffect(() => {
-    const timer = window.setTimeout(() => setSettled(value), delayMs)
+    const timer = window.setTimeout(() => setSettled(key), delayMs)
     return () => window.clearTimeout(timer)
-  }, [value, delayMs])
+  }, [key, delayMs])
   return settled
 }
 
 /** The two files for these choices. While new choices load, the previous files stay on screen. */
 export function useSetupPreview(repository: SetupRepository, choices: SetupChoices, enabled: boolean) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const settled = useSettled(choices, 300)
+  const key = JSON.stringify(choices)
+  const settledKey = useSettledKey(key, 300)
+  const settled = JSON.parse(settledKey) as SetupChoices
   const query = useQuery({
     queryKey: keys.preview(workspaceId, repository.id, settled),
     queryFn: () => scannerSetupService.preview(workspaceId, repository, settled),
     enabled: enabled && Boolean(workspaceId), retry: false, placeholderData: keepPreviousData,
   })
-  return { preview: query.data ?? null, isLoading: query.isPending && query.fetchStatus !== 'idle', isUpdating: query.isPlaceholderData || settled !== choices, error: message(query.error), failure: query.error, refetch: query.refetch }
+  return { preview: query.data ?? null, isLoading: query.isPending && query.fetchStatus !== 'idle', isUpdating: query.isPlaceholderData || settledKey !== key, error: message(query.error), failure: query.error, refetch: query.refetch }
 }
 
 export function useOpenSetupPullRequest(repository: SetupRepository) {

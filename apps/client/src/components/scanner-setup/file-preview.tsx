@@ -1,3 +1,4 @@
+import { TriangleAlert } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/libs/utils'
@@ -31,6 +32,7 @@ export function FilePreview({ preview, isLoading, isUpdating, error, onRetry }: 
       </TabsList>
       {preview.files.map((file) => <TabsContent key={file.path} value={file.path}><CodeLines file={file} /></TabsContent>)}
     </Tabs>
+    {preview.warnings.length > 0 && <ul aria-label="Warnings" className="m-0 mt-3 flex list-none flex-col gap-1 p-0 text-[length:var(--type-sm)]">{preview.warnings.map((warning) => <li key={warning} className="flex gap-2"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--warning-text)]" /><span>{warning}</span></li>)}</ul>}
     {isUpdating && !error && <p role="status" className="mt-2 text-[length:var(--type-sm)] text-muted-foreground">Updating preview…</p>}
     {error && <p role="alert" className="mt-2 text-[var(--danger-text)]">{error}</p>}
   </div>
