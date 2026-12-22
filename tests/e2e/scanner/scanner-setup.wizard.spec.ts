@@ -80,6 +80,35 @@ test.describe('Set up scanner wizard', () => {
     await expect(open).toBeEnabled()
   })
 
+  test('warnings from the preview show beside the files, before the open button @regression', async ({ team }) => {
+    const page = await openWizard(team, 'policydesk-web')
+    const main = page.getByRole('main')
+
+    const warnings = main.getByRole('list', { name: 'Warnings' })
+    await expect(warnings).toContainText('will be replaced as a whole file')
+    const warningBox = await warnings.boundingBox()
+    const buttonBox = await main.getByRole('button', { name: 'Open pull request' }).boundingBox()
+    expect(warningBox?.y).toBeLessThan(buttonBox?.y ?? 0)
+  })
+
+  test('a folder the server would shorten still shows its matches @regression', async ({ team }) => {
+    const page = await openWizard(team)
+    const main = page.getByRole('main')
+    await main.getByRole('textbox', { name: 'Skill folder 2' }).fill('skills/**/**')
+    await expect(main.getByText('Matches skills/deploy/SKILL.md')).toBeVisible()
+  })
+
+  test('an error from opening goes away when the choices change @regression', async ({ team }) => {
+    const page = await openWizard(team)
+    const main = page.getByRole('main')
+    await page.evaluate(() => sessionStorage.setItem('mock-setup:rate_limited', '1'))
+    await main.getByRole('button', { name: 'Open pull request' }).click()
+    await expect(main.getByRole('alert')).toContainText('Try again in 30 seconds')
+
+    await main.getByRole('textbox', { name: 'Skill folder 1' }).fill('tools/agent-*')
+    await expect(main.getByRole('alert')).toHaveCount(0)
+  })
+
   test('existing files show as a diff, not a replacement @regression', async ({ team }) => {
     const page = await openWizard(team, 'policydesk-web')
     const main = page.getByRole('main')

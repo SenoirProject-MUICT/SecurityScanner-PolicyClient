@@ -52,6 +52,15 @@ test.describe('Set up scanner, when something is in the way', () => {
     await expect(main.getByRole('button', { name: 'Open pull request' })).toBeDisabled()
   })
 
+  test('shows the pull request someone else opened first as already open, not as this person’s @regression', async ({ team }) => {
+    const page = await openWizard(team, 'payments-api', 'reused')
+    const main = page.getByRole('main')
+    await main.getByRole('button', { name: 'Open pull request' }).click()
+
+    await expect(main.getByRole('heading', { name: /Pull request #\d+ is already open/ })).toBeVisible()
+    await expect(main.getByText(/Dana Reyes opened it for version 1\.3\.2/)).toBeVisible()
+  })
+
   test('links to a setup pull request that is already open instead of opening a second @regression', async ({ team }) => {
     const page = await openWizard(team, 'infra-config')
     const main = page.getByRole('main')
