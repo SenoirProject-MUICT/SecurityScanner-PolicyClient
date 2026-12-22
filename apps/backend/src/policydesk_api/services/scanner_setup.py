@@ -533,14 +533,6 @@ def _claim(admin, repo: dict, version: dict, choices: SetupChoices, user: Authen
         return None
 
 
-def _restore_link(admin, row: dict) -> None:
-    """Re-store the status link of a request that is still open, in case an earlier write lost it."""
-    admin.table("repository_scanner_settings").upsert(
-        {"repository_id": row["repository_id"], "setup_pr_url": row["pr_url"]},
-        on_conflict="repository_id",
-    ).execute()
-
-
 def _record(admin, request: dict, pull: dict, branch: str) -> dict:
     url = pull.get("html_url")
     if not isinstance(pull.get("number"), int) or not isinstance(url, str):
@@ -573,7 +565,6 @@ def open_pull_request(
     with scanner_read(actions, ("setup", repo["id"])):
         existing, pending = _active(admin, repo, connection)
         if existing:
-            _restore_link(admin, existing)
             return _response(existing, reused=True), False
         if pending:
             raise problem(
@@ -589,7 +580,6 @@ def open_pull_request(
             # Another person claimed it between the check and the insert.
             existing, _ = _active(admin, repo, connection)
             if existing:
-                _restore_link(admin, existing)
                 return _response(existing, reused=True), False
             raise problem(
                 409,

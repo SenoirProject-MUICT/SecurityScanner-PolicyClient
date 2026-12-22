@@ -308,9 +308,7 @@ def test_someone_elses_pull_request_from_the_preferred_branch_is_not_adopted(
     assert [row["pr_number"] for row in setup_rows(db, repo)] == [response.json()["number"]]
 
 
-def test_the_status_link_is_stored_with_the_request_and_repaired_on_reuse(
-    setup_workspace, host, db
-):
+def test_reusing_a_request_never_rewrites_the_status_link(setup_workspace, host, db, monkeypatch):
     _, admin, _, _, workspace, repo = setup_workspace
     opened = admin.post(paths(repo)[3], workspace, json=CHOICES).json()
 
@@ -319,9 +317,15 @@ def test_the_status_link_is_stored_with_the_request_and_repaired_on_reuse(
         return rows[0]["setup_pr_url"]
 
     assert link() == opened["url"]
+    # The close webhook wins the race: the request is closed and the link cleared, but this call already
+    # read the request as open. It must not bring the closed pull request back into the status.
+    stale = setup_rows(db, repo)[0]
+    db.update("scanner_setup_requests", {"state": "closed"}, id=stale["id"])
     db.update("repository_scanner_settings", {"setup_pr_url": None}, repository_id=repo)
+    monkeypatch.setattr(scanner_setup, "_active", lambda *_: (stale, None))
     again = admin.post(paths(repo)[3], workspace, json=CHOICES)
-    assert again.status_code == 200 and link() == opened["url"]
+    assert again.status_code == 200
+    assert link() is None
 
 
 def test_opening_the_request_and_storing_the_link_is_one_database_call(setup_workspace, db):
