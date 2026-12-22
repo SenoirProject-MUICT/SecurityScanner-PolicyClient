@@ -13,7 +13,7 @@ import pytest
 import time_machine
 from fastapi import HTTPException
 
-from policydesk_api.integrations.github import Installation
+from policydesk_api.integrations.github import GitHubError, Installation
 from policydesk_api.services import repository_connections as connections
 from tests.unit.conftest import SECRET, make_user
 
@@ -41,6 +41,12 @@ class FakeApp:
 
     def user_can_see_all(self, token, installation):
         return self.sees_all
+
+    def seen_repository_count(self, token, installation):
+        return 3 if self.sees_all else None
+
+    def get_user(self, token):
+        return 1, "ada"
 
     def install_url(self, state):
         return f"https://github.test/install?state={state}"
@@ -352,3 +358,35 @@ def test_a_reinstalled_account_reconnects_in_a_workspace_that_holds_two(github, 
     connections.link_pending_installation(make_user("initiator"), "w-1", query["token"], 77)
 
     assert [row["installation_id"] for row in github.store.saved] == [77]
+
+
+def test_each_offered_account_says_its_picture_size_and_who_is_choosing(github):
+    github.installations = [replace(INSTALLATION, avatar_url="https://avatars.test/u/1")]
+    _, query, _ = callback(None)
+
+    assert connections.list_pending_installations(
+        make_user("initiator"), "w-1", query["token"]
+    ) == [
+        {
+            "installationId": 77,
+            "accountLogin": "octo",
+            "accountType": "Organization",
+            "avatarUrl": "https://avatars.test/u/1",
+            "viewerLogin": "ada",
+            "repositoryCount": 3,
+        }
+    ]
+
+
+def test_accounts_are_still_offered_when_github_will_not_say_who_is_choosing(github, monkeypatch):
+    def unavailable(token):
+        raise GitHubError("GitHub is unavailable.")
+
+    monkeypatch.setattr(github, "get_user", unavailable)
+    _, query, _ = callback(None)
+
+    [account] = connections.list_pending_installations(
+        make_user("initiator"), "w-1", query["token"]
+    )
+
+    assert (account["accountLogin"], account["viewerLogin"]) == ("octo", None)

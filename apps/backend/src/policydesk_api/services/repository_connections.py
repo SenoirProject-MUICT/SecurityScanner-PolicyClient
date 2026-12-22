@@ -16,6 +16,7 @@ from policydesk_api.core.permissions import (
 )
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import (
+    GitHubApp,
     GitHubError,
     GitHubNotFound,
     Installation,
@@ -168,7 +169,8 @@ def list_pending_installations(
     user: AuthenticatedUser, workspace_id: str, token: str
 ) -> list[dict]:
     """The accounts the user may still connect, after authorizing with the app already installed."""
-    offered = _verify_choice(user, workspace_id, token)
+    choice = _verify_choice(user, workspace_id, token)
+    offered, counts = choice["i"], choice.get("n", {})
     claims = repository.list_installation_claims(get_admin_client(), offered)
     app = _configured_app()
     accounts = []
@@ -186,6 +188,9 @@ def list_pending_installations(
                 "installationId": installation.id,
                 "accountLogin": installation.account_login,
                 "accountType": installation.account_type,
+                "avatarUrl": installation.avatar_url,
+                "viewerLogin": choice.get("l"),
+                "repositoryCount": counts.get(str(installation.id)),
             }
         )
     return accounts
@@ -194,7 +199,7 @@ def list_pending_installations(
 def link_pending_installation(
     user: AuthenticatedUser, workspace_id: str, token: str, installation_id: int
 ) -> dict:
-    if installation_id not in _verify_choice(user, workspace_id, token):
+    if installation_id not in _verify_choice(user, workspace_id, token)["i"]:
         raise HTTPException(
             status_code=403,
             detail="That GitHub account was not part of your authorization. Click Connect GitHub again.",
@@ -352,16 +357,20 @@ def _resume_authorization(install_state: InstallState, code: str) -> tuple[str |
         unclaimed = [
             installation for installation in installations if installation.id not in claims
         ]
-        offered = [
-            installation.id
+        # Counted by the access check itself, so the picker's "12 repositories" costs no further call.
+        counts = {
+            installation.id: count
             for installation in unclaimed
-            if app.user_can_see_all(user_token, installation)
-        ]
+            if (count := app.seen_repository_count(user_token, installation)) is not None
+        }
+        offered = list(counts)
     except GitHubError as error:
         raise CallbackRejected("github_error") from error
     if offered:
         # Linking exposes the account's repositories to the workspace, so the owner picks which account.
-        token = _approval_token(install_state, offered)
+        token = _approval_token(
+            install_state, offered, login=_viewer_login(app, user_token), counts=counts
+        )
         return _callback_url(workspace_id, {"github": "choose", "token": token}), None
     for installation in installations:
         if claims.get(installation.id) == workspace_id:
@@ -377,7 +386,21 @@ def _resume_authorization(install_state: InstallState, code: str) -> tuple[str |
     ), None
 
 
-def _approval_token(install_state: InstallState, installation_ids: list[int]) -> str:
+def _viewer_login(app: GitHubApp, user_token: str) -> str | None:
+    """Whose accounts the picker is showing. Only for its wording, so a failure here blocks nothing."""
+    try:
+        return app.get_user(user_token)[1]
+    except GitHubError:
+        return None
+
+
+def _approval_token(
+    install_state: InstallState,
+    installation_ids: list[int],
+    *,
+    login: str | None = None,
+    counts: dict[int, int] | None = None,
+) -> str:
     """What the signed-in app needs to finish linking. Only the user who started connecting can use it.
 
     GitHub's redirect is a plain browser navigation, so it cannot tell whose browser it is in. Linking
@@ -385,6 +408,10 @@ def _approval_token(install_state: InstallState, installation_ids: list[int]) ->
     installation in their own workspace.
     """
     data = {"w": install_state.workspace_id, "u": install_state.user_id, "i": installation_ids}
+    if login:
+        data["l"] = login
+    if counts:
+        data["n"] = {str(installation_id): count for installation_id, count in counts.items()}
     return _sign(data, get_github_app().settings.github_app_client_secret, "github-install-choice")
 
 
@@ -418,7 +445,7 @@ def _save_connection(workspace_id: str, user_id: str, installation: Installation
     return claim["connection"]
 
 
-def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> list[int]:
+def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> dict:
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     try:
         data = _verify(
@@ -433,7 +460,7 @@ def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> li
             status_code=403,
             detail="This GitHub approval belongs to another session. Click Connect GitHub again.",
         )
-    return [int(item) for item in data.get("i") or []]
+    return {**data, "i": [int(item) for item in data.get("i") or []]}
 
 
 def _sign(data: dict, secret: str, purpose: str, now: float | None = None) -> str:

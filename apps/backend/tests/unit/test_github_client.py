@@ -337,3 +337,23 @@ def test_the_installation_wide_token_asks_only_for_read_permissions_the_installa
     retry = json.loads(route.calls[1].request.content)["permissions"]
     assert retry == {"metadata": "read", "contents": "read", "pull_requests": "read"}
     assert "write" not in retry.values()
+
+
+@pytest.mark.parametrize(("mine", "count"), [([1, 2], 2), ([1], None)], ids=["all", "some"])
+def test_the_access_check_also_counts_the_repositories(app, fake, mine, count):
+    visibility(fake, mine, [1, 2])
+
+    assert (
+        app.seen_repository_count(
+            "user-token", github.Installation(1, "octo", "Organization", False)
+        )
+        == count
+    )
+
+
+def test_an_installation_carries_the_accounts_picture():
+    parsed = github.parse_installation(
+        {"id": 1, "account": {"login": "octo", "avatar_url": "https://avatars.test/u/1"}}
+    )
+
+    assert parsed.avatar_url == "https://avatars.test/u/1"

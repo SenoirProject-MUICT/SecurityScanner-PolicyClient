@@ -76,6 +76,7 @@ class Installation:
     suspended: bool
     # What this installation has been granted, which lags behind the App until an owner approves changes.
     permissions: dict[str, str] = field(default_factory=dict)
+    avatar_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -150,6 +151,7 @@ def parse_installation(data: dict) -> Installation:
         account_type="Organization" if account.get("type") == "Organization" else "User",
         suspended=bool(data.get("suspended_at")),
         permissions=data.get("permissions") or {},
+        avatar_url=account.get("avatar_url"),
     )
 
 
@@ -571,19 +573,21 @@ class GitHubApp:
         ]
 
     def user_can_see_all(self, user_token: str, installation: Installation) -> bool:
-        """Whether the user can already see every repository the installation covers.
+        return self.seen_repository_count(user_token, installation) is not None
+
+    def seen_repository_count(self, user_token: str, installation: Installation) -> int | None:
+        """How many repositories the installation covers, or None unless the user can see every one.
 
         GitHub lists an organization's installation for anyone who can see just one of its repositories.
         """
         if installation.suspended:
-            return False
+            return None
         mine = self._paginate(
             f"/user/installations/{installation.id}/repositories", user_token, key="repositories"
         )
         visible = {int(item["id"]) for item in mine}
-        return all(
-            repo.id in visible for repo in self.list_installation_repositories(installation.id)
-        )
+        covered = self.list_installation_repositories(installation.id)
+        return len(covered) if all(repo.id in visible for repo in covered) else None
 
     def _paginate(
         self,
