@@ -561,6 +561,231 @@ def test_304_is_decided_after_auth_never_before(web, table, key_table, scanner_k
     }
 
 
+# ---- endpoint B: the `enabled` filter -------------------------------------------------------------
+
+
+def test_enabled_true_returns_only_the_enabled_policies(web, table, scanner_key):
+    table.add("p1-open")  # no schedule: enabled
+    table.add("p2-starts-today", effective_from=TODAY)  # first day inclusive
+    table.add("p3-ends-today", effective_until=TODAY)  # last day inclusive
+    table.add("p4-inside", effective_from="2026-12-10", effective_until="2026-12-30")
+    table.add("p5-scheduled", effective_from="2026-12-21")  # not started yet
+    table.add("p6-expired", effective_until="2026-12-19")  # ended
+    table.add("p7-inactive", "inactive")  # inactive status
+    table.add("p8-other", workspace=OTHER_WS)  # another workspace
+
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [p["id"] for p in body["policies"]] == [
+        "p1-open",
+        "p2-starts-today",
+        "p3-ends-today",
+        "p4-inside",
+    ]
+    assert body["count"] == 4
+    assert all(p["enabled"] is True for p in body["policies"])
+    assert body["contentHash"] == canonical_hash(TODAY, body["policies"])
+
+
+def test_enabled_true_includes_a_policy_with_no_schedule(web, table, scanner_key):
+    table.add("p1")
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+    assert response.status_code == 200
+    assert [p["id"] for p in response.json()["policies"]] == ["p1"]
+
+
+def test_enabled_true_includes_a_policy_whose_window_covers_as_of(web, table, scanner_key):
+    table.add("p1", effective_from="2026-12-01", effective_until="2026-12-31")
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+    assert [p["id"] for p in response.json()["policies"]] == ["p1"]
+
+
+def test_enabled_true_includes_a_policy_starting_exactly_on_as_of(web, table, scanner_key):
+    table.add("p1", effective_from=TODAY)
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+    assert [p["id"] for p in response.json()["policies"]] == ["p1"]
+
+
+def test_enabled_true_includes_a_policy_ending_exactly_on_as_of(web, table, scanner_key):
+    table.add("p1", effective_until=TODAY)
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+    assert [p["id"] for p in response.json()["policies"]] == ["p1"]
+
+
+def test_enabled_true_drops_a_policy_that_has_not_started(web, table, scanner_key):
+    table.add("p1", effective_from="2026-12-21")
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+    assert response.json()["policies"] == []
+
+
+def test_enabled_true_drops_a_policy_that_has_ended(web, table, scanner_key):
+    table.add("p1", effective_until="2026-12-19")
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+    assert response.json()["policies"] == []
+
+
+def test_enabled_true_drops_an_inactive_policy_even_with_an_open_window(web, table, scanner_key):
+    table.add("p1", "inactive")
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+    assert response.json()["policies"] == []
+
+
+def test_enabled_true_respects_the_on_date(web, table, scanner_key):
+    table.add("p1", effective_until=TODAY)  # enabled on TODAY, not on tomorrow
+    today = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+    tomorrow = web.get(
+        B, params={"on": "2026-12-21", "enabled": "true"}, headers=bearer(scanner_key)
+    )
+    assert [p["id"] for p in today.json()["policies"]] == ["p1"]
+    assert tomorrow.json()["policies"] == []
+
+
+def test_enabled_true_with_no_matches_is_200_and_count_zero(web, table, scanner_key):
+    table.add("p1", effective_from="2026-12-21")  # not started yet
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+    assert response.status_code == 200
+    assert response.json()["count"] == 0
+    assert response.json()["policies"] == []
+
+
+def test_enabled_false_is_refused_with_422(web, table, scanner_key):
+    table.add("p1")
+    for value in ("false", False):
+        response = web.get(B, params={"on": TODAY, "enabled": value}, headers=bearer(scanner_key))
+        assert response.status_code == 422, value
+        message = response.json()["detail"]
+        assert "disabled" in message.lower() or "enabled" in message.lower()
+
+
+def test_enabled_absent_keeps_the_full_unfiltered_response(web, table, scanner_key):
+    table.add("p1-open")
+    table.add("p2-inactive", "inactive")
+    response = web.get(B, params={"on": TODAY}, headers=bearer(scanner_key))
+    body = response.json()
+    assert [p["id"] for p in body["policies"]] == ["p1-open", "p2-inactive"]
+    assert body["count"] == 2
+    assert body["contentHash"] == canonical_hash(TODAY, body["policies"])
+
+
+def test_enabled_true_still_applies_the_row_limit_to_the_whole_workspace(
+    web, table, scanner_key, monkeypatch
+):
+    monkeypatch.setattr(scanner_service, "MAX_POLICIES", 2)
+    for i in range(3):
+        table.add(f"p{i}")
+
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+
+    assert response.status_code == 413
+
+
+def test_enabled_true_still_applies_the_byte_limit_to_the_whole_workspace(web, table, scanner_key):
+    table.too_large = True
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+    assert response.status_code == 413
+
+
+def test_enabled_true_checks_the_exact_unfiltered_size_before_dropping_disabled_rows(
+    web, table, scanner_key, monkeypatch
+):
+    """The repository's byte check counts only names and descriptions (a lower bound); the
+    exact limit is enforced on the rendered body. Filtering must not shrink the measured body
+    below the limit: an oversized workspace is a 413 even when `enabled=true` would drop rows."""
+    table.add("p1", "inactive", description="x" * 400)
+    full = web.get(B, params={"on": TODAY}, headers=bearer(scanner_key))
+    assert full.status_code == 200
+    size = len(full.content)
+    assert table.too_large is False  # the repository did not refuse it early
+
+    monkeypatch.setattr(scanner_service, "MAX_RESPONSE_BYTES", size - 1)
+    over = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+
+    assert over.status_code == 413
+    assert "more policies than one response can hold" in over.json()["detail"]
+    assert "Use the paginated endpoint." in over.json()["detail"]
+
+
+def test_enabled_true_with_a_filtered_list_that_fits_is_200_when_the_whole_snapshot_fits(
+    web, table, scanner_key, monkeypatch
+):
+    table.add("p1", "inactive", description="x" * 400)
+    size = len(web.get(B, params={"on": TODAY}, headers=bearer(scanner_key)).content)
+
+    monkeypatch.setattr(scanner_service, "MAX_RESPONSE_BYTES", size)
+    response = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+
+    assert response.status_code == 200
+    assert response.json()["count"] == 0
+    assert response.json()["policies"] == []
+
+
+def test_the_unfiltered_etag_never_304s_the_filtered_list_when_they_differ(web, table, scanner_key):
+    table.add("p-on")
+    table.add("p-off", "inactive")
+    unfiltered_etag = web.get(B, params={"on": TODAY}, headers=bearer(scanner_key)).headers["etag"]
+
+    response = web.get(
+        B,
+        params={"on": TODAY, "enabled": "true"},
+        headers={**bearer(scanner_key), "If-None-Match": unfiltered_etag},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["count"] == 1
+
+
+def test_the_filtered_etag_never_304s_the_unfiltered_list_when_they_differ(web, table, scanner_key):
+    table.add("p-on")
+    table.add("p-off", "inactive")
+    filtered_etag = web.get(
+        B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key)
+    ).headers["etag"]
+
+    response = web.get(
+        B,
+        params={"on": TODAY},
+        headers={**bearer(scanner_key), "If-None-Match": filtered_etag},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["count"] == 2
+
+
+def test_a_matching_filtered_etag_gives_304_for_the_same_filtered_list(web, table, scanner_key):
+    table.add("p-on")
+    table.add("p-off", "inactive")
+    etag = web.get(B, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key)).headers[
+        "etag"
+    ]
+
+    response = web.get(
+        B,
+        params={"on": TODAY, "enabled": "true"},
+        headers={**bearer(scanner_key), "If-None-Match": etag},
+    )
+
+    assert response.status_code == 304
+
+
+def test_a_matching_unfiltered_etag_still_gives_304_for_the_unfiltered_list(
+    web, table, scanner_key
+):
+    table.add("p-on")
+    table.add("p-off", "inactive")
+    etag = web.get(B, params={"on": TODAY}, headers=bearer(scanner_key)).headers["etag"]
+
+    response = web.get(
+        B,
+        params={"on": TODAY},
+        headers={**bearer(scanner_key), "If-None-Match": etag},
+    )
+
+    assert response.status_code == 304
+    assert response.headers["etag"] == etag
+
+
 # ---- endpoint B: compression ---------------------------------------------------------------------
 
 
@@ -847,6 +1072,15 @@ def test_a_bad_on_date_does_not_spend_the_quota(web, table, scanner_key, small_l
     assert [fetch(web, scanner_key).status_code for _ in range(4)] == [200, 200, 200, 429]
 
 
+def test_enabled_false_does_not_spend_the_quota(web, table, scanner_key, small_limits):
+    table.add("p1")
+    for _ in range(6):
+        bad = web.get(B, params={"on": TODAY, "enabled": "false"}, headers=bearer(scanner_key))
+        assert bad.status_code == 422
+
+    assert [fetch(web, scanner_key).status_code for _ in range(4)] == [200, 200, 200, 429]
+
+
 def test_a_304_and_a_200_both_spend_the_quota(web, table, scanner_key, small_limits):
     table.add("p1")
     etag = fetch(web, scanner_key).headers["etag"]
@@ -1114,7 +1348,11 @@ def test_openapi_documents_the_scanner_endpoint():
     assert "ETag" in operation["responses"]["200"]["headers"]
     assert "Retry-After" in operation["responses"]["429"]["headers"]
     names = {p["name"] for p in operation["parameters"]}
-    assert "on" in names and "limit" not in names and "offset" not in names
+    assert "on" in names and "enabled" in names
+    assert "limit" not in names and "offset" not in names
+    assert (
+        "enabled=true" in operation["description"] and "enabled=false" in operation["description"]
+    )
     assert operation["security"] == [{"WorkspaceApiKey": []}]
 
     schemas = schema["components"]["schemas"]
