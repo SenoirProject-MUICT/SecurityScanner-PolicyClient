@@ -66,12 +66,27 @@ test.describe('Set up scanner wizard', () => {
     await expect(main.getByRole('tabpanel', { name: /skillscan\.yml/ })).toContainText('9a01c7e')
   })
 
+  test('the pull request cannot be opened until the files shown match the choices @regression', async ({ team }) => {
+    const page = await openWizard(team)
+    const main = page.getByRole('main')
+    const open = main.getByRole('button', { name: 'Open pull request' })
+    await expect(open).toBeEnabled()
+
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:scanner-setup-preview', '4000'))
+    await main.getByRole('textbox', { name: 'Skill folder 1' }).fill('tools/agent-*')
+    await expect(open).toBeDisabled()
+    await expect(main.getByRole('tabpanel')).toContainText('tools/agent-*', { timeout: 10_000 })
+    await expect(open).toBeEnabled()
+  })
+
   test('existing files show as a diff, not a replacement @regression', async ({ team }) => {
     const page = await openWizard(team, 'policydesk-web')
     const main = page.getByRole('main')
 
     await expect(main.getByRole('tab', { name: /^job\.yml/ })).toContainText('Update')
-    await expect(main.getByRole('tabpanel').getByRole('row', { name: /^\+/ }).first()).toBeVisible()
+    const rows = main.getByRole('tabpanel').getByRole('row')
+    await expect(rows.filter({ hasText: /\d+\+\s*- "docs\/knowledge/ })).toHaveCount(1)
+    await expect(rows.filter({ hasText: 'b/job.yml' })).toHaveCount(0)
   })
 
   test('opening the pull request ends on next steps and never asks for the key @smoke', async ({ team }) => {

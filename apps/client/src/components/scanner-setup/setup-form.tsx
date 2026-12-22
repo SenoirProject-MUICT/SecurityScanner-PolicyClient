@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ArrowUpRight, GitPullRequest, LoaderCircle } from 'lucide-react'
+import { ApiError } from '@/libs/api/client'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
@@ -29,10 +30,14 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
   const clean = (values: string[]) => values.filter(Boolean)
   const valid = skillProblems.size === 0 && knowledgeProblems.size === 0 && clean(skills).length > 0 && clean(knowledge).length > 0 && version !== null
   const choices = { version, skills: clean(skills), knowledge: clean(knowledge), mode: 'pr' as const }
-  const { preview, isLoading, isUpdating, error, refetch } = useSetupPreview(repository, choices, valid)
+  const { preview, isLoading, isUpdating, error, failure, refetch } = useSetupPreview(repository, choices, valid)
   const { open, isOpening, error: openError, reset } = useOpenSetupPullRequest(repository)
 
+  // Only the files the person is looking at may be submitted: the preview must be of the current choices.
+  const ready = valid && Boolean(preview) && !isUpdating && !error
+
   async function submit() {
+    if (!ready) return
     reset()
     try { onOpened(await open(choices)) } catch { /* shown below */ }
   }
@@ -71,16 +76,18 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
       <li>It never merges. Your branch rules and required reviews apply as usual.</li>
     </ul>
     <p>The scanner’s Jev intent analysis needs a TypeSafe key, which is a paid service. <a className="inline-flex items-center gap-0.5 underline" href="https://typesafe.ai/" target="_blank" rel="noreferrer">Buy one at typesafe.ai<ArrowUpRight aria-hidden="true" className="size-3.5" /></a> and add it as the <code className="font-mono">TYPESAFE_API_KEY</code> secret before merging. Policy Desk never handles the key.</p>
-    <SetupProblem error={openError} files={preview?.files ?? []} />
+    <SetupProblem error={openError ?? (valid ? failure : null)} files={preview?.files ?? []} />
     <div className="flex items-center gap-3">
       {isMobile && <Button type="button" variant="outline" className="max-sm:h-11" onClick={() => setStep(2)}>Back</Button>}
-      <Button type="button" className="max-sm:h-11 max-sm:flex-1" disabled={!valid || isOpening || !preview} onClick={() => void submit()}>
+      <Button type="button" className="max-sm:h-11 max-sm:flex-1" disabled={!ready || isOpening} onClick={() => void submit()}>
         {isOpening ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : <GitPullRequest aria-hidden="true" className="size-4" />}Open pull request
       </Button>
     </div>
   </section>
 
-  const files = <div className="md:sticky md:top-4"><FilePreview preview={preview} isLoading={isLoading} isUpdating={isUpdating} error={error} onRetry={() => void refetch()} /></div>
+  // A structured problem (such as too many workflow files) is explained in the recovery section, not here.
+  const structured = failure instanceof ApiError && Boolean(failure.code)
+  const files = structured && !preview ? null : <div className="md:sticky md:top-4"><FilePreview preview={preview} isLoading={isLoading} isUpdating={isUpdating} error={structured ? '' : error} onRetry={() => void refetch()} /></div>
 
   if (isMobile) return <div className="flex flex-col gap-6">
     <p className="text-[length:var(--type-sm)] text-muted-foreground">Step {step} of {STEPS}</p>

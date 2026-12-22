@@ -34,6 +34,15 @@ test.describe('Set up scanner, when something is in the way', () => {
     await expect(main.getByRole('button', { name: 'Copy job.yml' })).toBeVisible()
   })
 
+  test('explains too many workflow files as soon as the preview finds out @regression', async ({ team }) => {
+    const page = await openWizard(team, 'payments-api', 'preview_workflow_search_limited')
+    const main = page.getByRole('main')
+
+    await expect(main.getByRole('heading', { name: 'Policy Desk can’t tell whether the scanner is already set up' })).toBeVisible()
+    await expect(main.getByText(/more than 20 workflow files/)).toBeVisible()
+    await expect(main.getByRole('button', { name: 'Open pull request' })).toBeDisabled()
+  })
+
   test('links to a setup pull request that is already open instead of opening a second @regression', async ({ team }) => {
     const page = await openWizard(team, 'infra-config')
     const main = page.getByRole('main')

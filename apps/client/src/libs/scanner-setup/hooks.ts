@@ -49,7 +49,7 @@ export function useSetupPreview(repository: SetupRepository, choices: SetupChoic
     queryFn: () => scannerSetupService.preview(workspaceId, repository, settled),
     enabled: enabled && Boolean(workspaceId), retry: false, placeholderData: keepPreviousData,
   })
-  return { preview: query.data ?? null, isLoading: query.isPending && query.fetchStatus !== 'idle', isUpdating: query.isPlaceholderData || settled !== choices, error: message(query.error), refetch: query.refetch }
+  return { preview: query.data ?? null, isLoading: query.isPending && query.fetchStatus !== 'idle', isUpdating: query.isPlaceholderData || settled !== choices, error: message(query.error), failure: query.error, refetch: query.refetch }
 }
 
 export function useOpenSetupPullRequest(repository: SetupRepository) {

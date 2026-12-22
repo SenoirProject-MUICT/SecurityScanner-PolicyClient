@@ -57,7 +57,7 @@ function workflow(version: SetupVersion) {
 /** A plain line diff, enough to show what an existing file would change. */
 function diffOf(before: string, after: string) {
   const old = before.split('\n'), next = after.split('\n')
-  return ['@@ job.yml @@', ...old.filter((line) => !next.includes(line)).map((line) => `-${line}`), ...next.map((line) => `${old.includes(line) ? ' ' : '+'}${line}`)].join('\n')
+  return ['--- a/job.yml', '+++ b/job.yml', `@@ -1,${old.length} +1,${next.length} @@`, ...old.filter((line) => !next.includes(line)).map((line) => `-${line}`), ...next.map((line) => `${old.includes(line) ? ' ' : '+'}${line}`)].join('\n')
 }
 
 function buildPreview(repository: SetupRepository, choices: SetupChoices): SetupPreview {
@@ -106,6 +106,7 @@ export const mockScannerSetup: ScannerSetupService = {
   },
   async preview(_workspaceId, repository, choices) {
     await simulateMockLoading('scanner-setup-preview')
+    if (flagged('preview_workflow_search_limited')) throw problem(409, 'workflow_search_limited', 'This repository has more than 20 workflow files, so Policy Desk cannot confirm that none of them already runs the scanner. Add the scanner files yourself, or remove workflows you no longer use and try again.')
     return buildPreview(repository, choices)
   },
   async open(_workspaceId, repository, choices) {
