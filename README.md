@@ -175,6 +175,10 @@ Policy Desk uses these ports:
 
 Turning review off never publishes unreviewed content: policies that are waiting for approval or were rejected return to draft, the change is recorded in their activity history, and the confirmation says how many are affected. Turning review on leaves published and turned-off policies as they are.
 
+## External policies API
+
+A read-only API for external tools and the scanner, using a workspace API key: see [Policies API](docs/policies-api.md) for the two endpoints and examples, and [Workspace API keys](docs/api-keys.md) for creating and managing keys.
+
 ## Use a hosted Supabase instead
 
 You do not need Docker for this. Put your project's settings in `apps/backend/.env`, apply the migrations yourself, then run `pnpm start`. When `POLICYDESK_SUPABASE_URL` is not a local address, `pnpm start` runs only the API and web client and never changes the database. Follow [`docs/supabase-setup.md`](docs/supabase-setup.md).

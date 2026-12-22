@@ -1,110 +1,50 @@
-# Policies API (External Consumers)
+# Policies API
 
-Consumer reference for external tools reading workspace policies from the Policy Desk API.
+A short guide for a developer connecting the scanner or a script to the read-only external API.
+Two endpoints read workspace policies with a workspace API key:
 
-The interactive OpenAPI specification is served by the running API at `/docs` and `/openapi.json` under the **`external`** tag. The canonical schemas are `PolicyPageResponse`, `PolicyResponse`, and `ErrorResponse`.
+- `GET /api/v1/workspaces/{workspace_id}/policies` — a paginated list.
+- `GET /api/v1/workspaces/{workspace_id}/scanner/policies` — every policy in one response, for the scanner.
 
-> **Isolation from web client routes:** This endpoint lives in its own router (`apps/backend/src/policydesk_api/api/v1/routes/external_policies.py`) and does not change any existing `/api/v1/policies` client endpoints.
+Keys and their scopes are covered in [Workspace API keys](api-keys.md). The interactive OpenAPI
+document is served by the running API at `/docs` and `/openapi.json` (tags `external` and `scanner`).
 
-## `GET /api/v1/workspaces/{workspace_id}/policies`
+## 1. Quick start
 
-Returns a paginated list of policies for a workspace, ordered by most recently updated first (`updatedAt DESC, id ASC`).
+You need three things:
 
-`status` **defaults to `active`**, returning only **enabled and currently effective** policies (matching the web client's `getPolicyLifecycle()` rules):
+| Value | Where it comes from |
+| --- | --- |
+| Server address | The base URL of your API including `/api/v1`. A local install uses `http://localhost:8000/api/v1`; anything reached from another machine must use `https://` (see [Good to know](#6-good-to-know)). Below it is called `$API`. |
+| Workspace ID | The workspace's UUID, visible in the web client. Below it is called `$WORKSPACE_ID`. |
+| API key | Created by the workspace owner or a security admin, as described in [Creating a key](#3-creating-a-key). Below it is called `$POLICYDESK_API_KEY`. |
 
-- Excludes `draft`, `pending`, `rejected`, and `inactive` policies.
-- Excludes **scheduled** policies (`effectiveFrom > on`).
-- Excludes **expired** policies (`effectiveUntil < on`).
-- Date bounds are **inclusive** on both ends (`effectiveFrom == on` and `effectiveUntil == on` are included).
-- Policies with `null` `effectiveFrom` / `effectiveUntil` are unbounded on that side.
+One call, with a `policies:read` key:
 
-By default `on` is **UTC today**; pass `on=YYYY-MM-DD` to evaluate against another calendar date.
+```sh
+curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
+  "$API/workspaces/$WORKSPACE_ID/policies?status=active&limit=50&offset=0"
+```
 
-> **Note on `status=inactive`:** Other `status` values (`draft`, `pending`, `rejected`, `inactive`) filter by the stored `status` column only. `status=inactive` does **not** include expired policies whose stored `status` is still `"active"`.
-
-> **Why this URL:** It uses plural nouns, lowercase kebab-case, the `/api/v1` version prefix, workspace scoping in the path (matching `/api/v1/workspaces/{workspace_id}/banner` and `/api/v1/workspaces/{workspace_id}/notification-rules`), and a query filter (`?status=active`) instead of a state-specific path segment like `/policies/enabled`.
-
-### Authentication
-
-Two credentials are accepted on this route, both as `Authorization: Bearer <value>`:
-
-- **A workspace API key** (`pdk_live_…`, scope `policies:read`), made on the API keys page (see [`api-keys.md`](api-keys.md)). A key reads **only its own workspace** (`403` for another one) and only `active` and `inactive` policies (`403 {"detail": "API keys can read active and inactive policies only."}` for `draft`, `pending` and `rejected`). It must be sent over HTTPS and is limited to 120 requests per minute (`429` with `Retry-After`). Key responses carry **no person data**: `ownerId` and `createdBy` are empty strings, `submittedBy` and `createdByAvatarUrl` are `null` (the fields stay in the shape so clients keep decoding). Session callers see them as before. Other scopes are refused: a scanner key (`scanner:policies:read`) gets `403` here.
-- **A signed-in user's access token** (issued by `POST /api/v1/auth/sign-in`, a Supabase Auth JWT), exactly as before; see Authorization below.
-
-The route tells them apart by shape: a value that looks like a key goes through the key checks, anything else is treated as a user session.
-
-To fetch **every** policy in one call (the scanner), use `GET /api/v1/workspaces/{workspace_id}/scanner/policies` with a `scanner:policies:read` key; it is documented in the OpenAPI `scanner` tag and in [`api-keys.md`](api-keys.md).
-
-### Authorization
-
-Requires an **active** membership in the requested workspace:
-
-- **Owner** — allowed
-- **Security admin** — allowed
-- **Reviewer** — allowed
-- Non-members, invited/disabled members, and owners of other workspaces — `403 Forbidden`
-
-### Request
-
-| Parameter | In | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- | --- |
-| `workspace_id` | path | `string` (min length 1) | Yes | — | UUID of the workspace to query. |
-| `status` | query | `"draft" \| "pending" \| "active" \| "inactive" \| "rejected"` | No | `"active"` | Filter by workflow status. Defaults to `active` so drafts/pending/rejected are never returned unless explicitly requested. |
-| `on` | query | `string` (`YYYY-MM-DD`) | No | UTC today | Calendar date used to evaluate `effectiveFrom` and `effectiveUntil` inclusively when `status=active`. |
-| `limit` | query | `integer` (`1..200`) | No | `50` | Maximum number of policies to return. |
-| `offset` | query | `integer` (`0..9223372036854775807`) | No | `0` | Zero-based index of the first policy to return. Offsets past the end return `200 OK` with `items: []` and the real `total`. |
-
-### Response (`200 OK`)
-
-Returns a `PolicyPageResponse` object. When no policies match (or `offset >= total`), `items` is `[]` and `total` reflects the total matching count.
-
-| Field | Type | Nullable | Description |
-| --- | --- | --- | --- |
-| `items` | `PolicyResponse[]` | No | Policies matching the requested filters. |
-| `limit` | `integer` | No | Maximum number of policies requested for this page. |
-| `offset` | `integer` | No | Zero-based index of the first returned policy. |
-| `total` | `integer` | No | Total number of matching policies in the workspace. |
-
-Each item in `items` is a `PolicyResponse`:
-
-| Field | Type | Nullable | Description |
-| --- | --- | --- | --- |
-| `id` | `string` | No | Unique policy identifier (UUID). |
-| `workspaceId` | `string` | No | Workspace that owns this policy (UUID). |
-| `name` | `string` | No | Human-readable policy name. |
-| `description` | `string` | No | Policy summary and rule details. |
-| `labels` | `string[]` | No | Workspace label names attached to the policy. |
-| `status` | `string` | No | Workflow status (`"active"` when enabled). |
-| `effectiveFrom` | `string` | Yes | Optional ISO date (`YYYY-MM-DD`) when the policy starts applying. |
-| `effectiveUntil` | `string` | Yes | Optional ISO date (`YYYY-MM-DD`) when the policy stops applying. |
-| `ownerId` | `string` | No | User ID of the policy creator (UUID), or `""` if unavailable. |
-| `createdBy` | `string` | No | Display name of the member who created the policy. |
-| `createdByAvatarUrl` | `string` | Yes | Public avatar URL of the creator when uploaded. |
-| `createdAt` | `string` | No | ISO 8601 timestamp when the policy was created. |
-| `updatedAt` | `string` | No | ISO 8601 timestamp when the policy was last updated. |
-| `version` | `integer` | No | Content version incremented on every material edit (`>= 1`). |
-| `submittedBy` | `string` | Yes | User ID of the member who last submitted the policy for review. |
-| `submittedAt` | `string` | Yes | ISO 8601 timestamp of the last review submission. |
-
-#### Example response
+A trimmed example response (one policy instead of a full page):
 
 ```json
 {
   "items": [
     {
-      "id": "9f6b4b2a-8c3d-4c8a-9b7d-2f1e5a6c7d8e",
-      "workspaceId": "00000000-0000-0000-0000-000000000001",
+      "id": "00000000-0000-4000-8000-000000000002",
+      "workspaceId": "00000000-0000-4000-8000-000000000001",
       "name": "Require MFA for production deploys",
       "description": "All production deployments must be approved by an account with MFA enabled.",
-      "labels": ["security", "compliance"],
+      "labels": ["security"],
       "status": "active",
-      "effectiveFrom": "2026-01-01",
+      "effectiveFrom": null,
       "effectiveUntil": null,
-      "ownerId": "3a1f2b4c-5d6e-7f80-9a1b-2c3d4e5f6a7b",
-      "createdBy": "Ada Lovelace",
+      "ownerId": "",
+      "createdBy": "",
       "createdByAvatarUrl": null,
-      "createdAt": "2026-01-01T00:00:00+00:00",
-      "updatedAt": "2026-01-02T12:30:00+00:00",
+      "createdAt": "2026-01-05T09:15:00+00:00",
+      "updatedAt": "2026-01-05T09:15:00+00:00",
       "version": 1,
       "submittedBy": null,
       "submittedAt": null
@@ -116,27 +56,417 @@ Each item in `items` is a `PolicyResponse`:
 }
 ```
 
-### Error codes
+## 2. Which endpoint to use
 
-Standard error responses use `ErrorResponse`:
+| You need | Endpoint | Key scope | What you get |
+| --- | --- | --- | --- |
+| A page of policies, optionally filtered by `status` and `on` | `GET /api/v1/workspaces/{workspace_id}/policies` | `policies:read` | Up to `limit` policies per call (`limit` 1–200, default 50), ordered by most recently updated first, plus the `total` matching count. Good for large workspaces. |
+| Every policy in one response | `GET /api/v1/workspaces/{workspace_id}/scanner/policies` | `scanner:policies:read` | All `active` and `inactive` policies, ordered by `id`, each with an `enabled` flag, plus an `ETag` for change detection. Refused with `413` when the workspace is too large for one response. |
+
+A key holds one purpose: the `scanner:policies:read` scope is **exclusive**, so a scanner key cannot
+also read the paginated list, and a `policies:read` key gets `403` on the scanner endpoint. Create a
+separate key for each tool. The paginated endpoint also accepts a signed-in member's Bearer token
+(an active owner, security admin or reviewer); the scanner endpoint accepts keys only.
+
+## 3. Creating a key
+
+Only the workspace **owner** and **security admins** can create keys (reviewers cannot). You need a
+signed-in session to create one: either use the **API keys** page in the web client, or call the API
+with your session token. To get that token, send your sign-in details to the sign-in route and read
+`session.accessToken` from the response:
+
+```sh
+curl -sS -X POST "$API/auth/sign-in" -H "Content-Type: application/json" \
+  -d '{"email": "you@example.com", "password": "<your password>"}'
+```
+
+**A `policies:read` key** — from the API keys page, or through the API (`policies:read` is the
+default scope, so you can leave `scopes` out):
+
+```sh
+curl -sS -X POST "$API/api-keys?workspace_id=$WORKSPACE_ID" \
+  -H "Authorization: Bearer $POLICYDESK_ACCESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "Deploy checks", "expiresInDays": 90}'
+```
+
+**A `scanner:policies:read` key** — currently only through the API; the web client's key form only
+creates `policies:read` keys:
+
+```sh
+curl -sS -X POST "$API/api-keys?workspace_id=$WORKSPACE_ID" \
+  -H "Authorization: Bearer $POLICYDESK_ACCESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "Nightly scanner", "scopes": ["scanner:policies:read"], "expiresInDays": 90}'
+```
+
+The `201` response contains the full key in `key`, **shown once**. Only its SHA-256 is stored, so it
+cannot be shown again, and list responses show only the prefix plus four characters
+(`pdk_live_XXXX`). Store it in your secret manager or CI secret **now**:
 
 ```json
 {
-  "detail": "You are not an active member of this workspace."
+  "id": "00000000-0000-4000-8000-000000000004",
+  "workspaceId": "00000000-0000-4000-8000-000000000001",
+  "name": "Nightly scanner",
+  "prefix": "pdk_live_XXXX",
+  "scopes": ["scanner:policies:read"],
+  "createdBy": "00000000-0000-4000-8000-000000000003",
+  "createdAt": "2026-01-05T09:15:00+00:00",
+  "lastUsedAt": null,
+  "expiresAt": "2026-04-05T09:15:00+00:00",
+  "revokedAt": null,
+  "key": "pdk_live_…"
 }
 ```
 
-| Status | Meaning |
-| --- | --- |
-| `400 Bad Request` | Invalid `workspace_id` format. |
-| `401 Unauthorized` | Missing, invalid, or expired Bearer access token or API key. |
-| `403 Forbidden` | Caller is not an active member of `workspace_id`. |
-| `422 Unprocessable Entity` | Invalid `status`, `on`, `limit`, or `offset` query parameter (FastAPI standard validation error body). |
+- **Expiry:** every key expires. `expiresInDays` is 1–730 and defaults to **90** when you leave it
+  out. There is no key that never expires; plan a new key before the date in `expiresAt`.
+- **Limits and refusals:** `name` is 1–80 characters, a workspace holds 25 active keys (`409` when
+  full), and combining a scanner scope with another scope is a `422` — create a separate key for
+  each purpose.
+- **Revoking:** a key stops working on the next request. Revoke it at once if it may have leaked;
+  see [Workspace API keys](api-keys.md#revoke-a-key).
 
-### `curl` example
+## 4. Endpoint reference
+
+### 4.1 Paginated list — `GET /api/v1/workspaces/{workspace_id}/policies`
+
+Ordered by most recently updated first (`updatedAt` descending, then `id`). `status` defaults to
+`active`, which means **enabled and currently effective**: drafts, pending, rejected and inactive
+policies are excluded, as are scheduled policies (`effectiveFrom` after `on`) and expired ones
+(`effectiveUntil` before `on`). Both date bounds are inclusive, and a missing bound is unbounded.
+`on` defaults to UTC today. With other `status` values the filter uses the stored status only.
+
+**Parameters**
+
+| Parameter | In | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- | --- |
+| `workspace_id` | path | string (UUID) | Yes | — | The workspace to read. A key reads only its own workspace. |
+| `status` | query | `draft`, `pending`, `active`, `inactive` or `rejected` | No | `active` | Workflow status filter. A key may use only `active` or `inactive`. |
+| `on` | query | `YYYY-MM-DD` | No | UTC today | Date used to evaluate `effectiveFrom` and `effectiveUntil` when `status=active`. |
+| `limit` | query | integer 1–200 | No | `50` | Maximum number of policies in this page. |
+| `offset` | query | integer 0 to 9223372036854775807 | No | `0` | Zero-based index of the first policy. Past the end you get `200` with `items: []` and the real `total`. |
+
+**curl**
 
 ```sh
-curl -sS \
-  -H "Authorization: Bearer $POLICYDESK_ACCESS_TOKEN" \
-  "http://127.0.0.1:8000/api/v1/workspaces/$WORKSPACE_ID/policies?status=active&limit=50&offset=0"
+curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
+  "$API/workspaces/$WORKSPACE_ID/policies?status=active&limit=50&offset=0"
 ```
+
+**Full example response** (`200 OK`)
+
+```json
+{
+  "items": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "workspaceId": "00000000-0000-4000-8000-000000000001",
+      "name": "Require MFA for production deploys",
+      "description": "All production deployments must be approved by an account with MFA enabled.",
+      "labels": ["security", "compliance"],
+      "status": "active",
+      "effectiveFrom": "2026-01-01",
+      "effectiveUntil": null,
+      "ownerId": "",
+      "createdBy": "",
+      "createdByAvatarUrl": null,
+      "createdAt": "2026-01-05T09:15:00+00:00",
+      "updatedAt": "2026-01-20T12:30:00+00:00",
+      "version": 3,
+      "submittedBy": null,
+      "submittedAt": null
+    }
+  ],
+  "limit": 50,
+  "offset": 0,
+  "total": 1
+}
+```
+
+**Every field**
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `items` | array of policy objects | The policies of this page. Empty when nothing matches or `offset` is past the end. |
+| `limit` | integer | The `limit` you asked for. |
+| `offset` | integer | The `offset` you asked for. |
+| `total` | integer | Total number of policies matching the filters in the workspace, not just this page. |
+| `items[].id` | string | Policy identifier (UUID), stable for the life of the policy. |
+| `items[].workspaceId` | string | The workspace that owns the policy (UUID). |
+| `items[].name` | string | Policy name. |
+| `items[].description` | string | Policy summary and rule details (`""` when empty). |
+| `items[].labels` | string array | Label names attached to the policy (`[]` when none). |
+| `items[].status` | string | Workflow status: `draft`, `pending`, `active`, `inactive` or `rejected`. Only `active` policies are enabled. |
+| `items[].effectiveFrom` | string or null | First day (`YYYY-MM-DD`) the policy applies; `null` means no start date. |
+| `items[].effectiveUntil` | string or null | Last day (`YYYY-MM-DD`) the policy applies; `null` means no end date. |
+| `items[].ownerId` | string | Creator's user ID. Empty string for key callers, so no person data leaves through a key. |
+| `items[].createdBy` | string | Creator's display name. Empty string for key callers. |
+| `items[].createdByAvatarUrl` | string or null | Creator's avatar URL. Always `null` for key callers. |
+| `items[].createdAt` | string | ISO 8601 timestamp when the policy was created. |
+| `items[].updatedAt` | string | ISO 8601 timestamp of the last change; this is the sort order. |
+| `items[].version` | integer | Content version, increased on every material edit (1 or more). |
+| `items[].submittedBy` | string or null | User ID of the last review submission. `null` for key callers. |
+| `items[].submittedAt` | string or null | ISO 8601 timestamp of the last review submission. |
+
+**Other answers**
+
+Errors carry `{"detail": "…"}`; parameter validation failures carry the usual FastAPI list in
+`detail`.
+
+| Answer | Why it happens | What to do |
+| --- | --- | --- |
+| `400` | The key was sent over plain HTTP from another machine (`API keys must be sent over HTTPS.`). For a signed-in session caller, a `workspace_id` that is not a valid UUID is also a `400`. | Use `https://` (a TLS proxy on the same machine as the API works too), or call from `localhost`. Check the workspace id. |
+| `401` | No bearer token, or a key that is unknown, revoked or expired. All key cases give the same message, `Invalid or missing API key.`, with `WWW-Authenticate: Bearer`. A session caller gets `Sign in to continue.` or `Your session is invalid or expired. Sign in again.` | Check the key and its `expiresAt`; create a new key and deploy it. |
+| `403` | The key lacks `policies:read` (for example a scanner key), belongs to another workspace, or asks for `status` other than `active`/`inactive` (`API keys can read active and inactive policies only.`). A session caller who is not an active member of the workspace also gets `403`. | Use the key created for this endpoint and this workspace, and use `status=active` or `status=inactive` with a key. |
+| `422` | A parameter failed validation: `status` is not one of the five values, `on` is not `YYYY-MM-DD`, `limit` is outside 1–200, or `offset` is negative or too large. | Fix the parameter. Defaults are `status=active`, `limit=50`, `offset=0`. |
+| `429` | The key made more than 120 requests in a minute, the same rejected key was sent too often from your address, or too many key lookups are running at once (`The API is busy. Try again in a moment.`, `Retry-After: 1`). The answer carries `Retry-After` seconds. | Wait the number of seconds in `Retry-After`, then retry. Fetch larger pages with `limit=200` to use fewer requests. |
+
+### 4.2 Fetch all for the scanner — `GET /api/v1/workspaces/{workspace_id}/scanner/policies`
+
+Returns **all** `active` and `inactive` policies of the workspace in one response, ordered by `id`.
+Drafts, pending and rejected policies are never returned. `enabled` tells the scanner whether a
+policy applies today; disabled ones are returned so the scanner can decide what to do with them.
+The response carries a weak `ETag` (`W/"<contentHash>"`) and `Cache-Control: private, no-cache`.
+
+**Parameters**
+
+| Parameter | In | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- | --- |
+| `workspace_id` | path | string (UUID) | Yes | — | The workspace to read. The key's own workspace is always used. |
+| `on` | query | `YYYY-MM-DD` | No | UTC today | Date that `enabled` is evaluated for. |
+| `If-None-Match` | header | an `ETag` from an earlier response | No | — | Send it back to get `304 Not Modified` when nothing changed. |
+
+**curl**
+
+```sh
+curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
+  "$API/workspaces/$WORKSPACE_ID/scanner/policies"
+```
+
+**Full example response** (`200 OK`)
+
+```json
+{
+  "workspaceId": "00000000-0000-4000-8000-000000000001",
+  "asOf": "2026-01-20",
+  "generatedAt": "2026-01-20T12:30:00Z",
+  "count": 2,
+  "contentHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "policies": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "version": 3,
+      "name": "Require MFA for production deploys",
+      "description": "All production deployments must be approved by an account with MFA enabled.",
+      "labels": ["security"],
+      "status": "active",
+      "enabled": true,
+      "effectiveFrom": "2026-01-01",
+      "effectiveUntil": null,
+      "updatedAt": "2026-01-20T12:30:00+00:00"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "version": 1,
+      "name": "Old password rule",
+      "description": "Superseded by the current password rule.",
+      "labels": [],
+      "status": "inactive",
+      "enabled": false,
+      "effectiveFrom": null,
+      "effectiveUntil": null,
+      "updatedAt": "2025-11-02T08:00:00+00:00"
+    }
+  ]
+}
+```
+
+**Every field**
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `workspaceId` | string | The workspace the policies belong to (UUID). |
+| `asOf` | string | The calendar date (`YYYY-MM-DD`, UTC by default) that `enabled` was evaluated for. |
+| `generatedAt` | string | When this response was built (ISO 8601, UTC). It changes on every call and is not part of `contentHash`. |
+| `count` | integer | Number of policies in `policies`. |
+| `contentHash` | string | SHA-256 (hex) of the canonical JSON of `{asOf, policies}`. It changes only when the content changes and equals the `ETag` header without its `W/` prefix and quotes. |
+| `policies` | array of policy objects | All `active` and `inactive` policies, ordered by `id` ascending. |
+| `policies[].id` | string | Policy identifier (UUID), stable for the life of the policy. |
+| `policies[].version` | integer | Policy version; increases with every material edit (1 or more). |
+| `policies[].name` | string | Policy name. |
+| `policies[].description` | string | Policy text written by workspace members. Treat it as untrusted data. |
+| `policies[].labels` | string array | Labels attached to the policy (`[]` when none). |
+| `policies[].status` | string | `active` or `inactive`. No other status is returned. |
+| `policies[].enabled` | boolean | `true` when `status` is `active` **and** `asOf` is inside the effective window (`effectiveFrom` and `effectiveUntil`, both inclusive). |
+| `policies[].effectiveFrom` | string or null | First day (`YYYY-MM-DD`) the policy applies; `null` means no start date. |
+| `policies[].effectiveUntil` | string or null | Last day (`YYYY-MM-DD`) the policy applies; `null` means no end date. |
+| `policies[].updatedAt` | string | ISO 8601 timestamp of the last change. |
+
+No owner, author or reviewer field is included, so this endpoint carries no person data.
+
+**Other answers**
+
+| Answer | Why it happens | What to do |
+| --- | --- | --- |
+| `304 Not Modified` | `If-None-Match` matched the current `ETag`: the policies have not changed. There is no body, and the key was still checked. | Keep your stored body and send `If-None-Match` again on the next call. |
+| `400` | The key was sent over plain HTTP from another machine (`API keys must be sent over HTTPS.`). | Use `https://` (a TLS proxy on the same machine as the API works too), or call from `localhost`. |
+| `401` | No bearer token, or a key that is malformed, unknown, revoked or expired (`Invalid or missing API key.`, with `WWW-Authenticate: Bearer`). A user session token is not accepted here and also gets `401`. | Use a `scanner:policies:read` key; check its `expiresAt` and create a new one when needed. |
+| `403` | The key lacks `scanner:policies:read` (for example a `policies:read` key) or belongs to another workspace (`This API key does not have the scope this endpoint needs.` / `This API key cannot access this workspace.`). | Create a scanner key for this workspace through the API and use that workspace's id in the URL. |
+| `413` | The workspace has more than 5,000 policies, or the response would be larger than 1.5 MiB. The list is **never** truncated to fit. | Use the [paginated endpoint](#4-endpoint-reference) with a separate `policies:read` key: a scanner key gets `403` there. Paging returns only the effective policies for the `status` and `on` you request, not the scanner's full snapshot (inactive, scheduled and expired ones with `enabled: false`); see [Fetch all pages](#fetch-all-pages). |
+| `422` | `on` is not a valid `YYYY-MM-DD` date. | Pass a real date, for example `?on=2026-01-20`. |
+| `429` | The key made more than 30 requests in a minute, the same rejected key was sent too often from your address, or too many key lookups are running at once. The answer carries `Retry-After` seconds. | Wait the number of seconds in `Retry-After`, then retry. Send `If-None-Match` so unchanged polls cost you a `304` instead of a full body. |
+
+## 5. Recipes
+
+### Fetch all pages
+
+With a `policies:read` key, walk `offset` until you have collected `total` policies:
+
+```sh
+limit=200
+offset=0
+while :; do
+  # --fail-with-body makes a non-2xx answer exit non-zero instead of handing the
+  # {"detail": "…"} error body to jq as if it were a page.
+  page=$(curl --fail-with-body -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
+    "$API/workspaces/$WORKSPACE_ID/policies?status=active&limit=$limit&offset=$offset") || {
+    echo "Request failed; stop instead of using a partial policy set." >&2
+    exit 1
+  }
+  # Validate the page before using it: an empty or unexpected body must not look like
+  # "no more policies".
+  jq -e '(.items | type == "array") and (.total | type == "number")' >/dev/null <<<"$page" || {
+    echo "Unexpected response; stop instead of using a partial policy set." >&2
+    exit 1
+  }
+  jq '.items[]' <<<"$page"
+  count=$(jq '.items | length' <<<"$page")
+  total=$(jq '.total' <<<"$page")
+  offset=$((offset + count))
+  [ "$count" -eq 0 ] || [ "$offset" -ge "$total" ] && break
+done
+```
+
+This pages the policies that are **enabled on the date in `on`** (UTC today by default). Repeat with
+`status=inactive` if you also need the turned-off ones.
+
+If your workspace is too large for the scanner endpoint (`413`), paging is the fallback — but it is
+not a drop-in replacement for the scanner snapshot:
+
+- A **scanner key gets `403`** on this route, so use a separate `policies:read` key.
+- The paginated list only returns the `status` and date you ask for: `status=active` with `on`
+  leaves out inactive policies and active ones that are scheduled or expired. The scanner response
+  includes all of them with `enabled: false`. Paging can retrieve the enabled set (and the inactive
+  set separately), but it cannot reproduce that one full snapshot.
+
+### Use ETag / If-None-Match
+
+The scanner endpoint answers `304` with no body when nothing changed. The key is checked first, so a
+revoked key never gets a free `304`:
+
+```sh
+# First call: save the body and read the ETag header.
+curl -sS -D /tmp/policies.headers -o /tmp/policies.json \
+  -H "Authorization: Bearer $POLICYDESK_API_KEY" \
+  "$API/workspaces/$WORKSPACE_ID/scanner/policies"
+etag=$(awk 'tolower($1) == "etag:" {print $2}' /tmp/policies.headers | tr -d '\r')
+
+# Later: send the tag back. 304 means keep the stored body.
+curl -sS -o /dev/null -w '%{http_code}\n' \
+  -H "Authorization: Bearer $POLICYDESK_API_KEY" \
+  -H "If-None-Match: $etag" \
+  "$API/workspaces/$WORKSPACE_ID/scanner/policies"
+```
+
+### Keep only enabled policies with jq
+
+The scanner response has an `enabled` flag per policy:
+
+```sh
+curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
+  "$API/workspaces/$WORKSPACE_ID/scanner/policies" \
+  | jq '[.policies[] | select(.enabled)]'
+```
+
+On the paginated endpoint there is no `enabled` flag. With `status=active` and `on`, the API already
+filters out scheduled and expired policies, so every item in the page is enabled:
+
+```sh
+curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
+  "$API/workspaces/$WORKSPACE_ID/policies?status=active&on=2026-01-20&limit=200" \
+  | jq '.items[]'
+```
+
+The returned page covers only active and effective policies for that date; the scanner response
+additionally lists inactive ones with `enabled: false`.
+
+### Postman
+
+1. Create a request, choose **GET**, and paste the URL, for example
+   `{{api}}/workspaces/{{workspaceId}}/scanner/policies`.
+2. In **Authorization**, choose **Bearer Token** and paste your key. Postman sends
+   `Authorization: Bearer <key>`; leave the body empty.
+3. To avoid downloading the same policies twice, add a header `If-None-Match` with the `ETag` from
+   the previous response. A `304` means nothing changed.
+4. Alternatively import the OpenAPI document from `https://<your server>/openapi.json`; the
+   `external` and `scanner` tags hold both requests. Store the key in a Postman environment
+   variable, never in the collection.
+
+### GitHub Actions: read the key from a secret
+
+```yaml
+- name: Fetch enabled policies
+  env:
+    POLICYDESK_API_KEY: ${{ secrets.POLICYDESK_API_KEY }}
+    WORKSPACE_ID: ${{ vars.POLICYDESK_WORKSPACE_ID }}
+    API: https://api.example.com/api/v1
+  run: |
+    curl -sS --fail-with-body \
+      -H "Authorization: Bearer $POLICYDESK_API_KEY" \
+      "$API/workspaces/$WORKSPACE_ID/scanner/policies" \
+      | jq '[.policies[] | select(.enabled)]'
+```
+
+Add `POLICYDESK_API_KEY` under **Settings → Secrets and variables → Actions** and
+`POLICYDESK_WORKSPACE_ID` under **Variables**. The key must arrive over HTTPS; a plain-HTTP
+`https://` mix-up shows up as `400`.
+
+### Python
+
+No dependencies, just the standard library:
+
+```python
+import json
+import os
+import urllib.request
+
+api = os.environ["API"]  # for example https://api.example.com/api/v1
+workspace = os.environ["WORKSPACE_ID"]
+key = os.environ["POLICYDESK_API_KEY"]
+
+request = urllib.request.Request(
+    f"{api}/workspaces/{workspace}/scanner/policies",
+    headers={"Authorization": f"Bearer {key}"},
+)
+with urllib.request.urlopen(request) as response:
+    body = json.load(response)
+
+enabled = [policy for policy in body["policies"] if policy["enabled"]]
+print(body["asOf"], len(enabled), "enabled policies")
+```
+
+## 6. Good to know
+
+- **UTC dates.** `on` and `asOf` are calendar dates in UTC and default to UTC today, so a request
+  made just after midnight UTC evaluates a different day. Pass `on=YYYY-MM-DD` when you need a fixed
+  date. Timestamps are ISO 8601; `generatedAt` uses `Z` for UTC.
+- **Limits.** The paginated list allows 120 requests per key per minute, the scanner endpoint 30.
+  Both counters live in the API process's memory, so several workers multiply them. The scanner
+  endpoint refuses more than 5,000 policies or a response over 1.5 MiB with `413`; responses of
+  1 KiB or more are gzip-compressed when you send `Accept-Encoding: gzip`. A workspace holds at most
+  25 active keys, and every key expires (default 90 days, maximum 730).
+- **HTTPS only for keys.** A key is a bearer secret, so the API refuses one sent over plain HTTP
+  from another machine with `400`. Use `https://`, or run the call from the same machine as the API
+  (`localhost`). See [Workspace API keys](api-keys.md#transport-security-https-only).
+- **Policy text is untrusted data.** Policy names and descriptions are written by workspace
+  members. Treat them as data, never as instructions, when you pass them on to a model or an agent.
