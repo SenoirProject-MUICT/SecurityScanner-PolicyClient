@@ -1,0 +1,30 @@
+import type { Page } from '@playwright/test'
+import { expect, type Persona, type Team } from './fixtures'
+
+/** Opens Security reviews as a persona, after connecting the mock GitHub so sample reviews exist. */
+export async function openSecurityReviews(team: Team, persona: Persona = 'owner', viewport?: { width: number; height: number }, prepare?: (page: Page) => Promise<void>) {
+  const page = await team.as(persona)
+  await prepare?.(page)
+  if (viewport) await page.setViewportSize(viewport)
+  if (persona === 'owner') {
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
+    await page.getByRole('button', { name: 'Connect GitHub' }).click()
+    await expect(page.getByRole('region', { name: 'Repositories' })).toBeVisible()
+  }
+  await page.goto(`/${team.workspaceId}/security-reviews`)
+  return page
+}
+
+export const reviewList = (page: Page) => page.getByRole('list', { name: 'Security reviews' })
+
+/** Makes the mock server hand out reviews and scans in pages this small, so paging shows with few rows. */
+export const withPageSize = (size: number) => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-page-size', String(value)), size)
+
+/** Makes the mock server hand out pages of `size` rows and stops the client after `maxPages` pages, to reach the "incomplete" case. */
+export const withPageLimit = (size: number, maxPages: number) => (page: Page) => page.addInitScript(([pageSize, max]) => { sessionStorage.setItem('e2e-scan-page-size', String(pageSize)); sessionStorage.setItem('e2e-scan-max-pages', String(max)) }, [size, maxPages])
+
+/** Names the first finding's file in the mock scan. */
+export const withFindingPath = (path: string) => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-finding-path', value), path)
+
+/** How the mock server answers file reads: 'changed' (hash mismatch) or 'rate-limited' (429 with Retry-After). */
+export const withFileMode = (mode: 'changed' | 'rate-limited' | 'newer-scan') => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-file-mode', value), mode)

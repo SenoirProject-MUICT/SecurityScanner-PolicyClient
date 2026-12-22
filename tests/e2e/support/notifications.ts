@@ -11,6 +11,7 @@ export type SeedNotification = {
   type?: string
   body?: string | null
   link?: string | null
+  data?: Record<string, unknown>
   workspace?: { id: string; name: string } | null
 }
 
@@ -25,6 +26,7 @@ export function toRows(items: SeedNotification[], now = Date.now()) {
     title: item.title,
     body: item.body ?? null,
     link: item.link === undefined ? '/policies' : item.link,
+    ...(item.data ? { data: item.data } : {}),
     workspace: item.workspace === undefined ? { id: 'ws-acme', name: 'Acme Security' } : item.workspace,
     createdAt: new Date(now - (item.minutesAgo ?? index + 1) * MINUTE).toISOString(),
     readAt: item.read ? new Date(now).toISOString() : null,

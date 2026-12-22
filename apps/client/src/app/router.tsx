@@ -7,7 +7,7 @@ import { initializeAuthStore, useAuth } from '@/stores/auth-store'
 import { AppShell } from '@/components/app-shell'
 import { WorkspaceLoading } from '@/components/workspace-loading'
 import { useWorkspaceRole, useWorkspaces } from '@/libs/workspaces/hooks'
-import { canDraftWithAI, canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
+import { canDraftWithAI, canReviewScans, canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
 import type { WorkspaceRole } from '@/libs/workspaces/types'
 import { WorkspaceAccessDeniedPage, WorkspaceSetupPage } from '@/pages/workspace-setup/page'
 import { WorkspacesPage } from '@/pages/workspaces/page'
@@ -43,6 +43,11 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { path: 'team', element: <Navigate to="../workspace-management?section=members" replace /> },
       { element: <OwnerRouteLayout />, children: [
         { path: 'workspace-management', lazy: async () => ({ Component: (await import('@/pages/workspace-management/page')).WorkspaceManagementPage }) },
+      ] },
+      { element: <ScanReviewerRouteLayout />, children: [
+        { path: 'security-reviews', lazy: async () => ({ Component: (await import('@/pages/security-reviews/page')).SecurityReviewsPage }) },
+        { path: 'security-reviews/risk-types', lazy: async () => ({ Component: (await import('@/pages/security-reviews/risk-types-page')).RiskTypesPage }) },
+        { path: 'security-reviews/:reviewId', lazy: async () => ({ Component: (await import('@/pages/security-reviews/review-page')).SecurityReviewPage }) },
       ] },
       { element: <WriterRouteLayout />, children: [
         { path: 'assistant', lazy: async () => ({ Component: (await import('@/pages/assistant/page')).AssistantPage }) },
@@ -113,6 +118,11 @@ function AuthRoot() {
  */
 function OwnerRouteLayout() {
   return <RoleRouteLayout allow={canViewWorkspaceSettings} notice="Only the workspace owner can open this page" toastId="owner-route-guard" />
+}
+
+/** Security reviews: security admins and the owner, the same people the server lets in. */
+function ScanReviewerRouteLayout() {
+  return <RoleRouteLayout allow={canReviewScans} notice="Only a security admin or the workspace owner can open security reviews" toastId="scan-review-route-guard" />
 }
 
 /** Writer-only destinations: the assistant saves policies, so a reviewer is turned away the same way. */
