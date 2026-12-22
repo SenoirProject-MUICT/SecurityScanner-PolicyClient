@@ -15,7 +15,13 @@ test.describe('Repository layout', () => {
     expect(main.x + main.width - (list.x + list.width)).toBeLessThanOrEqual(32)
     expect(list.x - main.x).toBeLessThanOrEqual(32)
     expect(header.x - main.x).toBeLessThanOrEqual(32)
-    for (const column of ['Repository', 'Open pull requests', 'Needs attention', 'Last activity']) await expect(page.getByRole('region', { name: 'Repositories' }).getByText(column, { exact: true })).toBeVisible()
+    for (const control of [
+      page.getByRole('searchbox', { name: 'Filter repositories' }),
+      page.getByRole('button', { name: 'Needs attention' }),
+      page.getByRole('combobox', { name: 'Visibility' }),
+      page.getByRole('combobox', { name: 'Language' }),
+      page.getByRole('combobox', { name: 'Sort repositories' }),
+    ]) await expect(control).toBeVisible()
   })
 
   test('names each row for screen readers and offers to clear an empty filter @a11y', async ({ team }) => {
@@ -25,7 +31,7 @@ test.describe('Repository layout', () => {
     await expect(list.getByRole('link', { name: /^policydesk-web, private, 2 open pull requests, 2 with failing checks, 1 draft, updated / })).toBeVisible()
     await page.getByRole('searchbox', { name: 'Filter repositories' }).fill('zzz')
     await expect(page.getByText('No repositories match “zzz”.')).toBeVisible()
-    await page.getByRole('button', { name: 'Clear filter' }).click()
+    await page.getByRole('button', { name: 'Clear filter', exact: true }).click()
     await expect(list.getByRole('link')).toHaveCount(3)
     await page.keyboard.press('Escape')
     await page.locator('body').click({ position: { x: 5, y: 5 } })

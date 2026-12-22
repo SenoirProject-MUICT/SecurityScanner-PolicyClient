@@ -1,6 +1,7 @@
 export type RepositoryProvider = 'github'
 export type RepositorySyncStatus = 'idle' | 'syncing' | 'succeeded' | 'failed'
 export type RepositoryConnectionStatus = 'active' | 'suspended'
+export type RepositoryVisibility = 'public' | 'private' | 'internal'
 
 export type ConnectedRepository = {
   id: string
@@ -12,6 +13,12 @@ export type ConnectedRepository = {
   url: string
   defaultBranch: string
   isPrivate: boolean
+  description: string | null
+  language: string | null
+  starsCount: number
+  forksCount: number
+  visibility: RepositoryVisibility
+  updatedAt: string | null
   /** Only linked repositories have their pull requests imported. */
   isLinked: boolean
   syncStatus: RepositorySyncStatus

@@ -71,7 +71,9 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
   }
 
   const syncMenu = connection && <GithubSyncMenu connection={connection} problem={problem} canManage={canConnectGitHub} isSyncing={isSyncing} triggerRef={syncMenuRef} onSync={() => void runSync(connection)} onDisconnect={() => setDisconnectTarget(connection)} />
-  const notice = connection && problem && <GithubSyncNotice connection={connection} problem={problem} asOf={repositories.length ? countsFrom : null} canManage={canConnectGitHub} isSyncing={isSyncing} onSync={() => void runSync(connection)} />
+  const notice = connection && (problem === 'failed' || problem === 'suspended')
+    ? <GithubSyncNotice connection={connection} problem={problem} asOf={repositories.length ? countsFrom : null} canManage={canConnectGitHub} isSyncing={isSyncing} onSync={() => void runSync(connection)} />
+    : null
 
   const isPending = isLoading || isAccessLoading || (!connection && isStatusLoading)
   const description = isPending

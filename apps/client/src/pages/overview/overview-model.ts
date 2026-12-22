@@ -1,3 +1,5 @@
+export { failedSyncRepositoryCount } from '../../libs/repositories/attention'
+
 /**
  * Pure helpers for the Overview sections: labelled status rows, Coming up dates and the
  * Needs attention counts. No React, no hooks, no app imports.
@@ -129,11 +131,4 @@ const checkPriority = (state: PullRequestLike['checksState']) => state === 'fail
 /** Open pull requests with failing checks first, then running, passing, and unknown; newest first inside each group. */
 export function sortOpenPullRequests<T extends PullRequestLike>(requests: readonly T[]): T[] {
   return [...requests].sort((a, b) => checkPriority(a.checksState) - checkPriority(b.checksState) || b.updatedAt.localeCompare(a.updatedAt))
-}
-
-export function failedSyncRepositoryCount(connections: readonly { syncError: string | null; repositories: readonly { syncStatus: string }[] }[]) {
-  return connections.reduce((sum, connection) => {
-    const failed = connection.repositories.filter((repository) => repository.syncStatus === 'failed').length
-    return sum + (failed || (connection.syncError ? 1 : 0))
-  }, 0)
 }

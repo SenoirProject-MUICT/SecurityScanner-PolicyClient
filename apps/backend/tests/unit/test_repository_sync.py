@@ -115,6 +115,120 @@ def test_mirror_repositories_cleans_up_stale_requests_outside_workspace(monkeypa
     assert cleaned == [(["repo-uuid-1"], "ws-b")]
 
 
+def test_repository_values_stores_metadata_and_strips_nul_bytes():
+    connection = {"id": "conn-1", "workspace_id": "ws-1"}
+    repo = github.parse_repository(
+        data.repository(
+            10,
+            "api",
+            "acme",
+            description="Has \x00NUL",
+            language="Type\x00Script",
+            stargazers_count=19,
+            forks_count=4,
+            visibility="private",
+            updated_at="2026-02-02T00:00:00Z",
+        )
+    )
+
+    values = repository_sync.repository_values(connection, repo)
+
+    assert values["description"] == "Has NUL"
+    assert values["language"] == "TypeScript"
+    assert values["stargazers_count"] == 19
+    assert values["forks_count"] == 4
+    assert values["visibility"] == "private"
+    assert values["provider_updated_at"] == "2026-02-02T00:00:00Z"
+
+
+def test_map_connection_serializes_repository_metadata_with_legacy_visibility_fallback(monkeypatch):
+    from collections import Counter
+    from types import SimpleNamespace
+
+    from policydesk_api.services import repository_connections
+
+    monkeypatch.setattr(
+        repository_connections,
+        "get_github_app",
+        lambda: SimpleNamespace(
+            installation_settings_url=lambda login, _type, iid: (
+                f"https://github.com/{login}/settings/installations/{iid}"
+            )
+        ),
+    )
+
+    connection_row = {
+        "id": "conn-1",
+        "workspace_id": "ws-1",
+        "provider": "github",
+        "installation_id": 42,
+        "account_login": "acme",
+        "account_type": "Organization",
+        "status": "active",
+        "created_at": "2026-01-01T00:00:00Z",
+        "sync_error": None,
+        "last_synced_at": "2026-01-02T00:00:00Z",
+    }
+    repos = [
+        {
+            "id": "repo-1",
+            "connection_id": "conn-1",
+            "provider": "github",
+            "owner": "acme",
+            "name": "web",
+            "full_name": "acme/web",
+            "html_url": "https://github.com/acme/web",
+            "default_branch": "main",
+            "is_private": True,
+            "description": "Web app",
+            "language": "TypeScript",
+            "stargazers_count": 25,
+            "forks_count": 6,
+            "visibility": "internal",
+            "provider_updated_at": "2026-02-01T00:00:00Z",
+            "is_linked": True,
+            "sync_status": "succeeded",
+            "sync_error": None,
+            "last_synced_at": "2026-02-01T00:00:00Z",
+        },
+        {
+            "id": "repo-2",
+            "connection_id": "conn-1",
+            "provider": "github",
+            "owner": "acme",
+            "name": "legacy",
+            "full_name": "acme/legacy",
+            "html_url": "https://github.com/acme/legacy",
+            "default_branch": "main",
+            "is_private": True,
+            "is_linked": True,
+            "sync_status": "idle",
+            "sync_error": None,
+            "last_synced_at": None,
+        },
+    ]
+
+    mapped = repository_connections._map_connection(connection_row, repos, Counter({"repo-1": 2}))
+    first, second = mapped["repositories"]
+    assert (
+        first["description"],
+        first["language"],
+        first["starsCount"],
+        first["forksCount"],
+        first["visibility"],
+        first["updatedAt"],
+        first["openRequestCount"],
+    ) == ("Web app", "TypeScript", 25, 6, "internal", "2026-02-01T00:00:00Z", 2)
+    assert (
+        second["description"],
+        second["language"],
+        second["starsCount"],
+        second["forksCount"],
+        second["visibility"],
+        second["updatedAt"],
+    ) == (None, None, 0, 0, "private", None)
+
+
 @pytest.mark.parametrize("error", [github.GitHubNotFound("lost"), RuntimeError("unexpected")])
 def test_failed_repository_sync_notifies_with_a_daily_dedupe_key(monkeypatch, error):
     update_status = Mock()

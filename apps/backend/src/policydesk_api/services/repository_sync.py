@@ -37,6 +37,12 @@ def repository_values(connection: dict, repo: github.Repository) -> dict:
         "html_url": _clean_text(repo.html_url) or "",
         "default_branch": _clean_text(repo.default_branch) or "",
         "is_private": repo.is_private,
+        "description": _clean_text(repo.description) or None,
+        "language": _clean_text(repo.language) or None,
+        "stargazers_count": max(0, int(repo.stargazers_count)),
+        "forks_count": max(0, int(repo.forks_count)),
+        "visibility": repo.visibility,
+        "provider_updated_at": _clean_text(repo.updated_at) or None,
     }
 
 

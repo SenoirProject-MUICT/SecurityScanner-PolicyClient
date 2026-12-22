@@ -14,6 +14,12 @@ def repository(repository_id=10, name="web-app", owner="octo", **extra) -> dict:
         "html_url": f"https://github.com/{owner}/{name}",
         "default_branch": "main",
         "private": True,
+        "description": "Policy Desk web application",
+        "language": "TypeScript",
+        "stargazers_count": 12,
+        "forks_count": 3,
+        "visibility": "private",
+        "updated_at": "2026-01-05T00:00:00Z",
         **extra,
     }
 

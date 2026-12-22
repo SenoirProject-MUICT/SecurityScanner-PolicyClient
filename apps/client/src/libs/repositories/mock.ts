@@ -190,12 +190,25 @@ function toSummary(detail: ReviewRequestDetail): ReviewRequest {
 }
 
 function withOpenCounts(record: MockWorkspaceRecord): RepositoryConnection {
+  const fallbacks = new Map(
+    buildMockRepositories(record.connection.id, record.connection.lastSyncedAt ?? record.connection.connectedAt)
+      .map((repository) => [repository.name, repository]),
+  )
   return {
     ...record.connection,
-    repositories: record.connection.repositories.map((repository) => ({
-      ...repository,
-      openRequestCount: record.requests.filter((request) => request.repositoryId === repository.id && request.state === 'open').length,
-    })),
+    repositories: record.connection.repositories.map((repository) => {
+      const fallback = fallbacks.get(repository.name)
+      return {
+        ...repository,
+        description: repository.description !== undefined ? repository.description : (fallback?.description ?? null),
+        language: repository.language !== undefined ? repository.language : (fallback?.language ?? null),
+        starsCount: typeof repository.starsCount === 'number' && Number.isFinite(repository.starsCount) ? repository.starsCount : (fallback?.starsCount ?? 0),
+        forksCount: typeof repository.forksCount === 'number' && Number.isFinite(repository.forksCount) ? repository.forksCount : (fallback?.forksCount ?? 0),
+        visibility: repository.visibility ?? fallback?.visibility ?? (repository.isPrivate ? 'private' : 'public'),
+        updatedAt: repository.updatedAt !== undefined ? repository.updatedAt : (fallback?.updatedAt ?? repository.lastSyncedAt ?? null),
+        openRequestCount: record.requests.filter((request) => request.repositoryId === repository.id && request.state === 'open').length,
+      }
+    }),
   }
 }
 

@@ -28,7 +28,19 @@ def test_a_suspended_installation():
 
 
 def test_a_repository():
-    parsed = github.parse_repository(data.repository(10, "api", "acme"))
+    parsed = github.parse_repository(
+        data.repository(
+            10,
+            "api",
+            "acme",
+            description="Core API service",
+            language="Python",
+            stargazers_count=42,
+            forks_count=7,
+            visibility="internal",
+            updated_at="2026-02-01T12:00:00Z",
+        )
+    )
 
     assert (parsed.full_name, parsed.owner, parsed.default_branch, parsed.is_private) == (
         "acme/api",
@@ -36,6 +48,42 @@ def test_a_repository():
         "main",
         True,
     )
+    assert (
+        parsed.description,
+        parsed.language,
+        parsed.stargazers_count,
+        parsed.forks_count,
+        parsed.visibility,
+        parsed.updated_at,
+    ) == ("Core API service", "Python", 42, 7, "internal", "2026-02-01T12:00:00Z")
+
+
+def test_a_repository_falls_back_for_visibility_counts_and_updated_at():
+    parsed_private = github.parse_repository(
+        data.repository(
+            private=True,
+            visibility=None,
+            description=None,
+            language=None,
+            stargazers_count=-5,
+            forks_count=None,
+            updated_at=None,
+            pushed_at="2026-03-01T00:00:00Z",
+        )
+    )
+    assert (
+        parsed_private.visibility,
+        parsed_private.description,
+        parsed_private.language,
+        parsed_private.stargazers_count,
+        parsed_private.forks_count,
+        parsed_private.updated_at,
+    ) == ("private", None, None, 0, 0, "2026-03-01T00:00:00Z")
+
+    parsed_public = github.parse_repository(
+        data.repository(private=False, visibility="unknown", updated_at=None, pushed_at=None)
+    )
+    assert (parsed_public.visibility, parsed_public.updated_at) == ("public", None)
 
 
 def test_an_empty_repository_has_no_default_branch():
