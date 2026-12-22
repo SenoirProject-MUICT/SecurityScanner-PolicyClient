@@ -7,6 +7,7 @@ import { SidebarNav } from '@/components/shell/sidebar-nav'
 import { SidebarCards } from '@/components/shell/sidebar-cards'
 import { ShellFooter, type FooterLayout } from '@/components/shell/shell-footer'
 import { SidebarTools } from '@/components/shell/sidebar-tools'
+import { SidebarHelp } from '@/components/shell/sidebar-help'
 import { WorkspaceMenu } from '@/components/shell/workspace-menu-dialog'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
 import { canCreatePolicy } from '@/libs/workspaces/permissions'
@@ -74,6 +75,8 @@ export function AppSidebar({ workspaceId, workspaceName, workspaces, onSelectWor
     </SidebarContent>
     <SidebarFooter className="app-sidebar-footer">
       <SidebarCards layout={layout} onCloseDrawer={() => setOpenMobile(false)} />
+      {/* Phones get this row in the workspace menu instead. */}
+      {!isMobile && <SidebarHelp />}
       <ShellFooter layout={layout} workspaceId={workspaceId} onCloseDrawer={() => setOpenMobile(false)} />
     </SidebarFooter>
   </Sidebar>

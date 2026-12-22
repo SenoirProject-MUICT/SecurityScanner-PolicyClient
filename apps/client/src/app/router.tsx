@@ -24,7 +24,14 @@ import { SetupGate } from '@/components/setup/setup-gate'
 import { MaintenancePage } from '@/components/maintenance/maintenance-page'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
 
-const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, children: [
+const router = createBrowserRouter([
+// The public help site: before :workspaceId and outside AuthRoot, so no setup gate, sign-in guard or workspace request.
+{ path: '/help', errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, lazy: async () => ({ Component: (await import('@/pages/help/help-shell')).HelpShell }), children: [
+  { index: true, loader: () => replace('/help/api') },
+  { path: 'api', lazy: async () => ({ Component: (await import('@/pages/help/api-guide-page')).ApiGuidePage }) },
+  { path: '*', lazy: async () => ({ Component: (await import('@/pages/help/not-found-page')).HelpNotFoundPage }) },
+] },
+{ element: <AuthRoot />, errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, children: [
   { path: '/login', lazy: async () => ({ Component: (await import('@/pages/login/page')).LoginPage }) },
   { path: '/maintenance', element: <MaintenancePage standalone /> },
   { element: <ProtectedLayout />, children: [
