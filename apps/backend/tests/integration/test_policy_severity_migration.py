@@ -20,7 +20,7 @@ from tests.integration.test_policy_versions_migration import _Rest, _run_cli
 MIGRATIONS = Path(__file__).parents[2] / "supabase" / "migrations"
 TARGET_MIGRATION = "20261222010000_policy_severity.sql"
 WORKER = int(re.sub(r"\D", "", os.environ.get("PYTEST_XDIST_WORKER", "0")) or 0)
-PORT_BASE = int(os.environ.get("PD_SEVERITY_MIGRATION_PORT_BASE", "56840")) + 16 * WORKER
+PORT_BASE = int(os.environ.get("PD_SEVERITY_MIGRATION_PORT_BASE", "16020")) + 16 * WORKER
 
 
 def test_existing_policies_and_versions_become_medium_and_the_file_can_run_again():

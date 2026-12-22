@@ -19,7 +19,7 @@ from tests.integration.test_platform_setup_migration import MIGRATIONS, Rest, ru
 
 NEW_MIGRATION = "20261217000000_setup_github_app_state.sql"
 WORKER = int(re.sub(r"\D", "", os.environ.get("PYTEST_XDIST_WORKER", "0")) or 0)
-PORT_BASE = int(os.environ.get("PD_SETUP_STATE_MIGRATION_PORT_BASE", "56640")) + 16 * WORKER
+PORT_BASE = int(os.environ.get("PD_SETUP_STATE_MIGRATION_PORT_BASE", "15720")) + 16 * WORKER
 TABLE = "github_app_setup_states"
 EXPIRES = "2099-01-01T00:00:00+00:00"
 

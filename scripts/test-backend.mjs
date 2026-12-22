@@ -52,7 +52,7 @@ function install() {
 function startSupabase() {
   checkDocker()
   const workdir = mkdtempSync(path.join(tmpdir(), 'pd-backend-tests-'))
-  const port = Number(env.PD_TEST_PORT_BASE || 56320)
+  const port = Number(env.PD_TEST_PORT_BASE || 15020)
   mkdirSync(path.join(workdir, 'supabase'))
   cpSync(path.join(backend, 'supabase', 'migrations'), path.join(workdir, 'supabase', 'migrations'), { recursive: true })
   writeFileSync(path.join(workdir, 'supabase', 'config.toml'), [
