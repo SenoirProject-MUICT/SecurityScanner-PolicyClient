@@ -43,7 +43,7 @@ Run these from the repository root. The first run installs the test dependencies
 
 Extra arguments go to pytest, for example `pnpm test:backend:unit -k policy`.
 
-The integration tests run the real FastAPI app against Supabase, with GitHub faked in-process. The command starts a temporary project (its own `project_id`, ports 56320–56324), applies every migration to an empty database, and removes it afterwards; your `policies-client` data is never touched. The temporary project runs the storage service too, so the image upload tests exercise real object storage. Set `PD_TEST_PORT_BASE` if those ports are taken, and `PD_TEST_WORKERS` to change the number of parallel workers (4). To reuse a stack you already run, set `VERIFY_SUPABASE_WORKDIR` to its directory; the tests refuse `policies-client`.
+The integration tests run the real FastAPI app against Supabase, with GitHub faked in-process. The command starts a temporary project (its own `project_id`, ports 15020–15024, outside Linux's ephemeral range), applies every migration to an empty database, and removes it afterwards; your `policies-client` data is never touched. The temporary project runs the storage service too, so the image upload tests exercise real object storage. Set `PD_TEST_PORT_BASE` if those ports are taken, and `PD_TEST_WORKERS` to change the number of parallel workers (4). To reuse a stack you already run, set `VERIFY_SUPABASE_WORKDIR` to its directory; the tests refuse `policies-client`.
 
 Without `VERIFY_SUPABASE_WORKDIR`, a bare `pytest` in `apps/backend` runs the unit tests and skips the integration tests. Neither suite reads `apps/backend/.env`. The `unit` and `integration` markers follow the folders.
 

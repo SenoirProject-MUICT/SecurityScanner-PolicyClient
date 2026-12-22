@@ -23,7 +23,7 @@ ROLE_MIGRATION = "20261214120000_three_role_permission_model.sql"
 PASSWORD = "migration-test-password"
 # Each xdist worker builds its own project, on its own port block.
 WORKER = int(re.sub(r"\D", "", os.environ.get("PYTEST_XDIST_WORKER", "0")) or 0)
-PORT_BASE = int(os.environ.get("PD_ROLE_MIGRATION_PORT_BASE", "56520")) + 16 * WORKER
+PORT_BASE = int(os.environ.get("PD_ROLE_MIGRATION_PORT_BASE", "15620")) + 16 * WORKER
 
 
 def cli() -> str:
