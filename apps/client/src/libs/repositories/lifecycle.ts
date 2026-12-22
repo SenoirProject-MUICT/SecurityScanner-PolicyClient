@@ -17,9 +17,10 @@ export function describeChecks(status: PullRequestStatus) {
   const requiredRunning = running.filter((check) => check.required)
   const holding = requiredFailed.length ? label(requiredFailed) : requiredRunning.length ? 'required checks are still running' : null
   if (failed.length) return { status: 'failure' as const, summary: `${label(failed)}${running.length ? ` · ${running.length} running` : ''}`, holding }
+  // The list is capped, so a failure beyond it shows only in GitHub's rollup, even while listed checks still run.
+  if (status.checksTruncated && status.checksState === 'failure') return { status: 'failure' as const, summary: `A check that is not listed failed${running.length ? ` · ${running.length} running` : ''}`, holding }
   if (running.length) return { status: 'in_progress' as const, summary: `${running.length} ${running.length === 1 ? 'check' : 'checks'} running`, holding }
   // The list is capped, so a check beyond it shows only in GitHub's rollup.
-  if (status.checksTruncated && status.checksState === 'failure') return { status: 'failure' as const, summary: 'A check that is not listed failed', holding: null }
   if (status.checksTruncated && status.checksState === 'pending') return { status: 'in_progress' as const, summary: 'Checks that are not listed are running', holding: null }
   if (!status.checks.length) return { status: 'neutral' as const, summary: 'No checks reported', holding: null }
   const { passed, skipped } = countQuiet(status.checks)

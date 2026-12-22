@@ -108,6 +108,15 @@ test.describe('Pull request verdict', () => {
     expect(describeChecks(truncated('pending'))).toMatchObject({ status: 'in_progress', summary: 'Checks that are not listed are running', holding: null })
   })
 
+  test('a failing rollup is not hidden by a check that is still running @regression', async () => {
+    const truncated = (required: boolean) => status({ checks: [check('Preview', 'in_progress', required)], checksTruncated: true, checksState: 'failure' })
+    expect(describeChecks(truncated(false))).toMatchObject({ status: 'failure', summary: 'A check that is not listed failed · 1 running', holding: null })
+    expect(verdict(truncated(false)).why).toBe('A check that is not required failed, no conflicts.')
+    // A required check still running keeps holding the merge.
+    expect(describeChecks(truncated(true))).toMatchObject({ status: 'failure', holding: 'required checks are still running' })
+    expect(verdict(truncated(true)).headline).toBe('Waiting for 1 check')
+  })
+
   test('uses GitHub’s own reason once the account is authorized @regression', async () => {
     expect(verdict(status({ isDraft: true, ...linked('This is a draft.') })).why).toBe('This is a draft.')
   })
