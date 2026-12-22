@@ -22,6 +22,9 @@ const app = {
 }
 // GitHub's page size is up to 100; a tiny one makes the API prove it follows pagination.
 const PAGE_SIZE = 2
+// The one person who signs in. Every 'User' account here stands for their own, so it carries their id:
+// a personal account can only be connected by the person it belongs to.
+const USER_ID = 5150
 
 if (keyFile && process.argv.includes('--generate-key')) {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
@@ -43,8 +46,8 @@ function freshState() {
   return {
     seed,
     accounts: [
-      { login: 'octo-verify', type: 'User' },
-      { login: 'verify-org', type: 'Organization' },
+      { id: USER_ID, login: 'octo-verify', type: 'User' },
+      { id: 6160, login: 'verify-org', type: 'Organization' },
     ],
     installations: [],
     nextInstallation: 1,
@@ -236,9 +239,11 @@ async function api(request, response, url, path) {
     match = /^\/user\/installations\/(\d+)\/repositories$/.exec(path)
     const owned = state.installations.find((item) => item.id === Number(match?.[1]))
     if (!owned) return notFound(response)
-    return paginate(response, url, owned.repositories.filter((repo) => !state.hiddenFromUser.includes(repo.name)).map(repositoryJson), 'repositories')
+    return paginate(response, url, owned.repositories.filter((repo) => !state.hiddenFromUser.includes(repo.name))
+      // GitHub says what the signed-in person may do on each; connecting an organization needs admin.
+      .map((repo) => ({ ...repositoryJson(repo), permissions: { admin: true, push: true, pull: true } })), 'repositories')
   }
-  if (path === '/user') return isUser(request) ? send(response, 200, { id: 5150, login: USER_LOGIN }) : send(response, 401, { message: 'Bad credentials' })
+  if (path === '/user') return isUser(request) ? send(response, 200, { id: USER_ID, login: USER_LOGIN }) : send(response, 401, { message: 'Bad credentials' })
   const action = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)(\/merge)?$/.exec(path)
   if (action && (request.method === 'PUT' || request.method === 'PATCH')) {
     const owner = state.installations.find((item) => item.repositories.some((repo) => repo.owner === action[1] && repo.name === action[2]))
@@ -347,7 +352,7 @@ async function control(request, response, path) {
   }
   // Tests running side by side each install the App on an account of their own.
   if (path === '/_control/add-account') {
-    state.accounts.push({ login: body.login, type: 'User' })
+    state.accounts.push({ id: USER_ID, login: body.login, type: 'User' })
     return send(response, 200, {})
   }
   if (path === '/_control/settings') {
