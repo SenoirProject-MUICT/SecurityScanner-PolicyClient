@@ -78,6 +78,16 @@ test.describe('Sidebar structure', () => {
     })
   }
 
+  test('draws New policy as a ghost button with no border or background at rest @regression', async ({ page }) => {
+    await openMockWorkspace(page)
+    await settleLayout(page)
+    const style = await page.getByRole('button', { name: 'New policy' }).evaluate((element) => {
+      const box = getComputedStyle(element)
+      return { borderWidth: box.borderTopWidth, background: box.backgroundColor, shadow: box.boxShadow }
+    })
+    expect(style).toEqual({ borderWidth: '0px', background: 'rgba(0, 0, 0, 0)', shadow: 'none' })
+  })
+
   test('keeps 4px between destination rows @regression', async ({ page }) => {
     await openMockWorkspace(page)
     await expect(navLink(page, 'Overview')).toBeVisible()
