@@ -5,21 +5,25 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ChangedFilesList } from '@/components/changed-files-list'
 import { PullRequestActions } from '@/components/pull-request-actions'
 import { PullRequestSpine } from '@/components/pull-request-spine'
-import { CheckStatusIcon, PullRequestChecks } from '@/components/pull-request-checks'
+import { CheckStatusIcon } from '@/components/pull-request-checks'
+import { PullRequestScanner } from '@/components/pull-request-scanner'
+import { PullRequestWorkflows } from '@/components/pull-request-workflows'
+import { ScannerVerdict } from '@/components/scanner-verdict'
+import { trustedVerdict, usePullRequestScans, useWorkflowChecks, type ScanRun } from '@/libs/repositories/scanner'
 import { PullRequestDescription } from '@/components/pull-request-description'
-import { ChecksSkeleton, FilesSkeleton, MergeBarSkeleton, PullRequestSkeleton } from '@/components/pull-request-skeleton'
+import { FilesSkeleton, MergeBarSkeleton, PullRequestSkeleton } from '@/components/pull-request-skeleton'
 import { ReviewStateBadge } from '@/components/review-request-card'
 import { formatRelative } from '@/libs/repositories/format'
-import { usePullRequestStatus, useReviewRequest, useReviewRequestFiles } from '@/libs/repositories/hooks'
+import { usePullRequestStatus, useRepositoryConnections, useReviewRequest, useReviewRequestFiles } from '@/libs/repositories/hooks'
 import { useMediaQuery } from '@/libs/hooks/use-media-query'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { useGithubLinkReturn } from '@/libs/repositories/use-github-link-return'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
-import { canActOnPullRequests } from '@/libs/workspaces/permissions'
+import { canActOnPullRequests, canRead } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { checksNoun, usePreferencesStore } from '@/stores/preferences-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import type { CheckStatus, ChecksState } from '@/libs/repositories'
+import type { CheckStatus, ChecksState, PullRequestStatus, ReviewRequest } from '@/libs/repositories'
 
 type ReviewTab = 'detail' | 'pipeline' | 'changes'
 
@@ -45,6 +49,12 @@ export function ReviewDetailPage() {
   const { role } = useWorkspaceRole()
   const { request, isLoading, isPartial, error } = useReviewRequest(requestId)
   const live = usePullRequestStatus(requestId)
+  const scans = usePullRequestScans(request ?? undefined, workspaceId)
+  const { connections } = useRepositoryConnections()
+  const headSha = live.status?.headSha ?? request?.headSha
+  const currentScan = scans.data?.find((scan) => scan.head_sha === headSha && scan.is_current_trusted && scan.authority === 'trusted')
+  const verdict = trustedVerdict(currentScan)
+  const defaultBranch = connections.flatMap((connection) => connection.repositories).find((repo) => repo.id === repositoryId)?.defaultBranch ?? request?.targetBranch ?? 'main'
   const wide = useMediaQuery('(min-width: 1024px)')
   const filesQuery = useReviewRequestFiles(requestId, { enabled: activeTab === 'changes' })
   useGithubLinkReturn(requestId ?? '')
@@ -91,6 +101,7 @@ export function ReviewDetailPage() {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
         <ReviewStateBadge state={live.status?.state ?? request.state} isDraft={live.status?.isDraft ?? request.isDraft} />
         <span className="flex items-center gap-1.5"><Avatar name={request.author.login} src={request.author.avatarUrl} size={24} /><span className="font-medium text-foreground">{request.author.login}</span></span>
+        {verdict && <ScannerVerdict verdict={verdict} pill />}
         <span>Updated {formatRelative(request.updatedAt)}</span>
       </div>
     </header>
@@ -113,11 +124,11 @@ export function ReviewDetailPage() {
         <section aria-label="Description" className="mb-10"><PullRequestDescription text={request.description} /></section>
       </TabsContent>
       <TabsContent value="pipeline">
-        {live.status
-          ? <PullRequestChecks status={live.status} requestUrl={request.url} />
-          : live.isLoading
-            ? <ChecksSkeleton />
-            : <section aria-label={checksTitle} className="mb-10"><h2 className="text-lg font-medium">{checksTitle}</h2><p className="text-sm text-muted-foreground">{checksTitle} are unavailable.</p></section>}
+        {activeTab === 'pipeline' && <Pipeline
+          request={headSha === request.headSha ? request : { ...request, headSha: headSha ?? request.headSha }}
+          scans={scans} currentScan={currentScan} defaultBranch={defaultBranch} canViewLogs={canRead(role)}
+          canReview={canActOnPullRequests(role)} status={live.status} statusLoading={live.isLoading}
+        />}
       </TabsContent>
       <TabsContent value="changes">
         {waitingForFiles
@@ -132,5 +143,30 @@ export function ReviewDetailPage() {
     </Tabs>
     </div>
     </div>
+  </>
+}
+
+function Pipeline({ request, scans, currentScan, defaultBranch, canViewLogs, canReview, status, statusLoading }: {
+  request: ReviewRequest
+  scans: ReturnType<typeof usePullRequestScans>
+  currentScan: ScanRun | undefined
+  defaultBranch: string
+  canViewLogs: boolean
+  canReview: boolean
+  status: PullRequestStatus | null
+  statusLoading: boolean
+}) {
+  const checks = useWorkflowChecks(request, canViewLogs)
+  const scannerJobs = new Map((checks.data?.head_sha === request.headSha ? checks.data.runs : []).flatMap((run) => {
+    const job = run.jobs.find((item) => item.is_scanner)
+    return job ? [[`${run.id}:${run.run_attempt}`, job] as const] : []
+  }))
+  const isScanning = [...scannerJobs.values()].some((job) => job.status !== 'completed')
+    || Boolean(scans.data?.some((scan) => scan.head_sha === request.headSha && scan.status === 'scanning'))
+
+  return <>
+    <PullRequestScanner request={request} scans={scans} current={currentScan} defaultBranch={defaultBranch}
+      canReview={canReview} scannerJobs={canViewLogs ? scannerJobs : undefined} isScanning={isScanning} />
+    <PullRequestWorkflows request={request} status={status} statusLoading={statusLoading} canViewLogs={canViewLogs} checks={checks} />
   </>
 }

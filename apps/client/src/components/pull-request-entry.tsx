@@ -1,3 +1,5 @@
+import { ScannerVerdict } from '@/components/scanner-verdict'
+import { useRepositoryVerdict } from '@/libs/repositories/scanner'
 import { Link } from 'react-router'
 import { formatRelative } from '@/libs/repositories/format'
 import { repositoryName } from '@/libs/repositories/pull-request-groups'
@@ -15,6 +17,7 @@ const dot = <span aria-hidden="true">·</span>
 
 /** One pull request as a readable entry: the title, then one flowing line of status, repository, person, branch and time. */
 export function PullRequestEntry({ request, to }: { request: ReviewRequest; to: string }) {
+  const verdict = useRepositoryVerdict(request)
   const checks = request.state === 'open' && request.checksState ? checksLine[request.checksState] : null
   const merged = request.state === 'merged'
   return <Link to={to} className="block rounded-[var(--radius-item)] px-3 py-3 transition-colors duration-[var(--motion-fast)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] max-sm:min-h-18 max-sm:px-1">
@@ -24,6 +27,7 @@ export function PullRequestEntry({ request, to }: { request: ReviewRequest; to: 
     </span>
     <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
       {checks && <><span className="inline-flex items-center gap-1 font-medium text-foreground"><CheckStatusIcon status={checks.status} className="size-3.5" />{checks.label}</span>{dot}</>}
+      {verdict && <><ScannerVerdict verdict={verdict} />{dot}</>}
       {request.isDraft && request.state === 'open' && <><span>Draft</span>{dot}</>}
       {merged && <><span>Merged</span>{dot}</>}
       <span className="font-medium text-foreground">{repositoryName(request)}</span>{dot}
