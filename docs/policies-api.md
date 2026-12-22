@@ -38,6 +38,7 @@ A trimmed example response (one policy instead of a full page):
       "description": "All production deployments must be approved by an account with MFA enabled.",
       "labels": ["security"],
       "status": "active",
+      "severity": "high",
       "effectiveFrom": null,
       "effectiveUntil": null,
       "ownerId": "",
@@ -143,6 +144,7 @@ policies are excluded, as are scheduled policies (`effectiveFrom` after `on`) an
 | `workspace_id` | path | string (UUID) | Yes | — | The workspace to read. A key reads only its own workspace. |
 | `status` | query | `draft`, `pending`, `active`, `inactive` or `rejected` | No | `active` | Workflow status filter. A key may use only `active` or `inactive`. |
 | `on` | query | `YYYY-MM-DD` | No | UTC today | Date used to evaluate `effectiveFrom` and `effectiveUntil` when `status=active`. |
+| `severity` | query | `low`, `medium` or `high` | No | all | Only policies of this severity. |
 | `limit` | query | integer 1–200 | No | `50` | Maximum number of policies in this page. |
 | `offset` | query | integer 0 to 9223372036854775807 | No | `0` | Zero-based index of the first policy. Past the end you get `200` with `items: []` and the real `total`. |
 
@@ -165,6 +167,7 @@ curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
       "description": "All production deployments must be approved by an account with MFA enabled.",
       "labels": ["security", "compliance"],
       "status": "active",
+      "severity": "high",
       "effectiveFrom": "2026-01-01",
       "effectiveUntil": null,
       "ownerId": "",
@@ -197,6 +200,7 @@ curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
 | `items[].description` | string | Policy summary and rule details (`""` when empty). |
 | `items[].labels` | string array | Label names attached to the policy (`[]` when none). |
 | `items[].status` | string | Workflow status: `draft`, `pending`, `active`, `inactive` or `rejected`. Only `active` policies are enabled. |
+| `items[].severity` | string | How serious it is if the policy is broken: `low`, `medium` or `high`. Never `null`; policies that never set it are `medium`. |
 | `items[].effectiveFrom` | string or null | First day (`YYYY-MM-DD`) the policy applies; `null` means no start date. |
 | `items[].effectiveUntil` | string or null | Last day (`YYYY-MM-DD`) the policy applies; `null` means no end date. |
 | `items[].ownerId` | string | Creator's user ID. Empty string for key callers, so no person data leaves through a key. |
@@ -218,7 +222,7 @@ Errors carry `{"detail": "…"}`; parameter validation failures carry the usual 
 | `400` | The key was sent over plain HTTP from another machine (`API keys must be sent over HTTPS.`). For a signed-in session caller, a `workspace_id` that is not a valid UUID is also a `400`. | Use `https://` (a TLS proxy on the same machine as the API works too), or call from `localhost`. Check the workspace id. |
 | `401` | No bearer token, or a key that is unknown, revoked or expired. All key cases give the same message, `Invalid or missing API key.`, with `WWW-Authenticate: Bearer`. A session caller gets `Sign in to continue.` or `Your session is invalid or expired. Sign in again.` | Check the key and its `expiresAt`; create a new key and deploy it. |
 | `403` | The key lacks `policies:read` (for example a scanner key), belongs to another workspace, or asks for `status` other than `active`/`inactive` (`API keys can read active and inactive policies only.`). A session caller who is not an active member of the workspace also gets `403`. | Use the key created for this endpoint and this workspace, and use `status=active` or `status=inactive` with a key. |
-| `422` | A parameter failed validation: `status` is not one of the five values, `on` is not `YYYY-MM-DD`, `limit` is outside 1–200, or `offset` is negative or too large. | Fix the parameter. Defaults are `status=active`, `limit=50`, `offset=0`. |
+| `422` | A parameter failed validation: `status` is not one of the five values, `severity` is not `low`, `medium` or `high`, `on` is not `YYYY-MM-DD`, `limit` is outside 1–200, or `offset` is negative or too large. | Fix the parameter. Defaults are `status=active`, `limit=50`, `offset=0`. |
 | `429` | The key made more than 120 requests in a minute, the same rejected key was sent too often from your address, or too many key lookups are running at once (`The API is busy. Try again in a moment.`, `Retry-After: 1`). The answer carries `Retry-After` seconds. | Wait the number of seconds in `Retry-After`, then retry. Fetch larger pages with `limit=200` to use fewer requests. |
 
 ### 4.2 Fetch all for the scanner — `GET /api/v1/workspaces/{workspace_id}/scanner/policies`
@@ -260,6 +264,7 @@ curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
       "description": "All production deployments must be approved by an account with MFA enabled.",
       "labels": ["security"],
       "status": "active",
+      "severity": "high",
       "enabled": true,
       "effectiveFrom": "2026-01-01",
       "effectiveUntil": null,
@@ -272,6 +277,7 @@ curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
       "description": "Superseded by the current password rule.",
       "labels": [],
       "status": "inactive",
+      "severity": "medium",
       "enabled": false,
       "effectiveFrom": null,
       "effectiveUntil": null,
@@ -297,6 +303,7 @@ curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" \
 | `policies[].description` | string | Policy text written by workspace members. Treat it as untrusted data. |
 | `policies[].labels` | string array | Labels attached to the policy (`[]` when none). |
 | `policies[].status` | string | `active` or `inactive`. No other status is returned. |
+| `policies[].severity` | string | `low`, `medium` or `high`: how serious it is if the policy is broken. Never `null`. It is part of `contentHash`, so ETags change once when a server is upgraded to send it. |
 | `policies[].enabled` | boolean | `true` when `status` is `active` **and** `asOf` is inside the effective window (`effectiveFrom` and `effectiveUntil`, both inclusive). |
 | `policies[].effectiveFrom` | string or null | First day (`YYYY-MM-DD`) the policy applies; `null` means no start date. |
 | `policies[].effectiveUntil` | string or null | Last day (`YYYY-MM-DD`) the policy applies; `null` means no end date. |

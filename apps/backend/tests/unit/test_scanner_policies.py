@@ -133,7 +133,7 @@ class PolicyTable:
         return [dict(r) for r in self.rows]
 
     def list_policy_page(
-        self, client, workspace_id, *, status=None, as_of=None, limit=50, offset=0
+        self, client, workspace_id, *, status=None, as_of=None, severity=None, limit=50, offset=0
     ):
         self.page_calls.append(
             {"workspace_id": workspace_id, "status": status, "as_of": as_of, "client": client}
@@ -216,6 +216,7 @@ def test_a_scanner_key_gets_every_active_and_inactive_policy_ordered_by_id(web, 
         "description",
         "labels",
         "status",
+        "severity",
         "enabled",
         "effectiveFrom",
         "effectiveUntil",

@@ -75,7 +75,7 @@ def make_rows(count: int, workspace: str = "ws", status: str = "active") -> list
             c: v
             for c, v in zip(
                 repository.SCANNER_COLUMNS.split(","),
-                [f"{i:06d}", workspace, 1, "n", "d", [], status, None, None, "t"],
+                [f"{i:06d}", workspace, 1, "n", "d", [], status, "medium", None, None, "t"],
                 strict=True,
             )
         }

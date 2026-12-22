@@ -69,6 +69,7 @@ curl -H "Authorization: Bearer $POLICY_DESK_API_KEY" "$API/<external route for t
 
 `GET /api/v1/workspaces/{workspace_id}/scanner/policies` with a `scanner:policies:read` key returns **every** `active` and `inactive` policy of one workspace in one response, ordered by `id` (drafts, pending and rejected are never returned). Each policy has `enabled` (true when `status` is `active` and `asOf` falls inside `effectiveFrom`–`effectiveUntil`, both inclusive).
 
+- Each policy has `severity` (`low`, `medium` or `high`; how serious it is if the policy is broken). It is part of `contentHash`, so ETags change once after the upgrade that adds it. The paginated list returns it too and accepts `?severity=`; this endpoint has no severity filter.
 - `?on=YYYY-MM-DD` sets the date `enabled` is evaluated for (default: UTC today).
 - `?enabled=true` returns **only** the policies whose `enabled` is true, and the response `count`, `contentHash` and `ETag` describe that filtered list. `?enabled=false` is refused with `422`: there is no "only disabled" mode; omit `enabled` to get the unfiltered list (the default, unchanged).
 - `ETag` is weak (`W/"<contentHash>"`), and `If-None-Match` returns `304` with no body when the content is unchanged (checked after the key). The `ETag` covers the returned list, so a tag from the unfiltered list never gives a `304` for a filtered list that differs, and vice versa.

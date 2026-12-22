@@ -17,10 +17,13 @@ def _apply_policy_filters(
     *,
     status: str | None = None,
     as_of: str | None = None,
+    severity: str | None = None,
 ) -> Any:
     query = query.eq("workspace_id", workspace_id)
     if status is not None:
         query = query.eq("status", status)
+    if severity is not None:
+        query = query.eq("severity", severity)
     if status == "active" and as_of is not None:
         # Match client getPolicyLifecycle(): inclusive on both ends.
         query = query.or_(f"effective_from.is.null,effective_from.lte.{as_of}").or_(
@@ -43,7 +46,7 @@ def list_policy_rows(client: Any, workspace_id: str) -> list[dict]:
 
 # What the scanner's fetch-all endpoint reads. Explicit columns, never `*`: no owner, author or
 # reviewer fields leave the platform through it.
-SCANNER_COLUMNS = "id,workspace_id,version,name,description,labels,status,effective_from,effective_until,updated_at"
+SCANNER_COLUMNS = "id,workspace_id,version,name,description,labels,status,severity,effective_from,effective_until,updated_at"
 # Drafts, pending and rejected policies are unreviewed: they are never read for a key.
 SCANNER_STATUSES = ("active", "inactive")
 SCANNER_PAGE_SIZE = PAGE_SIZE
@@ -102,6 +105,7 @@ def list_policy_page(
     *,
     status: str | None = None,
     as_of: str | None = None,
+    severity: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[dict], int]:
@@ -118,6 +122,7 @@ def list_policy_page(
         workspace_id,
         status=status,
         as_of=as_of,
+        severity=severity,
     )
     try:
         response = (
@@ -134,6 +139,7 @@ def list_policy_page(
             workspace_id,
             status=status,
             as_of=as_of,
+            severity=severity,
         ).execute()
         return [], count_response.count or 0
     rows = response.data or []
@@ -182,6 +188,7 @@ def transition_policy_row(
                     "p_name": values["name"],
                     "p_description": values.get("description") or "",
                     "p_labels": values.get("labels") or [],
+                    "p_severity": values.get("severity"),
                     "p_effective_from": values.get("effective_from"),
                     "p_effective_until": values.get("effective_until"),
                     "p_status": values["status"],

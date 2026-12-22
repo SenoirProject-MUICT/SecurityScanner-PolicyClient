@@ -25,6 +25,9 @@ class ScannerPolicy(BaseModel):
     status: Literal["active", "inactive"] = Field(
         description="Workflow status. Only `active` and `inactive` policies are returned."
     )
+    severity: Literal["low", "medium", "high"] = Field(
+        description="How serious it is if the policy is broken: `low`, `medium` or `high`."
+    )
     enabled: bool = Field(
         description=(
             "True when `status` is `active` and `asOf` falls inside the effective window "

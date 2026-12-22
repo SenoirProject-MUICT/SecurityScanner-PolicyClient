@@ -178,6 +178,8 @@ alter table public.policies add column if not exists labels text[] not null defa
 alter table public.policies add column if not exists status text not null default 'active';
 alter table public.policies add column if not exists effective_from date;
 alter table public.policies add column if not exists effective_until date;
+alter table public.policies add column if not exists severity text not null default 'medium'
+  constraint policies_severity_check check (severity in ('low', 'medium', 'high'));
 alter table public.policies add column if not exists workspace_id uuid references public.workspaces(id) on delete cascade;
 
 create index if not exists policies_owner_updated_idx on public.policies (owner_id, updated_at desc);

@@ -28,6 +28,7 @@ EXPECTED_CLIENT_POLICY_KEYS = (
     "description",
     "labels",
     "status",
+    "severity",
     "effectiveFrom",
     "effectiveUntil",
     "ownerId",
@@ -74,6 +75,7 @@ class FakeRepo:
         *,
         status: str | None = None,
         as_of: str | None = None,
+        severity: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[dict], int]:
@@ -352,6 +354,7 @@ def test_openapi_documents_external_route_separately_and_leaves_client_routes_un
         "description",
         "labels",
         "status",
+        "severity",
         "effectiveFrom",
         "effectiveUntil",
         "ownerId",
