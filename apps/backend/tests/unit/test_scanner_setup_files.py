@@ -233,7 +233,8 @@ def test_workflow_pins_every_action_and_only_runs_its_own_two_scripts():
     ]
     assert data["permissions"] == {}
     assert data["jobs"]["scan"]["steps"][1]["env"] == {
-        "TYPESAFE_API_KEY": "${{ secrets.TYPESAFE_API_KEY }}"
+        "TYPESAFE_API_KEY": "${{ secrets.TYPESAFE_API_KEY }}",
+        "PYTHONSAFEPATH": "1",
     }
     assert "pull_request_target" not in text
 

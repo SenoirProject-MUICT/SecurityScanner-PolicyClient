@@ -31,6 +31,15 @@ def _workflow(app_id=APP) -> str:
     return render_workflow(scanner_sha="a" * 40, mode="pr", default_branch="main", app_id=app_id)
 
 
+AREAS = {
+    "/pulls": "pull_requests",
+    "/contents": "contents",
+    "/commits": "checks",
+    "/check-runs": "checks",
+    "/actions": "actions",
+}
+
+
 class FakeGitHub:
     def __init__(self) -> None:
         self.checks: list[dict] = []
@@ -45,6 +54,7 @@ class FakeGitHub:
         self.app_permissions = dict(GRANTED)
         self.writes: list[tuple[str, str]] = []
         self.token_requests: list[dict] = []
+        self.denied: list[str] = []
         self.rerun_response = httpx.Response(201, json={})
         self.down = False
         self.on_check_write = None
@@ -60,12 +70,20 @@ class FakeGitHub:
             )
         if path == "/app/installations/1/access_tokens":
             self.token_requests.append(json.loads(request.content))
-            return httpx.Response(201, json={"token": "t", "expires_at": "2099-01-01T00:00:00Z"})
+            token = f"t{len(self.token_requests) - 1}"
+            return httpx.Response(201, json={"token": token, "expires_at": "2099-01-01T00:00:00Z"})
         if self.down:
             return httpx.Response(502, json={"message": "Bad gateway"})
         base = "/repos/octo/skills"
         assert path.startswith(base), path
         path = path.removeprefix(base)
+        # As GitHub does: a token may only do what its permissions say, on a private repository.
+        token = request.headers["Authorization"].split()[-1]
+        granted = self.token_requests[int(token.removeprefix("t"))]["permissions"]
+        area = next(area for prefix, area in AREAS.items() if path.startswith(prefix))
+        if granted.get(area) not in ({"write"} if method != "GET" else {"read", "write"}):
+            self.denied.append(f"{method} {path}")
+            return httpx.Response(403, json={"message": "Resource not accessible by integration"})
         if method != "GET":
             self.writes.append((method, path))
         if path == "/pulls/7":
@@ -208,8 +226,12 @@ def test_approval_writes_the_check_then_re_runs_only_the_decision_job(world):
     assert check["external_id"] == "zentra:pr:7:scan:99.1"
     # The scan job (500) costs paid intent calls: no decision may ever run it again.
     assert github.writes == [("POST", "/check-runs"), ("POST", "/actions/jobs/501/rerun")]
+    assert github.denied == []
+    reads = {"actions": "read", "checks": "read", "contents": "read", "pull_requests": "read"}
     assert github.token_requests == [
-        {"repository_ids": [45], "permissions": {"checks": "write", "actions": "write"}}
+        {"repository_ids": [45], "permissions": reads},
+        # The token that can write stays this narrow: the reads use the read-only one.
+        {"repository_ids": [45], "permissions": {"checks": "write", "actions": "write"}},
     ]
 
 
@@ -365,3 +387,25 @@ def test_a_decision_only_re_run_does_not_send_again(world, monkeypatch):
     run = {"status": "completed", "path": PATH}
     assert github_webhooks._handle_workflow_run(None, {"workflow_run": run}) == "ignored"
     sent.assert_not_called()
+
+
+MERGEABLE = "The pull request can still be merged."
+
+
+@pytest.mark.parametrize("actions", ["write", "read"])
+def test_an_approval_that_cannot_be_taken_back_says_the_pull_request_can_be_merged(world, actions):
+    github, store = world
+    _send(store)
+    github.jobs[1]["conclusion"] = "success"
+    store.decide("risky")
+    github.permissions["actions"] = actions
+    github.rerun_response = httpx.Response(403, json={"message": "created over a month ago"})
+    assert _send(store)[0] == "failed"
+    assert store.review["github_reason"].endswith(MERGEABLE)
+
+
+def test_a_refused_approval_does_not_say_the_pull_request_can_be_merged(world):
+    github, store = world
+    github.rerun_response = httpx.Response(403, json={"message": "created over a month ago"})
+    assert _send(store) == ("failed", "run_too_old")
+    assert MERGEABLE not in store.review["github_reason"]

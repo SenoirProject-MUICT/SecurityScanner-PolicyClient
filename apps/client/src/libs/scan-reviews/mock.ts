@@ -65,6 +65,7 @@ function answerFromGithub(review: ScanReview) {
   const answer: Partial<ScanReview> = retried || !mode ? { github_state: 'sent', github_code: null, github_reason: null, github_url: null }
     : mode === 'outdated' ? { github_state: 'skipped', github_code: 'workflow_outdated', github_reason: 'This repository\u2019s scanner workflow does not read Zentra\u2019s decision, so its check stays red.' }
     : mode === 'permission' ? { github_state: 'failed', github_code: 'permission_missing', github_reason: 'The GitHub App needs Actions: Read and write. The platform owner adds it in the App\u2019s GitHub settings, then a GitHub owner of acme-labs accepts the request on GitHub.', github_url: 'https://github.com/organizations/acme-labs/settings/apps/zentra/permissions' }
+    : mode === 'refused' ? { github_state: 'failed', github_code: 'run_too_old', github_reason: 'This workflow run is too old for GitHub to re-run. Push a new commit to scan again. The pull request can still be merged.' }
     : { github_state: 'failed', github_code: 'run_too_old', github_reason: 'This workflow run is too old for GitHub to re-run. Push a new commit to scan again.' }
   Object.assign(review, answer, { github_updated_at: new Date().toISOString() })
   return true

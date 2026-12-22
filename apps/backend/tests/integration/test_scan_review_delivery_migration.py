@@ -2,6 +2,8 @@
 
 from uuid import uuid4
 
+import pytest
+
 from tests.integration.test_scan_reviews import queue, success  # noqa: F401
 from tests.integration.test_scan_tables_migration import scanner_workspace  # noqa: F401
 
@@ -150,3 +152,73 @@ def test_only_identical_content_under_the_same_policy_is_sent_again(db, queue): 
         assert (fresh["decision"], fresh["github_state"]) == (None, None)
         assert not send()
     assert len(resent()) == 1
+
+
+WITH_SCANNER_FINDING = {"category_counts": {"prompt-injection": 3, "scanner": 1}}
+
+
+def decide(person, base, decision):
+    (item,) = [r for r in success(person.get(base)) if r["superseded_at"] is None]
+    body = {"decision": decision, "severity": "low", "reason": "Reviewed", "revision": 0}
+    if decision == "risky":
+        body["risk_type_keys"] = ["other"]
+    return success(person.put(f"{base}/{item['id']}/decision", json=body))
+
+
+def current(person, base):
+    (item,) = [r for r in success(person.get(base)) if r["superseded_at"] is None]
+    return item
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        # A symlink or an outside SKILL.md is not in the content hash, only in these findings.
+        WITH_SCANNER_FINDING,
+        {"category_counts": {"prompt-injection": 4, "scanner": 0}},
+        {"severity_counts": {"medium": 2, "high": 2}},
+        {"scanner_version": "1.5.0"},
+        {"rulepack_version": "2"},
+        {"scanner_version": None},
+        {"rulepack_version": None},
+        {"severity_counts": {}},
+        {"category_counts": {}},
+        {"category_counts": {"prompt-injection": 3}},
+    ],
+)
+def test_an_approval_is_not_reused_unless_the_findings_are_the_same(queue, changed):  # noqa: F811
+    owner, _, _, _, workspace, scan = queue
+    base = f"/workspaces/{workspace}/scan-reviews"
+    scan(1)
+    approved = decide(owner, base, "safe")
+
+    scan(2, head="b" * 40, **changed)
+    fresh = current(owner, base)
+    assert fresh["id"] != approved["id"]
+    assert (fresh["decision"], fresh["github_state"]) == (None, None)
+
+    # Back to the reviewed findings: the newest review, still undecided, is the one that counts.
+    scan(3, head="c" * 40)
+    assert current(owner, base)["decision"] is None
+
+
+def test_an_approval_with_a_scanner_finding_is_never_reused(queue):  # noqa: F811
+    owner, _, _, _, workspace, scan = queue
+    base = f"/workspaces/{workspace}/scan-reviews"
+    scan(1, **WITH_SCANNER_FINDING)
+    approved = decide(owner, base, "safe")
+
+    scan(2, head="b" * 40, **WITH_SCANNER_FINDING)
+    fresh = current(owner, base)
+    assert (fresh["id"] != approved["id"], fresh["decision"]) == (True, None)
+
+
+def test_a_risky_decision_is_still_reused_when_the_findings_differ(queue):  # noqa: F811
+    owner, _, _, _, workspace, scan = queue
+    base = f"/workspaces/{workspace}/scan-reviews"
+    scan(1)
+    risky = decide(owner, base, "risky")
+
+    scan(2, head="b" * 40, **WITH_SCANNER_FINDING)
+    carried = current(owner, base)
+    assert (carried["id"], carried["decision"]) == (risky["id"], "risky")

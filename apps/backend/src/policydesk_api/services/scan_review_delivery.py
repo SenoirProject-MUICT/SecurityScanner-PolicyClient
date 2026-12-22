@@ -7,7 +7,7 @@ If the decision changes while it is being sent, the same sender sends the newer 
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from time import sleep
 from uuid import uuid4
@@ -120,13 +120,16 @@ def _send(admin, review: dict) -> Outcome:
     if installation.permissions.get("checks") != "write":
         return _permission_missing(app, installation, "checks", "Checks")
     may_rerun = installation.permissions.get("actions") == "write"
+    # Reads use the scanner's read-only token, so the token that can write needs no more than that.
+    reads = app.scanner_installation_token(installation.id, repo["provider_repository_id"])
+    reader = review_client(app, reads, repo["owner"], repo["name"])
     token = app.review_installation_token(
         installation.id, repo["provider_repository_id"], rerun=may_rerun
     )
     github = review_client(app, token, repo["owner"], repo["name"])
 
     number, head = review["pr_number"], scan["head_sha"]
-    pull = github.pull_request(number)
+    pull = reader.pull_request(number)
     if pull.get("state") != "open":
         return _skipped("pr_closed", "The pull request is closed.")
     if (pull.get("head") or {}).get("sha") != head:
@@ -134,14 +137,24 @@ def _send(admin, review: dict) -> Outcome:
             "head_changed", "A newer commit was pushed. It needs its own scan and decision."
         )
     app_id = int(app.settings.github_app_id)
-    if _gate_of(github, scan["workflow_path"], head) != app_id:
+    if _gate_of(reader, scan["workflow_path"], head) != app_id:
         return WORKFLOW_OUTDATED
 
     safe = review["decision"] == "safe"
     _write_check(github, app_id, number, scan, safe)
-    if not may_rerun:
-        return _permission_missing(app, installation, "actions", "Actions")
-    return _rerun_decision(github, app, installation, scan["provider_run_id"], safe)
+    run_id = scan["provider_run_id"]
+    outcome = (
+        _rerun_decision(github, app, installation, run_id, safe)
+        if may_rerun
+        else _permission_missing(app, installation, "actions", "Actions")
+    )
+    if not safe and outcome.state == "failed":
+        # An earlier approval may still hold the required job green: the failed check does not.
+        job = _decision_job(reader, run_id)
+        if job and job.get("conclusion") == "success":
+            reason = f"{outcome.reason} The pull request can still be merged."
+            outcome = replace(outcome, reason=reason)
+    return outcome
 
 
 def _gate_of(github: GitHubReviews, path: str, head: str) -> int | None:

@@ -24,7 +24,15 @@ analysis calls. If GitHub cannot be updated, the review page says why and offers
 A new commit needs a new scan and a new decision. When the same content is scanned again under the same
 policy, and that scan is trusted and asks for review, the decision carries over and Zentra sends it
 again. The review history records that it was sent automatically and which decision it repeats.
-Zentra never merges.
+
+An approval is only reused when the new scan also has the same scanner and rule versions and the same
+finding counts, with no finding about the scan itself (category `scanner`, for example a link or a
+skill outside the configured paths, which the content hash leaves out). Anything missing counts as a
+change. Otherwise a new, undecided review opens. Zentra never merges.
+
+**Changing an approval to risky** fails the Zentra check, but `decision` stays green if GitHub refuses
+to re-run it (old run, re-run limit, missing permission). The review page then says the pull request
+can still be merged.
 
 ## GitHub App permission
 
@@ -44,6 +52,15 @@ A repository that required `skillscan` must switch to `decision`.
 Also require an approving review for changes under `.github/workflows` (for example with CODEOWNERS).
 A pull request can edit the workflow itself. Zentra treats such a run as untrusted and sends it no
 approval, but only branch rules can stop the edited workflow from turning its own check green.
+
+**This does not make `decision` impossible to fake.** A required check belongs to the commit, so
+requiring it plus CODEOWNERS does not stop someone with write access who:
+
+- pushes another branch whose workflow creates a successful `decision` check on the same commit, or
+- opens the pull request against a branch with a different workflow or base content, then changes the
+  base branch. No new run starts and the green check stays.
+
+Neither shows a workflow change in the diff, so CODEOWNERS is not asked.
 
 ## Repositories set up earlier
 

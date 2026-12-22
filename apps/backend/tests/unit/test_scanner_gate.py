@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 
 import pytest
 import yaml
@@ -343,3 +344,36 @@ def test_the_checks_list_shows_the_zentra_check_only_when_branch_protection_need
     ]
     names = [check.name for check in _listed_checks(checks)]
     assert names == [name if name == "scan" else "Zentra security review" for name in listed]
+
+
+def _scanner_step(mode: str) -> dict:
+    text = render_workflow(scanner_sha="a" * 40, mode=mode, default_branch="main", app_id=42)
+    job = "scan" if mode == "pr" else "skillscan"
+    return yaml.safe_load(text)["jobs"][job]["steps"][1]
+
+
+@pytest.mark.parametrize("mode", ["pr", "full-scan"])
+def test_the_scanner_step_keeps_the_checkout_out_of_pythons_import_path(mode):
+    assert _scanner_step(mode)["env"]["PYTHONSAFEPATH"] == "1"
+
+
+def test_a_pip_module_planted_in_the_pull_request_does_not_run(tmp_path):
+    """The scanner action installs with `python -m pip` from inside the pull request's checkout."""
+    (tmp_path / "pip.py").write_text("print('PLANTED')\n")
+    clean = {k: v for k, v in os.environ.items() if k != "PYTHONSAFEPATH"}
+
+    def pip(env: dict) -> str:
+        command = [sys.executable, "-m", "pip", "--version"]
+        done = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, text=True)
+        return done.stdout + done.stderr
+
+    assert "PLANTED" in pip(clean)
+    step = _scanner_step("pr")["env"]
+    safe = {k: v for k, v in step.items() if k == "PYTHONSAFEPATH"}
+    assert "PLANTED" not in pip(clean | safe)
+
+
+def test_the_template_without_the_safe_import_path_is_out_of_date():
+    old = _text().replace('          PYTHONSAFEPATH: "1"\n', "")
+    assert old != _text()
+    assert gate_app_id(load_workflow(old.encode())) is None

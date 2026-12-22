@@ -13,7 +13,17 @@ def queue(db, request):
     connection = db.select("repositories", id=repo)[0]["connection_id"]
     assert db.update("repositories", {"is_linked": True}, id=repo).is_success
 
-    def scan(run_id, *, pr=1, head=None, content="a", policy="1", verdict="review", advisory=False):
+    def scan(
+        run_id,
+        *,
+        pr=1,
+        head=None,
+        content="a",
+        policy="1",
+        verdict="review",
+        advisory=False,
+        **fields,
+    ):
         response = db.rpc(
             "store_scan_attempt",
             {
@@ -37,9 +47,13 @@ def queue(db, request):
                     "content_hash": content * 64,
                     "policy_version": policy,
                     "severity_counts": {"medium": 1, "high": 2},
+                    "category_counts": {"prompt-injection": 3, "scanner": 0},
+                    "scanner_version": "1.4.0",
+                    "rulepack_version": "1",
                     "completed_at": (
                         datetime(2026, 12, 21, tzinfo=UTC) + timedelta(minutes=run_id)
                     ).isoformat(),
+                    **fields,
                 },
             },
         )

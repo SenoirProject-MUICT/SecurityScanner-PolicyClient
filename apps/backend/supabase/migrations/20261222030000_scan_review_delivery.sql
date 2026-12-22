@@ -143,3 +143,153 @@ grant execute on function public.claim_scan_review_delivery(uuid, uuid),
   public.finish_scan_review_delivery(uuid, uuid, integer, uuid, text, text, text, text)
   to service_role;
 grant execute on function public.request_scan_review_delivery(uuid, uuid) to authenticated;
+
+-- Whether a later scan reports exactly what the approved one did. Missing data counts as a change.
+create function public.scan_findings_unchanged(p_approved_id uuid, p_latest_id uuid)
+returns boolean
+language sql stable
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.scan_runs as approved
+    join public.scan_runs as latest on latest.id = p_latest_id
+    where approved.id = p_approved_id
+      and latest.scanner_version = approved.scanner_version
+      and latest.rulepack_version = approved.rulepack_version
+      and latest.severity_counts = approved.severity_counts
+      and latest.category_counts = approved.category_counts
+      and latest.severity_counts <> '{}'::jsonb
+      and latest.category_counts <> '{}'::jsonb
+      -- A finding about the scan itself means something was not read.
+      -- The record lists every category, so zero is the only count that means "all was read".
+      and latest.category_counts -> 'scanner' is not distinct from '0'::jsonb
+  );
+$$;
+
+revoke execute on function public.scan_findings_unchanged(uuid, uuid)
+  from public, anon, authenticated;
+
+create or replace function public.reconcile_scan_review_scope(
+  p_workspace_id uuid, p_repository_id uuid, p_workflow_path text, p_pr_number integer
+)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  latest public.scan_runs;
+  previous public.scan_reviews;
+  matching public.scan_reviews;
+  item public.scan_reviews;
+  initial_assignee uuid;
+  suggested text;
+begin
+  -- Scan promotion owns the repository lock. The catalogue row serializes assignment counts
+  -- across repositories and orders automatic assignment with user actions in this workspace.
+  perform 1 from public.scan_risk_catalogues where workspace_id = p_workspace_id for no key update;
+  if not found then
+    return;
+  end if;
+
+  select * into latest from public.scan_runs
+  where workspace_id = p_workspace_id and repository_id = p_repository_id
+    and workflow_path = p_workflow_path and pr_number is not distinct from p_pr_number
+    and is_current_trusted and authority = 'trusted' and status = 'completed'
+  order by completed_at desc nulls last, provider_run_id desc, run_attempt desc
+  limit 1;
+
+  select * into previous from public.scan_reviews
+  where workspace_id = p_workspace_id and repository_id = p_repository_id
+    and workflow_path = p_workflow_path and pr_number is not distinct from p_pr_number
+    and superseded_at is null;
+
+  if latest.verdict = 'review' then
+    select * into matching from public.scan_reviews
+    where workspace_id = p_workspace_id and repository_id = p_repository_id
+      and workflow_path = p_workflow_path and pr_number is not distinct from p_pr_number
+      and (
+        (latest.content_hash is not null and content_hash = latest.content_hash
+          and policy_source is not distinct from latest.policy_source
+          and policy_version is not distinct from latest.policy_version
+          and policy_hash is not distinct from latest.policy_hash)
+        or (latest.content_hash is null and content_hash is null and scan_run_id = latest.id)
+      )
+      -- An approval covers only what was reviewed. The content hash leaves out links, submodules and
+      -- files outside the configured paths, which only the findings show.
+      and (
+        decision is distinct from 'safe'
+        or latest.id in (scan_run_id, decision_scan_run_id)
+        or public.scan_findings_unchanged(decision_scan_run_id, latest.id)
+      )
+    -- The newest review speaks for this content, so an older approval cannot come back over it.
+    order by superseded_at desc nulls first
+    limit 1;
+    if matching.id = previous.id and matching.scan_run_id = latest.id then
+      return;
+    end if;
+  end if;
+
+  if previous.id is not null and previous.id is distinct from matching.id then
+    update public.scan_reviews set superseded_at = now() where id = previous.id;
+    insert into public.scan_review_events (review_id, workspace_id, scan_run_id, kind, details)
+    values (previous.id, p_workspace_id, previous.scan_run_id, 'superseded',
+      jsonb_build_object('replacement_scan_run_id', latest.id));
+  end if;
+
+  if latest.verdict is distinct from 'review' then
+    return;
+  end if;
+
+  select level into suggested
+  from unnest(array['critical', 'high', 'medium', 'low', 'info']) with ordinality as severity(level, rank)
+  where jsonb_typeof(latest.severity_counts -> level) = 'number'
+    and (latest.severity_counts -> level) > '0'::jsonb
+  order by rank limit 1;
+
+  if matching.id is not null then
+    update public.scan_reviews set scan_run_id = latest.id, superseded_at = null,
+      suggested_severity = suggested
+    where id = matching.id returning * into item;
+    insert into public.scan_review_events (review_id, workspace_id, scan_run_id, kind, details)
+    values (item.id, p_workspace_id, latest.id, 'carried_over',
+      jsonb_build_object('previous_scan_run_id', matching.scan_run_id,
+        'decision_scan_run_id', matching.decision_scan_run_id));
+    if item.decision is not null or exists (
+      select 1 from public.workspace_memberships
+      where workspace_id = p_workspace_id and user_id = item.assignee_id
+        and role in ('owner', 'security_admin') and status = 'active'
+    ) then
+      return;
+    end if;
+  end if;
+
+  select member.user_id into initial_assignee
+  from public.workspace_memberships as member
+  where member.workspace_id = p_workspace_id and member.status = 'active'
+    and member.role in ('owner', 'security_admin')
+  order by (
+    select count(*) from public.scan_reviews review
+    where review.workspace_id = p_workspace_id and review.assignee_id = member.user_id
+      and review.decision is null and review.superseded_at is null
+  ), random()
+  limit 1;
+
+  if item.id is null then
+    insert into public.scan_reviews (
+      workspace_id, repository_id, workflow_path, pr_number, scan_run_id,
+      content_hash, policy_source, policy_version, policy_hash, assignee_id, suggested_severity
+    )
+    values (p_workspace_id, p_repository_id, p_workflow_path, p_pr_number, latest.id,
+      latest.content_hash, latest.policy_source, latest.policy_version, latest.policy_hash,
+      initial_assignee, suggested)
+    returning * into item;
+  else
+    update public.scan_reviews set assignee_id = initial_assignee where id = item.id
+    returning * into item;
+  end if;
+
+  if initial_assignee is distinct from matching.assignee_id then
+    perform public.log_scan_review_assignment(item, matching.assignee_id, null, 'assigned');
+  end if;
+end;
+$$;

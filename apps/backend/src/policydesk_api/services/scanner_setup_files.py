@@ -311,6 +311,8 @@ def render_workflow(
         + ("        continue-on-error: true\n" if gated else "")
         + "        env:\n"
         "          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}\n"
+        # The action runs "python -m pip" inside the checkout: a pip.py there must not be imported.
+        '          PYTHONSAFEPATH: "1"\n'
         "        with:\n"
         f"{options}"
         "      - name: Save the scan record\n"
