@@ -129,3 +129,8 @@ export function canReviewScans(role: WorkspaceRole | null | undefined): boolean 
 export function canManageRiskTypes(role: WorkspaceRole | null | undefined): boolean {
   return isOwner(role)
 }
+
+/** Opening the scanner setup pull request for a repository: security admins and the owner. */
+export function canSetUpScanner(role: WorkspaceRole | null | undefined): boolean {
+  return isWriter(role)
+}

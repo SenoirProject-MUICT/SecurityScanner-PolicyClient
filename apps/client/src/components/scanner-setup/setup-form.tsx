@@ -1,0 +1,100 @@
+import { useState } from 'react'
+import { ArrowUpRight, GitPullRequest, LoaderCircle } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useIsMobile } from '@/libs/hooks/use-mobile'
+import { folderProblems } from '@/libs/scanner-setup/folders'
+import { useOpenSetupPullRequest, useSetupPreview } from '@/libs/scanner-setup/hooks'
+import type { SetupPullRequest, SetupRepository, SetupSuggestions, SetupVersion } from '@/libs/scanner-setup'
+import { FilePreview } from './file-preview'
+import { FolderList } from './folder-list'
+import { SetupProblem } from './setup-problem'
+
+type Props = { repository: SetupRepository; branch: string; suggestions: SetupSuggestions; versions: SetupVersion[]; onOpened: (pullRequest: SetupPullRequest) => void }
+
+const STEPS = 3
+
+/** One page on desktop (choices left, files right); three short steps on a phone. */
+export function SetupForm({ repository, branch, suggestions, versions, onOpened }: Props) {
+  const isMobile = useIsMobile()
+  const [step, setStep] = useState(1)
+  const [skills, setSkills] = useState(() => suggestions.skills.filter((item) => item.is_default).map((item) => item.glob))
+  const [knowledge, setKnowledge] = useState(() => suggestions.knowledge.filter((item) => item.is_default).map((item) => item.glob))
+  const latest = versions.find((item) => item.is_default) ?? versions[0]
+  const [picked, setPicked] = useState<string | null>(null)
+  const version = picked ?? latest?.version ?? null
+
+  const skillProblems = folderProblems(skills)
+  const knowledgeProblems = folderProblems(knowledge)
+  const clean = (values: string[]) => values.filter(Boolean)
+  const valid = skillProblems.size === 0 && knowledgeProblems.size === 0 && clean(skills).length > 0 && clean(knowledge).length > 0 && version !== null
+  const choices = { version, skills: clean(skills), knowledge: clean(knowledge), mode: 'pr' as const }
+  const { preview, isLoading, isUpdating, error, refetch } = useSetupPreview(repository, choices, valid)
+  const { open, isOpening, error: openError, reset } = useOpenSetupPullRequest(repository)
+
+  async function submit() {
+    reset()
+    try { onOpened(await open(choices)) } catch { /* shown below */ }
+  }
+
+  const showFolders = !isMobile || step === 1
+  const showVersion = !isMobile || step === 2
+  const showReview = !isMobile || step === 3
+
+  const folders = showFolders && <section aria-labelledby="folders-heading">
+    <h2 id="folders-heading" className="text-[length:var(--type-lg)] font-semibold">What should it scan?</h2>
+    <p className="mt-0.5 mb-4 text-muted-foreground">Found on <code className="font-mono">{suggestions.default_branch}</code>. Edit any line; the matches update as you type.</p>
+    <div className="flex flex-col gap-6">
+      <FolderList kind="skill" heading="Skill folders" values={skills} problems={skillProblems} matches={preview?.skill_matches} onChange={setSkills} />
+      <FolderList kind="knowledge" heading="Knowledge folders" values={knowledge} problems={knowledgeProblems} matches={preview?.knowledge_matches} onChange={setKnowledge} />
+    </div>
+    {preview && preview.skills_outside.length > 0 && <p className="mt-4 text-[length:var(--type-sm)] text-muted-foreground">{preview.skills_outside.length} SKILL.md {preview.skills_outside.length === 1 ? 'is' : 'files are'} outside these folders and won’t be scanned as {preview.skills_outside.length === 1 ? 'a skill' : 'skills'}: <code className="font-mono [overflow-wrap:anywhere]">{preview.skills_outside.join(', ')}</code></p>}
+    {suggestions.tree_truncated && <p className="mt-2 text-[length:var(--type-sm)] text-muted-foreground">This repository is large, so some folders may not be suggested. Add any that are missing.</p>}
+  </section>
+
+  const versionPicker = showVersion && <section aria-labelledby="version-heading">
+    <h2 id="version-heading" className="text-[length:var(--type-base)] font-semibold">Scanner version</h2>
+    <Select value={version ?? undefined} onValueChange={(next) => setPicked(next as string)}>
+      <SelectTrigger aria-label="Scanner version" className="mt-2 w-full max-w-sm max-sm:h-11">
+        <SelectValue>{version && <span>{version}{version === latest?.version && <span className="ml-2 text-muted-foreground">Latest</span>}</span>}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>{versions.map((item) => <SelectItem key={item.version} value={item.version}>{item.version}{item.is_default && ' · Latest'} · {item.pinned_sha.slice(0, 7)}</SelectItem>)}</SelectContent>
+    </Select>
+    <p className="mt-1.5 text-[length:var(--type-sm)] text-muted-foreground">Pinned to this commit. You can change it later in Scanner settings.</p>
+  </section>
+
+  const openIt = showReview && <section aria-labelledby="open-heading" className="flex flex-col gap-4">
+    <h2 id="open-heading" className="text-[length:var(--type-lg)] font-semibold">When you open the pull request</h2>
+    <ul className="m-0 list-disc pl-5 leading-7 text-muted-foreground">
+      <li>Policy Desk creates the branch <code className="font-mono">{branch}</code> from <code className="font-mono">{suggestions.default_branch}</code>.</li>
+      <li>It adds both files in one commit and opens the pull request.</li>
+      <li>It never merges. Your branch rules and required reviews apply as usual.</li>
+    </ul>
+    <p>The scanner’s Jev intent analysis needs a TypeSafe key, which is a paid service. <a className="inline-flex items-center gap-0.5 underline" href="https://typesafe.ai/" target="_blank" rel="noreferrer">Buy one at typesafe.ai<ArrowUpRight aria-hidden="true" className="size-3.5" /></a> and add it as the <code className="font-mono">TYPESAFE_API_KEY</code> secret before merging. Policy Desk never handles the key.</p>
+    <SetupProblem error={openError} files={preview?.files ?? []} />
+    <div className="flex items-center gap-3">
+      {isMobile && <Button type="button" variant="outline" className="max-sm:h-11" onClick={() => setStep(2)}>Back</Button>}
+      <Button type="button" className="max-sm:h-11 max-sm:flex-1" disabled={!valid || isOpening || !preview} onClick={() => void submit()}>
+        {isOpening ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : <GitPullRequest aria-hidden="true" className="size-4" />}Open pull request
+      </Button>
+    </div>
+  </section>
+
+  const files = <div className="md:sticky md:top-4"><FilePreview preview={preview} isLoading={isLoading} isUpdating={isUpdating} error={error} onRetry={() => void refetch()} /></div>
+
+  if (isMobile) return <div className="flex flex-col gap-6">
+    <p className="text-[length:var(--type-sm)] text-muted-foreground">Step {step} of {STEPS}</p>
+    {folders}{versionPicker}
+    {showReview && files}
+    {openIt}
+    {step < STEPS && <div className="flex gap-3">
+      {step > 1 && <Button type="button" variant="outline" className="max-sm:h-11" onClick={() => setStep(step - 1)}>Back</Button>}
+      <Button type="button" className="max-sm:h-11 max-sm:flex-1" disabled={step === 1 && !valid} onClick={() => setStep(step + 1)}>Next</Button>
+    </div>}
+  </div>
+
+  return <div className="grid items-start gap-10 md:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
+    <div className="flex flex-col gap-8">{folders}<hr className="border-border" />{versionPicker}<hr className="border-border" />{openIt}</div>
+    {files}
+  </div>
+}

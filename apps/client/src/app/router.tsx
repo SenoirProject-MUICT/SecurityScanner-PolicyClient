@@ -7,7 +7,7 @@ import { initializeAuthStore, useAuth } from '@/stores/auth-store'
 import { AppShell } from '@/components/app-shell'
 import { WorkspaceLoading } from '@/components/workspace-loading'
 import { useWorkspaceRole, useWorkspaces } from '@/libs/workspaces/hooks'
-import { canDraftWithAI, canReviewScans, canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
+import { canDraftWithAI, canReviewScans, canSetUpScanner, canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
 import type { WorkspaceRole } from '@/libs/workspaces/types'
 import { WorkspaceAccessDeniedPage, WorkspaceSetupPage } from '@/pages/workspace-setup/page'
 import { WorkspacesPage } from '@/pages/workspaces/page'
@@ -37,6 +37,9 @@ const router = createBrowserRouter([{ element: <AuthRoot />, errorElement: <Rout
       { path: 'api-keys', lazy: async () => ({ Component: (await import('@/pages/api-keys/page')).ApiKeysPage }) },
       { path: 'repositories', lazy: async () => ({ Component: (await import('@/pages/repositories/page')).RepositoriesPage }) },
       { path: 'repositories/:repositoryId', lazy: async () => ({ Component: (await import('@/pages/repository/page')).RepositoryPage }) },
+      { element: <ScannerSetupRouteLayout />, children: [
+        { path: 'repositories/:repositoryId/scanner-setup', lazy: async () => ({ Component: (await import('@/pages/scanner-setup/page')).ScannerSetupPage }) },
+      ] },
       { path: 'repositories/:repositoryId/:requestId', lazy: async () => ({ Component: (await import('@/pages/review-detail/page')).ReviewDetailPage }) },
       // Members and Workspace settings belong to the owner; the assistant writes policies, so it stays with the writers.
       // Team moved into Workspace settings; old links and bookmarks land on its Members section.
@@ -129,6 +132,11 @@ function ScanReviewerRouteLayout() {
 function WriterRouteLayout() {
   const draftEnabled = useFeature('draftWithAi')
   return <RoleRouteLayout allow={(role) => draftEnabled && canDraftWithAI(role)} notice={draftEnabled ? 'Only a security admin or the workspace owner can open this page' : 'Draft with AI is currently unavailable'} toastId="writer-route-guard" />
+}
+
+/** Setting up the scanner opens a pull request, so only security admins and the owner may open the page. */
+function ScannerSetupRouteLayout() {
+  return <RoleRouteLayout allow={canSetUpScanner} notice="Only a security admin or the workspace owner can set up the scanner" toastId="scanner-setup-route-guard" />
 }
 
 function RoleRouteLayout({ allow, notice, toastId }: { allow: (role: WorkspaceRole | null | undefined) => boolean; notice: string; toastId: string }) {

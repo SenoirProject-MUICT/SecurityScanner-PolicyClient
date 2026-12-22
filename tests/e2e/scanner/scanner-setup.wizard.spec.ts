@@ -1,0 +1,95 @@
+import { connectGithub, openRepository } from '../support/code-review'
+import { expect, test } from '../support/fixtures'
+
+test.skip(({ mode }) => mode !== 'mock', 'Uses the mock client’s sample repositories and setup answers.')
+
+async function openWizard(team: Parameters<typeof connectGithub>[0], repository = 'payments-api') {
+  const page = await connectGithub(team)
+  await openRepository(page, repository)
+  await page.getByRole('link', { name: 'Set up scanner' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: `Set up the scanner for ${repository}` })).toBeVisible()
+  return page
+}
+
+test.describe('Set up scanner wizard', () => {
+  test('suggests folders and the latest version, then shows both files @smoke', async ({ team }) => {
+    const page = await openWizard(team)
+    const main = page.getByRole('main')
+
+    await expect(main.getByRole('combobox', { name: 'Scanner version' })).toContainText('1.4.0')
+    await expect(main.getByRole('combobox', { name: 'Scanner version' })).toContainText('Latest')
+    await expect(main.getByRole('textbox', { name: 'Skill folder 1' })).toHaveValue('.claude/skills/**')
+    await expect(main.getByRole('textbox', { name: 'Knowledge folder 1' })).toHaveValue('docs/knowledge/**')
+
+    const files = main.getByRole('tablist', { name: 'Files in the pull request' })
+    await expect(files.getByRole('tab', { name: /^job\.yml/ })).toBeVisible()
+    await expect(files.getByRole('tab', { name: /skillscan\.yml/ })).toBeVisible()
+    await expect(main.getByRole('tabpanel')).toContainText('.claude/skills/**')
+  })
+
+  test('the preview follows an edited folder and refuses an invalid one @regression', async ({ team }) => {
+    const page = await openWizard(team)
+    const main = page.getByRole('main')
+    const skills = main.getByRole('textbox', { name: 'Skill folder 1' })
+
+    await skills.fill('tools/agent-*')
+    await expect(main.getByRole('tabpanel')).toContainText('tools/agent-*')
+    await expect(main.getByText(/matches? .*tools\/agent-/i)).toBeVisible()
+
+    await skills.fill('/etc/**')
+    await expect(main.getByText('Use a repository-relative folder such as skills/**')).toBeVisible()
+    await expect(skills).toHaveAttribute('aria-invalid', 'true')
+    await expect(main.getByRole('button', { name: 'Open pull request' })).toBeDisabled()
+  })
+
+  test('a folder can be added and removed @regression', async ({ team }) => {
+    const page = await openWizard(team)
+    const main = page.getByRole('main')
+
+    await main.getByRole('button', { name: 'Add a skill folder' }).click()
+    const added = main.getByRole('textbox', { name: 'Skill folder 3' })
+    await added.fill('experiments/**')
+    await expect(main.getByRole('tabpanel')).toContainText('experiments/**')
+
+    await main.getByRole('button', { name: 'Remove skill folder 3' }).click()
+    await expect(added).toHaveCount(0)
+    await expect(main.getByRole('tabpanel')).not.toContainText('experiments/**')
+  })
+
+  test('another version can be picked and is pinned in the workflow @regression', async ({ team }) => {
+    const page = await openWizard(team)
+    const main = page.getByRole('main')
+
+    await main.getByRole('combobox', { name: 'Scanner version' }).click()
+    await page.getByRole('option', { name: /1\.3\.2/ }).click()
+    await main.getByRole('tab', { name: /skillscan\.yml/ }).click()
+    await expect(main.getByRole('tabpanel', { name: /skillscan\.yml/ })).toContainText('9a01c7e')
+  })
+
+  test('existing files show as a diff, not a replacement @regression', async ({ team }) => {
+    const page = await openWizard(team, 'policydesk-web')
+    const main = page.getByRole('main')
+
+    await expect(main.getByRole('tab', { name: /^job\.yml/ })).toContainText('Update')
+    await expect(main.getByRole('tabpanel').getByRole('row', { name: /^\+/ }).first()).toBeVisible()
+  })
+
+  test('opening the pull request ends on next steps and never asks for the key @smoke', async ({ team }) => {
+    const page = await openWizard(team)
+    const main = page.getByRole('main')
+    await expect(main.getByText('Policy Desk never handles the key.')).toBeVisible()
+
+    await main.getByRole('button', { name: 'Open pull request' }).click()
+
+    await expect(main.getByRole('heading', { name: /Pull request #\d+ is open/ })).toBeVisible()
+    await expect(main.getByRole('link', { name: 'Buy a key at typesafe.ai' })).toHaveAttribute('href', 'https://typesafe.ai/')
+    await expect(main.getByText('TYPESAFE_API_KEY', { exact: false }).first()).toBeVisible()
+    await expect(main.getByRole('link', { name: /Open pull request #\d+ on GitHub/ })).toBeVisible()
+    await expect(page.locator('input[type="password"], input[name*="key" i]')).toHaveCount(0)
+
+    await main.getByRole('link', { name: 'Back to repository' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'payments-api' })).toBeVisible()
+    await expect(page.getByText(/Scanner setup pull request #\d+ is open/)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Set up scanner' })).toHaveCount(0)
+  })
+})

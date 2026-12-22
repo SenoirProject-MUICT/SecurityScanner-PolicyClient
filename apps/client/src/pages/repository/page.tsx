@@ -12,6 +12,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { formatRelative } from '@/libs/repositories/format'
 import { useRepositoryConnections } from '@/libs/repositories/hooks'
+import { useSetupPullRequest } from '@/libs/scanner-setup/hooks'
+import { canSetUpScanner } from '@/libs/workspaces/permissions'
+import { useWorkspaceRole } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
@@ -21,6 +24,10 @@ export function RepositoryPage() {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { connections, isLoading, error, refetch } = useRepositoryConnections()
   const repository = connections.flatMap((connection) => connection.repositories).find((item) => item.id === repositoryId && item.isLinked)
+
+  const { role } = useWorkspaceRole()
+  const canSetUp = canSetUpScanner(role)
+  const setup = useSetupPullRequest({ id: repository?.id ?? '', name: repository?.name ?? '' }, canSetUp && Boolean(repository))
 
   usePageBreadcrumb(isLoading ? [{ label: 'Repository', pending: true }] : repository ? [{ label: repository.name }] : [{ label: 'Repository' }])
 
@@ -49,10 +56,13 @@ export function RepositoryPage() {
         <span aria-hidden="true">·</span><span>Default branch <code className="font-mono text-xs text-foreground">{repository.defaultBranch}</code></span>
         <span aria-hidden="true">·</span><span>{synced}</span>
       </span>}
-      actions={<Button variant="outline" className="rounded-[var(--radius-control)] max-sm:size-11 max-sm:px-0" nativeButton={false} render={<a role="link" href={repository.url} target="_blank" rel="noreferrer" aria-label={`Open ${repository.fullName} on GitHub`} />}>
+      actions={<>
+        {canSetUp && !setup.isLoading && <Button variant="outline" className="rounded-[var(--radius-control)] max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId(`/repositories/${repository.id}/scanner-setup`, workspaceId)} />}>{setup.pullRequest ? 'View setup pull request' : 'Set up scanner'}</Button>}
+        <Button variant="outline" className="rounded-[var(--radius-control)] max-sm:size-11 max-sm:px-0" nativeButton={false} render={<a role="link" href={repository.url} target="_blank" rel="noreferrer" aria-label={`Open ${repository.fullName} on GitHub`} />}>
         <GithubIcon className="size-4" /><span className="max-sm:hidden">Open on GitHub</span><ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground max-sm:hidden" />
-      </Button>}
+      </Button></>}
     />
+    {setup.pullRequest && <p className="mb-4 -mt-5 text-muted-foreground sm:-mt-6">Scanner setup pull request #{setup.pullRequest.number} is open. <a className="underline" href={setup.pullRequest.url} target="_blank" rel="noreferrer">View on GitHub</a></p>}
     {repository.syncStatus !== 'succeeded' && <p className={repository.syncStatus === 'failed' ? 'mb-4 -mt-5 flex items-start gap-1.5 text-[var(--danger-text)] sm:-mt-6' : 'mb-4 -mt-5 flex items-center gap-1.5 text-muted-foreground sm:-mt-6'}>
       {repository.syncStatus === 'failed' ? <><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="[overflow-wrap:anywhere]">Sync failed. {repository.syncError}</span></>
         : repository.syncStatus === 'syncing' ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />Syncing with GitHub…</> : 'Not synced yet.'}
