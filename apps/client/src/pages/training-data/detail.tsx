@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router'
@@ -50,6 +50,14 @@ function SampleDetail({ sample, workspaceId, userId }: { sample: TrainingDetail;
   const { answer, scanner } = sample
   const title = sample.files[0]?.path ?? 'Training sample'
   const prUrl = safeHttpsUrl(sample.links.pr_url)
+  const client = useQueryClient()
+
+  // Text the sample no longer offers (purged or unavailable) must not stay in memory, for any of its files.
+  useEffect(() => {
+    for (const file of sample.files) {
+      if (!file.text_omitted) client.removeQueries({ queryKey: [...trainingKey(workspaceId, userId), 'file', sample.id, file.id], exact: true })
+    }
+  }, [client, workspaceId, userId, sample.id, sample.files])
 
   return <>
     <header className="training-detail-heading">
@@ -138,7 +146,8 @@ function ScanLink({ workspaceId, userId, sample }: { workspaceId: string; userId
     enabled: requested,
     retry: false,
     queryFn: async ({ signal }) => {
-      for (let offset = 0; offset <= 100_000; offset += 100) {
+      // Three pages at most: there is no lookup by scan id yet, and history can be very long.
+      for (let offset = 0; offset < 300; offset += 100) {
         const scans = await trainingApi.scans(workspaceId, sample.links.repository_id, offset, signal)
         const match = scans.find((item) => item.id === sample.links.scan_run_id && item.authority === 'trusted')
         const [owner, repo] = sample.repository_full_name.split('/')
@@ -150,7 +159,11 @@ function ScanLink({ workspaceId, userId, sample }: { workspaceId: string; userId
   })
 
   if (scan.data) return <a href={scan.data} target="_blank" rel="noreferrer">Open captured scan on GitHub <ExternalLink aria-hidden="true" /></a>
-  if (scan.data === null) return <p className="training-quiet" role="status">The captured scan is no longer available.</p>
+  const prUrl = safeHttpsUrl(sample.links.pr_url)
+  if (scan.data === null) return <p className="training-quiet" role="status">
+    We couldn’t find the captured scan in recent runs.
+    {prUrl && <> <a href={prUrl} target="_blank" rel="noreferrer">Look for it on the pull request <ExternalLink aria-hidden="true" /></a></>}
+  </p>
   return <button className="training-text-button" type="button" disabled={requested && scan.isFetching} onClick={() => {
     if (requested) void scan.refetch()
     else setRequested(true)
@@ -186,7 +199,8 @@ function CapturedFile({ file, workspaceId, userId, sampleId }: { file: TrainingF
     queryFn: ({ signal }) => trainingApi.file(workspaceId, sampleId, file.id, signal),
     enabled: file.text_omitted && file.text === null,
   })
-  const captured = text.data ?? file
+  // Only while the sample still says the text was left out: once purged, a cached copy must not come back.
+  const captured = file.text_omitted ? text.data ?? file : file
   return <div>
     <h2 className="training-file-title">{file.path}</h2>
     {file.text_omitted && text.isPending && <Skeleton className="m-4 h-72" aria-label="Loading file text" role="status" />}

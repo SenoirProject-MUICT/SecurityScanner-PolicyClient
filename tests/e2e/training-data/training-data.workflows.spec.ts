@@ -160,3 +160,49 @@ test('retention choices stay readable and on one row on a phone @mobile @regress
   await choices.getByRole('radio', { name: '90 days' }).check() // the pointer stays on the chip after choosing it
   await expect(chip('90 days')).toHaveCSS('background-color', selectedColour)
 })
+
+test('file text purged since it was opened is hidden and dropped from the cache @regression', async ({ team }) => {
+  const page = await team.as('owner')
+  const training = await mockTraining(page, team.workspaceId)
+  let fileRequests = 0
+  page.on('request', (request) => { if (request.url().includes('/files/file-id')) fileRequests += 1 })
+  await page.goto(`/${team.workspaceId}/training-data/${sampleId}`)
+  const text = page.getByText('U+200B', { exact: false })
+  const exclude = page.getByRole('switch', { name: 'Exclude from training' })
+  await expect(text).toBeVisible()
+
+  training.setPurged(true)
+  await exclude.click() // saving reloads the sample
+  await expect(page.getByText('File text was deleted by the retention setting')).toBeVisible()
+  await expect(text).toHaveCount(0)
+  expect(fileRequests).toBe(1)
+
+  // Only a dropped cache entry makes the page ask for the file again.
+  training.setPurged(false)
+  await exclude.click()
+  await expect(text).toBeVisible()
+  expect(fileRequests).toBe(2)
+})
+
+const run = (id: string) => ({ id, authority: 'trusted', provider_run_id: 9001 })
+for (const found of [true, false]) {
+  test(`the captured scan lookup ${found ? 'links the run it finds' : 'stops after three pages and offers the pull request'} @regression`, async ({ team }) => {
+    const page = await team.as('owner')
+    await mockTraining(page, team.workspaceId)
+    let pages = 0
+    await page.route(/\/repositories\/[^/]+\/scans\?/, (route) => {
+      pages += 1
+      const others = Array.from({ length: 100 }, (_, index) => run(`other-${pages}-${index}`))
+      return route.fulfill({ json: found && pages === 2 ? [run('scan'), ...others.slice(1)] : pages > 5 ? [] : others })
+    })
+    await page.goto(`/${team.workspaceId}/training-data/${sampleId}`)
+    await page.getByRole('button', { name: 'Find captured scan on GitHub' }).click()
+    if (found) {
+      await expect(page.getByRole('link', { name: 'Open captured scan on GitHub' })).toHaveAttribute('href', 'https://github.com/example/catalogue/actions/runs/9001')
+      expect(pages).toBe(2)
+    } else {
+      await expect(page.getByRole('link', { name: 'Look for it on the pull request' })).toHaveAttribute('href', 'https://github.com/example/catalogue/pull/33')
+      expect(pages).toBe(3)
+    }
+  })
+}

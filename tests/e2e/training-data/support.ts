@@ -17,6 +17,7 @@ export async function mockTraining(page: Page, workspaceId: string) {
   let days: number | null = null
   let downloaded = false
   let attempt = 0
+  let purged = false
   const downloadQueries: URLSearchParams[] = []
   await page.route(/\/api\/v1\/workspaces\/[^/]+\/training-/, async (route) => {
     const url = new URL(route.request().url())
@@ -34,7 +35,7 @@ export async function mockTraining(page: Page, workspaceId: string) {
           ...sample, head_sha: '123456789', scanner: { verdict: 'needs_review', reasons: ['Pricing differs'] },
           links: { pr_url: 'https://github.com/example/catalogue/pull/33', repository_id: repositoryId, scan_run_id: 'scan', review_id: 'review-1' },
           answer: { ...sample, risk_types: [{ key: 'misinformation', name: 'Misinformation' }], reason: 'Old pricing', decided_at: date },
-          files: [{ id: 'file-id', path: sample.primary_path, status: 'captured', text: null, text_omitted: true, findings: [] }],
+          files: [{ id: 'file-id', path: sample.primary_path, status: purged ? 'purged' : 'captured', text: null, text_omitted: !purged, findings: [] }],
           history: [{ id: 1, kind: 'edited', revision: 2, actor_name: 'Alex Reviewer', created_at: date, details: {} }],
           other_findings: [], excluded,
         } })
@@ -59,5 +60,5 @@ export async function mockTraining(page: Page, workspaceId: string) {
       default: return route.abort()
     }
   })
-  return downloadQueries
+  return Object.assign(downloadQueries, { setPurged: (value: boolean) => { purged = value } })
 }
