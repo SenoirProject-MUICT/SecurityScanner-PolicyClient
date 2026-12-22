@@ -5,7 +5,6 @@ from typing import Literal
 from urllib.parse import urlencode
 
 from fastapi import HTTPException
-from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
@@ -390,60 +389,33 @@ def _approval_token(install_state: InstallState, installation_ids: list[int]) ->
 
 
 def _save_connection(workspace_id: str, user_id: str, installation: Installation) -> dict:
-    """Claim the installation for this workspace, atomically.
+    """Claim the installation for this workspace.
 
-    The check-then-act this replaces let two workspaces link the same installation at
-    the same moment and flip the row's workspace between them. The claim is now the
-    insert itself: the unique (provider, installation_id) constraint lets exactly one
-    workspace win. A loser reads who did — another workspace's row is a conflict, this
-    workspace's own row is a reconnect (updated in place), and a row that vanished
-    mid-flight (a concurrent disconnect) is retried a bounded number of times.
+    The database decides and writes under one lock (claim_repository_connection): an installation belongs to
+    one workspace, and a workspace takes no second account, because the app only ever shows one. Workspaces
+    that already hold two keep them and can still reconnect either.
     """
-    admin = get_admin_client()
-    rows = repository.list_connection_rows(admin, workspace_id)
-    login = installation.account_login.casefold()
-    # The app shows one account per workspace, so a second would sync where nobody can see it. Workspaces that
-    # already hold two keep them, and can still reconnect either.
-    if not any(row["installation_id"] == installation.id for row in rows):
-        other = next((row for row in rows if row["account_login"].casefold() != login), None)
-        if other:
-            raise HTTPException(
-                status_code=409,
-                detail=f"This workspace is already connected to {other['account_login']}. "
-                f"Disconnect {other['account_login']} first, then connect {installation.account_login}.",
-            )
-    # An account has one installation of an app, so an older ID for it was uninstalled while no webhook arrived.
-    for row in rows:
-        if row["account_login"].casefold() == login and row["installation_id"] != installation.id:
-            repository.delete_connection_row(admin, row["id"], workspace_id)
-    values = {
-        "workspace_id": workspace_id,
-        "installation_id": installation.id,
-        "account_login": installation.account_login,
-        "account_type": installation.account_type,
-        "status": "suspended" if installation.suspended else "active",
-        "connected_by": user_id,
-        "sync_error": None,
-        "last_synced_at": None,
-    }
-    for _ in range(3):
-        try:
-            return repository.insert_connection_row(admin, values)
-        except APIError as error:
-            if error.code != "23505":
-                raise
-        existing = repository.get_connection_by_installation(admin, installation.id)
-        if not existing:
-            # The conflicting row was disconnected while we read it; claim it again.
-            continue
-        if existing["workspace_id"] != workspace_id:
-            raise CallbackRejected("already_connected")
-        refreshed = repository.update_connection_row(admin, existing["id"], workspace_id, values)
-        if not refreshed:
-            # The row was disconnected between the read and the update.
-            continue
-        return refreshed
-    raise CallbackRejected("already_connected")
+    claim = repository.claim_connection(
+        get_admin_client(),
+        {
+            "workspace_id": workspace_id,
+            "installation_id": installation.id,
+            "account_login": installation.account_login,
+            "account_type": installation.account_type,
+            "status": "suspended" if installation.suspended else "active",
+            "connected_by": user_id,
+        },
+    )
+    if claim["outcome"] == "other_account":
+        other = claim["account_login"]
+        raise HTTPException(
+            status_code=409,
+            detail=f"This workspace is already connected to {other}. "
+            f"Disconnect {other} first, then connect {installation.account_login}.",
+        )
+    if claim["outcome"] == "claimed_elsewhere":
+        raise CallbackRejected("already_connected")
+    return claim["connection"]
 
 
 def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> list[int]:

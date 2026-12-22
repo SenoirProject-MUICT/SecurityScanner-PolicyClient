@@ -200,6 +200,50 @@ def test_concurrent_claims_of_one_installation_succeed_once(person, github, db):
     ]
 
 
+def test_two_accounts_linked_at_once_leave_the_workspace_with_one(team, github, db):
+    """Two tabs, two account choices, submitted together: the database decides, not an earlier read."""
+    installations = [github.install("web-app"), github.install("api")]
+    queries = [
+        github_returns(team.admin.api, team.admin.start_connect(team.workspace), item["id"])
+        for item in installations
+    ]
+    barrier = threading.Barrier(2)
+
+    def finish(query):
+        barrier.wait()
+        return team.admin.finish_connect(team.workspace, query)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(finish, queries))
+
+    assert sorted(response.status_code for response in responses) == [201, 409], responses
+    assert len(db.select("repository_connections", workspace_id=team.workspace)) == 1
+
+
+def test_a_reinstalled_account_replaces_its_own_row_in_a_workspace_that_holds_two(
+    connected, github, db
+):
+    """Such workspaces predate the one-account rule; a missed uninstall must not force a disconnect."""
+    kept = connected.installation
+    old = github.install("old-api", login="second-org")
+    assert db.insert(
+        "repository_connections",
+        {
+            "workspace_id": connected.workspace,
+            "provider": "github",
+            "installation_id": old["id"],
+            "account_login": "second-org",
+            "account_type": "Organization",
+        },
+    ).is_success
+    new = github.install("new-api", login="Second-Org")
+
+    connected.admin.connect(connected.workspace, new)
+
+    rows = db.select("repository_connections", workspace_id=connected.workspace)
+    assert sorted(row["installation_id"] for row in rows) == sorted([kept["id"], new["id"]])
+
+
 def test_an_owner_who_transfers_ownership_while_on_github_is_refused(connected, installation):
     membership = connected.admin.membership_in(connected.workspace, connected.member)
     connected.admin.members(

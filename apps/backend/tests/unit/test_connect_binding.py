@@ -5,13 +5,13 @@ install link to another GitHub user and receive that user's installation in thei
 is therefore finished by the signed-in app, which has to be the user who started it.
 """
 
+from dataclasses import replace
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import time_machine
 from fastapi import HTTPException
-from postgrest.exceptions import APIError
 
 from policydesk_api.integrations.github import Installation
 from policydesk_api.services import repository_connections as connections
@@ -50,6 +50,30 @@ class FakeConnections:
     def __init__(self) -> None:
         self.claims: dict[int, str] = {}
         self.saved: list[dict] = []
+        self.accounts: dict[str, list[tuple[int, str]]] = {}
+
+    def claim_for(self, workspace_id, installation_id, account_login):
+        """A row another request has already committed."""
+        self.accounts.setdefault(workspace_id, []).append((installation_id, account_login))
+
+    def claim_connection(self, admin, values):
+        """What claim_repository_connection decides in the database, under the workspace's lock."""
+        held = self.accounts.setdefault(values["workspace_id"], [])
+        login = values["account_login"].casefold()
+        if held and not any(
+            iid == values["installation_id"] or other.casefold() == login for iid, other in held
+        ):
+            return {"outcome": "other_account", "account_login": held[0][1]}
+        if (
+            self.claims.get(values["installation_id"], values["workspace_id"])
+            != values["workspace_id"]
+        ):
+            return {"outcome": "claimed_elsewhere"}
+        self.claims[values["installation_id"]] = values["workspace_id"]
+        held.append((values["installation_id"], values["account_login"]))
+        self.saved.append(values)
+        row = {"id": f"connection-{values['installation_id']}", **values}
+        return {"outcome": "linked", "connection": row}
 
     def list_installation_claims(self, admin, ids):
         return {key: value for key, value in self.claims.items() if key in ids}
@@ -64,21 +88,6 @@ class FakeConnections:
 
     def list_connection_rows(self, client, workspace_id):
         return []
-
-    def insert_connection_row(self, admin, values):
-        # The database's unique (provider, installation_id) constraint: only the
-        # first claim of an installation can insert.
-        if values["installation_id"] in self.claims:
-            raise APIError(
-                {"code": "23505", "message": "duplicate repository_connections_installation_unique"}
-            )
-        self.claims[values["installation_id"]] = values["workspace_id"]
-        self.saved.append(values)
-        return {"id": f"connection-{values['installation_id']}", **values}
-
-    def update_connection_row(self, admin, connection_id, workspace_id, values):
-        self.saved.append(values)
-        return {"id": connection_id, **values}
 
 
 @pytest.fixture
@@ -270,6 +279,8 @@ def test_an_account_claimed_after_the_choice_was_offered_cannot_be_linked(github
 
 def connected_to(github, monkeypatch, *rows):
     monkeypatch.setattr(github.store, "list_connection_rows", lambda *_: list(rows))
+    for row in rows:
+        github.store.claim_for("w-1", row["installation_id"], row["account_login"])
 
 
 def test_a_second_account_is_refused_until_the_first_is_disconnected(github, monkeypatch):
@@ -303,7 +314,40 @@ def test_a_second_account_is_refused_until_the_first_is_disconnected(github, mon
 def test_the_same_account_can_always_be_reconnected(github, monkeypatch, rows):
     _, query, _ = callback(None)
     connected_to(github, monkeypatch, *rows)
-    monkeypatch.setattr(github.store, "delete_connection_row", lambda *_: True, raising=False)
+
+    connections.link_pending_installation(make_user("initiator"), "w-1", query["token"], 77)
+
+    assert [row["installation_id"] for row in github.store.saved] == [77]
+
+
+def test_two_choices_submitted_at_once_link_only_one_account(github, monkeypatch):
+    """Both requests can read the workspace before either has written, so the write has to decide."""
+    _, query, _ = callback(None)
+    connected_to(github, monkeypatch)  # every read is as stale as the first one
+    get_installation = github.get_installation
+    logins = {77: "octo", 88: "other-org"}
+    monkeypatch.setattr(
+        github,
+        "get_installation",
+        lambda iid: replace(get_installation(iid), account_login=logins[int(iid)]),
+    )
+    github.store.claim_for("w-1", 88, "other-org")
+
+    with pytest.raises(HTTPException) as refused:
+        connections.link_pending_installation(make_user("initiator"), "w-1", query["token"], 77)
+
+    assert refused.value.status_code == 409
+    assert github.store.saved == []
+
+
+def test_a_reinstalled_account_reconnects_in_a_workspace_that_holds_two(github, monkeypatch):
+    _, query, _ = callback(None)
+    connected_to(
+        github,
+        monkeypatch,
+        {"id": "c-1", "installation_id": 5, "account_login": "other-org"},
+        {"id": "c-2", "installation_id": 6, "account_login": "Octo"},
+    )
 
     connections.link_pending_installation(make_user("initiator"), "w-1", query["token"], 77)
 
