@@ -24,11 +24,11 @@ analysis calls. If GitHub cannot be updated, the review page says why and offers
 An approval is only published while the pull request still targets the base branch the scan compared
 against (the scan job writes it down). After a retarget, push a new commit to scan again.
 
-The branch name is compared, not its commit. The target branch moves with every merge, so requiring the
-scanned commit would cancel every pending review and pay for a new scan each time; commits on the target
-branch went through their own check, which is what GitHub's normal model accepts. Block force pushes on
-the target branch, since rewriting it is not detected. Teams that want the strict behaviour can turn on
-**Require branches to be up to date before merging**, at the cost of extra scans.
+The scan job also writes down the commit the target branch pointed to. An approval is published only
+when the branch still points to that commit or has moved forward from it, so normal merges cancel
+nothing and start no scan. If the branch was rewritten, or the comparison cannot be made, nothing is
+approved: push a commit to the pull request to scan again. Teams that want every merge to require a new
+scan can turn on **Require branches to be up to date before merging**, at the cost of extra scans.
 
 A new commit needs a new scan and a new decision. When the same content is scanned again under the same
 policy, and that scan is trusted and asks for review, the decision carries over and Zentra sends it

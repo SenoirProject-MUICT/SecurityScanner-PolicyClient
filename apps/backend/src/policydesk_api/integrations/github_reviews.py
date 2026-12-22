@@ -35,6 +35,10 @@ class GitHubReviews(GitHubScans):
     def update_check_run(self, check_run_id: int, body: dict) -> None:
         self._write("PATCH", f"/check-runs/{int(check_run_id)}", body)
 
+    def compare_status(self, base_sha: str, head_sha: str) -> str | None:
+        """How head relates to base: "ahead" or "identical" when base is still in its history."""
+        return self._json(f"/compare/{base_sha}...{head_sha}", {"per_page": 1}).get("status")
+
     def latest_jobs(self, run_id: int) -> list[dict]:
         return self._items(f"/actions/runs/{run_id}/jobs", "jobs", 100, filter="latest")
 

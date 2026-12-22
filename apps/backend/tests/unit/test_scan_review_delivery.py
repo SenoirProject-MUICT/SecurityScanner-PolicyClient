@@ -37,6 +37,8 @@ AREAS = {
     "/commits": "checks",
     "/check-runs": "checks",
     "/actions": "actions",
+    "/git": "contents",
+    "/compare": "contents",
 }
 
 
@@ -49,7 +51,13 @@ class FakeGitHub:
         ]
         self.run_status = "completed"
         self.pull = {"state": "open", "head": {"sha": HEAD}, "base": {"ref": "main"}}
-        self.notices = [{"title": "zentra-base-ref", "message": "main"}]
+        self.tip = "e" * 40  # the target branch now; the scan saw the same commit
+        self.compare = httpx.Response(200, json={"status": "ahead"})
+        self.compared: list[str] = []
+        self.notices = [
+            {"title": "zentra-base-ref", "message": "main"},
+            {"title": "zentra-base-sha", "message": self.tip},
+        ]
         self.workflow = _workflow()
         self.permissions = dict(GRANTED)
         self.app_permissions = dict(GRANTED)
@@ -98,6 +106,11 @@ class FakeGitHub:
             return httpx.Response(200, json={"check_runs": self.checks})
         if path == "/actions/runs/99":
             return httpx.Response(200, json={"id": 99, "status": self.run_status})
+        if path == "/git/ref/heads/main":
+            return httpx.Response(200, json={"object": {"sha": self.tip}})
+        if path.startswith("/compare/"):
+            self.compared.append(path.removeprefix("/compare/"))
+            return self.compare
         if path == "/actions/runs/99/attempts/1/jobs":
             return httpx.Response(200, json={"jobs": self.jobs})
         if path == "/check-runs/500/annotations":
@@ -441,3 +454,43 @@ def test_a_risky_decision_is_published_whatever_the_base_branch(world):
     store.review["decision"] = "risky"
     assert _send(store) == ("sent", None)
     assert [check["conclusion"] for check in github.checks] == ["failure"]
+
+
+def test_an_untouched_target_branch_needs_no_comparison(world):
+    github, store = world
+    assert _send(store) == ("sent", None)
+    assert github.compared == []
+
+
+def test_a_target_branch_that_only_moved_forward_is_still_approved(world):
+    github, store = world
+    github.tip = "f" * 40  # normal merges since the scan
+    assert _send(store) == ("sent", None)
+    assert github.compared == [f"{'e' * 40}...{'f' * 40}"]
+    assert [check["conclusion"] for check in github.checks] == ["success"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        httpx.Response(200, json={"status": "diverged"}),
+        httpx.Response(200, json={"status": "behind"}),
+        httpx.Response(200, json={}),
+        httpx.Response(404, json={"message": "Not Found"}),  # the old commit is gone
+        httpx.Response(422, json={"message": "No common ancestor"}),
+    ],
+)
+def test_a_rewritten_target_branch_is_not_approved(world, answer):
+    github, store = world
+    github.tip, github.compare = "f" * 40, answer
+    assert _send(store) == ("skipped", "base_rewritten")
+    assert "target branch was rewritten" in store.review["github_reason"]
+    assert "Push a commit" in store.review["github_reason"]
+    assert github.writes == []
+
+
+def test_a_scan_that_did_not_record_the_target_commit_is_not_approved(world):
+    github, store = world
+    github.notices.pop()
+    assert _send(store) == ("skipped", "base_rewritten")
+    assert github.writes == []

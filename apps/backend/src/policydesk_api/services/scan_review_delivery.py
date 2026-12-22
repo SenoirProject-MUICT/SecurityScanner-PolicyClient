@@ -7,13 +7,19 @@ If the decision changes while it is being sent, the same sender sends the newer 
 """
 
 import logging
+import re
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from time import sleep
 from uuid import uuid4
 
 from policydesk_api.core.supabase import get_admin_client
-from policydesk_api.integrations.github import GitHubApp, GitHubError, get_github_app
+from policydesk_api.integrations.github import (
+    GitHubApp,
+    GitHubError,
+    GitHubRateLimited,
+    get_github_app,
+)
 from policydesk_api.integrations.github_reviews import GitHubReviews, review_client
 from policydesk_api.integrations.workflow_yaml import load_workflow
 from policydesk_api.repositories import repository_integrations as integrations
@@ -21,6 +27,7 @@ from policydesk_api.repositories import scan_reviews as repository
 from policydesk_api.services.scanner_configuration import file_content
 from policydesk_api.services.scanner_setup_files import (
     BASE_NOTICE,
+    BASE_SHA_NOTICE,
     DECISION_JOB,
     REVIEW_CHECK_NAME,
     SCAN_JOB,
@@ -53,6 +60,11 @@ def _failed(code: str, reason: str, url: str | None = None) -> Outcome:
 
 
 SENT = Outcome("sent")
+BASE_REWRITTEN = _skipped(
+    "base_rewritten",
+    "The pull request\u2019s target branch was rewritten since this scan, or the scan did not record "
+    "it, so it needs a new scan. Push a commit to the pull request.",
+)
 BASE_CHANGED = _skipped(
     "base_changed",
     "The pull request\u2019s target branch changed since this scan, so it needs a new scan. "
@@ -149,8 +161,8 @@ def _send(admin, review: dict) -> Outcome:
 
     safe = review["decision"] == "safe"
     base = (pull.get("base") or {}).get("ref")
-    if safe and _scanned_base(reader, scan) != base:
-        return BASE_CHANGED
+    if safe and (problem := _base_problem(reader, scan, base)):
+        return problem
     _write_check(github, app_id, number, scan, safe)
     run_id = scan["provider_run_id"]
     outcome = (
@@ -167,18 +179,37 @@ def _send(admin, review: dict) -> Outcome:
     return outcome
 
 
-def _scanned_base(github: GitHubReviews, scan: dict) -> str | None:
-    """The base branch the scan job says it compared against, if it says so exactly once."""
+def _base_problem(github: GitHubReviews, scan: dict, base: str | None) -> Outcome | None:
+    """Why the target branch no longer matches the scan, or None when an approval still holds.
+
+    The scan job says the branch and its commit, exactly once each. The branch may have moved on
+    since (normal merges), but the commit must still be in its history.
+    """
     jobs = github.jobs(scan["provider_run_id"], scan["run_attempt"], limit=100)
     found = [job for job in jobs if job.get("name") == SCAN_JOB]
-    if len(found) != 1:
+    notes = github.annotations(found[0]["id"], 100) if len(found) == 1 else []
+    said = {
+        title: [note.get("message") for note in notes if note.get("title") == title]
+        for title in (BASE_NOTICE, BASE_SHA_NOTICE)
+    }
+    if not base or said[BASE_NOTICE] != [base]:
+        return BASE_CHANGED
+    # An annotation is text from a run: only a full commit id may go into a GitHub URL.
+    match said[BASE_SHA_NOTICE]:
+        case [str(seen)] if re.fullmatch(r"[a-f0-9]{40}", seen):
+            pass
+        case _:
+            return BASE_REWRITTEN
+    tip = github.branch_head(base)
+    if tip == seen:
         return None
-    notes = [
-        note.get("message")
-        for note in github.annotations(found[0]["id"], 100)
-        if note.get("title") == BASE_NOTICE
-    ]
-    return notes[0] if len(notes) == 1 else None
+    try:
+        status = github.compare_status(seen, tip)
+    except GitHubRateLimited:
+        raise  # nothing is known yet: "Try again" is the answer
+    except GitHubError:
+        return BASE_REWRITTEN
+    return None if status in ("ahead", "identical") else BASE_REWRITTEN
 
 
 def _gate_of(github: GitHubReviews, path: str, head: str) -> int | None:
