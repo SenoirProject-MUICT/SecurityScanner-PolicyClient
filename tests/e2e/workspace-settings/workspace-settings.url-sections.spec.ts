@@ -72,7 +72,7 @@ test.describe('Workspace settings sections follow the URL', () => {
     await expect(sidebar.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
   })
 
-  test('a Security admin and a Reviewer cannot reach any section @regression', async ({ team }) => {
+  test('a Security admin and a Reviewer cannot reach owner-only settings @regression', async ({ team }) => {
     for (const persona of ['security_admin', 'reviewer'] as const) {
       const page = await team.as(persona)
       await page.goto(settingsPath(team.workspaceId, 'danger'))

@@ -21,4 +21,5 @@ export const destinations = [
   { name: 'Draft with AI', path: /\/assistant$/ },
   { name: 'Repository', path: /\/repositories$/ },
   { name: 'Security reviews', path: /\/security-reviews$/ },
+  { name: 'Training data', path: /\/training-data$/ },
 ]
