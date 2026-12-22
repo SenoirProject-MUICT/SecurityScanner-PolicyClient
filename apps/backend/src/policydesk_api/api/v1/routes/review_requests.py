@@ -1,4 +1,5 @@
 from typing import Literal
+from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Query
 
@@ -23,10 +24,11 @@ def list_review_requests(
 
 @router.get("/counts")
 def count_review_requests(
-    user: CurrentUser, workspace_id: str = Query(min_length=1)
+    user: CurrentUser, connection_id: UUID, workspace_id: str = Query(min_length=1)
 ) -> ReviewRequestCounts:
-    """Count the merged pull requests of the workspace's linked repositories."""
-    return ReviewRequestCounts.model_validate(service.count_review_requests(user, workspace_id))
+    """Count the merged pull requests of one connection's linked repositories."""
+    counts = service.count_review_requests(user, workspace_id, str(connection_id))
+    return ReviewRequestCounts.model_validate(counts)
 
 
 @router.get("/{request_id}")

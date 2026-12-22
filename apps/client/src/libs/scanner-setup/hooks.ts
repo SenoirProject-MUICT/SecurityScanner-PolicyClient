@@ -61,6 +61,8 @@ export function useSetupPreview(repository: SetupRepository, choices: SetupChoic
     queryFn: () => withDeadline(scannerSetupService.preview(workspaceId, repository, settled)),
     // `enabled` describes the current choices, so it applies only once they have settled into the request.
     enabled: enabled && settledKey === key && Boolean(workspaceId), retry: false, placeholderData: keepPreviousData,
+    // Offline, the default pauses the request before the deadline starts; let it run and fail instead.
+    networkMode: 'always',
   })
   return { preview: query.data ?? null, isLoading: query.isPending && query.fetchStatus !== 'idle', isUpdating: query.isPlaceholderData || settledKey !== key, error: message(query.error), failure: query.error, refetch: query.refetch }
 }

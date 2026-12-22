@@ -54,3 +54,25 @@ def test_the_pull_request_list_holds_every_row_the_merged_count_covers():
     client = FakeClient(rows(1005, "merged"))
 
     assert len(repository.list_review_request_rows(client, "ws", None, "merged")) == 1005
+
+
+class CountQuery(FakeQuery):
+    """A head count: the filters narrow the rows and only their number comes back."""
+
+    def execute(self):
+        return type("Response", (), {"count": len(self.rows), "data": []})()
+
+
+def test_the_merged_count_covers_only_the_connection_the_tab_shows():
+    def merged(connection: str, workspace: str = "ws") -> dict:
+        return {
+            "workspace_id": workspace,
+            "state": "merged",
+            "repositories.is_linked": True,
+            "repositories.connection_id": connection,
+        }
+
+    stored = [merged("shown"), merged("shown"), merged("other"), merged("shown", "elsewhere")]
+    client = type("Client", (), {"table": lambda self, _name: CountQuery(stored)})()
+
+    assert repository.count_merged_request_rows(client, "ws", "shown") == 2

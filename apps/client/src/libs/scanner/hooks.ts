@@ -29,7 +29,7 @@ export function useScannerStatuses(repositories: ScannerRepository[]) {
   const results = useQueries({
     queries: repositories.map((repository) => ({ queryKey: keys.status(workspaceId, repository.id), queryFn: () => scannerService.getStatus(workspaceId, repository), enabled: Boolean(workspaceId), retry: false, staleTime: 30_000 })),
   })
-  return new Map(repositories.map((repository, index): [string, ScannerRowState] => [repository.id, results[index]?.data ?? (results[index]?.isError ? 'failed' : 'checking')]))
+  return new Map(repositories.map((repository, index): [string, ScannerRowState] => [repository.id, results[index]?.isError ? 'failed' : results[index]?.data ?? 'checking']))
 }
 
 export function useScannerSettings(repository: ScannerRepository, enabled: boolean) {

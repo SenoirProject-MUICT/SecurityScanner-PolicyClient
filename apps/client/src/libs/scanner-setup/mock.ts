@@ -109,6 +109,8 @@ export const mockScannerSetup: ScannerSetupService = {
   async preview(_workspaceId, repository, choices) {
     await simulateMockLoading('scanner-setup-preview')
     failMockRequest('scanner-setup-preview')
+    // A real request cannot leave an offline browser.
+    if (!navigator.onLine) throw new Error('Could not reach the server. Check your connection and try again.')
     // The server refuses an empty list, so the mock does too.
     if (!choices.skills.length || !choices.knowledge.length) throw problem(422, 'validation_error', 'Add at least one folder of each kind.')
     if (flagged('preview_workflow_name_taken')) throw problem(409, 'workflow_name_taken', 'Both skillscan.yml and policydesk-skillscan.yml already exist and neither uses the scanner. Rename one of them and try again.')

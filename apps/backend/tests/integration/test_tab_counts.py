@@ -4,30 +4,37 @@ from tests.integration.test_scan_reviews import queue, success  # noqa: F401
 from tests.integration.test_scan_tables_migration import scanner_workspace  # noqa: F401
 
 
-def test_merged_count_is_the_workspace_total_of_linked_repositories(team, person, github, db):
+def test_merged_count_is_the_total_of_one_connections_linked_repositories(team, person, github, db):
     def merged_pulls(admin, workspace, repo: str, numbers: range) -> str:
         installation = github.install(repo)
         for number in numbers:
             github.open_pull(installation, repo, number, title=f"{repo} {number}")
-        connection = admin.connect(workspace, installation)
+        admin.connect(workspace, installation)
+        (connection,) = [
+            row
+            for row in admin.connections(workspace)
+            if any(found["name"] == repo for found in row["repositories"])
+        ]
         synced = admin.post(f"/repository-connections/{connection['id']}/sync", workspace)
         assert synced.status_code == 200, synced.text
         assert db.update("merge_requests", {"state": "merged"}, workspace_id=workspace).is_success
         return connection["id"]
 
-    merged_pulls(team.admin, team.workspace, "web", range(1, 4))
+    web = merged_pulls(team.admin, team.workspace, "web", range(1, 4))
+    docs = merged_pulls(team.admin, team.workspace, "docs", range(1, 2))
     other = person("Other")
     other_workspace = other.new_workspace("Other")
-    merged_pulls(other, other_workspace, "api", range(1, 3))
+    api = merged_pulls(other, other_workspace, "api", range(1, 3))
 
-    path = "/review-requests/counts"
-    assert success(team.admin.get(path, team.workspace)) == {"merged": 3}
-    assert success(team.member.get(path, team.workspace)) == {"merged": 3}
-    assert success(other.get(path, other_workspace)) == {"merged": 2}
-    assert other.get(path, team.workspace).status_code == 403
+    def count(user, workspace, connection):
+        return user.get("/review-requests/counts", workspace, params={"connection_id": connection})
 
-    listed = success(team.admin.get("/review-requests", team.workspace, params={"state": "merged"}))
-    assert len(listed) == 3
+    assert success(count(team.admin, team.workspace, web)) == {"merged": 3}
+    assert success(count(team.member, team.workspace, docs)) == {"merged": 1}
+    assert success(count(other, other_workspace, api)) == {"merged": 2}
+    # Another workspace's connection counts nothing here, and its members cannot ask.
+    assert success(count(team.admin, team.workspace, api)) == {"merged": 0}
+    assert count(other, team.workspace, web).status_code == 403
 
 
 def test_completed_review_count_is_the_workspace_total(db, request):

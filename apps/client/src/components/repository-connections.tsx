@@ -53,7 +53,7 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
   const linkedIds = repositories.map((repository) => repository.id)
   const syncKey = repositories.map((repository) => `${repository.id}:${repository.syncStatus}:${repository.lastSyncedAt}:${repository.openRequestCount}`).join('|')
   const withOpen = repositories.filter((repository) => repository.openRequestCount > 0).length
-  const mergedCount = useMergedCount(syncKey, repositories.length > 0)
+  const mergedCount = useMergedCount(connection?.id ?? null, syncKey, repositories.length > 0)
 
   async function runSync(target: RepositoryConnection) {
     try {

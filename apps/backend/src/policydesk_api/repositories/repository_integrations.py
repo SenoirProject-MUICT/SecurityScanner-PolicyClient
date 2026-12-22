@@ -306,13 +306,14 @@ def list_review_request_rows(
     return fetch_all_rows(build_query)
 
 
-def count_merged_request_rows(client: Any, workspace_id: str) -> int:
+def count_merged_request_rows(client: Any, workspace_id: str, connection_id: str) -> int:
     response = (
         client.table("merge_requests")
-        .select("id,repositories!inner(is_linked)", count="exact", head=True)
+        .select("id,repositories!inner(is_linked,connection_id)", count="exact", head=True)
         .eq("workspace_id", workspace_id)
         .eq("state", "merged")
         .eq("repositories.is_linked", True)
+        .eq("repositories.connection_id", connection_id)
         .execute()
     )
     return response.count or 0

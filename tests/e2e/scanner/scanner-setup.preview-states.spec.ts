@@ -85,6 +85,22 @@ test.describe('Set up scanner: the preview always ends', () => {
     await expect(updating(page)).toHaveCount(0)
   })
 
+  test('going offline ends the wait with an error, and Try again recovers @regression', async ({ team }) => {
+    const page = await openSetupWizard(team, 'payments-api')
+    await expect(files(page)).toBeVisible()
+
+    await page.context().setOffline(true)
+    await page.getByRole('textbox', { name: 'Skill folder 1' }).fill('tools/agent-*')
+
+    await expect(page.getByRole('alert')).toContainText('Could not reach')
+    await expect(updating(page)).toHaveCount(0)
+    await expect(skeleton(page)).toHaveCount(0)
+
+    await page.context().setOffline(false)
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(page.getByRole('tabpanel')).toContainText('tools/agent-*')
+  })
+
   test('on a phone, the first step says why Next is not available @mobile @regression', async ({ team }) => {
     const page = await openSetupWizard(team, 'payments-api', { flag: 'no_skills', size: { width: 390, height: 844 } })
 
