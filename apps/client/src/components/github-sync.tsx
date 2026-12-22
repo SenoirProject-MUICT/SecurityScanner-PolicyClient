@@ -1,8 +1,9 @@
-import type { Ref } from 'react'
+import { useState, type Ref } from 'react'
 import dayjs from 'dayjs'
 import { AlertCircle, Check, ChevronDown, Clock, ExternalLink, GitPullRequest, LoaderCircle, RefreshCw, Unplug } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAsOf, formatRelative } from '@/libs/repositories/format'
 import { isFirstImport } from '@/libs/repositories/hooks'
 import type { ConnectionProblem } from '@/libs/repositories/sync-health'
@@ -11,7 +12,7 @@ import { cn } from '@/libs/utils'
 
 type SyncMenuProps = {
   connection: RepositoryConnection
-  /** While the notice below is explaining a problem, this button is only the way into the menu. */
+  /** Shows an amber status chip when stale, or destructive menu trigger on failure/suspension. */
   problem: ConnectionProblem | null
   canManage: boolean
   isSyncing: boolean
@@ -21,36 +22,84 @@ type SyncMenuProps = {
 }
 
 export function GithubSyncMenu({ connection, problem, canManage, isSyncing, triggerRef, onSync, onDisconnect }: SyncMenuProps) {
+  const [open, setOpen] = useState(false)
   const summary = summarize(connection, problem, isSyncing)
-  return <DropdownMenu>
-    <DropdownMenuTrigger render={<Button ref={triggerRef} variant="outline" className={cn('rounded-[var(--radius-control)] px-3 font-normal text-muted-foreground max-sm:size-11 max-sm:px-0', summary.isError && 'border-destructive/45 text-destructive hover:text-destructive')} />}>
-      <summary.icon aria-hidden="true" data-icon="inline-start" className={summary.isBusy ? 'animate-spin' : undefined} />
-      <span className="max-sm:sr-only">{summary.label}</span>
-      <ChevronDown aria-hidden="true" data-icon="inline-end" className="max-sm:hidden" />
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className="w-72">
-      <DropdownMenuGroup>
-        <DropdownMenuLabel className="leading-5">
-          <span className="block text-sm font-medium text-foreground [overflow-wrap:anywhere]">GitHub · {connection.accountLogin}</span>
-          <span className="block">{connection.accountType === 'Organization' ? 'Organization' : 'Personal account'} · connected {formatRelative(connection.connectedAt)}</span>
-          <span className="block">{connection.lastSyncedAt ? `Last full sync ${formatRelative(connection.lastSyncedAt)}` : 'Not synced yet'}</span>
-        </DropdownMenuLabel>
-      </DropdownMenuGroup>
-      <DropdownMenuSeparator />
-      {canManage
-        ? <>
-            <DropdownMenuItem disabled={isSyncing} onClick={onSync}><RefreshCw aria-hidden="true" />Sync now</DropdownMenuItem>
-            <DropdownMenuLinkItem href={connection.manageUrl} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Manage access on GitHub</DropdownMenuLinkItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem disabled={isSyncing} className="text-destructive data-highlighted:text-destructive [&_svg]:text-destructive" onClick={onDisconnect}><Unplug aria-hidden="true" />Disconnect GitHub…</DropdownMenuItem>
-          </>
-        : <p className="px-2 py-1.5 text-xs text-muted-foreground">Only the workspace owner can connect, sync, or disconnect GitHub.</p>}
-    </DropdownMenuContent>
-  </DropdownMenu>
+  const isStale = problem === 'stale'
+  const showQuickSync = canManage && connection.status === 'active' && !isFirstImport(connection)
+  const tooltipText = isStale
+    ? connection.lastSyncedAt
+      ? `Last full sync ${formatRelative(connection.lastSyncedAt)} (${formatAsOf(connection.lastSyncedAt)}). Pull requests opened or closed since then may be missing.`
+      : 'No full sync yet. Pull requests may be missing.'
+    : connection.lastSyncedAt
+      ? `Last full sync ${formatRelative(connection.lastSyncedAt)} · ${connection.accountLogin}`
+      : 'Not synced yet'
+
+  return <TooltipProvider>
+    <div className="flex items-center gap-1.5">
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        {/* Keep the tooltip quiet while the menu is open so Escape closes the menu first. */}
+        <Tooltip disabled={open}>
+          <TooltipTrigger render={<DropdownMenuTrigger render={<Button
+            ref={triggerRef}
+            variant="outline"
+            data-stale={isStale || undefined}
+            className={cn(
+              'rounded-[var(--radius-control)] px-3 font-normal max-sm:size-11 max-sm:px-0',
+              isStale
+                ? 'border-[var(--warning-border,var(--border-strong))] bg-[var(--warning-surface)] text-[var(--warning-text)] hover:bg-[var(--warning-surface)]/80 hover:text-[var(--warning-text)]'
+                : summary.isError
+                  ? 'border-destructive/45 text-destructive hover:text-destructive'
+                  : 'text-muted-foreground',
+            )}
+          />} />}>
+            <summary.icon aria-hidden="true" data-icon="inline-start" className={summary.isBusy ? 'animate-spin motion-reduce:animate-none' : undefined} />
+            <span className="max-sm:sr-only">{summary.label}</span>
+            <ChevronDown aria-hidden="true" data-icon="inline-end" className="max-sm:hidden" />
+          </TooltipTrigger>
+          <TooltipContent side="bottom" align="end" className="max-w-xs">{tooltipText}</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="end" className="w-72">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="leading-5">
+              <span className="block text-sm font-medium text-foreground [overflow-wrap:anywhere]">GitHub · {connection.accountLogin}</span>
+              <span className="block">{connection.accountType === 'Organization' ? 'Organization' : 'Personal account'} · connected {formatRelative(connection.connectedAt)}</span>
+              <span className="block">{connection.lastSyncedAt ? `Last full sync ${formatRelative(connection.lastSyncedAt)}` : 'Not synced yet'}</span>
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          {canManage
+            ? <>
+                <DropdownMenuItem disabled={isSyncing} onClick={onSync}><RefreshCw aria-hidden="true" />Sync now</DropdownMenuItem>
+                <DropdownMenuLinkItem href={connection.manageUrl} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Manage access on GitHub</DropdownMenuLinkItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={isSyncing} className="text-destructive data-highlighted:text-destructive [&_svg]:text-destructive" onClick={onDisconnect}><Unplug aria-hidden="true" />Disconnect GitHub…</DropdownMenuItem>
+              </>
+            : <p className="px-2 py-1.5 text-xs text-muted-foreground">Only the workspace owner can connect, sync, or disconnect GitHub.</p>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {showQuickSync && <Tooltip>
+        <TooltipTrigger render={<Button
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label="Sync now"
+          disabled={isSyncing}
+          onClick={onSync}
+          className={cn(
+            'rounded-[var(--radius-control)] max-sm:size-11',
+            isStale && 'border-[var(--warning-border,var(--border-strong))] bg-[var(--warning-surface)] text-[var(--warning-text)] hover:bg-[var(--warning-surface)]/80 hover:text-[var(--warning-text)]',
+          )}
+        />}>
+          <RefreshCw aria-hidden="true" className={cn('size-4', isSyncing && 'animate-spin motion-reduce:animate-none')} />
+        </TooltipTrigger>
+        <TooltipContent side="bottom" align="end">{isSyncing ? 'Syncing…' : 'Sync now'}</TooltipContent>
+      </Tooltip>}
+    </div>
+  </TooltipProvider>
 }
 
 function summarize(connection: RepositoryConnection, problem: ConnectionProblem | null, isSyncing: boolean) {
-  if (problem) return { icon: GitPullRequest, label: 'GitHub' }
+  if (problem === 'failed' || problem === 'suspended') return { icon: GitPullRequest, label: 'GitHub', isError: true }
   const linked = connection.repositories.filter((repository) => repository.isLinked)
   const busy = linked.filter((repository) => repository.syncStatus === 'syncing').length
   if (isFirstImport(connection)) return { icon: LoaderCircle, label: 'Syncing from GitHub…', isBusy: true }
@@ -59,6 +108,7 @@ function summarize(connection: RepositoryConnection, problem: ConnectionProblem 
   const failed = linked.filter((repository) => repository.syncStatus === 'failed').length
   if (failed) return { icon: AlertCircle, label: `${failed} ${failed === 1 ? 'repository' : 'repositories'} failed to sync`, isError: true }
   if (!connection.lastSyncedAt) return { icon: Clock, label: 'Not synced yet' }
+  if (problem === 'stale') return { icon: Clock, label: `Synced ${formatRelative(connection.lastSyncedAt)}` }
   return { icon: Check, label: `Synced ${formatRelative(connection.lastSyncedAt)}` }
 }
 
@@ -72,7 +122,7 @@ type SyncNoticeProps = {
   onSync: () => void
 }
 
-/** The one place the page says that GitHub data as a whole is not current. */
+/** The one place the page says that GitHub data as a whole failed or is suspended. */
 export function GithubSyncNotice({ connection, problem, asOf, canManage, isSyncing, onSync }: SyncNoticeProps) {
   const counts = asOf ? ` These counts are from ${formatAsOf(asOf)}${dayjs().isSame(asOf, 'day') ? '' : `, ${formatRelative(asOf)}`}.` : ''
   const copy = {
