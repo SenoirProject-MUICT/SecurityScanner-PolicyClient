@@ -20,10 +20,12 @@ test.describe('Security scan states', () => {
   test.skip(({ mode }) => mode !== 'mock', 'mock data only')
 
   test('shows a skeleton, not an empty state, while scans are slow @regression', async ({ page, team }) => {
+    await page.clock.install()
     await team.as('admin')
-    await openScanned(page, team.workspaceId, { 'mock-delay:pull-request-scans': '3000' })
+    await openScanned(page, team.workspaceId, { 'mock-delay:pull-request-scans': '600000' })
     await expect(page.getByRole('status').filter({ hasText: 'Loading security scan' })).toBeVisible()
     await expect(page.getByText(quiet)).toBeHidden()
+    await page.clock.fastForward(601_000)
     await expect(page.getByRole('heading', { name: 'Security scan: needs review' })).toBeVisible()
   })
 
@@ -37,11 +39,22 @@ test.describe('Security scan states', () => {
   })
 
   test('keeps the skeleton while the first empty answer may still be an import in progress @regression', async ({ page, team }) => {
+    await page.clock.install()
     await team.as('admin')
-    await openScanned(page, team.workspaceId, { 'mock-scenario:scans': 'none' })
+    await connectMock(page, team.workspaceId)
+    await setMockStorage(page, { 'mock-scenario:scans': 'none' })
+    // With the clock paused the second read, three seconds after the first, happens only when asked.
+    await page.clock.pauseAt(Date.now() + 60_000)
+    await page.getByRole('link', { name: /policydesk-web/ }).click()
+    await page.clock.runFor(500)
+    await page.getByRole('link').filter({ hasText: 'Redesign the policy library empty state' }).click()
+    await page.clock.runFor(500)
+    await openPullTab(page, 'Pipeline')
+    await page.clock.runFor(500)
     await expect(page.getByRole('status').filter({ hasText: 'Loading security scan' })).toBeAttached()
     await expect(page.getByText(quiet)).toBeHidden()
     await setMockStorage(page, { 'mock-scenario:scans': '' })
+    await page.clock.runFor(3_500)
     await expect(page.getByRole('heading', { name: 'Security scan: needs review' })).toBeVisible()
     await expect(page.getByText(quiet)).toBeHidden()
   })

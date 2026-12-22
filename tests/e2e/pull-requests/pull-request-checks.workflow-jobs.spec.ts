@@ -15,8 +15,10 @@ test.describe('Checks diagram with workflow jobs', () => {
   test.skip(({ mode }) => mode !== 'mock', 'mock data only')
 
   test('the diagram keeps its place and every check when the jobs finish loading @regression', async ({ page, team }) => {
+    // The jobs answer only when the test moves the clock on, however slow the machine is.
+    await page.clock.install()
     await team.as('admin')
-    await openRerunPull(page, team.workspaceId, { 'mock-delay:workflow-checks': '3000' })
+    await openRerunPull(page, team.workspaceId, { 'mock-delay:workflow-checks': '600000' })
     const rail = page.getByRole('group', { name: 'Checks in start order' })
     const runs = page.getByRole('region', { name: /^Workflow runs on/ })
     await expect(rail.getByRole('group', { name: 'Policy Platform, 3 checks' })).toBeVisible()
@@ -24,6 +26,7 @@ test.describe('Checks diagram with workflow jobs', () => {
     await expect(runs).toBeHidden()
     const before = await rail.boundingBox()
 
+    await page.clock.fastForward(601_000)
     await expect(runs).toBeVisible()
     await expect(rail.getByRole('group', { name: 'Policy Platform, 3 checks' })).toBeVisible()
     await expect(rail.getByRole('button')).toHaveCount(6)
