@@ -185,8 +185,12 @@ def _probe(
         return _result(steps)
 
     job_succeeded = False
-    gated = detection.job_name == SCAN_JOB
+    gated = False
     try:
+        # A one-job workflow may also name its job "scan": only the sampled run's own file says.
+        if detection.job_name == SCAN_JOB and (head := run.get("head_sha")):
+            blob = client.workflow(detection.workflow_path, head)
+            gated = scan_import.gate_workflow(blob) is not None
         jobs = client.jobs(run_id, attempt, limit=100)
         # A re-run of only the decision job did not scan: probe the attempt that did.
         while (

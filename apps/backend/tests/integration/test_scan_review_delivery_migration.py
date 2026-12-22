@@ -270,3 +270,20 @@ def test_an_undecided_review_overtaken_by_a_push_is_not_approved(queue):  # noqa
     assert "newer scan" in refused.text
     assert current(owner, base)["decision"] is None
     assert success(save(owner, base, opened, "safe", newer))["decision_scan_run_id"] == newer
+
+
+def test_an_older_approval_does_not_come_back_over_a_newer_one(queue):  # noqa: F811
+    owner, _, _, _, workspace, scan = queue
+    base = f"/workspaces/{workspace}/scan-reviews"
+    more = {"category_counts": {"prompt-injection": 4, "scanner": 0}}
+    scan(1)
+    first = decide(owner, base, "safe")
+    scan(2, head="b" * 40, **more)
+    second = decide(owner, base, "safe")
+    assert second["id"] != first["id"]
+
+    # Back to the first findings: they differ from the latest approval, so a person decides.
+    scan(3, head="c" * 40)
+    fresh = current(owner, base)
+    assert fresh["id"] not in (first["id"], second["id"])
+    assert (fresh["decision"], fresh["github_state"]) == (None, None)

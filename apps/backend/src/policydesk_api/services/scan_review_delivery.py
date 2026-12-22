@@ -20,8 +20,10 @@ from policydesk_api.repositories import repository_integrations as integrations
 from policydesk_api.repositories import scan_reviews as repository
 from policydesk_api.services.scanner_configuration import file_content
 from policydesk_api.services.scanner_setup_files import (
+    BASE_NOTICE,
     DECISION_JOB,
     REVIEW_CHECK_NAME,
+    SCAN_JOB,
     gate_app_id,
     review_external_id,
 )
@@ -51,6 +53,11 @@ def _failed(code: str, reason: str, url: str | None = None) -> Outcome:
 
 
 SENT = Outcome("sent")
+BASE_CHANGED = _skipped(
+    "base_changed",
+    "The pull request\u2019s base branch is not the one this scan compared against. "
+    "Push a new commit to scan it again.",
+)
 SCAN_REPLACED = _skipped("scan_replaced", "A newer scan replaced the one this decision is for.")
 WORKFLOW_OUTDATED = _skipped(
     "workflow_outdated",
@@ -141,6 +148,9 @@ def _send(admin, review: dict) -> Outcome:
         return WORKFLOW_OUTDATED
 
     safe = review["decision"] == "safe"
+    base = (pull.get("base") or {}).get("ref")
+    if safe and _scanned_base(reader, scan) != base:
+        return BASE_CHANGED
     _write_check(github, app_id, number, scan, safe)
     run_id = scan["provider_run_id"]
     outcome = (
@@ -155,6 +165,20 @@ def _send(admin, review: dict) -> Outcome:
             reason = f"{outcome.reason} The pull request can still be merged."
             outcome = replace(outcome, reason=reason)
     return outcome
+
+
+def _scanned_base(github: GitHubReviews, scan: dict) -> str | None:
+    """The base branch the scan job says it compared against, if it says so exactly once."""
+    jobs = github.jobs(scan["provider_run_id"], scan["run_attempt"], limit=100)
+    found = [job for job in jobs if job.get("name") == SCAN_JOB]
+    if len(found) != 1:
+        return None
+    notes = [
+        note.get("message")
+        for note in github.annotations(found[0]["id"], 100)
+        if note.get("title") == BASE_NOTICE
+    ]
+    return notes[0] if len(notes) == 1 else None
 
 
 def _gate_of(github: GitHubReviews, path: str, head: str) -> int | None:

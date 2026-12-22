@@ -48,7 +48,8 @@ class FakeGitHub:
             {"id": 501, "name": "decision", "status": "completed", "conclusion": "failure"},
         ]
         self.run_status = "completed"
-        self.pull = {"state": "open", "head": {"sha": HEAD}}
+        self.pull = {"state": "open", "head": {"sha": HEAD}, "base": {"ref": "main"}}
+        self.notices = [{"title": "zentra-base-ref", "message": "main"}]
         self.workflow = _workflow()
         self.permissions = dict(GRANTED)
         self.app_permissions = dict(GRANTED)
@@ -97,6 +98,10 @@ class FakeGitHub:
             return httpx.Response(200, json={"check_runs": self.checks})
         if path == "/actions/runs/99":
             return httpx.Response(200, json={"id": 99, "status": self.run_status})
+        if path == "/actions/runs/99/attempts/1/jobs":
+            return httpx.Response(200, json={"jobs": self.jobs})
+        if path == "/check-runs/500/annotations":
+            return httpx.Response(200, json=self.notices)
         if path == "/actions/runs/99/jobs":
             return httpx.Response(200, json={"jobs": self.jobs})
         if path == "/check-runs" and method == "POST":
@@ -409,3 +414,26 @@ def test_a_refused_approval_does_not_say_the_pull_request_can_be_merged(world):
     github.rerun_response = httpx.Response(403, json={"message": "created over a month ago"})
     assert _send(store) == ("failed", "run_too_old")
     assert MERGEABLE not in store.review["github_reason"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda g: g.pull.update(base={"ref": "release"}),  # retargeted after the scan
+        lambda g: g.notices.clear(),
+        lambda g: g.notices.append({"title": "zentra-base-ref", "message": "release"}),
+    ],
+)
+def test_an_approval_needs_the_base_branch_the_scan_compared_against(world, change):
+    github, store = world
+    change(github)
+    assert _send(store) == ("skipped", "base_changed")
+    assert github.writes == []
+
+
+def test_a_risky_decision_is_published_whatever_the_base_branch(world):
+    github, store = world
+    github.pull["base"] = {"ref": "release"}
+    store.review["decision"] = "risky"
+    assert _send(store) == ("sent", None)
+    assert [check["conclusion"] for check in github.checks] == ["failure"]

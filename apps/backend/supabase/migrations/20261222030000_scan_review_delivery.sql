@@ -214,16 +214,18 @@ begin
           and policy_hash is not distinct from latest.policy_hash)
         or (latest.content_hash is null and content_hash is null and scan_run_id = latest.id)
       )
-      -- An approval covers only what was reviewed. The content hash leaves out links, submodules and
-      -- files outside the configured paths, which only the findings show.
-      and (
-        decision is distinct from 'safe'
-        or latest.id in (scan_run_id, decision_scan_run_id)
-        or public.scan_findings_unchanged(decision_scan_run_id, latest.id)
-      )
     -- The newest review speaks for this content, so an older approval cannot come back over it.
     order by superseded_at desc nulls first
     limit 1;
+    -- An approval covers only what was reviewed. The content hash leaves out links, submodules and
+    -- files outside the configured paths, which only the findings show. Judged after picking the
+    -- newest review: filtering first would fall back to an older approval.
+    if matching.decision = 'safe'
+      and latest.id is distinct from matching.scan_run_id
+      and latest.id is distinct from matching.decision_scan_run_id
+      and not public.scan_findings_unchanged(matching.decision_scan_run_id, latest.id) then
+      matching := null;
+    end if;
     if matching.id = previous.id and matching.scan_run_id = latest.id then
       return;
     end if;

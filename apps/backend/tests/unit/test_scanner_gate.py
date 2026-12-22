@@ -394,3 +394,15 @@ def test_the_update_pull_request_says_when_it_is_a_security_fix(monkeypatch, dif
     version = {"version": "1.4.0", "pinned_sha": "a" * 40}
     body = scanner_setup._body({"owner": "octo", "name": "skills"}, version, choices, [file])
     assert ("This update is also a security fix" in body) is expected
+
+
+def test_the_scan_job_writes_down_the_base_branch_it_compared_against(tmp_path):
+    step = yaml.safe_load(_text())["jobs"]["scan"]["steps"][-1]
+    assert step["env"]["BASE_REF"] == "${{ github.event.pull_request.base.ref }}"
+    env = {"PATH": os.environ["PATH"], "EXIT_CODE": "1", "RUN_ATTEMPT": "1"}
+    env |= {"BASE_REF": "release/100%0A", "GITHUB_OUTPUT": str(tmp_path / "out")}
+    done = subprocess.run(
+        ["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, check=True
+    )
+    # "%" is escaped, or GitHub would decode the name into another one.
+    assert "::notice title=zentra-base-ref::release/100%250A" in done.stdout.splitlines()

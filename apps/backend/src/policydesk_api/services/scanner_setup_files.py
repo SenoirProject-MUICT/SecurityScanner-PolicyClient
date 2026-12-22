@@ -39,6 +39,7 @@ REVIEW_CHECK_NAME = "Zentra security review"
 SCAN_JOB = "scan"
 DECISION_JOB = "decision"
 EXIT_NOTICE = "zentra-exit-code"
+BASE_NOTICE = "zentra-base-ref"
 
 
 def review_external_id(pr_number: int, run_id: int, attempt: int) -> str:
@@ -53,7 +54,10 @@ _CONFIRM_SCAN = """\
         env:
           EXIT_CODE: ${{ steps.skillscan.outputs.exit-code }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
+          # An approval holds only while the pull request still targets the branch compared against.
+          echo "::notice title=zentra-base-ref::${BASE_REF//%/%25}"
           case "$EXIT_CODE" in
             0|1|2)
               echo "::notice title=zentra-exit-code::$EXIT_CODE"

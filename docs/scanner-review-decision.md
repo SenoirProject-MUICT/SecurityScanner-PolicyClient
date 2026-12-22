@@ -21,6 +21,10 @@ When a reviewer decides, Zentra stores the decision first. It then creates or up
 the `decision` job. The scan job is never re-run because of a decision, so a decision costs no intent
 analysis calls. If GitHub cannot be updated, the review page says why and offers **Try again**.
 
+An approval is only published while the pull request still targets the base branch the scan compared
+against (the scan job writes it down). After a retarget, push a new commit to scan again. A base branch
+rewritten under the same name is not detected.
+
 A new commit needs a new scan and a new decision. When the same content is scanned again under the same
 policy, and that scan is trusted and asks for review, the decision carries over and Zentra sends it
 again. The review history records that it was sent automatically and which decision it repeats.

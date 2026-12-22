@@ -141,7 +141,7 @@ def test_connection_probe_uses_the_attempt_that_scanned_and_not_the_job_colour(
     client.workflow_paths.return_value = [PATH]
     client.workflow.return_value = _blob(TEMPLATE)
     client.job_file.return_value = None
-    run = {"id": 10, "status": "completed", "repository": {"id": 1}}
+    run = {"id": 10, "status": "completed", "repository": {"id": 1}, "head_sha": "c" * 40}
     client.latest_workflow_run.return_value = {
         **run,
         "run_attempt": 2,
