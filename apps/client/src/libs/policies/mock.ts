@@ -55,7 +55,7 @@ export const mockPolicyRepository: PolicyRepository = {
     const now = new Date().toISOString()
     const status = input.status === 'draft' ? 'draft' : isReviewEnabled(input.workspaceId) ? 'pending' : 'active'
     const pending = status === 'pending'
-    const policy: Policy = { ...input, status, id: crypto.randomUUID(), createdAt: now, updatedAt: now, version: 1, submittedBy: pending ? input.ownerId : null, submittedAt: pending ? now : null }
+    const policy: Policy = { ...input, severity: policySeverity(input), status, id: crypto.randomUUID(), createdAt: now, updatedAt: now, version: 1, submittedBy: pending ? input.ownerId : null, submittedAt: pending ? now : null }
     writeLocalPolicies([policy, ...readLocalPolicies()])
     recordVersionSnapshot(policy, { id: input.ownerId, name: input.createdBy }, policy.createdAt)
     recordActivityRow(policy, 'added')
@@ -68,7 +68,7 @@ export const mockPolicyRepository: PolicyRepository = {
     const current = readLocalPolicies()
     const existing = findPolicy(current, id, input.workspaceId)
     if (existing.version !== input.expectedVersion) throw new ApiError(conflictMessage, HttpStatus.Conflict)
-    const severity = input.severity ?? existing.severity
+    const severity = input.severity ?? policySeverity(existing)
     const material = materialKey(existing) !== materialKey({ ...input, severity })
     const wasApproved = approvedStatuses.includes(existing.status)
     // Nothing reviewed has changed, so the existing approval still stands.

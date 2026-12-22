@@ -8,15 +8,23 @@ const severityChoice = (page: Page) => page.getByRole('dialog').getByRole('radio
 const severityFact = (page: Page) => page.getByRole('group', { name: 'Severity', exact: true })
 const rows = (page: Page) => page.getByRole('feed').getByRole('link')
 
-async function seed(page: Page, team: Team, name: string, severity?: 'low' | 'medium' | 'high') {
-  const id = await team.createPolicy('admin', name, 'draft')
-  if (severity) await setMockPolicy(page, id, { severity })
-  return id
+/** Saves a draft through the editor, so the same steps work against the mock and the real backend. */
+async function createInEditor(page: Page, team: Team, name: string, severity?: 'Low' | 'High') {
+  const dialog = await openNewPolicy(page, team, name)
+  if (severity) await severityChoice(page).getByRole('radio', { name: severity }).check()
+  await dialog.getByRole('button', { name: 'Save as draft' }).click()
+  await expect(dialog).toBeHidden()
+}
+
+/** One High and one Low policy, plus one the client created without sending a severity. */
+async function createOneOfEach(page: Page, team: Team, order: ('Loud' | 'Quiet')[] = ['Loud', 'Quiet']) {
+  await team.as('admin')
+  for (const kind of order) await createInEditor(page, team, `${kind} rule`, kind === 'Loud' ? 'High' : 'Low')
+  await team.createPolicy('admin', 'Older rule', 'draft')
+  await openPolicies(page, team)
 }
 
 test.describe('policy severity', () => {
-  test.skip(({ mode }) => mode !== 'mock', 'Seeds stored policies and versions in the mock client')
-
   test('offers Low, Medium and High with Medium chosen and explains the choice @regression @a11y', async ({ team, page }) => {
     await team.as('admin')
     await openNewPolicy(page, team, 'Fresh policy')
@@ -48,13 +56,14 @@ test.describe('policy severity', () => {
   }
 
   test('changing only the severity of an approved policy saves a new version for approval @regression', async ({ team, page }) => {
-    await team.setReview(true)
+    // Publish with review off so the policy is approved, then turn review on for the edit.
+    await team.setReview(false)
     await team.as('admin')
     const dialog = await openNewPolicy(page, team, 'Reviewed policy')
-    await dialog.getByRole('button', { name: 'Save as draft' }).click()
+    await dialog.getByRole('button', { name: 'Publish policy' }).click()
     await expect(dialog).toBeHidden()
+    await team.setReview(true)
     const { id } = (await team.policy('Reviewed policy'))!
-    await setMockPolicy(page, id, { status: 'active' })
 
     await openPolicy(page, team, id)
     await page.getByRole('button', { name: 'Edit', exact: true }).click()
@@ -72,8 +81,9 @@ test.describe('policy severity', () => {
     await expect(compare.getByRole('group', { name: 'Severity' })).toHaveText('Severity changed from Medium to High')
   })
 
-  test('a policy and versions saved without a severity read as Medium @regression', async ({ team, page }) => {
-    const id = await seed(page, team, 'Older policy')
+  test('a policy and versions saved without a severity read as Medium @regression', async ({ team, page, mode }) => {
+    test.skip(mode !== 'mock', 'Writes stored version snapshots, which only the mock client allows')
+    const id = await team.createPolicy('admin', 'Older policy', 'draft')
     await setMockPolicy(page, id, { version: 3, description: 'Third.' })
     await seedMockVersions(page, id, [
       { version: 1, description: 'First.' },
@@ -99,12 +109,19 @@ test.describe('policy severity', () => {
     await expect(change).toHaveText('Severity is Medium in both versions')
   })
 
-  test('filters the list by one or more severities, counting a missing value as Medium @regression', async ({ team, page }) => {
-    await seed(page, team, 'Loud rule', 'high')
-    await seed(page, team, 'Quiet rule', 'low')
-    await seed(page, team, 'Older rule')
+  test('a draft from Draft with AI, which sends no severity, is stored as Medium @regression', async ({ team, page, mode }) => {
+    test.skip(mode !== 'mock', 'The assistant writes its draft in the mock client')
     await team.as('admin')
-    await openPolicies(page, team)
+    await page.goto(`/${team.workspaceId}/assistant`)
+    await page.getByLabel('Describe the policy you need').fill('Keep secrets out of logs')
+    await page.getByRole('button', { name: 'Generate policy draft' }).click()
+    await page.getByRole('button', { name: 'Add to policies' }).click()
+
+    await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('policy-desk.policies.v2') ?? '[]') as { severity?: string }[])[0]?.severity)).toBe('medium')
+  })
+
+  test('filters the list by one or more severities, counting a missing value as Medium @regression', async ({ team, page }) => {
+    await createOneOfEach(page, team)
 
     await page.getByRole('button', { name: 'Filter' }).click()
     const sheet = page.getByRole('dialog', { name: 'Filter' })
@@ -126,11 +143,7 @@ test.describe('policy severity', () => {
   })
 
   test('sorts the list from the highest severity down @regression', async ({ team, page }) => {
-    await seed(page, team, 'Quiet rule', 'low')
-    await seed(page, team, 'Loud rule', 'high')
-    await seed(page, team, 'Older rule')
-    await team.as('admin')
-    await openPolicies(page, team)
+    await createOneOfEach(page, team, ['Quiet', 'Loud'])
 
     await page.getByRole('button', { name: 'Newest changes' }).click()
     await page.getByRole('menuitem', { name: 'Highest severity' }).click()
@@ -141,7 +154,7 @@ test.describe('policy severity', () => {
   })
 
   test('choosing, reading and filtering severity works on a phone @mobile @a11y', async ({ team, page }) => {
-    await seed(page, team, 'Quiet rule', 'low')
+    await team.createPolicy('admin', 'Quiet rule', 'draft')
     await team.as('admin')
     const dialog = await openNewPolicy(page, team, 'Phone rule')
     await severityChoice(page).getByText('High').click()
