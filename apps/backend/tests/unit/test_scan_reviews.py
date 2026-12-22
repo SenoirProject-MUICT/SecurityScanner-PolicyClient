@@ -15,6 +15,9 @@ def test_scan_review_routes_publish_typed_openapi_contract():
     assert {"get", "post"} <= paths[f"{BASE}/scan-risk-types"].keys()
 
 
+SHOWN_SCAN = "00000000-0000-0000-0000-000000000001"
+
+
 @pytest.mark.parametrize(
     "fields",
     [
@@ -29,6 +32,8 @@ def test_review_decision_rejects_invalid_labels(fields):
     from policydesk_api.schemas.scan_reviews import ReviewDecisionInput
 
     data = {"decision": "safe", "severity": "info", "reason": "Reviewed", "revision": 0}
+    data["scan_run_id"] = SHOWN_SCAN
+    ReviewDecisionInput.model_validate(data)
     with pytest.raises(ValidationError):
         ReviewDecisionInput.model_validate(data | fields)
 
@@ -57,7 +62,13 @@ def _review_row(**changes):
         (
             "put",
             "decision",
-            {"decision": "safe", "severity": "info", "reason": "Reviewed", "revision": 0},
+            {
+                "decision": "safe",
+                "severity": "info",
+                "reason": "Reviewed",
+                "revision": 0,
+                "scan_run_id": SHOWN_SCAN,
+            },
             "save_scan_review_decision",
         ),
         ("post", "github", None, "request_scan_review_delivery"),
@@ -114,3 +125,11 @@ def test_only_a_reviewer_of_the_workspace_may_ask_to_send_again(monkeypatch):
         scan_reviews.send_again(Mock(), "workspace", "review")
     assert refused.value.status_code == 403
     rpc.assert_not_called()
+
+
+def test_a_decision_must_name_the_scan_the_reviewer_saw():
+    from policydesk_api.schemas.scan_reviews import ReviewDecisionInput
+
+    data = {"decision": "safe", "severity": "info", "reason": "Reviewed", "revision": 0}
+    with pytest.raises(ValidationError, match="scan_run_id"):
+        ReviewDecisionInput.model_validate(data)

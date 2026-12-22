@@ -77,8 +77,8 @@ export function useScanReview(reviewId: string) {
     refetchInterval: ({ state }) => state.data?.github_state !== 'pending' ? false : isStalled(state.data, state.dataUpdatedAt) ? 15_000 : 2_000,
   })
   const events = useQuery({ queryKey: scanReviewKeys.events(workspaceId, reviewId), queryFn: () => repository.events(workspaceId, reviewId), enabled })
-  // A finished review shows what was decided on; an open one shows the current scan.
-  const scanRunId = review.data ? review.data.decision_scan_run_id ?? review.data.scan_run_id : ''
+  // Always the current scan: it is what a save approves, also for a review that already has a decision.
+  const scanRunId = review.data?.scan_run_id ?? ''
   const repositoryId = review.data?.repository_id ?? ''
   const scan = useQuery({ queryKey: scanReviewKeys.scanRun(workspaceId, scanRunId), queryFn: () => repository.scanRun(workspaceId, repositoryId, scanRunId), enabled: enabled && Boolean(scanRunId) })
   const findings = useQuery({ queryKey: scanReviewKeys.findings(workspaceId, scanRunId), queryFn: () => repository.findings(workspaceId, scanRunId), enabled: enabled && Boolean(scanRunId) })

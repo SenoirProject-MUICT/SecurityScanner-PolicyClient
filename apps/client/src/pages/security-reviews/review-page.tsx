@@ -41,6 +41,9 @@ export function SecurityReviewPage() {
   const title = review ? context.title(review) : 'Review'
   const outdatedWorkflow = useOutdatedWorkflow(context.repositoryList.find((repo) => repo.id === review?.repository_id) ?? null)
   usePageBreadcrumb([{ label: 'Security reviews', to: queuePath }, detail.isLoading ? { label: 'Review', pending: true } : { label: review ? `${title}${review.pr_number != null ? ` #${review.pr_number}` : ''}` : 'Review' }])
+  // The scan this visit started on. A later one resets the form, so nothing chosen for it is saved unread.
+  const [opened, setOpened] = useState<{ id: string; scan: string } | null>(null)
+  if (review && opened?.id !== review.id) setOpened({ id: review.id, scan: review.scan_run_id })
 
   if (detail.isLoading) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
     <LoadingStatus label="Loading review"><div className="grid gap-9 lg:grid-cols-[minmax(0,1fr)_440px]"><div><Skeleton className="h-6 w-64" /><Skeleton className="mt-4 h-40 w-full" /></div><Skeleton className="h-96 w-full" /></div></LoadingStatus></div>
@@ -56,11 +59,14 @@ export function SecurityReviewPage() {
   const superseded = Boolean(review.superseded_at)
   const done = Boolean(review.decided_at)
   const me = actions.currentUserId
-  const saveError = actions.save.error ? { message: actions.save.error instanceof Error ? actions.save.error.message : 'Couldn’t save the review.', conflict: actions.save.error instanceof ApiError && actions.save.error.status === 409 } : null
-  const form = <ReviewForm key={`${review.id}-${review.revision}`} review={review} types={types} suggestedSeverity={detail.suggestedSeverity} saving={actions.save.isPending} error={saveError}
+  const movedOn = opened?.id === review.id && opened.scan !== review.scan_run_id
+  // An error about an older scan is answered by the notice above the fresh form.
+  const saveError = actions.save.error && actions.save.variables?.input.scan_run_id === review.scan_run_id ? { message: actions.save.error instanceof Error ? actions.save.error.message : 'Couldn’t save the review.', conflict: actions.save.error instanceof ApiError && actions.save.error.status === 409 } : null
+  const form = <ReviewForm key={`${review.id}-${review.revision}-${review.scan_run_id}`} review={review} types={types} suggestedSeverity={detail.suggestedSeverity} saving={actions.save.isPending} error={saveError}
     onReload={() => { actions.save.reset(); detail.refetch() }}
     onSave={(input) => actions.save.mutate({ reviewId: review.id, input }, { onSuccess: () => { toast.success(done ? 'Review updated' : 'Review saved'); setSheetOpen(false) } })} />
   const notices = <>
+    {movedOn && <p role="alert" className="mb-4 text-[length:var(--type-sm)] text-[var(--danger-text)]">A newer scan arrived while you were here. Check it, then decide again.</p>}
     {carried && done && <p className="mb-4 text-[length:var(--type-sm)] text-muted-foreground">Same files as before, so the earlier decision was reused.</p>}
     {done && review.decided_by && <p className="mb-4 text-[length:var(--type-sm)] text-muted-foreground">Decided by {nameOf(review.decided_by)} {review.decided_at ? formatRelative(review.decided_at) : ''}{review.revision > 1 ? ` · edited ${review.revision - 1} ${review.revision === 2 ? 'time' : 'times'}` : ''}.</p>}
   </>

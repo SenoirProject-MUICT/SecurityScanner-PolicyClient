@@ -47,6 +47,8 @@ export type ReviewDecisionInput = {
   severity: ReviewSeverity
   reason: string
   revision: number
+  /** The scan on screen: the server refuses the save when the review has moved to a newer one. */
+  scan_run_id: string
 }
 
 export type RiskType = { key: string; name: string; definition: string; custom: boolean; removed_at: string | null }

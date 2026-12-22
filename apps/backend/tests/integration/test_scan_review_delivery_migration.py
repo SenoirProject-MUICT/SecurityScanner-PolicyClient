@@ -22,6 +22,7 @@ def test_a_decision_is_queued_claimed_once_and_re_queued_when_it_changes(db, que
     decision = {
         "p_workspace_id": workspace,
         "p_review_id": item["id"],
+        "p_scan_run_id": item["scan_run_id"],
         "p_decision": "safe",
         "p_risk_type_keys": [],
         "p_severity": "low",
@@ -101,7 +102,13 @@ def test_only_identical_content_under_the_same_policy_is_sent_again(db, queue): 
     success(
         owner.put(
             f"{review}/decision",
-            json={"decision": "safe", "severity": "low", "reason": "Reviewed", "revision": 0},
+            json={
+                "decision": "safe",
+                "severity": "low",
+                "reason": "Reviewed",
+                "revision": 0,
+                "scan_run_id": item["scan_run_id"],
+            },
         )
     )
 
@@ -160,6 +167,7 @@ WITH_SCANNER_FINDING = {"category_counts": {"prompt-injection": 3, "scanner": 1}
 def decide(person, base, decision):
     (item,) = [r for r in success(person.get(base)) if r["superseded_at"] is None]
     body = {"decision": decision, "severity": "low", "reason": "Reviewed", "revision": 0}
+    body["scan_run_id"] = item["scan_run_id"]
     if decision == "risky":
         body["risk_type_keys"] = ["other"]
     return success(person.put(f"{base}/{item['id']}/decision", json=body))
@@ -222,3 +230,43 @@ def test_a_risky_decision_is_still_reused_when_the_findings_differ(queue):  # no
     scan(2, head="b" * 40, **WITH_SCANNER_FINDING)
     carried = current(owner, base)
     assert (carried["id"], carried["decision"]) == (risky["id"], "risky")
+
+
+def save(person, base, review, decision, scan_run_id):
+    body = {"decision": decision, "severity": "low", "reason": "Looked again"}
+    body |= {"revision": review["revision"], "scan_run_id": scan_run_id}
+    if decision == "risky":
+        body["risk_type_keys"] = ["other"]
+    return person.put(f"{base}/{review['id']}/decision", json=body)
+
+
+def test_a_moved_risky_review_cannot_be_approved_from_the_old_scan(queue):  # noqa: F811
+    owner, _, _, _, workspace, scan = queue
+    base = f"/workspaces/{workspace}/scan-reviews"
+    seen = scan(1)
+    decide(owner, base, "risky")
+    newer = scan(2, head="b" * 40, **WITH_SCANNER_FINDING)
+    moved = current(owner, base)
+
+    # The page still shows scan 1. Nothing about the revision says the review moved.
+    refused = save(owner, base, moved, "safe", seen)
+    assert refused.status_code == 409, refused.text
+    assert current(owner, base)["decision"] == "risky"
+
+    approved = success(save(owner, base, moved, "safe", newer))
+    assert (approved["decision"], approved["decision_scan_run_id"]) == ("safe", newer)
+
+
+def test_an_undecided_review_overtaken_by_a_push_is_not_approved(queue):  # noqa: F811
+    owner, _, _, _, workspace, scan = queue
+    base = f"/workspaces/{workspace}/scan-reviews"
+    seen = scan(1)
+    opened = current(owner, base)
+    newer = scan(2, head="b" * 40)
+    assert current(owner, base)["id"] == opened["id"]
+
+    refused = save(owner, base, opened, "safe", seen)
+    assert refused.status_code == 409, refused.text
+    assert "newer scan" in refused.text
+    assert current(owner, base)["decision"] is None
+    assert success(save(owner, base, opened, "safe", newer))["decision_scan_run_id"] == newer

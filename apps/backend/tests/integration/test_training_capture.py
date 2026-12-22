@@ -106,6 +106,7 @@ def capture(db, scanner_workspace):  # noqa: F811
             "severity": "high",
             "reason": "Sends the notes to an outside host",
             "revision": review["revision"],
+            "scan_run_id": review["scan_run_id"],
             **labels,
         }
         return success(

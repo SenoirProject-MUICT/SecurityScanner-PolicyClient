@@ -38,7 +38,7 @@ export function ReviewForm({ review, types, suggestedSeverity, saving, error, on
     if (!reason.trim()) next.reason = 'Write a reason. It trains the scanner and tells the next reviewer why.'
     setErrors(next)
     if (Object.keys(next).length || !decision) return
-    onSave({ decision, risk_type_keys: decision === 'risky' ? keys : [], severity, reason: reason.trim(), revision: review.revision })
+    onSave({ decision, risk_type_keys: decision === 'risky' ? keys : [], severity, reason: reason.trim(), revision: review.revision, scan_run_id: review.scan_run_id })
   }
   const toggle = (key: string) => setKeys((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key])
 

@@ -64,5 +64,12 @@ Neither shows a workflow change in the diff, so CODEOWNERS is not asked.
 
 ## Repositories set up earlier
 
+**Updating the workflow is also a security fix.** The scanner action runs `python -m pip` inside the
+pull request's checkout, so with an older workflow a planted `pip.py` runs in the scan job: it can
+fake the result and read `TYPESAFE_API_KEY`. The new workflow sets `PYTHONSAFEPATH: "1"`.
+
+A full-scan workflow (only created through the API, never by the setup page) is not offered an update.
+Add `PYTHONSAFEPATH: "1"` to the scanner step's `env` by hand.
+
 The one-job workflow keeps working as before: its check stays red after an approval. The scanner tab and
 the review page offer **Update the scanner workflow**, which opens a setup pull request.

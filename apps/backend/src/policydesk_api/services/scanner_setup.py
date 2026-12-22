@@ -513,8 +513,19 @@ def _body(repo: dict, version: dict, choices: SetupChoices, files: list[SetupFil
         if choices.mode == "pr"
         else "- The scanner job has no `run:` steps and reads the repository with `contents: read` only.\n"
     )
+    security = (
+        "**This update is also a security fix.** With the old workflow, a pull request that adds a "
+        "file such as `pip.py` can run its own code in the scan job, fake the scan result and read "
+        "`TYPESAFE_API_KEY`. Merge it soon.\n\n"
+        if any(
+            item.action == "update" and "+          PYTHONSAFEPATH" in (item.diff or "")
+            for item in files
+        )
+        else ""
+    )
     return (
         "Policy Desk opened this pull request to add skill scanning to this repository.\n\n"
+        f"{security}"
         f"**What it adds**\n{listing}\n\n"
         f"The workflow scans {scan} with the Policy Desk scanner and saves the result so Policy Desk "
         "can show it. `job.yml` says which folders hold skills and knowledge; edit it to change that.\n\n"

@@ -37,3 +37,13 @@ export const withOldWorkflow = (page: Page) => page.addInitScript(() => sessionS
 
 /** Makes the mock's decided reviews ones whose decision was reused for an identical scan. */
 export const withReusedDecision = (page: Page) => page.addInitScript(() => sessionStorage.setItem('e2e-scan-reused', '1'))
+
+/** A push while the page is open: the mock's reviews move to a newer scan, as the database would. */
+export async function moveToNewerScan(page: Page, reviewTitleNumber: number) {
+  await page.evaluate((number) => {
+    const key = 'policy-desk.scan-reviews.v1'
+    const store = JSON.parse(window.localStorage.getItem(key)!) as { reviews: Record<string, Array<{ pr_number: number; scan_run_id: string }>> }
+    for (const review of Object.values(store.reviews).flat()) if (review.pr_number === number) review.scan_run_id = `${review.scan_run_id}-newer`
+    window.localStorage.setItem(key, JSON.stringify(store))
+  }, reviewTitleNumber)
+}

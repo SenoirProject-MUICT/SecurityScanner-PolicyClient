@@ -165,7 +165,9 @@ def save_scan_review_decision(
     `github_state`.
     """
     review = ScanReview.model_validate(
-        service.save_decision(user, str(workspace_id), str(review_id), payload.model_dump())
+        service.save_decision(
+            user, str(workspace_id), str(review_id), payload.model_dump(mode="json")
+        )
     )
     background.add_task(scan_review_delivery.deliver, str(review.id))
     return review

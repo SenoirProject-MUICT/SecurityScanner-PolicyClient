@@ -293,3 +293,84 @@ begin
   end if;
 end;
 $$;
+
+-- The decision now names the scan it was made on. The old signature goes, so none can skip that.
+drop function public.save_scan_review_decision(uuid, uuid, text, text[], text, text, integer);
+
+create function public.save_scan_review_decision(
+  p_workspace_id uuid, p_review_id uuid, p_scan_run_id uuid, p_decision text, p_risk_type_keys text[],
+  p_severity text, p_reason text, p_revision integer
+)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  actor uuid := auth.uid();
+  item public.scan_reviews;
+  catalogue_version integer;
+  completion_kind text;
+begin
+  item := public.lock_scan_review(p_workspace_id, p_review_id);
+  if item.decision is null and (item.superseded_at is not null or not exists (
+    select 1 from public.scan_runs where id = item.scan_run_id and is_current_trusted
+      and authority = 'trusted' and status = 'completed' and verdict = 'review'
+  )) then
+    raise exception 'A newer scan superseded this review.' using errcode = 'PT409';
+  end if;
+  -- A review moves to a newer scan without a new revision: the decision names the scan it was made on.
+  if item.scan_run_id is distinct from p_scan_run_id then
+    raise exception 'A newer scan arrived. Check it before saving.' using errcode = 'PT409';
+  end if;
+  if item.revision is distinct from p_revision then
+    raise exception 'This review changed. Reload it before saving.' using errcode = 'PT409';
+  end if;
+
+  p_reason := regexp_replace(p_reason, '^[[:space:]]+|[[:space:]]+$', '', 'g');
+  if not coalesce(p_decision in ('safe', 'risky'), false)
+    or not coalesce(p_severity in ('info', 'low', 'medium', 'high', 'critical'), false)
+    or not coalesce(char_length(p_reason) between 1 and 4000, false)
+    or not coalesce(cardinality(p_risk_type_keys) between 0 and 100, false)
+    or (cardinality(p_risk_type_keys) > 0) <> (p_decision = 'risky') then
+    raise exception 'Provide a decision, severity, reason, and risk types when risky.' using errcode = 'PT422';
+  end if;
+
+  if (
+    select count(*) from public.scan_risk_types
+    where workspace_id = p_workspace_id and key = any(p_risk_type_keys)
+      and (removed_version is null or key = any(item.risk_type_keys))
+  ) <> cardinality(p_risk_type_keys) then
+    raise exception 'Choose distinct, available risk types from this workspace.' using errcode = 'PT422';
+  end if;
+
+  if (item.decision, item.risk_type_keys, item.severity, item.reason)
+      is not distinct from (p_decision, p_risk_type_keys, p_severity, p_reason) then
+    return to_jsonb(item);
+  end if;
+
+  select version into catalogue_version from public.scan_risk_catalogues
+  where workspace_id = p_workspace_id;
+
+  completion_kind := case when item.decision is null then 'completed' else 'edited' end;
+  update public.scan_reviews set decision = p_decision, risk_type_keys = p_risk_type_keys,
+    severity = p_severity, reason = p_reason, risk_type_version = catalogue_version,
+    revision = item.revision + 1, decided_by = actor, decided_at = now(),
+    -- An edit stays with the scan first decided on, unless what was reviewed now is different.
+    decision_scan_run_id = case when completion_kind = 'completed'
+      or not public.scan_findings_unchanged(item.decision_scan_run_id, item.scan_run_id)
+      then item.scan_run_id else item.decision_scan_run_id end
+  where id = item.id returning * into item;
+
+  insert into public.scan_review_events (review_id, workspace_id, scan_run_id, kind, actor_id, details)
+  values (item.id, p_workspace_id, item.decision_scan_run_id, completion_kind, actor,
+    jsonb_build_object('revision', item.revision, 'decision', item.decision,
+      'risk_type_keys', item.risk_type_keys, 'severity', item.severity, 'reason', item.reason,
+      'risk_type_version', item.risk_type_version));
+  return to_jsonb(item);
+end;
+$$;
+
+revoke execute on function public.save_scan_review_decision(uuid, uuid, uuid, text, text[], text, text, integer)
+  from public, anon, authenticated;
+grant execute on function public.save_scan_review_decision(uuid, uuid, uuid, text, text[], text, text, integer)
+  to authenticated;

@@ -4,11 +4,14 @@ import json
 import os
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
 from policydesk_api.integrations.workflow_yaml import load_workflow
+from policydesk_api.schemas.scanner_setup import SetupChoices, SetupFile
+from policydesk_api.services import scanner_setup
 from policydesk_api.services.scanner_configuration import inspect_workflow
 from policydesk_api.services.scanner_setup_files import (
     gate_app_id,
@@ -377,3 +380,17 @@ def test_the_template_without_the_safe_import_path_is_out_of_date():
     old = _text().replace('          PYTHONSAFEPATH: "1"\n', "")
     assert old != _text()
     assert gate_app_id(load_workflow(old.encode())) is None
+
+
+@pytest.mark.parametrize(
+    ("diff", "expected"),
+    [('+          PYTHONSAFEPATH: "1"\n', True), ("+          fetch-depth: 0\n", False)],
+)
+def test_the_update_pull_request_says_when_it_is_a_security_fix(monkeypatch, diff, expected):
+    app = SimpleNamespace(web_url="https://github.com")
+    monkeypatch.setattr(scanner_setup, "get_github_app", lambda: app)
+    file = SetupFile(path=".github/workflows/skillscan.yml", action="update", content="", diff=diff)
+    choices = SetupChoices(skills=["a/**"], knowledge=["b/**"])
+    version = {"version": "1.4.0", "pinned_sha": "a" * 40}
+    body = scanner_setup._body({"owner": "octo", "name": "skills"}, version, choices, [file])
+    assert ("This update is also a security fix" in body) is expected

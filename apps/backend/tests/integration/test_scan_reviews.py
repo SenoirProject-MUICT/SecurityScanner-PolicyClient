@@ -119,6 +119,7 @@ def test_queue_lifecycle_assignment_and_completion_history(db, queue):
         "severity": "low",
         "reason": "Reviewed the evidence",
         "revision": 0,
+        "scan_run_id": first_scan,
     }
     completed = success(admin.put(f"{review}/decision", json=decision))
     assert completed["revision"] == 1
@@ -131,7 +132,7 @@ def test_queue_lifecycle_assignment_and_completion_history(db, queue):
     assert carried["decision"] == "risky"
     assert len(success(owner.get(base))) == 2
 
-    decision.update(reason="Added context after discussion", revision=1)
+    decision.update(reason="Added context after discussion", revision=1, scan_run_id=carry_scan)
     edited = success(owner.put(f"{review}/decision", json=decision))
     assert edited["id"] == completed["id"]
     assert edited["revision"] == 2
@@ -156,7 +157,10 @@ def test_queue_lifecycle_assignment_and_completion_history(db, queue):
 
     scan(7, content="f", policy="2", verdict="allow")
     assert (
-        admin.put(f"{base}/{changed['id']}/decision", json=decision | {"revision": 0}).status_code
+        admin.put(
+            f"{base}/{changed['id']}/decision",
+            json=decision | {"revision": 0, "scan_run_id": changed_scan},
+        ).status_code
         == 409
     )
     assert success(owner.get(f"{base}?status=open&pr_number=1")) == []
@@ -199,6 +203,7 @@ def test_workspace_risk_catalogue_versions_and_preserves_removed_keys(db, queue)
         "severity": "high",
         "reason": "Local policy applies",
         "revision": 0,
+        "scan_run_id": item["scan_run_id"],
     }
     assert success(admin.put(decision_url, json=labels))["risk_type_version"] == 2
     changed = success(owner.delete(f"{catalogue}/{custom['key']}"))
@@ -211,7 +216,7 @@ def test_workspace_risk_catalogue_versions_and_preserves_removed_keys(db, queue)
     assert success(admin.put(decision_url, json=labels))["risk_type_version"] == 3
     scan(2, pr=2)
     other = success(admin.get(f"{base}/scan-reviews"))[0]
-    labels["revision"] = 0
+    labels.update(revision=0, scan_run_id=other["scan_run_id"])
     assert admin.put(f"{base}/scan-reviews/{other['id']}/decision", json=labels).status_code == 422
     assert db.select("scan_review_events", review_id=item["id"])
 

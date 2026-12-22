@@ -19,6 +19,7 @@ class ReviewDecisionInput(BaseModel):
     risk_type_keys: list[RiskTypeKey] = Field(default_factory=list, max_length=100)
     severity: Severity
     reason: str = Field(min_length=1, max_length=4000)
+    scan_run_id: UUID  # the scan on screen: a review can move to a newer one while it is open
     revision: int = Field(
         ge=0, description="The review revision displayed when the form was opened."
     )
