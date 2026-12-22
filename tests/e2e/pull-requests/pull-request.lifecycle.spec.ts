@@ -1,4 +1,4 @@
-import { buildLifecycle, verdict } from '../../../apps/client/src/libs/repositories/lifecycle'
+import { buildLifecycle, describeChecks, verdict } from '../../../apps/client/src/libs/repositories/lifecycle'
 import type { PullRequestCheck, PullRequestStatus, ReviewRequest } from '../../../apps/client/src/libs/repositories'
 import { expect, test } from '../support/fixtures'
 
@@ -87,6 +87,25 @@ test.describe('Pull request verdict', () => {
     const result = verdict(status({ mergeState: 'unstable', checks: [check('Lint', 'failure', false)] }))
     expect(result.headline).toBe('Ready to merge')
     expect(result.why).toContain('not required')
+  })
+
+  test('does not call skipped or neutral checks passed @regression', async () => {
+    const why = (checks: PullRequestCheck[]) => verdict(status({ checks })).why
+    expect(why([check('Docs', 'skipped', false), check('Preview', 'neutral', false)])).toBe('Checks were skipped or neutral, no conflicts.')
+    expect(why([check('Unit tests', 'success'), check('Docs', 'skipped', false)])).toBe('Checks passed, 1 skipped or neutral, no conflicts.')
+    const row = (checks: PullRequestCheck[]) => describeChecks(status({ checks })).summary
+    expect(row([check('Docs', 'skipped', false)])).toBe('1 skipped or neutral')
+    expect(row([check('Unit tests', 'success'), check('Docs', 'skipped', false)])).toBe('1 passed, 1 skipped or neutral')
+  })
+
+  test('goes by GitHub’s rollup when not every check is listed @regression', async () => {
+    const listed = [check('Unit tests', 'success')]
+    const truncated = (checksState: PullRequestStatus['checksState']) => status({ checks: listed, checksTruncated: true, checksState })
+    expect(verdict(truncated('failure')).why).toBe('A check that is not required failed, no conflicts.')
+    expect(verdict(truncated('pending')).why).toBe('Optional checks are still running, no conflicts.')
+    expect(verdict(truncated('success')).why).toBe('Checks passed, no conflicts.')
+    expect(describeChecks(truncated('failure'))).toMatchObject({ status: 'failure', summary: 'A check that is not listed failed', holding: null })
+    expect(describeChecks(truncated('pending'))).toMatchObject({ status: 'in_progress', summary: 'Checks that are not listed are running', holding: null })
   })
 
   test('uses GitHub’s own reason once the account is authorized @regression', async () => {

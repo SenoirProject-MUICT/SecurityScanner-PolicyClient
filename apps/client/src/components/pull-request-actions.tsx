@@ -31,9 +31,13 @@ export function PullRequestActions({ request, status, canAct }: { request: Revie
   const [dialog, setDialog] = useState<'merge' | 'close' | 'reopen' | null>(null)
   const open = status.state === 'open'
   const merged = status.state === 'merged'
+  // Why the main action (Merge, or Reopen) is refused; it replaces the verdict's own explanation.
   const blockedReason = !status.githubLogin ? null
-    : open ? status.actions.merge.reason ?? status.actions.close.reason
+    : open ? status.actions.merge.reason
       : status.state === 'closed' ? status.actions.reopen.reason : null
+  // GitHub decides Close separately, so its refusal belongs to that button only.
+  const closeReason = status.githubLogin && open ? status.actions.close.reason : null
+  const ownCloseReason = closeReason !== blockedReason ? closeReason : null
   const { tone, headline, why } = verdict(status)
 
   async function authorize() {
@@ -58,11 +62,12 @@ export function PullRequestActions({ request, status, canAct }: { request: Revie
           : <>
             {open && <>
               <Button id="merge-pull-request" {...keepFocus} disabled={!status.actions.merge.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('merge')}>Merge…</Button>
-              <Button id="close-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.close.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('close')}>Close pull request</Button>
+              <Button id="close-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.close.allowed} aria-describedby={ownCloseReason ? 'close-reason' : closeReason ? 'action-reason' : undefined} onClick={() => setDialog('close')}>Close pull request</Button>
             </>}
             {status.state === 'closed' && <Button id="reopen-pull-request" variant="outline" {...keepFocus} disabled={!status.actions.reopen.allowed} aria-describedby={blockedReason ? 'action-reason' : undefined} onClick={() => setDialog('reopen')}>Reopen pull request</Button>}
           </>}
       </div>}
+      {ownCloseReason && <p id="close-reason" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{ownCloseReason}</p>}
       {!merged && (!canAct
         ? <p className="mt-2 text-sm text-muted-foreground">Merging, closing and reopening pull requests is done by a security admin or the workspace owner.</p>
         : !status.githubLogin

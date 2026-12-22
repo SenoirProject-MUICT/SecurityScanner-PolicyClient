@@ -18,8 +18,19 @@ export function describeChecks(status: PullRequestStatus) {
   const holding = requiredFailed.length ? label(requiredFailed) : requiredRunning.length ? 'required checks are still running' : null
   if (failed.length) return { status: 'failure' as const, summary: `${label(failed)}${running.length ? ` · ${running.length} running` : ''}`, holding }
   if (running.length) return { status: 'in_progress' as const, summary: `${running.length} ${running.length === 1 ? 'check' : 'checks'} running`, holding }
+  // The list is capped, so a check beyond it shows only in GitHub's rollup.
+  if (status.checksTruncated && status.checksState === 'failure') return { status: 'failure' as const, summary: 'A check that is not listed failed', holding: null }
+  if (status.checksTruncated && status.checksState === 'pending') return { status: 'in_progress' as const, summary: 'Checks that are not listed are running', holding: null }
   if (!status.checks.length) return { status: 'neutral' as const, summary: 'No checks reported', holding: null }
-  return { status: 'success' as const, summary: `All ${status.checks.length} passed`, holding: null }
+  const { passed, skipped } = countQuiet(status.checks)
+  const summary = !skipped ? `All ${passed} passed` : `${passed ? `${passed} passed, ` : ''}${skipped} skipped or neutral`
+  return { status: 'success' as const, summary, holding: null }
+}
+
+/** Of checks that neither failed nor still run: skipped and neutral ones did not pass. */
+function countQuiet(checks: PullRequestStatus['checks']) {
+  const skipped = checks.filter((check) => check.status === 'skipped' || check.status === 'neutral').length
+  return { passed: checks.length - skipped, skipped }
 }
 
 /**
@@ -82,9 +93,12 @@ export function verdict(status: PullRequestStatus): Verdict {
   if (status.mergeable === 'unknown') return { tone: 'in_progress', headline: 'Checking whether it can merge', why: 'GitHub is still working it out.' }
 
   // Optional checks never hold the merge, but saying "all passed" over a failing one would be wrong.
+  const { passed, skipped } = countQuiet(status.checks)
   const checksText = checks.status === 'failure' ? 'a check that is not required failed'
     : checks.status === 'in_progress' ? 'optional checks are still running'
-      : status.checks.length ? 'checks passed' : 'no checks reported'
+      : checks.status === 'neutral' ? 'no checks reported'
+        : !skipped || status.checksTruncated ? 'checks passed'
+          : passed ? `checks passed, ${skipped} skipped or neutral` : 'checks were skipped or neutral'
   const facts = [checksText, status.reviewDecision === 'approved' ? 'review approved' : null, 'no conflicts'].filter(Boolean).join(', ')
   return { tone: 'success', headline: 'Ready to merge', why: `${facts[0].toUpperCase()}${facts.slice(1)}.` }
 }
