@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { AlertCircle, LoaderCircle, Settings2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -7,6 +8,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { StateView } from '@/components/state-view/state-view'
 import { formatRelative } from '@/libs/repositories/format'
 import { useWorkspacePermissions } from '@/libs/workspaces/hooks'
+import { useSetupPullRequest } from '@/libs/scanner-setup/hooks'
+import { withWorkspaceId } from '@/libs/workspaces/navigation'
+import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useScannerStatus, useTestConnection } from '@/libs/scanner/hooks'
 import type { RepositoryScannerStatus, ScannerRepository } from '@/libs/scanner'
 import { ScannerChecklist } from './scanner-checklist'
@@ -19,6 +23,9 @@ export function ScannerPanel({ repository }: { repository: ScannerRepository }) 
   const { role } = useWorkspacePermissions()
   const canEdit = role === 'owner' || role === 'security_admin'
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const navigate = useNavigate()
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const setup = useSetupPullRequest(repository, canEdit)
 
   if (isLoading) return <LoadingStatus label="Loading scanner status" className="flex flex-col gap-3"><Skeleton className="h-7 w-64" /><Skeleton className="h-4 w-96 max-w-full" />{[0, 1, 2].map((item) => <Skeleton key={item} className="h-14 w-full" />)}</LoadingStatus>
   if (!status) return <Alert variant="destructive"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error || 'Couldn’t load the scanner status.'}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>
@@ -26,8 +33,8 @@ export function ScannerPanel({ repository }: { repository: ScannerRepository }) 
   const settings = <ScannerSettingsSheet repository={repository} open={settingsOpen} onOpenChange={setSettingsOpen} canEdit={canEdit} />
   if (status.status === 'not_set_up') return <>
     <StateView kind="empty" size="section" title={pageHeading(status).title}
-      description="Coming soon: Policy Desk will open a pull request with the two files the scanner needs, and you check it and merge it."
-      action={{ label: 'Set up scanner for me', disabled: true }} />
+      description={canEdit ? 'Policy Desk opens a pull request with the two files the scanner needs. You check it and merge it.' : 'Ask a security admin or the workspace owner to set it up. They check and merge a pull request with the two files the scanner needs.'}
+      action={canEdit ? { label: setup.pullRequest ? 'View setup pull request' : 'Set up scanner for me', disabled: setup.isLoading, onClick: () => void navigate(withWorkspaceId(`/repositories/${repository.id}/scanner-setup`, workspaceId)) } : undefined} />
     <div className="flex justify-center"><Button variant="ghost" className="max-sm:h-11" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden="true" />Settings</Button></div>
     {settings}
   </>

@@ -48,6 +48,9 @@ export class ApiError extends Error {
   readonly fields?: Record<string, string>
   /** Optional ISO timestamp when maintenance is expected to end. */
   readonly backAt?: string | null
+  /** The `code` of an error body shaped `{detail: {code, fix, ...}}`, plus that whole detail object. */
+  readonly code?: string
+  readonly body?: Record<string, unknown>
 
   constructor(
     message: string,
@@ -58,14 +61,18 @@ export class ApiError extends Error {
       reason?: string
       fields?: Record<string, string>
       backAt?: string | null
+      code?: string
+      body?: Record<string, unknown>
     } = {},
   ) {
-    const { retryAfterSeconds, workspaceId, reason, fields, backAt, ...errorOptions } = options
+    const { retryAfterSeconds, workspaceId, reason, fields, backAt, code, body, ...errorOptions } = options
     super(message, errorOptions)
     this.name = 'ApiError'
     if (reason !== undefined) this.reason = reason
     if (fields !== undefined) this.fields = fields
     if (backAt !== undefined) this.backAt = backAt
+    if (code !== undefined) this.code = code
+    if (body !== undefined) this.body = body
     this.status = status
     if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds
     if (workspaceId !== undefined) this.workspaceId = workspaceId
@@ -128,6 +135,8 @@ function toApiError(error: unknown, redactCause = false): unknown {
       reason,
       fields,
       backAt,
+      code: errorCode(data?.detail),
+      body: errorBody(data?.detail),
       retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : undefined,
       workspaceId: typeof data?.workspaceId === 'string' ? data.workspaceId : undefined,
     })
@@ -187,6 +196,8 @@ export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {
 }
 
 type DetailObject = {
+  code?: string
+  fix?: string
   reason?: string
   message?: string
   backAt?: string | null
@@ -197,6 +208,14 @@ type ErrorBody = { detail?: string | DetailObject | Array<{ loc?: Array<string |
 
 function errorReason(detail: ErrorBody['detail']) {
   return detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.reason === 'string' ? detail.reason : undefined
+}
+
+function errorCode(detail: ErrorBody['detail']) {
+  return detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.code === 'string' ? detail.code : undefined
+}
+
+function errorBody(detail: ErrorBody['detail']): Record<string, unknown> | undefined {
+  return detail && typeof detail === 'object' && !Array.isArray(detail) ? { ...detail } : undefined
 }
 
 function errorFields(detail: ErrorBody['detail']): Record<string, string> | undefined {
@@ -214,7 +233,7 @@ function errorDetail(detail: ErrorBody['detail']) {
   if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
     if (detail.message) return detail.message
     if (detail.fields) return Object.values(detail.fields)[0]
-    return undefined
+    return detail.fix
   }
   if (!Array.isArray(detail)) return detail
   return detail.map(({ loc, msg }) => {

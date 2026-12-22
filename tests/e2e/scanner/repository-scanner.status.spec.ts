@@ -50,16 +50,6 @@ test.describe('Scanner tab', () => {
     await expect(page.getByRole('button', { name: /Test again in \d+s/ })).toBeDisabled()
     await expect(page.getByRole('list', { name: 'Connection checks' }).getByRole('listitem')).toHaveCount(7)
   })
-
-  test('a repository without a scanner offers setup as coming soon @regression', async ({ team }) => {
-    const page = await connectGithub(team)
-    await openRepository(page, 'infra-config')
-    await page.getByRole('tab', { name: 'Scanner' }).click()
-
-    await expect(page.getByRole('heading', { name: 'No scanner on this repository yet' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Set up scanner for me' })).toBeDisabled()
-    await expect(page.getByText('Coming soon')).toBeVisible()
-  })
 })
 
 test.describe('Scanner settings', () => {
