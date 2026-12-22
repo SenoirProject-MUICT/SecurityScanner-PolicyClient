@@ -39,6 +39,6 @@ export function FilePreview({ missing, preview, isLoading, isUpdating, error, on
     {preview.warnings.length > 0 && <ul aria-label="Warnings" className="m-0 mt-3 flex list-none flex-col gap-1 p-0 text-[length:var(--type-sm)]">{preview.warnings.map((warning) => <li key={warning} className="flex gap-2"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--warning-text)]" /><span>{warning}</span></li>)}</ul>}
     {missing && <p role="status" className="mt-2 text-[length:var(--type-sm)] text-muted-foreground">{missing.title}.</p>}
     {isUpdating && !error && !missing && <p role="status" className="mt-2 text-[length:var(--type-sm)] text-muted-foreground">Updating preview…</p>}
-    {error && <p role="alert" className="mt-2 text-[var(--danger-text)]">{error}</p>}
+    {error && <p role="alert" className="mt-2 text-[var(--danger-text)]">{error} <button type="button" className="underline" onClick={onRetry}>Try again</button></p>}
   </div>
 }

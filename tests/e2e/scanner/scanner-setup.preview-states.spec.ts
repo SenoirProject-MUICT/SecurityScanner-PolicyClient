@@ -75,6 +75,31 @@ test.describe('Set up scanner: the preview always ends', () => {
     await expect(skeleton(page)).toHaveCount(0)
   })
 
+  test('a refresh that times out over earlier files still offers Try again @regression', async ({ team }) => {
+    const page = await openSetupWizard(team, 'payments-api', { prepare: (target) => target.clock.install() })
+    const folder = page.getByRole('textbox', { name: 'Skill folder 1' })
+    const shown = page.getByRole('tabpanel')
+    await expect(shown).toContainText('.claude/skills/**')
+    await folder.fill('tools/agent-*')
+    await expect(shown).toContainText('tools/agent-*')
+
+    // Back to the first folders after their files stop counting as fresh: they show again while they are re-read.
+    await page.clock.fastForward(31_000)
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:scanner-setup-preview', '600000'))
+    await folder.fill('.claude/skills/**')
+    await expect(shown).not.toContainText('tools/agent-*')
+    await page.clock.fastForward(31_000)
+
+    await expect(page.getByRole('alert')).toContainText('taking too long')
+    await expect(shown).toContainText('.claude/skills/**')
+    await expect(page.getByRole('button', { name: 'Open pull request' })).toBeDisabled()
+    await page.evaluate(() => sessionStorage.removeItem('mock-delay:scanner-setup-preview'))
+    await page.getByRole('button', { name: 'Try again' }).click()
+
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Open pull request' })).toBeEnabled()
+  })
+
   test('editing while the first preview loads ends on the newest folders @regression', async ({ team }) => {
     const page = await openSetupWizard(team, 'payments-api', { prepare: (target) => target.evaluate(() => sessionStorage.setItem('mock-delay:scanner-setup-preview', '1500')) })
     await expect(skeleton(page)).toBeVisible()

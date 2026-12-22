@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from policydesk_api.repositories.pagination import fetch_all_rows
+from policydesk_api.repositories.pagination import fetch_all_rows_by_id
 
 PROVIDER = "github"
 
@@ -215,13 +215,12 @@ def delete_request_rows_outside_workspace(
 
 
 def list_open_request_repository_ids(client: Any, workspace_id: str) -> list[str]:
-    rows = fetch_all_rows(
+    rows = fetch_all_rows_by_id(
         lambda: (
             client.table("merge_requests")
-            .select("repository_id")
+            .select("id,repository_id")
             .eq("workspace_id", workspace_id)
             .eq("state", "open")
-            .order("id")
         )
     )
     return [row["repository_id"] for row in rows]
@@ -300,10 +299,14 @@ def list_review_request_rows(
             query = query.eq("repository_id", repository_id)
         if state:
             query = query.eq("state", state)
-        # The id breaks ties, so a row cannot move between two pages.
-        return query.order("provider_updated_at", desc=True).order("id")
+        return query
 
-    return fetch_all_rows(build_query)
+    rows = fetch_all_rows_by_id(build_query)
+    return sorted(rows, key=_updated_at, reverse=True)
+
+
+def _updated_at(row: dict) -> datetime:
+    return datetime.fromisoformat(row["provider_updated_at"])
 
 
 def count_merged_request_rows(client: Any, workspace_id: str, connection_id: str) -> int:
