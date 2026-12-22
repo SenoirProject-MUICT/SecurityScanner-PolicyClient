@@ -9,6 +9,7 @@ import { WaitingIllustration } from '@/components/illustrations/waiting-illustra
 import { useOpenSettings } from '@/components/shell/open-settings'
 import { BRAND } from '@/constants/brand'
 import { usePlatformRole } from '@/libs/platform/hooks'
+import { useGithubAppVisibility } from '@/libs/repositories/hooks'
 import type { GithubCallbackReason } from '@/libs/repositories/callback'
 import type { ConnectOptions } from '@/libs/repositories/types'
 import { useWorkspaceMembers } from '@/libs/workspaces/hooks'
@@ -59,9 +60,17 @@ function Spinner({ className }: { className?: string }) {
 
 function Empty({ isConnecting, takeFocus, onConnect }: Pick<Props, 'isConnecting' | 'takeFocus' | 'onConnect'>) {
   useEffect(() => { if (takeFocus) document.getElementById('connect-github')?.focus() }, [takeFocus])
+  const { visibility } = useGithubAppVisibility()
+  const { isPlatformOwner } = usePlatformRole()
+  const openSettings = useOpenSettings()
+  // A private App can only be installed on its own account, so say who can change that before GitHub does not.
+  const privateNote = `Only the account that owns ${BRAND.name}’s private GitHub App can be connected.`
+  const quiet = visibility !== 'private' ? 'GitHub opens in this tab and asks which account.'
+    : isPlatformOwner ? <>{privateNote} <button type="button" className="pk-link" onClick={(event) => openSettings('admin-github', event.currentTarget)}>Make it public</button></>
+    : `${privateNote} Ask the platform owner to make it public.`
   return <StateView kind="empty" illustration={<ConnectIllustration />} title="Review pull requests against your policies"
     description="Connect the GitHub account or organization this workspace works in, and its pull requests appear here."
-    action={connectAction('Connect GitHub', isConnecting, () => onConnect())} quiet="GitHub opens in this tab and asks which account." />
+    action={connectAction('Connect GitHub', isConnecting, () => onConnect())} quiet={quiet} />
 }
 
 function Failed({ failure, isConnecting, onConnect }: { failure: Failure } & Pick<Props, 'isConnecting' | 'onConnect'>) {

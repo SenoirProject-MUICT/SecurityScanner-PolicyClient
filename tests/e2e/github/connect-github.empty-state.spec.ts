@@ -8,7 +8,7 @@ test.skip(({ mode }) => mode !== 'mock', 'The mock client holds the GitHub state
 test.describe('A workspace without GitHub', () => {
   test('asks the owner one thing, without talking about the app @smoke @a11y', async ({ page }) => {
     await seedConfiguredGithubApp(page)
-    await setAppVisibility(page, 'private')
+    await setAppVisibility(page, 'public')
     await openMockWorkspace(page, { path: '/repositories' })
     const main = page.getByRole('main')
 

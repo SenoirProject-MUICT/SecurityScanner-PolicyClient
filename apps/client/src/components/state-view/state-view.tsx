@@ -45,7 +45,7 @@ export interface StateViewProps {
   /** Lets a caller move focus to the heading, so it is read first. */
   headingRef?: Ref<HTMLHeadingElement>
   /** A small muted line under the actions. */
-  quiet?: string
+  quiet?: ReactNode
   className?: string
   'data-testid'?: string
 }

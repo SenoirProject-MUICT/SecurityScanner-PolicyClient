@@ -43,4 +43,47 @@ test.describe('While the GitHub App is private', () => {
       await expect(page.getByText(/is private/)).toHaveCount(0)
     })
   }
+
+  test('the empty state says who can solve it, and keeps Connect GitHub @regression', async ({ page }) => {
+    await seedPlatform(page)
+    await seedConfiguredGithubApp(page)
+    await setAppVisibility(page, 'private')
+    await openMockWorkspace(page, { path: '/repositories' })
+
+    await expect(page.getByText('Only the account that owns Zentra’s private GitHub App can be connected. Ask the platform owner to make it public.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Connect GitHub' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Make it public' })).toHaveCount(0)
+    await expect(page.getByText('GitHub opens in this tab and asks which account.')).toHaveCount(0)
+  })
+
+  test('the platform owner can open the GitHub App settings from the empty state @regression @a11y', async ({ page }) => {
+    await seedPlatform(page, { owner: true })
+    await seedConfiguredGithubApp(page)
+    await setAppVisibility(page, 'private')
+    await openMockWorkspace(page, { path: '/repositories' })
+
+    await page.getByRole('button', { name: 'Make it public' }).click()
+    await expect(settingsDialog(page).getByRole('heading', { level: 2, name: 'GitHub App' })).toBeVisible()
+  })
+
+  test('a member who cannot connect is not told about it @regression', async ({ page }) => {
+    await seedPlatform(page)
+    await seedConfiguredGithubApp(page)
+    await setAppVisibility(page, 'private')
+    await openMockWorkspace(page, { path: '/repositories', role: 'reviewer' })
+
+    await expect(heading(page, 'GitHub isn’t connected yet')).toBeVisible()
+    await expect(page.getByText(/private/)).toHaveCount(0)
+  })
+
+  for (const visibility of ['public', 'unknown'] as const) {
+    test(`the empty state is unchanged when visibility is ${visibility} @regression`, async ({ page }) => {
+      await seedConfiguredGithubApp(page)
+      await setAppVisibility(page, visibility)
+      await openMockWorkspace(page, { path: '/repositories' })
+
+      await expect(page.getByText('GitHub opens in this tab and asks which account.')).toBeVisible()
+      await expect(page.getByText(/private/)).toHaveCount(0)
+    })
+  }
 })

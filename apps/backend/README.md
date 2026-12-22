@@ -154,6 +154,8 @@ A workspace owner opens **Code review** (under **GitHub** in the sidebar) and cl
 
 **Access rule:** the person connecting must control the account, not only see it. A personal account can be connected only by that GitHub user. An organization can be connected only by someone with admin permission on every repository the app is installed on there, and there must be at least one. Missing permission data and suspended installations are refused. With a public App this is what stops a read-only collaborator from taking an organization's installation into their own workspace.
 
+**Remaining risk (open decision):** the check does not require owning the organization. Someone who administers every covered repository, but is not an organization owner, can connect it. The connection covers the whole installation, so repositories added to the installation later (also by other repository admins) appear in that workspace, where a workspace owner can add them and import their pull requests.
+
 - First time, GitHub shows its install page. After **Install**, the owner is back on Code review while the import runs.
 - If the app is already installed somewhere, GitHub asks the owner to authorize instead (its install page would not return), then the owner picks the account.
 - An account can be connected to only one workspace at a time.
