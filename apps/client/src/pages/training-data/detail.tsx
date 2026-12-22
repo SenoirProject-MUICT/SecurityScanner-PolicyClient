@@ -15,7 +15,7 @@ import { useAuth } from '@/stores/auth-store'
 import { count, disagreementLabels, humanize, incompleteLabel, verdictLabel } from './format'
 import './training-data.css'
 
-export function TrainingDetailPage() {
+export function TrainingDetailPage({ hasRoute }: { hasRoute: (path: string) => boolean }) {
   const { workspaceId = '', sampleId = '' } = useParams()
   const { user } = useAuth()
   const { search } = useLocation()
@@ -26,6 +26,7 @@ export function TrainingDetailPage() {
     retry: (attempt, error) => !(error instanceof ApiError && [403, 404, 422].includes(error.status)) && attempt < 2,
   })
   const training = withWorkspaceId('/training-data', workspaceId)
+  const reviewPath = detail.data && withWorkspaceId(`/security-reviews/${encodeURIComponent(detail.data.links.review_id)}`, workspaceId)
 
   return <div className="training-page">
     <Link to={{ pathname: training, search }} className="training-back"><ArrowLeft aria-hidden="true" />Training data</Link>
@@ -39,12 +40,13 @@ export function TrainingDetailPage() {
         : <StateView kind="error" headingLevel={1} title="Could not load the training sample" action={{ label: 'Try again', onClick: () => void detail.refetch() }} />)}
     {detail.data && <>
       {detail.isError && <StateNotice kind="error" message="Could not refresh this sample." action={{ label: 'Try again', onClick: () => void detail.refetch() }} />}
-      <SampleDetail key={`${workspaceId}:${userId}:${sampleId}`} sample={detail.data} workspaceId={workspaceId} userId={userId} />
+      <SampleDetail key={`${workspaceId}:${userId}:${sampleId}`} sample={detail.data} workspaceId={workspaceId} userId={userId}
+        reviewPath={reviewPath && hasRoute(reviewPath) ? reviewPath : undefined} />
     </>}
   </div>
 }
 
-function SampleDetail({ sample, workspaceId, userId }: { sample: TrainingDetail; workspaceId: string; userId: string }) {
+function SampleDetail({ sample, workspaceId, userId, reviewPath }: { sample: TrainingDetail; workspaceId: string; userId: string; reviewPath?: string }) {
   const [fileId, setFileId] = useState<string>()
   const selected = sample.files.find((file) => file.id === fileId) ?? sample.files[0]
   const { answer, scanner } = sample
@@ -82,7 +84,7 @@ function SampleDetail({ sample, workspaceId, userId }: { sample: TrainingDetail;
         <section className="training-detail-section training-links" aria-label="Source links">
           {prUrl && <a href={prUrl} target="_blank" rel="noreferrer">Open pull request{sample.pr_number == null ? '' : ` #${sample.pr_number}`} <ExternalLink aria-hidden="true" /></a>}
           <ScanLink workspaceId={workspaceId} userId={userId} sample={sample} />
-          <Link to={withWorkspaceId(`/security-reviews/${encodeURIComponent(sample.links.review_id)}`, workspaceId)}>Open security review</Link>
+          {reviewPath && <Link to={reviewPath}>Open security review</Link>}
           {(scanner.scanner_version || scanner.rulepack_version || scanner.policy_source) && <p className="training-quiet">
             {[scanner.scanner_version && `Scanner ${scanner.scanner_version}`, scanner.rulepack_version && `Rulepack ${scanner.rulepack_version}`, scanner.policy_source && `Policy ${humanize(scanner.policy_source)}`, scanner.policy_version].filter(Boolean).join(' · ')}
           </p>}

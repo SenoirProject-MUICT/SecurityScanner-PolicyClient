@@ -104,3 +104,13 @@ test('only the owner can change training retention @regression', async ({ team }
   await expect(admin.getByText('Forever (default)')).toBeVisible()
   await expect(admin.getByRole('button', { name: 'Save retention' })).toHaveCount(0)
 })
+
+test('the empty state opens an available destination @regression', async ({ team }) => {
+  const page = await team.as('owner')
+  await mockTraining(page, team.workspaceId)
+  await page.route(/\/training-samples(?:\?|$)/, (route) => route.fulfill({ json: { items: [], next_cursor: null } }))
+  await page.goto(`/${team.workspaceId}/training-data`)
+  await expect(page.getByRole('heading', { name: 'No training samples yet' })).toBeVisible()
+  await page.getByRole('button', { name: /Open (security reviews|repository)/i }).click()
+  await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/(security-reviews|repositories)$`))
+})

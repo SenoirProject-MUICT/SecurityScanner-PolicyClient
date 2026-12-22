@@ -14,13 +14,15 @@ import { useFilterNames } from './use-filter-names'
 import { count, disagreementLabels, filterLabels, filterParams, humanize, incompleteLabel, readFilters, verdictLabel } from './format'
 import './training-data.css'
 
-export function TrainingDataPage() {
+export function TrainingDataPage({ hasRoute }: { hasRoute: (path: string) => boolean }) {
   const { workspaceId = '' } = useParams()
   const { user } = useAuth()
-  return <TrainingLibrary key={`${workspaceId}:${user?.id ?? ''}`} workspaceId={workspaceId} userId={user?.id ?? ''} />
+  const reviewsPath = withWorkspaceId('/security-reviews', workspaceId)
+  return <TrainingLibrary key={`${workspaceId}:${user?.id ?? ''}`} workspaceId={workspaceId} userId={user?.id ?? ''}
+    reviewsPath={hasRoute(reviewsPath) ? reviewsPath : undefined} />
 }
 
-function TrainingLibrary({ workspaceId, userId }: { workspaceId: string; userId: string }) {
+function TrainingLibrary({ workspaceId, userId, reviewsPath }: { workspaceId: string; userId: string; reviewsPath?: string }) {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const filters = readFilters(params)
@@ -73,7 +75,10 @@ function TrainingLibrary({ workspaceId, userId }: { workspaceId: string; userId:
       kind={labels.length ? 'no-results' : 'empty'}
       title={labels.length ? 'No samples match these filters' : 'No training samples yet'}
       description={labels.length ? 'Change the filters to see more samples.' : 'A sample is saved each time someone finishes a security review.'}
-      action={labels.length ? { label: 'Clear filters', onClick: () => setParams({}) } : { label: 'Open security reviews', onClick: () => navigate(withWorkspaceId('/security-reviews', workspaceId)) }}
+      action={labels.length ? { label: 'Clear filters', onClick: () => setParams({}) } : {
+        label: reviewsPath ? 'Open security reviews' : 'Open repository',
+        onClick: () => navigate(reviewsPath ?? withWorkspaceId('/repositories', workspaceId)),
+      }}
     />}
     {items.length > 0 && <ul className="training-samples" aria-label="Training samples">
       {items.map((item) => <SampleRow key={item.id} sample={item} riskNames={names.risk} search={filtersKey} />)}
