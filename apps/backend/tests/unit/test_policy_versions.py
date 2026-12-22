@@ -317,6 +317,7 @@ def test_list_policy_versions_returns_newest_first_using_user_client(repo):
         "labels": ["auth", "strict"],
         "effectiveFrom": "2026-01-01",
         "effectiveUntil": None,
+        "severity": "medium",
         "status": "pending",
         "createdBy": "user-2",
         "createdByName": "Mali",
@@ -392,6 +393,7 @@ def test_policy_version_response_schema_validates_and_aliases():
         "labels": ["sec"],
         "effectiveFrom": None,
         "effectiveUntil": None,
+        "severity": "medium",
         "status": "active",
         "createdBy": None,
         "createdByName": "Ada",
@@ -509,8 +511,15 @@ def test_migration_matches_material_fields_and_locks_down_writes():
     assert "when greatest(coalesce(p.version, 1), 1) = 1 then p.owner_id" in sql
     assert "when greatest(coalesce(p.version, 1), 1) = 1 then p.created_at" in sql
     assert "policydesk.label_rename" in sql
+    marker = "create or replace function public.enforce_policy_version_bump()"
+    latest = [
+        text
+        for path in sorted(MIGRATION_PATH.parent.glob("*.sql"))
+        if marker in (text := path.read_text())
+    ][-1]
+    trigger = latest[latest.index(marker) :].split("$$;", 1)[0]
     for field in policies.MATERIAL_FIELDS:
         if field == "labels":
-            assert "v_new_labels is distinct from v_old_labels" in sql
+            assert "v_new_labels is distinct from v_old_labels" in trigger
         else:
-            assert f"new.{field}" in sql and f"old.{field}" in sql
+            assert f"new.{field}" in trigger and f"old.{field}" in trigger

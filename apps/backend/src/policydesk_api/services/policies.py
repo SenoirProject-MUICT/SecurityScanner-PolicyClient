@@ -51,6 +51,7 @@ def list_policy_page(
     *,
     status: str = "active",
     as_of: str | None = None,
+    severity: str | None = None,
     limit: int = 50,
     offset: int = 0,
     include_people: bool = True,
@@ -63,7 +64,13 @@ def list_policy_page(
     response shape, so clients written against it keep decoding."""
     effective_date = (as_of or _utc_today()) if status == "active" else None
     rows, total = repository.list_policy_page(
-        client, workspace_id, status=status, as_of=effective_date, limit=limit, offset=offset
+        client,
+        workspace_id,
+        status=status,
+        as_of=effective_date,
+        severity=severity,
+        limit=limit,
+        offset=offset,
     )
     items = [_map_policy(row) for row in rows]
     if include_people:
@@ -106,6 +113,10 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
     local_date = values.pop("local_date", None)
     expected_version = values.pop("expected_version")
     requested_status = values.pop("status")
+    # Omitted severity means "unchanged": inherit the stored value so a text-only edit never
+    # changes it, and the material comparison below sees the real value.
+    if values.get("severity") is None:
+        values["severity"] = existing.get("severity") or "medium"
     review_enabled = repository.get_review_enabled(user.supabase, workspace_id)
     was_approved = existing["status"] in APPROVED_STATUSES
     material = _material_values(existing) != _material_values(values)
@@ -488,10 +499,16 @@ def _utc_today() -> str:
 
 def _material_values(values: dict) -> tuple:
     # Normalize empty values so "" and None, or reordered labels, don't count as edits.
-    return tuple(
-        sorted(values.get(field) or []) if field == "labels" else values.get(field) or None
-        for field in MATERIAL_FIELDS
-    )
+    # Severity never reads as null: a row or payload without one is medium.
+    def normalized(field: str):
+        raw = values.get(field)
+        if field == "labels":
+            return sorted(raw or [])
+        if field == "severity":
+            return raw or "medium"
+        return raw or None
+
+    return tuple(normalized(field) for field in MATERIAL_FIELDS)
 
 
 def _now() -> str:
@@ -507,6 +524,7 @@ def _map_policy(row: dict) -> dict:
         "description": row.get("description") or "",
         "labels": row.get("labels") or [],
         "status": row["status"],
+        "severity": row.get("severity") or "medium",
         "effectiveFrom": row.get("effective_from"),
         "effectiveUntil": row.get("effective_until"),
         "ownerId": row.get("owner_id") or "",
@@ -528,6 +546,7 @@ def _map_policy_version(row: dict) -> dict:
         "name": row["name"],
         "description": row.get("description") or "",
         "labels": row.get("labels") or [],
+        "severity": row.get("severity") or "medium",
         "effectiveFrom": row.get("effective_from"),
         "effectiveUntil": row.get("effective_until"),
         "status": row["status"],
