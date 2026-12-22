@@ -88,3 +88,65 @@ def test_a_decision_is_queued_claimed_once_and_re_queued_when_it_changes(db, que
     newer = scan(2)
     carried = success(owner.get(review))
     assert (carried["scan_run_id"], carried["github_state"]) == (newer, "pending")
+
+
+def test_only_identical_content_under_the_same_policy_is_sent_again(db, queue):  # noqa: F811
+    owner, _, _, _, workspace, scan = queue
+    base = f"/workspaces/{workspace}/scan-reviews"
+    scan(1)
+    (item,) = success(owner.get(base))
+    review = f"{base}/{item['id']}"
+    success(
+        owner.put(
+            f"{review}/decision",
+            json={"decision": "safe", "severity": "low", "reason": "Reviewed", "revision": 0},
+        )
+    )
+
+    def send():
+        token = str(uuid4())
+        claimed = db.rpc(
+            "claim_scan_review_delivery", {"p_review_id": item["id"], "p_claim": token}
+        ).json()
+        if not claimed:
+            return False
+        done = db.rpc(
+            "finish_scan_review_delivery",
+            {
+                "p_review_id": item["id"],
+                "p_claim": token,
+                "p_revision": claimed["revision"],
+                "p_scan_run_id": claimed["scan_run_id"],
+                "p_state": "sent",
+                "p_code": None,
+                "p_reason": None,
+                "p_url": None,
+            },
+        )
+        assert done.json() is True, done.text
+        return True
+
+    def resent():
+        return [e for e in success(owner.get(f"{review}/events")) if e["kind"] == "resent"]
+
+    send()
+    assert resent() == []  # the reviewer's own decision is not an automatic one
+
+    # The same content on a new commit: sent again, once, and written down as automatic.
+    newer = scan(2, head="b" * 40)
+    assert send() is True
+    assert not send()
+    assert scan(2, head="b" * 40) == newer  # the same attempt imported again
+    assert not send()
+    (event,) = resent()
+    assert event["actor_id"] is None
+    assert event["scan_run_id"] == newer
+    assert (event["details"]["decision"], event["details"]["decided_by"]) == ("safe", owner.id)
+
+    # One changed file, or the same content under a changed policy, needs a new decision.
+    for run_id, changes in ((3, {"content": "b"}), (4, {"policy": "2"})):
+        scan(run_id, **changes)
+        (fresh,) = [r for r in success(owner.get(base)) if r["superseded_at"] is None]
+        assert (fresh["decision"], fresh["github_state"]) == (None, None)
+        assert not send()
+    assert len(resent()) == 1

@@ -22,7 +22,9 @@ the `decision` job. The scan job is never re-run because of a decision, so a dec
 analysis calls. If GitHub cannot be updated, the review page says why and offers **Try again**.
 
 A new commit needs a new scan and a new decision. When the same content is scanned again under the same
-policy, the decision carries over and Zentra sends it again for the new scan. Zentra never merges.
+policy, and that scan is trusted and asks for review, the decision carries over and Zentra sends it
+again. The review history records that it was sent automatically and which decision it repeats.
+Zentra never merges.
 
 ## GitHub App permission
 

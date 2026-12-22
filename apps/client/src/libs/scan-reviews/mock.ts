@@ -129,6 +129,11 @@ export const mockScanReviewRepository: ScanReviewRepository = {
   },
   async events(_workspaceId, reviewId) {
     await simulateMockLoading()
+    const reused = window.sessionStorage.getItem('e2e-scan-reused') && Object.values(read().reviews).flat().find((review) => review.id === reviewId && review.decided_at)
+    if (reused) {
+      const details = { decision: reused.decision, decided_by: reused.decided_by }
+      return (['carried_over', 'resent'] as const).map((kind, index) => ({ id: index + 1, review_id: reviewId, scan_run_id: reused.scan_run_id, actor_id: null, kind, details, created_at: minutesAgo(5 - index) }))
+    }
     return read().events[reviewId] ?? [{ id: 0, review_id: reviewId, scan_run_id: null, actor_id: null, kind: 'assigned', details: { reason: 'fewest_open' }, created_at: minutesAgo(41) }]
   },
   async take(workspaceId, reviewId) {

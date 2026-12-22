@@ -61,7 +61,7 @@ export function SecurityReviewPage() {
     onReload={() => { actions.save.reset(); detail.refetch() }}
     onSave={(input) => actions.save.mutate({ reviewId: review.id, input }, { onSuccess: () => { toast.success(done ? 'Review updated' : 'Review saved'); setSheetOpen(false) } })} />
   const notices = <>
-    {carried && <p className="mb-4 text-[length:var(--type-sm)] text-muted-foreground">This decision was carried over from an earlier commit of the pull request, because the scanned content did not change. Edit it if it no longer fits.</p>}
+    {carried && done && <p className="mb-4 text-[length:var(--type-sm)] text-muted-foreground">Same files as before, so the earlier decision was reused.</p>}
     {done && review.decided_by && <p className="mb-4 text-[length:var(--type-sm)] text-muted-foreground">Decided by {nameOf(review.decided_by)} {review.decided_at ? formatRelative(review.decided_at) : ''}{review.revision > 1 ? ` · edited ${review.revision - 1} ${review.revision === 2 ? 'time' : 'times'}` : ''}.</p>}
   </>
 

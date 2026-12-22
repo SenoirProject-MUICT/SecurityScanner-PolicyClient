@@ -42,6 +42,7 @@ export function eventText(event: ScanReviewEvent, name: (id: string | null) => s
     case 'carried_over': return 'Decision carried over from an earlier commit because the scanned content did not change'
     case 'superseded': return 'A newer commit changed the scanned content, so this review was replaced'
     case 'completed': return `${actor} saved the review${typeof event.details.decision === 'string' ? ` as ${event.details.decision}` : ''}`
+    case 'resent': return `Earlier decision (${String(event.details.decision)}, by ${name(typeof event.details.decided_by === 'string' ? event.details.decided_by : null)}) sent to GitHub automatically`
     case 'edited': return `${actor} edited the review${typeof event.details.decision === 'string' ? `, now ${event.details.decision}` : ''}`
   }
 }

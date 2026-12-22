@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { openSecurityReviews, reviewList, withGithubDelivery, withOldWorkflow } from '../support/scan-reviews'
+import { openSecurityReviews, reviewList, withGithubDelivery, withOldWorkflow, withReusedDecision } from '../support/scan-reviews'
 
 test.skip(({ mode }) => mode !== 'mock', 'Uses the mock client’s sample reviews.')
 
@@ -59,6 +59,15 @@ test.describe('A decision reaching GitHub', () => {
     await expect(delivery(page)).toContainText('check stays red')
     await update.click()
     await expect(page).toHaveURL(/\/scanner-setup$/)
+  })
+
+  test('says quietly that an earlier decision was reused and sent automatically @regression', async ({ team }) => {
+    const page = await openSecurityReviews(team, 'owner', undefined, withReusedDecision)
+    await page.getByRole('tab', { name: /Done/ }).click()
+    await reviewList(page).getByRole('link').first().click()
+    const decision = page.getByRole('complementary', { name: 'Your decision' })
+    await expect(decision).toContainText('Same files as before, so the earlier decision was reused.')
+    await expect(page.getByRole('region', { name: 'History' })).toContainText(/Earlier decision \(risky, by .+\) sent to GitHub automatically/)
   })
 
   test('shows the state on a phone without opening the sheet @mobile @a11y', async ({ team }) => {

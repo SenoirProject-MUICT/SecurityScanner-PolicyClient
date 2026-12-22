@@ -73,7 +73,14 @@ class ScanReviewEvent(BaseModel):
     scan_run_id: UUID | None
     actor_id: UUID | None
     kind: Literal[
-        "assigned", "taken", "reassigned", "carried_over", "superseded", "completed", "edited"
+        "assigned",
+        "taken",
+        "reassigned",
+        "carried_over",
+        "superseded",
+        "completed",
+        "edited",
+        "resent",
     ]
     details: dict
     created_at: datetime

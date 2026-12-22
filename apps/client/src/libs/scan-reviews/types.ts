@@ -30,7 +30,7 @@ export type ScanReview = {
   github_updated_at?: string | null
 }
 
-export type ScanReviewEventKind = 'assigned' | 'taken' | 'reassigned' | 'carried_over' | 'superseded' | 'completed' | 'edited'
+export type ScanReviewEventKind = 'assigned' | 'taken' | 'reassigned' | 'carried_over' | 'superseded' | 'completed' | 'edited' | 'resent'
 export type ScanReviewEvent = {
   id: number
   review_id: string

@@ -34,3 +34,6 @@ export const withGithubDelivery = (mode: 'pending' | 'failed' | 'permission' | '
 
 /** Makes the mock repositories report a scanner workflow that cannot read Zentra's decision. */
 export const withOldWorkflow = (page: Page) => page.addInitScript(() => sessionStorage.setItem('e2e-scanner-old-workflow', '1'))
+
+/** Makes the mock's decided reviews ones whose decision was reused for an identical scan. */
+export const withReusedDecision = (page: Page) => page.addInitScript(() => sessionStorage.setItem('e2e-scan-reused', '1'))

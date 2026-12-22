@@ -6,29 +6,54 @@ alter table public.scan_reviews
   add column github_reason text,
   add column github_url text,
   add column github_updated_at timestamptz,
+  -- Set when nobody just decided: an earlier decision is being sent again for an identical scan.
+  add column github_automatic boolean not null default false,
   -- One sender at a time per review, so an older decision can never be written after a newer one.
   add column github_claim uuid,
   add column github_claimed_at timestamptz;
 
+alter table public.scan_review_events
+  drop constraint scan_review_events_kind_check,
+  add constraint scan_review_events_kind_check check (
+    kind in ('assigned', 'taken', 'reassigned', 'carried_over', 'superseded', 'completed', 'edited',
+      'resent'));
+
 create index scan_reviews_delivery_pending_idx
   on public.scan_reviews (repository_id) where github_state = 'pending';
 
--- A new or changed decision, or a decision carried over to a new scan, has to be sent (again).
+-- A new or changed decision has to be sent. A decision carried over to a new scan is sent again only
+-- when that scan is the current trusted "review" of exactly the same content under the same policy.
 create function public.queue_scan_review_delivery()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
+declare
+  decided boolean := new.revision is distinct from old.revision;
 begin
-  if new.decision is not null and new.superseded_at is null and new.pr_number is not null
-    and (old.revision, old.scan_run_id, old.superseded_at)
-      is distinct from (new.revision, new.scan_run_id, new.superseded_at) then
-    new.github_state := 'pending';
-    new.github_code := null;
-    new.github_reason := null;
-    new.github_url := null;
-    new.github_updated_at := now();
+  if new.decision is null or new.superseded_at is not null or new.pr_number is null
+    or (not decided and (old.scan_run_id, old.superseded_at)
+      is not distinct from (new.scan_run_id, new.superseded_at)) then
+    return new;
   end if;
+  if decided or (new.content_hash is not null and exists (
+    select 1 from public.scan_runs as run
+    where run.id = new.scan_run_id and run.is_current_trusted and run.authority = 'trusted'
+      and run.status = 'completed' and run.verdict = 'review' and run.content_hash = new.content_hash
+      and run.policy_source is not distinct from new.policy_source
+      and run.policy_version is not distinct from new.policy_version
+      and run.policy_hash is not distinct from new.policy_hash
+  )) then
+    new.github_state := 'pending';
+    new.github_automatic := not decided;
+  else
+    -- What was sent belongs to another scan: claim nothing about this one.
+    new.github_state := null;
+  end if;
+  new.github_code := null;
+  new.github_reason := null;
+  new.github_url := null;
+  new.github_updated_at := now();
   return new;
 end;
 $$;
@@ -58,13 +83,23 @@ returns boolean
 language plpgsql security definer
 set search_path = ''
 as $$
+declare
+  item public.scan_reviews;
 begin
   update public.scan_reviews set github_state = p_state, github_code = p_code,
     github_reason = p_reason, github_url = p_url, github_updated_at = now(),
     github_claim = null, github_claimed_at = null
   where id = p_review_id and github_claim = p_claim and revision = p_revision
-    and scan_run_id = p_scan_run_id;
+    and scan_run_id = p_scan_run_id
+  returning * into item;
   if found then
+    if p_state = 'sent' and item.github_automatic then
+      -- No actor: Zentra sent it. The details name the decision it repeats.
+      insert into public.scan_review_events (review_id, workspace_id, scan_run_id, kind, details)
+      values (item.id, item.workspace_id, item.scan_run_id, 'resent', jsonb_build_object(
+        'decision', item.decision, 'revision', item.revision, 'decided_by', item.decided_by,
+        'decided_at', item.decided_at, 'decision_scan_run_id', item.decision_scan_run_id));
+    end if;
     return true;
   end if;
   if exists (

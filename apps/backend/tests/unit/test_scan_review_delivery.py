@@ -347,3 +347,21 @@ def test_a_decision_that_is_not_pending_sends_nothing(world):
     store.review["github_state"] = "sent"
     delivery.deliver("review")
     assert github.writes == [] and github.token_requests == []
+
+
+def test_a_decision_only_re_run_does_not_send_again(world, monkeypatch):
+    """Re-send -> decision re-run -> import -> re-send would otherwise go round for ever."""
+    from unittest.mock import Mock
+
+    from policydesk_api.services import github_webhooks
+
+    sent = Mock()
+    monkeypatch.setattr(github_webhooks.scan_review_delivery, "deliver_pending", sent)
+    monkeypatch.setattr(github_webhooks, "_scan_target", lambda *_: ({}, {"id": "repo"}))
+    monkeypatch.setattr(github_webhooks.scan_import, "github_scans", lambda *_: None)
+    monkeypatch.setattr(github_webhooks.scan_import, "scanner_settings", lambda *_: {})
+    monkeypatch.setattr(github_webhooks.scanner_status, "refresh_detection", lambda *_, **__: {})
+    monkeypatch.setattr(github_webhooks.scan_import, "import_run", lambda *_, **__: None)
+    run = {"status": "completed", "path": PATH}
+    assert github_webhooks._handle_workflow_run(None, {"workflow_run": run}) == "ignored"
+    sent.assert_not_called()
