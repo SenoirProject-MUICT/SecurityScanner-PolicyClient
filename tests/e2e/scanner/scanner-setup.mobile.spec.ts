@@ -1,13 +1,11 @@
-import { connectGithub, openRepository } from '../support/code-review'
 import { expect, test } from '../support/fixtures'
+import { openSetupWizard } from '../support/scanner-setup'
 
 test.skip(({ mode }) => mode !== 'mock', 'Uses the mock client’s sample repositories.')
 
 test.describe('Set up scanner on a phone', () => {
   test('goes folders, version, review in three short steps that fit 390px @mobile', async ({ team }) => {
-    const page = await connectGithub(team, { width: 390, height: 844 })
-    await openRepository(page, 'payments-api')
-    await page.getByRole('link', { name: 'Set up scanner' }).click()
+    const page = await openSetupWizard(team, 'payments-api', { size: { width: 390, height: 844 } })
     const main = page.getByRole('main')
 
     await expect(main.getByText('Step 1 of 3')).toBeVisible()

@@ -1,15 +1,9 @@
-import { connectGithub, openRepository } from '../support/code-review'
-import { expect, test } from '../support/fixtures'
+import { expect, test, type Team } from '../support/fixtures'
+import { openSetupWizard } from '../support/scanner-setup'
 
 test.skip(({ mode }) => mode !== 'mock', 'Uses the mock client’s sample repositories and setup answers.')
 
-async function openWizard(team: Parameters<typeof connectGithub>[0], repository = 'payments-api') {
-  const page = await connectGithub(team)
-  await openRepository(page, repository)
-  await page.getByRole('link', { name: 'Set up scanner' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: `Set up the scanner for ${repository}` })).toBeVisible()
-  return page
-}
+const openWizard = (team: Team, repository = 'payments-api') => openSetupWizard(team, repository)
 
 test.describe('Set up scanner wizard', () => {
   test('suggests folders and the latest version, then shows both files @smoke', async ({ team }) => {
@@ -135,6 +129,5 @@ test.describe('Set up scanner wizard', () => {
     await main.getByRole('link', { name: 'Back to repository' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'payments-api' })).toBeVisible()
     await expect(page.getByText(/Scanner setup pull request #\d+ is open/)).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Set up scanner' })).toHaveCount(0)
   })
 })

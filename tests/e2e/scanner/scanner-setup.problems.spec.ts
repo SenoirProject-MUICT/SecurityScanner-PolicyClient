@@ -1,15 +1,9 @@
-import { connectGithub, openRepository } from '../support/code-review'
-import { expect, test } from '../support/fixtures'
+import { expect, test, type Team } from '../support/fixtures'
+import { openSetupWizard } from '../support/scanner-setup'
 
 test.skip(({ mode }) => mode !== 'mock', 'The mock client can be told to answer each setup problem in one tab.')
 
-async function openWizard(team: Parameters<typeof connectGithub>[0], repository: string, flag?: string) {
-  const page = await connectGithub(team)
-  await openRepository(page, repository)
-  if (flag) await page.evaluate((value) => sessionStorage.setItem(`mock-setup:${value}`, '1'), flag)
-  await page.getByRole('link', { name: /Set up scanner|View setup/ }).click()
-  return page
-}
+const openWizard = (team: Team, repository: string, flag?: string) => openSetupWizard(team, repository, { flag })
 
 test.describe('Set up scanner, when something is in the way', () => {
   test('says how to grant the workflows permission and lets the files be copied @regression', async ({ team }) => {
@@ -62,7 +56,7 @@ test.describe('Set up scanner, when something is in the way', () => {
   })
 
   test('links to a setup pull request that is already open instead of opening a second @regression', async ({ team }) => {
-    const page = await openWizard(team, 'infra-config')
+    const page = await openWizard(team, 'infra-config', 'existing_pr')
     const main = page.getByRole('main')
 
     await expect(main.getByRole('heading', { name: /Pull request #\d+ is already open/ })).toBeVisible()
