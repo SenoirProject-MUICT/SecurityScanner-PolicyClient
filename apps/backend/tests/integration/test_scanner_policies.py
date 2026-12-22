@@ -239,7 +239,7 @@ def test_the_short_address_is_isolated_between_workspaces_and_never_takes_a_work
 def test_the_short_and_long_addresses_give_the_same_body_and_etag_and_share_the_quota(
     team, db, https, monkeypatch
 ):
-    monkeypatch.setenv("POLICYDESK_SCANNER_POLICY_REQUESTS_PER_MINUTE", "3")
+    monkeypatch.setenv("POLICYDESK_SCANNER_POLICY_REQUESTS_PER_MINUTE", "4")
     clear_caches()
     insert_policies(db, team.workspace, team.admin, [spec("One"), spec("Off", "inactive")])
     key = make_key(team.admin, team.workspace)["key"]
@@ -250,14 +250,16 @@ def test_the_short_and_long_addresses_give_the_same_body_and_etag_and_share_the_
     assert long.headers["etag"] == short.headers["etag"]
     assert long.json()["contentHash"] == short.json()["contentHash"]
     assert long.json()["policies"] == short.json()["policies"]
+    # A 304 is checked after the key and counts against the same shared allowance.
     assert (
         scanner_short(https, key, headers={"If-None-Match": long.headers["etag"]}).status_code
         == 304
     )
-    # Third request spends the shared allowance of 3; both addresses are then limited.
     assert scanner(https, key, team.workspace).status_code == 200
+    # Both addresses are then limited: one quota for the two of them.
     assert scanner_short(https, key).status_code == 429
     assert scanner(https, key, team.workspace).status_code == 429
+    assert 1 <= int(scanner_short(https, key).headers["retry-after"]) <= 60
 
 
 def test_scope_enforcement_both_ways_and_user_sessions_never_work_on_the_scanner_route(
