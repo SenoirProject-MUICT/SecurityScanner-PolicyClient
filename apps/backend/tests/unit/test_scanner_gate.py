@@ -396,13 +396,32 @@ def test_the_update_pull_request_says_when_it_is_a_security_fix(monkeypatch, dif
     assert ("This update is also a security fix" in body) is expected
 
 
-def test_the_scan_job_writes_down_the_base_branch_it_compared_against(tmp_path):
+def test_the_scan_job_writes_down_the_target_branch_and_its_commit(tmp_path):
     step = yaml.safe_load(_text())["jobs"]["scan"]["steps"][-1]
     assert step["env"]["BASE_REF"] == "${{ github.event.pull_request.base.ref }}"
+    branch = "release/100%0A"
+
+    def git(*args: str) -> str:
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+        done = subprocess.run(
+            ["git", *who, *args], cwd=tmp_path, capture_output=True, text=True, check=True
+        )
+        return done.stdout.strip()
+
+    git("init", "-q")
+    git("commit", "-qm", "base", "--allow-empty")
+    git("update-ref", f"refs/remotes/origin/{branch}", "HEAD")
     env = {"PATH": os.environ["PATH"], "EXIT_CODE": "1", "RUN_ATTEMPT": "1"}
-    env |= {"BASE_REF": "release/100%0A", "GITHUB_OUTPUT": str(tmp_path / "out")}
+    env |= {"BASE_REF": branch, "GITHUB_OUTPUT": str(tmp_path / "out")}
     done = subprocess.run(
-        ["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, check=True
+        ["bash", "-e", "-c", step["run"]],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
     )
+    lines = done.stdout.splitlines()
     # "%" is escaped, or GitHub would decode the name into another one.
-    assert "::notice title=zentra-base-ref::release/100%250A" in done.stdout.splitlines()
+    assert "::notice title=zentra-base-ref::release/100%250A" in lines
+    assert f"::notice title=zentra-base-sha::{git('rev-parse', 'HEAD')}" in lines

@@ -260,6 +260,65 @@ def test_connection_probe_treats_a_one_job_workflow_named_scan_as_before(monkeyp
     github.workflow.assert_any_call(".github/workflows/skillscan.yml", "c" * 40)
 
 
+def test_connection_probe_reads_a_run_older_than_the_workflow_upgrade(monkeypatch):
+    from unittest.mock import Mock
+
+    from policydesk_api.integrations.github_actions import Actions
+    from policydesk_api.services import scanner_connection
+    from policydesk_api.services.scanner_setup_files import render_workflow
+
+    github = Mock()
+    connected = {"id": "connection", "installation_id": 1, "status": "active"}
+    repo = {"id": "repo", "workspace_id": "workspace", "provider_repository_id": 45}
+    repo |= {"owner": "org", "name": "repo"}
+    actions = Actions(Mock(), 1, "org/repo")
+    monkeypatch.setattr(scanner_connection, "actions_for", lambda *_: actions)
+    monkeypatch.setattr(scanner_connection.scan_import, "github_scans", lambda *_: github)
+    stamp = "2026-12-21T00:00:00Z"
+    github.default_branch.return_value = "trunk"
+    github.branch_head.return_value = "b" * 40
+    github.workflow_paths.return_value = [".github/workflows/skillscan.yml"]
+    upgraded = render_workflow(scanner_sha="a" * 40, mode="pr", default_branch="", app_id=42)
+    # The default branch has the two-job workflow; the latest run still used the one-job one.
+    github.workflow.side_effect = lambda _path, ref: blob(
+        upgraded if ref == "b" * 40 else WORKFLOW.format(sha="a" * 40)
+    )
+    github.job_file.return_value = None
+    github.latest_workflow_run.return_value = {
+        "id": 10,
+        "run_attempt": 1,
+        "run_started_at": stamp,
+        "status": "completed",
+        "head_sha": "c" * 40,
+        "repository": {"id": 45},
+    }
+    github.jobs.return_value = [
+        {
+            "id": 21,
+            "name": "Scan skills",
+            "run_attempt": 1,
+            "started_at": stamp,
+            "conclusion": "success",
+        }
+    ]
+    github.annotations.return_value = []
+    # Nothing to scan: a green job and no artifact.
+    monkeypatch.setattr(
+        scanner_connection.scan_import, "read_record", Mock(return_value=(None, None))
+    )
+    admin = Mock()
+    admin.rpc.return_value.execute.return_value.data = {"claimed_at": stamp}
+
+    result, _ = scanner_connection.test_connection(
+        admin, connected, repo, {}, Mock(return_value=False)
+    )
+
+    record = next(step for step in result.steps if step.key == "record")
+    assert record.state == "pending", record
+    assert next(s for s in result.steps if s.key == "annotations").state == "passed"
+    github.workflow.assert_any_call(".github/workflows/skillscan.yml", "c" * 40)
+
+
 def test_symlinked_job_file_is_not_accepted(monkeypatch):
     from unittest.mock import Mock
 

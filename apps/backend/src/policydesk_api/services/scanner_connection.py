@@ -13,6 +13,7 @@ from policydesk_api.schemas.scanner_repository import (
 )
 from policydesk_api.services import scan_import
 from policydesk_api.services.pull_request_checks import scanner_read
+from policydesk_api.services.scanner_configuration import inspect_workflow
 from policydesk_api.services.scanner_setup_files import SCAN_JOB
 from policydesk_api.services.scanner_status import (
     APP_ACCESS,
@@ -186,11 +187,19 @@ def _probe(
 
     job_succeeded = False
     gated = False
+    job_name = detection.job_name
     try:
-        # A one-job workflow may also name its job "scan": only the sampled run's own file says.
-        if detection.job_name == SCAN_JOB and (head := run.get("head_sha")):
+        # The run may be older or newer than the default branch's workflow: its own file says which
+        # job scans, and whether that job's colour is the verdict.
+        if head := run.get("head_sha"):
             blob = client.workflow(detection.workflow_path, head)
             gated = scan_import.gate_workflow(blob) is not None
+            wanted = settings.get("check_name")
+            artifact = settings.get("artifact_name") or "skillscan-record"
+            sampled = inspect_workflow(blob, wanted, artifact)
+            if sampled and sampled.job_name is None:
+                sampled = inspect_workflow(blob, None, artifact)
+            job_name = SCAN_JOB if gated else (sampled and sampled.job_name) or job_name
         jobs = client.jobs(run_id, attempt, limit=100)
         # A re-run of only the decision job did not scan: probe the attempt that did.
         while (
@@ -207,8 +216,7 @@ def _probe(
         matching = [
             job
             for job in jobs
-            if job.get("name") == detection.job_name
-            and scan_import.ran_in_attempt(job, attempt, run)
+            if job.get("name") == job_name and scan_import.ran_in_attempt(job, attempt, run)
         ]
         job = matching[0] if len(matching) == 1 else {}
         check_id = job.get("id")
