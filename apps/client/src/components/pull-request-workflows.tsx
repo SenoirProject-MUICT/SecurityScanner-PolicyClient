@@ -59,7 +59,7 @@ export function PullRequestWorkflows({ request, status, statusLoading, canViewLo
   const errorAction = { label: 'Try again', onClick: () => void checks.refetch() }
 
   return <>
-    {checks.isError && (checks.data || hasChecks || missingPermissions
+    {checks.isError && (checks.data || status
       ? <StateNotice kind="error" message="Workflow jobs couldn’t refresh." action={errorAction} />
       : <StateView kind="error" size="section" title="Checks couldn’t load" description="GitHub Actions is temporarily unavailable." action={errorAction} />)}
     {runs.length > 0 && <section aria-labelledby="workflow-heading" className="mb-8 min-w-0">
@@ -97,7 +97,7 @@ export function PullRequestWorkflows({ request, status, statusLoading, canViewLo
       {checks.data?.too_many_runs && <PipelineGithubLink href={requestChecksUrl}>See remaining runs on GitHub</PipelineGithubLink>}
     </section>}
     {status && (hasChecks || status.checksTruncated || missingPermissions || (!canViewLogs && !runs.length)) && <PullRequestChecks status={{ ...status, checks: remaining ?? [] }} requestUrl={request.url} />}
-    {!runs.length && !hasChecks && !checks.isError && (statusLoading || (canViewLogs && checks.isPending)
+    {!runs.length && !hasChecks && (!checks.isError || status) && (statusLoading || (canViewLogs && checks.isPending)
       ? <ChecksSkeleton />
       : canViewLogs && !status?.checksTruncated && !missingPermissions && <StateView kind="empty" size="section" title="No checks reported" description="No checks have reported for the latest commit." />)}
   </>
