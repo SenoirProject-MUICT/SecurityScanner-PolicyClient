@@ -75,15 +75,15 @@ test.describe('Coming back from GitHub', () => {
     await expect(dialog.getByText('Connected', { exact: true })).toBeVisible()
   })
 
-  test('a workspace shows finishing while the account is being linked @regression @mobile @a11y', async ({ page }) => {
+  test('a workspace shows the connected page’s shape while the account is linked, then the imports @regression @mobile @a11y', async ({ page }) => {
     await seedConfiguredGithubApp(page)
     await holdBack(page, 'link-installation')
 
     await openMockWorkspace(page, { path: '/repositories?github=confirm&token=mock-choose&installation=2002', shell: false })
 
-    await expect(page.getByRole('status').filter({ hasText: 'Finishing the connection…' })).toBeVisible()
-    await expect(page.getByText('Connect GitHub to review pull requests here.')).toHaveCount(0)
+    await expect(page.getByRole('status').filter({ hasText: 'Finishing the connection with GitHub…' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0)
-    await expect(page.getByRole('tab', { name: /Repositories/ })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: /Importing pull requests from \d+ repositories/ })).toBeVisible()
+    await expect(page.getByText('GitHub connected', { exact: true })).toHaveCount(0)
   })
 })

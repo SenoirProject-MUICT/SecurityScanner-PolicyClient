@@ -2,7 +2,6 @@ import { Link } from 'react-router'
 import { ExternalLink, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { PrivateAppNote } from '@/components/github/private-app-note'
 import { GithubReturnDialog } from '@/components/github/github-return-dialog'
 import { GithubIcon } from '@/components/github-icon'
 import { useOpenSettings } from '@/components/shell/open-settings'
@@ -78,7 +77,6 @@ export function GithubConnection() {
               {connectLabel(isConnecting, 'Connect GitHub')}
             </Button>
           </div>
-          <PrivateAppNote className="app-settings-github-description" />
         </>
         : <p className="app-settings-github-description">Ask the workspace owner to connect GitHub. Your policies work without it.</p>}
     </div>

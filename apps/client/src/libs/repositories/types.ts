@@ -112,6 +112,10 @@ export type PendingInstallation = {
   installationId: number
   accountLogin: string
   accountType: 'User' | 'Organization'
+  avatarUrl?: string | null
+  /** The GitHub login of the person choosing. */
+  viewerLogin?: string | null
+  repositoryCount?: number | null
 }
 
 /** What `GET /integrations/github/app/status` says about the one GitHub App of this installation. No secrets. */

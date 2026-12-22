@@ -1,7 +1,7 @@
 import { expect, test } from '../support/fixtures'
 import { horizontalOverflow } from '../support/app'
 import { fakePlatformAdmin } from '../support/admin'
-import { connectDialog } from '../support/github'
+import { connectDialog, seedConfiguredGithubApp, setOfferedAccounts } from '../support/github'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { settingsDialog } from '../support/settings-overlay'
 
@@ -36,5 +36,24 @@ test.describe('Connect GitHub on a phone', () => {
     await settings.getByRole('button', { name: 'Back to settings' }).click()
     await settings.getByRole('button', { name: 'Close settings' }).click()
     await expect(settings).toBeHidden()
+  })
+})
+
+test.describe('Choosing an account on a phone', () => {
+  test('keeps the button at the bottom, targets large and long names inside the screen @mobile @a11y', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await seedConfiguredGithubApp(page)
+    await setOfferedAccounts(page, 'many')
+    await openMockWorkspace(page, { path: '/repositories?github=choose&token=mock-choose' })
+
+    const long = page.getByRole('radio', { name: /^the-extraordinarily-long-organisation-1/ })
+    await long.check()
+    const connect = page.getByRole('button', { name: 'Connect the-extraordinarily-long-organisation-1' })
+    const box = (await connect.boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    expect(844 - (box.y + box.height)).toBeLessThan(90)
+    expect((await page.getByRole('button', { name: 'Cancel' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect((await page.locator('label').filter({ has: long }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 })

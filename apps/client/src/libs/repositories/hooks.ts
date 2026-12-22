@@ -85,7 +85,7 @@ export function usePendingInstallations(token: string) {
     enabled: Boolean(workspaceId && token),
     retry: false,
   })
-  return { installations: query.data ?? [], isLoading: query.isPending, error: errorMessage(query.error) }
+  return { installations: query.data ?? [], isLoading: query.isPending, error: query.error }
 }
 
 /** `watchAccess` keeps the list fresh while an admin may be changing the App's repository access on GitHub in another tab. */

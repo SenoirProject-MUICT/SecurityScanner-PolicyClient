@@ -94,7 +94,7 @@ test.describe('A workspace picks its own account', () => {
     await seedConfiguredGithubApp(page, { login: 'acme-labs' })
     await openMockWorkspace(page, { path: '/repositories?github=choose&token=mock-choose' })
 
-    await expect(page.getByRole('button', { name: 'Connect acme-labs' })).toBeVisible()
+    await page.getByRole('radio', { name: /^ada-lovelace/ }).check()
     await page.getByRole('button', { name: 'Connect ada-lovelace' }).click()
 
     await expect(page.getByRole('tab', { name: /Repositories/ })).toBeVisible()
@@ -113,20 +113,13 @@ test.describe('A workspace picks its own account', () => {
   })
 
   for (const path of ['/repositories', '/workspace-management?section=integrations']) {
-    test(`says to ask the platform owner while the app is private, on ${path.split('?')[0]} @regression @a11y`, async ({ page }) => {
+    test(`says nothing about the app before anyone is choosing, on ${path.split('?')[0]} @regression`, async ({ page }) => {
       await seedConfiguredGithubApp(page)
       await setAppVisibility(page, 'private')
       await openMockWorkspace(page, { path })
 
-      await expect(page.getByText('This GitHub App is private, so you may not be able to pick your own account. Ask the platform owner to make it public.')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Connect GitHub' })).toBeVisible()
+      await expect(page.getByText(/is private/)).toHaveCount(0)
     })
   }
-
-  test('says nothing about privacy when anyone can install the app @regression', async ({ page }) => {
-    await seedConfiguredGithubApp(page)
-    await openMockWorkspace(page, { path: '/repositories' })
-
-    await expect(page.getByRole('button', { name: 'Connect GitHub' })).toBeVisible()
-    await expect(page.getByText(/This GitHub App is private/)).toHaveCount(0)
-  })
 })

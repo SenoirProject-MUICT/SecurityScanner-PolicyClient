@@ -39,3 +39,8 @@ export async function setAppVisibility(page: Page, visibility: 'public' | 'priva
     localStorage.setItem('zentra.mock.github.visibility', value)
   }, visibility)
 }
+
+/** How many accounts GitHub offers this person when they come back to choose one (two by default). */
+export async function setOfferedAccounts(page: Page, accounts: '0' | '1' | '2' | 'many') {
+  await page.addInitScript((value) => localStorage.setItem('zentra.mock.github.accounts', value), accounts)
+}

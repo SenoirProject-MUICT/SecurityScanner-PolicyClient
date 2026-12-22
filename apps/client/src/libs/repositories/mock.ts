@@ -20,10 +20,14 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     await simulateMockLoading()
     failMockRequest('repository-connections')
     const record = readStore()[workspaceId]
+    if (record && !record.connection.lastSyncedAt && Date.now() - Date.parse(record.connection.connectedAt) > MOCK_IMPORT_MS) {
+      record.connection.lastSyncedAt = new Date().toISOString()
+      writeStore({ ...readStore(), [workspaceId]: record })
+    }
     return record ? [withOpenCounts(record)] : []
   },
   async getStatus() {
-    return { configured: true }
+    return { configured: window.sessionStorage.getItem('mock-github-app') !== 'none' }
   },
   async getAppStatus(workspaceId) {
     await simulateMockLoading()
@@ -51,14 +55,19 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
   // Mock mode never leaves the app, so there is no "already installed" choice to make.
   async listPendingInstallations(_workspaceId, token) {
     await simulateMockLoading()
-    return token === MOCK_CHOICE_TOKEN ? mockChoices().map(({ installationId, accountLogin, accountType }) => ({ installationId, accountLogin, accountType })) : []
+    if (token !== MOCK_CHOICE_TOKEN) return []
+    return mockChoices().map(({ installationId, accountLogin, accountType }, index) => ({ installationId, accountLogin, accountType, viewerLogin: personalAccount.accountLogin, repositoryCount: buildMockRepositories('', '', accountLogin).length + index }))
   },
   async linkInstallation(workspaceId, token, installationId) {
     await simulateMockLoading('link-installation')
     const account = token === MOCK_CHOICE_TOKEN ? mockChoices().find((item) => item.installationId === installationId) : undefined
     if (!account) throw new Error('Use Connect GitHub in mock mode.')
     requireAdmin(workspaceId)
+    const held = readStore()[workspaceId]?.connection.accountLogin
+    if (held && held !== account.accountLogin) throw new ApiError(`This workspace is already connected to ${held}. Disconnect ${held} first, then connect ${account.accountLogin}.`, 409)
     const record = buildRecord(workspaceId, account)
+    // A real first import takes a while: this one finishes a few seconds later.
+    record.connection.lastSyncedAt = null
     writeStore({ ...readStore(), [workspaceId]: record })
     return withOpenCounts(record)
   },
@@ -244,6 +253,8 @@ function writeStore(store: MockStore) {
 type MockApp = { appName: string; appSlug: string; appUrl: string; target: { type: 'personal' | 'organization'; login: string }; connectedAt: string; workspaceId: string }
 type MockAccount = Pick<RepositoryConnection, 'accountLogin' | 'accountType' | 'installationId' | 'manageUrl'>
 
+const MOCK_IMPORT_MS = 8000
+
 /** The mock's stand-in for GitHub's account choice (`?github=choose&token=mock-choose`). */
 const MOCK_CHOICE_TOKEN = 'mock-choose'
 const personalAccount: MockAccount = { accountLogin: 'ada-lovelace', accountType: 'User', installationId: 2002, manageUrl: 'https://github.com/settings/installations/2002' }
@@ -254,8 +265,17 @@ function mockVisibility(): AppVisibility {
   return value === 'private' || value === 'unknown' ? value : 'public'
 }
 
-// A private App can only be installed on the account it is registered under.
-const mockChoices = (): MockAccount[] => mockVisibility() === 'private' ? [mockAccount] : [mockAccount, personalAccount]
+const organization = (accountLogin: string, installationId: number): MockAccount => ({ accountLogin, accountType: 'Organization', installationId, manageUrl: `https://github.com/organizations/${accountLogin}/settings/installations/${installationId}` })
+const manyAccounts = [personalAccount, mockAccount, ...['payments-guild', 'the-extraordinarily-long-organisation-1', 'data-platform', 'mobile-team', 'infra-crew'].map((login, index) => organization(login, 3001 + index))]
+
+/** `zentra.mock.github.accounts` is how many accounts GitHub offers: '0', '1', 'many', or two by default. */
+const mockChoices = (): MockAccount[] => {
+  const offered = window.localStorage.getItem('zentra.mock.github.accounts')
+  if (offered === '0') return []
+  if (offered === 'many') return manyAccounts
+  // A private App can only be installed on the account it is registered under.
+  return offered === '1' || mockVisibility() === 'private' ? [personalAccount] : [mockAccount, personalAccount]
+}
 
 function buildRecord(workspaceId: string, account: MockAccount): MockWorkspaceRecord {
   const now = new Date().toISOString()
