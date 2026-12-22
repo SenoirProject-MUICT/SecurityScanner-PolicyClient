@@ -42,7 +42,7 @@ test.describe('Overview and Repositories agree on Needs attention', () => {
     // Overview shows the Getting started screen until the workspace has at least one policy.
     await team.createPolicy('admin', 'Security baseline')
     const page = await team.as('admin')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
     await page.getByRole('button', { name: 'Connect GitHub' }).click()
     await expect(page.getByRole('region', { name: 'Repositories' })).toBeVisible()
     return page
