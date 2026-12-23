@@ -12,7 +12,9 @@ const linkKey = 'policy-desk.github-link'
 const appKey = 'policy-desk.github-app.v1'
 const failureMessage = 'GitHub denied access (403). The app lost permission to this repository. Re-open the GitHub App settings and grant access again, then sync.'
 
-type MockWorkspaceRecord = { connection: RepositoryConnection; requests: ReviewRequestDetail[]; syncCount: number }
+type MockWorkspaceRecord = { connection: RepositoryConnection; requests: ReviewRequestDetail[]; syncCount: number
+  /** Further accounts of a workspace that connected them before the one-account rule. Only a test seeds these. */
+  others?: MockWorkspaceRecord[] }
 type MockStore = Record<string, MockWorkspaceRecord>
 
 export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
@@ -24,7 +26,7 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
       record.connection.lastSyncedAt = new Date().toISOString()
       writeStore({ ...readStore(), [workspaceId]: record })
     }
-    return record ? [withOpenCounts(record)] : []
+    return accountsOf(record).map(withOpenCounts)
   },
   async getStatus() {
     return { configured: window.sessionStorage.getItem('mock-github-app') !== 'none' }
@@ -91,8 +93,7 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     await simulateMockLoading()
     requireAdmin(workspaceId)
     const store = readStore()
-    const record = store[workspaceId]
-    if (!record || record.connection.id !== connectionId) throw new Error('This connection could not be found. Refresh the page and try again.')
+    const record = findAccount(store[workspaceId], connectionId)
     const now = new Date().toISOString()
     const syncCount = record.syncCount + 1
     // Every other sync loses access to one repository, so the failed state and its recovery are both reachable.
@@ -106,15 +107,14 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     ))
     const requests = record.requests.map((request) => request.repositoryId === failingId && shouldFail ? request : { ...request, lastSyncedAt: now })
     const next: MockWorkspaceRecord = { connection: { ...record.connection, repositories, lastSyncedAt: now, syncError: null }, requests, syncCount }
-    writeStore({ ...store, [workspaceId]: next })
+    writeAccount(store, workspaceId, next)
     return withOpenCounts(next)
   },
   async setLinkedRepositories(connectionId, workspaceId, repositoryIds) {
     await simulateMockLoading()
     requireAdmin(workspaceId)
     const store = readStore()
-    const record = store[workspaceId]
-    if (!record || record.connection.id !== connectionId) throw new Error('This connection could not be found. Refresh the page and try again.')
+    const record = findAccount(store[workspaceId], connectionId)
     const wanted = new Set(repositoryIds)
     if (repositoryIds.some((id) => !record.connection.repositories.some((repository) => repository.id === id))) {
       throw new Error('Some of these repositories are no longer available to the GitHub App. Refresh the page and try again.')
@@ -128,34 +128,33 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     })
     const requests = record.requests.filter((request) => wanted.has(request.repositoryId))
     const next: MockWorkspaceRecord = { ...record, connection: { ...record.connection, repositories }, requests }
-    writeStore({ ...store, [workspaceId]: next })
+    writeAccount(store, workspaceId, next)
     return withOpenCounts(next)
   },
   async disconnect(connectionId, workspaceId) {
     await simulateMockLoading()
     requireAdmin(workspaceId)
     const { [workspaceId]: record, ...rest } = readStore()
-    if (!record || record.connection.id !== connectionId) throw new Error('This connection could not be found. Refresh the page and try again.')
-    writeStore(rest)
+    findAccount(record, connectionId)
+    const [primary, ...others] = accountsOf(record).filter((account) => account.connection.id !== connectionId)
+    writeStore(primary ? { ...rest, [workspaceId]: { ...primary, others } } : rest)
   },
   async listReviewRequests(workspaceId, filters) {
     await simulateMockLoading()
-    const record = readStore()[workspaceId]
-    if (!record) return []
-    return record.requests
+    return requestsOf(workspaceId)
       .filter((request) => (!filters.repositoryId || request.repositoryId === filters.repositoryId) && (filters.state === 'all' || request.state === filters.state))
       .map(toSummary)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   },
   async getReviewRequest(id, workspaceId, options) {
     await simulateMockLoading('review-request')
-    const request = readStore()[workspaceId]?.requests.find((item) => item.id === id)
+    const request = requestsOf(workspaceId).find((item) => item.id === id)
     if (!request) throw new Error('This pull request could not be found. It may have been removed when GitHub was disconnected.')
     return options?.includeFiles === false ? { ...request, files: [] } : request
   },
   async listReviewRequestFiles(id, workspaceId) {
     await simulateMockLoading('review-request-files')
-    const request = readStore()[workspaceId]?.requests.find((item) => item.id === id)
+    const request = requestsOf(workspaceId).find((item) => item.id === id)
     if (!request) throw new Error('This pull request could not be found. It may have been removed when GitHub was disconnected.')
     return request.files
   },
@@ -186,7 +185,7 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
 }
 
 function statusOf(id: string, workspaceId: string): PullRequestStatus {
-  const request = readStore()[workspaceId]?.requests.find((item) => item.id === id)
+  const request = requestsOf(workspaceId).find((item) => item.id === id)
   if (!request) throw new Error('This pull request could not be found. Refresh the page and try again.')
   return buildMockStatus(request, window.localStorage.getItem(linkKey))
 }
@@ -196,12 +195,12 @@ async function changeState(id: string, workspaceId: string, action: 'merge' | 'c
   const availability = statusOf(id, workspaceId).actions[action]
   if (!availability.allowed) throw new Error(availability.reason ?? 'This is not possible right now.')
   const store = readStore()
-  const record = store[workspaceId]
+  const record = accountsOf(store[workspaceId]).find((account) => account.requests.some((request) => request.id === id))!
   const now = new Date().toISOString()
   const requests = record.requests.map((request) => request.id !== id ? request : {
     ...request, state, updatedAt: now, closedAt: state === 'open' ? null : now, mergedAt: state === 'merged' ? now : null,
   })
-  writeStore({ ...store, [workspaceId]: { ...record, requests } })
+  writeAccount(store, workspaceId, { ...record, requests })
   return statusOf(id, workspaceId)
 }
 
@@ -232,6 +231,25 @@ function withOpenCounts(record: MockWorkspaceRecord): RepositoryConnection {
       }
     }),
   }
+}
+
+function accountsOf(record: MockWorkspaceRecord | undefined): MockWorkspaceRecord[] {
+  return record ? [record, ...record.others ?? []] : []
+}
+
+function requestsOf(workspaceId: string) {
+  return accountsOf(readStore()[workspaceId]).flatMap((account) => account.requests)
+}
+
+function findAccount(record: MockWorkspaceRecord | undefined, connectionId: string) {
+  const account = accountsOf(record).find((item) => item.connection.id === connectionId)
+  if (!account) throw new Error('This connection could not be found. Refresh the page and try again.')
+  return account
+}
+
+function writeAccount(store: MockStore, workspaceId: string, next: MockWorkspaceRecord) {
+  const [primary, ...others] = accountsOf(store[workspaceId]).map((account) => account.connection.id === next.connection.id ? next : account)
+  writeStore({ ...store, [workspaceId]: { ...primary!, others } })
 }
 
 function requireAdmin(workspaceId: string) {
@@ -313,7 +331,7 @@ function appStatusOf(workspaceId: string): GithubAppStatus {
   const app = readApp()
   const access = getMockWorkspaceAccess(workspaceId)
   const canManage = access.role === 'owner'
-  const count = readStore()[workspaceId] ? 1 : 0
+  const count = accountsOf(readStore()[workspaceId]).length
   return {
     configured: Boolean(app), source: app ? 'in_app' : null,
     appSlug: app?.appSlug ?? null, appName: app?.appName ?? null, appUrl: app?.appUrl ?? null,
