@@ -14,14 +14,10 @@ import { formatRelative } from '@/libs/repositories/format'
 import { useRiskTypes, useScanReviewActions } from '@/libs/scan-reviews/hooks'
 import type { RiskType } from '@/libs/scan-reviews/types'
 import { useWorkspacePermissions } from '@/libs/workspaces/hooks'
-import { withWorkspaceId } from '@/libs/workspaces/navigation'
-import { useWorkspaceStore } from '@/stores/workspace-store'
-
 const slug = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)
 
 export function RiskTypesPage() {
-  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const queuePath = withWorkspaceId('/security-reviews', workspaceId)
+  const queuePath = '/security-reviews'
   usePageBreadcrumb([{ label: 'Security reviews', to: queuePath }, { label: 'Risk types' }])
   const { canManageRiskTypes } = useWorkspacePermissions()
   const { types, isLoading, error, refetch } = useRiskTypes()

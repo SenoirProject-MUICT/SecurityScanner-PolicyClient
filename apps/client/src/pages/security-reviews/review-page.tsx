@@ -32,7 +32,7 @@ export function SecurityReviewPage() {
   const actions = useScanReviewActions()
   const review = detail.review
   const files = useReviewFiles(reviewId, [...new Set(detail.findings.map((finding) => finding.path))])
-  const queuePath = withWorkspaceId('/security-reviews', workspaceId)
+  const queuePath = '/security-reviews'
   const title = review ? context.title(review) : 'Review'
   usePageBreadcrumb([{ label: 'Security reviews', to: queuePath }, detail.isLoading ? { label: 'Review', pending: true } : { label: review ? `${title}${review.pr_number != null ? ` #${review.pr_number}` : ''}` : 'Review' }])
 
