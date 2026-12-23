@@ -55,7 +55,7 @@ Saving a policy publishes it right away. If your team wants a security admin or 
 
 ### 4. Connect GitHub (optional)
 
-Each installation uses its own GitHub App, registered once from inside Policy Desk: in the first-run wizard or **Settings > GitHub App**, click **Connect GitHub** and confirm **Create GitHub App** on GitHub. It is registered under the GitHub account you are signed in to (or an organization, under **Register it under an organization instead**). This only registers the App: it is public, so each workspace owner then installs it on their own account or organization and picks their own repositories. Policy Desk stores the App's credentials encrypted in its database, so there is nothing to copy and no restart. Only an owner who belongs to the workspace can do this, and replacing an existing App needs an explicit confirmation. A local API cannot receive GitHub webhooks, so use **Sync now** to pick up changes. The App reads pull requests and checks, and can merge, close, or reopen them; Policy Desk only does that when a person asks, under their own GitHub account. If you prefer to create the App by hand, see [Manual setup](apps/backend/README.md#manual-setup). Details, permissions, and production steps are in [`apps/backend/README.md`](apps/backend/README.md#github-repository-integration).
+Each installation uses its own GitHub App, registered once from inside Policy Desk: in the first-run wizard or **Settings > GitHub App**, click **Connect GitHub** and confirm **Create GitHub App** on GitHub. It is registered under the GitHub account you are signed in to (or an organization, under **Register it under an organization instead**). This only registers the App: it is public, so each workspace owner then installs it on their own account or organization and picks their own repositories. Policy Desk stores the App's credentials encrypted in its database, so there is nothing to copy and no restart. Only the platform owner can register it (from Settings, they must also own the workspace), and replacing an existing App needs an explicit confirmation. A local API cannot receive GitHub webhooks, so use **Sync now** to pick up changes. The App reads pull requests and checks, and can merge, close, or reopen them; Policy Desk only does that when a person asks, under their own GitHub account. If you prefer to create the App by hand, see [Manual setup](apps/backend/README.md#manual-setup). Details, permissions, and production steps are in [`apps/backend/README.md`](apps/backend/README.md#github-repository-integration).
 
 ## Open it on your phone or another computer
 
@@ -177,7 +177,7 @@ Turning review off never publishes unreviewed content: policies that are waiting
 
 ## External policies API
 
-A read-only API for external tools and the scanner, using a workspace API key: see [Policies API](docs/policies-api.md) for the two endpoints and examples, and [Workspace API keys](docs/api-keys.md) for creating and managing keys.
+A read-only API for external tools and the scanner, using a workspace API key: see [Get your policies in one call](docs/help/api/README.md) for keys and examples, and [Running the API safely](docs/api-keys.md) if you run the server.
 
 ## Use a hosted Supabase instead
 

@@ -7,6 +7,10 @@ import { settingsDialog } from '../support/settings-overlay'
 test.skip(({ mode }) => mode !== 'mock', 'The mock client holds the GitHub App state.')
 
 test.describe('Connect GitHub on first entry', () => {
+  // The prompt only appears while the server has no App, when creating one also takes the platform owner. Every
+  // case holds that role, so the others still turn on what they name; the ordinary owner's case removes it.
+  test.beforeEach(async ({ page }) => { await fakePlatformAdmin(page) })
+
   test('appears for an owner when GitHub is not connected, and Not now keeps it away @smoke', async ({ page }) => {
     await openMockWorkspace(page, { githubPrompt: true, shell: false })
     const dialog = connectDialog(page)
@@ -55,6 +59,14 @@ test.describe('Connect GitHub on first entry', () => {
       await expect(connectDialog(page)).toHaveCount(0)
     })
   }
+
+  test('is not shown to a workspace owner who is not the platform owner @regression', async ({ page }) => {
+    await fakePlatformAdmin(page, { isPlatformOwner: false })
+    await openMockWorkspace(page, { githubPrompt: true, shell: false })
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.waitForTimeout(900)
+    await expect(connectDialog(page)).toHaveCount(0)
+  })
 
   test('owning another workspace offers nothing in one you only review @regression', async ({ page }) => {
     await openMockWorkspace(page, { githubPrompt: true, role: 'reviewer', ownsElsewhere: true, shell: false })
