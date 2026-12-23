@@ -118,7 +118,7 @@ Zentra cannot write the files for that account yet. The page says why.
 
 <details><summary>Policy Desk needs one more permission on GitHub</summary>
 
-A GitHub owner of the account approves it under **Settings → Installations**. The server owner may have to add the permission to the app first. Then press **Check again**.
+A GitHub owner of the account approves it under **Settings → Installations**. The server owner may have to add the permission to the app first. Then come back and press **Open pull request** again.
 
 </details>
 

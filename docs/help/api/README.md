@@ -70,7 +70,7 @@ You get your active and inactive policies. Drafts, pending and rejected policies
   "generatedAt": "2026-01-20T12:30:00Z",
   // How many policies are below.
   "count": 1,
-  // Changes only when the content changes. Same value as the ETag header.
+  // Changes when the policies or asOf change. Same value as the ETag header.
   "contentHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   // Ordered by id.
   "policies": [
@@ -204,6 +204,8 @@ curl -sS --fail-with-body -X POST \
 <details><summary>Only download when something changed</summary>
 
 Save the `ETag` header from each answer and send it with the next call. A `304` means keep your copy.
+
+The ETag and `contentHash` also cover `asOf`. With the default date they change every UTC day, even when no policy does, so expect one full answer a day.
 
 ```sh
 curl -sS -D headers.txt -o policies.json \
