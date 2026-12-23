@@ -189,7 +189,7 @@
 .dark {
   --sidebar-surface: #0e0e0e;
   --news-accent: #9cc9ab;
-  --settings-scrim: rgb(0 0 0 / 62%);
+  --settings-scrim: var(--overlay-scrim);
   --settings-shadow: 0 24px 64px -12px rgb(0 0 0 / 70%), 0 0 0 1px #2a2a2a;
   --app-surface: var(--surface-panel);
   --text-primary: #f2f2f2;
@@ -313,7 +313,7 @@
   --amber-soft: #2b2b2b;
   --violet-soft: #2b2b2b;
 
-  --overlay-scrim: rgb(0 0 0 / 56%);
+  --overlay-scrim: rgb(0 0 0 / 70%);
   --shadow-sheet: 0 -8px 30px rgb(0 0 0 / 40%);
 
   /* spot illustrations */
@@ -2010,18 +2010,98 @@ select:disabled,
 
 .dark input::placeholder,
 .dark textarea::placeholder { color: var(--text-muted); opacity: 1; }
-.dark .catalog-label-popover,
-.dark .schedule-select-popup,
-.dark .policy-search-dialog,
-.dark .policy-dialog,
-.dark .delete-dialog,
-.dark .workspace-delete-dialog,
-.dark .ui-tooltip,
-.dark [data-slot="popover-content"],
-.dark [data-slot="dropdown-menu-content"],
-.dark [data-slot="select-content"],
-.dark [data-slot="dialog-content"],
-.dark [data-slot="alert-dialog-content"] { color: var(--popover-foreground); background: var(--popover); border-color: var(--border); box-shadow: 0 16px 42px rgb(0 0 0 / 32%); }
+/* Dark surface levels. Each floating surface redeclares the tokens its contents read, so rows,
+   inputs, dividers and footers stay distinct on it without per-screen rules. */
+.dark :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-sidebar="sidebar"][data-mobile="true"], .so-panel, .so-phone, .policy-search-dialog) {
+  --popover: var(--modal);
+  --muted: oklch(0.235 0 0);
+  --accent: oklch(0.26 0 0);
+  --secondary: oklch(0.25 0 0);
+  --border: oklch(0.285 0 0);
+  --input: oklch(0.33 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --destructive: oklch(0.67 0.17 25);
+  --surface-canvas: oklch(0.18 0 0);
+  --surface-input: oklch(0.18 0 0);
+  --surface-subtle: oklch(0.225 0 0);
+  --surface-hover: oklch(0.255 0 0);
+  --surface-selected: oklch(0.29 0 0);
+  --border-default: oklch(0.29 0 0);
+  --border-subtle: oklch(0.26 0 0);
+  --border-strong: oklch(0.36 0 0);
+  --border-control: oklch(0.545 0 0);
+  --text-muted: oklch(0.72 0 0);
+  --text-subtle: oklch(0.66 0 0);
+  --action-disabled-text: oklch(0.61 0 0);
+}
+
+/* Anything opened on top of a modal takes the menu level: most of these draw no scrim of their own. */
+.dark :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"], [data-slot="select-content"], [data-slot="chart-tooltip-content"], [data-sonner-toast], .ui-tooltip, .schedule-select-popup, .catalog-label-popover, [data-slot="sheet-content"][data-nested], [data-slot="dialog-content"][data-nested], [data-slot="alert-dialog-content"][data-nested]) {
+  --popover: var(--menu);
+  --muted: oklch(0.27 0 0);
+  --accent: oklch(0.29 0 0);
+  --secondary: oklch(0.28 0 0);
+  --border: oklch(0.315 0 0);
+  --input: oklch(0.36 0 0);
+  --muted-foreground: oklch(0.73 0 0);
+  --destructive: oklch(0.69 0.16 25);
+  --surface-canvas: oklch(0.21 0 0);
+  --surface-input: oklch(0.21 0 0);
+  --surface-subtle: oklch(0.26 0 0);
+  --surface-hover: oklch(0.29 0 0);
+  --surface-selected: oklch(0.32 0 0);
+  --border-default: oklch(0.325 0 0);
+  --border-subtle: oklch(0.295 0 0);
+  --border-strong: oklch(0.4 0 0);
+  --border-control: oklch(0.55 0 0);
+  --text-muted: oklch(0.73 0 0);
+  --text-subtle: oklch(0.68 0 0);
+  --action-disabled-text: oklch(0.63 0 0);
+}
+
+.dark :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-sidebar="sidebar"][data-mobile="true"], .so-panel, .so-phone, .policy-search-dialog, [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"], [data-slot="select-content"], [data-slot="chart-tooltip-content"], [data-sonner-toast], .ui-tooltip, .schedule-select-popup, .catalog-label-popover) {
+  --card: var(--popover);
+  --background: var(--popover);
+  --sidebar: var(--popover);
+  --sidebar-accent: var(--surface-hover);
+  --sidebar-border: var(--border-subtle);
+  --surface-panel: var(--popover);
+  --surface-raised: var(--popover);
+  --surface-glass: var(--popover);
+  --surface: var(--popover);
+  --app-surface: var(--popover);
+  --line: var(--border-default);
+  --muted-ink: var(--text-muted);
+  --brand-soft: var(--surface-hover);
+  --action-hover-surface: var(--surface-hover);
+  --action-hover-border: var(--border-strong);
+  --action-ghost-hover-surface: var(--surface-hover);
+  --action-selected-surface: var(--surface-selected);
+  --action-selected-border: var(--border-strong);
+  --action-disabled-surface: var(--surface-subtle);
+  --action-disabled-border: var(--border-default);
+  --workspace-active: var(--surface-hover);
+  --workspace-active-hover: var(--surface-selected);
+  --workspace-muted: var(--text-subtle);
+  --nav-active-surface: var(--surface-selected);
+  --avatar-ring: var(--border-subtle);
+  --avatar-fallback-surface: var(--surface-selected);
+  color: var(--popover-foreground);
+  background: var(--popover);
+  /* The edge is an outline drawn over any border the surface already has, so nothing changes size. */
+  outline: 1px solid var(--float-edge);
+  outline-offset: -1px;
+  box-shadow: var(--float-shadow);
+}
+
+/* The sidebar drawer is a sheet, so it leaves the rail colour for the modal level. */
+.dark [data-sidebar="sidebar"][data-mobile="true"] { --sidebar-surface: var(--popover); }
+.dark .so-panel { --settings-nav: var(--surface-canvas); }
+/* The month arrows have no fill of their own and would be black on the dark surface. */
+.dark .policy-calendar .nav svg { fill: currentColor; }
+/* The phone settings screen fills the viewport, so there is nothing to separate it from. */
+.dark .so-phone { outline: 0; }
+.dark .policy-search-overlay { background: var(--overlay-scrim) !important; }
 
 .dark .catalog-label-search input,
 .dark .label-picker-keyboard kbd,
