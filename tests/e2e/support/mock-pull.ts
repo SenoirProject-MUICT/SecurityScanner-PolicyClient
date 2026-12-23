@@ -52,3 +52,10 @@ export async function setMockPatch(page: Page, workspaceId: string, number: numb
     localStorage.setItem(key, JSON.stringify(store))
   }, { workspaceId, number, path, patch })
 }
+
+/** Sets this tab's mock switches (`mock-delay:`, `mock-fail:`, `mock-scenario:`); an empty value turns one off. */
+export async function setMockStorage(page: Page, entries: Record<string, string>) {
+  await page.evaluate((values) => {
+    for (const [key, value] of Object.entries(values)) window.sessionStorage.setItem(key, value)
+  }, entries)
+}

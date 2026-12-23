@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import type { UseQueryResult } from '@tanstack/react-query'
 import { PipelineGithubLink } from '@/components/pull-request-workflows'
 import { PullRequestJobLog } from '@/components/pull-request-job-log'
 import { ScannerVerdict } from '@/components/scanner-verdict'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useScanFindings, useScanReviewPeople, useScanReviews, visibleText, type CheckJob, type ScanFinding, type ScanRun } from '@/libs/repositories/scanner'
+import { useScanFindings, useScanReviewPeople, useScanReviews, visibleText, type CheckJob, type ScanFinding, type ScanRun, type usePullRequestScans } from '@/libs/repositories/scanner'
 import type { ReviewRequest } from '@/libs/repositories/types'
+import { useScannerStatus } from '@/libs/scanner/hooks'
 
 function advisoryReason(scan: ScanRun, defaultBranch: string) {
   const branch = visibleText(defaultBranch)
@@ -31,7 +31,7 @@ const jobForRun = (jobs: ReadonlyMap<string, CheckJob> | undefined, scan: ScanRu
 
 export function PullRequestScanner({ request, scans, current, defaultBranch, canReview, scannerJobs, isScanning }: {
   request: ReviewRequest
-  scans: UseQueryResult<ScanRun[]>
+  scans: ReturnType<typeof usePullRequestScans>
   current: ScanRun | undefined
   defaultBranch: string
   canReview: boolean
@@ -47,14 +47,23 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   const people = useScanReviewPeople(request.workspaceId, Boolean(reviewerId))
   const reviewer = reviewerId ? people.data?.members.find((member) => member.userId === reviewerId)?.name : undefined
   const retry = { label: 'Try again', onClick: () => void scans.refetch() }
-
-  if (scans.isPending) return <LoadingStatus label="Loading security scan" className="mb-6 space-y-4 rounded-lg border p-4">
+  const scanner = useScannerStatus({ id: request.repositoryId, name: request.repositoryFullName.split('/').pop() ?? '' })
+  const loading = <LoadingStatus label="Loading security scan" className="mb-6 space-y-4 rounded-lg border p-4">
     <Skeleton className="h-5 w-48 max-w-full" /><Skeleton className="h-4 w-4/5" /><Skeleton className="h-10 w-full" />
   </LoadingStatus>
-  if (scans.isError && !scans.data) return <StateView kind="error" size="section" title="Security scan couldn’t load"
+
+  if (scans.isPending) return loading
+  // An empty list left from an earlier read proves nothing once reading fails.
+  if (scans.isError && (!scans.data || (!runs.length && !isScanning && scanner.status?.status !== 'not_set_up'))) return <StateView kind="error" size="section" title="Security scan couldn’t load"
     description="Scanner results are temporarily unavailable." action={retry} />
-  if (!runs.length && !isScanning) return <StateView kind="empty" size="section" title="No security scans yet"
-    description="Scanner results for this pull request will appear here." />
+  if (!runs.length && !isScanning) {
+    // Without a scanner there is nothing to wait for and nothing to say.
+    if (scanner.status?.status === 'not_set_up') return null
+    if (scanner.isLoading || scans.importCheck === 'first') return loading
+    return <p role="status" className="mb-8 text-sm text-muted-foreground">
+      {scans.importCheck === 'running' ? 'Checking for a security scan…' : 'No security scan for this pull request yet.'}
+    </p>
+  }
 
   let reviewStatus: string | undefined
   if (current?.verdict === 'review') {
