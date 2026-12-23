@@ -68,6 +68,13 @@ class GitHubRefused(GitHubError):
         self.status = status
 
 
+class MembersPermissionMissing(Exception):
+    """An organization's installation has not granted Members: read, so its owners cannot be told apart.
+
+    Either the App does not ask for it yet or the organization has not approved it. Carries the login.
+    """
+
+
 @dataclass(frozen=True)
 class Installation:
     id: int
@@ -579,27 +586,27 @@ class GitHubApp:
     ) -> int | None:
         """How many repositories the installation covers, or None unless the user controls the account.
 
-        Seeing is not control: with a public App, anyone who can read an organization's repositories
-        could otherwise take its installation into their own workspace. A personal account is controlled
-        by that user alone. An organization needs admin on every covered repository, and at least one to
-        prove it with. Missing permission data refuses.
+        A connection covers the whole installation, including repositories added to it later, so seeing or
+        administering repositories is not enough. A personal account is controlled by that user alone, an
+        organization by its active owners. Anything GitHub does not clearly confirm refuses.
         """
         if installation.suspended:
             return None
         if installation.account_type == "User":
             if installation.account_id != user_id:
                 return None
-            return len(self.list_installation_repositories(installation.id))
-        mine = self._paginate(
-            f"/user/installations/{installation.id}/repositories", user_token, key="repositories"
-        )
-        administered = {
-            int(item["id"]) for item in mine if (item.get("permissions") or {}).get("admin") is True
-        }
-        covered = self.list_installation_repositories(installation.id)
-        if not covered or any(repo.id not in administered for repo in covered):
-            return None
-        return len(covered)
+        else:
+            if "members" not in installation.permissions:
+                raise MembersPermissionMissing(installation.account_login)
+            try:
+                membership = self._request(
+                    "GET", f"/user/memberships/orgs/{installation.account_login}", user_token
+                ).json()
+            except (GitHubAccessDenied, GitHubNotFound):
+                return None
+            if (membership.get("state"), membership.get("role")) != ("active", "admin"):
+                return None
+        return len(self.list_installation_repositories(installation.id))
 
     def _paginate(
         self,

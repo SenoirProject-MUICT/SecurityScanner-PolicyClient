@@ -56,7 +56,9 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
   async listPendingInstallations(_workspaceId, token) {
     await simulateMockLoading()
     if (token !== MOCK_CHOICE_TOKEN) return []
-    return mockChoices().map(({ installationId, accountLogin, accountType }, index) => ({ installationId, accountLogin, accountType, viewerLogin: personalAccount.accountLogin, repositoryCount: buildMockRepositories('', '', accountLogin).length + index }))
+    const waiting = window.localStorage.getItem('zentra.mock.github.awaitingPermission')
+    return mockChoices().filter((choice) => choice.accountLogin !== waiting)
+      .map(({ installationId, accountLogin, accountType }, index) => ({ installationId, accountLogin, accountType, viewerLogin: personalAccount.accountLogin, repositoryCount: buildMockRepositories('', '', accountLogin).length + index, awaitingPermission: waiting ? [waiting] : [] }))
   },
   async linkInstallation(workspaceId, token, installationId) {
     await simulateMockLoading('link-installation')

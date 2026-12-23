@@ -9,8 +9,7 @@ from fastapi import HTTPException
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import (
-    has_any_active_owner,
-    is_active_member,
+    is_active_owner,
     require_github_connection_manager,
     require_reviewer_or_above,
 )
@@ -19,6 +18,7 @@ from policydesk_api.integrations.github import (
     GitHubError,
     GitHubNotFound,
     Installation,
+    MembersPermissionMissing,
     get_github_app,
 )
 from policydesk_api.repositories import repository_integrations as repository
@@ -31,7 +31,7 @@ logger = logging.getLogger("policydesk.api.repository_connections")
 # one workspace who is also a member of this workspace may connect and manage
 # it. Neither half alone is enough.
 OWNER_ONLY = (
-    "Only an owner of a workspace who belongs to it can connect GitHub or manage its repositories."
+    "Only the owner of this workspace can connect GitHub or manage its repositories."
 )
 NOT_CONFIGURED = "GitHub connections are not set up on this server yet. Ask the person who runs Policy Desk to configure the GitHub App."
 CallbackReason = Literal[
@@ -42,6 +42,7 @@ CallbackReason = Literal[
     "approval_requested",
     "installation_not_found",
     "installation_not_accessible",
+    "permission_missing",
     "already_connected",
     "github_error",
 ]
@@ -124,14 +125,9 @@ def complete_github_installation(
             state or "", get_github_app().settings.github_app_client_secret
         )
         workspace_id = install_state.workspace_id
-        # The state was signed for a workspace owner, but roles may have changed
-        # while they were on GitHub. The rule is the one that issued the state,
-        # checked through the admin client because no user token travels with
-        # the redirect: still an active owner of at least one workspace, and
-        # still an active member of the workspace the connection lands in.
-        if not has_any_active_owner(
-            get_admin_client(), install_state.user_id
-        ) or not is_active_member(
+        # The state was signed for this workspace's owner, but ownership may have changed while they
+        # were on GitHub. Checked through the admin client because no user token travels with the redirect.
+        if not is_active_owner(
             get_admin_client(), install_state.workspace_id, install_state.user_id
         ):
             raise CallbackRejected("not_admin")
@@ -190,6 +186,7 @@ def list_pending_installations(
                 "avatarUrl": installation.avatar_url,
                 "viewerLogin": choice.get("l"),
                 "repositoryCount": counts.get(str(installation.id)),
+                "awaitingPermission": choice.get("b", []),
             }
         )
     return accounts
@@ -327,6 +324,8 @@ def _link_installed(
         user_id, _ = app.get_user(user_token)
         if app.controlled_repository_count(user_token, user_id, installation) is None:
             raise CallbackRejected("installation_not_accessible")
+    except MembersPermissionMissing as error:
+        raise CallbackRejected("permission_missing") from error
     except GitHubNotFound as error:
         raise CallbackRejected("installation_not_found") from error
     except GitHubError as error:
@@ -360,31 +359,40 @@ def _resume_authorization(install_state: InstallState, code: str) -> tuple[str |
         # Only accounts the user controls are offered. The check counts their repositories, so the
         # picker's "12 repositories" costs no further call.
         user_id, login = app.get_user(user_token) if installations else (None, None)
+        # Organizations whose ownership cannot be checked yet, to say so instead of leaving them out silently.
+        blocked: list[str] = []
+
+        def controlled(installation: Installation) -> int | None:
+            try:
+                return app.controlled_repository_count(user_token, user_id, installation)
+            except MembersPermissionMissing as missing:
+                blocked.append(str(missing))
+                return None
+
         counts = {
             installation.id: count
             for installation in unclaimed
-            if (count := app.controlled_repository_count(user_token, user_id, installation))
-            is not None
+            if (count := controlled(installation)) is not None
         }
         offered = list(counts)
         held = [item for item in installations if claims.get(item.id) == workspace_id]
         # Refreshing the connection this workspace already has takes the same proof.
         reconnect = next(
-            (
-                item
-                for item in ([] if offered else held)
-                if app.controlled_repository_count(user_token, user_id, item) is not None
-            ),
+            (item for item in ([] if offered else held) if controlled(item) is not None),
             None,
         )
     except GitHubError as error:
         raise CallbackRejected("github_error") from error
     if offered:
         # Linking exposes the account's repositories to the workspace, so the owner picks which account.
-        token = _approval_token(install_state, offered, login=login, counts=counts)
+        token = _approval_token(
+            install_state, offered, login=login, counts=counts, blocked=blocked
+        )
         return _callback_url(workspace_id, {"github": "choose", "token": token}), None
     if reconnect:
         return None, _save_connection(workspace_id, install_state.user_id, reconnect)
+    if blocked:
+        raise CallbackRejected("permission_missing")
     if unclaimed or held:
         raise CallbackRejected("installation_not_accessible")
     if installations:
@@ -402,6 +410,7 @@ def _approval_token(
     *,
     login: str | None = None,
     counts: dict[int, int] | None = None,
+    blocked: list[str] | None = None,
 ) -> str:
     """What the signed-in app needs to finish linking. Only the user who started connecting can use it.
 
@@ -414,6 +423,8 @@ def _approval_token(
         data["l"] = login
     if counts:
         data["n"] = {str(installation_id): count for installation_id, count in counts.items()}
+    if blocked:
+        data["b"] = blocked
     return _sign(data, get_github_app().settings.github_app_client_secret, "github-install-choice")
 
 

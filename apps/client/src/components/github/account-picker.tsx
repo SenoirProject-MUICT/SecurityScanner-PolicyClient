@@ -73,7 +73,7 @@ export function GithubAccountPicker({ token, onLinked, onCancel, onFailed }: Pro
         action={isPlatformOwner ? { label: 'Make the app public', onClick: () => openSettings('admin-github') } : undefined}
         secondaryAction={{ label: 'Cancel', onClick: onCancel }} />
     : <StateView kind="empty" illustration={<SearchIllustration />} headingRef={headingRef} title="None of your GitHub accounts can be connected"
-        description={`${BRAND.name} isn’t installed on an account you manage, or those accounts already belong to other workspaces. For an organization, you need to be its admin.`}
+        description={`${BRAND.name} isn’t installed on an account you manage, or those accounts already belong to other workspaces. For an organization, you need to be its owner.`}
         action={{ label: `Install ${BRAND.name} on an account`, onClick: () => void startConnect({ newAccount: true }) }}
         secondaryAction={{ label: 'Cancel', onClick: onCancel }} />
 
@@ -81,6 +81,7 @@ export function GithubAccountPicker({ token, onLinked, onCancel, onFailed }: Pro
   const chosen = single ? accounts[0] : accounts.find((account) => account.installationId === chosenId)
   const linking = linkingInstallationId === null ? null : accounts.find((account) => account.installationId === linkingInstallationId) ?? chosen
   const viewer = accounts[0].viewerLogin
+  const awaiting = accounts[0].awaitingPermission ?? []
   const matches = accounts.filter((account) => account.accountLogin.toLowerCase().includes(query.trim().toLowerCase()))
   const workspace = workspaceName ?? 'this workspace'
 
@@ -134,6 +135,7 @@ export function GithubAccountPicker({ token, onLinked, onCancel, onFailed }: Pro
       {!matches.length && <p className="pk-none">No account matches “{query.trim()}”.</p>}
     </fieldset>
     <p className="pk-other">{other}</p>
+    {awaiting.map((login) => <p className="pk-other" key={login}>{login} can’t be connected yet: {BRAND.name} needs the Members permission there. The platform owner adds it in the GitHub App’s settings, then an owner of {login} approves it.</p>)}
     {isPhone ? createPortal(foot, document.body) : foot}
     <p className="sr-only" role="status">{linking ? `Connecting ${linking.accountLogin}` : ''}</p>
   </form>

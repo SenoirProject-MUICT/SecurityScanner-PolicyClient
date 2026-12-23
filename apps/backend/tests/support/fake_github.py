@@ -21,7 +21,7 @@ class FakeGitHub:
         self.pulls: dict[str, dict[int, dict]] = {}
         self.files: dict[tuple[str, int], list[dict]] = {}
         self.hidden: set[int] = set()  # repository ids the connecting user cannot see
-        self.read_only: set[int] = set()  # repository ids the connecting user does not administer
+        self.not_owned: set[str] = set()  # organizations the connecting user belongs to but does not own
         self.failing: set[str] = set()  # paths that answer 500
         self.manifest_apps: dict[
             str, dict
@@ -118,6 +118,9 @@ class FakeGitHub:
             )
         if path == "/user":
             return self._json({"id": 1, "login": "ada"})
+        if match := re.fullmatch(r"/user/memberships/orgs/([^/]+)", path):
+            role = "member" if match[1] in self.not_owned else "admin"
+            return self._json({"state": "active", "role": role})
         if path == "/user/installations":
             return self._json(
                 {
@@ -131,7 +134,7 @@ class FakeGitHub:
             return self._json(
                 {
                     "repositories": [
-                        item | {"permissions": {"admin": item["id"] not in self.read_only}}
+                        item | {"permissions": {"admin": True}}
                         for item in repositories
                         if item["id"] not in self.hidden
                     ]
@@ -151,7 +154,9 @@ class FakeGitHub:
 
     @staticmethod
     def _installation(item: dict) -> dict:
-        return data.installation(item["id"], item["login"], item["type"], suspended_at=None)
+        installation = data.installation(item["id"], item["login"], item["type"], suspended_at=None)
+        installation["permissions"] = {**installation.get("permissions", {}), "members": "read"}
+        return installation
 
     @staticmethod
     def _json(body) -> httpx.Response:

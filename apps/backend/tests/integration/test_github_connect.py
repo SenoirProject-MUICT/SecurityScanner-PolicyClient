@@ -128,6 +128,7 @@ def test_authorizing_offers_the_installed_account(team, installation):
             "avatarUrl": None,
             "viewerLogin": "ada",
             "repositoryCount": 2,
+            "awaitingPermission": [],
         }
     ]
 
@@ -147,11 +148,11 @@ def test_a_user_who_cannot_see_every_repository_connects_nothing(team, installat
 
 
 @pytest.mark.parametrize("path", ["after-authorizing", "after-installing"])
-def test_reading_an_organizations_repositories_does_not_let_you_connect_it(
+def test_administering_an_organizations_repositories_does_not_let_you_connect_it(
     team, installation, github, db, path
 ):
-    """A read-only collaborator must not take an organization's installation into their workspace."""
-    github.read_only = {repo["id"] for repo in installation["repositories"]}
+    """Only an owner of the organization may take its installation into a workspace."""
+    github.not_owned = {installation["login"]}
 
     query = github_returns(
         team.admin.api,

@@ -243,6 +243,8 @@ async function api(request, response, url, path) {
       // GitHub says what the signed-in person may do on each; connecting an organization needs admin.
       .map((repo) => ({ ...repositoryJson(repo), permissions: { admin: true, push: true, pull: true } })), 'repositories')
   }
+  // The signed-in person owns every organization here.
+  if (path.startsWith('/user/memberships/orgs/')) return isUser(request) ? send(response, 200, { state: 'active', role: 'admin' }) : send(response, 401, { message: 'Bad credentials' })
   if (path === '/user') return isUser(request) ? send(response, 200, { id: USER_ID, login: USER_LOGIN }) : send(response, 401, { message: 'Bad credentials' })
   const action = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)(\/merge)?$/.exec(path)
   if (action && (request.method === 'PUT' || request.method === 'PATCH')) {

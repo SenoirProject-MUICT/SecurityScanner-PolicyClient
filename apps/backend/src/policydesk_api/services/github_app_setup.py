@@ -24,8 +24,6 @@ from fastapi import HTTPException
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import (
-    has_any_active_owner,
-    is_active_member,
     is_active_owner,
     require_github_connection_manager,
     require_reviewer_or_above,
@@ -229,9 +227,7 @@ def complete(code: str | None, state: str | None, error: str | None) -> SetupOut
             raise SetupRejected("invalid_state", workspace_id)
         # Roles may have changed while the owner was on GitHub. Same rule that issued the state, checked
         # against the workspace in the state (which is signed) and never one named in the request.
-        if not is_active_member(admin, data["w"], data["u"]) or not has_any_active_owner(
-            admin, data["u"]
-        ):
+        if not is_active_owner(admin, data["w"], data["u"]):
             raise SetupRejected("not_admin", workspace_id)
         if error:
             raise SetupRejected(
@@ -430,6 +426,8 @@ def _manifest(name: str, app_url: str, api_url: str) -> dict:
         # requires to add the scanner workflow in the setup pull request.
         "default_permissions": {
             "metadata": "read",
+            # An organization permission: connecting an organization checks that the person owns it.
+            "members": "read",
             "pull_requests": "write",
             "contents": "write",
             "workflows": "write",

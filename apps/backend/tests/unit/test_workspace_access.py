@@ -106,8 +106,19 @@ def test_is_active_owner_only_matches_the_active_owner(membership):
         assert permissions.is_active_owner(None, "w", "u") is expected
 
 
+@pytest.mark.parametrize("row", [SECURITY_ADMIN, REVIEWER, DISABLED_OWNER, None])
+def test_only_this_workspaces_owner_manages_its_github_connection(membership, row):
+    """Owning some other workspace, which the client below reports, is not enough."""
+    membership(row)
+
+    with pytest.raises(HTTPException) as refused:
+        permissions.require_github_connection_manager(_CountingClient(1), "w", "u", "Owners only.")
+
+    assert refused.value.status_code == 403
+
+
 class _CountingClient:
-    """Stands in for the Supabase client for the any-workspace-owner lookup."""
+    """A Supabase client that says the user owns some other workspace."""
 
     def __init__(self, count: int) -> None:
         self._count = count
@@ -126,27 +137,6 @@ class _CountingClient:
 
     def execute(self):
         return type("Rows", (), {"count": self._count})()
-
-
-def test_require_any_workspace_owner_passes_for_an_owner_somewhere():
-    client = _CountingClient(1)
-
-    permissions.require_any_workspace_owner(client, "u", "Owners only.")
-
-    assert client.queries[-1]["table"] == "workspace_memberships"
-    assert client.queries[-1]["user_id"] == "u"
-    assert client.queries[-1]["role"] == "owner"
-    assert client.queries[-1]["status"] == "active"
-
-
-def test_require_any_workspace_owner_refuses_everyone_else():
-    client = _CountingClient(0)
-
-    with pytest.raises(HTTPException) as refused:
-        permissions.require_any_workspace_owner(client, "u", "Owners only.")
-
-    assert (refused.value.status_code, refused.value.detail) == (403, "Owners only.")
-    assert permissions.has_any_active_owner(client, "u") is False
 
 
 def test_a_lookup_with_no_matching_row_is_no_membership():

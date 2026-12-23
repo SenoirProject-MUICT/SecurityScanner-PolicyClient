@@ -44,3 +44,8 @@ export async function setAppVisibility(page: Page, visibility: 'public' | 'priva
 export async function setOfferedAccounts(page: Page, accounts: '0' | '1' | '2' | 'many') {
   await page.addInitScript((value) => localStorage.setItem('zentra.mock.github.accounts', value), accounts)
 }
+
+/** An organization the person could choose once its installation grants the App's Members permission. */
+export async function setAwaitingPermission(page: Page, login: string) {
+  await page.addInitScript((value) => localStorage.setItem('zentra.mock.github.awaitingPermission', value), login)
+}

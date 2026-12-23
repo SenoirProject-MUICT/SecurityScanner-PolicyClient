@@ -13,6 +13,7 @@ import pytest
 import time_machine
 from fastapi import HTTPException
 
+from policydesk_api.integrations import github as github_client
 from policydesk_api.integrations.github import GitHubError, Installation
 from policydesk_api.services import repository_connections as connections
 from tests.unit.conftest import SECRET, make_user
@@ -29,6 +30,7 @@ class FakeApp:
     def __init__(self) -> None:
         self.installations = [INSTALLATION]
         self.controls = True
+        self.needs_permission: set[int] = set()
 
     def exchange_code(self, code):
         return "user-token"
@@ -40,6 +42,8 @@ class FakeApp:
         return next(item for item in self.installations if item.id == installation_id)
 
     def controlled_repository_count(self, token, user_id, installation):
+        if installation.id in self.needs_permission:
+            raise github_client.MembersPermissionMissing(installation.account_login)
         return 3 if self.controls else None
 
     def get_user(self, token):
@@ -100,8 +104,7 @@ def github(settings_env, monkeypatch):
     monkeypatch.setattr(connections, "get_github_app", lambda: app)
     monkeypatch.setattr(connections, "repository", store)
     monkeypatch.setattr(connections, "get_admin_client", object)
-    monkeypatch.setattr(connections, "has_any_active_owner", lambda *args: True)
-    monkeypatch.setattr(connections, "is_active_member", lambda *args: True)
+    monkeypatch.setattr(connections, "is_active_owner", lambda *args: True)
     monkeypatch.setattr(connections, "require_github_connection_manager", lambda *args: None)
     app.store = store
     return app
@@ -201,6 +204,28 @@ def test_the_connecting_user_must_control_the_account(github, installation_id):
     assert (connection, github.store.saved) == (None, [])
 
 
+@pytest.mark.parametrize("installation_id", ["77", None], ids=["after-install", "after-authorize"])
+def test_a_missing_members_permission_is_not_reported_as_not_being_an_owner(github, installation_id):
+    github.needs_permission = {77}
+
+    _, query, connection = callback(installation_id)
+
+    assert query == {"github": "error", "reason": "permission_missing"}
+    assert (connection, github.store.saved) == (None, [])
+
+
+def test_the_picker_names_the_accounts_waiting_for_the_permission(github):
+    mine = Installation(id=88, account_login="ada", account_type="User", suspended=False)
+    github.installations = [INSTALLATION, mine]
+    github.needs_permission = {77}
+
+    _, query, _ = callback(None)
+    offered = connections.list_pending_installations(make_user("initiator"), "w-1", query["token"])
+
+    assert [item["installationId"] for item in offered] == [88]
+    assert offered[0]["awaitingPermission"] == [INSTALLATION.account_login]
+
+
 def test_an_installation_the_user_cannot_reach_is_refused(github):
     _, query, _ = callback("999")
 
@@ -240,8 +265,8 @@ def test_ways_back_from_github_that_connect_nothing(github, extra, reason):
     assert callback(**extra)[1] == {"github": "error", "reason": reason}
 
 
-def test_an_owner_who_loses_every_workspace_while_on_github_is_refused(github, monkeypatch):
-    monkeypatch.setattr(connections, "has_any_active_owner", lambda *args: False)
+def test_someone_who_stops_owning_this_workspace_while_on_github_is_refused(github, monkeypatch):
+    monkeypatch.setattr(connections, "is_active_owner", lambda *args: False)
 
     assert callback()[1] == {"github": "error", "reason": "not_admin"}
 
@@ -371,6 +396,7 @@ def test_each_offered_account_says_its_picture_size_and_who_is_choosing(github):
             "avatarUrl": "https://avatars.test/u/1",
             "viewerLogin": "ada",
             "repositoryCount": 3,
+            "awaitingPermission": [],
         }
     ]
 

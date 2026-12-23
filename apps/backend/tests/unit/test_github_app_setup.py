@@ -208,6 +208,8 @@ def test_start_builds_the_manifest_for_a_personal_account(world):
     assert manifest["url"] == "https://app.test"
     assert manifest["public"] is True
     assert manifest["default_permissions"]["pull_requests"] == "write"
+    # An organization can only be connected by its owner, and reading who that is needs this one.
+    assert manifest["default_permissions"]["members"] == "read"
     assert {"workflow_run", "check_run", "push"} <= set(manifest["default_events"])
     assert (
         manifest["hook_attributes"]["url"] == "https://api.test/api/v1/integrations/github/webhook"
@@ -258,11 +260,14 @@ def test_a_personal_app_takes_no_organization(world):
         ("reviewer", W_MAIN),  # a member, but a reviewer
         ("admin", W_MAIN),  # a security admin who owns nothing
         ("attacker", W_MAIN),  # owns another workspace, not a member of this one
+        ("elsewhere-owner", W_MAIN),  # a security admin here who owns another workspace
         ("stranger", W_MAIN),
         ("owner", W_OTHER),  # owns W_MAIN but is not a member of W_OTHER
     ],
 )
-def test_only_an_owner_who_belongs_to_the_workspace_can_start(world, user_id, workspace):
+def test_only_this_workspaces_owner_can_start(world, user_id, workspace):
+    world.db.join(W_MAIN, "elsewhere-owner", "security_admin")
+    world.db.join(W_OTHER, "elsewhere-owner", "owner")
     with pytest.raises(HTTPException) as refused:
         world.start(user_id, workspace)
 
@@ -278,15 +283,6 @@ def test_a_pending_member_cannot_start(world):
         world.start("pending-owner", W_MAIN)
 
     assert refused.value.status_code == 403
-
-
-def test_the_decided_rule_lets_a_member_who_owns_another_workspace_start(world):
-    # Decided rule: an active member here who owns at least one workspace. A plain reviewer or security admin
-    # who owns nothing is refused (see above).
-    world.db.join(W_MAIN, "mixed", "reviewer")
-    world.db.join(W_OTHER, "mixed", "owner")
-
-    assert world.start("mixed", W_MAIN)["state"]
 
 
 # --- completing ---

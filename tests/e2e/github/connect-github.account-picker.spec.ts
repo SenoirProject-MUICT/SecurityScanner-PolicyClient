@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { seedConfiguredGithubApp, setOfferedAccounts } from '../support/github'
+import { seedConfiguredGithubApp, setOfferedAccounts, setAwaitingPermission } from '../support/github'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { heading } from '../support/app'
 
@@ -62,11 +62,19 @@ test.describe('Choosing the account for a workspace', () => {
     await open(page, '0')
 
     await expect(heading(page, 'None of your GitHub accounts can be connected')).toBeVisible()
-    await expect(page.getByText('For an organization, you need to be its admin.', { exact: false })).toBeVisible()
+    await expect(page.getByText('For an organization, you need to be its owner.', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Install Zentra on an account' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
     await expect(heading(page, 'Review pull requests against your policies')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Connect GitHub' })).toBeFocused()
+  })
+
+  test('names an organization that still waits for the permission @regression', async ({ page }) => {
+    await setAwaitingPermission(page, 'acme-labs')
+    await open(page, '2')
+
+    await expect(page.getByText('acme-labs can’t be connected yet: Zentra needs the Members permission there. The platform owner adds it in the GitHub App’s settings, then an owner of acme-labs approves it.')).toBeVisible()
+    await expect(page.getByRole('radio', { name: /acme-labs/ })).toHaveCount(0)
   })
 
   test('says it is connecting, then shows the imports without a toast @regression @a11y', async ({ page }) => {

@@ -58,8 +58,10 @@ def visibility(fake, mine: list[int], installed: list[int], admin=True):
 USER_ID = 7
 
 
-def organization(suspended=False):
-    return github.Installation(1, "octo", "Organization", suspended, account_id=500)
+def organization(suspended=False, permissions=None):
+    return github.Installation(
+        1, "octo", "Organization", suspended, {"members": "read"} if permissions is None else permissions, account_id=500
+    )
 
 
 def personal(account_id=USER_ID, suspended=False):
@@ -70,47 +72,49 @@ def controlled(app, installation):
     return app.controlled_repository_count("user-token", USER_ID, installation)
 
 
+MEMBERSHIP = f"{API}/user/memberships/orgs/octo"
+
+
+def test_an_active_owner_of_the_organization_controls_it(app, fake):
+    visibility(fake, [1], [1, 2])
+    membership = fake.get(MEMBERSHIP).respond(json={"state": "active", "role": "admin"})
+
+    assert controlled(app, organization()) == 2
+    assert membership.calls.last.request.headers["authorization"] == "Bearer user-token"
+
+
 @pytest.mark.parametrize(
-    ("mine", "installed", "count"),
+    ("status", "body"),
     [
-        ([1, 2], [1, 2], 2),
-        ([1, 2, 3], [1, 2], 2),
-        ([1], [1, 2], None),
-        ([2], [1], None),
-        ([], [], None),
+        (200, {"state": "active", "role": "member"}),
+        (200, {"state": "active", "role": "billing_manager"}),
+        (200, {"state": "pending", "role": "admin"}),
+        (200, {"state": "active"}),
+        (403, {"message": "Resource not accessible by integration"}),
+        (404, {"message": "Not Found"}),
     ],
-    ids=["all", "more-than-all", "some", "different", "no-repositories"],
+    ids=["member", "billing-manager", "pending", "no-role", "forbidden", "not-found"],
 )
-def test_an_organization_needs_an_admin_of_every_covered_repository(
-    app, fake, mine, installed, count
-):
-    visibility(fake, mine, installed)
-
-    assert controlled(app, organization()) == count
-
-
-@pytest.mark.parametrize("admin", [False, None], ids=["read-only", "no-permission-data"])
-def test_seeing_an_organizations_repositories_is_not_control(app, fake, admin):
-    visibility(fake, [1, 2], [1, 2], admin=admin)
+def test_anyone_but_an_active_owner_is_refused(app, fake, status, body):
+    """Administering every covered repository is not enough: the connection covers the whole installation."""
+    visibility(fake, [1, 2], [1, 2], admin=True)
+    fake.get(MEMBERSHIP).respond(status, json=body)
 
     assert controlled(app, organization()) is None
 
 
-def test_one_repository_without_admin_is_enough_to_refuse(app, fake):
-    token_route(fake)
-    fake.get(f"{API}/user/installations/1/repositories").respond(
-        json={
-            "repositories": [
-                data.repository(1, "r1", permissions={"admin": True}),
-                data.repository(2, "r2", permissions={"admin": False}),
-            ]
-        }
-    )
-    fake.get(f"{API}/installation/repositories").respond(
-        json={"repositories": [data.repository(1, "r1"), data.repository(2, "r2")]}
-    )
+def test_a_github_failure_while_checking_ownership_never_allows(app, fake):
+    fake.get(MEMBERSHIP).respond(500, json={"message": "boom"})
 
-    assert controlled(app, organization()) is None
+    with pytest.raises(github.GitHubError):
+        controlled(app, organization())
+
+
+@pytest.mark.parametrize("permissions", [{}, {"contents": "write"}], ids=["none", "other"])
+def test_an_installation_without_the_members_permission_is_named_as_such(app, fake, permissions):
+    with pytest.raises(github.MembersPermissionMissing):
+        controlled(app, organization(permissions=permissions))
+    assert not fake.calls
 
 
 @pytest.mark.parametrize("installed", [[1, 2], []], ids=["repositories", "none"])
@@ -138,16 +142,14 @@ def test_a_suspended_installation_is_never_offered(app, fake, installation):
 def test_every_page_of_covered_repositories_counts(app, fake):
     token_route(fake)
     next_page = f"{API}/installation/repositories?page=2"
-    fake.get(f"{API}/user/installations/1/repositories").respond(
-        json={"repositories": [data.repository(1, "r1", permissions={"admin": True})]}
-    )
+    fake.get(MEMBERSHIP).respond(json={"state": "active", "role": "admin"})
     fake.get(next_page).respond(json={"repositories": [data.repository(2, "r2")]})
     fake.get(f"{API}/installation/repositories").respond(
         json={"repositories": [data.repository(1, "r1")]},
         headers={"Link": f'<{next_page}>; rel="next"'},
     )
 
-    assert controlled(app, organization()) is None
+    assert controlled(app, organization()) == 2
 
 
 def test_pagination_follows_next_links_and_asks_for_full_pages(app, fake):

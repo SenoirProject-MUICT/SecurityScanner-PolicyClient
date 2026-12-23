@@ -1,7 +1,7 @@
 // Checks, mergeability, and the writes on a pull request, as the fake GitHub plays them.
 const run = (name, workflow, status, conclusion, required, seconds = 60) => ({ kind: 'run', name, workflow, status, conclusion, required, seconds })
 
-export const FULL_PERMISSIONS = { metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'write', statuses: 'read', actions: 'read' }
+export const FULL_PERMISSIONS = { metadata: 'read', members: 'read', pull_requests: 'write', contents: 'write', checks: 'write', statuses: 'read', actions: 'read' }
 export const USER_LOGIN = 'mona-reviewer'
 
 export function sampleChecks(number) {

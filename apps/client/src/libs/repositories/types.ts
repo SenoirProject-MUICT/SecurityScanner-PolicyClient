@@ -116,6 +116,8 @@ export type PendingInstallation = {
   /** The GitHub login of the person choosing. */
   viewerLogin?: string | null
   repositoryCount?: number | null
+  /** Organizations left out until their installation grants the App's Members permission. */
+  awaitingPermission?: string[]
 }
 
 /** What `GET /integrations/github/app/status` says about the one GitHub App of this installation. No secrets. */

@@ -6,17 +6,19 @@ export type GithubCallbackReason =
   | 'approval_requested'
   | 'installation_not_found'
   | 'installation_not_accessible'
+  | 'permission_missing'
   | 'already_connected'
   | 'github_error'
 
 export const githubCallbackMessages: Record<GithubCallbackReason, string> = {
   invalid_state: 'The connection request could not be verified. Start again with Connect GitHub on your workspace’s Repository page.',
   expired_state: 'The connection request expired after 10 minutes. Click Connect GitHub to start again.',
-  not_admin: 'Only workspace admins can connect GitHub.',
+  not_admin: 'Only the workspace owner can connect GitHub.',
   cancelled: 'You cancelled on GitHub, so nothing was connected.',
   approval_requested: 'GitHub sent your request to the organization’s owners. Once an owner approves it, click Connect GitHub again.',
   installation_not_found: 'GitHub could not find that installation. Click Connect GitHub to try again.',
-  installation_not_accessible: 'Nothing was connected: you need to be an admin of that GitHub organization, with admin on every repository the app is installed on there (at least one). A personal account can only be connected by its owner. A suspended installation must be unsuspended first.',
+  installation_not_accessible: 'Nothing was connected: you need to be an owner of that GitHub organization. A personal account can only be connected by its owner. A suspended installation must be unsuspended first.',
+  permission_missing: 'Nothing was connected: the GitHub App needs the Members permission (read) to check who owns the organization. The platform owner adds it in the App’s settings, then an organization owner approves it.',
   already_connected: 'That GitHub account is already connected to another workspace. Disconnect it there first, or install the app on a different account.',
   github_error: 'GitHub returned an error while connecting. Try again in a moment.',
 }
