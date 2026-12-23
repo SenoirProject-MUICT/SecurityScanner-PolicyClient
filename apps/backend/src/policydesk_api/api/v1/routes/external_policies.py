@@ -60,7 +60,7 @@ async def get_external_policies_reader(
     a user session and goes through the member check, exactly as before keys existed."""
     scheme, _, presented = (authorization or "").partition(" ")
     if scheme.lower() == "bearer" and keys.looks_like_key(presented.strip()):
-        principal = await _authenticate_key(request, background_tasks, workspace_id, authorization)
+        principal = await _authenticate_key(request, background_tasks, authorization)
         return PolicyReader(get_admin_client(), principal.workspace_id, principal)
     user = await run_in_threadpool(get_current_user, request, authorization)
     await run_in_threadpool(require_reviewer_or_above, user.supabase, workspace_id, user.id)
@@ -89,7 +89,7 @@ ExternalPoliciesReader = Annotated[PolicyReader, Depends(get_external_policies_r
         "workspace, receives no person data (`ownerId` and `createdBy` are empty, `submittedBy` is "
         "null, no avatar) and may make a limited number of requests per minute (default 120; `429` "
         "with `Retry-After`). To get every policy in one call, scanners use "
-        "`GET /workspaces/{workspace_id}/scanner/policies` instead."
+        "`GET /scanner/policies` (or `GET /workspaces/{workspace_id}/scanner/policies`) instead."
     ),
     responses={
         400: {

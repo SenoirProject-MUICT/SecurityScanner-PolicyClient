@@ -1,8 +1,12 @@
 """Authentication for the external, read-only API: a workspace API key in the Authorization header.
 
-Use it as ``Annotated[ApiKeyPrincipal, Depends(require_api_key("policies:read"))]`` on a route whose path (or query) carries
-``workspace_id``. It is separate from ``get_current_user``: the web client's sign-in flow never
-goes through here, and a user session token is not accepted here.
+Use it as ``Annotated[ApiKeyPrincipal, Depends(require_api_key("policies:read"))]``. The workspace
+being addressed is the route's ``workspace_id`` path parameter, when the route has one; a route
+without one (the scanner's short address ``GET /scanner/policies``) reads only the key's own
+workspace, because a key already belongs to one workspace. A workspace value supplied anywhere
+else (query, header, body, cookie) is never consulted. It is separate from ``get_current_user``:
+the web client's sign-in flow never goes through here, and a user session token is not accepted
+here.
 
 Order of checks, and what each failure answers:
 
@@ -209,7 +213,6 @@ def require_api_key(
     async def authenticate(
         request: Request,
         background_tasks: BackgroundTasks,
-        workspace_id: str,
         authorization: Annotated[str | None, Header()] = None,
     ) -> ApiKeyPrincipal:
         request_id = getattr(request.state, "request_id", "unknown")
@@ -252,7 +255,14 @@ def require_api_key(
                 row["id"],
             )
             raise HTTPException(status_code=403, detail=WRONG_SCOPE)
-        if row["workspace_id"].lower() != workspace_id.lower():
+        # The workspace being addressed is the route's own `workspace_id` path parameter. Routes
+        # without one (the scanner's short address) read only the key's workspace; a workspace
+        # supplied in the query string or a header is never read here.
+        path_workspace_id = request.path_params.get("workspace_id")
+        if (
+            path_workspace_id is not None
+            and row["workspace_id"].lower() != path_workspace_id.lower()
+        ):
             logger.warning(
                 "API key rejected request_id=%s key_id=%s reason=wrong_workspace",
                 request_id,

@@ -20,7 +20,12 @@ from policydesk_api.api.v1.routes.repository_connections import (
 )
 from policydesk_api.api.v1.routes.review_requests import router as review_requests_router
 from policydesk_api.api.v1.routes.scan_reviews import router as scan_reviews_router
-from policydesk_api.api.v1.routes.scanner_policies import router as scanner_policies_router
+from policydesk_api.api.v1.routes.scanner_policies import (
+    long_router as scanner_policies_router,
+)
+from policydesk_api.api.v1.routes.scanner_policies import (
+    short_router as scanner_policies_short_router,
+)
 from policydesk_api.api.v1.routes.scanner_repository import router as scanner_repository_router
 from policydesk_api.api.v1.routes.scanner_setup import router as scanner_setup_router
 from policydesk_api.api.v1.routes.scanner_versions import (
@@ -41,6 +46,7 @@ api_router.include_router(auth_router)
 api_router.include_router(policies_router)
 api_router.include_router(external_policies_router)
 api_router.include_router(scanner_policies_router)
+api_router.include_router(scanner_policies_short_router)
 api_router.include_router(labels_router)
 api_router.include_router(workspace_members_router)
 api_router.include_router(api_keys_router)

@@ -1326,6 +1326,202 @@ def test_a_bad_session_token_is_401_from_the_session_check(web, table, monkeypat
     assert web.get(A, headers=bearer("junk")).status_code == 401
 
 
+# ---- the short scanner address: /api/v1/scanner/policies ----------------------------------------
+
+
+S = "/api/v1/scanner/policies"
+
+
+def fetch_short(web, key, **headers):
+    return web.get(S, params={"on": TODAY}, headers={**bearer(key), **headers})
+
+
+def test_the_short_address_reads_the_keys_own_workspace_and_only_it(web, table, key_table):
+    table.add("a-policy", workspace=WS)
+    table.add("b-policy", workspace=OTHER_WS)
+    key_a = key_table.add([keys.SCOPE_SCANNER_POLICIES_READ])
+    key_b = key_table.add([keys.SCOPE_SCANNER_POLICIES_READ], workspace=OTHER_WS)
+
+    a_body = web.get(S, params={"on": TODAY}, headers=bearer(key_a)).json()
+    b_body = web.get(S, params={"on": TODAY}, headers=bearer(key_b)).json()
+
+    assert [p["id"] for p in a_body["policies"]] == ["a-policy"]
+    assert a_body["workspaceId"] == WS
+    assert [p["id"] for p in b_body["policies"]] == ["b-policy"]
+    assert b_body["workspaceId"] == OTHER_WS
+
+
+@pytest.mark.parametrize("where", ["query", "header"])
+def test_a_caller_supplied_workspace_id_never_changes_which_workspace_is_read(
+    web, table, key_table, where
+):
+    table.add("a-policy", workspace=WS)
+    table.add("b-policy", workspace=OTHER_WS)
+    key_a = key_table.add([keys.SCOPE_SCANNER_POLICIES_READ])
+    headers = {**bearer(key_a), **({"workspace_id": OTHER_WS} if where == "header" else {})}
+    params = {"on": TODAY, **({"workspace_id": OTHER_WS} if where == "query" else {})}
+
+    response = web.get(S, params=params, headers=headers)
+
+    assert response.status_code == 200
+    assert [p["id"] for p in response.json()["policies"]] == ["a-policy"]
+    assert response.json()["workspaceId"] == WS
+    assert table.scanner_calls == [(WS, scanner_service.MAX_POLICIES)]
+
+
+def test_a_key_on_another_workspaces_long_address_is_still_403(web, table, key_table):
+    key_b = key_table.add([keys.SCOPE_SCANNER_POLICIES_READ], workspace=OTHER_WS)
+    table.add("a-policy", workspace=WS)
+
+    response = web.get(B, params={"on": TODAY}, headers=bearer(key_b))
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": api_key_auth.WRONG_WORKSPACE}
+    assert table.scanner_calls == []
+
+
+def test_the_short_address_and_the_long_address_agree_on_body_and_etag(web, table, scanner_key):
+    table.add("p1")
+    table.add("p2", status="inactive")
+    with time_machine.travel(NOW, tick=False):
+        long = fetch(web, scanner_key)
+        short = fetch_short(web, scanner_key)
+
+    assert (short.status_code, long.status_code) == (200, 200)
+    assert short.headers["etag"] == long.headers["etag"]
+    assert short.json() == long.json()
+    assert short.json()["generatedAt"] == long.json()["generatedAt"] == "2026-12-20T12:00:00Z"
+    assert short.headers["cache-control"] == long.headers["cache-control"]
+    assert short.headers["vary"] == long.headers["vary"]
+
+
+def test_the_short_address_returns_the_same_policies_including_severity_and_enabled_filter(
+    web, table, scanner_key
+):
+    table.add("p-low", severity="low")
+    table.add("p-default")  # no stored severity: the database default is medium
+    table.add("p-high", severity="high", effective_from="2026-12-21")
+    table.add("p-inactive", status="inactive", severity="high")
+
+    with time_machine.travel(NOW, tick=False):
+        answers = {}
+        for params in ({"on": TODAY}, {"on": TODAY, "enabled": "true"}):
+            long = web.get(B, params=params, headers=bearer(scanner_key))
+            short = web.get(S, params=params, headers=bearer(scanner_key))
+            assert short.status_code == long.status_code == 200
+            assert short.headers["etag"] == long.headers["etag"]
+            assert short.json() == long.json()
+            answers[params.get("enabled", "all")] = short.json()
+
+    all_policies = answers["all"]["policies"]
+    assert all("severity" in p for p in all_policies)
+    assert {p["id"]: p["severity"] for p in all_policies} == {
+        "p-default": "medium",
+        "p-high": "high",
+        "p-inactive": "high",
+        "p-low": "low",
+    }
+    assert [p["id"] for p in answers["true"]["policies"]] == ["p-default", "p-low"]
+    assert [p["severity"] for p in answers["true"]["policies"]] == ["medium", "low"]
+
+
+def test_an_etag_from_one_address_is_a_304_on_the_other(web, table, scanner_key):
+    table.add("p1")
+    with time_machine.travel(NOW, tick=False):
+        from_long = fetch(web, scanner_key).headers["etag"]
+        from_short = fetch_short(web, scanner_key).headers["etag"]
+
+        from_short_to_long = fetch(web, scanner_key, **{"If-None-Match": from_short})
+        from_long_to_short = fetch_short(web, scanner_key, **{"If-None-Match": from_long})
+
+    assert from_short_to_long.status_code == 304 and from_short_to_long.content == b""
+    assert from_long_to_short.status_code == 304 and from_long_to_short.content == b""
+
+
+def test_the_short_address_refuses_the_same_bad_credentials_as_the_long_address(
+    web, table, key_table
+):
+    table.add("p1")
+    revoked = key_table.add([keys.SCOPE_SCANNER_POLICIES_READ], revoked_at=NOW.isoformat())
+    expired = key_table.add(
+        [keys.SCOPE_SCANNER_POLICIES_READ], expires_at=(NOW - timedelta(seconds=1)).isoformat()
+    )
+    read = key_table.add([keys.SCOPE_POLICIES_READ])
+    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl"
+    cases = {
+        "missing": None,
+        "malformed": "not-a-key",
+        "unknown": keys.generate_key().plaintext,
+        "revoked": revoked,
+        "expired": expired,
+        "wrong_scope": read,
+        "login_token": jwt,
+    }
+
+    for name, key in cases.items():
+        hdrs = bearer(key) if key else {}
+        long = web.get(B, params={"on": TODAY}, headers=hdrs)
+        short = web.get(S, params={"on": TODAY}, headers=hdrs)
+        assert short.status_code == long.status_code, name
+        assert short.json() == long.json(), name
+        assert short.headers.get("www-authenticate") == long.headers.get("www-authenticate"), name
+    # Nothing was read for any refused credential.
+    assert table.scanner_calls == []
+
+
+def test_the_short_address_shares_the_per_key_quota_with_the_long_address(
+    web, table, key_table, small_limits
+):
+    table.add("p1")
+    key = key_table.add([keys.SCOPE_SCANNER_POLICIES_READ])
+    with time_machine.travel(NOW, tick=False):
+        assert fetch(web, key).status_code == 200
+        assert fetch_short(web, key).status_code == 200
+        assert fetch(web, key).status_code == 200
+        limited_long = fetch(web, key)
+        limited_short = fetch_short(web, key)
+        other_key = key_table.add([keys.SCOPE_SCANNER_POLICIES_READ])
+        fresh = fetch_short(web, other_key)
+
+    assert limited_long.status_code == 429 and limited_short.status_code == 429
+    assert limited_long.json() == limited_short.json()
+    assert 1 <= int(limited_long.headers["retry-after"]) <= 60
+    assert fresh.status_code == 200
+
+
+def test_the_short_address_supports_enabled_true_false_and_on(web, table, scanner_key):
+    table.add("enabled", effective_from=None)
+    table.add("scheduled", effective_from="2026-12-21")
+    table.add("inactive", status="inactive")
+
+    all_response = web.get(S, params={"on": TODAY}, headers=bearer(scanner_key))
+    only_enabled = web.get(S, params={"on": TODAY, "enabled": "true"}, headers=bearer(scanner_key))
+    refused = web.get(S, params={"on": TODAY, "enabled": "false"}, headers=bearer(scanner_key))
+    bad_date = web.get(S, params={"on": "not-a-date"}, headers=bearer(scanner_key))
+
+    assert {p["id"] for p in all_response.json()["policies"]} == {
+        "enabled",
+        "scheduled",
+        "inactive",
+    }
+    assert [p["id"] for p in only_enabled.json()["policies"]] == ["enabled"]
+    assert refused.status_code == 422
+    assert bad_date.status_code == 422
+    # The long address gives the same answers.
+    assert (
+        web.get(B, params={"on": TODAY, "enabled": "false"}, headers=bearer(scanner_key)).json()
+        == refused.json()
+    )
+
+
+def test_the_short_address_refuses_a_key_over_plain_http_from_another_machine(table, scanner_key):
+    plain = TestClient(app, base_url="http://testserver", client=("203.0.113.9", 5000))
+
+    response = plain.get(S, params={"on": TODAY}, headers=bearer(scanner_key))
+
+    assert response.status_code == 400 and response.json() == {"detail": api_key_auth.NEEDS_TLS}
+
+
 # ---- OpenAPI -------------------------------------------------------------------------------------
 
 
@@ -1370,6 +1566,32 @@ def test_openapi_documents_the_scanner_endpoint():
             assert definition.get("description"), f"{name}.{prop} needs a description"
 
 
+def test_openapi_documents_the_short_scanner_address_with_the_same_contract():
+    schema = app.openapi()
+    long = schema["paths"]["/api/v1/workspaces/{workspace_id}/scanner/policies"]["get"]
+    short = schema["paths"]["/api/v1/scanner/policies"]["get"]
+
+    assert short["tags"] == ["scanner"]
+    assert short["summary"]
+    for text in ("scanner:policies:read", "If-None-Match", "5,000", "1.5 MiB", "severity"):
+        assert text in short["description"]
+    assert "enabled=true" in short["description"] and "enabled=false" in short["description"]
+    assert "workspace" in short["description"].lower()
+    assert "severity" in schema["components"]["schemas"]["ScannerPolicy"]["properties"]
+    assert set(short["responses"]) == set(long["responses"])
+    assert short["security"] == [{"WorkspaceApiKey": []}]
+    names = {p["name"] for p in short["parameters"]}
+    assert "on" in names and "enabled" in names
+    assert "workspace_id" not in names
+    for param in short["parameters"]:
+        assert param["in"] != "path", param
+    # The long address is still documented too.
+    assert "on" in {p["name"] for p in long["parameters"]}
+    assert {p["name"]: p["in"] for p in long["parameters"] if p["name"] == "workspace_id"} == {
+        "workspace_id": "path"
+    }
+
+
 def test_openapi_declares_the_api_key_scheme_and_both_credentials_on_the_list_route():
     schema = app.openapi()
     schemes = schema["components"]["securitySchemes"]
@@ -1393,5 +1615,9 @@ def test_openapi_declares_the_api_key_scheme_and_both_credentials_on_the_list_ro
 def test_the_scanner_policy_route_is_registered_once_under_the_workspace_prefix():
     paths = [p for p in app.openapi()["paths"] if p.endswith("/scanner/policies")]
 
-    assert paths == ["/api/v1/workspaces/{workspace_id}/scanner/policies"]
-    assert scanner_routes.router.prefix == "/workspaces/{workspace_id}/scanner/policies"
+    assert set(paths) == {
+        "/api/v1/workspaces/{workspace_id}/scanner/policies",
+        "/api/v1/scanner/policies",
+    }
+    assert scanner_routes.long_router.prefix == "/workspaces/{workspace_id}/scanner/policies"
+    assert scanner_routes.short_router.prefix == "/scanner/policies"
