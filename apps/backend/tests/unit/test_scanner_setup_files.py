@@ -1,8 +1,11 @@
+from types import SimpleNamespace
+
 import pytest
 import yaml
 from pydantic import ValidationError
 
 from policydesk_api.schemas.scanner_setup import SetupChoices
+from policydesk_api.services import scanner_setup
 from policydesk_api.services.scanner_configuration import inspect_job_file, inspect_workflow
 from policydesk_api.services.scanner_setup_files import (
     CHECKOUT_SHA,
@@ -274,3 +277,20 @@ def test_unified_diff_names_the_file_and_is_empty_when_unchanged():
     assert unified_diff("a.yml", "x: 1\n", "x: 1\n") is None
     diff = unified_diff("a.yml", "x: 1\n", "x: 2\n")
     assert diff is not None and "--- a/a.yml" in diff and "+x: 2" in diff
+
+
+@pytest.mark.parametrize("mode", ["pr", "full-scan"])
+def test_the_setup_pull_request_says_which_check_to_require(monkeypatch, mode):
+    app = SimpleNamespace(web_url="https://github.com")
+    monkeypatch.setattr(scanner_setup, "get_github_app", lambda: app)
+    body = scanner_setup._body(
+        {"owner": "octo", "name": "skills"},
+        {"version": "1.0", "pinned_sha": "a" * 40},
+        SimpleNamespace(mode=mode),
+        [],
+    )
+    required = "require the `Zentra security review` check from the Zentra App"
+    assert (required in body) == (mode == "pr")
+    assert "require the `decision`" not in body
+    if mode == "pr":
+        assert "fork" in body and "workflow" in body and "bypass" in body

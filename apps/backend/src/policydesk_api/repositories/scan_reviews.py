@@ -171,3 +171,101 @@ def pending_deliveries(client: Any, repository_id: str) -> list[str]:
         .data
     )
     return [row["id"] for row in rows]
+
+
+def claim_check(client: Any, scan_run_id: str, claim: str) -> dict | None:
+    params = {"p_scan_run_id": scan_run_id, "p_claim": claim}
+    return client.rpc("claim_scan_check", params).execute().data or None
+
+
+def finish_check(
+    client: Any, scan: dict, claim: str, state: str, reason: str | None, resend_review: bool
+) -> bool:
+    params = {
+        "p_scan_run_id": scan["id"],
+        "p_claim": claim,
+        "p_generation": scan["generation"],
+        "p_state": state,
+        "p_reason": reason,
+        "p_resend_review": resend_review,
+    }
+    return bool(client.rpc("finish_scan_check", params).execute().data)
+
+
+def pending_checks(client: Any, repository_id: str) -> list[str]:
+    rows = (
+        client.table("scan_check_deliveries")
+        .select("scan_run_id")
+        .eq("repository_id", repository_id)
+        .in_("state", ["pending", "failed"])
+        .order("updated_at")
+        .limit(100)
+        .execute()
+        .data
+    )
+    return [row["scan_run_id"] for row in rows]
+
+
+def requeue_checks(client: Any, repository_id: str, number: int) -> None:
+    params = {"p_repository_id": repository_id, "p_pr_number": number}
+    client.rpc("requeue_scan_checks", params).execute()
+
+
+def check_decision(client: Any, scan_run_id: str) -> str | None:
+    """The decision that stands for this scan, if a reviewer has made one."""
+    rows = (
+        client.table("scan_reviews")
+        .select("decision")
+        .eq("scan_run_id", scan_run_id)
+        .is_("superseded_at", "null")
+        .limit(1)
+        .execute()
+        .data
+    )
+    return rows[0]["decision"] if rows else None
+
+
+def has_trusted_scan(client: Any, scan: dict) -> bool:
+    return bool(
+        client.table("scan_runs")
+        .select("id")
+        .eq("repository_id", scan["repository_id"])
+        .eq("pr_number", scan["pr_number"])
+        .eq("head_sha", scan["head_sha"])
+        .eq("is_current_trusted", True)
+        .limit(1)
+        .execute()
+        .data
+    )
+
+
+def get_pull_author(client: Any, repository_id: str, number: int) -> int | None:
+    rows = (
+        client.table("scan_pull_authors")
+        .select("author_id")
+        .eq("repository_id", repository_id)
+        .eq("pr_number", number)
+        .limit(1)
+        .execute()
+        .data
+    )
+    return rows[0]["author_id"] if rows else None
+
+
+def save_pull_author(client: Any, repository_id: str, number: int, author_id: int) -> None:
+    client.table("scan_pull_authors").upsert(
+        {"repository_id": repository_id, "pr_number": number, "author_id": author_id},
+        on_conflict="repository_id,pr_number",
+    ).execute()
+
+
+def allows_self_approval(client: Any, workspace_id: str) -> bool:
+    rows = (
+        client.table("scan_review_settings")
+        .select("allow_self_approval")
+        .eq("workspace_id", workspace_id)
+        .limit(1)
+        .execute()
+        .data
+    )
+    return bool(rows and rows[0]["allow_self_approval"])

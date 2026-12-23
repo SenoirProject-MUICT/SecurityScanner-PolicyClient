@@ -19,6 +19,8 @@ export const scanReviewKeys = {
   detail: (workspaceId: string, id: string) => ['scan-reviews', workspaceId, 'detail', id] as const,
   events: (workspaceId: string, id: string) => ['scan-reviews', workspaceId, 'detail', id, 'events'] as const,
   counts: (workspaceId: string) => ['scan-reviews', workspaceId, 'counts'] as const,
+  approval: (workspaceId: string, id: string) => ['scan-reviews', workspaceId, 'detail', id, 'approval'] as const,
+  settings: (workspaceId: string) => ['scan-reviews', workspaceId, 'settings'] as const,
   riskTypes: (workspaceId: string) => ['scan-risk-types', workspaceId] as const,
   scanRun: (workspaceId: string, scanRunId: string) => ['scan-reviews', workspaceId, 'scan', scanRunId] as const,
   file: (workspaceId: string, reviewId: string, path: string) => ['scan-reviews', workspaceId, 'detail', reviewId, 'file', path] as const,
@@ -141,4 +143,18 @@ export function useReviewFiles(reviewId: string, paths: string[]) {
     else files[path] = { state: 'loading' }
   })
   return files
+}
+
+/** Whether the viewer may mark this review safe. Unknown (loading or failed) leaves the choice to the server. */
+export function useReviewApproval(reviewId: string) {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  return useQuery({ queryKey: scanReviewKeys.approval(workspaceId, reviewId), queryFn: () => repository.approval(workspaceId, reviewId), enabled: Boolean(workspaceId && reviewId) })
+}
+
+export function useReviewSettings() {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const queryClient = useQueryClient()
+  const query = useQuery({ queryKey: scanReviewKeys.settings(workspaceId), queryFn: () => repository.settings(workspaceId), enabled: Boolean(workspaceId) })
+  const save = useMutation({ mutationFn: (allow_self_approval: boolean) => repository.saveSettings(workspaceId, { allow_self_approval }), onSettled: () => queryClient.invalidateQueries({ queryKey: scanReviewKeys.all(workspaceId) }) })
+  return { settings: query.data ?? null, save }
 }

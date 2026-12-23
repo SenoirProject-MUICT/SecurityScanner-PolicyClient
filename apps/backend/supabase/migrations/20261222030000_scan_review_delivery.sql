@@ -169,6 +169,112 @@ $$;
 revoke execute on function public.scan_findings_unchanged(uuid, uuid)
   from public, anon, authenticated;
 
+-- Who opened each scanned pull request, by GitHub account id.
+create table public.scan_pull_authors (
+  repository_id uuid not null references public.repositories(id) on delete cascade,
+  pr_number integer not null check (pr_number > 0),
+  author_id bigint not null,
+  primary key (repository_id, pr_number)
+);
+create table public.scan_review_settings (
+  workspace_id uuid primary key references public.workspaces(id) on delete cascade,
+  allow_self_approval boolean not null default false,
+  updated_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+alter table public.scan_pull_authors enable row level security;
+alter table public.scan_review_settings enable row level security;
+revoke all on table public.scan_pull_authors, public.scan_review_settings
+  from public, anon, authenticated;
+grant all on table public.scan_pull_authors, public.scan_review_settings to service_role;
+
+create function public.scan_review_is_author(p_review public.scan_reviews, p_user_id uuid)
+returns boolean
+language sql stable
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.scan_pull_authors as author
+    join public.github_user_links as link on link.github_user_id = author.author_id
+    where author.repository_id = p_review.repository_id and author.pr_number = p_review.pr_number
+      and link.user_id = p_user_id
+  );
+$$;
+
+-- Why this person may not mark this review safe, or null when they may.
+create function public.scan_review_blocker(p_review public.scan_reviews, p_user_id uuid)
+returns text
+language sql stable
+set search_path = ''
+as $$
+  select case
+    when p_review.pr_number is null then null
+    when not exists (
+      select 1 from public.scan_pull_authors
+      where repository_id = p_review.repository_id and pr_number = p_review.pr_number
+    ) then 'author_unknown'
+    when not exists (select 1 from public.github_user_links where user_id = p_user_id)
+      then 'link_required'
+    when public.scan_review_is_author(p_review, p_user_id) and not coalesce((
+      select allow_self_approval from public.scan_review_settings
+      where workspace_id = p_review.workspace_id
+    ), false) then 'own_pull_request'
+  end;
+$$;
+
+create function public.scan_review_approval(p_workspace_id uuid, p_review_id uuid)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  item public.scan_reviews;
+  blocker text;
+begin
+  item := public.lock_scan_review(p_workspace_id, p_review_id);
+  blocker := public.scan_review_blocker(item, (select auth.uid()));
+  return jsonb_build_object('allowed', blocker is null, 'reason', blocker,
+    'eligible_reviewer_ids', coalesce((
+      select jsonb_agg(member.user_id order by member.user_id)
+      from public.workspace_memberships as member
+      where member.workspace_id = p_workspace_id and member.status = 'active'
+        and member.role in ('owner', 'security_admin')
+        and member.user_id <> (select auth.uid())
+        and public.scan_review_blocker(item, member.user_id) is null
+    ), '[]'::jsonb));
+end;
+$$;
+
+create function public.set_scan_review_settings(p_workspace_id uuid, p_allow_self_approval boolean)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if not exists (
+    select 1 from public.workspace_memberships
+    where workspace_id = p_workspace_id and user_id = (select auth.uid())
+      and status = 'active' and role = 'owner'
+  ) then
+    raise exception 'Only the workspace owner can change this setting.' using errcode = 'PT403';
+  end if;
+  -- The same lock decisions take, so none is saved against a setting that is changing.
+  perform 1 from public.scan_risk_catalogues where workspace_id = p_workspace_id for no key update;
+  insert into public.scan_review_settings (workspace_id, allow_self_approval, updated_by)
+  values (p_workspace_id, p_allow_self_approval, (select auth.uid()))
+  on conflict (workspace_id) do update set allow_self_approval = excluded.allow_self_approval,
+    updated_by = excluded.updated_by, updated_at = now();
+  return jsonb_build_object('allow_self_approval', p_allow_self_approval);
+end;
+$$;
+
+revoke execute on function public.scan_review_is_author(public.scan_reviews, uuid),
+  public.scan_review_blocker(public.scan_reviews, uuid),
+  public.scan_review_approval(uuid, uuid), public.set_scan_review_settings(uuid, boolean)
+  from public, anon, authenticated;
+grant execute on function public.scan_review_approval(uuid, uuid),
+  public.set_scan_review_settings(uuid, boolean) to authenticated;
+
 create or replace function public.reconcile_scan_review_scope(
   p_workspace_id uuid, p_repository_id uuid, p_workflow_path text, p_pr_number integer
 )
@@ -183,6 +289,7 @@ declare
   item public.scan_reviews;
   initial_assignee uuid;
   suggested text;
+  own_allowed boolean;
 begin
   -- Scan promotion owns the repository lock. The catalogue row serializes assignment counts
   -- across repositories and orders automatic assignment with user actions in this workspace.
@@ -190,6 +297,10 @@ begin
   if not found then
     return;
   end if;
+
+  select coalesce((
+    select allow_self_approval from public.scan_review_settings where workspace_id = p_workspace_id
+  ), false) into own_allowed;
 
   select * into latest from public.scan_runs
   where workspace_id = p_workspace_id and repository_id = p_repository_id
@@ -223,7 +334,16 @@ begin
     if matching.decision = 'safe'
       and latest.id is distinct from matching.scan_run_id
       and latest.id is distinct from matching.decision_scan_run_id
-      and not public.scan_findings_unchanged(matching.decision_scan_run_id, latest.id) then
+      and (
+        not public.scan_findings_unchanged(matching.decision_scan_run_id, latest.id)
+        -- An author's own approval is not reused once the workspace stopped allowing them.
+        or (not own_allowed and exists (
+          select 1 from public.scan_review_events as event
+          where event.review_id = matching.id and event.kind in ('completed', 'edited')
+            and event.details -> 'revision' = to_jsonb(matching.revision)
+            and event.details ? 'self_approval'
+        ))
+      ) then
       matching := null;
     end if;
     if matching.id = previous.id and matching.scan_run_id = latest.id then
@@ -269,6 +389,12 @@ begin
   from public.workspace_memberships as member
   where member.workspace_id = p_workspace_id and member.status = 'active'
     and member.role in ('owner', 'security_admin')
+    and (own_allowed or not exists (
+      select 1 from public.scan_pull_authors as author
+      join public.github_user_links as link on link.github_user_id = author.author_id
+      where author.repository_id = p_repository_id and author.pr_number = p_pr_number
+        and link.user_id = member.user_id
+    ))
   order by (
     select count(*) from public.scan_reviews review
     where review.workspace_id = p_workspace_id and review.assignee_id = member.user_id
@@ -312,6 +438,8 @@ declare
   item public.scan_reviews;
   catalogue_version integer;
   completion_kind text;
+  blocker text;
+  self_approval boolean := false;
 begin
   item := public.lock_scan_review(p_workspace_id, p_review_id);
   if item.decision is null and (item.superseded_at is not null or not exists (
@@ -335,6 +463,21 @@ begin
     or not coalesce(cardinality(p_risk_type_keys) between 0 and 100, false)
     or (cardinality(p_risk_type_keys) > 0) <> (p_decision = 'risky') then
     raise exception 'Provide a decision, severity, reason, and risk types when risky.' using errcode = 'PT422';
+  end if;
+
+  -- The author's account is compared by id, under the lock taken above.
+  if p_decision = 'safe' then
+    blocker := public.scan_review_blocker(item, actor);
+    if blocker = 'author_unknown' then
+      raise exception 'Zentra does not know who opened this pull request yet. Try again.'
+        using errcode = 'PT409';
+    elsif blocker = 'link_required' then
+      raise exception 'Link your GitHub account before marking this safe.' using errcode = 'PT403';
+    elsif blocker = 'own_pull_request' then
+      raise exception 'You opened this pull request, so another reviewer has to mark it safe.'
+        using errcode = 'PT403';
+    end if;
+    self_approval := public.scan_review_is_author(item, actor);
   end if;
 
   if (
@@ -367,7 +510,8 @@ begin
   values (item.id, p_workspace_id, item.decision_scan_run_id, completion_kind, actor,
     jsonb_build_object('revision', item.revision, 'decision', item.decision,
       'risk_type_keys', item.risk_type_keys, 'severity', item.severity, 'reason', item.reason,
-      'risk_type_version', item.risk_type_version));
+      'risk_type_version', item.risk_type_version)
+      || case when self_approval then '{"self_approval": true}'::jsonb else '{}'::jsonb end);
   return to_jsonb(item);
 end;
 $$;
@@ -376,3 +520,100 @@ revoke execute on function public.save_scan_review_decision(uuid, uuid, uuid, te
   from public, anon, authenticated;
 grant execute on function public.save_scan_review_decision(uuid, uuid, uuid, text, text[], text, text, integer)
   to authenticated;
+
+-- The App's own check on a scanned commit: queued here, published by one holder at a time.
+create table public.scan_check_deliveries (
+  scan_run_id uuid primary key references public.scan_runs(id) on delete cascade,
+  repository_id uuid not null,
+  pr_number integer not null,
+  generation integer not null default 1,
+  state text not null default 'pending' check (state in ('pending', 'sent', 'failed')),
+  reason text,
+  claim uuid,
+  claimed_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+create index scan_check_deliveries_due_idx
+  on public.scan_check_deliveries (repository_id, updated_at) where state <> 'sent';
+alter table public.scan_check_deliveries enable row level security;
+revoke all on table public.scan_check_deliveries from public, anon, authenticated;
+grant all on table public.scan_check_deliveries to service_role;
+
+create function public.queue_scan_check()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if new.status = 'completed' and new.pr_number is not null and (tg_op = 'INSERT'
+    or (old.status, old.authority, old.verdict, old.is_current_trusted, old.pr_number)
+      is distinct from
+        (new.status, new.authority, new.verdict, new.is_current_trusted, new.pr_number)) then
+    insert into public.scan_check_deliveries (scan_run_id, repository_id, pr_number)
+    values (new.id, new.repository_id, new.pr_number)
+    on conflict (scan_run_id) do update set state = 'pending', pr_number = excluded.pr_number,
+      generation = scan_check_deliveries.generation + 1, updated_at = now();
+  end if;
+  return null;
+end;
+$$;
+create trigger scan_runs_queue_check after insert or update on public.scan_runs
+  for each row execute function public.queue_scan_check();
+
+create function public.claim_scan_check(p_scan_run_id uuid, p_claim uuid)
+returns jsonb
+language sql security definer
+set search_path = ''
+as $$
+  with held as (
+    update public.scan_check_deliveries set claim = p_claim, claimed_at = now()
+    where scan_run_id = p_scan_run_id and state <> 'sent'
+      and (claim is null or claim = p_claim or claimed_at < now() - interval '2 minutes')
+    returning scan_run_id, generation
+  )
+  select to_jsonb(run) || jsonb_build_object('generation', held.generation)
+  from held join public.scan_runs as run on run.id = held.scan_run_id;
+$$;
+
+-- False when the scan changed while sending: the holder keeps the claim and sends again.
+create function public.finish_scan_check(
+  p_scan_run_id uuid, p_claim uuid, p_generation integer, p_state text, p_reason text,
+  p_resend_review boolean
+)
+returns boolean
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  -- A decided review has one writer, the decision delivery: hand the check back to it. Dropping its
+  -- claim stops a send already in flight from recording "sent" over a newer waiting check.
+  if p_resend_review then
+    update public.scan_reviews set github_state = 'pending', github_claim = null,
+      github_claimed_at = null, github_updated_at = now()
+    where scan_run_id = p_scan_run_id and decision is not null and superseded_at is null;
+  end if;
+  update public.scan_check_deliveries set state = p_state, reason = p_reason, claim = null,
+    updated_at = now()
+  where scan_run_id = p_scan_run_id and claim = p_claim and generation = p_generation;
+  return found;
+end;
+$$;
+
+-- A retarget starts no new run, so the pull request's checks are judged again.
+create function public.requeue_scan_checks(p_repository_id uuid, p_pr_number integer)
+returns void
+language sql security definer
+set search_path = ''
+as $$
+  update public.scan_check_deliveries set state = 'pending', generation = generation + 1,
+    updated_at = now()
+  where repository_id = p_repository_id and pr_number = p_pr_number;
+$$;
+
+revoke execute on function public.queue_scan_check(), public.claim_scan_check(uuid, uuid),
+  public.finish_scan_check(uuid, uuid, integer, text, text, boolean),
+  public.requeue_scan_checks(uuid, integer)
+  from public, anon, authenticated;
+grant execute on function public.claim_scan_check(uuid, uuid),
+  public.finish_scan_check(uuid, uuid, integer, text, text, boolean),
+  public.requeue_scan_checks(uuid, integer) to service_role;

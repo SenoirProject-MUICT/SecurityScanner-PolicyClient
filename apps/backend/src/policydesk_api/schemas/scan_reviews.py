@@ -87,6 +87,21 @@ class ScanReviewEvent(BaseModel):
     created_at: datetime
 
 
+class ScanReviewApproval(BaseModel):
+    allowed: bool = Field(description="Whether the caller may mark this review safe.")
+    reason: Literal["link_required", "own_pull_request", "author_unknown"] | None = None
+    eligible_reviewer_ids: list[UUID] = Field(
+        description="Other workspace members who can mark it safe now."
+    )
+
+
+class ScanReviewSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    allow_self_approval: bool = Field(
+        description="Let people mark their own pull requests safe. Off unless the owner turns it on."
+    )
+
+
 class RiskTypeInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 

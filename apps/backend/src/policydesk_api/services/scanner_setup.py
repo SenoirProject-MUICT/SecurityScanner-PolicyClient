@@ -63,8 +63,12 @@ COMMIT_MESSAGE = "Set up Policy Desk skill scanning"
 PR_TITLE = "Set up Policy Desk skill scanning"
 SCANNER_OWNER = "senoirproject-muict"
 REQUIRED_CHECK_NOTICE = (
-    "To block merging until a scan passes, require the `decision` check in branch protection "
-    "(not `scan` or the old `skillscan`)."
+    "To block merging until a scan passes, require the `Zentra security review` check from the "
+    "Zentra App: in GitHub open Settings, then Rules or Branches, turn on required status checks, "
+    "add `Zentra security review` and pick the Zentra App as its source. GitHub lists the check "
+    "after it has run once, so do this after merging the setup. Remove `decision`, `scan` and "
+    "`skillscan` from the required checks. Pull requests from forks, or that change the scanner "
+    "workflow, fail this check: a repository admin has to merge them with a bypass."
 )
 PENDING_STALE = timedelta(minutes=5)
 MAX_WORKFLOW_FILES = 24
@@ -310,8 +314,8 @@ def plan(client: GitHubSetup, repo: dict, choices: SetupChoices, version: dict) 
             f"{workflow_path} already runs the scanner. Policy Desk replaces the whole file; "
             "check the changes before merging."
         )
-        if choices.mode == "pr":
-            warnings.append(REQUIRED_CHECK_NOTICE.replace("`", ""))
+    if choices.mode == "pr":
+        warnings.append(REQUIRED_CHECK_NOTICE.replace("`", ""))
     return Plan(branch, head, paths, truncated, [job, workflow], warnings)
 
 

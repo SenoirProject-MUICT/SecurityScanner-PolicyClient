@@ -47,3 +47,6 @@ export async function moveToNewerScan(page: Page, reviewTitleNumber: number) {
     window.localStorage.setItem(key, JSON.stringify(store))
   }, reviewTitleNumber)
 }
+
+/** Makes the mock say the signed-in person opened the pull request ('own') or has no linked GitHub account ('link'). */
+export const withApproval = (mode: 'own' | 'link') => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-approval', value), mode)

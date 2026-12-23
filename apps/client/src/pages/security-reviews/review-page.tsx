@@ -12,12 +12,13 @@ import { StateView } from '@/components/state-view/state-view'
 import { GithubDelivery } from '@/components/scan-reviews/github-delivery'
 import { ReviewEvidence } from '@/components/scan-reviews/review-evidence'
 import { ReviewForm } from '@/components/scan-reviews/review-form'
+import { SafeBlocked } from '@/components/scan-reviews/safe-blocked'
 import { ApiError } from '@/libs/api/client'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { formatRelative, shortSha } from '@/libs/repositories/format'
 import { eventText } from '@/libs/scan-reviews/format'
-import { useReviewContext, useReviewFiles, useReviewers, useRiskTypes, useScanReview, useScanReviewActions, useScanReviewList } from '@/libs/scan-reviews/hooks'
+import { useReviewApproval, useReviewContext, useReviewFiles, useReviewers, useRiskTypes, useScanReview, useScanReviewActions, useScanReviewList } from '@/libs/scan-reviews/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useOutdatedWorkflow } from '@/libs/scanner/hooks'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -28,6 +29,7 @@ export function SecurityReviewPage() {
   const isMobile = useIsMobile()
   const [sheetOpen, setSheetOpen] = useState(false)
   const detail = useScanReview(reviewId)
+  const approval = useReviewApproval(reviewId)
   const { types } = useRiskTypes()
   const context = useReviewContext()
   const open = useScanReviewList('open')
@@ -62,7 +64,8 @@ export function SecurityReviewPage() {
   const movedOn = opened?.id === review.id && opened.scan !== review.scan_run_id
   // An error about an older scan is answered by the notice above the fresh form.
   const saveError = actions.save.error && actions.save.variables?.input.scan_run_id === review.scan_run_id ? { message: actions.save.error instanceof Error ? actions.save.error.message : 'Couldn’t save the review.', conflict: actions.save.error instanceof ApiError && actions.save.error.status === 409 } : null
-  const form = <ReviewForm key={`${review.id}-${review.revision}-${review.scan_run_id}`} review={review} types={types} suggestedSeverity={detail.suggestedSeverity} saving={actions.save.isPending} error={saveError}
+  const safeBlocked = approval.data?.reason ? <SafeBlocked approval={approval.data} requestId={request?.id ?? null} nameOf={nameOf} /> : null
+  const form = <ReviewForm safeBlocked={safeBlocked} key={`${review.id}-${review.revision}-${review.scan_run_id}`} review={review} types={types} suggestedSeverity={detail.suggestedSeverity} saving={actions.save.isPending} error={saveError}
     onReload={() => { actions.save.reset(); detail.refetch() }}
     onSave={(input) => actions.save.mutate({ reviewId: review.id, input }, { onSuccess: () => { toast.success(done ? 'Review updated' : 'Review saved'); setSheetOpen(false) } })} />
   const notices = <>

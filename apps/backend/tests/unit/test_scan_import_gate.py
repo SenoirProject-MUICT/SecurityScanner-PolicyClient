@@ -161,3 +161,12 @@ def test_connection_probe_uses_the_attempt_that_scanned_and_not_the_job_colour(
     steps = {step.key: step.state for step in snapshot.steps}
     assert (steps["annotations"], steps["record"]) == ("passed", state)
     assert read.call_args.args[1]["run_attempt"] == 1
+
+
+@pytest.mark.parametrize(
+    ("base", "reason"),
+    [("same", None), (None, None), ("edited", "workflow_changed")],
+)
+def test_trust_compares_the_workflow_on_the_target_branch_too(base, reason):
+    blobs = {"same": "a" * 40, "edited": "b" * 40, None: None}
+    assert scan_import.authority_for(True, 1, 1, "a" * 40, "a" * 40, blobs[base]) == reason

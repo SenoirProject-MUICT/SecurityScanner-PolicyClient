@@ -103,7 +103,14 @@ export type ReviewFile = {
 export type ReviewListQuery = { status: ReviewStatus; offset?: number; limit?: number }
 
 /** What the screens use; the API and the mock mode both implement it. */
+/** Whether the signed-in person may mark a review safe, why not, and who else can. */
+export type ReviewApproval = { allowed: boolean; reason: 'link_required' | 'own_pull_request' | 'author_unknown' | null; eligible_reviewer_ids: string[] }
+export type ReviewSettings = { allow_self_approval: boolean }
+
 export type ScanReviewRepository = {
+  approval(workspaceId: string, reviewId: string): Promise<ReviewApproval>
+  settings(workspaceId: string): Promise<ReviewSettings>
+  saveSettings(workspaceId: string, settings: ReviewSettings): Promise<ReviewSettings>
   list(workspaceId: string, query: ReviewListQuery): Promise<ReviewPage>
   /** Totals counted by the server, so a tab can show one without loading its rows. */
   counts(workspaceId: string): Promise<{ completed: number }>

@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { PageHeading } from '@/components/page-heading'
+import { ApprovalSetting } from '@/components/scan-reviews/approval-setting'
 import { StateView } from '@/components/state-view/state-view'
 import { ApiError } from '@/libs/api/client'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
@@ -72,6 +73,7 @@ export function RiskTypesPage() {
           <ul className="m-0 list-none p-0">{removed.map((type) => <li key={type.key} className="border-b py-2.5"><p>{type.name} <span className="text-xs text-muted-foreground">· removed {type.removed_at ? formatRelative(type.removed_at) : ''}</span></p><p className="text-[length:var(--type-sm)] text-muted-foreground [overflow-wrap:anywhere]">{type.definition}</p></li>)}</ul>
         </section>}
       </>}
+    <ApprovalSetting canManage={canManageRiskTypes} />
     <AlertDialog open={Boolean(removing)} onOpenChange={(next) => { if (!next) setRemoving(null) }}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle><AlertDialogDescription>Reviewers won’t be able to pick it on new reviews. Reviews that already used it keep showing it.</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter><AlertDialogCancel>Keep it</AlertDialogCancel><AlertDialogAction onClick={() => { const type = removing; setRemoving(null); if (type) actions.removeRiskType.mutate(type.key, { onSuccess: () => toast.success(`Removed ${type.name}`), onError: (failure) => toast.error(failure.message) }) }}>Remove</AlertDialogAction></AlertDialogFooter>

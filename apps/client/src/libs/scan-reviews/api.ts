@@ -1,6 +1,6 @@
 import { apiRequest, HttpMethod, queryString } from '@/libs/api/client'
 import { findInPages, readAllPages } from './paging'
-import type { ReviewFile, ScanFinding, ScanReview, ScanReviewEvent, ScanReviewRepository, ScanRun, RiskTypeCatalogue } from './types'
+import type { ReviewApproval, ReviewFile, ReviewSettings, ScanFinding, ScanReview, ScanReviewEvent, ScanReviewRepository, ScanRun, RiskTypeCatalogue } from './types'
 
 const base = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}`
 const reviewPath = (workspaceId: string, reviewId: string) => `${base(workspaceId)}/scan-reviews/${encodeURIComponent(reviewId)}`
@@ -17,6 +17,9 @@ export const apiScanReviewRepository: ScanReviewRepository = {
   assign: (workspaceId, reviewId, userId) => apiRequest<ScanReview>(`${reviewPath(workspaceId, reviewId)}/assignee`, { method: HttpMethod.Put, data: { user_id: userId } }),
   saveDecision: (workspaceId, reviewId, input) => apiRequest<ScanReview>(`${reviewPath(workspaceId, reviewId)}/decision`, { method: HttpMethod.Put, data: input }),
   sendToGithub: (workspaceId, reviewId) => apiRequest<ScanReview>(`${reviewPath(workspaceId, reviewId)}/github`, { method: HttpMethod.Post }),
+  approval: (workspaceId, reviewId) => apiRequest<ReviewApproval>(`${reviewPath(workspaceId, reviewId)}/approval`),
+  settings: (workspaceId) => apiRequest<ReviewSettings>(`${base(workspaceId)}/scan-review-settings`),
+  saveSettings: (workspaceId, data) => apiRequest<ReviewSettings>(`${base(workspaceId)}/scan-review-settings`, { method: HttpMethod.Put, data }),
   riskTypes: (workspaceId) => apiRequest<RiskTypeCatalogue>(`${base(workspaceId)}/scan-risk-types`),
   addRiskType: (workspaceId, input) => apiRequest<RiskTypeCatalogue>(`${base(workspaceId)}/scan-risk-types`, { method: HttpMethod.Post, data: input }),
   removeRiskType: (workspaceId, key) => apiRequest<RiskTypeCatalogue>(`${base(workspaceId)}/scan-risk-types/${encodeURIComponent(key)}`, { method: HttpMethod.Delete }),

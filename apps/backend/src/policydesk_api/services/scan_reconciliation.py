@@ -5,7 +5,7 @@ from typing import cast
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import GitHubNotFound
 from policydesk_api.repositories import repository_integrations as repository
-from policydesk_api.services import repository_sync, scan_import, scan_review_delivery
+from policydesk_api.services import repository_sync, scan_checks, scan_import
 
 logger = logging.getLogger(__name__)
 MAX_RECENT_ATTEMPTS = 5
@@ -59,7 +59,7 @@ def reconcile_repository(
             if recognized is False:
                 break
     # Also the retry for a decision whose sender stopped part way.
-    scan_review_delivery.deliver_pending(repo["id"])
+    scan_checks.deliver_pending(repo["id"])
 
 
 def _claim_head(admin, workspace_id: str, repo_id: str, head_sha: str) -> bool:

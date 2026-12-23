@@ -1,0 +1,200 @@
+"""The Zentra App's own check for every trusted scan of an open pull request."""
+
+import httpx
+import pytest
+
+from policydesk_api.services import scan_checks
+from tests.unit.test_scan_review_delivery import HEAD, world  # noqa: F401
+
+
+class Queue:
+    """The check queue and its database functions, in memory."""
+
+    def __init__(self, scan: dict) -> None:
+        self.scan = scan
+        self.generation = 1
+        self.state, self.reason = "pending", None
+        self.claimed = None
+        self.decision = None
+        self.trusted_elsewhere = False
+        self.resent_review = 0
+
+    def claim(self, _admin, _scan_id, claim):
+        if self.claimed or self.state == "sent":
+            return None
+        self.claimed = claim
+        return {**self.scan, "generation": self.generation}
+
+    def finish(self, _admin, row, claim, state, reason, resend_review):
+        assert claim == self.claimed
+        self.claimed = None
+        self.state, self.reason = state, reason
+        self.resent_review += resend_review
+        return row["generation"] == self.generation
+
+
+@pytest.fixture
+def checks(world, monkeypatch):  # noqa: F811
+    github, store = world
+    store.scan.update(
+        id="scan",
+        repository_id="repo",
+        workspace_id="workspace",
+        pr_number=7,
+        verdict="allow",
+        advisory_reason=None,
+    )
+    queue = Queue(store.scan)
+    repository = scan_checks.repository
+    monkeypatch.setattr(scan_checks, "get_github_app", scan_checks.delivery.get_github_app)
+    monkeypatch.setattr(scan_checks, "get_admin_client", lambda: None)
+    monkeypatch.setattr(repository, "claim_check", queue.claim)
+    monkeypatch.setattr(repository, "finish_check", queue.finish)
+    monkeypatch.setattr(repository, "check_decision", lambda *_: queue.decision)
+    monkeypatch.setattr(repository, "has_trusted_scan", lambda *_: queue.trusted_elsewhere)
+
+    def send(**scan):
+        queue.scan.update(scan)
+        queue.state = "pending"
+        scan_checks.deliver("scan")
+        return queue.state
+
+    return github, queue, send
+
+
+def only(github):
+    (check,) = github.checks
+    return check["status"], check.get("conclusion"), check["output"]["summary"]
+
+
+@pytest.mark.parametrize(
+    ("verdict", "status", "conclusion"),
+    [
+        ("allow", "completed", "success"),
+        ("nothing_to_scan", "completed", "success"),
+        ("block", "completed", "failure"),
+        ("error", "completed", "failure"),
+        ("review", "queued", None),
+    ],
+)
+def test_every_trusted_verdict_has_its_check_and_none_is_neutral(
+    checks, verdict, status, conclusion
+):
+    github, _, send = checks
+    assert send(verdict=verdict) == "sent"
+    assert only(github)[:2] == (status, conclusion)
+    (check,) = github.checks
+    assert (check["name"], check["head_sha"]) == ("Zentra security review", HEAD)
+    assert check["external_id"] == "zentra:pr:7:scan:99.1"
+    assert github.reruns == [] and github.denied == []
+
+
+def test_sending_again_writes_nothing(checks):
+    github, _, send = checks
+    send()
+    github.writes.clear()
+    assert send() == "sent"
+    assert github.writes == []
+
+
+@pytest.mark.parametrize(
+    ("reason", "says"),
+    [
+        ("fork", "fork"),
+        ("workflow_changed", "workflow"),
+        ("workflow_only_on_branch", "default branch"),
+        ("workflow_unverified_dependencies", "workflow"),
+        ("trust_off", "trust"),
+    ],
+)
+def test_an_untrusted_scan_never_passes_and_says_what_to_do(checks, reason, says):
+    github, _, send = checks
+    send(authority="advisory", advisory_reason=reason, is_current_trusted=False, verdict="allow")
+    status, conclusion, summary = only(github)
+    assert (status, conclusion) == ("completed", "failure")
+    assert says in summary.lower()
+
+
+def test_an_untrusted_scan_does_not_replace_a_trusted_one(checks):
+    github, queue, send = checks
+    queue.trusted_elsewhere = True
+    assert send(authority="advisory", advisory_reason="workflow_changed", is_current_trusted=False)
+    assert github.writes == []
+
+
+def test_a_replaced_scan_and_an_old_one_job_workflow_get_no_check(checks):
+    github, _, send = checks
+    send(is_current_trusted=False)
+    github.workflow = "name: skillscan\non: pull_request\njobs:\n  skillscan:\n    steps: []\n"
+    send(is_current_trusted=True)
+    assert github.writes == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda g: g.pull.update(base={"ref": "release"}),
+        lambda g: (setattr(g, "tip", "f" * 40), setattr(g, "compare", httpx.Response(404))),
+    ],
+)
+def test_a_pass_needs_the_target_branch_the_scan_saw(checks, change):
+    github, _, send = checks
+    send()
+    change(github)
+    assert send() == "sent"
+    status, conclusion, summary = only(github)  # the earlier pass is taken back
+    assert (status, conclusion) == ("completed", "failure")
+    assert "Push a commit" in summary
+
+
+def test_github_not_answering_passes_nothing_and_is_retried(checks):
+    github, queue, send = checks
+    github.tip, github.compare = "f" * 40, httpx.Response(503)
+    assert send() == "failed"
+    assert github.writes == []
+    github.compare = httpx.Response(200, json={"status": "ahead"})
+    scan_checks.deliver("scan")
+    assert (queue.state, only(github)[1]) == ("sent", "success")
+
+
+@pytest.mark.parametrize("change", [{"state": "closed"}, {"head": {"sha": "d" * 40}}])
+def test_only_the_open_pull_request_at_the_scanned_commit_gets_a_check(checks, change):
+    github, _, send = checks
+    github.pull.update(change)
+    assert send() == "sent"
+    assert github.writes == []
+
+
+def test_a_decided_review_is_left_to_the_decision_sender(checks):
+    github, queue, send = checks
+    queue.decision = "safe"
+    assert send(verdict="review") == "sent"
+    assert github.writes == [] and queue.resent_review == 1
+
+
+@pytest.mark.parametrize(
+    ("changes", "judged"), [({"base": {"ref": {"from": "main"}}}, 1), ({"title": {}}, 0)]
+)
+def test_a_retargeted_pull_request_has_its_checks_judged_again(monkeypatch, changes, judged):
+    from unittest.mock import Mock
+
+    from policydesk_api.services import github_webhooks
+
+    retargeted = Mock()
+    monkeypatch.setattr(github_webhooks.scan_checks, "retargeted", retargeted)
+    connection = {"id": "c", "status": "active"}
+    row = {"id": "repo", "connection_id": "c", "is_linked": True}
+    monkeypatch.setattr(github_webhooks, "_connection_for", lambda *_: connection)
+    monkeypatch.setattr(github_webhooks.repository, "get_repository_by_provider_id", lambda *_: row)
+    monkeypatch.setattr(github_webhooks.scanner_setup, "is_open_setup_pull", lambda *_: False)
+    monkeypatch.setattr(github_webhooks.repository_sync, "refresh_pull_request", Mock())
+    payload = {"action": "edited", "number": 7, "pull_request": {"number": 7}, "changes": changes}
+    github_webhooks._handle_pull_request(None, payload)
+    assert retargeted.call_count == judged
+
+
+def test_a_decision_made_while_the_waiting_check_was_created_is_published_again(checks):
+    github, queue, send = checks
+    github.on_check_write = lambda: setattr(queue, "decision", "safe")
+    assert send(verdict="review") == "sent"
+    assert queue.resent_review == 1

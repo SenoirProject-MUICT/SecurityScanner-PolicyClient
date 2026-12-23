@@ -42,8 +42,23 @@ skill outside the configured paths, which the content hash leaves out). Anything
 change. Otherwise a new, undecided review opens. Zentra never merges.
 
 **Changing an approval to risky** fails the Zentra check, but `decision` stays green if GitHub refuses
-to re-run it (old run, re-run limit, missing permission). The review page then says the pull request
-can still be merged.
+to re-run it (old run, re-run limit, missing permission). A repository that requires
+`Zentra security review` still blocks the merge; the review page says that any other can be merged.
+
+## Who may mark a pull request safe
+
+A pull request's author cannot mark it safe. The server compares the reviewer's linked GitHub account
+with the pull request's author by account id, under the same lock that saves the decision.
+
+- A reviewer without a linked GitHub account has to link one first. Zentra does not guess.
+- Automatic assignment skips the author. The author can still mark it risky.
+- If GitHub cannot say who opened the pull request, it cannot be marked safe yet.
+- The workspace owner can turn on **Let people approve their own pull requests** (Security reviews,
+  Risk types page; off by default). Such an approval is marked in the history, and is not reused for a
+  later scan once the setting is off again.
+
+The rule covers the account that opened the pull request. It does not cover someone who pushed commits
+to another person's pull request, or who uses a second GitHub account.
 
 ## GitHub App permission
 
@@ -55,23 +70,48 @@ New Apps ask for both. For an App created earlier:
 
 Until then the check run is still written, and the job can be re-run by hand on GitHub.
 
+## Zentra's own check
+
+For every scan of an open pull request from the two-job workflow, the Zentra App posts the check
+`Zentra security review` on the scanned commit. No workflow can create a check in the App's name.
+
+| Scan | Check |
+| --- | --- |
+| Trusted: allow, or nothing to scan | success |
+| Trusted: block, or the scan did not finish | failure |
+| Trusted: review | waiting (not completed), then success or failure after the decision |
+| Untrusted (fork, changed workflow, trust off) | failure, saying what to do |
+| No scan at all | no check, so a required check stays pending |
+
+It is never neutral or skipped, because GitHub counts both as passed. Every success, automatic ones
+included, needs the same base branch and base commit verification as an approval. A retarget judges
+the check again without waiting for a new run. A run is trusted only when the workflow file is the same
+on the pull request's commit, the default branch and the target branch.
+
+If Zentra or GitHub is unavailable the check stays queued and is sent by the next webhook or
+reconciliation. It is updated in place, never duplicated. The older one-job workflow gets no check.
+
 ## Required check
 
-In branch protection, require **`decision`**. Do not require `scan`: it is green for review and block.
-A repository that required `skillscan` must switch to `decision`.
+After the setup pull request is merged and the check has run once:
 
-Also require an approving review for changes under `.github/workflows` (for example with CODEOWNERS).
-A pull request can edit the workflow itself. Zentra treats such a run as untrusted and sends it no
-approval, but only branch rules can stop the edited workflow from turning its own check green.
+1. In GitHub, open the repository's **Settings**, then **Rules** (or **Branches**).
+2. Turn on **Require status checks to pass**.
+3. Add `Zentra security review` and choose the **Zentra App** as its source.
+4. Remove `decision`, `scan` and `skillscan` from the required checks.
 
-**This does not make `decision` impossible to fake.** A required check belongs to the commit, so
-requiring it plus CODEOWNERS does not stop someone with write access who:
+Zentra never changes repository rules itself.
 
-- pushes another branch whose workflow creates a successful `decision` check on the same commit, or
-- opens the pull request against a branch with a different workflow or base content, then changes the
-  base branch. No new run starts and the green check stays.
+What a required `Zentra security review` means:
 
-Neither shows a workflow change in the diff, so CODEOWNERS is not asked.
+- A pull request from a fork, or one that changes the scanner workflow (including a scanner update
+  from Zentra), cannot pass it. A repository admin merges it with a bypass after reading the diff.
+- A pull request Zentra has no scan for waits until one arrives.
+
+Keep requiring an approving review for changes under `.github/workflows` (for example with CODEOWNERS).
+
+**What it does not cover.** A check belongs to a commit, not to a pull request. Two pull requests with
+the same head commit and different target branches share it.
 
 ## Repositories set up earlier
 
@@ -82,5 +122,6 @@ fake the result and read `TYPESAFE_API_KEY`. The new workflow sets `PYTHONSAFEPA
 A full-scan workflow (only created through the API, never by the setup page) is not offered an update.
 Add `PYTHONSAFEPATH: "1"` to the scanner step's `env` by hand.
 
-The one-job workflow keeps working as before: its check stays red after an approval. The scanner tab and
+The one-job workflow keeps working as before: its check stays red after an approval, and it gets no
+`Zentra security review` check, so update the workflow before requiring that check. The scanner tab and
 the review page offer **Update the scanner workflow**, which opens a setup pull request.

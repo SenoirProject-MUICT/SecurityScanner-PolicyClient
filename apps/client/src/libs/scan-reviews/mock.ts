@@ -8,7 +8,7 @@ import { DEFAULT_RISK_TYPES } from './defaults'
 import type { ReviewFile, ReviewSeverity, ScanFinding, ScanReview, ScanReviewEvent, ScanLookup, ScanReviewRepository, ScanRun, RiskTypeCatalogue } from './types'
 
 const storageKey = 'policy-desk.scan-reviews.v1'
-type Store = { reviews: Record<string, ScanReview[]>; events: Record<string, ScanReviewEvent[]>; catalogue: Record<string, RiskTypeCatalogue>; seeded: Record<string, boolean>; nextEvent: number }
+type Store = { settings?: Record<string, boolean>; reviews: Record<string, ScanReview[]>; events: Record<string, ScanReviewEvent[]>; catalogue: Record<string, RiskTypeCatalogue>; seeded: Record<string, boolean>; nextEvent: number }
 
 function read(): Store {
   try { return { reviews: {}, events: {}, catalogue: {}, seeded: {}, nextEvent: 1, ...(JSON.parse(window.localStorage.getItem(storageKey) ?? '{}') as Partial<Store>) } } catch { return { reviews: {}, events: {}, catalogue: {}, seeded: {}, nextEvent: 1 } }
@@ -65,7 +65,7 @@ function answerFromGithub(review: ScanReview) {
   const answer: Partial<ScanReview> = retried || !mode ? { github_state: 'sent', github_code: null, github_reason: null, github_url: null }
     : mode === 'outdated' ? { github_state: 'skipped', github_code: 'workflow_outdated', github_reason: 'This repository\u2019s scanner workflow does not read Zentra\u2019s decision, so its check stays red.' }
     : mode === 'permission' ? { github_state: 'failed', github_code: 'permission_missing', github_reason: 'The GitHub App needs Actions: Read and write. The platform owner adds it in the App\u2019s GitHub settings, then a GitHub owner of acme-labs accepts the request on GitHub.', github_url: 'https://github.com/organizations/acme-labs/settings/apps/zentra/permissions' }
-    : mode === 'refused' ? { github_state: 'failed', github_code: 'run_too_old', github_reason: 'This workflow run is too old for GitHub to re-run. Push a new commit to scan again. The pull request can still be merged.' }
+    : mode === 'refused' ? { github_state: 'failed', github_code: 'run_too_old', github_reason: 'This workflow run is too old for GitHub to re-run. Push a new commit to scan again. Unless this repository requires the Zentra security review check, the pull request can still be merged.' }
     : { github_state: 'failed', github_code: 'run_too_old', github_reason: 'This workflow run is too old for GitHub to re-run. Push a new commit to scan again.' }
   Object.assign(review, answer, { github_updated_at: new Date().toISOString() })
   return true
@@ -166,9 +166,33 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     const edited = Boolean(review.decided_at)
     Object.assign(review, { decision: input.decision, risk_type_keys: input.risk_type_keys, severity: input.severity, reason: input.reason, risk_type_version: catalogueOf(store, workspaceId).version, revision: review.revision + 1, decided_by: currentUserId(), decided_at: new Date().toISOString(), decision_scan_run_id: review.scan_run_id, assignee_id: review.assignee_id ?? currentUserId() })
     startSending(review)
-    log(store, review, edited ? 'edited' : 'completed', { decision: input.decision, severity: input.severity })
+    const own = input.decision === 'safe' && window.sessionStorage.getItem('e2e-scan-approval') === 'own'
+    if (own && !store.settings?.[workspaceId]) throw new ApiError('You opened this pull request, so another reviewer has to mark it safe.', 403)
+    log(store, review, edited ? 'edited' : 'completed', { decision: input.decision, severity: input.severity, ...(own && { self_approval: true }) })
     write(store)
     return review
+  },
+  async approval(workspaceId, reviewId) {
+    await simulateMockLoading()
+    const store = read()
+    find(store, workspaceId, reviewId)
+    const members = (await listWorkspaceMembers(workspaceId)).members.filter((member) => member.userId && member.status === 'active' && (member.role === 'owner' || member.role === 'security_admin'))
+    // sessionStorage 'e2e-scan-approval': 'own' is the viewer's pull request, 'link' has no linked GitHub account.
+    const mode = window.sessionStorage.getItem('e2e-scan-approval')
+    const reason = mode === 'link' && !window.localStorage.getItem('policy-desk.github-link') ? 'link_required' as const
+      : mode === 'own' && !store.settings?.[workspaceId] ? 'own_pull_request' as const : null
+    return { allowed: !reason, reason, eligible_reviewer_ids: members.map((member) => member.userId!).filter((id) => id !== currentUserId()) }
+  },
+  async settings(workspaceId) {
+    await simulateMockLoading()
+    return { allow_self_approval: Boolean(read().settings?.[workspaceId]) }
+  },
+  async saveSettings(workspaceId, settings) {
+    await simulateMockLoading()
+    const store = read()
+    store.settings = { ...store.settings, [workspaceId]: settings.allow_self_approval }
+    write(store)
+    return settings
   },
   async riskTypes(workspaceId) {
     await simulateMockLoading()

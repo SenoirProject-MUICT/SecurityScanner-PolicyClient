@@ -157,12 +157,17 @@ def _send(admin, review: dict) -> Outcome:
             "head_changed", "A newer commit was pushed. It needs its own scan and decision."
         )
     app_id = int(app.settings.github_app_id)
-    if _gate_of(reader, scan["workflow_path"], head) != app_id:
+    if gate_of(reader, scan["workflow_path"], head) != app_id:
         return WORKFLOW_OUTDATED
 
     safe = review["decision"] == "safe"
     base = (pull.get("base") or {}).get("ref")
-    if safe and (problem := _base_problem(reader, scan, base)):
+    if safe and (problem := base_problem(reader, scan, base)):
+        published = _own_checks(github, app_id, number, scan)
+        if problem.state == "skipped" and any(c.get("conclusion") == "success" for c in published):
+            # Approved before the target changed: that pass must not outlive the comparison.
+            title = "Needs a new scan"
+            publish_check(github, app_id, number, scan, "failure", title, problem.reason)
         return problem
     _write_check(github, app_id, number, scan, safe)
     run_id = scan["provider_run_id"]
@@ -175,12 +180,15 @@ def _send(admin, review: dict) -> Outcome:
         # An earlier approval may still hold the required job green: the failed check does not.
         job = _decision_job(reader, run_id)
         if job and job.get("conclusion") == "success":
-            reason = f"{outcome.reason} The pull request can still be merged."
+            reason = (
+                f"{outcome.reason} Unless this repository requires the Zentra security review "
+                "check, the pull request can still be merged."
+            )
             outcome = replace(outcome, reason=reason)
     return outcome
 
 
-def _base_problem(github: GitHubReviews, scan: dict, base: str | None) -> Outcome | None:
+def base_problem(github: GitHubReviews, scan: dict, base: str | None) -> Outcome | None:
     """Why the target branch no longer matches the scan, or None when an approval still holds.
 
     The scan job says the branch and its commit, exactly once each. The branch may have moved on
@@ -215,34 +223,64 @@ def _base_problem(github: GitHubReviews, scan: dict, base: str | None) -> Outcom
     return BASE_REWRITTEN if status in ("diverged", "behind") else BASE_UNKNOWN
 
 
-def _gate_of(github: GitHubReviews, path: str, head: str) -> int | None:
+def gate_of(github: GitHubReviews, path: str, head: str) -> int | None:
     blob = github.workflow(path, head)
     data = file_content(blob) if blob else None
     workflow = load_workflow(data) if data is not None else None
     return gate_app_id(workflow) if workflow else None
 
 
-def _write_check(github: GitHubReviews, app_id: int, number: int, scan: dict, safe: bool) -> None:
+def publish_check(
+    github: GitHubReviews,
+    app_id: int,
+    number: int,
+    scan: dict,
+    conclusion: str | None,
+    title: str,
+    summary: str,
+    only_changes: bool = False,
+) -> None:
+    """Create or update the one check for this scan attempt. No conclusion means "still waiting"."""
     external_id = review_external_id(number, scan["provider_run_id"], scan["run_attempt"])
-    title = "Approved in Zentra" if safe else "Marked risky in Zentra"
+    existing = _own_checks(github, app_id, number, scan)
+    latest = max(existing, key=lambda check: check["id"], default=None)
+    if latest and (
+        conclusion is None
+        or only_changes
+        and (latest.get("conclusion"), (latest.get("output") or {}).get("summary"))
+        == (conclusion, summary)
+    ):
+        return
     body = {
-        "status": "completed",
-        "conclusion": "success" if safe else "failure",
-        "completed_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "external_id": external_id,
-        # The reviewer's reason stays in Zentra: a check run can be public.
-        "output": {"title": title, "summary": f"{title} for this commit."},
+        "output": {"title": title, "summary": summary},
     }
-    head = scan["head_sha"]
-    existing = [
+    if conclusion is None:
+        body["status"] = "queued"
+    else:
+        now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        body |= {"status": "completed", "conclusion": conclusion, "completed_at": now}
+    if latest:
+        github.update_check_run(latest["id"], body)
+    else:
+        head = scan["head_sha"]
+        github.create_check_run({**body, "name": REVIEW_CHECK_NAME, "head_sha": head})
+
+
+def _own_checks(github: GitHubReviews, app_id: int, number: int, scan: dict) -> list[dict]:
+    external_id = review_external_id(number, scan["provider_run_id"], scan["run_attempt"])
+    return [
         check
-        for check in github.check_runs(head, REVIEW_CHECK_NAME, app_id)
+        for check in github.check_runs(scan["head_sha"], REVIEW_CHECK_NAME, app_id)
         if check.get("external_id") == external_id and (check.get("app") or {}).get("id") == app_id
     ]
-    if existing:
-        github.update_check_run(max(check["id"] for check in existing), body)
-    else:
-        github.create_check_run({**body, "name": REVIEW_CHECK_NAME, "head_sha": head})
+
+
+def _write_check(github: GitHubReviews, app_id: int, number: int, scan: dict, safe: bool) -> None:
+    # The reviewer's reason stays in Zentra: a check run can be public.
+    title = "Approved in Zentra" if safe else "Marked risky in Zentra"
+    conclusion = "success" if safe else "failure"
+    publish_check(github, app_id, number, scan, conclusion, title, f"{title} for this commit.")
 
 
 def _decision_job(github: GitHubReviews, run_id: int) -> dict | None:

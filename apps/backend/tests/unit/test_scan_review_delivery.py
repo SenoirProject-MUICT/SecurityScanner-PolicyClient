@@ -84,6 +84,8 @@ class FakeGitHub:
         if self.down:
             return httpx.Response(502, json={"message": "Bad gateway"})
         base = "/repos/octo/skills"
+        if path == base:  # the repository itself needs only metadata, which every token has
+            return httpx.Response(200, json={"id": 45, "default_branch": "main"})
         assert path.startswith(base), path
         path = path.removeprefix(base)
         # As GitHub does: a token may only do what its permissions say, on a private repository.
@@ -398,7 +400,7 @@ def test_a_decision_only_re_run_does_not_send_again(world, monkeypatch):
     from policydesk_api.services import github_webhooks
 
     sent = Mock()
-    monkeypatch.setattr(github_webhooks.scan_review_delivery, "deliver_pending", sent)
+    monkeypatch.setattr(github_webhooks.scan_checks, "deliver_pending", sent)
     monkeypatch.setattr(github_webhooks, "_scan_target", lambda *_: ({}, {"id": "repo"}))
     monkeypatch.setattr(github_webhooks.scan_import, "github_scans", lambda *_: None)
     monkeypatch.setattr(github_webhooks.scan_import, "scanner_settings", lambda *_: {})
@@ -409,7 +411,10 @@ def test_a_decision_only_re_run_does_not_send_again(world, monkeypatch):
     sent.assert_not_called()
 
 
-MERGEABLE = "The pull request can still be merged."
+MERGEABLE = (
+    "Unless this repository requires the Zentra security review check, "
+    "the pull request can still be merged."
+)
 
 
 @pytest.mark.parametrize("actions", ["write", "read"])
@@ -513,3 +518,13 @@ def test_a_comparison_without_an_answer_is_retried_and_approves_nothing(world, a
     assert _send(store) == ("failed", "github_unavailable")
     assert store.review["github_reason"] == "GitHub could not be reached."
     assert github.writes == []
+
+
+def test_an_approval_already_published_is_taken_back_after_a_retarget(world):
+    github, store = world
+    _send(store)
+    github.pull["base"] = {"ref": "release"}
+    store.review["github_state"] = "pending"
+    assert _send(store) == ("skipped", "base_changed")
+    (check,) = github.checks
+    assert check["conclusion"] == "failure"

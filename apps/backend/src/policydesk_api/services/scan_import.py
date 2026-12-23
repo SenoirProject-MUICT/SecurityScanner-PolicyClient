@@ -3,12 +3,14 @@ import re
 from binascii import Error as Base64Error
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
+from typing import Any
 
 import yaml
 
 from policydesk_api.integrations.github import GitHubError, GitHubNotFound, get_github_app
 from policydesk_api.integrations.github_scans import GitHubScans, InvalidArtifact
 from policydesk_api.integrations.workflow_yaml import load_workflow
+from policydesk_api.repositories import scan_reviews
 from policydesk_api.services.scan_records import (
     MAX_FINDINGS,
     ZIP_LIMIT,
@@ -128,6 +130,7 @@ def authority_for(
     repository_id: int,
     head_blob: str | None,
     default_blob: str | None,
+    base_blob: str | None = None,
 ) -> str | None:
     if head_repo_id != repository_id:
         return "fork"
@@ -135,7 +138,8 @@ def authority_for(
         return "trust_off"
     if not default_blob:
         return "workflow_only_on_branch"
-    if default_blob != head_blob:
+    # GitHub runs the merge of head and target: a target with another workflow is not trusted.
+    if default_blob != head_blob or (base_blob and base_blob != default_blob):
         return "workflow_changed"
     return None
 
@@ -204,6 +208,13 @@ def scan_outcome(
     }
 
 
+def record_author(admin: Any, client: Any, repository_id: str, number: int) -> None:
+    """Remember the GitHub account that opened a pull request: it may not mark it safe."""
+    author = (client.pull_request(number).get("user") or {}).get("id")
+    if isinstance(author, int):
+        scan_reviews.save_pull_author(admin, repository_id, number, author)
+
+
 def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: str) -> dict:
     provider_id = repo["provider_repository_id"]
     pulls = run.get("pull_requests") or []
@@ -238,6 +249,7 @@ def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: s
         "pr_number": number,
         "pr_url": f"{repo['html_url'].rstrip('/')}/pull/{number}",
         "base_sha": valid_head_sha(pull["base"].get("sha")),
+        "base_ref": pull["base"].get("ref"),
     }
 
 
@@ -329,12 +341,21 @@ def import_run(
         default_traits = workflow_traits(default)
         if not default_traits or not default_traits[0]:
             return False
+    pr = _pull_request(admin, client, repo, run, head_sha)
+    base_blob = None
+    if (base_ref := pr.pop("base_ref", None)) and base_ref != default_branch:
+        target = client.workflow(path, f"refs/heads/{base_ref}")
+        base_blob = valid_head_sha(target.get("sha")) if target else None
+    if pr.get("pr_number"):
+        # Before the scan is stored: opening its review must not assign it to the author.
+        record_author(admin, client, repo["id"], pr["pr_number"])
     reason = authority_for(
         settings.get("trust_default_branch_only", True),
         head_repo,
         provider_repo,
         valid_head_sha(head.get("sha")) if head else None,
         valid_head_sha(default.get("sha")) if default else None,
+        base_blob,
     )
     if reason is None and (traits is None or traits[1]):
         reason = "workflow_unverified_dependencies"
@@ -360,7 +381,6 @@ def import_run(
         return False
     job = jobs[0] if len(jobs) == 1 else {}
     check_id = _identifier(job.get("id"))
-    pr = _pull_request(admin, client, repo, run, head_sha)
     values = {
         **pr,
         "repository_id": repo["id"],
