@@ -5,6 +5,7 @@ import type { AuthService, AuthUser } from './types'
 type AuthResult = { user: AuthUser; session: { accessToken: string; refreshToken: string; expiresAt: number } | null }
 
 export const apiAuthService: AuthService = {
+  hasStoredSession: () => readApiSession() !== null,
   async getCurrentUser() {
     if (!readApiSession()) return null
     try {

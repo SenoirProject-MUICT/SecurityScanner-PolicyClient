@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { useForm, useFormState } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Navigate, useLocation, useNavigate, Link } from 'react-router'
 import { ArrowRight, Check, Fingerprint, LockKeyhole } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -158,6 +158,7 @@ export function LoginPage() {
             {!isCreating && <button type="button" className="forgot-link" onClick={() => setMessage('Password recovery is not available yet. Contact your workspace administrator.')}>Forgot password?</button>}
             <Button type="submit" className="login-submit" disabled={isSubmitting}>{isSubmitting ? 'One moment…' : isCreating ? 'Create account' : 'Sign in'}<ArrowRight size={15} /></Button>
           </form>
+          <p className="login-help">Connecting a tool? <Link to="/help/api">Read the API guide</Link></p>
           {maintenance.data?.enabled && (
             <p className="demo-hint" role="status">
               {BRAND.name} is in maintenance. Only the platform owner can sign in.
