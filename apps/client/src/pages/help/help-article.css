@@ -11,7 +11,9 @@
 .help-article h4 { margin-top: 26px; font-size: 16px; }
 .help-article p { text-wrap: pretty; }
 .help-article .intro { max-width: 52ch; margin-top: 12px; color: var(--text-secondary); font-size: 18px; line-height: 1.55; }
-.help-article :is(h2, h3, h4) + * { margin-top: 12px; }
+.help-article h2 + * { margin-top: 14px; }
+.help-article h3 + * { margin-top: 8px; }
+.help-article h4 + * { margin-top: 12px; }
 .help-article :is(p, ul, ol, .codebox, .addr, .choices, .pairs, .cmp, .note, blockquote, .pic, .folds, .explained) + :is(p, ul, ol, .codebox, .addr, .choices, .pairs, .cmp, blockquote, .folds, .explained) { margin-top: 18px; }
 .help-article a { font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-control); overflow-wrap: anywhere; }
 .help-article a:hover { text-decoration-color: currentColor; }
@@ -23,6 +25,7 @@
 /* lists */
 .help-article :is(ul, ol):not(.anno) { padding-left: 26px; }
 .help-article ul:not(.anno) { list-style: disc; }
+.help-article ul:not(.anno) ul { list-style: circle; }
 .help-article ol { list-style: decimal; }
 .help-article li + li { margin-top: 7px; }
 .help-article li > :is(ul, ol) { margin-top: 7px; }

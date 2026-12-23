@@ -103,3 +103,10 @@ test('phone folds a long “On this page” into one row @mobile', async ({ page
   await expect(body.getByRole('heading', { name: 'Notes' })).toBeInViewport()
   await expect(body.getByRole('link', { name: 'Notes', exact: true })).toBeHidden()
 })
+
+test('nested bullets are hollow and text sits under its heading as designed', async ({ page }) => {
+  await openElements(page)
+  const body = article(page)
+  await expect(body.getByRole('listitem').filter({ hasText: 'One level inside another.' }).last()).toHaveCSS('list-style-type', 'circle')
+  await expect(body.getByRole('paragraph').filter({ hasText: 'A paragraph stays short.' })).toHaveCSS('margin-top', '14px')
+})
