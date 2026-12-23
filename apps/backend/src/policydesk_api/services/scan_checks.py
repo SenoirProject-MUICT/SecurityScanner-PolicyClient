@@ -14,7 +14,7 @@ from policydesk_api.integrations.github_reviews import review_client
 from policydesk_api.repositories import repository_integrations as integrations
 from policydesk_api.repositories import scan_reviews as repository
 from policydesk_api.services import scan_review_delivery as delivery
-from policydesk_api.services.scan_import import gate_workflow
+from policydesk_api.services.scan_import import gate_workflow, shown_reason
 from policydesk_api.services.scanner_setup_files import REVIEW_CHECK_NAME, review_check_name
 
 logger = logging.getLogger("policydesk.api.scan_checks")
@@ -29,8 +29,10 @@ UNTRUSTED = {
     "there, then push a commit.",
     "workflow_unverified_dependencies": "The scanner workflow or its policy uses something that "
     "cannot be verified. Use the generated workflow and push a commit.",
-    "base_changed": "The target branch changed after this scan started, so it is not trusted. "
-    "Push a commit to scan again.",
+    "base_changed": "After this scan started, the target branch changed or the pull request was "
+    "reopened, so it is not trusted. Push a commit to scan again.",
+    "opened_after_scan": "This scan started before the pull request was opened. Push a new commit "
+    "to scan again.",
     "trust_off": "Trust is turned off for this repository. Turn it on in Zentra's scanner "
     "settings, then re-run the workflow.",
 }
@@ -172,7 +174,12 @@ def _workflow(github, path: str, ref: str) -> dict | None:
 def _judge(github, scan: dict, pull: dict, used: dict | None, app_id: int):
     """The conclusion, title and fixed text for a scan. None as conclusion means "still waiting"."""
     if scan["authority"] != "trusted":
-        summary = UNTRUSTED.get(scan["advisory_reason"], UNFINISHED)
+        reason = scan["advisory_reason"]
+        if reason == "base_changed":
+            # The run's own creation time: a re-run's start would be later than the opening.
+            run = github.run(scan["provider_run_id"])
+            reason = shown_reason(reason, pull.get("created_at"), run.get("created_at"))
+        summary = UNTRUSTED.get(reason, UNFINISHED)
         return "failure", "Scan not trusted", summary
     verdict = scan["verdict"]
     if verdict == "block":

@@ -24,6 +24,7 @@ class ScanRun(BaseModel):
             "fork",
             "workflow_only_on_branch",
             "base_changed",
+            "opened_after_scan",
             "trust_off",
             "workflow_unverified_dependencies",
         ]

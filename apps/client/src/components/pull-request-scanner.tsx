@@ -19,7 +19,9 @@ function advisoryReason(scan: ScanRun, defaultBranch: string) {
     case 'workflow_only_on_branch':
       return `The scanner workflow only exists in this PR's branch, not on ${branch}.`
     case 'base_changed':
-      return 'The target branch changed after this scan started, so this result might not be genuine. Push a commit to scan again.'
+      return 'After this scan started, the target branch changed or the pull request was reopened, so this result might not be genuine. Push a commit to scan again.'
+    case 'opened_after_scan':
+      return 'This scan started before the pull request was opened. Push a new commit to scan again.'
     case 'trust_off':
       return 'Trust checks are off for this repository.'
     case 'workflow_unverified_dependencies':

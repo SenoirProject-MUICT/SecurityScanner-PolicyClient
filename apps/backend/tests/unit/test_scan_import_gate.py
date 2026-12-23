@@ -68,6 +68,7 @@ def _import(
         "event": event,
         "status": "completed",
         "conclusion": "failure",
+        "created_at": "2026-12-22T00:00:00Z",
         "run_started_at": "2026-12-22T00:00:00Z" if attempt == 1 else "2026-12-22T00:30:00Z",
         "updated_at": "2026-12-22T01:00:00Z",
         "repository": {"id": 1},
@@ -381,3 +382,63 @@ def test_a_pull_request_of_another_repository_at_the_same_commit_is_not_the_runs
     pr = _matched([forked], listed=[own, forked], head_repository=fork)
     assert pr["pr_number"] == 1
     assert _matched([], listed=[own], head_repository=fork) == {}
+
+
+OPENED_LATER = {"created_at": "2026-12-22T00:10:00Z"}
+OPENED_BEFORE = {"created_at": "2026-12-21T00:00:00Z"}
+
+
+@pytest.mark.parametrize(
+    "event", ["pull_request", "pull_request_review", "pull_request_target", "push"]
+)
+@pytest.mark.parametrize(
+    ("pull", "events"),
+    [
+        (OPENED_LATER, []),
+        (OPENED_BEFORE, ["base_ref_changed"]),
+        (OPENED_BEFORE, ["reopened"]),
+    ],
+)
+def test_why_it_is_shown_does_not_change_what_is_trusted(monkeypatch, event, pull, events):
+    monkeypatch.setattr(scan_import, "record_author", lambda *_: {"number": 1, **pull})
+    monkeypatch.setattr(
+        scan_import.scan_reviews, "queue_shared_check", lambda *_: None, raising=True
+    )
+    real = scan_import.base_changed_since
+    happened = [{"event": name, "created_at": "2026-12-22T00:05:00Z"} for name in events]
+    monkeypatch.setattr(
+        scan_import,
+        "base_changed_since",
+        lambda _client, found, run: real(
+            SimpleNamespace(issue_events=lambda _: happened), found, run
+        ),
+    )
+    single_job = "jobs:\n  scan:\n    steps:\n      - uses: " + SCANNER_ACTION + "@" + SHA + "\n"
+    _, stored = _import(
+        monkeypatch,
+        [SCAN],
+        text=single_job,
+        event=event,
+        pr={"pr_number": 1},
+        settings={"job_name": "scan"},
+    )
+    assert (stored["authority"], stored["advisory_reason"]) == ("advisory", "base_changed")
+
+
+@pytest.mark.parametrize(
+    ("reason", "opened", "started", "shown"),
+    [
+        ("base_changed", "02:30:00", "02:00:00", "opened_after_scan"),
+        # Opened before the run: the target changed, or it was reopened.
+        ("base_changed", "01:00:00", "02:00:00", "base_changed"),
+        # The opening is what started the run.
+        ("base_changed", "02:00:04", "02:00:00", "base_changed"),
+        ("base_changed", None, "02:00:00", "base_changed"),
+        ("base_changed", "02:30:00", None, "base_changed"),
+        ("fork", "02:30:00", "02:00:00", "fork"),
+        (None, "02:30:00", "02:00:00", None),
+    ],
+)
+def test_a_pull_request_opened_after_the_run_is_the_reason_shown(reason, opened, started, shown):
+    opened, started = (value and f"2026-12-23T{value}Z" for value in (opened, started))
+    assert scan_import.shown_reason(reason, opened, started) == shown

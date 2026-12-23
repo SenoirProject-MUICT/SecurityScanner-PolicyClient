@@ -7,6 +7,7 @@ from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.core.permissions import require_reviewer_or_above
 from policydesk_api.repositories import repository_integrations as repository
 from policydesk_api.schemas.scan import ScanFile, ScanFinding, ScanRun
+from policydesk_api.services.scan_import import shown_reason
 
 router = APIRouter(tags=["scans"])
 _RUN_FIELDS = ",".join(ScanRun.model_fields)
@@ -17,7 +18,7 @@ def _scan_history(
 ) -> list[ScanRun]:
     query = (
         user.supabase.table("scan_runs")
-        .select(_RUN_FIELDS)
+        .select(f"{_RUN_FIELDS},merge_requests(provider_created_at)")
         .eq("workspace_id", workspace_id)
         .eq("repository_id", repo_id)
     )
@@ -30,11 +31,25 @@ def _scan_history(
         .execute()
         .data
     )
+    rows = cast(list[dict], rows)
+    # A re-run keeps its first attempt's event, so the earliest listed start is the one that counts.
+    started: dict[int, str] = {}
+    for row in sorted(rows, key=lambda row: row["run_attempt"]):
+        if row["started_at"]:
+            started.setdefault(row["provider_run_id"], row["started_at"])
     return [
         ScanRun.model_validate(
-            {**row, "status": "scanning" if row["status"] == "pending" else row["status"]}
+            {
+                **row,
+                "status": "scanning" if row["status"] == "pending" else row["status"],
+                "advisory_reason": shown_reason(
+                    row["advisory_reason"],
+                    (row.get("merge_requests") or {}).get("provider_created_at"),
+                    started.get(row["provider_run_id"]),
+                ),
+            }
         )
-        for row in cast(list[dict], rows)
+        for row in rows
     ]
 
 

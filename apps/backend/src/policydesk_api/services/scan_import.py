@@ -276,6 +276,18 @@ def base_changed_since(client: Any, pull: dict, run: dict) -> bool:
     return False
 
 
+def shown_reason(reason: str | None, opened_at, started_at) -> str | None:
+    """The reason to tell people. Wording only: the stored reason and the trust stay as they are.
+
+    "base_changed" is also stored when the pull request did not exist yet (a push run). "started_at"
+    must come from the run's first attempt or later: a later one only keeps the stored reason.
+    """
+    opened, started = _timestamp(opened_at), _timestamp(started_at)
+    if reason == "base_changed" and opened and started and opened > started + timedelta(seconds=5):
+        return "opened_after_scan"
+    return reason
+
+
 def record_author(admin: Any, client: Any, repository_id: str, number: int) -> dict:
     """Remember the GitHub account that opened a pull request: it may not mark it safe."""
     pull = client.pull_request(number)
