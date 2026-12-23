@@ -228,12 +228,12 @@ def check_decision(client: Any, scan_run_id: str) -> str | None:
 
 
 def has_trusted_scan(client: Any, scan: dict) -> bool:
+    query = client.table("scan_runs").select("id").eq("repository_id", scan["repository_id"])
+    number = scan["pr_number"]
+    # A commit shared by several pull requests has no number.
+    query = query.is_("pr_number", "null") if number is None else query.eq("pr_number", number)
     return bool(
-        client.table("scan_runs")
-        .select("id")
-        .eq("repository_id", scan["repository_id"])
-        .eq("pr_number", scan["pr_number"])
-        .eq("head_sha", scan["head_sha"])
+        query.eq("head_sha", scan["head_sha"])
         .eq("is_current_trusted", True)
         .limit(1)
         .execute()

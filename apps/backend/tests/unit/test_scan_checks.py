@@ -240,3 +240,29 @@ def test_a_decision_made_while_the_waiting_check_was_created_is_published_again(
     github.on_check_write = lambda: setattr(queue, "decision", "safe")
     assert send(verdict="review") == "sent"
     assert queue.resent_review == 1
+
+
+def test_a_commit_shared_until_just_now_still_gets_its_failing_check(checks):
+    github, _, send = checks
+    github.pulls_at_head = [
+        {"number": 7, "state": "open", "head": {"sha": HEAD}, "base": {"ref": "main"}}
+    ]
+    assert send(pr_number=None) == "sent"
+    assert named(github) == {PLAIN: "failure"}
+
+
+@pytest.mark.parametrize(("number", "expected"), [(None, "is_"), (7, "eq")])
+def test_the_trusted_scan_lookup_handles_a_shared_commit(number, expected):
+    from unittest.mock import MagicMock
+
+    from policydesk_api.repositories import scan_reviews
+
+    client = MagicMock()
+    query = client.table.return_value.select.return_value
+    for method in ("eq", "is_", "limit"):
+        getattr(query, method).return_value = query
+    query.execute.return_value.data = []
+    scan = {"repository_id": "repo", "pr_number": number, "head_sha": HEAD}
+    assert scan_reviews.has_trusted_scan(client, scan) is False
+    used = [c for c in query.method_calls if c[1] and c[1][0] == "pr_number"]
+    assert [name for name, *_ in used] == [expected]

@@ -198,6 +198,12 @@ def _event(name, at):
         ({"events": [_event("base_ref_changed", "01:30:00")]}, False),
         ({"events": [_event("base_ref_changed", "02:30:00")]}, True),
         ({"events": [_event("base_ref_changed", "01:59:58")]}, True),  # inside the margin
+        ({"events": [_event("base_ref_changed", "01:58:31")]}, True),  # 90 seconds of clock skew
+        ({"events": [_event("base_ref_changed", "01:58:29")]}, False),
+        # GitHub logs only this when the target branch is deleted and the pull request moved.
+        ({"events": [_event("automatic_base_change_succeeded", "02:30:00")]}, True),
+        ({"events": [_event("automatic_base_change_succeeded", "01:30:00")]}, False),
+        ({"events": [_event("reopened", "02:00:30")]}, True),
         ({"events": [_event("reopened", "01:59:59")]}, False),  # the event that started the run
         ({"events": [_event("reopened", "02:30:00")]}, True),
         ({"opened": "2026-12-23T02:30:00Z"}, True),  # opened after the run: it was not this one's
@@ -213,3 +219,42 @@ def test_a_commit_shared_by_two_pull_requests_is_marked_so():
     run = {"pull_requests": [{**pull, "number": 1}, {**pull, "number": 2}]}
     repo = {"provider_repository_id": 12}
     assert scan_import._pull_request(None, None, repo, run, "c" * 40) == {"shared_commit": True}
+
+
+def _head_pull(number, ref="feature", **extra):
+    head = {"sha": "c" * 40, "ref": ref}
+    return {"number": number, "head": head, "base": {"repo": {"id": 12}}, "state": "open", **extra}
+
+
+def _matched(of_branch, listed=None):
+    from unittest.mock import MagicMock
+
+    run = {
+        "event": "pull_request",
+        "head_branch": "feature",
+        "created_at": "2026-12-23T02:00:00Z",
+        "pull_requests": [_head_pull(1)] if listed is None else listed,
+    }
+    client = SimpleNamespace(pull_requests_for_branch=lambda owner, branch: of_branch)
+    repo = {
+        "id": "repo",
+        "workspace_id": "ws",
+        "owner": "octo",
+        "provider_repository_id": 12,
+        "html_url": "https://github.com/octo/skills",
+    }
+    return scan_import._pull_request(MagicMock(), client, repo, run, "c" * 40)
+
+
+def test_a_sibling_closed_before_the_import_still_makes_the_commit_shared():
+    sibling = _head_pull(2, state="closed", closed_at="2026-12-23T02:00:10Z")
+    assert _matched([_head_pull(1), sibling]) == {"shared_commit": True}
+
+
+def test_a_pull_request_closed_before_the_run_is_no_sibling():
+    old = _head_pull(2, state="closed", closed_at="2026-12-22T09:00:00Z")
+    assert _matched([_head_pull(1), old])["pr_number"] == 1
+
+
+def test_a_pull_request_of_another_branch_at_the_same_commit_is_not_the_runs():
+    assert _matched([], listed=[_head_pull(1, ref="other")]) == {}

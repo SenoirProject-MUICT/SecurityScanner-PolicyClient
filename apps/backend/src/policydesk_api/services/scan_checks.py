@@ -37,8 +37,8 @@ UNTRUSTED = {
 UNFINISHED = "The security scan did not finish. Re-run the workflow or push a commit."
 OUTDATED = "Update the scanner workflow from Zentra, then push a commit."
 SHARED = (
-    "Two or more open pull requests share this commit, so Zentra cannot tell which one this check "
-    "is about. Push a separate commit to one of them."
+    "Several pull requests share this commit, or did when the scan ran, so Zentra cannot tell "
+    "which one the scan is about. A new commit solves this: push one while only one is open."
 )
 
 
@@ -152,7 +152,8 @@ def _shared(reader, writer, scan: dict, provider_id: int, default: str, app_id: 
         if pull.get("state") == "open" and (pull.get("head") or {}).get("sha") == head
     ]
     gated = _workflow(reader, path, head) or _workflow(reader, path, f"refs/heads/{default}")
-    if len(pulls) > 1 and gated:
+    # One may have been closed since the run: the import still could not say which it belonged to.
+    if pulls and gated:
         github = writer()
         for ref in sorted({(pull.get("base") or {}).get("ref") for pull in pulls}):
             name = review_check_name(ref, default)

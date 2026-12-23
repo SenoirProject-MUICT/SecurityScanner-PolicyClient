@@ -82,7 +82,7 @@ For every scan of an open pull request from the two-job workflow, the Zentra App
 | Trusted: block, or the scan did not finish | failure |
 | Trusted: review | waiting (not completed), then success or failure after the decision |
 | Untrusted (fork, changed workflow, changed target branch, trust off) | failure, saying what to do |
-| Two open pull requests share the commit | failure, saying so |
+| Another pull request from the same branch shares the commit, or did when the scan ran | failure, saying so |
 | No scan at all | no check, so a required check stays pending |
 
 It is never neutral or skipped, because GitHub counts both as passed. Every success, automatic ones
@@ -90,7 +90,7 @@ included, needs the same base branch and base commit verification as an approval
 the check again without waiting for a new run, and so does any sync or reconciliation that sees another
 target branch. A run is trusted only when the workflow file is the same on the pull request's commit,
 the default branch and the target branch, and the pull request was not retargeted, reopened or opened
-after the run started (read from GitHub's issue events; if they cannot be read the scan is imported
+after the run started, including a base moved because its branch was deleted (read from GitHub's issue events; if they cannot be read the scan is imported
 later, not trusted blindly).
 
 **Names.** GitHub ties a required check to a commit and an App, not to a pull request. So

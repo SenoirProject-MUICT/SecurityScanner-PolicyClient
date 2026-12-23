@@ -113,6 +113,13 @@ class GitHubScans:
             raise GitHubError("This pull request has too many events to check.")
         return events
 
+    def pull_requests_for_branch(self, owner: str, branch: str) -> list[dict]:
+        """Every pull request from a branch of this repository, closed ones included."""
+        pulls = self._items("/pulls", None, 300, state="all", head=f"{owner}:{branch}")
+        if len(pulls) >= 300:
+            raise GitHubError("This branch has too many pull requests to check.")
+        return pulls
+
     def jobs(self, run_id: int, attempt: int, *, limit: int = 1000) -> list[dict]:
         return self._items(f"/actions/runs/{run_id}/attempts/{attempt}/jobs", "jobs", limit)
 

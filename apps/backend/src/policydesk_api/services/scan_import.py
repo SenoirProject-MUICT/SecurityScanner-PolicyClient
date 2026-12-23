@@ -208,6 +208,27 @@ def scan_outcome(
     }
 
 
+BASE_CHANGE_MARGIN = timedelta(seconds=90)
+
+
+def _open_sibling(client: Any, repo: dict, run: dict, number: int) -> bool:
+    """Another pull request from the run's branch that was open when or after the run started.
+
+    A run is matched by commit, and a sibling closed before the import no longer shows as open.
+    """
+    started = _timestamp(run.get("created_at"))
+    if started is None:
+        raise GitHubError("GitHub did not provide the scan run\u2019s start time.")
+    for pull in client.pull_requests_for_branch(repo["owner"], run["head_branch"]):
+        base = (pull.get("base") or {}).get("repo") or {}
+        if pull.get("number") == number or base.get("id") != repo["provider_repository_id"]:
+            continue
+        closed = _timestamp(pull.get("closed_at"))
+        if pull.get("state") == "open" or closed is None or closed > started - BASE_CHANGE_MARGIN:
+            return True
+    return False
+
+
 def base_changed_since(client: Any, pull: dict, run: dict) -> bool:
     """Whether the run may have run another target branch's workflow than the one seen now.
 
@@ -218,12 +239,19 @@ def base_changed_since(client: Any, pull: dict, run: dict) -> bool:
     started = _timestamp(run.get("created_at"))
     if started is None:
         raise GitHubError("GitHub did not provide the scan run’s start time.")
-    margin = timedelta(seconds=5)
+    # GitHub's event and run clocks can disagree. A base change counts from well before the run.
+    # Reopening and opening are also what start a run, so only clearly later ones count.
+    later = started + timedelta(seconds=5)
     opened = _timestamp(pull.get("created_at"))
-    if opened is None or opened > started + margin:
+    if opened is None or opened > later:
         return True
-    # Reopening is also what starts a run, so only one clearly later than the run counts.
-    limits = {"base_ref_changed": started - margin, "reopened": started + margin}
+    changed_base = started - BASE_CHANGE_MARGIN
+    limits = {
+        "base_ref_changed": changed_base,
+        # The only event GitHub logs when the target branch is deleted and the base moves.
+        "automatic_base_change_succeeded": changed_base,
+        "reopened": later,
+    }
     for event in client.issue_events(pull["number"]):
         if limit := limits.get(event.get("event")):
             changed = _timestamp(event.get("created_at"))
@@ -255,12 +283,17 @@ def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: s
         if _identifier(pull.get("number"))
         and (pull.get("base", {}).get("repo") or {}).get("id") == provider_id
         and pull.get("head", {}).get("sha") == head_sha
+        # The run's own branch: another branch at the same commit is another pull request.
+        and pull.get("head", {}).get("ref") == run.get("head_branch")
     ]
     # A shared commit can belong to multiple pull requests. Avoid attributing evidence arbitrarily.
     if len(matching) != 1:
         return {"shared_commit": True} if matching else {}
     pull = matching[0]
     number = pull["number"]
+    if run.get("head_branch") and run.get("event") in ("pull_request", "pull_request_target"):
+        if _open_sibling(client, repo, run, number):
+            return {"shared_commit": True}
     response = (
         admin.table("merge_requests")
         .select("id")
