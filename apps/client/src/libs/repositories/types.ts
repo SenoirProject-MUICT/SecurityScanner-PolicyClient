@@ -112,6 +112,12 @@ export type PendingInstallation = {
   installationId: number
   accountLogin: string
   accountType: 'User' | 'Organization'
+  avatarUrl?: string | null
+  /** The GitHub login of the person choosing. */
+  viewerLogin?: string | null
+  repositoryCount?: number | null
+  /** Organizations left out until their installation grants the App's Members permission. */
+  awaitingPermission?: string[]
 }
 
 /** What `GET /integrations/github/app/status` says about the one GitHub App of this installation. No secrets. */
@@ -140,12 +146,16 @@ export type StartGithubAppResult =
   | { kind: 'form'; postUrl: string; manifest: string }
   | { kind: 'connected'; status: GithubAppStatus }
 
+/** Whether accounts other than the App's own can install it. "unknown" when GitHub did not say. */
+export type AppVisibility = 'public' | 'private' | 'unknown'
+
 export type ConnectOptions = { /** Go to GitHub's install page to add another account. */ newAccount?: boolean }
 
 export type RepositoryIntegrationRepository = {
   /** Whether this server has a GitHub App set up. */
   getStatus(): Promise<{ configured: boolean }>
   getAppStatus(workspaceId: string): Promise<GithubAppStatus>
+  getAppVisibility(refresh: boolean): Promise<AppVisibility>
   startAppManifest(workspaceId: string, input: StartGithubAppInput): Promise<StartGithubAppResult>
   connect(workspaceId: string, options?: ConnectOptions): Promise<ConnectResult>
   listPendingInstallations(workspaceId: string, token: string): Promise<PendingInstallation[]>

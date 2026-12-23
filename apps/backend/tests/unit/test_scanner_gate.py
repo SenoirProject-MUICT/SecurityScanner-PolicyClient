@@ -333,7 +333,7 @@ def test_detection_flags_a_pull_request_workflow_that_cannot_read_the_decision(
 def test_new_apps_ask_for_actions_write_to_re_run_the_decision_job():
     from policydesk_api.services.github_app_setup import _manifest
 
-    permissions = _manifest("Zentra", "http://app", "http://api", False)["default_permissions"]
+    permissions = _manifest("Zentra", "http://app", "http://api")["default_permissions"]
     assert (permissions["checks"], permissions["actions"]) == ("write", "write")
 
 

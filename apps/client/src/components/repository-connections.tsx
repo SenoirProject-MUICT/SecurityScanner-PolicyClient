@@ -10,13 +10,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AllPullRequests } from '@/components/all-pull-requests'
 import { GithubSyncMenu, GithubSyncNotice } from '@/components/github-sync'
 import { LinkRepositoriesDialog } from '@/components/link-repositories-dialog'
-import { RepositoryConnectCard } from '@/components/repository-connect-card'
+import { GithubConnectState } from '@/components/github/connect-state'
+import { Avatar } from '@/components/ui/avatar'
 import { PageHeading } from '@/components/page-heading'
 import { RepositoryList, RepositoryListSkeleton } from '@/components/repository-list'
 import { formatAsOf } from '@/libs/repositories/format'
 import { useMergedCount } from '@/libs/repositories/merged-count'
 import { isFirstImport, useGithubStatus, useRepositoryConnectionActions, useRepositoryConnections } from '@/libs/repositories/hooks'
 import { connectionProblem, countsAsOf } from '@/libs/repositories/sync-health'
+import type { GithubCallbackReason } from '@/libs/repositories/callback'
 import { useConnectGithub } from '@/libs/repositories/use-connect-github'
 import { useWorkspacePermissions } from '@/libs/workspaces/hooks'
 import type { RepositoryConnection } from '@/libs/repositories'
@@ -24,13 +26,19 @@ import type { RepositoryConnection } from '@/libs/repositories'
 type AreaView = 'open' | 'merged' | 'repositories'
 
 type RepositoryConnectionsProps = {
-  isChoosingAccount?: boolean
-  focusConnect?: boolean
-  /** What GitHub sent the user back with; shown under the page title. */
+  /** Where focus goes once a picker or finishing step has gone. */
+  focusOn?: 'connect' | 'heading'
+  /** Why GitHub sent the person back without a connection. */
+  failure?: GithubCallbackReason
+  onDismissFailure?: () => void
+  /** The account picker or the finishing step; it takes the empty state's place. */
+  linkingStep?: ReactNode
+  /** The one-line notice for a failure while already connected. */
   children?: ReactNode
 }
 
-export function RepositoryConnections({ isChoosingAccount = false, focusConnect = false, children }: RepositoryConnectionsProps) {
+export function RepositoryConnections({ focusOn, failure, onDismissFailure, linkingStep, children }: RepositoryConnectionsProps) {
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const { canConnectGitHub, isLoading: isAccessLoading } = useWorkspacePermissions()
   const { connections, isLoading, error, refetch } = useRepositoryConnections()
   const { configured, isLoading: isStatusLoading } = useGithubStatus()
@@ -78,16 +86,18 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
     : null
 
   const isPending = isLoading || isAccessLoading || (!connection && isStatusLoading)
-  const description = isPending
+  // While an account is being chosen or linked, that step is the page: also for a workspace that already has one.
+  const importing = !linkingStep && connection !== null && isFirstImport(connection)
+  const hasHeadingFocus = focusOn === 'heading' && connection !== null
+  useEffect(() => { if (hasHeadingFocus) headingRef.current?.focus() }, [hasHeadingFocus])
+  const description = linkingStep ? null : isPending
     ? <Skeleton aria-hidden="true" className="h-5 w-60" />
-    : !connection ? 'Connect GitHub to review pull requests here.'
-      : isFirstImport(connection) ? 'Importing repositories from GitHub…'
-        : repositories.length === 0 ? null
+    : !connection || importing || repositories.length === 0 ? null
           : total === 0 ? 'No open pull requests.'
             : countsFrom ? `${plural(total, 'open pull request')} as of ${formatAsOf(countsFrom)}.`
               : `${plural(total, 'open pull request')} across ${plural(withOpen, 'repository', 'repositories')}.`
   const canAdd = connection && canConnectGitHub && repositories.length > 0
-  const actions = connection && !isPending && <>
+  const actions = connection && !isPending && !linkingStep && <>
     {syncMenu}
     {canAdd && <Button className="shrink-0 rounded-[var(--radius-control)] px-3.5 max-sm:h-11" disabled={isSyncing || connection.status !== 'active'} onClick={() => setLinkTargetId(connection.id)}>
       <Plus aria-hidden="true" data-icon="inline-start" /><span>Add<span className="max-sm:sr-only"> repositories</span></span>
@@ -95,13 +105,16 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
   </>
 
   return <div className="w-full">
-    <PageHeading title="Repository" description={description} actions={actions || (isPending ? <span className="block h-9 sm:h-9" aria-hidden="true" /> : null)} />
-    {children}
+    <PageHeading titleRef={headingRef} title="Repository" description={description} actions={actions || (isPending ? <span className="block h-9 sm:h-9" aria-hidden="true" /> : null)} />
+    {connection && children}
     {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>}
+    {importing && <ImportNotice connection={connection} count={repositories.length} canManage={canConnectGitHub} onChoose={() => setLinkTargetId(connection.id)} />}
     {isPending
       ? <RepositoryListSkeleton />
+      : linkingStep ? linkingStep
       : !connection
-        ? !isChoosingAccount && <RepositoryConnectCard canManage={canConnectGitHub} isConfigured={configured} isConnecting={isConnecting} takeFocus={focusConnect} onConnect={() => void startConnect()} />
+        ? <GithubConnectState canManage={canConnectGitHub} isConfigured={configured} isConnecting={isConnecting} failure={failure} takeFocus={focusOn === 'connect'}
+            onConnect={(options) => { if (failure) onDismissFailure?.(); void startConnect(options) }} />
         : repositories.length
           ? <Tabs value={view} onValueChange={(next) => setParams((current) => {
               const nextParams = new URLSearchParams(current)
@@ -119,6 +132,7 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
               <TabsContent value="merged">{notice}<AllPullRequests state="merged" linkedRepositoryIds={linkedIds} isImporting={isSyncing || isFirstImport(connection)} syncKey={syncKey} /></TabsContent>
               <TabsContent value="repositories"><RepositoryList repositories={repositories} countsFrom={countsFrom} isSyncing={isSyncing} now={now} notice={notice} /></TabsContent>
             </Tabs>
+          : importing ? <RepositoryListSkeleton />
           : <>
               {notice}
               <NoRepositories connection={connection} canManage={canConnectGitHub} isSyncing={isSyncing} onAddRepositories={() => setLinkTargetId(connection.id)} />
@@ -131,7 +145,7 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
       <AlertDialogContent finalFocus={() => document.getElementById('connect-github') ?? syncMenuRef.current ?? true}>
         <AlertDialogHeader>
           <AlertDialogTitle>Disconnect GitHub?</AlertDialogTitle>
-          <AlertDialogDescription>{disconnectTarget?.accountLogin} will be disconnected and its imported pull requests removed from the review queue. Your policies are not affected. The app stays installed on GitHub until you remove it there, and you can connect again at any time.</AlertDialogDescription>
+          <AlertDialogDescription>{disconnectTarget?.accountLogin} will be disconnected. This permanently deletes, for its repositories, the imported pull requests, scan results and findings, security review decisions and their history, and scanner settings. Connecting again imports pull requests, but deleted reviews do not come back. Your policies and the training samples already collected are kept. The app stays installed on GitHub until you remove it there.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
@@ -145,7 +159,7 @@ export function RepositoryConnections({ isChoosingAccount = false, focusConnect 
 type NoRepositoriesProps = { connection: RepositoryConnection; canManage: boolean; isSyncing: boolean; onAddRepositories: () => void }
 
 function NoRepositories({ connection, canManage, isSyncing, onAddRepositories }: NoRepositoriesProps) {
-  if (isFirstImport(connection) || (isSyncing && !connection.repositories.length)) return <div role="status" className="flex items-center gap-3 rounded-[var(--radius-surface)] border border-dashed border-[var(--border-default)] p-6 text-muted-foreground">
+  if (isSyncing && !connection.repositories.length) return <div role="status" className="flex items-center gap-3 rounded-[var(--radius-surface)] border border-dashed border-[var(--border-default)] p-6 text-muted-foreground">
     <LoaderCircle aria-hidden="true" className="size-5 shrink-0 animate-spin" />Importing repositories and open pull requests from GitHub. This page updates by itself.
   </div>
   // The notice above already explains why nothing could be read.
@@ -158,6 +172,22 @@ function NoRepositories({ connection, canManage, isSyncing, onAddRepositories }:
     {canManage && (seesNothing
       ? <Button variant="outline" className="rounded-[var(--radius-control)] max-sm:h-11" nativeButton={false} render={<a role="link" href={connection.manageUrl} target="_blank" rel="noreferrer" />}><ExternalLink aria-hidden="true" data-icon="inline-start" />Give access on GitHub</Button>
       : <Button variant="outline" className="rounded-[var(--radius-control)] max-sm:h-11" onClick={onAddRepositories}><Plus aria-hidden="true" data-icon="inline-start" />Add repositories</Button>)}
+  </div>
+}
+
+/** The account that was just connected, and how far its first import has got. */
+function ImportNotice({ connection, count, canManage, onChoose }: { connection: RepositoryConnection; count: number; canManage: boolean; onChoose: () => void }) {
+  const isOrganization = connection.accountType === 'Organization'
+  return <div className="mb-4 flex flex-col gap-3">
+    <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+      <Avatar name={connection.accountLogin} size={24} shape={isOrganization ? 'workspace' : 'person'} />
+      <span className="font-medium [overflow-wrap:anywhere]">{connection.accountLogin}</span>
+      <span className="text-muted-foreground">{isOrganization ? 'Organization' : 'Personal account'} · connected just now</span>
+    </p>
+    <p role="status" className="text-sm text-muted-foreground">
+      Importing pull requests from {count ? plural(count, 'repository', 'repositories') : 'your repositories'}. Each one appears here when it’s ready.
+      {canManage && count > 0 && <>{' '}<button type="button" className="-my-3 py-3 text-foreground underline underline-offset-2 sm:my-0 sm:py-0" onClick={onChoose}>Choose repositories</button></>}
+    </p>
   </div>
 }
 

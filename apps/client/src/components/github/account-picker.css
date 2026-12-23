@@ -1,0 +1,35 @@
+.pk { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 520px; margin: 0 auto; }
+.pk-heading { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; overflow-wrap: anywhere; }
+.pk-intro, .pk-other, .pk-consequence, .pk-none { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.pk-viewer { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; color: var(--text-primary); }
+.pk-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+.pk-find { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border-default); }
+.pk-find svg { width: 16px; height: 16px; flex: none; color: var(--text-muted); }
+.pk-find input { width: 100%; min-height: 44px; border: 0; background: none; font-size: 14px; }
+.pk-list { margin: 0; padding: 0; list-style: none; }
+.pk-list-scroll { max-height: 264px; overflow-y: auto; }
+.pk-list li + li { border-top: 1px solid var(--border-subtle); }
+.pk-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px; }
+label.pk-row { cursor: pointer; }
+label.pk-row:hover { background: var(--surface-hover); }
+label.pk-row:has(input:checked) { background: var(--surface-selected); }
+label.pk-row input { flex: none; width: 18px; height: 18px; accent-color: var(--brand); }
+.pk-account { display: flex; min-width: 0; flex-direction: column; overflow-wrap: anywhere; }
+.pk-name { font-weight: 500; }
+.pk-meta { color: var(--text-muted); font-size: 13px; }
+.pk-link { border: 0; background: none; padding: 0; color: var(--text-primary); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.pk-foot { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--border-default); padding-top: 12px; }
+.pk-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pk-connect { max-width: 100%; min-width: 0; }
+.pk-connect[aria-disabled='true'] { opacity: 0.5; }
+
+/* On a phone the button is fixed to the bottom. It leaves the page to get there: the page is transformed. */
+.pk-docked { padding-bottom: 190px; }
+.pk-docked .pk-row { min-height: 64px; }
+.pk-docked .pk-link { display: inline-flex; min-height: 44px; align-items: center; }
+.pk-foot-dock { position: fixed; inset-inline: 0; bottom: 0; z-index: 30; background: var(--surface-panel); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+.pk-foot-dock .pk-actions { flex-direction: column; }
+.pk-foot-dock .pk-actions > * { width: 100%; min-height: 48px; }
+@media (prefers-reduced-motion: reduce) {
+  .pk .animate-spin { animation-duration: 2.4s; }
+}

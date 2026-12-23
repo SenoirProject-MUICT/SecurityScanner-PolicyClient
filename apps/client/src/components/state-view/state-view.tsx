@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from 'react'
+import type { ComponentType, ReactNode, Ref } from 'react'
 import { AlertCircle, Info, WifiOff } from 'lucide-react'
 import { cn } from '@/libs/utils'
 import { Button } from '@/components/ui/button'
@@ -28,6 +28,9 @@ export interface StateViewAction {
   onClick?: () => void
   href?: string
   disabled?: boolean
+  /** Under way: the button stays focusable and ignores presses. */
+  busy?: boolean
+  id?: string
 }
 
 export interface StateViewProps {
@@ -39,6 +42,10 @@ export interface StateViewProps {
   action?: StateViewAction
   secondaryAction?: StateViewAction
   headingLevel?: 1 | 2 | 3 | 4 | 5 | 6
+  /** Lets a caller move focus to the heading, so it is read first. */
+  headingRef?: Ref<HTMLHeadingElement>
+  /** A small muted line under the actions. */
+  quiet?: ReactNode
   className?: string
   'data-testid'?: string
 }
@@ -105,7 +112,7 @@ function renderPrimaryAction(action: StateViewAction) {
     )
   }
   return (
-    <Button type="button" onClick={action.onClick} disabled={action.disabled}>
+    <Button type="button" id={action.id} onClick={action.onClick} disabled={action.disabled || action.busy} focusableWhenDisabled={action.busy} className={cn(action.busy && 'aria-disabled:opacity-50')}>
       {content}
     </Button>
   )
@@ -120,6 +127,8 @@ export function StateView({
   action,
   secondaryAction,
   headingLevel = 2,
+  headingRef,
+  quiet,
   className,
   'data-testid': testId,
 }: StateViewProps) {
@@ -159,7 +168,7 @@ export function StateView({
         {illustration ?? defaultIllustration(kind)}
       </EmptyMedia>
       <EmptyHeader className="state-view-header">
-        <Heading className="state-view-title">{title}</Heading>
+        <Heading ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="state-view-title">{title}</Heading>
         {description && <p className="state-view-description">{description}</p>}
       </EmptyHeader>
       {hasActions && (
@@ -168,6 +177,7 @@ export function StateView({
           {secondaryAction && renderActionLink(secondaryAction)}
         </EmptyContent>
       )}
+      {quiet && <p className="state-view-quiet">{quiet}</p>}
     </Empty>
   )
 }

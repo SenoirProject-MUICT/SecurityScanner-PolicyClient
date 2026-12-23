@@ -119,7 +119,7 @@ test.describe('Repository and Workspace GitHub settings', () => {
       const adminReads: string[] = []
       page.on('request', (request) => { if (new URL(request.url()).pathname === '/api/v1/platform/github') adminReads.push(request.url()) })
       await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
-      await expect(page.getByText('Ask the workspace owner to connect GitHub.')).toBeVisible()
+      await expect(page.getByText(/^Only a workspace owner can connect it\. Ask /)).toBeVisible()
       await expect(page.getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0)
 
       await page.goto(`/${team.workspaceId}/workspace-management?section=integrations`)

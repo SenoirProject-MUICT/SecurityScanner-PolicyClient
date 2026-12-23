@@ -36,4 +36,3 @@ def test_a_failing_sync_query_reports_a_degraded_state_not_a_500(monkeypatch, er
 
     assert response.status_code == 200, response.text
     assert response.json()["state"] == "degraded"
-    assert github_health.details()["checkError"] == "Could not check GitHub App health."

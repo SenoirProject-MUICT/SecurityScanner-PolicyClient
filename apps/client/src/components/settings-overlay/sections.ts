@@ -114,7 +114,7 @@ export const SECTIONS: SectionDef[] = [
     keywords: ['github', 'app', 'sync', 'connection', 'replace'],
     rows: [
       { rowId: 'github-connection', label: 'Connection', keywords: ['status', 'suspended', 'uninstalled'] },
-      { rowId: 'github-sync', label: 'Sync health', keywords: ['failing', 'repositories', 'permission'] },
+      { rowId: 'github-visibility', label: 'Who can install it', keywords: ['public', 'private', 'install', 'organization'] },
       { rowId: 'github-replace', label: 'Replace the GitHub App', keywords: ['replace', 'recreate'] },
     ],
     Component: lazy(() => import('./sections/admin/admin-github-section')),

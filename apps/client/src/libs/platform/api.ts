@@ -52,7 +52,6 @@ export const getPlatformGithub = () => apiRequest<PlatformGithubInfo>(ApiRoute.p
 export function startPlatformGithubManifest(input: PlatformGithubManifestInput) {
   const data: Record<string, unknown> = { target: input.target }
   if (input.target === 'organization' && input.organization) data.organization = input.organization
-  if (input.public !== undefined) data.public = input.public
   if (input.replace) data.replace = true
   if (input.confirmSlug !== undefined) data.confirmSlug = input.confirmSlug
   return apiRequest<PlatformGithubManifestResult>(ApiRoute.platform.githubAppManifest, {

@@ -6,9 +6,8 @@ membership at all. Each actor gets a fresh workspace so one sweep cannot
 disturb the next.
 
 The route table this asserts lives in the pull request description. The
-GitHub App connection is the one deliberate exception to per-workspace
-scoping: any active owner of ANY workspace may use it (product decision), so
-the "security admin of this workspace" row is refused there.
+GitHub App connection belongs to the active owner of the workspace; owning
+some other workspace gives nothing (product decision).
 """
 
 import pytest
@@ -26,7 +25,7 @@ WRITE_DECISIONS = (
 MANAGE_MEMBERS = "Only the workspace owner can manage members."
 OWNER_SETTINGS = "Only the workspace owner can change policy review."
 OWNER_GITHUB = (
-    "Only an owner of a workspace who belongs to it can connect GitHub or manage its repositories."
+    "Only the owner of this workspace can connect GitHub or manage its repositories."
 )
 MANAGE_KEYS = "Only a security admin or the owner can manage API keys."
 OWNER_REQUIRED = "The workspace owner cannot be removed or demoted. Transfer ownership first."
@@ -296,7 +295,7 @@ def _rows():
                 STRANGER: (403, NOT_A_MEMBER),
             },
         ),
-        # --- the GitHub App connection: an owner of at least one workspace ---
+        # --- the GitHub App connection: this workspace's owner ---
         (
             "GET /integrations/github/install-url",
             ("get", "/integrations/github/install-url"),
@@ -629,7 +628,7 @@ def world(person, github):
     label = owner.post("/labels", workspace, json={"name": "Alpha"}).json()
     unused_label = owner.post("/labels", workspace, json={"name": "Beta"}).json()
 
-    installation = github.install("matrix-repo")
+    installation = github.install("matrix-repo", owned=True)
     github.open_pull(installation, "matrix-repo", 1, title="Matrix pull")
     owner.connect(workspace, installation)
     connection = owner.connections(workspace)[0]
@@ -743,6 +742,20 @@ def test_an_owner_of_another_workspace_cannot_use_this_workspaces_github_connect
 
     # And nothing of the workspace's own connection changed.
     assert world["owner"].connections(workspace)
+
+
+def test_a_member_who_owns_another_workspace_cannot_manage_this_ones_connection(world):
+    """It takes this workspace's owner; being a member who owns a different one is not enough."""
+    member, workspace, connection = world["security_admin"], world["workspace"], world["connection"]
+    member.new_workspace("Elsewhere")
+
+    for response in (
+        member.get("/integrations/github/install-url", workspace),
+        member.post(f"/repository-connections/{connection}/sync", workspace),
+        member.delete(f"/repository-connections/{connection}", workspace),
+    ):
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"] == OWNER_GITHUB
 
 
 def _outsider_owner(person):

@@ -210,6 +210,10 @@ def record_delivery(
     """Store the delivery for replay protection. Returns the row to process in the background, if any."""
     admin = get_admin_client()
     action = payload.get("action")
+    # The App is public, so strangers can install it and GitHub sends their events too. An installation no
+    # workspace linked costs this one lookup: nothing is stored or processed.
+    if (payload.get("installation") or {}).get("id") and not _connection_for(admin, payload):
+        return "ignored", None
     delivery = repository.create_delivery_row(admin, delivery_id, event, action)
     if delivery is None:
         delivery = repository.claim_failed_delivery_row(admin, delivery_id, event, action)

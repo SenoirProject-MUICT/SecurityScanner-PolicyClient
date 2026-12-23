@@ -24,8 +24,6 @@ from fastapi import HTTPException
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import (
-    has_any_active_owner,
-    is_active_member,
     is_active_owner,
     require_github_connection_manager,
     require_reviewer_or_above,
@@ -88,7 +86,6 @@ def start(
     workspace_id: str,
     target: Target,
     organization: str | None,
-    public: bool,
     confirm_replace: bool,
 ) -> dict:
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
@@ -117,7 +114,6 @@ def start(
             "n": nonce,
             "t": target,
             "o": login or "",
-            "p": public,
             "r": replacing,
         },
         _signing_secret(),
@@ -129,14 +125,13 @@ def start(
         target,
         replacing,
     )
-    return _start_response(state, login, target, public)
+    return _start_response(state, login, target)
 
 
 def start_for_platform(
     user: AuthenticatedUser,
     target: Target,
     organization: str | None,
-    public: bool,
     *,
     replace: bool = False,
     confirm_slug: str | None = None,
@@ -175,7 +170,6 @@ def start_for_platform(
             "n": nonce,
             "t": target,
             "o": login or "",
-            "p": public,
             "r": replace,
             "app": int(stored.app_id) if stored else None,
         },
@@ -183,14 +177,14 @@ def start_for_platform(
         PURPOSE,
     )
     logger.info("GitHub App setup started origin=setup target=%s", target)
-    return _start_response(state, login, target, public)
+    return _start_response(state, login, target)
 
 
 def _server_configured() -> bool:
     return get_github_app().configured
 
 
-def _start_response(state: str, login: str | None, target: Target, public: bool) -> dict:
+def _start_response(state: str, login: str | None, target: Target) -> dict:
     settings = get_settings()
     web = get_github_app().web_url
     registration = (
@@ -199,7 +193,7 @@ def _start_response(state: str, login: str | None, target: Target, public: bool)
     name = f"Policy Desk {secrets.token_hex(3)}"
     return {
         "postUrl": f"{registration}?{urlencode({'state': state})}",
-        "manifest": _manifest(name, settings.app_base_url, settings.api_base_url, public),
+        "manifest": _manifest(name, settings.app_base_url, settings.api_base_url),
         "state": state,
         "expiresInSeconds": STATE_TTL_SECONDS,
         "appName": name,
@@ -233,9 +227,7 @@ def complete(code: str | None, state: str | None, error: str | None) -> SetupOut
             raise SetupRejected("invalid_state", workspace_id)
         # Roles may have changed while the owner was on GitHub. Same rule that issued the state, checked
         # against the workspace in the state (which is signed) and never one named in the request.
-        if not is_active_member(admin, data["w"], data["u"]) or not has_any_active_owner(
-            admin, data["u"]
-        ):
+        if not is_active_owner(admin, data["w"], data["u"]):
             raise SetupRejected("not_admin", workspace_id)
         if error:
             raise SetupRejected(
@@ -358,13 +350,15 @@ def status(user: AuthenticatedUser, workspace_id: str) -> dict:
         can_manage and source == "in_app" and _may_replace(admin, stored.workspace_id, user.id)
     )
     connections = repository_integrations.list_connection_rows(user.supabase, workspace_id)
+    # The App's account is only this workspace's business when the App was registered from this workspace.
+    own = stored is not None and stored.workspace_id == workspace_id
     return {
         "configured": app.configured,
         "source": source,
         "appSlug": app.settings.github_app_slug or None,
         "appName": stored.name if stored else None,
         "appUrl": stored.html_url if stored else None,
-        "target": {"type": stored.target_type, "login": stored.target_login} if stored else None,
+        "target": {"type": stored.target_type, "login": stored.target_login} if own else None,
         "connectedAt": stored.created_at if stored else None,
         "installation": {"connected": bool(connections), "count": len(connections)},
         "canManage": can_manage,
@@ -415,7 +409,7 @@ def _target_login(target: Target, organization: str | None) -> str | None:
     return organization
 
 
-def _manifest(name: str, app_url: str, api_url: str, public: bool) -> dict:
+def _manifest(name: str, app_url: str, api_url: str) -> dict:
     api = api_url.rstrip("/")
     manifest: dict = {
         "name": name[:APP_NAME_MAX],
@@ -423,13 +417,17 @@ def _manifest(name: str, app_url: str, api_url: str, public: bool) -> dict:
         "redirect_url": f"{api}/api/v1/integrations/github/app/callback",
         "callback_urls": [f"{api}/api/v1/integrations/github/callback"],
         "request_oauth_on_install": True,
-        "public": public,
+        # Always public: each workspace owner installs it on their own account or organization. A private App
+        # can only be installed on the account it is registered under.
+        "public": True,
         # Reading checks, and merging, closing and reopening as the person who asks. "actions" reads workflow
         # runs, job logs and artifacts, and re-runs the decision job after a review ("checks: write" is for
         # the "Zentra security review" check run it reads). "workflows: write" is what GitHub requires to
         # add the scanner workflow in the setup pull request.
         "default_permissions": {
             "metadata": "read",
+            # An organization permission: connecting an organization checks that the person owns it.
+            "members": "read",
             "pull_requests": "write",
             "contents": "write",
             "workflows": "write",

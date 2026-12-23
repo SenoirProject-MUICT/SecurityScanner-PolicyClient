@@ -9,6 +9,7 @@ test.skip(({ mode }) => mode !== 'mock', 'Phone layout is tested against mocked 
 test.describe('Administration: phone layout', () => {
   test('lists Administration rows with trailing text, shows sticky save bar on Rate limits, and navigates back @mobile', async ({ page }) => {
     await fakePlatformAdmin(page, {
+      github: { checkError: 'Could not check GitHub App health.' },
       owner: {
         owner: { name: 'Mali Srisuk', since: '2026-11-12T00:00:00Z' },
         pendingTransfer: {

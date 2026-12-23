@@ -78,7 +78,6 @@ def start(world, user_id=OWNER, **options):
         world.user(user_id),
         options.get("target", "personal"),
         options.get("organization"),
-        options.get("public", False),
     )
 
 
@@ -335,12 +334,12 @@ def test_platform_replacement_requires_matching_slug_and_current_app(world):
     assert result_of(complete_url(APP_SECRETS["code"], start(world)["state"], None)) == "connected"
     with pytest.raises(Exception) as refused:
         setup.start_for_platform(
-            world.user(OWNER), "personal", None, False, replace=True, confirm_slug="wrong"
+            world.user(OWNER), "personal", None, replace=True, confirm_slug="wrong"
         )
     assert refused.value.status_code == 422
     slug = world.store.row["slug"]
     started = setup.start_for_platform(
-        world.user(OWNER), "personal", None, False, replace=True, confirm_slug=slug
+        world.user(OWNER), "personal", None, replace=True, confirm_slug=slug
     )
     world.store.row["app_id"] = 9999
     assert (
@@ -356,7 +355,6 @@ def test_platform_replacement_commits_after_confirmation(world):
         world.user(OWNER),
         "personal",
         None,
-        False,
         replace=True,
         confirm_slug=world.store.row["slug"],
     )

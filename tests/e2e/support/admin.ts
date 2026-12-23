@@ -30,16 +30,7 @@ export type FakeGithubData = {
   source: 'in_app' | 'server_settings' | null
   app: { name: string; slug: string; url: string; createdAt: string | null } | null
   target: { login: string; type: 'Organization' | 'User' } | null
-  installation: 'active' | 'suspended' | 'uninstalled' | null
   manageUrl: string | null
-  sync: {
-    lastSuccessAt: string | null
-    lastAttemptAt: string | null
-    total: number
-    healthy: number
-    failing: number
-    problems: Array<{ kind: 'lost_permission' | 'not_found' | 'rate_limited' | 'other'; count: number; since: string | null }>
-  } | null
   canReplace: boolean
   checkError: string | null
   checkedAt: string
@@ -127,16 +118,7 @@ export const defaultGithubData = (): FakeGithubData => ({
     createdAt: '2026-11-12T14:20:00Z',
   },
   target: { login: 'acme-security', type: 'Organization' },
-  installation: 'active',
-  manageUrl: 'https://github.com/organizations/acme-security/settings/installations/42',
-  sync: {
-    lastSuccessAt: '2026-12-18T09:08:00Z',
-    lastAttemptAt: '2026-12-18T09:08:00Z',
-    total: 28,
-    healthy: 26,
-    failing: 2,
-    problems: [{ kind: 'lost_permission', count: 2, since: '2026-12-18T08:00:00Z' }],
-  },
+  manageUrl: 'https://github.com/organizations/acme-security/settings/apps/zentra-acme-security/permissions',
   canReplace: true,
   checkError: null,
   checkedAt: '2026-12-18T09:12:00Z',

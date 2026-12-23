@@ -5,15 +5,16 @@ install link to another GitHub user and receive that user's installation in thei
 is therefore finished by the signed-in app, which has to be the user who started it.
 """
 
+from dataclasses import replace
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import time_machine
 from fastapi import HTTPException
-from postgrest.exceptions import APIError
 
-from policydesk_api.integrations.github import Installation
+from policydesk_api.integrations import github as github_client
+from policydesk_api.integrations.github import GitHubError, Installation
 from policydesk_api.services import repository_connections as connections
 from tests.unit.conftest import SECRET, make_user
 
@@ -28,7 +29,8 @@ class FakeApp:
 
     def __init__(self) -> None:
         self.installations = [INSTALLATION]
-        self.sees_all = True
+        self.controls = True
+        self.needs_permission: set[int] = set()
 
     def exchange_code(self, code):
         return "user-token"
@@ -39,8 +41,13 @@ class FakeApp:
     def get_installation(self, installation_id):
         return next(item for item in self.installations if item.id == installation_id)
 
-    def user_can_see_all(self, token, installation):
-        return self.sees_all
+    def controlled_repository_count(self, token, user_id, installation):
+        if installation.id in self.needs_permission:
+            raise github_client.MembersPermissionMissing(installation.account_login)
+        return 3 if self.controls else None
+
+    def get_user(self, token):
+        return 1, "ada"
 
     def install_url(self, state):
         return f"https://github.test/install?state={state}"
@@ -50,6 +57,30 @@ class FakeConnections:
     def __init__(self) -> None:
         self.claims: dict[int, str] = {}
         self.saved: list[dict] = []
+        self.accounts: dict[str, list[tuple[int, str]]] = {}
+
+    def claim_for(self, workspace_id, installation_id, account_login):
+        """A row another request has already committed."""
+        self.accounts.setdefault(workspace_id, []).append((installation_id, account_login))
+
+    def claim_connection(self, admin, values):
+        """What claim_repository_connection decides in the database, under the workspace's lock."""
+        held = self.accounts.setdefault(values["workspace_id"], [])
+        login = values["account_login"].casefold()
+        if held and not any(
+            iid == values["installation_id"] or other.casefold() == login for iid, other in held
+        ):
+            return {"outcome": "other_account", "account_login": held[0][1]}
+        if (
+            self.claims.get(values["installation_id"], values["workspace_id"])
+            != values["workspace_id"]
+        ):
+            return {"outcome": "claimed_elsewhere"}
+        self.claims[values["installation_id"]] = values["workspace_id"]
+        held.append((values["installation_id"], values["account_login"]))
+        self.saved.append(values)
+        row = {"id": f"connection-{values['installation_id']}", **values}
+        return {"outcome": "linked", "connection": row}
 
     def list_installation_claims(self, admin, ids):
         return {key: value for key, value in self.claims.items() if key in ids}
@@ -65,21 +96,6 @@ class FakeConnections:
     def list_connection_rows(self, client, workspace_id):
         return []
 
-    def insert_connection_row(self, admin, values):
-        # The database's unique (provider, installation_id) constraint: only the
-        # first claim of an installation can insert.
-        if values["installation_id"] in self.claims:
-            raise APIError(
-                {"code": "23505", "message": "duplicate repository_connections_installation_unique"}
-            )
-        self.claims[values["installation_id"]] = values["workspace_id"]
-        self.saved.append(values)
-        return {"id": f"connection-{values['installation_id']}", **values}
-
-    def update_connection_row(self, admin, connection_id, workspace_id, values):
-        self.saved.append(values)
-        return {"id": connection_id, **values}
-
 
 @pytest.fixture
 def github(settings_env, monkeypatch):
@@ -88,8 +104,7 @@ def github(settings_env, monkeypatch):
     monkeypatch.setattr(connections, "get_github_app", lambda: app)
     monkeypatch.setattr(connections, "repository", store)
     monkeypatch.setattr(connections, "get_admin_client", object)
-    monkeypatch.setattr(connections, "has_any_active_owner", lambda *args: True)
-    monkeypatch.setattr(connections, "is_active_member", lambda *args: True)
+    monkeypatch.setattr(connections, "is_active_owner", lambda *args: True)
     monkeypatch.setattr(connections, "require_github_connection_manager", lambda *args: None)
     app.store = store
     return app
@@ -167,6 +182,33 @@ def test_an_installation_this_workspace_already_has_is_refreshed_directly(github
     assert connection["workspace_id"] == "w-1"
 
 
+def test_the_workspaces_own_account_is_reconnected_even_when_another_is_free(github):
+    """A second account cannot be added, so offering only that one would leave no way to reconnect."""
+    mine = Installation(id=88, account_login="ada", account_type="User", suspended=False)
+    github.installations = [INSTALLATION, mine]
+    github.store.claims = {77: "w-1"}
+
+    _, query, connection = callback(None)
+
+    assert query == {"github": "connected"}
+    assert connection["installation_id"] == 77
+
+
+@pytest.mark.parametrize("route", ["list", "link"])
+def test_an_approval_from_before_the_owner_rule_has_to_start_again(github, route):
+    """It proved only that the person could see the repositories, so it must not link anything now."""
+    old = connections._sign({"w": "w-1", "u": "initiator", "i": [77]}, SECRET, "github-install-choice")
+
+    with pytest.raises(HTTPException) as refused:
+        if route == "list":
+            connections.list_pending_installations(make_user("initiator"), "w-1", old)
+        else:
+            connections.link_pending_installation(make_user("initiator"), "w-1", old, 77)
+
+    assert refused.value.status_code == 410
+    assert github.store.saved == []
+
+
 def test_an_installation_another_workspace_has_is_refused(github):
     github.store.claims = {77: "w-2"}
 
@@ -180,13 +222,48 @@ def test_an_installation_another_workspace_has_is_refused(github):
 
 
 @pytest.mark.parametrize("installation_id", ["77", None], ids=["after-install", "after-authorize"])
-def test_the_connecting_admin_must_see_every_selected_repository(github, installation_id):
-    github.sees_all = False
+def test_the_connecting_user_must_control_the_account(github, installation_id):
+    github.controls = False
 
     _, query, connection = callback(installation_id)
 
     assert query == {"github": "error", "reason": "installation_not_accessible"}
     assert (connection, github.store.saved) == (None, [])
+
+
+@pytest.mark.parametrize("installation_id", ["77", None], ids=["after-install", "after-authorize"])
+def test_a_missing_members_permission_is_not_reported_as_not_being_an_owner(github, installation_id):
+    github.needs_permission = {77}
+
+    _, query, connection = callback(installation_id)
+
+    assert query == {"github": "error", "reason": "permission_missing"}
+    assert (connection, github.store.saved) == (None, [])
+
+
+def test_the_picker_names_the_accounts_waiting_for_the_permission(github):
+    mine = Installation(id=88, account_login="ada", account_type="User", suspended=False)
+    github.installations = [INSTALLATION, mine]
+    github.needs_permission = {77}
+
+    _, query, _ = callback(None)
+    offered = connections.list_pending_installations(make_user("initiator"), "w-1", query["token"])
+
+    assert [item["installationId"] for item in offered] == [88]
+    assert offered[0]["awaitingPermission"] == [INSTALLATION.account_login]
+
+
+def test_installing_on_a_waiting_organization_still_offers_the_accounts_that_work(github):
+    mine = Installation(id=88, account_login="ada", account_type="User", suspended=False)
+    github.installations = [INSTALLATION, mine]
+    github.needs_permission = {77}
+
+    _, query, _ = callback("77")
+    offered = connections.list_pending_installations(make_user("initiator"), "w-1", query["token"])
+
+    assert query["github"] == "choose"
+    assert [item["installationId"] for item in offered] == [88]
+    assert offered[0]["awaitingPermission"] == [INSTALLATION.account_login]
 
 
 def test_an_installation_the_user_cannot_reach_is_refused(github):
@@ -228,8 +305,8 @@ def test_ways_back_from_github_that_connect_nothing(github, extra, reason):
     assert callback(**extra)[1] == {"github": "error", "reason": reason}
 
 
-def test_an_owner_who_loses_every_workspace_while_on_github_is_refused(github, monkeypatch):
-    monkeypatch.setattr(connections, "has_any_active_owner", lambda *args: False)
+def test_someone_who_stops_owning_this_workspace_while_on_github_is_refused(github, monkeypatch):
+    monkeypatch.setattr(connections, "is_active_owner", lambda *args: False)
 
     assert callback()[1] == {"github": "error", "reason": "not_admin"}
 
@@ -238,3 +315,144 @@ def test_a_forged_state_returns_to_the_app_without_a_workspace(github):
     url, connection = connections.complete_github_installation("77", "forged", "code")
 
     assert (url, connection) == ("https://app.test/?github=error&reason=invalid_state", None)
+
+
+# A public App is installed by many accounts: a workspace only ever gets the ones its own owner reaches.
+
+
+def test_the_choice_never_offers_an_account_another_workspace_holds(github):
+    mine = Installation(id=88, account_login="ada", account_type="User", suspended=False)
+    github.installations = [INSTALLATION, mine]
+    github.store.claims[77] = "w-other"
+
+    _, query, _ = callback(None)
+
+    offered = connections.list_pending_installations(make_user("initiator"), "w-1", query["token"])
+    assert [item["installationId"] for item in offered] == [88]
+
+
+def test_an_account_claimed_after_the_choice_was_offered_cannot_be_linked(github):
+    _, query, _ = callback(None)
+    github.store.claims[77] = "w-other"
+
+    with pytest.raises(HTTPException) as refused:
+        connections.link_pending_installation(make_user("initiator"), "w-1", query["token"], 77)
+
+    assert refused.value.status_code == 409
+    assert github.store.saved == []
+
+
+# One account per workspace: the app only ever shows one, so a second would sync unseen.
+
+
+def connected_to(github, monkeypatch, *rows):
+    monkeypatch.setattr(github.store, "list_connection_rows", lambda *_: list(rows))
+    for row in rows:
+        github.store.claim_for("w-1", row["installation_id"], row["account_login"])
+
+
+def test_a_second_account_is_refused_until_the_first_is_disconnected(github, monkeypatch):
+    _, query, _ = callback(None)
+    connected_to(
+        github, monkeypatch, {"id": "c-1", "installation_id": 5, "account_login": "other-org"}
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        connections.link_pending_installation(make_user("initiator"), "w-1", query["token"], 77)
+
+    assert refused.value.status_code == 409
+    assert "Disconnect other-org first" in refused.value.detail
+    assert github.store.saved == []
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        # The same connection again.
+        [{"id": "c-1", "installation_id": 77, "account_login": "octo"}],
+        # The same account after a reinstall nobody told us about.
+        [{"id": "c-1", "installation_id": 5, "account_login": "Octo"}],
+        # A workspace that already holds two keeps both, and can still reconnect either.
+        [
+            {"id": "c-1", "installation_id": 5, "account_login": "other-org"},
+            {"id": "c-2", "installation_id": 77, "account_login": "octo"},
+        ],
+    ],
+)
+def test_the_same_account_can_always_be_reconnected(github, monkeypatch, rows):
+    _, query, _ = callback(None)
+    connected_to(github, monkeypatch, *rows)
+
+    connections.link_pending_installation(make_user("initiator"), "w-1", query["token"], 77)
+
+    assert [row["installation_id"] for row in github.store.saved] == [77]
+
+
+def test_two_choices_submitted_at_once_link_only_one_account(github, monkeypatch):
+    """Both requests can read the workspace before either has written, so the write has to decide."""
+    _, query, _ = callback(None)
+    connected_to(github, monkeypatch)  # every read is as stale as the first one
+    get_installation = github.get_installation
+    logins = {77: "octo", 88: "other-org"}
+    monkeypatch.setattr(
+        github,
+        "get_installation",
+        lambda iid: replace(get_installation(iid), account_login=logins[int(iid)]),
+    )
+    github.store.claim_for("w-1", 88, "other-org")
+
+    with pytest.raises(HTTPException) as refused:
+        connections.link_pending_installation(make_user("initiator"), "w-1", query["token"], 77)
+
+    assert refused.value.status_code == 409
+    assert github.store.saved == []
+
+
+def test_a_reinstalled_account_reconnects_in_a_workspace_that_holds_two(github, monkeypatch):
+    _, query, _ = callback(None)
+    connected_to(
+        github,
+        monkeypatch,
+        {"id": "c-1", "installation_id": 5, "account_login": "other-org"},
+        {"id": "c-2", "installation_id": 6, "account_login": "Octo"},
+    )
+
+    connections.link_pending_installation(make_user("initiator"), "w-1", query["token"], 77)
+
+    assert [row["installation_id"] for row in github.store.saved] == [77]
+
+
+def test_each_offered_account_says_its_picture_size_and_who_is_choosing(github):
+    github.installations = [replace(INSTALLATION, avatar_url="https://avatars.test/u/1")]
+    _, query, _ = callback(None)
+
+    assert connections.list_pending_installations(
+        make_user("initiator"), "w-1", query["token"]
+    ) == [
+        {
+            "installationId": 77,
+            "accountLogin": "octo",
+            "accountType": "Organization",
+            "avatarUrl": "https://avatars.test/u/1",
+            "viewerLogin": "ada",
+            "repositoryCount": 3,
+            "awaitingPermission": [],
+        }
+    ]
+
+
+@pytest.mark.parametrize("installation_id", ["77", None], ids=["after-install", "after-authorize"])
+def test_nothing_is_connected_when_github_will_not_say_who_is_asking(
+    github, monkeypatch, installation_id
+):
+    """Control of a personal account is the user's ID matching it, so without the ID there is no proof."""
+
+    def unavailable(token):
+        raise GitHubError("GitHub is unavailable.")
+
+    monkeypatch.setattr(github, "get_user", unavailable)
+
+    _, query, connection = callback(installation_id)
+
+    assert query == {"github": "error", "reason": "github_error"}
+    assert (connection, github.store.saved) == (None, [])
