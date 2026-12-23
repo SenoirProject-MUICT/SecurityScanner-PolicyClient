@@ -13,6 +13,7 @@ const reasons: Record<string, string> = {
   app_access_lost: 'GitHub access was lost',
   workflow_missing: 'the workflow is missing',
   workflow_only_on_branch: 'the workflow isn’t on the default branch',
+  base_changed: 'the target branch changed during the scan',
   last_run_errored: 'the last scan failed',
   skill_outside_scan_paths: 'some skills aren’t scanned',
 }

@@ -6,6 +6,7 @@ from unittest.mock import Mock
 from urllib.parse import urlsplit
 
 import pytest
+import yaml
 
 from policydesk_api.integrations.github import GitHubRefused
 from policydesk_api.integrations.github_actions import Actions
@@ -170,7 +171,11 @@ def test_preview_renders_both_files_for_a_fresh_repository(setup_workspace, host
     ]
     workflow = next(f for f in body["files"] if f["path"] == WORKFLOW)["content"]
     assert f"action@{body['version']['pinned_sha']}" in workflow
-    assert "run:" not in workflow
+    # Shell steps exist for the decision: GitHub values may reach them only through env.
+    jobs = yaml.safe_load(workflow)["jobs"]
+    assert list(jobs) == ["scan", "decision"]
+    scripts = [step["run"] for job in jobs.values() for step in job["steps"] if "run" in step]
+    assert scripts and not any("${{" in script for script in scripts)
     assert body["key_url"] == "https://typesafe.ai/"
     assert "TYPESAFE_API_KEY" in body["key_notice"]
     assert host.commits == [] and host.created == []

@@ -17,6 +17,13 @@ function scenarioOf(name: string): 'active' | 'attention' | 'none' {
 }
 
 function statusOf(repository: ScannerRepository): RepositoryScannerStatus {
+  const status = sampleStatus(repository)
+  if (!window.sessionStorage.getItem('e2e-scanner-old-workflow')) return status
+  // Tests: whatever the repository's story, its workflow is the older one-job file.
+  return { ...status, status: status.status === 'not_set_up' ? 'detected_waiting' : status.status, workflow_path: '.github/workflows/skillscan.yml', workflow_outdated: true }
+}
+
+function sampleStatus(repository: ScannerRepository): RepositoryScannerStatus {
   const scenario = scenarioOf(repository.name)
   const found = { default_branch: 'main', workflow_path: '.github/workflows/skillscan.yml', job_name: 'skillscan', pinned_sha: '9a01c7e', scanner_version: '1.3.2' }
   if (scenario === 'none') return { status: 'not_set_up', checked_at: ago(5), default_branch: 'main', workflow_path: null, job_name: null, pinned_sha: null, scanner_version: null, last_run: null, problems: [] }

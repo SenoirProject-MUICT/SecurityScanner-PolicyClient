@@ -265,7 +265,7 @@ export interface components {
         /** ScanRun */
         ScanRun: {
             /** Advisory Reason */
-            advisory_reason: ("workflow_changed" | "fork" | "workflow_only_on_branch" | "trust_off" | "workflow_unverified_dependencies") | null;
+            advisory_reason: ("workflow_changed" | "fork" | "workflow_only_on_branch" | "base_changed" | "trust_off" | "workflow_unverified_dependencies") | null;
             /**
              * Authority
              * @enum {string}

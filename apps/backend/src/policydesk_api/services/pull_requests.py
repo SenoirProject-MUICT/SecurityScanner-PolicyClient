@@ -29,6 +29,7 @@ from policydesk_api.repositories import repository_integrations as repository
 from policydesk_api.schemas.repository import MergeInput
 from policydesk_api.services import github_accounts, repository_sync
 from policydesk_api.services.github_accounts import LinkedAccount
+from policydesk_api.services.scanner_setup_files import REVIEW_CHECK_NAME
 
 logger = logging.getLogger("policydesk.api.pull_requests")
 
@@ -355,6 +356,16 @@ def _merge_availability(overview: Overview, account: LinkedAccount, missing: lis
     return ALLOWED
 
 
+def _listed_checks(checks: list) -> list:
+    """The App's review check repeats the workflow's decision job: list it only when it is required."""
+    own = (REVIEW_CHECK_NAME, f"{REVIEW_CHECK_NAME} (")
+    return [
+        check
+        for check in checks
+        if check.required or not (check.name == own[0] or check.name.startswith(own[1]))
+    ]
+
+
 def _map_status(
     overview: Overview, account: LinkedAccount | None, can_see: bool, permissions: dict, stale: bool
 ) -> dict:
@@ -389,7 +400,7 @@ def _map_status(
                     "text": check.output_text,
                 },
             }
-            for check in overview.checks
+            for check in _listed_checks(overview.checks)
         ],
         "mergeMethods": overview.methods,
         "mergeMessages": overview.messages,

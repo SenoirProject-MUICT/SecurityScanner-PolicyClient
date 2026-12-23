@@ -10,7 +10,7 @@ import { cn } from '@/libs/utils'
 type Errors = { decision?: string; types?: string; reason?: string }
 
 /** The decision form. Safe takes no risk types; Risky needs at least one; the reason is always required. */
-export function ReviewForm({ review, types, suggestedSeverity, saving, error, onSave, onReload }: {
+export function ReviewForm({ review, types, suggestedSeverity, saving, error, onSave, onReload, safeBlocked }: {
   review: ScanReview
   types: RiskType[]
   suggestedSeverity: ReviewSeverity | null
@@ -18,6 +18,8 @@ export function ReviewForm({ review, types, suggestedSeverity, saving, error, on
   error: { message: string; conflict: boolean } | null
   onSave: (input: ReviewDecisionInput) => void
   onReload: () => void
+  /** Why "Safe" is not this person's to choose. */
+  safeBlocked?: React.ReactNode
 }) {
   const edit = Boolean(review.decided_at)
   const [decision, setDecision] = useState<ReviewDecision | null>(review.decision)
@@ -38,7 +40,8 @@ export function ReviewForm({ review, types, suggestedSeverity, saving, error, on
     if (!reason.trim()) next.reason = 'Write a reason. It trains the scanner and tells the next reviewer why.'
     setErrors(next)
     if (Object.keys(next).length || !decision) return
-    onSave({ decision, risk_type_keys: decision === 'risky' ? keys : [], severity, reason: reason.trim(), revision: review.revision })
+    if (decision === 'safe' && safeBlocked) return setErrors({ decision: 'Safe isn’t available to you here. Choose Risky or leave it to another reviewer.' })
+    onSave({ decision, risk_type_keys: decision === 'risky' ? keys : [], severity, reason: reason.trim(), revision: review.revision, scan_run_id: review.scan_run_id })
   }
   const toggle = (key: string) => setKeys((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key])
 
@@ -46,11 +49,12 @@ export function ReviewForm({ review, types, suggestedSeverity, saving, error, on
     <fieldset className="m-0 border-0 p-0">
       <legend className="mb-2 text-[length:var(--type-sm)] font-medium">Decision</legend>
       <div role="radiogroup" aria-label="Decision" aria-describedby={errors.decision ? 'decision-error' : undefined} className="grid grid-cols-2 gap-2">
-        {([['safe', 'Safe', 'Nothing harmful here'], ['risky', 'Risky', 'Something here is harmful']] as const).map(([value, label, hint]) => <label key={value} className={cn('flex min-h-11 cursor-pointer items-start gap-2.5 rounded-[var(--radius-control)] border p-3 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring', decision === value && 'border-foreground bg-muted')}>
-          <input type="radio" name="decision" value={value} checked={decision === value} onChange={() => choose(value)} className="mt-1 size-4 accent-[var(--text-primary)]" />
+        {([['safe', 'Safe', 'Nothing harmful here'], ['risky', 'Risky', 'Something here is harmful']] as const).map(([value, label, hint]) => <label key={value} className={cn('flex min-h-11 cursor-pointer items-start gap-2.5 rounded-[var(--radius-control)] border p-3 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring has-disabled:cursor-not-allowed has-disabled:opacity-60', decision === value && 'border-foreground bg-muted')}>
+          <input type="radio" name="decision" value={value} checked={decision === value} onChange={() => choose(value)} disabled={value === 'safe' && Boolean(safeBlocked)} aria-describedby={value === 'safe' && safeBlocked ? 'safe-blocked' : undefined} className="mt-1 size-4 accent-[var(--text-primary)]" />
           <span><span className="block font-medium">{label}</span><span className="block text-[length:var(--type-sm)] text-muted-foreground">{hint}</span></span>
         </label>)}
       </div>
+      {safeBlocked && <div id="safe-blocked" className="mt-2 text-[length:var(--type-sm)] text-muted-foreground">{safeBlocked}</div>}
       {errors.decision && <p id="decision-error" role="alert" className="mt-1.5 text-[length:var(--type-sm)] text-[var(--danger-text)]">{errors.decision}</p>}
     </fieldset>
 

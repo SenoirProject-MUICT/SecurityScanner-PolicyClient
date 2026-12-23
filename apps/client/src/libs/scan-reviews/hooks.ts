@@ -19,6 +19,8 @@ export const scanReviewKeys = {
   detail: (workspaceId: string, id: string) => ['scan-reviews', workspaceId, 'detail', id] as const,
   events: (workspaceId: string, id: string) => ['scan-reviews', workspaceId, 'detail', id, 'events'] as const,
   counts: (workspaceId: string) => ['scan-reviews', workspaceId, 'counts'] as const,
+  approval: (workspaceId: string, id: string) => ['scan-reviews', workspaceId, 'detail', id, 'approval'] as const,
+  settings: (workspaceId: string) => ['scan-reviews', workspaceId, 'settings'] as const,
   riskTypes: (workspaceId: string) => ['scan-risk-types', workspaceId] as const,
   scanRun: (workspaceId: string, scanRunId: string) => ['scan-reviews', workspaceId, 'scan', scanRunId] as const,
   file: (workspaceId: string, reviewId: string, path: string) => ['scan-reviews', workspaceId, 'detail', reviewId, 'file', path] as const,
@@ -26,6 +28,7 @@ export const scanReviewKeys = {
 }
 
 const message = (error: unknown) => error instanceof Error ? error.message : ''
+const isStalled = (review: ScanReview | undefined, readAt: number) => review?.github_state === 'pending' && readAt - Date.parse(review.github_updated_at ?? '') > 60_000
 
 export function useScanReviewList(status: ReviewStatus, { enabled = true }: { enabled?: boolean } = {}) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -70,15 +73,19 @@ export function useReviewContext() {
 export function useScanReview(reviewId: string) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const enabled = Boolean(workspaceId && reviewId)
-  const review = useQuery({ queryKey: scanReviewKeys.detail(workspaceId, reviewId), queryFn: () => repository.get(workspaceId, reviewId), enabled })
+  const review = useQuery({
+    queryKey: scanReviewKeys.detail(workspaceId, reviewId), queryFn: () => repository.get(workspaceId, reviewId), enabled,
+    // Follow a decision on its way to GitHub; slow down once it is taking long.
+    refetchInterval: ({ state }) => state.data?.github_state !== 'pending' ? false : isStalled(state.data, state.dataUpdatedAt) ? 15_000 : 2_000,
+  })
   const events = useQuery({ queryKey: scanReviewKeys.events(workspaceId, reviewId), queryFn: () => repository.events(workspaceId, reviewId), enabled })
-  // A finished review shows what was decided on; an open one shows the current scan.
-  const scanRunId = review.data ? review.data.decision_scan_run_id ?? review.data.scan_run_id : ''
+  // Always the current scan: it is what a save approves, also for a review that already has a decision.
+  const scanRunId = review.data?.scan_run_id ?? ''
   const repositoryId = review.data?.repository_id ?? ''
   const scan = useQuery({ queryKey: scanReviewKeys.scanRun(workspaceId, scanRunId), queryFn: () => repository.scanRun(workspaceId, repositoryId, scanRunId), enabled: enabled && Boolean(scanRunId) })
   const findings = useQuery({ queryKey: scanReviewKeys.findings(workspaceId, scanRunId), queryFn: () => repository.findings(workspaceId, scanRunId), enabled: enabled && Boolean(scanRunId) })
   return {
-    review: review.data, scanRunId: scanRunId || null, events: events.data ?? [], scan: scan.data?.run ?? null, scanLookupIncomplete: Boolean(scan.data && !scan.data.run && !scan.data.complete), findings: findings.data ?? [],
+    review: review.data, deliveryStalled: isStalled(review.data, review.dataUpdatedAt), scanRunId: scanRunId || null, events: events.data ?? [], scan: scan.data?.run ?? null, scanLookupIncomplete: Boolean(scan.data && !scan.data.run && !scan.data.complete), findings: findings.data ?? [],
     suggestedSeverity: review.data?.suggested_severity ?? highestSeverity(findings.data ?? []),
     isLoading: enabled && review.isPending, evidenceLoading: findings.isPending || scan.isPending,
     error: message(review.error), errorStatus: (review.error as { status?: number } | null)?.status ?? null, evidenceError: message(findings.error),
@@ -100,9 +107,10 @@ export function useScanReviewActions() {
   const take = useMutation({ mutationFn: (reviewId: string) => repository.take(workspaceId, reviewId), onSettled: refresh })
   const assign = useMutation({ mutationFn: ({ reviewId, userId }: { reviewId: string; userId: string }) => repository.assign(workspaceId, reviewId, userId), onSettled: refresh })
   const save = useMutation({ mutationFn: ({ reviewId, input }: { reviewId: string; input: ReviewDecisionInput }) => repository.saveDecision(workspaceId, reviewId, input), onSettled: refresh })
+  const sendToGithub = useMutation({ mutationFn: (reviewId: string) => repository.sendToGithub(workspaceId, reviewId), onSettled: refresh })
   const addRiskType = useMutation({ mutationFn: (input: RiskTypeInput) => repository.addRiskType(workspaceId, input), onSettled: () => queryClient.invalidateQueries({ queryKey: scanReviewKeys.riskTypes(workspaceId) }) })
   const removeRiskType = useMutation({ mutationFn: (key: string) => repository.removeRiskType(workspaceId, key), onSettled: () => queryClient.invalidateQueries({ queryKey: scanReviewKeys.riskTypes(workspaceId) }) })
-  return { currentUserId: user?.id ?? null, take, assign, save, addRiskType, removeRiskType }
+  return { currentUserId: user?.id ?? null, take, assign, save, sendToGithub, addRiskType, removeRiskType }
 }
 
 /** What the evidence panel knows about one file's full text. */
@@ -135,4 +143,18 @@ export function useReviewFiles(reviewId: string, paths: string[]) {
     else files[path] = { state: 'loading' }
   })
   return files
+}
+
+/** Whether the viewer may mark this review safe. Unknown (loading or failed) leaves the choice to the server. */
+export function useReviewApproval(reviewId: string) {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  return useQuery({ queryKey: scanReviewKeys.approval(workspaceId, reviewId), queryFn: () => repository.approval(workspaceId, reviewId), enabled: Boolean(workspaceId && reviewId) })
+}
+
+export function useReviewSettings() {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const queryClient = useQueryClient()
+  const query = useQuery({ queryKey: scanReviewKeys.settings(workspaceId), queryFn: () => repository.settings(workspaceId), enabled: Boolean(workspaceId) })
+  const save = useMutation({ mutationFn: (allow_self_approval: boolean) => repository.saveSettings(workspaceId, { allow_self_approval }), onSettled: () => queryClient.invalidateQueries({ queryKey: scanReviewKeys.all(workspaceId) }) })
+  return { settings: query.data ?? null, save }
 }

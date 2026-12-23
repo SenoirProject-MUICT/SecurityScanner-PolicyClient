@@ -92,6 +92,7 @@ def test_workflow_attempt_import_persists_artifact_and_annotations(
         "repository": {"id": 12},
         "head_repository": {"id": head_repository},
         "head_sha": "c" * 40,
+        "created_at": "2026-12-21T02:33:40Z",
         "run_started_at": "2026-12-21T02:33:48Z",
         "updated_at": "2026-12-21T02:34:11Z",
         "pull_requests": [
@@ -110,6 +111,8 @@ jobs:
     ]
     admin.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.maybe_single.return_value.execute.return_value = None
     client.default_branch.return_value = "main"
+    client.pull_request.return_value = {"user": {"id": 321}, "created_at": "2026-12-21T02:00:00Z"}
+    client.issue_events.return_value = []
     client.jobs.return_value = [
         {
             "id": 156494410926,
@@ -157,6 +160,11 @@ jobs:
     assert data["p_run"]["advisory_reason"] == reason
     assert data["p_run"]["verdict"] == "review"
     assert data["p_run"]["pr_number"] == 3
+    # Who opened the pull request is recorded, by account id: they may not mark it safe.
+    admin.table.return_value.upsert.assert_called_once_with(
+        {"repository_id": "repo", "pr_number": 3, "author_id": 321},
+        on_conflict="repository_id,pr_number",
+    )
     assert data["p_run"]["findings_truncated"]
     assert data["p_files"] == [{"path": "skills/sample/SKILL.md", "sha256": "a" * 64}]
     assert data["p_findings"][0]["evidence"] == "sample"

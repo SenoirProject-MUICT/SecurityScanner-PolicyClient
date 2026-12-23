@@ -28,3 +28,25 @@ export const withFindingPath = (path: string) => (page: Page) => page.addInitScr
 
 /** How the mock server answers file reads: 'changed' (hash mismatch) or 'rate-limited' (429 with Retry-After). */
 export const withFileMode = (mode: 'changed' | 'rate-limited' | 'newer-scan') => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-file-mode', value), mode)
+
+/** How the mock server's delivery of a decision to GitHub ends: 'sent' (default) is not set. */
+export const withGithubDelivery = (mode: 'pending' | 'failed' | 'permission' | 'outdated') => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-github', value), mode)
+
+/** Makes the mock repositories report a scanner workflow that cannot read Zentra's decision. */
+export const withOldWorkflow = (page: Page) => page.addInitScript(() => sessionStorage.setItem('e2e-scanner-old-workflow', '1'))
+
+/** Makes the mock's decided reviews ones whose decision was reused for an identical scan. */
+export const withReusedDecision = (page: Page) => page.addInitScript(() => sessionStorage.setItem('e2e-scan-reused', '1'))
+
+/** A push while the page is open: the mock's reviews move to a newer scan, as the database would. */
+export async function moveToNewerScan(page: Page, reviewTitleNumber: number) {
+  await page.evaluate((number) => {
+    const key = 'policy-desk.scan-reviews.v1'
+    const store = JSON.parse(window.localStorage.getItem(key)!) as { reviews: Record<string, Array<{ pr_number: number; scan_run_id: string }>> }
+    for (const review of Object.values(store.reviews).flat()) if (review.pr_number === number) review.scan_run_id = `${review.scan_run_id}-newer`
+    window.localStorage.setItem(key, JSON.stringify(store))
+  }, reviewTitleNumber)
+}
+
+/** Makes the mock say the signed-in person opened the pull request ('own'), the same with nobody else able to decide ('own-alone'), or has no linked GitHub account ('link'). */
+export const withApproval = (mode: 'own' | 'own-alone' | 'link') => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-approval', value), mode)

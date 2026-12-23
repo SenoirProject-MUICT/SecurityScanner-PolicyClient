@@ -75,7 +75,10 @@ function buildPreview(repository: SetupRepository, choices: SetupChoices): Setup
   return {
     version, mode: 'pr', branch_base: 'main', files, skill_matches: skillMatches, knowledge_matches: choices.knowledge.map(normalizeGlob).map(match),
     skills_outside: FILES.filter((file) => file.endsWith('/SKILL.md') && !covered.includes(file)),
-    warnings: exists ? ['The existing .github/workflows/skillscan.yml will be replaced as a whole file.'] : [], key_notice: 'The scanner’s Jev intent analysis needs a TypeSafe key, which is a paid service. Policy Desk never handles the key.', key_url: KEY_URL,
+    warnings: [
+      ...(exists ? ['The existing .github/workflows/skillscan.yml will be replaced as a whole file.'] : []),
+      'To block merging until a scan passes, require the Zentra security review check from the GitHub App “Policy Desk 4f2a”: in GitHub open Settings, then Rules or Branches, turn on required status checks, add Zentra security review and pick “Policy Desk 4f2a” as its source. Do not leave the source on “any source”: then any workflow in the repository could fake this check. That name covers the default branch; on another protected branch require Zentra security review (<branch>). GitHub lists a check after it has run once, so do this after merging the setup. Remove decision, scan and skillscan from the required checks. Pull requests from forks, or that change the scanner workflow, fail this check: a repository admin has to merge them with a bypass.',
+    ], key_notice: 'The scanner’s Jev intent analysis needs a TypeSafe key, which is a paid service. Policy Desk never handles the key.', key_url: KEY_URL,
   }
 }
 
