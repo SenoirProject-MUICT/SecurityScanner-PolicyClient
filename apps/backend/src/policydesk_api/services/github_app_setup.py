@@ -59,6 +59,9 @@ SERVER_MANAGED = (
     "The GitHub App on this server is set in its environment settings, so it cannot be replaced here. "
     "Remove the POLICYDESK_GITHUB_APP_* settings first."
 )
+PLATFORM_OWNER_ONLY = (
+    "Only the platform owner can set up GitHub on this server. Ask the person who runs this server."
+)
 UNAVAILABLE = "The connected GitHub App could not be read right now. Try again in a moment."
 ONLY_CONNECTOR = "Only an owner of the workspace that connected the GitHub App can replace it."
 
@@ -95,6 +98,10 @@ def start(
         replacing = _guard_replace(admin, user.id, confirm_replace)
     except credentials.StoredAppUnavailable as error:
         raise HTTPException(status_code=503, detail=UNAVAILABLE) from error
+    # Not replacing means this would be the server's first App, which is not a workspace's to create:
+    # anyone becomes a workspace Owner by creating a workspace.
+    if not replacing and not platform_setup.is_platform_owner(user.id):
+        raise HTTPException(status_code=403, detail=PLATFORM_OWNER_ONLY)
 
     nonce = secrets.token_urlsafe(16)
     now = datetime.now(UTC)
@@ -235,8 +242,11 @@ def complete(code: str | None, state: str | None, error: str | None) -> SetupOut
             )
         if not code:
             raise SetupRejected("github_error", workspace_id)
-        if _guard_replace(admin, data["u"], bool(data.get("r")), raising=False) is None:
+        replacing = _guard_replace(admin, data["u"], bool(data.get("r")), raising=False)
+        if replacing is None:
             raise SetupRejected("already_connected", workspace_id)
+        if not replacing and not platform_setup.is_platform_owner(data["u"]):
+            raise SetupRejected("not_admin", workspace_id)
         app = get_github_app()
         try:
             created = app.convert_manifest(code)
@@ -346,6 +356,8 @@ def status(user: AuthenticatedUser, workspace_id: str) -> dict:
         can_manage = True
     except HTTPException:
         can_manage = False
+    # With no App yet, managing means creating it, which only the platform owner may do.
+    can_manage = can_manage and (source is not None or platform_setup.is_platform_owner(user.id))
     can_replace = (
         can_manage and source == "in_app" and _may_replace(admin, stored.workspace_id, user.id)
     )

@@ -11,10 +11,15 @@ import httpx
 import pytest
 
 from policydesk_api.integrations.github import get_github_app
+from policydesk_api.services import platform_setup
 from tests.conftest import clear_caches
 from tests.support.keys import app_key
 
-pytestmark = [pytest.mark.stored_app, pytest.mark.xdist_group("github-app-row")]
+pytestmark = [
+    pytest.mark.stored_app,
+    pytest.mark.platform_row,
+    pytest.mark.xdist_group("github-app-row"),
+]
 
 APP_ENV = ("ID", "SLUG", "CLIENT_ID", "CLIENT_SECRET", "PRIVATE_KEY", "WEBHOOK_SECRET")
 
@@ -30,6 +35,18 @@ def blank(github, db, monkeypatch):
     get_github_app().http = httpx.Client(transport=github.transport())
     yield github
     db.delete("github_app_credentials", singleton="true")
+
+
+def make_platform_owner(someone) -> None:
+    issued = platform_setup.issue_code(reset_owner=True)
+    assert someone.post("/setup/claim", json={"code": issued}).status_code == 200
+
+
+@pytest.fixture
+def team(team):
+    """The workspace owner is also the platform owner, who alone may create the server's first App."""
+    make_platform_owner(team.admin)
+    return team
 
 
 def stored_rows(db) -> list[dict]:
@@ -112,6 +129,22 @@ def test_a_reviewer_and_a_stranger_cannot_start(team, blank, person):
     assert start(team.admin, team.workspace, target="organization").status_code == 422
 
 
+def test_only_the_platform_owner_creates_the_first_app(team, blank, api, person, db):
+    state = start(team.admin, team.workspace).json()["state"]
+    make_platform_owner(person("Root"))  # the role moves while the owner is on GitHub
+    code = f"code-{uuid.uuid4().hex}"
+    blank.create_manifest_app(code)
+
+    refused = start(team.admin, team.workspace)
+
+    assert refused.status_code == 403
+    assert "platform owner" in refused.json()["detail"]
+    assert reason(land(api, state, code)) == "not_admin"
+    assert stored_rows(db) == []
+    status = team.admin.get("/integrations/github/app/status", team.workspace)
+    assert status.json()["canManage"] is False
+
+
 def test_a_link_works_once_and_only_in_its_own_workspace(team, blank, api, person, db):
     code = f"code-{uuid.uuid4().hex}"
     state = start(team.admin, team.workspace).json()["state"]
@@ -127,6 +160,7 @@ def test_a_link_works_once_and_only_in_its_own_workspace(team, blank, api, perso
 def test_a_link_cannot_be_pointed_at_someone_elses_workspace(team, blank, api, person, db):
     attacker = person("Attacker")
     own = attacker.new_workspace()
+    make_platform_owner(attacker)
     state = start(attacker, own).json()["state"]
     payload, _, signature = state.partition(".")
     import base64

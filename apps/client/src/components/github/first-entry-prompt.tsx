@@ -3,6 +3,7 @@ import { useLocation } from 'react-router'
 import { ConnectGithubDialog } from '@/components/github/connect-github-dialog'
 import { dismissGithubPrompt, isGithubPromptDismissed } from '@/libs/repositories/github-prompt'
 import { useGithubAppStatus } from '@/libs/repositories/hooks'
+import { usePlatformRole } from '@/libs/platform/hooks'
 import { useCanConnectGithubApp } from '@/libs/workspaces/hooks'
 import { useAuth } from '@/stores/auth-store'
 
@@ -21,7 +22,8 @@ function isQuietForAutomation() {
 const isAnotherModalOpen = () => document.querySelector('[role="dialog"][data-open], [role="alertdialog"][data-open], [data-slot="dialog-content"][data-open], [data-slot="sheet-content"][data-open]') !== null
 
 /**
- * Offers to connect the GitHub App once, to someone who may do it, when it is not connected yet.
+ * Offers to connect the GitHub App once, to someone who may do it, when it is not connected yet. Creating the
+ * server's first App takes a workspace owner who is also the platform owner.
  * Declining is remembered per person. The connection is still available from Settings.
  */
 export function GithubFirstEntryPrompt() {
@@ -29,11 +31,12 @@ export function GithubFirstEntryPrompt() {
   const location = useLocation()
   const { canConnect, isLoading } = useCanConnectGithubApp()
   const { status } = useGithubAppStatus()
+  const { isPlatformOwner } = usePlatformRole()
   const [open, setOpen] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const userId = user?.id ?? ''
   const isReturn = /[?&](github|github_app)=/.test(location.search)
-  const eligible = Boolean(userId) && !isQuietForAutomation() && !isLoading && canConnect && status?.configured === false && !dismissed && !isGithubPromptDismissed(userId) && !isReturn
+  const eligible = Boolean(userId) && !isQuietForAutomation() && !isLoading && canConnect && isPlatformOwner && status?.configured === false && !dismissed && !isGithubPromptDismissed(userId) && !isReturn
 
   useEffect(() => {
     if (!eligible || open) return

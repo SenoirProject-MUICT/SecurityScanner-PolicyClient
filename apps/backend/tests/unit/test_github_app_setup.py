@@ -141,6 +141,12 @@ class World:
         self.db.join(W_MAIN, "admin", "security_admin")
         self.db.join(W_MAIN, "reviewer", "reviewer")
         self.db.join(W_OTHER, "attacker", "owner")
+        self.platform_owner: str | None = "owner"
+        monkeypatch.setattr(
+            setup.platform_setup,
+            "is_platform_owner",
+            lambda user_id: user_id == self.platform_owner,
+        )
         http = httpx.Client(transport=httpx.MockTransport(self.github.handler))
 
         def current_app():
@@ -285,6 +291,47 @@ def test_a_pending_member_cannot_start(world):
     assert refused.value.status_code == 403
 
 
+# --- the server's first App ---
+
+
+@pytest.mark.parametrize("platform_owner", ["someone-else", None])
+def test_a_workspace_owner_cannot_create_the_first_app(world, platform_owner):
+    world.platform_owner = platform_owner
+
+    with pytest.raises(HTTPException) as refused:
+        world.start("attacker", W_OTHER, confirm_replace=True)
+
+    assert refused.value.status_code == 403
+    assert "platform owner" in refused.value.detail
+    assert world.store.states == {}
+
+
+@pytest.mark.parametrize("platform_owner", ["someone-else", None])
+def test_a_platform_owner_removed_while_on_github_cannot_finish(world, platform_owner):
+    state = world.start()["state"]
+    world.platform_owner = platform_owner
+
+    assert error_reason(complete_url(APP_SECRETS["code"], state, None)) == "not_admin"
+    assert world.store.row is None
+    assert world.github.conversions == []
+
+
+def test_status_offers_creating_the_first_app_to_the_platform_owner_only(world):
+    assert setup.status(world.user("owner"), W_MAIN)["canManage"] is True
+    assert setup.status(world.user("attacker"), W_OTHER)["canManage"] is False
+
+    world.connect()
+
+    assert setup.status(world.user("attacker"), W_OTHER)["canManage"] is True
+
+
+def test_replacing_does_not_need_the_platform_owner(world):
+    world.connect()
+    world.platform_owner = None
+
+    assert world.connect(confirm_replace=True).startswith("https://github.com/")
+
+
 # --- completing ---
 
 
@@ -417,6 +464,7 @@ def test_a_cross_workspace_attacker_cannot_land_a_connection_in_another_workspac
     with pytest.raises(HTTPException):
         world.start("attacker", W_MAIN)
     # ...and a state they mint for their own workspace cannot be re-pointed: the workspace is signed.
+    world.platform_owner = "attacker"
     own = world.start("attacker", W_OTHER)["state"]
     payload, _, signature = own.partition(".")
     import base64
