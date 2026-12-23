@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+import { helpPagesPlugin } from './help-pages-plugin.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -33,6 +34,8 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
+    // HELP_PAGES_DIR swaps in the test pages; a normal build only ever reads docs/help.
+    helpPagesPlugin({ root: path.join(__dirname, '../..'), dir: process.env.HELP_PAGES_DIR }),
   ],
   resolve: {
     alias: {

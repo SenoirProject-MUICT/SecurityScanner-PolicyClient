@@ -51,7 +51,8 @@ export default defineConfig<Options>({
     command: mockServer,
     cwd: 'apps/client',
     url: mockUrl,
-    env: { VITE_DATA_MODE: 'mock', VITE_MOCK_DELAY_MS: '50' },
+    // The help site is built from the test pages, so its specs do not depend on what docs/help says.
+    env: { VITE_DATA_MODE: 'mock', VITE_MOCK_DELAY_MS: '50', HELP_PAGES_DIR: 'tests/e2e/help/fixtures' },
     timeout: 180_000,
     // Another checkout's server on this port would silently test the wrong code.
     reuseExistingServer: false,
