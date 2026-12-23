@@ -177,7 +177,7 @@ Turning review off never publishes unreviewed content: policies that are waiting
 
 ## External policies API
 
-A read-only API for external tools and the scanner, using a workspace API key: see [Policies API](docs/policies-api.md) for the two endpoints and examples, and [Workspace API keys](docs/api-keys.md) for creating and managing keys.
+A read-only API for external tools and the scanner, using a workspace API key: see [Get your policies in one call](docs/help/api/README.md) for keys and examples, and [Running the API safely](docs/api-keys.md) if you run the server.
 
 ## Use a hosted Supabase instead
 

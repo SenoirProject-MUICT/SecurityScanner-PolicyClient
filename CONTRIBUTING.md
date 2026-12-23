@@ -156,7 +156,7 @@ To add a new policy field:
 2. **Backend schema & serializer** — add the field to `PolicyEditableFields` (if user-editable; note the `MATERIAL_FIELDS` effect above) or `PolicyResponse` (if system-managed). Add input validation constraints on `PolicyInput` and update `_coerce_nullable_defaults` / `services.policies._map_policy` if the column can be `null` or is returned by existing client routes.
 3. **Frontend types & API client** (until OpenAPI TypeScript generation is added) — update `Policy` (and `PolicyFields` / `toPolicyPayload` if editable) in `apps/client/src/libs/policies/types.ts` and `apps/client/src/libs/policies/api.ts`.
 4. **Frontend UI & mocks** (if displayed or edited) — update `apps/client/src/components/policy-editor-dialog.tsx`, `apps/client/src/constants/policy.ts`, `apps/client/src/libs/policies/mock.ts`, and `apps/client/src/libs/policy-assistant/mock.ts`.
-5. **Tests & docs** — update fake row fixtures in `apps/backend/tests/unit/test_policy_status_rules.py`, `apps/backend/tests/unit/test_policy_activity.py`, and `apps/backend/tests/unit/test_enabled_policies.py`, plus `docs/policies-api.md` if consumer-visible.
+5. **Tests & docs** — update fake row fixtures in `apps/backend/tests/unit/test_policy_status_rules.py`, `apps/backend/tests/unit/test_policy_activity.py`, and `apps/backend/tests/unit/test_enabled_policies.py`, plus the pages in `docs/help/api/` if consumer-visible.
 
 > **Known follow-ups for full single source of truth:**
 > - Generate `apps/client` TypeScript policy types directly from FastAPI's `/openapi.json` (e.g. with `openapi-typescript`).
