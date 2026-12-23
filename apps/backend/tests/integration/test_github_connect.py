@@ -19,7 +19,7 @@ def titles(person, workspace, state="open") -> list[str]:
 
 @pytest.fixture
 def installation(github):
-    installation = github.install("web-app", "api")
+    installation = github.install("web-app", "api", owned=True)
     github.open_pull(
         installation,
         "web-app",
@@ -136,7 +136,13 @@ def test_authorizing_offers_the_installed_account(team, installation):
     assert titles(team.admin, team.workspace) == ["First", "Second"]
 
 
-def test_a_user_who_cannot_see_every_repository_connects_nothing(team, installation, github, db):
+@pytest.mark.parametrize("membership", ["an ordinary member", "no answer"])
+def test_a_user_who_cannot_see_every_repository_connects_nothing(
+    team, installation, github, db, membership
+):
+    github.owned = set()
+    if membership == "an ordinary member":
+        github.member_of = {installation["login"]}
     github.hidden = {installation["repositories"][0]["id"]}
 
     query = github_returns(
@@ -152,7 +158,7 @@ def test_administering_an_organizations_repositories_does_not_let_you_connect_it
     team, installation, github, db, path
 ):
     """Only an owner of the organization may take its installation into a workspace."""
-    github.not_owned = {installation["login"]}
+    github.owned, github.member_of = set(), {installation["login"]}
 
     query = github_returns(
         team.admin.api,
@@ -186,7 +192,7 @@ def test_reconnecting_your_own_workspace_keeps_the_connection(connected, db):
 def test_concurrent_claims_of_one_installation_succeed_once(person, github, db):
     """DB-05: two workspaces racing to link the same installation — the database's
     unique constraint must let exactly one claim win, not both."""
-    installation = github.install("web-app")
+    installation = github.install("web-app", owned=True)
     admin_a, admin_b = person("AdminA"), person("AdminB")
     workspace_a = admin_a.new_workspace("Alpha")
     workspace_b = admin_b.new_workspace("Beta")
@@ -223,7 +229,7 @@ def test_concurrent_claims_of_one_installation_succeed_once(person, github, db):
 
 def test_two_accounts_linked_at_once_leave_the_workspace_with_one(team, github, db):
     """Two tabs, two account choices, submitted together: the database decides, not an earlier read."""
-    installations = [github.install("web-app"), github.install("api")]
+    installations = [github.install("web-app", owned=True), github.install("api", owned=True)]
     queries = [
         github_returns(team.admin.api, team.admin.start_connect(team.workspace), item["id"])
         for item in installations
@@ -260,10 +266,10 @@ def test_a_reinstalled_account_replaces_its_own_row_in_a_workspace_that_holds_tw
         )
         assert added.is_success, added.text
 
-    stale = github.install("old-api", login="second-org")
+    stale = github.install("old-api", login="second-org", owned=True)
     seed(connected.workspace, stale)
     # Another workspace's installation of an account with the same name.
-    seed(elsewhere, github.install("theirs", login="second-org"))
+    seed(elsewhere, github.install("theirs", login="second-org", owned=True))
 
     def everyone_else():
         """The other account's connection, imports and pull requests, and the other workspace's row."""
@@ -277,7 +283,7 @@ def test_a_reinstalled_account_replaces_its_own_row_in_a_workspace_that_holds_tw
 
     before = everyone_else()
     assert before[1] and before[2] == ["First", "Second"]
-    new = github.install("new-api", login="Second-Org")
+    new = github.install("new-api", login="Second-Org", owned=True)
 
     connected.admin.connect(connected.workspace, new)
 

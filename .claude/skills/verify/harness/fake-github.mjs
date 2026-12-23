@@ -25,6 +25,7 @@ const PAGE_SIZE = 2
 // The one person who signs in. Every 'User' account here stands for their own, so it carries their id:
 // a personal account can only be connected by the person it belongs to.
 const USER_ID = 5150
+const OWNED_ORGANIZATIONS = new Set(['verify-org'])
 
 if (keyFile && process.argv.includes('--generate-key')) {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
@@ -243,8 +244,11 @@ async function api(request, response, url, path) {
       // GitHub says what the signed-in person may do on each; connecting an organization needs admin.
       .map((repo) => ({ ...repositoryJson(repo), permissions: { admin: true, push: true, pull: true } })), 'repositories')
   }
-  // The signed-in person owns every organization here.
-  if (path.startsWith('/user/memberships/orgs/')) return isUser(request) ? send(response, 200, { state: 'active', role: 'admin' }) : send(response, 401, { message: 'Bad credentials' })
+  // The signed-in person owns only the organizations named here; GitHub answers 404 for any other.
+  if (path.startsWith('/user/memberships/orgs/')) {
+    if (!isUser(request)) return send(response, 401, { message: 'Bad credentials' })
+    return OWNED_ORGANIZATIONS.has(path.split('/').at(-1)) ? send(response, 200, { state: 'active', role: 'admin' }) : notFound(response)
+  }
   if (path === '/user') return isUser(request) ? send(response, 200, { id: USER_ID, login: USER_LOGIN }) : send(response, 401, { message: 'Bad credentials' })
   const action = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)(\/merge)?$/.exec(path)
   if (action && (request.method === 'PUT' || request.method === 'PATCH')) {

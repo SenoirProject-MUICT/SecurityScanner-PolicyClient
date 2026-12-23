@@ -628,7 +628,7 @@ def world(person, github):
     label = owner.post("/labels", workspace, json={"name": "Alpha"}).json()
     unused_label = owner.post("/labels", workspace, json={"name": "Beta"}).json()
 
-    installation = github.install("matrix-repo")
+    installation = github.install("matrix-repo", owned=True)
     github.open_pull(installation, "matrix-repo", 1, title="Matrix pull")
     owner.connect(workspace, installation)
     connection = owner.connections(workspace)[0]

@@ -6,7 +6,7 @@ from tests.integration.test_scan_tables_migration import scanner_workspace  # no
 
 def test_merged_count_is_the_total_of_one_connections_linked_repositories(team, person, github, db):
     def merged_pulls(admin, workspace, repo: str, numbers: range) -> str:
-        installation = github.install(repo)
+        installation = github.install(repo, owned=True)
         for number in numbers:
             github.open_pull(installation, repo, number, title=f"{repo} {number}")
         admin.connect(workspace, installation)
