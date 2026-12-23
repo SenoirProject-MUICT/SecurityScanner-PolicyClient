@@ -119,9 +119,9 @@ def gate_workflow(blob: dict | None) -> dict | None:
 
 def clean_exit(annotations: list[dict]) -> bool:
     """The two-job workflow's scan job is green for every finished scan: only this says "allow"."""
-    return any(
-        item.get("title") == EXIT_NOTICE and item.get("message") == "0" for item in annotations
-    )
+    # Exactly one: a second notice beside a "1" or "2" must not read as clean.
+    notices = [item.get("message") for item in annotations if item.get("title") == EXIT_NOTICE]
+    return notices == ["0"]
 
 
 def authority_for(
@@ -208,11 +208,37 @@ def scan_outcome(
     }
 
 
-def record_author(admin: Any, client: Any, repository_id: str, number: int) -> None:
+def base_changed_since(client: Any, pull: dict, run: dict) -> bool:
+    """Whether the run may have run another target branch's workflow than the one seen now.
+
+    GitHub runs the merge of head and target. The target and its files are read at import, so a
+    pull request retargeted, reopened or opened after the run started cannot vouch for it.
+    """
+    # "created_at", not "run_started_at": a re-run keeps the event of the first attempt.
+    started = _timestamp(run.get("created_at"))
+    if started is None:
+        raise GitHubError("GitHub did not provide the scan run’s start time.")
+    margin = timedelta(seconds=5)
+    opened = _timestamp(pull.get("created_at"))
+    if opened is None or opened > started + margin:
+        return True
+    # Reopening is also what starts a run, so only one clearly later than the run counts.
+    limits = {"base_ref_changed": started - margin, "reopened": started + margin}
+    for event in client.issue_events(pull["number"]):
+        if limit := limits.get(event.get("event")):
+            changed = _timestamp(event.get("created_at"))
+            if changed is None or changed > limit:
+                return True
+    return False
+
+
+def record_author(admin: Any, client: Any, repository_id: str, number: int) -> dict:
     """Remember the GitHub account that opened a pull request: it may not mark it safe."""
-    author = (client.pull_request(number).get("user") or {}).get("id")
+    pull = client.pull_request(number)
+    author = (pull.get("user") or {}).get("id")
     if isinstance(author, int):
         scan_reviews.save_pull_author(admin, repository_id, number, author)
+    return {**pull, "number": number}
 
 
 def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: str) -> dict:
@@ -232,7 +258,7 @@ def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: s
     ]
     # A shared commit can belong to multiple pull requests. Avoid attributing evidence arbitrarily.
     if len(matching) != 1:
-        return {}
+        return {"shared_commit": True} if matching else {}
     pull = matching[0]
     number = pull["number"]
     response = (
@@ -346,9 +372,13 @@ def import_run(
     if (base_ref := pr.pop("base_ref", None)) and base_ref != default_branch:
         target = client.workflow(path, f"refs/heads/{base_ref}")
         base_blob = valid_head_sha(target.get("sha")) if target else None
-    if pr.get("pr_number"):
+    shared = pr.pop("shared_commit", False)
+    retargeted = False
+    if number := pr.get("pr_number"):
         # Before the scan is stored: opening its review must not assign it to the author.
-        record_author(admin, client, repo["id"], pr["pr_number"])
+        pull = record_author(admin, client, repo["id"], number)
+        if run.get("event") in ("pull_request", "pull_request_target"):
+            retargeted = base_changed_since(client, pull, run)
     reason = authority_for(
         settings.get("trust_default_branch_only", True),
         head_repo,
@@ -357,6 +387,8 @@ def import_run(
         valid_head_sha(default.get("sha")) if default else None,
         base_blob,
     )
+    if reason is None and retargeted:
+        reason = "base_changed"
     if reason is None and (traits is None or traits[1]):
         reason = "workflow_unverified_dependencies"
     gate = gate_workflow(head)
@@ -435,6 +467,8 @@ def import_run(
             "p_connection_id": repo["connection_id"],
         },
     ).execute()
+    if shared:
+        scan_reviews.queue_shared_check(admin, repo["id"], run_id, attempt)
     return True
 
 

@@ -32,6 +32,7 @@ from policydesk_api.services.scanner_setup_files import (
     REVIEW_CHECK_NAME,
     SCAN_JOB,
     gate_app_id,
+    review_check_name,
     review_external_id,
 )
 
@@ -162,14 +163,14 @@ def _send(admin, review: dict) -> Outcome:
 
     safe = review["decision"] == "safe"
     base = (pull.get("base") or {}).get("ref")
+    name = review_check_name(base, reader.default_branch(repo["provider_repository_id"]))
     if safe and (problem := base_problem(reader, scan, base)):
-        published = _own_checks(github, app_id, number, scan)
-        if problem.state == "skipped" and any(c.get("conclusion") == "success" for c in published):
+        if problem.state == "skipped":
             # Approved before the target changed: that pass must not outlive the comparison.
-            title = "Needs a new scan"
-            publish_check(github, app_id, number, scan, "failure", title, problem.reason)
+            names = {name, REVIEW_CHECK_NAME}
+            take_back(github, app_id, number, scan, names, problem.reason)
         return problem
-    _write_check(github, app_id, number, scan, safe)
+    _write_check(github, app_id, number, scan, safe, name)
     run_id = scan["provider_run_id"]
     outcome = (
         _rerun_decision(github, app, installation, run_id, safe)
@@ -238,11 +239,12 @@ def publish_check(
     conclusion: str | None,
     title: str,
     summary: str,
+    name: str,
     only_changes: bool = False,
 ) -> None:
     """Create or update the one check for this scan attempt. No conclusion means "still waiting"."""
     external_id = review_external_id(number, scan["provider_run_id"], scan["run_attempt"])
-    existing = _own_checks(github, app_id, number, scan)
+    existing = _own_checks(github, app_id, number, scan, name)
     latest = max(existing, key=lambda check: check["id"], default=None)
     if latest and (
         conclusion is None
@@ -264,23 +266,46 @@ def publish_check(
         github.update_check_run(latest["id"], body)
     else:
         head = scan["head_sha"]
-        github.create_check_run({**body, "name": REVIEW_CHECK_NAME, "head_sha": head})
+        github.create_check_run({**body, "name": name, "head_sha": head})
 
 
-def _own_checks(github: GitHubReviews, app_id: int, number: int, scan: dict) -> list[dict]:
+def _own_checks(
+    github: GitHubReviews, app_id: int, number: int, scan: dict, name: str
+) -> list[dict]:
     external_id = review_external_id(number, scan["provider_run_id"], scan["run_attempt"])
     return [
         check
-        for check in github.check_runs(scan["head_sha"], REVIEW_CHECK_NAME, app_id)
-        if check.get("external_id") == external_id and (check.get("app") or {}).get("id") == app_id
+        for check in github.check_runs(scan["head_sha"], name, app_id)
+        if check.get("external_id") == external_id
+        and check.get("name") == name
+        and (check.get("app") or {}).get("id") == app_id
     ]
 
 
-def _write_check(github: GitHubReviews, app_id: int, number: int, scan: dict, safe: bool) -> None:
+def take_back(
+    github: GitHubReviews,
+    app_id: int,
+    number: int,
+    scan: dict,
+    names: set[str],
+    reason: str,
+) -> None:
+    """Fail any pass already published under these names: the comparison behind it no longer holds."""
+    for name in sorted(names):
+        published = _own_checks(github, app_id, number, scan, name)
+        if any(check.get("conclusion") == "success" for check in published):
+            title = "Needs a new scan"
+            publish_check(github, app_id, number, scan, "failure", title, reason, name)
+
+
+def _write_check(
+    github: GitHubReviews, app_id: int, number: int, scan: dict, safe: bool, name: str
+) -> None:
     # The reviewer's reason stays in Zentra: a check run can be public.
     title = "Approved in Zentra" if safe else "Marked risky in Zentra"
     conclusion = "success" if safe else "failure"
-    publish_check(github, app_id, number, scan, conclusion, title, f"{title} for this commit.")
+    summary = f"{title} for this commit."
+    publish_check(github, app_id, number, scan, conclusion, title, summary, name)
 
 
 def _decision_job(github: GitHubReviews, run_id: int) -> dict | None:

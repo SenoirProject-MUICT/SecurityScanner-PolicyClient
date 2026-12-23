@@ -130,21 +130,63 @@ def test_a_replaced_scan_and_an_old_one_job_workflow_get_no_check(checks):
     assert github.writes == []
 
 
-@pytest.mark.parametrize(
-    "change",
-    [
-        lambda g: g.pull.update(base={"ref": "release"}),
-        lambda g: (setattr(g, "tip", "f" * 40), setattr(g, "compare", httpx.Response(404))),
-    ],
-)
-def test_a_pass_needs_the_target_branch_the_scan_saw(checks, change):
+def named(github):
+    return {check["name"]: check.get("conclusion") for check in github.checks}
+
+
+PLAIN = "Zentra security review"
+
+
+def scanned_against(github, branch):
+    github.pull.update(base={"ref": branch})
+    github.notices[0] = {"title": "zentra-base-ref", "message": branch}
+
+
+def test_a_pass_against_another_branch_has_its_own_name(checks):
+    github, _, send = checks
+    scanned_against(github, "release")
+    send()
+    assert named(github) == {f"{PLAIN} (release)": "success"}
+
+
+def test_a_retarget_takes_the_earlier_pass_back_and_judges_the_new_name(checks):
     github, _, send = checks
     send()
-    change(github)
+    github.pull.update(base={"ref": "release"})  # the scan compared against main
     assert send() == "sent"
-    status, conclusion, summary = only(github)  # the earlier pass is taken back
+    assert named(github) == {PLAIN: "failure", f"{PLAIN} (release)": "failure"}
+
+
+def test_a_rewritten_target_takes_the_pass_back(checks):
+    github, _, send = checks
+    send()
+    github.tip, github.compare = "f" * 40, httpx.Response(404)
+    assert send() == "sent"
+    status, conclusion, summary = only(github)
     assert (status, conclusion) == ("completed", "failure")
     assert "Push a commit" in summary
+
+
+def test_two_open_pull_requests_on_one_commit_are_told_on_a_failing_check(checks):
+    github, _, send = checks
+    github.pulls_at_head = [
+        {"number": n, "state": "open", "head": {"sha": HEAD}, "base": {"ref": ref}}
+        for n, ref in ((7, "main"), (8, "release"))
+    ]
+    assert send(pr_number=None) == "sent"
+    assert named(github) == {PLAIN: "failure", f"{PLAIN} (release)": "failure"}
+    assert all("share this commit" in c["output"]["summary"] for c in github.checks)
+    github.writes.clear()
+    send(pr_number=None)
+    assert github.writes == []
+
+
+def test_a_run_whose_target_changed_after_it_started_says_so(checks):
+    github, _, send = checks
+    send(authority="advisory", advisory_reason="base_changed", is_current_trusted=False)
+    status, conclusion, summary = only(github)
+    assert (status, conclusion) == ("completed", "failure")
+    assert "target branch changed" in summary.lower()
 
 
 def test_github_not_answering_passes_nothing_and_is_retried(checks):

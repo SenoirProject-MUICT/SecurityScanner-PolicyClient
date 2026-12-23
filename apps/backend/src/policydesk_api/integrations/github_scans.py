@@ -107,6 +107,12 @@ class GitHubScans:
     def pull_requests_at(self, head_sha: str) -> list[dict]:
         return self._items(f"/commits/{head_sha}/pulls", None, 100)
 
+    def issue_events(self, number: int, *, limit: int = 3000) -> list[dict]:
+        events = self._items(f"/issues/{number}/events", None, limit)
+        if len(events) >= limit:  # oldest first: the newest would be missing
+            raise GitHubError("This pull request has too many events to check.")
+        return events
+
     def jobs(self, run_id: int, attempt: int, *, limit: int = 1000) -> list[dict]:
         return self._items(f"/actions/runs/{run_id}/attempts/{attempt}/jobs", "jobs", limit)
 

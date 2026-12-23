@@ -51,6 +51,7 @@ class FakeGitHub:
         ]
         self.run_status = "completed"
         self.pull = {"state": "open", "head": {"sha": HEAD}, "base": {"ref": "main"}}
+        self.pulls_at_head: list[dict] = []
         self.tip = "e" * 40  # the target branch now; the scan saw the same commit
         self.compare = httpx.Response(200, json={"status": "ahead"})
         self.compared: list[str] = []
@@ -105,10 +106,14 @@ class FakeGitHub:
                 200, json={"type": "file", "encoding": "base64", "content": content}
             )
         if path == f"/commits/{HEAD}/check-runs":
-            return httpx.Response(200, json={"check_runs": self.checks})
+            name = request.url.params.get("check_name")
+            named = [item for item in self.checks if item.get("name") == name]
+            return httpx.Response(200, json={"check_runs": named})
         if path == "/actions/runs/99":
             return httpx.Response(200, json={"id": 99, "status": self.run_status})
-        if path == "/git/ref/heads/main":
+        if path == f"/commits/{HEAD}/pulls":
+            return httpx.Response(200, json=self.pulls_at_head)
+        if path.startswith("/git/ref/heads/"):
             return httpx.Response(200, json={"object": {"sha": self.tip}})
         if path.startswith("/compare/"):
             self.compared.append(path.removeprefix("/compare/"))

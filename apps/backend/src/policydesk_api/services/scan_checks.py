@@ -15,8 +15,10 @@ from policydesk_api.repositories import repository_integrations as integrations
 from policydesk_api.repositories import scan_reviews as repository
 from policydesk_api.services import scan_review_delivery as delivery
 from policydesk_api.services.scan_import import gate_workflow
+from policydesk_api.services.scanner_setup_files import REVIEW_CHECK_NAME, review_check_name
 
 logger = logging.getLogger("policydesk.api.scan_checks")
+NEW_SCAN = "Needs a new scan"
 
 UNTRUSTED = {
     "fork": "This pull request comes from a fork, so its scan is not trusted. A maintainer has to "
@@ -27,11 +29,17 @@ UNTRUSTED = {
     "there, then push a commit.",
     "workflow_unverified_dependencies": "The scanner workflow or its policy uses something that "
     "cannot be verified. Use the generated workflow and push a commit.",
+    "base_changed": "The target branch changed after this scan started, so it is not trusted. "
+    "Push a commit to scan again.",
     "trust_off": "Trust is turned off for this repository. Turn it on in Zentra's scanner "
     "settings, then re-run the workflow.",
 }
 UNFINISHED = "The security scan did not finish. Re-run the workflow or push a commit."
 OUTDATED = "Update the scanner workflow from Zentra, then push a commit."
+SHARED = (
+    "Two or more open pull requests share this commit, so Zentra cannot tell which one this check "
+    "is about. Push a separate commit to one of them."
+)
 
 
 def deliver(scan_run_id: str) -> None:
@@ -98,11 +106,19 @@ def _send(admin, scan: dict) -> tuple[str, str | None, bool]:
     reads = app.scanner_installation_token(installation, provider_id)
     reader = review_client(app, reads, repo["owner"], repo["name"])
     number, head = scan["pr_number"], scan["head_sha"]
+    app_id = int(app.settings.github_app_id)
+
+    def writer():
+        token = app.review_installation_token(installation, provider_id, rerun=False)
+        return review_client(app, token, repo["owner"], repo["name"])
+
+    default = reader.default_branch(provider_id)
+    if number is None:
+        return _shared(reader, writer, scan, provider_id, default, app_id)
     pull = reader.pull_request(number)
     if pull.get("state") != "open" or (pull.get("head") or {}).get("sha") != head:
         return done
     used = _workflow(reader, scan["workflow_path"], head)
-    default = reader.default_branch(provider_id)
     if not used and not _workflow(reader, scan["workflow_path"], f"refs/heads/{default}"):
         return done  # the older one-job workflow has no Zentra check
 
@@ -111,19 +127,40 @@ def _send(admin, scan: dict) -> tuple[str, str | None, bool]:
         decision = repository.check_decision(admin, scan["id"])
         if decision:
             return ("sent", None, True)
-    app_id = int(app.settings.github_app_id)
     conclusion, title, summary = _judge(reader, scan, pull, used, app_id)
     if isinstance(conclusion, delivery.Outcome):
         return ("failed", conclusion.reason, False)
-    token = app.review_installation_token(installation, provider_id, rerun=False)
-    writer = review_client(app, token, repo["owner"], repo["name"])
+    name = review_check_name((pull.get("base") or {}).get("ref"), default)
+    github = writer()
     delivery.publish_check(
-        writer, app_id, number, scan, conclusion, title, summary, only_changes=True
+        github, app_id, number, scan, conclusion, title, summary, name, only_changes=True
     )
+    if title == NEW_SCAN and name != REVIEW_CHECK_NAME:
+        delivery.take_back(github, app_id, number, scan, {REVIEW_CHECK_NAME}, summary)
     # A decision saved while the waiting check was being created must be published over it.
     if conclusion is None and repository.check_decision(admin, scan["id"]):
         return ("sent", None, True)
     return done
+
+
+def _shared(reader, writer, scan: dict, provider_id: int, default: str, app_id: int):
+    """One run for several pull requests belongs to none: say so under each target's check."""
+    head, path = scan["head_sha"], scan["workflow_path"]
+    pulls = [
+        pull
+        for pull in reader.pull_requests_at(head)
+        if pull.get("state") == "open" and (pull.get("head") or {}).get("sha") == head
+    ]
+    gated = _workflow(reader, path, head) or _workflow(reader, path, f"refs/heads/{default}")
+    if len(pulls) > 1 and gated:
+        github = writer()
+        for ref in sorted({(pull.get("base") or {}).get("ref") for pull in pulls}):
+            name = review_check_name(ref, default)
+            title = "Shared by several pull requests"
+            delivery.publish_check(
+                github, app_id, 0, scan, "failure", title, SHARED, name, only_changes=True
+            )
+    return ("sent", None, False)
 
 
 def _workflow(github, path: str, ref: str) -> dict | None:
@@ -149,5 +186,5 @@ def _judge(github, scan: dict, pull: dict, used: dict | None, app_id: int):
     if problem and problem.state == "failed":
         return problem, "", ""  # no answer from GitHub: publish nothing and try again
     if problem:
-        return "failure", "Needs a new scan", problem.reason
+        return "failure", NEW_SCAN, problem.reason
     return "success", "Security scan passed", "The security scan passed for this commit."

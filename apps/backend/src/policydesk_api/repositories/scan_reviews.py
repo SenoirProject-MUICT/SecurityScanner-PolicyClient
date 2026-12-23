@@ -136,6 +136,7 @@ def finish_delivery(client: Any, review: dict, claim: str, outcome: Any) -> bool
         "p_claim": claim,
         "p_revision": review["revision"],
         "p_scan_run_id": review["scan_run_id"],
+        "p_generation": review.get("github_generation", 0),
         "p_state": outcome.state,
         "p_code": outcome.code,
         "p_reason": outcome.reason,
@@ -164,7 +165,8 @@ def pending_deliveries(client: Any, repository_id: str) -> list[str]:
         client.table("scan_reviews")
         .select("id")
         .eq("repository_id", repository_id)
-        .eq("github_state", "pending")
+        # A send that failed only because GitHub was away is tried again, so a pass cannot linger.
+        .or_("github_state.eq.pending,and(github_state.eq.failed,github_code.eq.github_unavailable)")
         .is_("superseded_at", "null")
         .limit(100)
         .execute()
@@ -269,3 +271,8 @@ def allows_self_approval(client: Any, workspace_id: str) -> bool:
         .data
     )
     return bool(rows and rows[0]["allow_self_approval"])
+
+
+def queue_shared_check(client: Any, repository_id: str, run_id: int, attempt: int) -> None:
+    params = {"p_repository_id": repository_id, "p_provider_run_id": run_id}
+    client.rpc("queue_shared_scan_check", {**params, "p_run_attempt": attempt}).execute()

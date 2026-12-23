@@ -281,16 +281,18 @@ def test_unified_diff_names_the_file_and_is_empty_when_unchanged():
 
 @pytest.mark.parametrize("mode", ["pr", "full-scan"])
 def test_the_setup_pull_request_says_which_check_to_require(monkeypatch, mode):
-    app = SimpleNamespace(web_url="https://github.com")
+    info = SimpleNamespace(name="Policy Desk 4f2a")
+    app = SimpleNamespace(web_url="https://github.com", get_app_info=lambda: info)
     monkeypatch.setattr(scanner_setup, "get_github_app", lambda: app)
     body = scanner_setup._body(
-        {"owner": "octo", "name": "skills"},
+        {"owner": "octo", "name": "skills", "default_branch": "main"},
         {"version": "1.0", "pinned_sha": "a" * 40},
         SimpleNamespace(mode=mode),
         [],
     )
-    required = "require the `Zentra security review` check from the Zentra App"
+    required = "require the `Zentra security review` check from the GitHub App “Policy Desk 4f2a”"
     assert (required in body) == (mode == "pr")
     assert "require the `decision`" not in body
     if mode == "pr":
         assert "fork" in body and "workflow" in body and "bypass" in body
+        assert "any source" in body and "Zentra security review (<branch>)" in body

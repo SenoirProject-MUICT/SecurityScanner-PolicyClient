@@ -1,6 +1,7 @@
 -- Sending a review decision to GitHub. The decision is the record; this tracks the separate,
 -- retryable step that turns it into the "Zentra security review" check run.
 alter table public.scan_reviews
+  add column github_generation integer not null default 0,
   add column github_state text check (github_state in ('pending', 'sent', 'failed', 'skipped')),
   add column github_code text,
   add column github_reason text,
@@ -68,7 +69,8 @@ language sql security definer
 set search_path = ''
 as $$
   update public.scan_reviews as review set github_claim = p_claim, github_claimed_at = now()
-  where review.id = p_review_id and review.decision is not null and review.github_state = 'pending'
+  where review.id = p_review_id and review.decision is not null and (review.github_state = 'pending'
+      or (review.github_state = 'failed' and review.github_code = 'github_unavailable'))
     and (review.github_claim is null or review.github_claim = p_claim
       or review.github_claimed_at < now() - interval '5 minutes')
   returning to_jsonb(review);
@@ -76,7 +78,7 @@ $$;
 
 -- False means the decision changed while it was being sent: the holder keeps the claim and sends again.
 create function public.finish_scan_review_delivery(
-  p_review_id uuid, p_claim uuid, p_revision integer, p_scan_run_id uuid,
+  p_review_id uuid, p_claim uuid, p_revision integer, p_scan_run_id uuid, p_generation integer,
   p_state text, p_code text, p_reason text, p_url text
 )
 returns boolean
@@ -90,7 +92,7 @@ begin
     github_reason = p_reason, github_url = p_url, github_updated_at = now(),
     github_claim = null, github_claimed_at = null
   where id = p_review_id and github_claim = p_claim and revision = p_revision
-    and scan_run_id = p_scan_run_id
+    and scan_run_id = p_scan_run_id and github_generation = p_generation
   returning * into item;
   if found then
     if p_state = 'sent' and item.github_automatic then
@@ -136,11 +138,11 @@ $$;
 
 revoke execute on function public.queue_scan_review_delivery(),
   public.claim_scan_review_delivery(uuid, uuid),
-  public.finish_scan_review_delivery(uuid, uuid, integer, uuid, text, text, text, text),
+  public.finish_scan_review_delivery(uuid, uuid, integer, uuid, integer, text, text, text, text),
   public.request_scan_review_delivery(uuid, uuid)
   from public, anon, authenticated;
 grant execute on function public.claim_scan_review_delivery(uuid, uuid),
-  public.finish_scan_review_delivery(uuid, uuid, integer, uuid, text, text, text, text)
+  public.finish_scan_review_delivery(uuid, uuid, integer, uuid, integer, text, text, text, text)
   to service_role;
 grant execute on function public.request_scan_review_delivery(uuid, uuid) to authenticated;
 
@@ -174,6 +176,7 @@ create table public.scan_pull_authors (
   repository_id uuid not null references public.repositories(id) on delete cascade,
   pr_number integer not null check (pr_number > 0),
   author_id bigint not null,
+  user_ids uuid[] not null default '{}',
   primary key (repository_id, pr_number)
 );
 create table public.scan_review_settings (
@@ -188,6 +191,40 @@ revoke all on table public.scan_pull_authors, public.scan_review_settings
   from public, anon, authenticated;
 grant all on table public.scan_pull_authors, public.scan_review_settings to service_role;
 
+-- Re-linking another GitHub account must not turn an author into a second person.
+create function public.remember_scan_pull_author_users()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  new.user_ids := array(
+    select unnest(new.user_ids)
+    union select unnest(case when tg_op = 'UPDATE' then old.user_ids else '{}'::uuid[] end)
+    union select user_id from public.github_user_links where github_user_id = new.author_id
+  );
+  return new;
+end;
+$$;
+create trigger scan_pull_authors_remember before insert or update on public.scan_pull_authors
+  for each row execute function public.remember_scan_pull_author_users();
+
+create function public.remember_scan_author_link()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  -- The update fires the trigger above, which adds every account linked to the author now.
+  update public.scan_pull_authors set author_id = author_id where author_id = new.github_user_id;
+  return null;
+end;
+$$;
+create trigger github_user_links_remember_author after insert or update of github_user_id
+  on public.github_user_links for each row execute function public.remember_scan_author_link();
+revoke execute on function public.remember_scan_pull_author_users(),
+  public.remember_scan_author_link() from public, anon, authenticated;
+
 create function public.scan_review_is_author(p_review public.scan_reviews, p_user_id uuid)
 returns boolean
 language sql stable
@@ -195,9 +232,11 @@ set search_path = ''
 as $$
   select exists (
     select 1 from public.scan_pull_authors as author
-    join public.github_user_links as link on link.github_user_id = author.author_id
     where author.repository_id = p_review.repository_id and author.pr_number = p_review.pr_number
-      and link.user_id = p_user_id
+      and (p_user_id = any(author.user_ids) or exists (
+        select 1 from public.github_user_links as link
+        where link.user_id = p_user_id and link.github_user_id = author.author_id
+      ))
   );
 $$;
 
@@ -389,11 +428,11 @@ begin
   from public.workspace_memberships as member
   where member.workspace_id = p_workspace_id and member.status = 'active'
     and member.role in ('owner', 'security_admin')
+    -- user_ids holds everyone ever linked to the author's account.
     and (own_allowed or not exists (
       select 1 from public.scan_pull_authors as author
-      join public.github_user_links as link on link.github_user_id = author.author_id
       where author.repository_id = p_repository_id and author.pr_number = p_pr_number
-        and link.user_id = member.user_id
+        and member.user_id = any(author.user_ids)
     ))
   order by (
     select count(*) from public.scan_reviews review
@@ -525,7 +564,8 @@ grant execute on function public.save_scan_review_decision(uuid, uuid, uuid, tex
 create table public.scan_check_deliveries (
   scan_run_id uuid primary key references public.scan_runs(id) on delete cascade,
   repository_id uuid not null,
-  pr_number integer not null,
+  -- Null for a commit shared by several pull requests.
+  pr_number integer,
   generation integer not null default 1,
   state text not null default 'pending' check (state in ('pending', 'sent', 'failed')),
   reason text,
@@ -585,11 +625,11 @@ language plpgsql security definer
 set search_path = ''
 as $$
 begin
-  -- A decided review has one writer, the decision delivery: hand the check back to it. Dropping its
-  -- claim stops a send already in flight from recording "sent" over a newer waiting check.
+  -- A decided review has one writer, the decision delivery: hand the check back to it. The new
+  -- generation makes a send already in flight go round again instead of recording "sent".
   if p_resend_review then
-    update public.scan_reviews set github_state = 'pending', github_claim = null,
-      github_claimed_at = null, github_updated_at = now()
+    update public.scan_reviews set github_state = 'pending', github_generation = github_generation + 1,
+      github_updated_at = now()
     where scan_run_id = p_scan_run_id and decision is not null and superseded_at is null;
   end if;
   update public.scan_check_deliveries set state = p_state, reason = p_reason, claim = null,
@@ -617,3 +657,44 @@ revoke execute on function public.queue_scan_check(), public.claim_scan_check(uu
 grant execute on function public.claim_scan_check(uuid, uuid),
   public.finish_scan_check(uuid, uuid, integer, text, text, boolean),
   public.requeue_scan_checks(uuid, integer) to service_role;
+
+alter table public.scan_runs
+  drop constraint scan_runs_advisory_reason_check,
+  add constraint scan_runs_advisory_reason_check check (
+    advisory_reason in ('workflow_changed', 'fork', 'workflow_only_on_branch', 'trust_off',
+      'workflow_unverified_dependencies', 'base_changed')
+  );
+
+-- A commit shared by several pull requests has no pull request number, so no trigger queues it.
+create function public.queue_shared_scan_check(
+  p_repository_id uuid, p_provider_run_id bigint, p_run_attempt integer
+)
+returns void
+language sql security definer
+set search_path = ''
+as $$
+  insert into public.scan_check_deliveries (scan_run_id, repository_id)
+  select id, repository_id from public.scan_runs
+  where repository_id = p_repository_id and provider_run_id = p_provider_run_id
+    and run_attempt = p_run_attempt and status = 'completed' and pr_number is null
+  on conflict (scan_run_id) do nothing;
+$$;
+
+-- Sync and reconciliation also see a new target branch, when the webhook was missed.
+create function public.requeue_retargeted_scan_checks()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  perform public.requeue_scan_checks(new.repository_id, new.number);
+  return null;
+end;
+$$;
+create trigger merge_requests_requeue_scan_checks after update of target_branch
+  on public.merge_requests for each row
+  when (old.target_branch is distinct from new.target_branch)
+  execute function public.requeue_retargeted_scan_checks();
+revoke execute on function public.queue_shared_scan_check(uuid, bigint, integer),
+  public.requeue_retargeted_scan_checks() from public, anon, authenticated;
+grant execute on function public.queue_shared_scan_check(uuid, bigint, integer) to service_role;

@@ -64,12 +64,27 @@ PR_TITLE = "Set up Policy Desk skill scanning"
 SCANNER_OWNER = "senoirproject-muict"
 REQUIRED_CHECK_NOTICE = (
     "To block merging until a scan passes, require the `Zentra security review` check from the "
-    "Zentra App: in GitHub open Settings, then Rules or Branches, turn on required status checks, "
-    "add `Zentra security review` and pick the Zentra App as its source. GitHub lists the check "
-    "after it has run once, so do this after merging the setup. Remove `decision`, `scan` and "
-    "`skillscan` from the required checks. Pull requests from forks, or that change the scanner "
-    "workflow, fail this check: a repository admin has to merge them with a bypass."
+    "GitHub App “{app}”: in GitHub open Settings, then Rules or Branches, turn on required status "
+    "checks, add `Zentra security review` and pick “{app}” as its source. Do not leave the source "
+    "on “any source”: then any workflow in the repository could fake this check. That name covers "
+    "the default branch; on another protected branch require `Zentra security review (<branch>)`. "
+    "GitHub lists a check after it has run once, so do this after merging the setup. Remove "
+    "`decision`, `scan` and `skillscan` from the required checks. Pull requests from forks, or that "
+    "change the scanner workflow, fail this check: a repository admin has to merge them with a "
+    "bypass."
 )
+
+
+def required_check_notice() -> str:
+    """Names the App as GitHub lists it, which is not "Zentra"."""
+    app = get_github_app()
+    try:
+        name = app.get_app_info().name
+    except GitHubError:
+        name = app.settings.github_app_slug
+    return REQUIRED_CHECK_NOTICE.format(app=name)
+
+
 PENDING_STALE = timedelta(minutes=5)
 MAX_WORKFLOW_FILES = 24
 MAX_EXISTING_NAME = 200
@@ -315,7 +330,7 @@ def plan(client: GitHubSetup, repo: dict, choices: SetupChoices, version: dict) 
             "check the changes before merging."
         )
     if choices.mode == "pr":
-        warnings.append(REQUIRED_CHECK_NOTICE.replace("`", ""))
+        warnings.append(required_check_notice().replace("`", ""))
     return Plan(branch, head, paths, truncated, [job, workflow], warnings)
 
 
@@ -513,7 +528,7 @@ def _body(repo: dict, version: dict, choices: SetupChoices, files: list[SetupFil
     checks = (
         "- The `scan` job reads the repository with `contents: read` only. The `decision` job reads "
         "check runs (`checks: read`) and passes or fails the pull request.\n"
-        f"- {REQUIRED_CHECK_NOTICE}\n"
+        f"- {required_check_notice()}\n"
         if choices.mode == "pr"
         else "- The scanner job has no `run:` steps and reads the repository with `contents: read` only.\n"
     )

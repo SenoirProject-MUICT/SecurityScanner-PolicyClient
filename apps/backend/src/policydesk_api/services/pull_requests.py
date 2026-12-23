@@ -358,7 +358,12 @@ def _merge_availability(overview: Overview, account: LinkedAccount, missing: lis
 
 def _listed_checks(checks: list) -> list:
     """The App's review check repeats the workflow's decision job: list it only when it is required."""
-    return [check for check in checks if check.required or check.name != REVIEW_CHECK_NAME]
+    own = (REVIEW_CHECK_NAME, f"{REVIEW_CHECK_NAME} (")
+    return [
+        check
+        for check in checks
+        if check.required or not (check.name == own[0] or check.name.startswith(own[1]))
+    ]
 
 
 def _map_status(

@@ -1,12 +1,24 @@
+import { useEffect, useRef } from 'react'
+import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { Switch } from '@/components/ui/switch'
 import { useReviewSettings } from '@/libs/scan-reviews/hooks'
 
-export function ApprovalSetting({ canManage }: { canManage: boolean }) {
+/** `ready` once the list above has loaded, so a link to the switch lands where it stays. */
+export function ApprovalSetting({ canManage, ready }: { canManage: boolean; ready: boolean }) {
   const { settings, save } = useReviewSettings()
+  const section = useRef<HTMLElement>(null)
+  const { hash } = useLocation()
+  const linked = hash === '#self-approval' && ready && Boolean(settings)
+  useEffect(() => {
+    if (!linked) return
+    const control = section.current?.querySelector<HTMLElement>('[role="switch"]')
+    control?.scrollIntoView({ block: 'center' })
+    control?.focus({ preventScroll: true })
+  }, [linked])
   if (!settings) return null
   const checked = save.isPending ? save.variables : settings.allow_self_approval
-  return <section aria-labelledby="approvals-heading" className="mt-10 max-w-xl border-t pt-6">
+  return <section ref={section} aria-labelledby="approvals-heading" className="mt-10 max-w-xl border-t pt-6">
     <h2 id="approvals-heading" className="text-[length:var(--type-base)] font-semibold">Approvals</h2>
     <div className="mt-3 flex items-start justify-between gap-4">
       <div>

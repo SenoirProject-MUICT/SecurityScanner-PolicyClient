@@ -43,6 +43,14 @@ BASE_NOTICE = "zentra-base-ref"
 BASE_SHA_NOTICE = "zentra-base-sha"
 
 
+def review_check_name(base_ref: str | None, default_branch: str) -> str:
+    """The plain name stands for the default branch only. GitHub ties a required check to a commit
+    and an App, not to a pull request, so a pass against another branch needs its own name."""
+    if base_ref == default_branch:
+        return REVIEW_CHECK_NAME
+    return f"{REVIEW_CHECK_NAME} ({base_ref})"
+
+
 def review_external_id(pr_number: int, run_id: int, attempt: int) -> str:
     return f"zentra:pr:{pr_number}:scan:{run_id}.{attempt}"
 
@@ -93,6 +101,8 @@ _DECISION_JOB = """\
           REPOSITORY: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           APP_ID: "__APP_ID__"
         run: |
           say() {
@@ -112,14 +122,18 @@ _DECISION_JOB = """\
             *) fail "$unfinished" ;;
           esac
           waiting="Waiting for a security review in Zentra."
-          response="$(gh api --paginate "repos/$REPOSITORY/commits/$HEAD_SHA/check-runs?check_name=Zentra%20security%20review&app_id=$APP_ID&filter=all&per_page=100")" ||
+          name="Zentra security review"
+          [ "$BASE_REF" = "$DEFAULT_BRANCH" ] || name="$name ($BASE_REF)"
+          query="$(jq -rn --arg name "$name" '$name|@uri')"
+          response="$(gh api --paginate "repos/$REPOSITORY/commits/$HEAD_SHA/check-runs?check_name=$query&app_id=$APP_ID&filter=all&per_page=100")" ||
             fail "$waiting Could not read the review from GitHub."
           latest="$(printf '%s' "$response" | jq -rs \\
             --arg sha "$HEAD_SHA" \\
+            --arg name "$name" \\
             --arg scan "zentra:pr:$PR_NUMBER:scan:$RUN_ID.$SCAN_ATTEMPT" \\
             --argjson app "$APP_ID" \\
             '[.[].check_runs[]
-              | select(.name == "Zentra security review" and .app.id == $app
+              | select(.name == $name and .app.id == $app
                   and .head_sha == $sha and .external_id == $scan)]
              | max_by([.completed_at // .started_at // "", .id])
              | if .status == "completed" then .conclusion else "none" end')" ||

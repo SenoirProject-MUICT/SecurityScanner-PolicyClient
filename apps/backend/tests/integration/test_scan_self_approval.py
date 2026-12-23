@@ -176,3 +176,137 @@ def test_a_completed_scan_queues_one_check_and_a_retarget_queues_it_again(db, qu
     held = call("claim_scan_check", p_scan_run_id=run, p_claim=claim)  # the holder goes round
     assert call("finish_scan_check", p_generation=held["generation"], **done) is True
     assert row()["state"] == "sent"
+
+
+@pytest.mark.parametrize("linked_first", [True, False])
+def test_linking_another_github_account_does_not_hide_the_author(db, pulls, linked_first):
+    owner, admin, _, link, opened, review, decide, _ = pulls
+    if linked_first:
+        link(admin, 501)
+    opened(501)
+    if not linked_first:
+        link(admin, 501)
+    item = review()
+    # A later import records the author again.
+    again = {"author_id": 501}
+    assert db.update("scan_pull_authors", again, repository_id=item["repository_id"]).is_success
+    assert db.delete("github_user_links", user_id=admin.id).is_success
+    link(admin, 777)
+    refused = decide(admin, item)
+    assert (refused.status_code, refused.json()["message"]) == (403, OPENED)
+
+
+def _call(db, name, **params):
+    response = db.rpc(name, params)
+    assert response.is_success, response.text
+    return response.json() if response.content else None
+
+
+def test_a_resend_asked_mid_send_keeps_the_sender_and_makes_it_send_again(db, pulls):
+    owner, _, _, link, opened, review, decide, _ = pulls
+    link(owner, 502)
+    opened(501)
+    item = review()
+    success(decide(owner, item))
+    sender, other = str(uuid4()), str(uuid4())
+    held = _call(db, "claim_scan_review_delivery", p_review_id=item["id"], p_claim=sender)
+    run = item["scan_run_id"]
+    _call(db, "claim_scan_check", p_scan_run_id=run, p_claim=other)
+    _call(
+        db,
+        "finish_scan_check",
+        p_scan_run_id=run,
+        p_claim=other,
+        p_generation=1,
+        p_state="sent",
+        p_reason=None,
+        p_resend_review=True,
+    )
+    # The claim is not taken from the sender: nobody writes beside it.
+    assert _call(db, "claim_scan_review_delivery", p_review_id=item["id"], p_claim=other) is None
+    done = {
+        "p_review_id": item["id"],
+        "p_claim": sender,
+        "p_revision": held["revision"],
+        "p_scan_run_id": run,
+        "p_state": "sent",
+        "p_code": None,
+        "p_reason": None,
+        "p_url": None,
+    }
+    first = held["github_generation"]
+    assert _call(db, "finish_scan_review_delivery", p_generation=first, **done) is False
+    held = _call(db, "claim_scan_review_delivery", p_review_id=item["id"], p_claim=sender)
+    assert held["github_generation"] == first + 1
+    assert _call(db, "finish_scan_review_delivery", p_generation=first + 1, **done) is True
+
+
+def test_a_send_that_failed_because_github_was_away_can_be_claimed_again(db, pulls):
+    owner, _, _, link, opened, review, decide, _ = pulls
+    link(owner, 502)
+    opened(501)
+    item = review()
+    success(decide(owner, item))
+    claim = str(uuid4())
+    held = _call(db, "claim_scan_review_delivery", p_review_id=item["id"], p_claim=claim)
+
+    def fail(code):
+        _call(
+            db,
+            "finish_scan_review_delivery",
+            p_review_id=item["id"],
+            p_claim=claim,
+            p_revision=held["revision"],
+            p_scan_run_id=held["scan_run_id"],
+            p_generation=held["github_generation"],
+            p_state="failed",
+            p_code=code,
+            p_reason="x",
+            p_url=None,
+        )
+        return _call(db, "claim_scan_review_delivery", p_review_id=item["id"], p_claim=claim)
+
+    assert (fail("github_unavailable") or {}).get("id") == item["id"]
+    assert not (fail("permission_missing") or {}).get("id")
+
+
+def test_a_shared_commit_and_a_changed_target_queue_checks(db, queue):  # noqa: F811
+    owner, _, _, _, workspace, scan = queue
+    shared = scan(3, pr=None, verdict="allow", head="d" * 40)
+    repo = db.select("repositories", workspace_id=workspace)[0]["id"]
+
+    def row(run):
+        return db.select("scan_check_deliveries", order="scan_run_id", scan_run_id=run)
+
+    assert row(shared) == []
+    _call(
+        db,
+        "queue_shared_scan_check",
+        p_repository_id=repo,
+        p_provider_run_id=3,
+        p_run_attempt=1,
+    )
+    assert [(item["pr_number"], item["state"]) for item in row(shared)] == [(None, "pending")]
+
+    scan(4, pr=4, verdict="allow", advisory=True, advisory_reason="base_changed")
+    run = scan(5, pr=5, verdict="allow")
+    connection = db.select("repositories", id=repo)[0]["connection_id"]
+    now = "2026-12-23T00:00:00Z"
+    pull = {
+        "workspace_id": workspace,
+        "repository_id": repo,
+        "provider": "github",
+        "provider_request_id": 5,
+        "number": 5,
+        "title": "t",
+        "target_branch": "release",
+        "html_url": "https://github.com/o/r/pull/5",
+        "state": "open",
+        "provider_created_at": now,
+        "provider_updated_at": now,
+    }
+    assert connection and db.insert("merge_requests", pull).is_success
+    before = row(run)[0]["generation"]
+    # Any path that learns of the new target (webhook, sync, reconciliation) judges it again.
+    assert db.update("merge_requests", {"target_branch": "main"}, repository_id=repo).is_success
+    assert row(run)[0]["generation"] == before + 1

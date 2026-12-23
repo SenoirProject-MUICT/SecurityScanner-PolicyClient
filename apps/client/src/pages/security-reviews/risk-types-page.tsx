@@ -73,7 +73,7 @@ export function RiskTypesPage() {
           <ul className="m-0 list-none p-0">{removed.map((type) => <li key={type.key} className="border-b py-2.5"><p>{type.name} <span className="text-xs text-muted-foreground">· removed {type.removed_at ? formatRelative(type.removed_at) : ''}</span></p><p className="text-[length:var(--type-sm)] text-muted-foreground [overflow-wrap:anywhere]">{type.definition}</p></li>)}</ul>
         </section>}
       </>}
-    <ApprovalSetting canManage={canManageRiskTypes} />
+    <ApprovalSetting canManage={canManageRiskTypes} ready={!isLoading} />
     <AlertDialog open={Boolean(removing)} onOpenChange={(next) => { if (!next) setRemoving(null) }}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle><AlertDialogDescription>Reviewers won’t be able to pick it on new reviews. Reviews that already used it keep showing it.</AlertDialogDescription></AlertDialogHeader>
         <AlertDialogFooter><AlertDialogCancel>Keep it</AlertDialogCancel><AlertDialogAction onClick={() => { const type = removing; setRemoving(null); if (type) actions.removeRiskType.mutate(type.key, { onSuccess: () => toast.success(`Removed ${type.name}`), onError: (failure) => toast.error(failure.message) }) }}>Remove</AlertDialogAction></AlertDialogFooter>

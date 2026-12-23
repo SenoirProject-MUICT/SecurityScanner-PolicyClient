@@ -92,6 +92,7 @@ def test_workflow_attempt_import_persists_artifact_and_annotations(
         "repository": {"id": 12},
         "head_repository": {"id": head_repository},
         "head_sha": "c" * 40,
+        "created_at": "2026-12-21T02:33:40Z",
         "run_started_at": "2026-12-21T02:33:48Z",
         "updated_at": "2026-12-21T02:34:11Z",
         "pull_requests": [
@@ -110,7 +111,8 @@ jobs:
     ]
     admin.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.maybe_single.return_value.execute.return_value = None
     client.default_branch.return_value = "main"
-    client.pull_request.return_value = {"user": {"id": 321}}
+    client.pull_request.return_value = {"user": {"id": 321}, "created_at": "2026-12-21T02:00:00Z"}
+    client.issue_events.return_value = []
     client.jobs.return_value = [
         {
             "id": 156494410926,

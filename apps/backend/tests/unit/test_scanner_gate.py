@@ -142,7 +142,9 @@ def _check(**changes) -> dict:
     }
 
 
-def _decide(tmp_path, *, exit_code="1", result="success", attempt="1", pages=(), gh_exit=0):
+def _decide(
+    tmp_path, *, exit_code="1", result="success", attempt="1", pages=(), gh_exit=0, base="main"
+):
     script = yaml.safe_load(_text())["jobs"]["decision"]["steps"][0]["run"]
     response = "".join(json.dumps({"total_count": len(page), "check_runs": page}) for page in pages)
     (tmp_path / "response.json").write_text(response)
@@ -165,6 +167,8 @@ def _decide(tmp_path, *, exit_code="1", result="success", attempt="1", pages=(),
             "REPOSITORY": "octo/skills",
             "HEAD_SHA": HEAD,
             "PR_NUMBER": "7",
+            "BASE_REF": base,
+            "DEFAULT_BRANCH": "main",
             "APP_ID": str(APP),
             "GITHUB_STEP_SUMMARY": str(summary),
         },
@@ -387,7 +391,8 @@ def test_the_template_without_the_safe_import_path_is_out_of_date():
     [('+          PYTHONSAFEPATH: "1"\n', True), ("+          fetch-depth: 0\n", False)],
 )
 def test_the_update_pull_request_says_when_it_is_a_security_fix(monkeypatch, diff, expected):
-    app = SimpleNamespace(web_url="https://github.com")
+    info = SimpleNamespace(name="Policy Desk 4f2a")
+    app = SimpleNamespace(web_url="https://github.com", get_app_info=lambda: info)
     monkeypatch.setattr(scanner_setup, "get_github_app", lambda: app)
     file = SetupFile(path=".github/workflows/skillscan.yml", action="update", content="", diff=diff)
     choices = SetupChoices(skills=["a/**"], knowledge=["b/**"])
@@ -429,3 +434,15 @@ def test_the_scan_job_writes_down_the_target_branch_and_its_commit(tmp_path):
     # "%" is escaped, or GitHub would decode the name into another one.
     assert "::notice title=zentra-base-ref::release/100%250A" in lines
     assert f"::notice title=zentra-base-sha::{scanned}" in lines
+
+
+def test_another_target_branch_has_its_own_check_name(tmp_path):
+    """A pass earned against another branch must never count for the default branch."""
+    named = _check(name="Zentra security review (release/1.x)")
+    code, output, calls, _ = _decide(tmp_path, base="release/1.x", pages=[[named]])
+    assert code == 0, output
+    assert "check_name=Zentra%20security%20review%20%28release%2F1.x%29" in calls
+
+
+def test_the_default_branch_check_does_not_approve_another_branch(tmp_path):
+    assert _decide(tmp_path, base="release", pages=[[_check()]])[0] == 1

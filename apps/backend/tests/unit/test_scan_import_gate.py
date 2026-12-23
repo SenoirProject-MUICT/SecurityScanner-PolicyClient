@@ -1,6 +1,8 @@
+
 """Importing runs of the two-job workflow: the job colour never carries the verdict."""
 
 import base64
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -170,3 +172,44 @@ def test_connection_probe_uses_the_attempt_that_scanned_and_not_the_job_colour(
 def test_trust_compares_the_workflow_on_the_target_branch_too(base, reason):
     blobs = {"same": "a" * 40, "edited": "b" * 40, None: None}
     assert scan_import.authority_for(True, 1, 1, "a" * 40, "a" * 40, blobs[base]) == reason
+
+
+@pytest.mark.parametrize(("codes", "clean"), [(["0"], True), (["0", "1"], False), (["0", "0"], False)])
+def test_exactly_one_exit_notice_counts(codes, clean):
+    notices = [{"title": "zentra-exit-code", "message": code} for code in codes]
+    assert scan_import.clean_exit(notices) is clean
+
+
+def _events(**kwargs):
+    client = SimpleNamespace(issue_events=lambda number: kwargs.get("events", []))
+    pull = {"number": 7, "created_at": kwargs.get("opened", "2026-12-23T01:00:00Z")}
+    run = {"created_at": "2026-12-23T02:00:00Z"}
+    return scan_import.base_changed_since(client, pull, run)
+
+
+def _event(name, at):
+    return {"event": name, "created_at": f"2026-12-23T{at}Z"}
+
+
+@pytest.mark.parametrize(
+    ("facts", "changed"),
+    [
+        ({}, False),
+        ({"events": [_event("base_ref_changed", "01:30:00")]}, False),
+        ({"events": [_event("base_ref_changed", "02:30:00")]}, True),
+        ({"events": [_event("base_ref_changed", "01:59:58")]}, True),  # inside the margin
+        ({"events": [_event("reopened", "01:59:59")]}, False),  # the event that started the run
+        ({"events": [_event("reopened", "02:30:00")]}, True),
+        ({"opened": "2026-12-23T02:30:00Z"}, True),  # opened after the run: it was not this one's
+        ({"events": [_event("labeled", "03:00:00")]}, False),
+    ],
+)
+def test_a_run_is_not_trusted_when_its_target_may_have_changed(facts, changed):
+    assert _events(**facts) is changed
+
+
+def test_a_commit_shared_by_two_pull_requests_is_marked_so():
+    pull = {"head": {"sha": "c" * 40}, "base": {"repo": {"id": 12}}}
+    run = {"pull_requests": [{**pull, "number": 1}, {**pull, "number": 2}]}
+    repo = {"provider_repository_id": 12}
+    assert scan_import._pull_request(None, None, repo, run, "c" * 40) == {"shared_commit": True}

@@ -48,7 +48,8 @@ to re-run it (old run, re-run limit, missing permission). A repository that requ
 ## Who may mark a pull request safe
 
 A pull request's author cannot mark it safe. The server compares the reviewer's linked GitHub account
-with the pull request's author by account id, under the same lock that saves the decision.
+with the pull request's author by account id, under the same lock that saves the decision. Every Zentra
+user ever linked to the author's account counts as the author, also after linking another one.
 
 - A reviewer without a linked GitHub account has to link one first. Zentra does not guess.
 - Automatic assignment skips the author. The author can still mark it risky.
@@ -80,13 +81,22 @@ For every scan of an open pull request from the two-job workflow, the Zentra App
 | Trusted: allow, or nothing to scan | success |
 | Trusted: block, or the scan did not finish | failure |
 | Trusted: review | waiting (not completed), then success or failure after the decision |
-| Untrusted (fork, changed workflow, trust off) | failure, saying what to do |
+| Untrusted (fork, changed workflow, changed target branch, trust off) | failure, saying what to do |
+| Two open pull requests share the commit | failure, saying so |
 | No scan at all | no check, so a required check stays pending |
 
 It is never neutral or skipped, because GitHub counts both as passed. Every success, automatic ones
 included, needs the same base branch and base commit verification as an approval. A retarget judges
-the check again without waiting for a new run. A run is trusted only when the workflow file is the same
-on the pull request's commit, the default branch and the target branch.
+the check again without waiting for a new run, and so does any sync or reconciliation that sees another
+target branch. A run is trusted only when the workflow file is the same on the pull request's commit,
+the default branch and the target branch, and the pull request was not retargeted, reopened or opened
+after the run started (read from GitHub's issue events; if they cannot be read the scan is imported
+later, not trusted blindly).
+
+**Names.** GitHub ties a required check to a commit and an App, not to a pull request. So
+`Zentra security review` stands for the **default branch only**. A pull request into any other branch
+gets `Zentra security review (<branch>)`, so a pass earned against that branch never opens the default
+branch. The `decision` job looks for the same name.
 
 If Zentra or GitHub is unavailable the check stays queued and is sent by the next webhook or
 reconciliation. It is updated in place, never duplicated. The older one-job workflow gets no check.
@@ -97,7 +107,10 @@ After the setup pull request is merged and the check has run once:
 
 1. In GitHub, open the repository's **Settings**, then **Rules** (or **Branches**).
 2. Turn on **Require status checks to pass**.
-3. Add `Zentra security review` and choose the **Zentra App** as its source.
+3. Add `Zentra security review` and choose your Zentra GitHub App as its source (named
+   “Policy Desk …” unless you renamed it; the setup page and pull request name it). Do not leave the
+   source on “any source”: then any workflow in the repository could fake this check.
+   For another protected branch, require `Zentra security review (<branch>)` there.
 4. Remove `decision`, `scan` and `skillscan` from the required checks.
 
 Zentra never changes repository rules itself.
@@ -110,8 +123,8 @@ What a required `Zentra security review` means:
 
 Keep requiring an approving review for changes under `.github/workflows` (for example with CODEOWNERS).
 
-**What it does not cover.** A check belongs to a commit, not to a pull request. Two pull requests with
-the same head commit and different target branches share it.
+**What it does not cover.** A target branch other than the default whose workflow was edited and then
+restored can still mislead the import; only that branch's own check name is affected.
 
 ## Repositories set up earlier
 

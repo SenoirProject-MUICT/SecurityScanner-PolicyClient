@@ -179,9 +179,11 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     const members = (await listWorkspaceMembers(workspaceId)).members.filter((member) => member.userId && member.status === 'active' && (member.role === 'owner' || member.role === 'security_admin'))
     // sessionStorage 'e2e-scan-approval': 'own' is the viewer's pull request, 'link' has no linked GitHub account.
     const mode = window.sessionStorage.getItem('e2e-scan-approval')
+    const own = mode === 'own' || mode === 'own-alone'
     const reason = mode === 'link' && !window.localStorage.getItem('policy-desk.github-link') ? 'link_required' as const
-      : mode === 'own' && !store.settings?.[workspaceId] ? 'own_pull_request' as const : null
-    return { allowed: !reason, reason, eligible_reviewer_ids: members.map((member) => member.userId!).filter((id) => id !== currentUserId()) }
+      : own && !store.settings?.[workspaceId] ? 'own_pull_request' as const : null
+    const others = mode === 'own-alone' ? [] : members.map((member) => member.userId!).filter((id) => id !== currentUserId())
+    return { allowed: !reason, reason, eligible_reviewer_ids: others }
   },
   async settings(workspaceId) {
     await simulateMockLoading()

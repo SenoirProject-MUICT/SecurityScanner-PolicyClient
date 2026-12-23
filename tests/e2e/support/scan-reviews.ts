@@ -48,5 +48,5 @@ export async function moveToNewerScan(page: Page, reviewTitleNumber: number) {
   }, reviewTitleNumber)
 }
 
-/** Makes the mock say the signed-in person opened the pull request ('own') or has no linked GitHub account ('link'). */
-export const withApproval = (mode: 'own' | 'link') => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-approval', value), mode)
+/** Makes the mock say the signed-in person opened the pull request ('own'), the same with nobody else able to decide ('own-alone'), or has no linked GitHub account ('link'). */
+export const withApproval = (mode: 'own' | 'own-alone' | 'link') => (page: Page) => page.addInitScript((value) => sessionStorage.setItem('e2e-scan-approval', value), mode)

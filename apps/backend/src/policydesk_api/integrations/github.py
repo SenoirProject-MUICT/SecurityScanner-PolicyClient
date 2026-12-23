@@ -90,6 +90,7 @@ class UserToken:
 class AppInfo:
     permissions: dict[str, str]
     settings_url: str
+    name: str = ""
 
 
 @dataclass(frozen=True)
@@ -503,6 +504,7 @@ class GitHubApp:
         return AppInfo(
             permissions=data.get("permissions") or {},
             settings_url=f"{self.web_url}{prefix}/settings/apps/{self.settings.github_app_slug}/permissions",
+            name=data.get("name") or self.settings.github_app_slug or "",
         )
 
     def graphql(self, token: str, query: str, variables: dict) -> tuple[dict, list[dict]]:
