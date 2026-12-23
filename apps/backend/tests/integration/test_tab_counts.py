@@ -9,6 +9,20 @@ def test_merged_count_is_the_total_of_one_connections_linked_repositories(team, 
         installation = github.install(repo, owned=True)
         for number in numbers:
             github.open_pull(installation, repo, number, title=f"{repo} {number}")
+        if admin.connections(workspace):
+            # A second account can no longer be added, but workspaces that already hold two keep them. Seed
+            # this account's row under an older installation, so that connecting it is a reconnect.
+            added = db.insert(
+                "repository_connections",
+                {
+                    "workspace_id": workspace,
+                    "provider": "github",
+                    "installation_id": installation["id"] + 10**12,
+                    "account_login": installation["login"],
+                    "account_type": "Organization",
+                },
+            )
+            assert added.is_success, added.text
         admin.connect(workspace, installation)
         (connection,) = [
             row
