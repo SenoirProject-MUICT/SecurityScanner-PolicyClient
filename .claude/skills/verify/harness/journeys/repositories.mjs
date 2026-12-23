@@ -23,11 +23,15 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   const syncMenu = (target = page) => target.getByRole('main').getByRole('button', { name: /^(Synced|Syncing|Not synced|GitHub|\d+ repositor)/ })
   const notice = () => page.getByRole('status', { name: 'Sync problem' })
   const disconnect = async () => {
+    const back = page.url()
     await syncMenu().click()
-    await page.getByRole('menuitem', { name: 'Disconnect GitHub…' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click()
+    await page.getByRole('menuitem', { name: 'GitHub settings' }).click()
+    await page.getByRole('button', { name: /^Disconnect .+…$/ }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect', exact: true }).click()
     await connect().waitFor()
-    await page.waitForFunction(() => document.activeElement?.id === 'connect-github') // keyboard users are not dropped to the top
+    await page.waitForFunction(() => document.activeElement?.hasAttribute('data-github-focus')) // keyboard users are not dropped to the top
+    await page.goto(back)
+    await connect().waitFor()
   }
 
   await github('reset')

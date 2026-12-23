@@ -28,7 +28,7 @@ export function IntegrationsSection() {
       description="Connect GitHub to this workspace and review pull requests against your policies."
       headingTabIndex={-1}
     >
-      <SettingsRow rowId="workspace-github" label="Connection" wide>
+      <SettingsRow rowId="workspace-github" label="Accounts" wide>
         <GithubConnection />
       </SettingsRow>
     </SettingsSection>

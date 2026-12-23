@@ -150,7 +150,6 @@ export function useRepositoryConnectionActions() {
     linkInstallation: linkInstallationMutation.mutateAsync,
     linkingInstallationId: linkInstallationMutation.isPending ? linkInstallationMutation.variables.installationId : null,
     sync: syncMutation.mutateAsync,
-    syncingConnectionId: syncMutation.isPending ? syncMutation.variables : null,
     setLinkedRepositories: linkMutation.mutateAsync,
     isLinking: linkMutation.isPending,
     disconnect: disconnectMutation.mutateAsync,

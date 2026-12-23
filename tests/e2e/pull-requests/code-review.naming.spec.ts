@@ -32,7 +32,7 @@ test.describe('Repository naming', () => {
     await openMockWorkspace(page, { path: '/workspace-management?section=integrations' })
     await expect(page.getByRole('heading', { level: 1, name: 'Integrations', exact: true })).toBeVisible()
     await connectWorkspaceGithub(page)
-    await page.getByRole('link', { name: 'Open Repository' }).click()
+    await navLink(page, 'Repository').click()
     await expect(page).toHaveURL(/\/repositories$/)
   })
 })

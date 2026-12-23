@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { apiRequest, queryString } from '@/libs/api/client'
 import { ApiRoute } from '@/libs/api/routes'
 import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
@@ -21,11 +21,15 @@ const apiCount = (workspaceId: string, connectionId: string) => apiRequest<{ mer
 
 const count = useRuntimeModeStore.getState().isProd ? apiCount : mockCount
 
-/** Null until the server has answered, so a tab never shows a 0 it has not been told. `syncKey` changes when an import moves the numbers. */
-export function useMergedCount(connectionId: string | null, syncKey: string, enabled: boolean) {
+/** Every account's merged count, added up. Null until the server has answered for all of them, so a tab never shows a number it has not been told. `syncKey` changes when an import moves the numbers. */
+export function useMergedCount(connectionIds: string[], syncKey: string, enabled: boolean) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const queryClient = useQueryClient()
   // Under the pull request keys, so merging or closing one reads the count again.
-  const { data, refetch } = useQuery({ queryKey: [...repositoryQueryKeys.allReviewRequests(workspaceId), 'merged-count', connectionId], queryFn: () => count(workspaceId, connectionId!), enabled: enabled && Boolean(workspaceId && connectionId) })
-  useEffect(() => { if (enabled && connectionId) void refetch() }, [syncKey, enabled, connectionId, refetch])
-  return data?.merged ?? null
+  const results = useQueries({ queries: connectionIds.map((connectionId) => ({ queryKey: [...repositoryQueryKeys.allReviewRequests(workspaceId), 'merged-count', connectionId], queryFn: () => count(workspaceId, connectionId), enabled: enabled && Boolean(workspaceId) })) })
+  const ids = connectionIds.join()
+  useEffect(() => {
+    if (enabled && ids) void queryClient.refetchQueries({ queryKey: [...repositoryQueryKeys.allReviewRequests(workspaceId), 'merged-count'], type: 'active' })
+  }, [syncKey, enabled, ids, workspaceId, queryClient])
+  return results.length && results.every((result) => result.data) ? results.reduce((sum, result) => sum + result.data!.merged, 0) : null
 }

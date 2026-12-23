@@ -23,7 +23,7 @@ test.describe('Installation settings accessibility', () => {
     await openMockWorkspace(page, { path: '/workspace-management?section=integrations' })
     await connectWorkspaceGithub(page)
 
-    const link = page.getByRole('link', { name: 'Manage on GitHub, opens in a new tab', exact: true })
+    const link = page.getByRole('link', { name: 'Manage acme-labs on GitHub, opens in a new tab', exact: true })
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })

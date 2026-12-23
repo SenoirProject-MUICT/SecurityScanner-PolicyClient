@@ -38,8 +38,8 @@ import { cn } from '@/libs/utils'
 
 type RepositoryListProps = {
   repositories: ConnectedRepository[]
-  /** The connection's counts are no longer current, and this is their date; null while they are. */
-  countsFrom: string | null
+  /** Repositories of an account whose sync is failing, suspended or out of date: their counts are no longer current. */
+  oldIds: ReadonlySet<string>
   isSyncing: boolean
   now: number
   /** Sits between the toolbar and the list for real sync failures/suspensions. */
@@ -48,7 +48,7 @@ type RepositoryListProps = {
 
 const sortKeys: RepositorySortKey[] = ['open-prs', 'needs-attention', 'last-activity', 'stars', 'name']
 
-export function RepositoryList({ repositories, countsFrom, isSyncing, now, notice }: RepositoryListProps) {
+export function RepositoryList({ repositories, oldIds, isSyncing, now, notice }: RepositoryListProps) {
   const [filters, setFilters] = useState<RepositoryFilters>(DEFAULT_REPOSITORY_FILTERS)
   const filterRef = useRef<HTMLInputElement>(null)
   const details = useOpenRequestDetails(repositories)
@@ -70,9 +70,9 @@ export function RepositoryList({ repositories, countsFrom, isSyncing, now, notic
       repositories,
       details,
       effectiveFilters,
-      (repository) => countsFrom !== null || repository.syncStatus === 'failed' || isOutOfDate(repository.lastSyncedAt, now),
+      (repository) => oldIds.has(repository.id) || repository.syncStatus === 'failed' || isOutOfDate(repository.lastSyncedAt, now),
     ),
-    [repositories, details, effectiveFilters, countsFrom, now],
+    [repositories, details, effectiveFilters, oldIds, now],
   )
 
   const filtersActive = hasActiveRepositoryFilters(effectiveFilters)
@@ -181,7 +181,7 @@ export function RepositoryList({ repositories, countsFrom, isSyncing, now, notic
                 repository={repository}
                 details={details.get(repository.id)}
                 scanner={scanners.get(repository.id) ?? 'checking'}
-                isConnectionOld={countsFrom !== null}
+                isConnectionOld={oldIds.has(repository.id)}
                 isSyncing={isSyncing}
                 now={now}
               />
