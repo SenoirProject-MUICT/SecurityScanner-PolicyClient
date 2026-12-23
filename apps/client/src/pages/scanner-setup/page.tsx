@@ -31,7 +31,7 @@ export function ScannerSetupPage() {
   const [opened, setOpened] = useState<SetupPullRequest | null>(null)
   const backTo = withWorkspaceId(`/repositories/${repositoryId}`, workspaceId)
 
-  usePageBreadcrumb(repository ? [{ label: repository.name, to: backTo }, { label: 'Set up scanner' }] : [{ label: 'Repository', pending: isLoading }])
+  usePageBreadcrumb(repository ? [{ label: repository.name, to: `/repositories/${repositoryId}` }, { label: 'Set up scanner' }] : [{ label: 'Repository', pending: isLoading }])
 
   if (isLoading) return <Skeletons />
   if (!repository) return <div className="w-full">
