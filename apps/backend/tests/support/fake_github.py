@@ -21,6 +21,9 @@ class FakeGitHub:
         self.pulls: dict[str, dict[int, dict]] = {}
         self.files: dict[tuple[str, int], list[dict]] = {}
         self.hidden: set[int] = set()  # repository ids the connecting user cannot see
+        # What the connecting user is to each organization. Nothing unless a test says so.
+        self.owned: set[str] = set()
+        self.member_of: set[str] = set()
         self.failing: set[str] = set()  # paths that answer 500
         self.manifest_apps: dict[
             str, dict
@@ -29,7 +32,11 @@ class FakeGitHub:
     # --- setting up ---
 
     def install(
-        self, *repository_names: str, login: str | None = None, account_type: str = "Organization"
+        self,
+        *repository_names: str,
+        login: str | None = None,
+        account_type: str = "Organization",
+        owned: bool = False,
     ) -> dict:
         installation_id = unique_id()
         login = login or f"org-{installation_id}"
@@ -40,6 +47,8 @@ class FakeGitHub:
             "type": account_type,
             "repositories": repositories,
         }
+        if owned:
+            self.owned.add(login)
         return self.installations[installation_id]
 
     def create_manifest_app(
@@ -115,6 +124,14 @@ class FakeGitHub:
                     ]
                 }
             )
+        if path == "/user":
+            return self._json({"id": 1, "login": "ada"})
+        if match := re.fullmatch(r"/user/memberships/orgs/([^/]+)", path):
+            if match[1] in self.owned:
+                return self._json({"state": "active", "role": "admin"})
+            if match[1] in self.member_of:
+                return self._json({"state": "active", "role": "member"})
+            return httpx.Response(404, json={"message": "Not Found"})
         if path == "/user/installations":
             return self._json(
                 {
@@ -126,7 +143,13 @@ class FakeGitHub:
         if match := re.fullmatch(r"/user/installations/(\d+)/repositories", path):
             repositories = self.installations[int(match[1])]["repositories"]
             return self._json(
-                {"repositories": [item for item in repositories if item["id"] not in self.hidden]}
+                {
+                    "repositories": [
+                        item | {"permissions": {"admin": True}}
+                        for item in repositories
+                        if item["id"] not in self.hidden
+                    ]
+                }
             )
         if match := re.fullmatch(r"/repos/([^/]+/[^/]+)/pulls(?:/(\d+)(/files)?)?", path):
             full_name, number, files = match[1], match[2], match[3]
@@ -142,7 +165,9 @@ class FakeGitHub:
 
     @staticmethod
     def _installation(item: dict) -> dict:
-        return data.installation(item["id"], item["login"], item["type"], suspended_at=None)
+        installation = data.installation(item["id"], item["login"], item["type"], suspended_at=None)
+        installation["permissions"] = {**installation.get("permissions", {}), "members": "read"}
+        return installation
 
     @staticmethod
     def _json(body) -> httpx.Response:

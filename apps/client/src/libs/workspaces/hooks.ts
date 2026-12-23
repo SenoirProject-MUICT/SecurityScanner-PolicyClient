@@ -215,14 +215,11 @@ export function useWorkspaceRole() {
   return { role, isLoading }
 }
 
-/**
- * Whether this person may start connecting the GitHub App: an owner of at least one workspace, and a
- * member of the selected one. The server checks the same two things.
- */
+/** Whether this person may start connecting the GitHub App: the owner of the selected workspace, as the server checks. */
 export function useCanConnectGithubApp() {
   const { workspaces, selectedWorkspaceId, isLoading } = useWorkspaces()
-  const isMember = workspaces.some((workspace) => workspace.id === selectedWorkspaceId)
-  return { canConnect: isMember && workspaces.some((workspace) => isWorkspaceOwner(workspace.role)), isLoading }
+  const role = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.role
+  return { canConnect: Boolean(role && isWorkspaceOwner(role)), isLoading }
 }
 
 /** What the current role may do, computed by the permission module. */

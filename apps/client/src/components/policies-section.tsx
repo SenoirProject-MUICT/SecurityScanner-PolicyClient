@@ -13,6 +13,8 @@ import { PolicyActionsSheet } from '@/components/policy-actions-sheet'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { useLabels } from '@/libs/labels/hooks'
+import { POLICY_SEVERITIES } from '@/libs/policies'
+import { severityLabel } from '@/libs/scan-reviews/format'
 import type { Policy } from '@/libs/policies'
 import {
   computeFacetCounts,
@@ -87,6 +89,10 @@ export function PoliciesSection({
       : ''
   const selectedLabels = useMemo(() => searchParams.getAll('label'), [searchParams])
   const selectedAuthors = useMemo(() => searchParams.getAll('author'), [searchParams])
+  const selectedSeverities = useMemo(() => {
+    const requested = searchParams.getAll('severity')
+    return POLICY_SEVERITIES.filter((severity) => requested.includes(severity))
+  }, [searchParams])
   const sort: PolicySortKey = parsePolicySort(searchParams.get('sort'))
   const displayView: DisplayView = searchParams.get('view') === 'calendar' ? 'calendar' : 'list'
 
@@ -116,11 +122,12 @@ export function PoliciesSection({
         status: selectedStatus,
         labels: selectedLabels,
         authors: selectedAuthors,
+        severities: selectedSeverities,
         sort,
         reviewEnabled: reviewOn,
         now,
       }),
-    [now, policies, query, reviewOn, selectedAuthors, selectedLabels, selectedStatus, sort, tab],
+    [now, policies, query, reviewOn, selectedAuthors, selectedLabels, selectedSeverities, selectedStatus, sort, tab],
   )
 
   const visible = filtered.slice(0, visibleCount)
@@ -193,7 +200,7 @@ export function PoliciesSection({
     })
   }
 
-  function toggleMultiParam(key: 'label' | 'author', value: string) {
+  function toggleMultiParam(key: 'label' | 'author' | 'severity', value: string) {
     updateParams((next) => {
       const current = next.getAll(key)
       next.delete(key)
@@ -223,6 +230,7 @@ export function PoliciesSection({
       next.delete('status')
       next.delete('label')
       next.delete('author')
+      next.delete('severity')
     })
   }
 
@@ -232,11 +240,12 @@ export function PoliciesSection({
       next.delete('status')
       next.delete('label')
       next.delete('author')
+      next.delete('severity')
       next.delete('sort')
     })
   }
 
-  const sheetFilterCount = (selectedStatus ? 1 : 0) + selectedLabels.length + selectedAuthors.length
+  const sheetFilterCount = (selectedStatus ? 1 : 0) + selectedLabels.length + selectedAuthors.length + selectedSeverities.length
   const isFiltered = Boolean(query || sheetFilterCount > 0)
   const sortOption = POLICY_SORT_OPTIONS.find((option) => option.value === sort) ?? POLICY_SORT_OPTIONS[0]
   const stateLabel = selectedStatus
@@ -389,6 +398,18 @@ export function PoliciesSection({
               <X aria-hidden="true" />
             </button>
           )}
+          {selectedSeverities.map((severity) => (
+            <button
+              key={`severity-${severity}`}
+              type="button"
+              className="library-applied-chip"
+              onClick={() => toggleMultiParam('severity', severity)}
+              aria-label={`Remove severity filter ${severityLabel[severity]}`}
+            >
+              <span>{severityLabel[severity]} severity</span>
+              <X aria-hidden="true" />
+            </button>
+          ))}
           {selectedLabels.map((label) => (
             <button
               key={`label-${label}`}
@@ -544,10 +565,12 @@ export function PoliciesSection({
         selectedStatus={selectedStatus}
         selectedLabels={selectedLabels}
         selectedAuthors={selectedAuthors}
+        selectedSeverities={selectedSeverities}
         resultCount={filtered.length}
         onChangeStatus={updateStatus}
         onToggleLabel={(label) => toggleMultiParam('label', label)}
         onToggleAuthor={(authorId) => toggleMultiParam('author', authorId)}
+        onToggleSeverity={(severity) => toggleMultiParam('severity', severity)}
         onClearAll={clearSheetFilters}
       />
 

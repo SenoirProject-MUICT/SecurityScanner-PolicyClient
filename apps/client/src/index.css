@@ -88,7 +88,13 @@
   --foreground: oklch(0.93 0 0);
   --card: oklch(0.19 0 0);
   --card-foreground: oklch(0.93 0 0);
-  --popover: oklch(0.21 0 0);
+  /* Surfaces rise page < card < modal < menu. A menu, pop-over, select or date picker takes --menu;
+     dialogs and sheets take --modal. App.css moves the tokens nested inside each one with it. */
+  --modal: oklch(0.205 0 0);
+  --menu: oklch(0.235 0 0);
+  --float-edge: oklch(0.33 0 0);
+  --float-shadow: 0 16px 48px rgb(0 0 0 / 60%), 0 2px 8px rgb(0 0 0 / 40%);
+  --popover: var(--menu);
   --popover-foreground: oklch(0.93 0 0);
   --primary: oklch(0.86 0 0);
   --primary-foreground: oklch(0.17 0 0);

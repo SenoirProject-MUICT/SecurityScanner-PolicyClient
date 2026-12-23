@@ -58,7 +58,7 @@ function DialogContent({
       {/* Base UI omits the visual backdrop for nested dialogs unless explicitly requested. */}
       <DialogOverlay
         forceRender={nested}
-        className={cn(nested && "z-(--z-alert) bg-black/30 backdrop-blur-xs", overlayClassName)}
+        className={cn(nested && "z-(--z-alert) bg-black/30 dark:bg-(--overlay-scrim) backdrop-blur-xs", overlayClassName)}
       />
       <DialogPrimitive.Popup
         data-slot="dialog-content"

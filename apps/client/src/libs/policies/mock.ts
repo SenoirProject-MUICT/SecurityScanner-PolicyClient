@@ -1,4 +1,5 @@
 import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
+import { policySeverity } from './severity'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { simulateMockLoading } from '@/libs/mock-delay'
 import { getMockWorkspaceAccess, getMockWorkspaceId } from '@/libs/workspaces/mock'
@@ -15,19 +16,19 @@ const policyStatuses: PolicyStatus[] = ['draft', 'pending', 'active', 'inactive'
 const samplePolicies: Policy[] = [
   {
     id: 'sample-secure-review', workspaceId: getMockWorkspaceId(demoUser.id), name: 'Secure code review', description: 'Review changes for common security risks before they are merged.',
-    labels: ['Engineering', 'Security'], status: 'active',
+    labels: ['Engineering', 'Security'], severity: 'high', status: 'active',
     effectiveFrom: null, effectiveUntil: null, ownerId: demoUser.id, createdBy: demoUser.name,
     createdAt: daysAgo(12), updatedAt: daysAgo(1), version: 1, submittedBy: null, submittedAt: null,
   },
   {
     id: 'sample-accessibility', workspaceId: getMockWorkspaceId(demoUser.id), name: 'Accessible product design', description: 'Make core user journeys understandable and usable for everyone.',
-    labels: ['Product'], status: 'active',
+    labels: ['Product'], severity: 'medium', status: 'active',
     effectiveFrom: sampleDateOffset(-2), effectiveUntil: sampleDateOffset(7), ownerId: demoUser.id, createdBy: 'Priya Shah',
     createdAt: daysAgo(6), updatedAt: daysAgo(3), version: 1, submittedBy: null, submittedAt: null,
   },
   {
     id: 'sample-incident', workspaceId: getMockWorkspaceId(demoUser.id), name: 'Incident response basics', description: 'Give teams a consistent process for handling and learning from incidents.',
-    labels: ['Operations', 'Security'], status: 'draft',
+    labels: ['Operations', 'Security'], severity: 'low', status: 'draft',
     effectiveFrom: sampleDateOffset(3), effectiveUntil: sampleDateOffset(8), ownerId: demoUser.id, createdBy: 'Alex Morgan',
     createdAt: daysAgo(4), updatedAt: daysAgo(4), version: 1, submittedBy: null, submittedAt: null,
   },
@@ -54,7 +55,7 @@ export const mockPolicyRepository: PolicyRepository = {
     const now = new Date().toISOString()
     const status = input.status === 'draft' ? 'draft' : isReviewEnabled(input.workspaceId) ? 'pending' : 'active'
     const pending = status === 'pending'
-    const policy: Policy = { ...input, status, id: crypto.randomUUID(), createdAt: now, updatedAt: now, version: 1, submittedBy: pending ? input.ownerId : null, submittedAt: pending ? now : null }
+    const policy: Policy = { ...input, severity: policySeverity(input), status, id: crypto.randomUUID(), createdAt: now, updatedAt: now, version: 1, submittedBy: pending ? input.ownerId : null, submittedAt: pending ? now : null }
     writeLocalPolicies([policy, ...readLocalPolicies()])
     recordVersionSnapshot(policy, { id: input.ownerId, name: input.createdBy }, policy.createdAt)
     recordActivityRow(policy, 'added')
@@ -67,7 +68,8 @@ export const mockPolicyRepository: PolicyRepository = {
     const current = readLocalPolicies()
     const existing = findPolicy(current, id, input.workspaceId)
     if (existing.version !== input.expectedVersion) throw new ApiError(conflictMessage, HttpStatus.Conflict)
-    const material = materialKey(existing) !== materialKey(input)
+    const severity = input.severity ?? policySeverity(existing)
+    const material = materialKey(existing) !== materialKey({ ...input, severity })
     const wasApproved = approvedStatuses.includes(existing.status)
     // Nothing reviewed has changed, so the existing approval still stands.
     if (wasApproved && !material) return existing
@@ -78,7 +80,7 @@ export const mockPolicyRepository: PolicyRepository = {
     const now = new Date().toISOString()
     const isNewSubmission = status === 'pending' && (existing.status !== 'pending' || material)
     const policy: Policy = {
-      ...existing, name: input.name, description: input.description, labels: input.labels, effectiveFrom: input.effectiveFrom, effectiveUntil: input.effectiveUntil,
+      ...existing, name: input.name, description: input.description, labels: input.labels, severity, effectiveFrom: input.effectiveFrom, effectiveUntil: input.effectiveUntil,
       status, version: material ? existing.version + 1 : existing.version, updatedAt: now,
       submittedBy: isNewSubmission ? input.ownerId : status === 'draft' ? null : existing.submittedBy,
       submittedAt: isNewSubmission ? now : status === 'draft' ? null : existing.submittedAt,
@@ -220,8 +222,8 @@ function requireAdmin(workspaceId: string) {
   return { ...access, user: access.user }
 }
 function currentUser() { return getMockWorkspaceAccess('').user ?? demoUser }
-function materialKey(policy: Pick<Policy, 'name' | 'description' | 'labels' | 'effectiveFrom' | 'effectiveUntil'>) {
-  return JSON.stringify([policy.name, policy.description, [...policy.labels].sort(), policy.effectiveFrom || null, policy.effectiveUntil || null])
+function materialKey(policy: Pick<Policy, 'name' | 'description' | 'labels' | 'severity' | 'effectiveFrom' | 'effectiveUntil'>) {
+  return JSON.stringify([policy.name, policy.description, [...policy.labels].sort(), policySeverity(policy), policy.effectiveFrom || null, policy.effectiveUntil || null])
 }
 
 function recordEvent(policy: Policy, action: PolicyApprovalAction, note = '', selfApproved = false, actor: { id: string; name: string } = currentUser()) {
@@ -260,6 +262,7 @@ function snapshotOfPolicy(policy: Policy, version: number, actor: { id: string |
     name: policy.name,
     description: policy.description ?? '',
     labels: [...(policy.labels ?? [])],
+    severity: policy.severity,
     effectiveFrom: policy.effectiveFrom ?? null,
     effectiveUntil: policy.effectiveUntil ?? null,
     status: policy.status,
@@ -313,7 +316,7 @@ function normalizePolicy(value: Partial<Policy>): Policy {
   const sampleRange = getSampleRange(value.id)
   return {
     id: value.id ?? crypto.randomUUID(), workspaceId: value.workspaceId ?? getMockWorkspaceId(value.ownerId ?? demoUser.id), name: value.name ?? 'Untitled policy', description: value.description ?? '',
-    labels: value.labels ?? [], status, effectiveFrom: value.effectiveFrom ?? sampleRange?.from ?? null, effectiveUntil: value.effectiveUntil ?? sampleRange?.until ?? null,
+    labels: value.labels ?? [], severity: value.severity, status, effectiveFrom: value.effectiveFrom ?? sampleRange?.from ?? null, effectiveUntil: value.effectiveUntil ?? sampleRange?.until ?? null,
     ownerId: value.ownerId ?? demoUser.id, createdBy: value.createdBy ?? demoUser.name, createdByName: value.createdByName, createdByRole: value.createdByRole, createdByAvatarUrl: value.createdByAvatarUrl ?? null,
     createdAt: value.createdAt ?? now, updatedAt: value.updatedAt ?? now,
     version: value.version ?? 1, submittedBy: value.submittedBy ?? null, submittedAt: value.submittedAt ?? null,

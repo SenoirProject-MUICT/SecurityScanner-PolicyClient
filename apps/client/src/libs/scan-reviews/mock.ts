@@ -85,6 +85,13 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     // Like the server: newest first, one page at a time.
     return readAllPages(async (offset, limit) => rows.slice(offset, offset + limit), pageSize(), maxPages(MAX_REVIEW_PAGES)).then(({ items, complete }) => ({ reviews: items, complete }))
   },
+  async counts(workspaceId) {
+    await simulateMockLoading('scan-review-counts')
+    const store = read()
+    await seed(store, workspaceId)
+    write(store)
+    return { completed: (store.reviews[workspaceId] ?? []).filter((review) => review.decided_at && !review.superseded_at).length }
+  },
   async get(workspaceId, reviewId) {
     await simulateMockLoading()
     const store = read()

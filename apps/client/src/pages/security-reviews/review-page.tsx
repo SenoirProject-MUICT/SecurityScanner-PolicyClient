@@ -32,7 +32,9 @@ export function SecurityReviewPage() {
   const actions = useScanReviewActions()
   const review = detail.review
   const files = useReviewFiles(reviewId, [...new Set(detail.findings.map((finding) => finding.path))])
-  const queuePath = withWorkspaceId('/security-reviews', workspaceId)
+  // Breadcrumb steps get the workspace prefix from the shell; direct links need it added here.
+  const queuePath = '/security-reviews'
+  const queueHref = withWorkspaceId(queuePath, workspaceId)
   const title = review ? context.title(review) : 'Review'
   usePageBreadcrumb([{ label: 'Security reviews', to: queuePath }, detail.isLoading ? { label: 'Review', pending: true } : { label: review ? `${title}${review.pr_number != null ? ` #${review.pr_number}` : ''}` : 'Review' }])
 
@@ -40,9 +42,9 @@ export function SecurityReviewPage() {
     <LoadingStatus label="Loading review"><div className="grid gap-9 lg:grid-cols-[minmax(0,1fr)_440px]"><div><Skeleton className="h-6 w-64" /><Skeleton className="mt-4 h-40 w-full" /></div><Skeleton className="h-96 w-full" /></div></LoadingStatus></div>
   if (!review) {
     const forbidden = detail.errorStatus === 403
-    return <div className="w-full">{detail.errorStatus === 404 ? <StateView kind="not-found" title="This review isn’t available" description="It may belong to another workspace, or it was removed." action={{ label: 'Back to Security reviews', href: queuePath }} />
+    return <div className="w-full">{detail.errorStatus === 404 ? <StateView kind="not-found" title="This review isn’t available" description="It may belong to another workspace, or it was removed." action={{ label: 'Back to Security reviews', href: queueHref }} />
       : forbidden ? <StateView kind="no-access" title="Only security admins and owners can open reviews" description="Ask a workspace owner to change your role if you need to review scans." action={{ label: 'Back to Overview', href: withWorkspaceId('/', workspaceId) }} />
-      : <StateView kind="error" title="Couldn’t load this review" description={detail.error || 'Something went wrong.'} action={{ label: 'Try again', onClick: detail.refetch }} secondaryAction={{ label: 'Back to Security reviews', href: queuePath }} />}</div>
+      : <StateView kind="error" title="Couldn’t load this review" description={detail.error || 'Something went wrong.'} action={{ label: 'Try again', onClick: detail.refetch }} secondaryAction={{ label: 'Back to Security reviews', href: queueHref }} />}</div>
   }
 
   const request = context.requestOf(review)

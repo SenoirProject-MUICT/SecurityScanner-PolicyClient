@@ -19,7 +19,7 @@ def titles(person, workspace, state="open") -> list[str]:
 
 @pytest.fixture
 def installation(github):
-    installation = github.install("web-app", "api")
+    installation = github.install("web-app", "api", owned=True)
     github.open_pull(
         installation,
         "web-app",
@@ -125,6 +125,10 @@ def test_authorizing_offers_the_installed_account(team, installation):
             "installationId": installation["id"],
             "accountLogin": installation["login"],
             "accountType": "Organization",
+            "avatarUrl": None,
+            "viewerLogin": "ada",
+            "repositoryCount": 2,
+            "awaitingPermission": [],
         }
     ]
 
@@ -132,11 +136,34 @@ def test_authorizing_offers_the_installed_account(team, installation):
     assert titles(team.admin, team.workspace) == ["First", "Second"]
 
 
-def test_a_user_who_cannot_see_every_repository_connects_nothing(team, installation, github, db):
+@pytest.mark.parametrize("membership", ["an ordinary member", "no answer"])
+def test_a_user_who_cannot_see_every_repository_connects_nothing(
+    team, installation, github, db, membership
+):
+    github.owned = set()
+    if membership == "an ordinary member":
+        github.member_of = {installation["login"]}
     github.hidden = {installation["repositories"][0]["id"]}
 
     query = github_returns(
         team.admin.api, team.admin.start_connect(team.workspace), installation["id"]
+    )
+
+    assert query == {"github": "error", "reason": "installation_not_accessible"}
+    assert db.select("repository_connections", workspace_id=team.workspace) == []
+
+
+@pytest.mark.parametrize("path", ["after-authorizing", "after-installing"])
+def test_administering_an_organizations_repositories_does_not_let_you_connect_it(
+    team, installation, github, db, path
+):
+    """Only an owner of the organization may take its installation into a workspace."""
+    github.owned, github.member_of = set(), {installation["login"]}
+
+    query = github_returns(
+        team.admin.api,
+        team.admin.start_connect(team.workspace),
+        installation["id"] if path == "after-installing" else None,
     )
 
     assert query == {"github": "error", "reason": "installation_not_accessible"}
@@ -165,7 +192,7 @@ def test_reconnecting_your_own_workspace_keeps_the_connection(connected, db):
 def test_concurrent_claims_of_one_installation_succeed_once(person, github, db):
     """DB-05: two workspaces racing to link the same installation — the database's
     unique constraint must let exactly one claim win, not both."""
-    installation = github.install("web-app")
+    installation = github.install("web-app", owned=True)
     admin_a, admin_b = person("AdminA"), person("AdminB")
     workspace_a = admin_a.new_workspace("Alpha")
     workspace_b = admin_b.new_workspace("Beta")
@@ -198,6 +225,73 @@ def test_concurrent_claims_of_one_installation_succeed_once(person, github, db):
     assert [connection["id"] for connection in winner.connections(winner_workspace)] == [
         rows[0]["id"]
     ]
+
+
+def test_two_accounts_linked_at_once_leave_the_workspace_with_one(team, github, db):
+    """Two tabs, two account choices, submitted together: the database decides, not an earlier read."""
+    installations = [github.install("web-app", owned=True), github.install("api", owned=True)]
+    queries = [
+        github_returns(team.admin.api, team.admin.start_connect(team.workspace), item["id"])
+        for item in installations
+    ]
+    barrier = threading.Barrier(2)
+
+    def finish(query):
+        barrier.wait()
+        return team.admin.finish_connect(team.workspace, query)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(finish, queries))
+
+    assert sorted(response.status_code for response in responses) == [201, 409], responses
+    assert len(db.select("repository_connections", workspace_id=team.workspace)) == 1
+
+
+def test_a_reinstalled_account_replaces_its_own_row_in_a_workspace_that_holds_two(
+    connected, person, github, db
+):
+    """Such workspaces predate the one-account rule; a missed uninstall must not force a disconnect."""
+    elsewhere = person("Elsewhere").new_workspace("Elsewhere")
+
+    def seed(workspace, installation):
+        added = db.insert(
+            "repository_connections",
+            {
+                "workspace_id": workspace,
+                "provider": "github",
+                "installation_id": installation["id"],
+                "account_login": "second-org",
+                "account_type": "Organization",
+            },
+        )
+        assert added.is_success, added.text
+
+    stale = github.install("old-api", login="second-org", owned=True)
+    seed(connected.workspace, stale)
+    # Another workspace's installation of an account with the same name.
+    seed(elsewhere, github.install("theirs", login="second-org", owned=True))
+
+    def everyone_else():
+        """The other account's connection, imports and pull requests, and the other workspace's row."""
+        [kept] = db.select("repository_connections", installation_id=connected.installation["id"])
+        return (
+            kept,
+            db.select("repositories", connection_id=kept["id"]),
+            titles(connected.admin, connected.workspace),
+            db.select("repository_connections", workspace_id=elsewhere),
+        )
+
+    before = everyone_else()
+    assert before[1] and before[2] == ["First", "Second"]
+    new = github.install("new-api", login="Second-Org", owned=True)
+
+    connected.admin.connect(connected.workspace, new)
+
+    assert everyone_else() == before
+    rows = db.select("repository_connections", workspace_id=connected.workspace)
+    assert sorted(row["installation_id"] for row in rows) == sorted(
+        [connected.installation["id"], new["id"]]
+    )
 
 
 def test_an_owner_who_transfers_ownership_while_on_github_is_refused(connected, installation):
@@ -369,16 +463,16 @@ def test_events_that_are_not_followed_are_recorded_and_ignored(connected, db):
         connected.admin.api, "pull_request", event(connected, "labeled"), unfollowed
     ).json() == {"status": "ignored"}
     send_webhook(connected.admin.api, "pull_request", event(connected), unlinked)
-    send_webhook(
+    # The App is public: an installation no workspace linked is answered, imported nowhere and not stored.
+    assert send_webhook(
         connected.admin.api,
         "pull_request",
         {**event(connected), "installation": {"id": 1}},
         stranger,
-    )
+    ).json() == {"status": "ignored"}
 
-    assert [outcome(db, delivery) for delivery in (unfollowed, unlinked, stranger)] == [
-        "ignored"
-    ] * 3
+    assert [outcome(db, delivery) for delivery in (unfollowed, unlinked)] == ["ignored"] * 2
+    assert db.select("provider_webhook_deliveries", delivery_id=stranger) == []
     assert titles(connected.admin, connected.workspace) == ["Second"]
 
 

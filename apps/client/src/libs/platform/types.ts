@@ -52,14 +52,6 @@ export type PlatformUpdateInfo = import('@/libs/updates/api').UpdateInfo & {
   job: PlatformUpdateJobSummary | null
 }
 
-export type GithubProblemKind = 'lost_permission' | 'not_found' | 'rate_limited' | 'other'
-
-export type GithubSyncProblem = {
-  kind: GithubProblemKind
-  count: number
-  since: string | null
-}
-
 export type PlatformGithubInfo = {
   connected: boolean
   source: 'in_app' | 'server_settings' | null
@@ -73,16 +65,7 @@ export type PlatformGithubInfo = {
     login: string
     type: 'Organization' | 'User'
   } | null
-  installation: 'active' | 'suspended' | 'uninstalled' | null
   manageUrl: string | null
-  sync: {
-    lastSuccessAt: string | null
-    lastAttemptAt: string | null
-    total: number
-    healthy: number
-    failing: number
-    problems: GithubSyncProblem[]
-  } | null
   canReplace: boolean
   checkError: string | null
   checkedAt: string
@@ -160,7 +143,6 @@ export type OwnershipOffer = {
 export type PlatformGithubManifestInput = {
   target: 'personal' | 'organization'
   organization?: string
-  public?: boolean
   replace?: boolean
   confirmSlug?: string
 }

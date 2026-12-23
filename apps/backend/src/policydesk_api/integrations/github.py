@@ -20,6 +20,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 FileStatus = Literal["added", "modified", "removed", "renamed"]
 RequestState = Literal["open", "closed", "merged"]
+RepositoryVisibility = Literal["public", "private", "internal"]
 
 # GitHub's list-files endpoint stops at 3000 files per pull request.
 MAX_PULL_REQUEST_FILES = 3000
@@ -67,6 +68,13 @@ class GitHubRefused(GitHubError):
         self.status = status
 
 
+class MembersPermissionMissing(Exception):
+    """An organization's installation has not granted Members: read, so its owners cannot be told apart.
+
+    Either the App does not ask for it yet or the organization has not approved it. Carries the login.
+    """
+
+
 @dataclass(frozen=True)
 class Installation:
     id: int
@@ -75,6 +83,8 @@ class Installation:
     suspended: bool
     # What this installation has been granted, which lags behind the App until an owner approves changes.
     permissions: dict[str, str] = field(default_factory=dict)
+    avatar_url: str | None = None
+    account_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +110,12 @@ class Repository:
     html_url: str
     default_branch: str
     is_private: bool
+    description: str | None = None
+    language: str | None = None
+    stargazers_count: int = 0
+    forks_count: int = 0
+    visibility: RepositoryVisibility = "public"
+    updated_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -143,10 +159,23 @@ def parse_installation(data: dict) -> Installation:
         account_type="Organization" if account.get("type") == "Organization" else "User",
         suspended=bool(data.get("suspended_at")),
         permissions=data.get("permissions") or {},
+        avatar_url=account.get("avatar_url"),
+        account_id=account.get("id"),
     )
 
 
 def parse_repository(data: dict) -> Repository:
+    is_private = bool(data.get("private"))
+    raw_visibility = str(data.get("visibility") or "").strip().lower()
+    visibility: RepositoryVisibility = (
+        raw_visibility
+        if raw_visibility in ("public", "private", "internal")
+        else ("private" if is_private else "public")
+    )
+    description = data.get("description") if isinstance(data.get("description"), str) else None
+    language = data.get("language") if isinstance(data.get("language"), str) else None
+    raw_updated = data.get("updated_at") or data.get("pushed_at")
+    updated_at = raw_updated if isinstance(raw_updated, str) else None
     return Repository(
         id=int(data["id"]),
         owner=(data.get("owner") or {}).get("login") or "",
@@ -154,7 +183,13 @@ def parse_repository(data: dict) -> Repository:
         full_name=data["full_name"],
         html_url=data["html_url"],
         default_branch=data.get("default_branch") or "",
-        is_private=bool(data.get("private")),
+        is_private=is_private,
+        description=description,
+        language=language,
+        stargazers_count=max(0, int(data.get("stargazers_count") or 0)),
+        forks_count=max(0, int(data.get("forks_count") or 0)),
+        visibility=visibility,
+        updated_at=updated_at,
     )
 
 
@@ -288,6 +323,10 @@ class GitHubApp:
             parse_installation(item)
             for item in self._paginate("/app/installations", self.app_jwt())
         ]
+
+    def has_installations(self) -> bool:
+        """Whether any account has installed the App. Reads one, however many strangers installed it."""
+        return bool(self._request("GET", "/app/installations?per_page=1", self.app_jwt()).json())
 
     def installation_token(self, installation_id: int) -> str:
         return self._installation_token(installation_id, None)
@@ -542,20 +581,32 @@ class GitHubApp:
             for item in self._paginate("/user/installations", user_token, key="installations")
         ]
 
-    def user_can_see_all(self, user_token: str, installation: Installation) -> bool:
-        """Whether the user can already see every repository the installation covers.
+    def controlled_repository_count(
+        self, user_token: str, user_id: int, installation: Installation
+    ) -> int | None:
+        """How many repositories the installation covers, or None unless the user controls the account.
 
-        GitHub lists an organization's installation for anyone who can see just one of its repositories.
+        A connection covers the whole installation, including repositories added to it later, so seeing or
+        administering repositories is not enough. A personal account is controlled by that user alone, an
+        organization by its active owners. Anything GitHub does not clearly confirm refuses.
         """
         if installation.suspended:
-            return False
-        mine = self._paginate(
-            f"/user/installations/{installation.id}/repositories", user_token, key="repositories"
-        )
-        visible = {int(item["id"]) for item in mine}
-        return all(
-            repo.id in visible for repo in self.list_installation_repositories(installation.id)
-        )
+            return None
+        if installation.account_type == "User":
+            if installation.account_id != user_id:
+                return None
+        else:
+            if "members" not in installation.permissions:
+                raise MembersPermissionMissing(installation.account_login)
+            try:
+                membership = self._request(
+                    "GET", f"/user/memberships/orgs/{installation.account_login}", user_token
+                ).json()
+            except (GitHubAccessDenied, GitHubNotFound):
+                return None
+            if (membership.get("state"), membership.get("role")) != ("active", "admin"):
+                return None
+        return len(self.list_installation_repositories(installation.id))
 
     def _paginate(
         self,
@@ -688,7 +739,8 @@ def get_github_app() -> GitHubApp:
     global _app_cache
     with _app_lock:
         now = time.monotonic()
-        if _app_cache and now - _app_cache[0] < APP_REFRESH_SECONDS:
+        # "No App" is never kept: the callback that stores one may run in another process.
+        if _app_cache and _app_cache[1].configured and now - _app_cache[0] < APP_REFRESH_SECONDS:
             return _app_cache[1]
         from policydesk_api.services import github_app_credentials
 

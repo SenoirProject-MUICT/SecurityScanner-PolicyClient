@@ -99,7 +99,8 @@ export const mockScannerSetup: ScannerSetupService = {
     const unavailable = flagged('unavailable')
     return {
       default_branch: 'main', tree_truncated: false,
-      skills: [suggestion('.claude/skills/**', true), suggestion('skills/**', true), suggestion('tools/agent-*', false)],
+      // A repository with a knowledge folder and no skill folder (sessionStorage `mock-setup:no_skills`).
+      skills: flagged('no_skills') ? [] : [suggestion('.claude/skills/**', true), suggestion('skills/**', true), suggestion('tools/agent-*', false)],
       knowledge: [suggestion('docs/knowledge/**', true)],
       action_available: !unavailable,
       unavailable_reason: unavailable ? 'The scanner is private for now, so setup pull requests only work for repositories in SenoirProject-MUICT. It opens to other organizations when the scanner is published.' : null,
@@ -107,6 +108,11 @@ export const mockScannerSetup: ScannerSetupService = {
   },
   async preview(_workspaceId, repository, choices) {
     await simulateMockLoading('scanner-setup-preview')
+    failMockRequest('scanner-setup-preview')
+    // A real request cannot leave an offline browser.
+    if (!navigator.onLine) throw new Error('Could not reach the server. Check your connection and try again.')
+    // The server refuses an empty list, so the mock does too.
+    if (!choices.skills.length || !choices.knowledge.length) throw problem(422, 'validation_error', 'Add at least one folder of each kind.')
     if (flagged('preview_workflow_name_taken')) throw problem(409, 'workflow_name_taken', 'Both skillscan.yml and policydesk-skillscan.yml already exist and neither uses the scanner. Rename one of them and try again.')
     if (flagged('preview_permission_missing')) throw problem(409, 'permission_missing', 'A GitHub owner of this account needs to approve the new permission for the Policy Desk app. Until then, copy the files into the repository yourself.', { missing: ['workflows'], grant: ['Workflows: Read and write'] })
     if (flagged('preview_workflow_search_limited')) throw problem(409, 'workflow_search_limited', 'This repository has more than 20 workflow files, so Policy Desk cannot confirm that none of them already runs the scanner. Add the scanner files yourself, or remove workflows you no longer use and try again.')

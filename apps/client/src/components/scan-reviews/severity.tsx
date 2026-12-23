@@ -11,6 +11,6 @@ const tone: Record<ReviewSeverity, string> = {
 }
 
 /** Severity as a word in the meta line; the colour is a second cue, never the only one. */
-export function SeverityWord({ severity, className }: { severity: ReviewSeverity; className?: string }) {
-  return <span className={cn('whitespace-nowrap', tone[severity], className)}>{severityLabel[severity]}</span>
+export function SeverityWord({ severity, suffix, className }: { severity: ReviewSeverity; suffix?: string; className?: string }) {
+  return <span className={cn('whitespace-nowrap', tone[severity], className)}>{severityLabel[severity]}{suffix}</span>
 }

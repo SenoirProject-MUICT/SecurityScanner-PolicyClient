@@ -19,6 +19,7 @@ import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { readOverviewSectionCounts, rememberOverviewSectionCounts } from '@/libs/policies/overview-cards'
 import { useAuth } from '@/stores/auth-store'
 import { getPolicyLifecycle, type Policy, type PolicyActivity, type PolicyActivityType, type PolicyDraftInput } from '@/libs/policies'
+import { countAttentionPullRequests } from '@/libs/repositories/attention'
 import { useRepositoryConnections, useReviewRequests } from '@/libs/repositories/hooks'
 import { type ChecksState } from '@/libs/repositories'
 import { buildActivityModel, type ActivityModel } from './activity-model'
@@ -116,7 +117,7 @@ export function OverviewPage() {
   const comingUpSoon = buildComingUp(summaries, todayKey, 7)
   const upcomingSoonCount = new Set(comingUpSoon.map((event) => event.policyId)).size
   const sortedRequests = sortOpenPullRequests(openRequests)
-  const failingPullRequests = openRequests.filter((request) => request.checksState === 'failure').length
+  const failingPullRequests = countAttentionPullRequests(openRequests)
   const hasGithub = connections.length > 0
   const showPullRequestStat = hasGithub
   const failedSyncRepositories = failedSyncRepositoryCount(connections)

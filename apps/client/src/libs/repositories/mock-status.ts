@@ -1,3 +1,4 @@
+import { mockScenario, repeatedChecks } from './mock-scanner'
 import type { ChecksState, PullRequestCheck, PullRequestStatus, ReviewRequestDetail } from './types'
 
 // Pull request numbers pick a scenario, so passing, running, and blocked states are all reachable.
@@ -6,7 +7,8 @@ export function mockChecksState(number: number): ChecksState {
 }
 
 export function buildMockStatus(request: ReviewRequestDetail, githubLogin: string | null): PullRequestStatus {
-  const checksState = mockChecksState(request.number)
+  const repeated = mockScenario('checks') === 'repeated-runs'
+  const checksState = repeated ? 'success' : mockChecksState(request.number)
   const check = (name: string, source: string, status: PullRequestCheck['status'], required: boolean, seconds: number, offsetSeconds = 0): PullRequestCheck => {
     const started = Date.parse(request.updatedAt) + offsetSeconds * 1000
     return {
@@ -16,7 +18,7 @@ export function buildMockStatus(request: ReviewRequestDetail, githubLogin: strin
       completedAt: status === 'queued' || status === 'in_progress' ? null : new Date(started + seconds * 1000).toISOString(),
     }
   }
-  const checks = [
+  const checks = repeated ? repeatedChecks(request) : [
     check('Lint and build', 'CI', 'success', true, 74),
     check('Unit tests', 'CI', checksState === 'pending' ? 'in_progress' : checksState === 'failure' ? 'failure' : 'success', true, 132),
     check('Deploy preview', 'CI', checksState === 'pending' ? 'queued' : 'skipped', false, 0),

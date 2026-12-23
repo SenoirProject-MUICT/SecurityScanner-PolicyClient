@@ -72,6 +72,7 @@ def _map(row: dict, as_of: str) -> dict:
         description=row.get("description") or "",
         labels=row.get("labels") or [],
         status=row["status"],
+        severity=row.get("severity") or "medium",
         enabled=_enabled(row, as_of),
         effective_from=row.get("effective_from"),
         effective_until=row.get("effective_until"),

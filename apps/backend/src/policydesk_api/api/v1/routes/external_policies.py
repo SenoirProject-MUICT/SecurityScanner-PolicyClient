@@ -11,7 +11,12 @@ from policydesk_api.api.openapi_security import user_session, workspace_api_key
 from policydesk_api.core import api_keys as keys
 from policydesk_api.core.permissions import require_reviewer_or_above
 from policydesk_api.core.supabase import get_admin_client
-from policydesk_api.schemas.policy import ErrorResponse, PolicyPageResponse, PolicyStatus
+from policydesk_api.schemas.policy import (
+    ErrorResponse,
+    PolicyPageResponse,
+    PolicySeverity,
+    PolicyStatus,
+)
 from policydesk_api.services import policies as service
 
 MAX_OFFSET = 2**63 - 1
@@ -137,6 +142,15 @@ def list_workspace_policies(
             )
         ),
     ] = None,
+    severity: Annotated[
+        PolicySeverity | None,
+        Query(
+            description=(
+                "Optional severity filter (`low`, `medium` or `high`). Omit it to return "
+                "every policy matching the other filters."
+            )
+        ),
+    ] = None,
     limit: Annotated[
         int, Query(ge=1, le=200, description="Maximum number of policies to return (1–200).")
     ] = 50,
@@ -156,6 +170,7 @@ def list_workspace_policies(
         reader.workspace_id,
         status=status,
         as_of=on.isoformat() if on else None,
+        severity=severity,
         limit=limit,
         offset=offset,
         include_people=reader.api_key is None,

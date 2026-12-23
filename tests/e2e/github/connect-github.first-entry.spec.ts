@@ -13,8 +13,8 @@ test.describe('Connect GitHub on first entry', () => {
 
     await expect(dialog.getByRole('heading', { name: 'Connect GitHub' })).toBeVisible()
     await expect(dialog).toContainText('This is optional, and you can do it later in Settings.')
-    await expect(dialog.getByRole('radio', { name: /My personal account/ })).toBeChecked()
-    await expect(dialog.getByRole('radio', { name: /My personal account/ })).toBeFocused()
+    await expect(dialog.getByRole('button', { name: 'Register it under an organization instead' })).toHaveAttribute('aria-expanded', 'false')
+    await expect(dialog.getByRole('button', { name: 'Continue to GitHub' })).toBeFocused()
 
     await dialog.getByRole('button', { name: 'Not now' }).click()
     await expect(dialog).toHaveCount(0)
@@ -56,8 +56,15 @@ test.describe('Connect GitHub on first entry', () => {
     })
   }
 
+  test('owning another workspace offers nothing in one you only review @regression', async ({ page }) => {
+    await openMockWorkspace(page, { githubPrompt: true, role: 'reviewer', ownsElsewhere: true, shell: false })
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.waitForTimeout(900)
+    await expect(connectDialog(page)).toHaveCount(0)
+  })
+
   test('after dismissing, the same action lives in GitHub settings @regression', async ({ page }) => {
-    await fakePlatformAdmin(page, { github: { connected: false, source: null, app: null, target: null, installation: null, manageUrl: null, canReplace: false, sync: null } })
+    await fakePlatformAdmin(page, { github: { connected: false, source: null, app: null, target: null, manageUrl: null, canReplace: false } })
     const { workspaceId } = await openMockWorkspace(page, { githubPrompt: true, shell: false })
     await connectDialog(page).getByRole('button', { name: 'Not now' }).click()
     await page.goto(`/${workspaceId}?settings=admin-github`)

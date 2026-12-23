@@ -47,7 +47,7 @@ test.describe('Repository list', () => {
     const page = await connect(team)
 
     await expect(page.getByText('5 open pull requests across 3 repositories')).toBeVisible()
-    await expect(repositories(page).getByRole('heading', { name: 'With open pull requests' })).toBeVisible()
+    await expect(repositories(page).getByRole('heading')).toHaveCount(0)
     await expect(repositories(page).getByRole('link')).toContainText(['payments-api', 'policydesk-web', 'infra-config'])
     await expect(row(page, 'policydesk-web')).toHaveAccessibleName(/2 open pull requests, 2 with failing checks, 1 draft/)
     await expect(row(page, 'infra-config')).toHaveAccessibleName(/1 open pull request,/)
@@ -71,8 +71,9 @@ test.describe('Repository list', () => {
       await seed(page, team, { age })
 
       await expect(row(page, 'payments-api')).toBeVisible()
-      await expect(notice(page)).toHaveCount(isOld ? 1 : 0)
-      await expect(repositories(page).getByRole('heading', { name: isOld ? 'Had open pull requests' : 'With open pull requests' })).toBeVisible()
+      await expect(notice(page)).toHaveCount(0)
+      if (isOld) await expect(syncMenu(page)).toHaveAttribute('data-stale', 'true')
+      else await expect(syncMenu(page)).not.toHaveAttribute('data-stale', 'true')
     })
   }
 
@@ -84,7 +85,7 @@ test.describe('Repository list', () => {
     await expect(notice(page)).toContainText(keyError)
     await expect(page.getByText(/5 open pull requests as of /)).toBeVisible()
     await expect(row(page, 'payments-api')).toHaveAccessibleName(/2 open pull requests, as of/)
-    await expect(row(page, 'policydesk-web')).not.toHaveAccessibleName(/failing/)
+    await expect(row(page, 'policydesk-web')).toHaveAccessibleName(/2 open pull requests, as of .+, 2 with failing checks/)
 
     await notice(page).getByRole('button', { name: 'Try again' }).click()
 

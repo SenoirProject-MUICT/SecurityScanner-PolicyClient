@@ -22,7 +22,7 @@ test.describe('Label permissions', () => {
     const page = await team.as('member')
     await seed(page, team.workspaceId)
     await page.goto(`/${team.workspaceId}/labels`)
-    await expect(page.getByText('Security')).toBeVisible()
+    await expect(page.getByRole('table', { name: 'Labels' }).getByText('Security', { exact: true })).toBeVisible()
     await expect(page.getByText('Compliance')).toBeVisible()
 
     // Reviewers cannot click the label name to rename it.
@@ -44,7 +44,7 @@ test.describe('Label permissions', () => {
     const page = await team.as('admin')
     await seed(page, team.workspaceId)
     await page.goto(`/${team.workspaceId}/labels`)
-    await expect(page.getByText('Security')).toBeVisible()
+    await expect(page.getByRole('table', { name: 'Labels' }).getByText('Security', { exact: true })).toBeVisible()
 
     await page.getByRole('button', { name: 'New label' }).click()
     await nameField(page).fill('Privacy')

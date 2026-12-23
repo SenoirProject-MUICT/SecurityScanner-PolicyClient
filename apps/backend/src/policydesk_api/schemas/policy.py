@@ -56,6 +56,12 @@ def _validate_effective_date(value: str | None) -> str | None:
 _NAME_DESCRIPTION = "Human-readable policy name."
 _DESCRIPTION_HELP = "Policy summary and rule details."
 _LABELS_DESCRIPTION = "Workspace label names attached to the policy."
+_SEVERITY_DESCRIPTION = (
+    "How serious it is if this policy is broken. Lowercase: `low`, `medium` or `high`. "
+    "New and existing policies default to `medium`, never null."
+)
+
+PolicySeverity = Literal["low", "medium", "high"]
 
 
 class PolicyEditableFields(BaseModel):
@@ -79,6 +85,10 @@ class PolicyEditableFields(BaseModel):
     )
     effective_until: str | None = Field(
         default=None, description="Optional ISO date (YYYY-MM-DD) when the policy stops applying."
+    )
+    severity: PolicySeverity = Field(
+        default="medium",
+        description=_SEVERITY_DESCRIPTION,
     )
 
 
@@ -172,6 +182,14 @@ class PolicyInput(PolicyEditableFields):
 class PolicyUpdateInput(PolicyInput):
     expected_version: int = Field(ge=1)
 
+    # Omitted severity means "unchanged". Defaults are not validated, so `None` only ever means
+    # omitted: a sent `null` is refused, and the published schema offers neither null nor a default.
+    severity: PolicySeverity = Field(  # ty: ignore[no-matching-overload]
+        default=None,
+        description=_SEVERITY_DESCRIPTION,
+        json_schema_extra=lambda schema: schema.pop("default", None),
+    )
+
 
 PolicyStatus = Literal["draft", "pending", "active", "inactive", "rejected"]
 
@@ -228,6 +246,8 @@ class PolicyResponse(PolicyEditableFields):
             normalized["created_by"] = ""
         if not normalized.get("version"):
             normalized["version"] = 1
+        if normalized.get("severity") not in ("low", "medium", "high"):
+            normalized["severity"] = "medium"
         return normalized
 
 
@@ -318,6 +338,10 @@ class PolicyVersionResponse(BaseModel):
     labels: list[str] = Field(default_factory=list)
     effective_from: str | None = None
     effective_until: str | None = None
+    severity: PolicySeverity = Field(
+        default="medium",
+        description=_SEVERITY_DESCRIPTION,
+    )
     status: Literal["draft", "pending", "active", "inactive", "rejected"]
     created_by: str | None = None
     created_by_name: str = ""

@@ -93,7 +93,6 @@ def start_github_app_setup(payload: StartPlatformGithubAppInput, user: PlatformO
         user,
         payload.target,
         payload.organization,
-        payload.public,
         replace=payload.replace,
         confirm_slug=payload.confirm_slug,
     )

@@ -11,7 +11,7 @@ from tests.support import github_data as data
 
 
 def test_failed_webhook_delivery_can_be_redelivered(team, github, api, db):
-    installation = github.install("web")
+    installation = github.install("web", owned=True)
     github.open_pull(installation, "web", 1, title="Original")
     team.admin.connect(team.workspace, installation)
 
@@ -42,7 +42,7 @@ def test_failed_webhook_delivery_can_be_redelivered(team, github, api, db):
 
 
 def test_concurrent_pull_request_webhooks_do_not_collide(team, github, api, db):
-    installation = github.install("web")
+    installation = github.install("web", owned=True)
     github.open_pull(installation, "web", 1, title="Big PR")
     team.admin.connect(team.workspace, installation)
 
@@ -190,7 +190,7 @@ def test_concurrent_join_and_create_workspace_never_return_500(person, db):
 
 
 def test_nul_bytes_in_pr_body_do_not_abort_repository_sync(team, github):
-    installation = github.install("web")
+    installation = github.install("web", owned=True)
     github.open_pull(installation, "web", 1, title="First")
     connection = team.admin.connect(team.workspace, installation)
 
@@ -206,13 +206,13 @@ def test_nul_bytes_in_pr_body_do_not_abort_repository_sync(team, github):
 def test_moving_repository_between_accounts_cleans_up_stale_pull_requests(person, github, db):
     admin_a = person("OwnerA")
     ws_a = admin_a.new_workspace("Workspace A")
-    inst_a = github.install("web")
+    inst_a = github.install("web", owned=True)
     github.open_pull(inst_a, "web", 1, title="PR-web")
     admin_a.connect(ws_a, inst_a)
 
     admin_b = person("OwnerB")
     ws_b = admin_b.new_workspace("Workspace B")
-    inst_b = github.install("other")
+    inst_b = github.install("other", owned=True)
     github.open_pull(inst_b, "other", 1, title="PR-other")
     conn_b = admin_b.connect(ws_b, inst_b)
 

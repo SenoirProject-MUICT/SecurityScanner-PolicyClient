@@ -333,9 +333,9 @@ def _merge_availability(overview: Overview, account: LinkedAccount, missing: lis
     if overview.mergeable == "UNKNOWN":
         return _blocked("GitHub is still checking whether this can be merged.")
     if failing:
-        return _blocked(f"Required checks are failing: {', '.join(failing)}.")
+        return _blocked(f"Required checks are failing: {', '.join(dict.fromkeys(failing))}.")
     if running:
-        return _blocked(f"Waiting for required checks: {', '.join(running)}.")
+        return _blocked(f"Waiting for required checks: {', '.join(dict.fromkeys(running))}.")
     if overview.merge_state == "BEHIND":
         return _blocked(
             f"This branch must be updated with {overview.target_branch} before merging."

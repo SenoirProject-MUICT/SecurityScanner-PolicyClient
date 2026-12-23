@@ -7,6 +7,11 @@
 
 :focus-visible { outline: 2px solid var(--keyboard-ring) !important; outline-offset: 2px !important; }
 
+/* Focus moves to these headings so they are read first. They are not controls, so they draw no ring. */
+.state-view-title:focus-visible,
+.pk-heading:focus-visible,
+.page-title:focus-visible { outline: none !important; }
+
 /* Rows inside popups and scrollers, where an outer ring would be clipped. */
 [role="option"]:focus-visible,
 [role="menuitem"]:focus-visible,

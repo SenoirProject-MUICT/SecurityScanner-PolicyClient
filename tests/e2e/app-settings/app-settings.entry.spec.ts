@@ -14,7 +14,7 @@ test.describe('Installation settings entry', () => {
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Settings' })
     const search = dialog.getByRole('combobox', { name: 'Search settings' })
-    await search.fill('sync health')
+    await search.fill('who can install')
     await search.press('ArrowDown')
     await search.press('Enter')
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}/policies\\?settings=admin-github$`))
