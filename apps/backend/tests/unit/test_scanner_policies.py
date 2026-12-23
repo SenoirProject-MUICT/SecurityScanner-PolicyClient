@@ -1395,6 +1395,36 @@ def test_the_short_address_and_the_long_address_agree_on_body_and_etag(web, tabl
     assert short.headers["vary"] == long.headers["vary"]
 
 
+def test_the_short_address_returns_the_same_policies_including_severity_and_enabled_filter(
+    web, table, scanner_key
+):
+    table.add("p-low", severity="low")
+    table.add("p-default")  # no stored severity: the database default is medium
+    table.add("p-high", severity="high", effective_from="2026-12-21")
+    table.add("p-inactive", status="inactive", severity="high")
+
+    with time_machine.travel(NOW, tick=False):
+        answers = {}
+        for params in ({"on": TODAY}, {"on": TODAY, "enabled": "true"}):
+            long = web.get(B, params=params, headers=bearer(scanner_key))
+            short = web.get(S, params=params, headers=bearer(scanner_key))
+            assert short.status_code == long.status_code == 200
+            assert short.headers["etag"] == long.headers["etag"]
+            assert short.json() == long.json()
+            answers[params.get("enabled", "all")] = short.json()
+
+    all_policies = answers["all"]["policies"]
+    assert all("severity" in p for p in all_policies)
+    assert {p["id"]: p["severity"] for p in all_policies} == {
+        "p-default": "medium",
+        "p-high": "high",
+        "p-inactive": "high",
+        "p-low": "low",
+    }
+    assert [p["id"] for p in answers["true"]["policies"]] == ["p-default", "p-low"]
+    assert [p["severity"] for p in answers["true"]["policies"]] == ["medium", "low"]
+
+
 def test_an_etag_from_one_address_is_a_304_on_the_other(web, table, scanner_key):
     table.add("p1")
     with time_machine.travel(NOW, tick=False):
@@ -1543,10 +1573,11 @@ def test_openapi_documents_the_short_scanner_address_with_the_same_contract():
 
     assert short["tags"] == ["scanner"]
     assert short["summary"]
-    for text in ("scanner:policies:read", "If-None-Match", "5,000", "1.5 MiB"):
+    for text in ("scanner:policies:read", "If-None-Match", "5,000", "1.5 MiB", "severity"):
         assert text in short["description"]
     assert "enabled=true" in short["description"] and "enabled=false" in short["description"]
     assert "workspace" in short["description"].lower()
+    assert "severity" in schema["components"]["schemas"]["ScannerPolicy"]["properties"]
     assert set(short["responses"]) == set(long["responses"])
     assert short["security"] == [{"WorkspaceApiKey": []}]
     names = {p["name"] for p in short["parameters"]}

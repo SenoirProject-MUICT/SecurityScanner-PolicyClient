@@ -65,7 +65,7 @@ A trimmed example response (one policy instead of a full page):
 | You need | Endpoint | Key scope | What you get |
 | --- | --- | --- | --- |
 | A page of policies, optionally filtered by `status` and `on` | `GET /api/v1/workspaces/{workspace_id}/policies` | `policies:read` | Up to `limit` policies per call (`limit` 1–200, default 50), ordered by most recently updated first, plus the `total` matching count. Good for large workspaces. |
-| Every policy in one response | `GET /api/v1/scanner/policies` | `scanner:policies:read` | All `active` and `inactive` policies of your workspace, ordered by `id` (each with an `enabled` flag) plus an `ETag` for change detection. Refused with `413` when the workspace is too large for one response. The workspace is taken from the key; the longer address `GET /api/v1/workspaces/{workspace_id}/scanner/policies` is still supported. |
+| Every policy in one response | `GET /api/v1/scanner/policies` | `scanner:policies:read` | All `active` and `inactive` policies of your workspace, ordered by `id` (each with `enabled` and `severity`) plus an `ETag` for change detection. Refused with `413` when the workspace is too large for one response. The workspace is taken from the key; the longer address `GET /api/v1/workspaces/{workspace_id}/scanner/policies` is still supported. |
 
 A key holds one purpose: the `scanner:policies:read` scope is **exclusive**, so a scanner key cannot
 also read the paginated list, and a `policies:read` key gets `403` on the scanner endpoint. Create a
@@ -231,9 +231,10 @@ Errors carry `{"detail": "…"}`; parameter validation failures carry the usual 
 ### 4.2 Fetch all for the scanner — `GET /api/v1/scanner/policies`
 
 Returns **all** `active` and `inactive` policies of your workspace in one response, ordered by
-`id`. Drafts, pending and rejected policies are never returned. `enabled` tells the scanner
-whether a policy applies today; disabled ones are returned so the scanner can decide what to do
-with them. The response carries a weak `ETag` (`W/"<contentHash>"`) and
+`id`. Drafts, pending and rejected policies are never returned. Each policy carries its
+`severity` (`low`, `medium` or `high`; this endpoint has no severity filter) and `enabled` tells
+the scanner whether a policy applies today; disabled ones are returned so the scanner can decide
+what to do with them. The response carries a weak `ETag` (`W/"<contentHash>"`) and
 `Cache-Control: private, no-cache`.
 
 The workspace is the one the API key belongs to: there is no workspace ID in the address, and a

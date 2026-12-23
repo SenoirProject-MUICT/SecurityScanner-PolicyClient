@@ -239,9 +239,19 @@ def test_the_short_address_is_isolated_between_workspaces_and_never_takes_a_work
 def test_the_short_and_long_addresses_give_the_same_body_and_etag_and_share_the_quota(
     team, db, https, monkeypatch
 ):
-    monkeypatch.setenv("POLICYDESK_SCANNER_POLICY_REQUESTS_PER_MINUTE", "4")
+    monkeypatch.setenv("POLICYDESK_SCANNER_POLICY_REQUESTS_PER_MINUTE", "7")
     clear_caches()
-    insert_policies(db, team.workspace, team.admin, [spec("One"), spec("Off", "inactive")])
+    insert_policies(
+        db,
+        team.workspace,
+        team.admin,
+        [
+            spec("One", severity="low"),
+            spec("Default"),
+            spec("High", severity="high", effective_from="2026-12-21"),
+            spec("Off", "inactive", severity="high"),
+        ],
+    )
     key = make_key(team.admin, team.workspace)["key"]
 
     long = scanner(https, key, team.workspace)
@@ -250,12 +260,22 @@ def test_the_short_and_long_addresses_give_the_same_body_and_etag_and_share_the_
     assert long.headers["etag"] == short.headers["etag"]
     assert long.json()["contentHash"] == short.json()["contentHash"]
     assert long.json()["policies"] == short.json()["policies"]
+    severities = {p["name"]: p["severity"] for p in short.json()["policies"]}
+    assert severities == {"One": "low", "Default": "medium", "High": "high", "Off": "high"}
+    # With the enabled filter both addresses still agree on what is inside the window.
+    long_on = scanner(https, key, team.workspace, params={"enabled": "true"})
+    short_on = scanner_short(https, key, params={"enabled": "true"})
+    assert long_on.status_code == short_on.status_code == 200
+    assert long_on.json()["policies"] == short_on.json()["policies"]
+    assert long_on.headers["etag"] == short_on.headers["etag"]
+    assert {p["name"] for p in short_on.json()["policies"]} == {"One", "Default"}
     # A 304 is checked after the key and counts against the same shared allowance.
     assert (
         scanner_short(https, key, headers={"If-None-Match": long.headers["etag"]}).status_code
         == 304
     )
     assert scanner(https, key, team.workspace).status_code == 200
+    assert scanner_short(https, key).status_code == 200
     # Both addresses are then limited: one quota for the two of them.
     assert scanner_short(https, key).status_code == 429
     assert scanner(https, key, team.workspace).status_code == 429

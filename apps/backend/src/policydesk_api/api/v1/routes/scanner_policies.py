@@ -32,8 +32,10 @@ _CACHE_HEADERS = {"Cache-Control": "private, no-cache", "Vary": "Authorization, 
 _FETCH_ALL_DESCRIPTION = (
     "Returns **all** `active` and `inactive` policies of the workspace in one response, "
     "ordered by `id`. Drafts, pending and rejected policies are never returned. Each policy "
-    "carries `id`, `version`, `status` and `enabled` (active and inside its effective "
-    "window on `asOf`, bounds inclusive); the scanner decides what to do with disabled ones.\n\n"
+    "carries `id`, `version`, `status`, `severity` (`low`, `medium` or `high`; part of "
+    "`contentHash`) and `enabled` (active and inside its effective "
+    "window on `asOf`, bounds inclusive); the scanner decides what to do with disabled ones. "
+    "There is no severity filter here; the paginated policies endpoint accepts `?severity=`.\n\n"
     "Pass `enabled=true` to receive **only** the policies whose `enabled` is `true` "
     "(status `active` and inside the effective window, bounds inclusive) and keep the "
     "same `count`, `contentHash` and `ETag` semantics for that filtered list. "
