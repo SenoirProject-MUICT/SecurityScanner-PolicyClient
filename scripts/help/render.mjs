@@ -116,7 +116,7 @@ function buildFolds(parent, fail) {
       else {
         const fold = open.pop()
         const siblings = open.at(-1).children
-        const made = foldElement(fold)
+        const made = foldElement(fold, fail)
         if (siblings.at(-1)?.folds) siblings.at(-1).children.push(made)
         else siblings.push({ ...box('div', 'folds', [made]), folds: true })
       }
@@ -134,12 +134,18 @@ function foldTags(html) {
   return tags.length && end === html.length ? tags : null
 }
 
-function foldElement({ summary, at, children }) {
+function foldElement({ summary, at, children }, fail) {
   const [first] = markdown.parse(summary.trim()).children
   const title = first?.type === 'paragraph' ? first.children : [textNode(summary.trim())]
+  if (title.some(holdsLink)) fail(at, 'A fold title cannot hold a link. Put the link inside the fold.')
   // The summary's own text is checked like the rest of the page, so it needs a line to report.
   for (const node of title) node.position = at.position
   return box('details', 'f', [box('summary', '', [box('b', '', title)]), box('div', 'body', children)])
+}
+
+/** A link inside a fold's title would be one control inside another. */
+function holdsLink(node) {
+  return node.type === 'link' || node.type === 'linkReference' || (node.children ?? []).some(holdsLink)
 }
 
 function refuseHtml(node, fail) {
@@ -290,7 +296,9 @@ function answers(list) {
     const tone = code === '429' || code === '503' ? 'wait' : code < '400' ? 'ok' : 'bad'
     const row = [box('span', `code3 ${tone}`, [textNode(code)]), box('span', 'what', first)]
     const body = [...(rest.some((node) => node.type !== 'text' || node.value.trim()) ? [{ type: 'paragraph', children: rest }] : []), ...blocks]
-    return body.length ? box('details', 'f', [box('summary', '', row), box('div', 'body', body)]) : box('div', 'f', [box('div', 'row', row)])
+    if (body.length && !first.some(holdsLink)) return box('details', 'f', [box('summary', '', row), box('div', 'body', body)])
+    // A row with a link does not fold, so the link is not inside the fold's button.
+    return box('div', 'f', [box('div', 'row', row), ...(body.length ? [box('div', 'body', body)] : [])])
   }))
 }
 

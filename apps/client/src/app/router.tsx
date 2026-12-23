@@ -29,9 +29,8 @@ const router = createBrowserRouter([
 // The public help site: before :workspaceId and outside AuthRoot, so no setup gate, sign-in guard or workspace request.
 { path: '/help', errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, lazy: async () => ({ Component: (await import('@/pages/help/help-shell')).HelpShell }), children: [
   { index: true, loader: () => replace('/help/api') },
-  // Pages written in docs/help. Listed first, so a file takes over an address also written below.
+  // Pages written in docs/help. The guide at /help/api is one of them.
   ...markdownRoutes,
-  { path: 'api', lazy: async () => ({ Component: (await import('@/pages/help/api-guide-page')).ApiGuidePage }) },
   { path: '*', lazy: async () => ({ Component: (await import('@/pages/help/not-found-page')).HelpNotFoundPage }) },
 ] },
 { element: <AuthRoot />, errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, children: [

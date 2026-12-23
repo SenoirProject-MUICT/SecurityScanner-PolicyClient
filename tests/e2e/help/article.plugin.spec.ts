@@ -15,8 +15,8 @@ const put = (file: string, source: string) => {
   writeFileSync(path.join(root, file), source)
 }
 
-function load(id: string, dir = 'docs/help') {
-  const plugin = helpPagesPlugin({ root, dir })
+function load(id: string, dir = 'docs/help', testDir?: string) {
+  const plugin = helpPagesPlugin({ root, dir, testDir })
   const context = { error: (message: string) => { throw new Error(message) }, addWatchFile: () => {} }
   const resolved = plugin.resolveId(id)
   if (!resolved) throw new Error(`${id} was not resolved`)
@@ -58,4 +58,14 @@ test('page text cannot break out of the generated code', async () => {
     expect(await load(id)).not.toMatch(/[<\u2028\u2029]/)
   }
   expect(await load('virtual:help-pages')).toContain('"menu":"\\u003c/script\\u003e\\u003c!--\\u2028"')
+})
+
+test('adds test pages on top of the real ones only when asked', async () => {
+  put('docs/help/api/README.md', '# Real guide')
+  put('fixtures/sample/README.md', '# Fixture')
+  expect(await load('virtual:help-pages')).not.toContain('/help/sample')
+  const both = await load('virtual:help-pages', 'docs/help', 'fixtures')
+  expect(both).toContain('"route":"/help/api"')
+  expect(both).toContain('"route":"/help/sample"')
+  expect(await load('virtual:help-page/help/sample', 'docs/help', 'fixtures')).toContain('"file":"fixtures/sample/README.md"')
 })

@@ -117,7 +117,7 @@
 .help-article details.f[open] > summary::after { transform: none; }
 .help-article .tocfold summary::after { content: "+"; color: var(--text-muted); }
 .help-article .tocfold[open] summary::after { content: "−"; }
-.help-article details.f > .body { padding-bottom: 20px; }
+.help-article .f > .body { padding-bottom: 20px; }
 .help-article .body > * { max-width: 64ch; }
 .help-article .body > :is(.pairs, .cmp, .codebox, .explained) { max-width: none; }
 .help-article .body > * + * { margin-top: 12px; }

@@ -1,7 +1,7 @@
 import { expect, test } from '../support/fixtures'
 import { article, openArticle, SAFETY } from '../support/help-article'
 
-// Only the mock web server is built with the test pages (HELP_PAGES_DIR); the real stack serves docs/help.
+// Only the mock web server is built with the test pages (HELP_TEST_PAGES_DIR); the real stack serves docs/help only.
 test.skip(({ mode }) => mode !== 'mock', 'The test pages exist only in the mock build.')
 
 // A page is data. Whatever it says is shown as words and never run. (What the build refuses outright

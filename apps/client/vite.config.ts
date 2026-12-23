@@ -48,8 +48,8 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
     helpNoIndex(),
-    // HELP_PAGES_DIR swaps in the test pages; a normal build only ever reads docs/help.
-    helpPagesPlugin({ root: path.join(__dirname, '../..'), dir: process.env.HELP_PAGES_DIR }),
+    // HELP_TEST_PAGES_DIR adds the test pages; a normal build only ever reads docs/help.
+    helpPagesPlugin({ root: path.join(__dirname, '../..'), testDir: process.env.HELP_TEST_PAGES_DIR }),
   ],
   resolve: {
     alias: {

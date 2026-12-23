@@ -263,3 +263,26 @@ test.describe('the folder', () => {
     expect(site.errors).toEqual([expect.objectContaining({ line: 3, file: expect.stringMatching(/api\/README\.md$/) })])
   })
 })
+
+test.describe('shapes the real pages use', () => {
+  test('a status answer with a link in its first line stays open, so the link is not inside a button', async () => {
+    const page = await tree('- `413` **Too many.** Read them [a page at a time](#a).\n\n  More about it.\n')
+    expect(tags(page, 'summary')).toHaveLength(0)
+    expect(tags(page, 'a')).toHaveLength(1)
+    expect(text(page)).toContain('More about it.')
+  })
+
+  test('a fold title with a link is refused', async () => {
+    expect((await messages('<details><summary>See [this](#a)</summary>\n\nB\n\n</details>')).join(' ')).toContain('cannot hold a link')
+  })
+
+  test('keeps a code block after a numbered list, two requests in one block and code in a fold', async () => {
+    const page = await tree('1. One\n2. Two\n\n```sh\ncurl https://policy.example.com/a\ncurl -d \'{"p": "<your password>"}\' https://policy.example.com/b\n```\n\nBranch `check (<branch>)`.\n\n<details><summary>More</summary>\n\n```json\n{"a": "<id>"}\n```\n\n</details>')
+    const [first, folded] = tags(page, 'help-code')
+    expect(tags(page, 'ol')).toHaveLength(1)
+    expect(first.properties!.raw).toBe(`curl ${SERVER}/a\ncurl -d '{"p": "<your password>"}' ${SERVER}/b`)
+    expect(folded.properties!.raw).toBe('{"a": "<id>"}')
+    expect(tags(tags(page, 'details')[0], 'help-code')).toHaveLength(1)
+    expect(text(page)).toContain('check (<branch>)')
+  })
+})
