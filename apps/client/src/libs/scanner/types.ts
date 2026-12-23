@@ -13,6 +13,8 @@ export type RepositoryScannerStatus = {
   scanner_version: string | null
   last_run: ScannerRunSummary | null
   problems: ScannerProblem[]
+  /** The pull request workflow cannot read Zentra's decision: offer to update it. */
+  workflow_outdated?: boolean
 }
 
 export type ScannerTrustChange = { enabled: boolean; changed_by: string | null; changed_by_name: string | null; changed_at: string }

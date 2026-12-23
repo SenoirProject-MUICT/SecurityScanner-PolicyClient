@@ -1,8 +1,11 @@
+from types import SimpleNamespace
+
 import pytest
 import yaml
 from pydantic import ValidationError
 
 from policydesk_api.schemas.scanner_setup import SetupChoices
+from policydesk_api.services import scanner_setup
 from policydesk_api.services.scanner_configuration import inspect_job_file, inspect_workflow
 from policydesk_api.services.scanner_setup_files import (
     CHECKOUT_SHA,
@@ -213,29 +216,34 @@ def test_job_yml_keeps_an_existing_job_name():
 
 
 def test_workflow_matches_what_detection_expects():
-    text = render_workflow(scanner_sha=SHA, mode="pr", default_branch="main")
+    text = render_workflow(scanner_sha=SHA, mode="pr", default_branch="main", app_id=1)
     workflow = inspect_workflow(blob(text), None, "skillscan-record")
     assert workflow is not None
-    assert workflow.job_name == "skillscan"
+    assert workflow.job_name == "scan"
     assert workflow.pinned_sha == SHA
     assert workflow.problems == []
 
 
-def test_workflow_pins_every_action_and_has_no_run_steps():
-    text = render_workflow(scanner_sha=SHA, mode="pr", default_branch="main")
+def test_workflow_pins_every_action_and_only_runs_its_own_two_scripts():
+    text = render_workflow(scanner_sha=SHA, mode="pr", default_branch="main", app_id=1)
     data = yaml.safe_load(text)
-    steps = data["jobs"]["skillscan"]["steps"]
-    assert all("run" not in step for step in steps)
-    assert [step["uses"].split("@")[1] for step in steps] == [CHECKOUT_SHA, SHA, UPLOAD_SHA]
-    assert data["permissions"] == {"contents": "read"}
-    assert data["jobs"]["skillscan"]["steps"][1]["env"] == {
-        "TYPESAFE_API_KEY": "${{ secrets.TYPESAFE_API_KEY }}"
+    steps = data["jobs"]["scan"]["steps"]
+    assert [step.get("name") for step in steps if "run" in step] == ["Confirm the scan finished"]
+    assert [step["uses"].split("@")[1] for step in steps if "uses" in step] == [
+        CHECKOUT_SHA,
+        SHA,
+        UPLOAD_SHA,
+    ]
+    assert data["permissions"] == {}
+    assert data["jobs"]["scan"]["steps"][1]["env"] == {
+        "TYPESAFE_API_KEY": "${{ secrets.TYPESAFE_API_KEY }}",
+        "PYTHONSAFEPATH": "1",
     }
     assert "pull_request_target" not in text
 
 
 def test_full_scan_mode_runs_on_the_default_branch_and_by_hand():
-    text = render_workflow(scanner_sha=SHA, mode="full-scan", default_branch="main")
+    text = render_workflow(scanner_sha=SHA, mode="full-scan", default_branch="main", app_id=1)
     data = yaml.safe_load(text)
     assert data[True if True in data else "on"] == {
         "push": {"branches": ["main"]},
@@ -246,7 +254,7 @@ def test_full_scan_mode_runs_on_the_default_branch_and_by_hand():
 
 @pytest.mark.parametrize("branch", ['main"\n  evil: 1', "a\nb", "x: y\n- run: z", "ma in"])
 def test_branch_names_cannot_inject_yaml(branch):
-    text = render_workflow(scanner_sha=SHA, mode="full-scan", default_branch=branch)
+    text = render_workflow(scanner_sha=SHA, mode="full-scan", default_branch=branch, app_id=1)
     data = yaml.safe_load(text)
     assert list(data["jobs"]) == ["skillscan"]
     assert set(data) == {
@@ -262,10 +270,29 @@ def test_branch_names_cannot_inject_yaml(branch):
 @pytest.mark.parametrize("sha", ["main", "4f5514d", SHA.upper(), SHA + "\n- run: x", ""])
 def test_the_scanner_sha_must_be_a_full_lowercase_commit_id(sha):
     with pytest.raises(ValueError):
-        render_workflow(scanner_sha=sha, mode="pr", default_branch="main")
+        render_workflow(scanner_sha=sha, mode="pr", default_branch="main", app_id=1)
 
 
 def test_unified_diff_names_the_file_and_is_empty_when_unchanged():
     assert unified_diff("a.yml", "x: 1\n", "x: 1\n") is None
     diff = unified_diff("a.yml", "x: 1\n", "x: 2\n")
     assert diff is not None and "--- a/a.yml" in diff and "+x: 2" in diff
+
+
+@pytest.mark.parametrize("mode", ["pr", "full-scan"])
+def test_the_setup_pull_request_says_which_check_to_require(monkeypatch, mode):
+    info = SimpleNamespace(name="Policy Desk 4f2a")
+    app = SimpleNamespace(web_url="https://github.com", get_app_info=lambda: info)
+    monkeypatch.setattr(scanner_setup, "get_github_app", lambda: app)
+    body = scanner_setup._body(
+        {"owner": "octo", "name": "skills", "default_branch": "main"},
+        {"version": "1.0", "pinned_sha": "a" * 40},
+        SimpleNamespace(mode=mode),
+        [],
+    )
+    required = "require the `Zentra security review` check from the GitHub App “Policy Desk 4f2a”"
+    assert (required in body) == (mode == "pr")
+    assert "require the `decision`" not in body
+    if mode == "pr":
+        assert "fork" in body and "workflow" in body and "bypass" in body
+        assert "any source" in body and "Zentra security review (<branch>)" in body

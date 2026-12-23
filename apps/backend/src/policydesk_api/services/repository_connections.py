@@ -379,14 +379,29 @@ def _offer_accounts(install_state: InstallState, user_token: str) -> tuple[str |
                 return None
 
         held = [item for item in installations if claims.get(item.id) == workspace_id]
-        # The account this workspace already has comes first: it can take no second one, so offering others
-        # instead would leave no way to reconnect. Refreshing takes the same proof as linking.
-        reconnect = next((item for item in held if controlled(item) is not None), None)
-        counts = {
-            installation.id: count
-            for installation in ([] if reconnect else unclaimed)
-            if (count := controlled(installation)) is not None
+        # A workspace takes no second account, so what it already has comes first. An unclaimed installation
+        # of an account it has a row for replaces that row: it was reinstalled while no webhook arrived.
+        known = {
+            row["account_login"].casefold()
+            for row in repository.list_connection_rows(get_admin_client(), workspace_id)
         }
+
+        def count_of(candidates: list[Installation]) -> dict[int, int]:
+            return {
+                item.id: count
+                for item in candidates
+                if (count := controlled(item)) is not None
+            }
+
+        counts = count_of([item for item in unclaimed if item.account_login.casefold() in known])
+        # Refreshing takes the same proof as linking.
+        reconnect = (
+            None
+            if counts
+            else next((item for item in held if controlled(item) is not None), None)
+        )
+        if not counts and not reconnect:
+            counts = count_of(unclaimed)
         offered = list(counts)
     except GitHubError as error:
         raise CallbackRejected("github_error") from error

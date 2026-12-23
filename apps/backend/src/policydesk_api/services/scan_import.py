@@ -3,17 +3,27 @@ import re
 from binascii import Error as Base64Error
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
+from typing import Any
 
 import yaml
 
 from policydesk_api.integrations.github import GitHubError, GitHubNotFound, get_github_app
 from policydesk_api.integrations.github_scans import GitHubScans, InvalidArtifact
+from policydesk_api.integrations.workflow_yaml import load_workflow
+from policydesk_api.repositories import scan_reviews
 from policydesk_api.services.scan_records import (
     MAX_FINDINGS,
     ZIP_LIMIT,
     InvalidScanRecord,
     parse_annotations,
     parse_record,
+)
+from policydesk_api.services.scanner_configuration import file_content
+from policydesk_api.services.scanner_setup_files import (
+    EXIT_NOTICE,
+    SCAN_JOB,
+    gate_app_id,
+    is_gate_candidate,
 )
 
 _WORKFLOW = re.compile(r"\.github/workflows/[A-Za-z0-9_. -]+\.ya?ml")
@@ -100,12 +110,27 @@ def _inspect_workflow(_blob_sha: str | None, content: str) -> tuple[bool, bool] 
     return scanner, local
 
 
+def gate_workflow(blob: dict | None) -> dict | None:
+    """The parsed workflow when it has (or imitates) the two-job shape with a decision job."""
+    data = file_content(blob) if blob else None
+    workflow = load_workflow(data) if data is not None else None
+    return workflow if workflow and is_gate_candidate(workflow) else None
+
+
+def clean_exit(annotations: list[dict]) -> bool:
+    """The two-job workflow's scan job is green for every finished scan: only this says "allow"."""
+    # Exactly one: a second notice beside a "1" or "2" must not read as clean.
+    notices = [item.get("message") for item in annotations if item.get("title") == EXIT_NOTICE]
+    return notices == ["0"]
+
+
 def authority_for(
     trust_enabled: bool,
     head_repo_id: int | None,
     repository_id: int,
     head_blob: str | None,
     default_blob: str | None,
+    base_blob: str | None = None,
 ) -> str | None:
     if head_repo_id != repository_id:
         return "fork"
@@ -113,7 +138,8 @@ def authority_for(
         return "trust_off"
     if not default_blob:
         return "workflow_only_on_branch"
-    if default_blob != head_blob:
+    # GitHub runs the merge of head and target: a target with another workflow is not trusted.
+    if default_blob != head_blob or (base_blob and base_blob != default_blob):
         return "workflow_changed"
     return None
 
@@ -182,6 +208,83 @@ def scan_outcome(
     }
 
 
+BASE_CHANGE_MARGIN = timedelta(seconds=90)
+
+
+def _open_sibling(client: Any, repo: dict, run: dict, number: int) -> bool:
+    """Another pull request from the run's branch that was open when or after the run started.
+
+    A run is matched by commit, and a sibling closed before the import no longer shows as open.
+    """
+    started = _timestamp(run.get("created_at"))
+    if started is None:
+        raise GitHubError("GitHub did not provide the scan run\u2019s start time.")
+    # A deleted fork: nothing to look up, and its run is never trusted ("fork").
+    if run.get("head_repository") is None:
+        return False
+    head_id = run["head_repository"].get("id")
+    owner = (run["head_repository"].get("owner") or {}).get("login")
+    if not head_id or not owner:
+        raise GitHubError("GitHub did not say which repository the scan run came from.")
+    since = started - BASE_CHANGE_MARGIN
+    listed, sibling = False, False
+    # The run's own repository: a fork's branch may share its name with one of ours.
+    for pull in client.pull_requests_for_branch(owner, run["head_branch"], since):
+        base = (pull.get("base") or {}).get("repo") or {}
+        head = (pull.get("head") or {}).get("repo") or {}
+        if head.get("id") != head_id or base.get("id") != repo["provider_repository_id"]:
+            continue
+        if pull.get("number") == number:
+            listed = True
+            continue
+        closed = _timestamp(pull.get("closed_at"))
+        sibling |= pull.get("state") == "open" or closed is None or closed > since
+    # A list that misses the matched pull request cannot show that no other one exists.
+    if not listed and not sibling:
+        raise GitHubError("GitHub did not list the scan\u2019s pull request on its branch yet.")
+    return sibling
+
+
+def base_changed_since(client: Any, pull: dict, run: dict) -> bool:
+    """Whether the run may have run another target branch's workflow than the one seen now.
+
+    GitHub runs the merge of head and target. The target and its files are read at import, so a
+    pull request retargeted, reopened or opened after the run started cannot vouch for it.
+    """
+    # "created_at", not "run_started_at": a re-run keeps the event of the first attempt.
+    started = _timestamp(run.get("created_at"))
+    if started is None:
+        raise GitHubError("GitHub did not provide the scan run’s start time.")
+    # GitHub's event and run clocks can disagree. A base change counts from well before the run.
+    # Reopening and opening are also what start a run, so only clearly later ones count.
+    later = started + timedelta(seconds=5)
+    opened = _timestamp(pull.get("created_at"))
+    if opened is None or opened > later:
+        return True
+    changed_base = started - BASE_CHANGE_MARGIN
+    limits = {
+        "base_ref_changed": changed_base,
+        # The only event GitHub logs when the target branch is deleted and the base moves.
+        "automatic_base_change_succeeded": changed_base,
+        "reopened": later,
+    }
+    for event in client.issue_events(pull["number"]):
+        if limit := limits.get(event.get("event")):
+            changed = _timestamp(event.get("created_at"))
+            if changed is None or changed > limit:
+                return True
+    return False
+
+
+def record_author(admin: Any, client: Any, repository_id: str, number: int) -> dict:
+    """Remember the GitHub account that opened a pull request: it may not mark it safe."""
+    pull = client.pull_request(number)
+    author = (pull.get("user") or {}).get("id")
+    if isinstance(author, int):
+        scan_reviews.save_pull_author(admin, repository_id, number, author)
+    return {**pull, "number": number}
+
+
 def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: str) -> dict:
     provider_id = repo["provider_repository_id"]
     pulls = run.get("pull_requests") or []
@@ -190,18 +293,26 @@ def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: s
             pulls = client.pull_requests_at(head_sha)
         except GitHubNotFound:
             return {}
+    head_id = (run.get("head_repository") or {}).get("id")
     matching = [
         pull
         for pull in pulls
         if _identifier(pull.get("number"))
         and (pull.get("base", {}).get("repo") or {}).get("id") == provider_id
         and pull.get("head", {}).get("sha") == head_sha
+        # The run's own branch: another branch at the same commit is another pull request.
+        and pull.get("head", {}).get("ref") == run.get("head_branch")
+        # And its own repository: a fork can hold the same commit under the same branch name.
+        and (not head_id or (pull.get("head", {}).get("repo") or {}).get("id") in (None, head_id))
     ]
     # A shared commit can belong to multiple pull requests. Avoid attributing evidence arbitrarily.
     if len(matching) != 1:
-        return {}
+        return {"shared_commit": True} if matching else {}
     pull = matching[0]
     number = pull["number"]
+    if run.get("head_branch"):
+        if _open_sibling(client, repo, run, number):
+            return {"shared_commit": True}
     response = (
         admin.table("merge_requests")
         .select("id")
@@ -216,6 +327,7 @@ def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: s
         "pr_number": number,
         "pr_url": f"{repo['html_url'].rstrip('/')}/pull/{number}",
         "base_sha": valid_head_sha(pull["base"].get("sha")),
+        "base_ref": pull["base"].get("ref"),
     }
 
 
@@ -269,7 +381,12 @@ def import_run(
     *,
     source: str,
     active_check_id: int | None = None,
-) -> bool:
+) -> bool | None:
+    """Store one attempt of a scanner workflow run.
+
+    False: not a scanner run. None: a scanner run whose attempt did not run the scan (only other jobs
+    were re-run), so earlier attempts still matter.
+    """
     run_id = _identifier(run.get("id"))
     attempt = _identifier(run.get("run_attempt"))
     head_sha = valid_head_sha(run.get("head_sha"))
@@ -302,31 +419,57 @@ def import_run(
         default_traits = workflow_traits(default)
         if not default_traits or not default_traits[0]:
             return False
+    pr = _pull_request(admin, client, repo, run, head_sha)
+    base_blob = None
+    if (base_ref := pr.pop("base_ref", None)) and base_ref != default_branch:
+        target = client.workflow(path, f"refs/heads/{base_ref}")
+        base_blob = valid_head_sha(target.get("sha")) if target else None
+    shared = pr.pop("shared_commit", False)
+    retargeted = False
+    if number := pr.get("pr_number"):
+        # Before the scan is stored: opening its review must not assign it to the author.
+        pull = record_author(admin, client, repo["id"], number)
+        retargeted = base_changed_since(client, pull, run)
     reason = authority_for(
         settings.get("trust_default_branch_only", True),
         head_repo,
         provider_repo,
         valid_head_sha(head.get("sha")) if head else None,
         valid_head_sha(default.get("sha")) if default else None,
+        base_blob,
     )
+    if reason is None and retargeted:
+        reason = "base_changed"
     if reason is None and (traits is None or traits[1]):
         reason = "workflow_unverified_dependencies"
+    gate = gate_workflow(head)
+    # The template's only trigger. A target branch can add others (pull_request_review), and those
+    # also run its copy of the workflow while carrying the pull request's commit.
+    if (
+        reason is None
+        and gate
+        and (gate_app_id(gate) is None or run.get("event") != "pull_request")
+    ):
+        reason = "workflow_changed"
+    check_name = SCAN_JOB if gate else scanner_check_name(settings)
+    listed = client.jobs(run_id, attempt)
     named = [
         job
-        for job in client.jobs(run_id, attempt)
-        if job.get("name") == scanner_check_name(settings)
+        for job in listed
+        if job.get("name") == check_name
         and (active_check_id is None or job.get("id") == active_check_id)
     ]
     # A re-run of other jobs lists the scanner job carried over from an earlier attempt: that is not
     # this attempt's result and must not replace the earlier verdict.
     jobs = [job for job in named if ran_in_attempt(job, attempt, run)]
     if named and not jobs:
-        return False
+        return None
+    if gate and not jobs and attempt > 1 and any(ran_in_attempt(j, attempt, run) for j in listed):
+        return None
     if active_check_id is not None and not jobs:
         return False
     job = jobs[0] if len(jobs) == 1 else {}
     check_id = _identifier(job.get("id"))
-    pr = _pull_request(admin, client, repo, run, head_sha)
     values = {
         **pr,
         "repository_id": repo["id"],
@@ -355,6 +498,8 @@ def import_run(
             # The workflow's own conclusion says nothing about the scanner: never turn it into "nothing to scan".
             error = "The scanner check was not found, or matched more than one job, in the workflow run."
         conclusion = job.get("conclusion") if job else None
+        if gate and conclusion == "success" and not clean_exit(annotations):
+            conclusion = "failure"
         outcome = scan_outcome(record, annotations, conclusion, error)
         findings = outcome.pop("findings")
         values.update(outcome, ingested_at=datetime.now(UTC).isoformat())
@@ -379,6 +524,8 @@ def import_run(
             "p_connection_id": repo["connection_id"],
         },
     ).execute()
+    if shared:
+        scan_reviews.queue_shared_check(admin, repo["id"], run_id, attempt)
     return True
 
 
@@ -388,13 +535,13 @@ def import_active_check(admin, client: GitHubScans, repo: dict, check: dict) -> 
     if not match or not check_id or int(match[2]) != check_id:
         return False
     settings = scanner_settings(admin, repo)
-    if check.get("name") != scanner_check_name(settings):
+    if check.get("name") not in (scanner_check_name(settings), SCAN_JOB):
         return False
     run = client.run(int(match[1]))
     if check.get("head_sha") != run.get("head_sha") or (check.get("check_suite") or {}).get(
         "id"
     ) != run.get("check_suite_id"):
         return False
-    return import_run(
-        admin, client, repo, settings, run, source="webhook", active_check_id=check_id
+    return bool(
+        import_run(admin, client, repo, settings, run, source="webhook", active_check_id=check_id)
     )

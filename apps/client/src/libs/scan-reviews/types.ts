@@ -22,9 +22,15 @@ export type ScanReview = {
   decided_at: string | null
   superseded_at: string | null
   created_at: string
+  /** Where sending the decision to GitHub stands; null when nothing is sent. */
+  github_state?: 'pending' | 'sent' | 'failed' | 'skipped' | null
+  github_code?: string | null
+  github_reason?: string | null
+  github_url?: string | null
+  github_updated_at?: string | null
 }
 
-export type ScanReviewEventKind = 'assigned' | 'taken' | 'reassigned' | 'carried_over' | 'superseded' | 'completed' | 'edited'
+export type ScanReviewEventKind = 'assigned' | 'taken' | 'reassigned' | 'carried_over' | 'superseded' | 'completed' | 'edited' | 'resent'
 export type ScanReviewEvent = {
   id: number
   review_id: string
@@ -41,6 +47,8 @@ export type ReviewDecisionInput = {
   severity: ReviewSeverity
   reason: string
   revision: number
+  /** The scan on screen: the server refuses the save when the review has moved to a newer one. */
+  scan_run_id: string
 }
 
 export type RiskType = { key: string; name: string; definition: string; custom: boolean; removed_at: string | null }
@@ -95,7 +103,14 @@ export type ReviewFile = {
 export type ReviewListQuery = { status: ReviewStatus; offset?: number; limit?: number }
 
 /** What the screens use; the API and the mock mode both implement it. */
+/** Whether the signed-in person may mark a review safe, why not, and who else can. */
+export type ReviewApproval = { allowed: boolean; reason: 'link_required' | 'own_pull_request' | 'author_unknown' | null; eligible_reviewer_ids: string[] }
+export type ReviewSettings = { allow_self_approval: boolean }
+
 export type ScanReviewRepository = {
+  approval(workspaceId: string, reviewId: string): Promise<ReviewApproval>
+  settings(workspaceId: string): Promise<ReviewSettings>
+  saveSettings(workspaceId: string, settings: ReviewSettings): Promise<ReviewSettings>
   list(workspaceId: string, query: ReviewListQuery): Promise<ReviewPage>
   /** Totals counted by the server, so a tab can show one without loading its rows. */
   counts(workspaceId: string): Promise<{ completed: number }>
@@ -104,6 +119,8 @@ export type ScanReviewRepository = {
   take(workspaceId: string, reviewId: string): Promise<ScanReview>
   assign(workspaceId: string, reviewId: string, userId: string): Promise<ScanReview>
   saveDecision(workspaceId: string, reviewId: string, input: ReviewDecisionInput): Promise<ScanReview>
+  /** Asks the server to send the recorded decision to GitHub again. */
+  sendToGithub(workspaceId: string, reviewId: string): Promise<ScanReview>
   riskTypes(workspaceId: string): Promise<RiskTypeCatalogue>
   addRiskType(workspaceId: string, input: RiskTypeInput): Promise<RiskTypeCatalogue>
   removeRiskType(workspaceId: string, key: string): Promise<RiskTypeCatalogue>

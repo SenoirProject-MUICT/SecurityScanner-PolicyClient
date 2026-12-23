@@ -39,6 +39,8 @@ export function mockChecks(request: ReviewRequest): components['schemas']['PullR
   const repo = `https://github.com/${request.repositoryFullName}`
   const success = { status: 'completed', conclusion: 'success', duration_seconds: 72 }
   const running = { status: 'in_progress', duration_seconds: 42 }
+  // Tests: the workflow's second attempt re-ran only its decision job, so the scan stays attempt 1.
+  const scanAttempt = window.sessionStorage.getItem('e2e-decision-rerun') ? 2 : 1
   return { ...empty, runs: [
     { ...running, name: 'CI', id: 50, run_attempt: 1, html_url: `${repo}/actions/runs/50`, too_many_jobs: false, jobs: [
       { ...success, name: 'Build', id: 501, html_url: `${repo}/actions/runs/50/job/501`, is_scanner: false, steps: [] },
@@ -48,7 +50,7 @@ export function mockChecks(request: ReviewRequest): components['schemas']['PullR
         { name: 'Upload results', status: 'queued', number: 3 },
       ] },
     ] },
-    { ...success, name: 'Security scanner', id: 48, run_attempt: 1, html_url: `${repo}/actions/runs/48`, too_many_jobs: false, jobs: [
+    { ...success, name: 'Security scanner', id: 48, run_attempt: scanAttempt, html_url: `${repo}/actions/runs/48`, too_many_jobs: false, jobs: [
       { ...success, name: 'Scan', id: 481, html_url: `${repo}/actions/runs/48/job/481`, is_scanner: true, steps: [] },
     ] },
   ] }
