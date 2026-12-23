@@ -2035,7 +2035,8 @@ select:disabled,
   --action-disabled-text: oklch(0.61 0 0);
 }
 
-.dark :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"], [data-slot="select-content"], [data-slot="chart-tooltip-content"], [data-sonner-toast], .ui-tooltip, .schedule-select-popup, .catalog-label-popover) {
+/* A sheet opened from a dialog or another sheet has no scrim of its own, so it takes the menu level. */
+.dark :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"], [data-slot="select-content"], [data-slot="chart-tooltip-content"], [data-sonner-toast], .ui-tooltip, .schedule-select-popup, .catalog-label-popover, [data-slot="sheet-content"][data-nested]) {
   --popover: var(--menu);
   --muted: oklch(0.27 0 0);
   --accent: oklch(0.29 0 0);

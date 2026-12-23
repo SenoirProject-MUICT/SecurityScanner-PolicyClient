@@ -86,7 +86,7 @@ async function expectNoViolations(page: Page, selector: string) {
 async function openNewPolicy(page: Page, theme: 'light' | 'dark') {
   await openApp(page, '', { theme })
   await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'New policy' }).first().click()
+  await page.getByRole('button', { name: /^(New policy|Create)/ }).first().click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   return dialog
@@ -173,6 +173,29 @@ test.describe('dark surfaces on a phone', () => {
     const behind = await scrimmedPage(page, page.locator('[data-slot="sheet-overlay"]'))
     await expectStandsOff(drawer, behind, MODAL_VS_PAGE, 'sidebar drawer')
     await expectNoViolations(page, '[data-sidebar="sidebar"][data-mobile="true"]')
+  })
+
+  // A sheet opened from a dialog or another sheet gets no scrim of its own, so only its fill and edge
+  // separate it from the surface it covers.
+  test('the date sheet stands apart from the policy editor under it @mobile @a11y', async ({ page }) => {
+    const dialog = await openNewPolicy(page, 'dark')
+    const modal = (await paintOf(dialog)).background
+    await dialog.getByRole('radio', { name: /^Between two dates/ }).click()
+    await dialog.getByRole('button', { name: /date/i }).first().click()
+    const sheet = page.getByRole('dialog', { name: 'Choose dates' })
+    await expect(sheet).toBeVisible()
+    await expectStandsOff(sheet, modal, MENU_VS_MODAL, 'date sheet')
+    await expectNoViolations(page, '.policy-date-sheet')
+  })
+
+  test('the workspace sheet stands apart from the drawer under it @mobile', async ({ page }) => {
+    await openApp(page, '', { theme: 'dark', workspaces: 2 })
+    await page.getByRole('button', { name: 'Toggle sidebar' }).first().click()
+    const drawer = (await paintOf(page.getByRole('dialog'))).background
+    await page.getByRole('button', { name: /^Workspace menu/ }).click()
+    const sheet = page.locator('.shell-menu-sheet')
+    await expect(sheet).toBeVisible()
+    await expectStandsOff(sheet, drawer, MENU_VS_MODAL, 'workspace sheet')
   })
 })
 
