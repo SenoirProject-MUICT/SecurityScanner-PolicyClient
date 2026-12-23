@@ -4,6 +4,10 @@ import type { Plugin, ViteDevServer } from 'vite'
 const LIST = 'virtual:help-pages'
 const PAGE = 'virtual:help-page'
 
+/** A value written into generated code. `<`, `>` and the line separators are escaped on top of JSON. */
+const literal = (value: unknown) =>
+  JSON.stringify(value).replace(/[<>\u2028\u2029]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
+
 /**
  * Builds the Markdown in `dir` (docs/help, relative to the repository root) into pages the app can
  * import: `virtual:help-pages` lists them, and each page is its own chunk. A broken page stops the
@@ -29,7 +33,7 @@ export function helpPagesPlugin({ root, dir = 'docs/help' }: { root: string; dir
       const pages = await read((message) => this.error(message))
       if (id === `\0${LIST}`) {
         const entries = pages.map(({ route, title, menu }) =>
-          `  { ...${JSON.stringify({ route, title, menu })}, load: () => import(${JSON.stringify(PAGE + route)}) },`)
+          `  { ...${literal({ route, title, menu })}, load: () => import(${literal(PAGE + route)}) },`)
         return `export const helpPages = [${entries.length ? `\n${entries.join('\n')}\n` : ''}]\n`
       }
       const page = pages.find(({ route }) => `\0${PAGE}${route}` === id)
@@ -37,8 +41,8 @@ export function helpPagesPlugin({ root, dir = 'docs/help' }: { root: string; dir
       this.addWatchFile(path.resolve(root, page.file))
       const { title, file, tree, assets } = page
       return [
-        ...assets.map((asset, index) => `import asset${index} from ${JSON.stringify(asset.replaceAll('\\', '/'))}`),
-        `export default { ...${JSON.stringify({ title, file, tree })}, assets: [${assets.map((_, index) => `asset${index}`).join(', ')}] }`,
+        ...assets.map((asset, index) => `import asset${index} from ${literal(asset.replaceAll('\\', '/'))}`),
+        `export default { ...${literal({ title, file, tree })}, assets: [${assets.map((_, index) => `asset${index}`).join(', ')}] }`,
       ].join('\n')
     },
     configureServer(server: ViteDevServer) {

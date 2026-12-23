@@ -51,3 +51,11 @@ test('has no pages when there is no folder, so fixtures never arrive by themselv
   put('tests/e2e/help/fixtures/api/README.md', '# Fixture')
   expect(await load('virtual:help-pages')).toContain('export const helpPages = []')
 })
+
+test('page text cannot break out of the generated code', async () => {
+  put('docs/help/api/README.md', '---\nmenu: "</script><!--\\u2028"\n---\n# T')
+  for (const id of ['virtual:help-pages', 'virtual:help-page/help/api']) {
+    expect(await load(id)).not.toMatch(/[<\u2028\u2029]/)
+  }
+  expect(await load('virtual:help-pages')).toContain('"menu":"\\u003c/script\\u003e\\u003c!--\\u2028"')
+})
