@@ -2,6 +2,9 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { article, openElements } from '../support/help-article'
 
+// Only the mock web server is built with the test pages (HELP_PAGES_DIR); the real stack serves docs/help.
+test.skip(({ mode }) => mode !== 'mock', 'The test pages exist only in the mock build.')
+
 // Copy gives what the reader needs to paste: this server's address, and no explanations.
 
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText())

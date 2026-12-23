@@ -3,6 +3,9 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { article, openElements } from '../support/help-article'
 
+// Only the mock web server is built with the test pages (HELP_PAGES_DIR); the real stack serves docs/help.
+test.skip(({ mode }) => mode !== 'mock', 'The test pages exist only in the mock build.')
+
 // Every element a Markdown help page can use, drawn from the test page.
 
 const seriousProblems = async (page: Page) => (await new AxeBuilder({ page }).include('article').analyze()).violations
