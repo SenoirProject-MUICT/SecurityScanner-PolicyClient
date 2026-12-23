@@ -14,10 +14,16 @@ import { formatRelative } from '@/libs/repositories/format'
 import { useRiskTypes, useScanReviewActions } from '@/libs/scan-reviews/hooks'
 import type { RiskType } from '@/libs/scan-reviews/types'
 import { useWorkspacePermissions } from '@/libs/workspaces/hooks'
+import { withWorkspaceId } from '@/libs/workspaces/navigation'
+import { useWorkspaceStore } from '@/stores/workspace-store'
+
 const slug = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)
 
 export function RiskTypesPage() {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  // Breadcrumb steps get the workspace prefix from the shell; direct links need it added here.
   const queuePath = '/security-reviews'
+  const queueHref = withWorkspaceId(queuePath, workspaceId)
   usePageBreadcrumb([{ label: 'Security reviews', to: queuePath }, { label: 'Risk types' }])
   const { canManageRiskTypes } = useWorkspacePermissions()
   const { types, isLoading, error, refetch } = useRiskTypes()
@@ -43,7 +49,7 @@ export function RiskTypesPage() {
 
   return <div className="w-full">
     <PageHeading title="Risk types" description={canManageRiskTypes ? 'The list reviewers pick from. Removing a type keeps it readable on reviews that already used it.' : 'The list reviewers pick from. Only the workspace owner can change it.'}
-      actions={<Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={queuePath} />}>Back to reviews</Button>} />
+      actions={<Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={queueHref} />}>Back to reviews</Button>} />
     {isLoading ? <LoadingStatus label="Loading risk types">{[0, 1, 2, 3].map((item) => <div key={item} className="border-b py-3"><Skeleton className="h-5 w-48" /><Skeleton className="mt-2 h-4 w-3/4" /></div>)}</LoadingStatus>
       : error && !types.length ? <StateView kind="error" size="section" title="Couldn’t load risk types" description={error} action={{ label: 'Try again', onClick: () => void refetch() }} />
       : <>
