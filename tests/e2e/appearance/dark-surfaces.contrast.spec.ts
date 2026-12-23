@@ -24,6 +24,7 @@ function paintOf(locator: Locator) {
     return {
       background: read(style.backgroundColor),
       text: read(style.color),
+      fill: read(style.fill),
       // The edge of a floating surface is an outline, so it never changes its size.
       edge: style.outlineStyle === 'none' ? read('transparent') : read(style.outlineColor),
     }
@@ -76,6 +77,14 @@ async function expectStandsOff(surface: Locator, behind: Color, minimum: number,
   return painted
 }
 
+/** The month arrows are icons, so they need 3:1 against the surface they sit on. */
+async function expectArrowsVisible(calendar: Locator, surface: Color) {
+  for (const name of [/previous month/i, /next month/i]) {
+    const { fill } = await paintOf(calendar.getByRole('button', { name }).locator('svg'))
+    expect(contrast(over(fill, surface), surface), `${name} arrow`).toBeGreaterThanOrEqual(3)
+  }
+}
+
 async function expectNoViolations(page: Page, selector: string) {
   // An entrance fade would otherwise be read as faint text.
   await expect.poll(() => page.locator(selector).evaluate((element) => element.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running').length)).toBe(0)
@@ -115,7 +124,7 @@ test.describe('dark surfaces', () => {
     await dialog.getByRole('button', { name: /date/i }).first().click()
     const picker = page.locator('[data-slot="popover-content"]')
     await expect(picker).toBeVisible()
-    await expectStandsOff(picker, modal, MENU_VS_MODAL, 'date picker')
+    await expectArrowsVisible(picker, await expectStandsOff(picker, modal, MENU_VS_MODAL, 'date picker'))
     await expectNoViolations(page, '[data-slot="popover-content"]')
   })
 
@@ -184,7 +193,7 @@ test.describe('dark surfaces on a phone', () => {
     await dialog.getByRole('button', { name: /date/i }).first().click()
     const sheet = page.getByRole('dialog', { name: 'Choose dates' })
     await expect(sheet).toBeVisible()
-    await expectStandsOff(sheet, modal, MENU_VS_MODAL, 'date sheet')
+    await expectArrowsVisible(sheet, await expectStandsOff(sheet, modal, MENU_VS_MODAL, 'date sheet'))
     await expectNoViolations(page, '.policy-date-sheet')
   })
 

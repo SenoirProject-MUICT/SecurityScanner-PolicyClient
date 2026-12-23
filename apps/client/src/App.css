@@ -2097,6 +2097,8 @@ select:disabled,
 /* The sidebar drawer is a sheet, so it leaves the rail colour for the modal level. */
 .dark [data-sidebar="sidebar"][data-mobile="true"] { --sidebar-surface: var(--popover); }
 .dark .so-panel { --settings-nav: var(--surface-canvas); }
+/* The month arrows have no fill of their own and would be black on the dark surface. */
+.dark .policy-calendar .nav svg { fill: currentColor; }
 /* The phone settings screen fills the viewport, so there is nothing to separate it from. */
 .dark .so-phone { outline: 0; }
 .dark .policy-search-overlay { background: var(--overlay-scrim) !important; }
