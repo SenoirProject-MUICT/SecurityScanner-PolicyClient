@@ -1,4 +1,3 @@
-
 """Importing runs of the two-job workflow: the job colour never carries the verdict."""
 
 import base64
@@ -8,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from policydesk_api.services import scan_import
-from policydesk_api.services.scanner_setup_files import render_workflow
+from policydesk_api.services.scanner_setup_files import SCANNER_ACTION, render_workflow
 
 SHA = "a" * 40
 PATH = ".github/workflows/skillscan.yml"
@@ -36,7 +35,16 @@ def _blob(text):
 
 
 def _import(
-    monkeypatch, jobs, *, text=TEMPLATE, attempt=1, notice=None, record=None, settings=None
+    monkeypatch,
+    jobs,
+    *,
+    text=TEMPLATE,
+    attempt=1,
+    notice=None,
+    record=None,
+    settings=None,
+    event="pull_request",
+    pr=None,
 ):
     admin, client = Mock(), Mock()
     client.jobs.return_value = jobs
@@ -52,7 +60,7 @@ def _import(
         "run_attempt": attempt,
         "head_sha": "a" * 40,
         "path": PATH,
-        "event": "pull_request",
+        "event": event,
         "status": "completed",
         "conclusion": "failure",
         "run_started_at": "2026-12-22T00:00:00Z" if attempt == 1 else "2026-12-22T00:30:00Z",
@@ -61,7 +69,7 @@ def _import(
         "head_repository": {"id": 1},
     }
     repo = {"id": "r", "workspace_id": "w", "provider_repository_id": 1, "connection_id": "c"}
-    monkeypatch.setattr(scan_import, "_pull_request", lambda *_: {})
+    monkeypatch.setattr(scan_import, "_pull_request", lambda *_: dict(pr or {}))
     monkeypatch.setattr(scan_import, "read_record", lambda *_: (record, None))
     result = scan_import.import_run(
         admin,
@@ -174,7 +182,9 @@ def test_trust_compares_the_workflow_on_the_target_branch_too(base, reason):
     assert scan_import.authority_for(True, 1, 1, "a" * 40, "a" * 40, blobs[base]) == reason
 
 
-@pytest.mark.parametrize(("codes", "clean"), [(["0"], True), (["0", "1"], False), (["0", "0"], False)])
+@pytest.mark.parametrize(
+    ("codes", "clean"), [(["0"], True), (["0", "1"], False), (["0", "0"], False)]
+)
 def test_exactly_one_exit_notice_counts(codes, clean):
     notices = [{"title": "zentra-exit-code", "message": code} for code in codes]
     assert scan_import.clean_exit(notices) is clean
@@ -226,11 +236,11 @@ def _head_pull(number, ref="feature", **extra):
     return {"number": number, "head": head, "base": {"repo": {"id": 12}}, "state": "open", **extra}
 
 
-def _matched(of_branch, listed=None):
+def _matched(of_branch, listed=None, event="pull_request"):
     from unittest.mock import MagicMock
 
     run = {
-        "event": "pull_request",
+        "event": event,
         "head_branch": "feature",
         "created_at": "2026-12-23T02:00:00Z",
         "pull_requests": [_head_pull(1)] if listed is None else listed,
@@ -258,3 +268,36 @@ def test_a_pull_request_closed_before_the_run_is_no_sibling():
 
 def test_a_pull_request_of_another_branch_at_the_same_commit_is_not_the_runs():
     assert _matched([], listed=[_head_pull(1, ref="other")]) == {}
+
+
+# GitHub also runs these from the merge of head and target, so the target branch can add them.
+OTHER_EVENTS = ["pull_request_review", "pull_request_review_comment", "pull_request_target"]
+
+
+@pytest.mark.parametrize("event", OTHER_EVENTS)
+def test_the_two_job_workflow_is_only_trusted_for_its_own_trigger(monkeypatch, event):
+    _, stored = _import(monkeypatch, [SCAN], event=event)
+    assert (stored["authority"], stored["advisory_reason"]) == ("advisory", "workflow_changed")
+
+
+@pytest.mark.parametrize("event", OTHER_EVENTS)
+def test_any_run_of_a_pull_request_is_checked_for_a_target_change(monkeypatch, event):
+    monkeypatch.setattr(scan_import, "record_author", lambda *_: {"number": 1})
+    monkeypatch.setattr(scan_import, "base_changed_since", lambda *_: True)
+    monkeypatch.setattr(scan_import.scan_reviews, "queue_shared_check", lambda *_: None)
+    single_job = "jobs:\n  scan:\n    steps:\n      - uses: " + SCANNER_ACTION + "@" + SHA + "\n"
+    _, stored = _import(
+        monkeypatch,
+        [SCAN],
+        text=single_job,
+        event=event,
+        pr={"pr_number": 1},
+        settings={"job_name": "scan"},
+    )
+    assert stored["advisory_reason"] == "base_changed"
+
+
+@pytest.mark.parametrize("event", OTHER_EVENTS)
+def test_a_sibling_makes_the_commit_shared_whatever_started_the_run(event):
+    sibling = _head_pull(2, state="closed", closed_at="2026-12-23T02:10:00Z")
+    assert _matched([_head_pull(1), sibling], event=event) == {"shared_commit": True}

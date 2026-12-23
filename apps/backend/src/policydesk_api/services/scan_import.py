@@ -291,7 +291,7 @@ def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: s
         return {"shared_commit": True} if matching else {}
     pull = matching[0]
     number = pull["number"]
-    if run.get("head_branch") and run.get("event") in ("pull_request", "pull_request_target"):
+    if run.get("head_branch"):
         if _open_sibling(client, repo, run, number):
             return {"shared_commit": True}
     response = (
@@ -410,8 +410,7 @@ def import_run(
     if number := pr.get("pr_number"):
         # Before the scan is stored: opening its review must not assign it to the author.
         pull = record_author(admin, client, repo["id"], number)
-        if run.get("event") in ("pull_request", "pull_request_target"):
-            retargeted = base_changed_since(client, pull, run)
+        retargeted = base_changed_since(client, pull, run)
     reason = authority_for(
         settings.get("trust_default_branch_only", True),
         head_repo,
@@ -425,7 +424,13 @@ def import_run(
     if reason is None and (traits is None or traits[1]):
         reason = "workflow_unverified_dependencies"
     gate = gate_workflow(head)
-    if reason is None and gate and gate_app_id(gate) is None:
+    # The template's only trigger. A target branch can add others (pull_request_review), and those
+    # also run its copy of the workflow while carrying the pull request's commit.
+    if (
+        reason is None
+        and gate
+        and (gate_app_id(gate) is None or run.get("event") != "pull_request")
+    ):
         reason = "workflow_changed"
     check_name = SCAN_JOB if gate else scanner_check_name(settings)
     listed = client.jobs(run_id, attempt)
