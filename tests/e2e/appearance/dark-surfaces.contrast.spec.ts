@@ -1,6 +1,8 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
+import { fakePlatformAdmin } from '../support/admin'
 import { expect, test } from '../support/fixtures'
+import { openMockWorkspace } from '../support/mock-workspace'
 import { seedMock } from '../support/seed-mock'
 import { openApp } from '../../visual/support/app'
 
@@ -207,6 +209,25 @@ test.describe('dark surfaces on a phone', () => {
     await expectStandsOff(sheet, drawer, MENU_VS_MODAL, 'workspace sheet')
   })
 })
+
+// A confirmation declared inside a modal is nested in it, so unless it asks for a scrim it draws
+// none. The fill and edge alone have to separate it.
+for (const device of ['desktop', 'phone'] as const) {
+  test(`a confirmation stands apart from the settings under it on ${device} @a11y${device === 'phone' ? ' @mobile' : ''}`, async ({ page }) => {
+    await fakePlatformAdmin(page)
+    await openMockWorkspace(page, { path: '?settings=admin-limits', theme: 'dark', shell: false })
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    const reset = settings.getByRole('region', { name: 'Sign-in', exact: true }).getByRole('button', { name: 'Reset to defaults…' })
+    const panel = (await paintOf(settings)).background
+    await settings.getByLabel('Window', { exact: true }).fill('20')
+    await reset.click()
+    const ask = page.getByRole('alertdialog')
+    await expect(ask).toBeVisible()
+    await expect(page.locator('[data-slot="alert-dialog-overlay"]')).toHaveCount(0)
+    await expectStandsOff(ask, panel, MENU_VS_MODAL, 'reset prompt')
+    await expectNoViolations(page, '[role="alertdialog"]')
+  })
+}
 
 test.describe('light surfaces', () => {
   test('light tokens and scrims are unchanged @regression', async ({ page }) => {
