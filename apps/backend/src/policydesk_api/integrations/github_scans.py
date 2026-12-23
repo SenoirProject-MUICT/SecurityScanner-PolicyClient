@@ -1,6 +1,7 @@
 """Installation-scoped GitHub Actions reads for scanner imports."""
 
 import re
+from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -113,11 +114,28 @@ class GitHubScans:
             raise GitHubError("This pull request has too many events to check.")
         return events
 
-    def pull_requests_for_branch(self, owner: str, branch: str) -> list[dict]:
-        """Every pull request from a branch of this repository, closed ones included."""
-        pulls = self._items("/pulls", None, 300, state="all", head=f"{owner}:{branch}")
-        if len(pulls) >= 300:
-            raise GitHubError("This branch has too many pull requests to check.")
+    def pull_requests_for_branch(self, owner: str, branch: str, since: datetime) -> list[dict]:
+        """Pull requests into this repository from a branch: open ones, then those closed lately.
+
+        Bounded by time, never by count. "closed_at" is never later than "updated_at", so the
+        newest-updated-first list of closed ones ends at the first update before `since`.
+        """
+        pulls: list[dict] = []
+        for state in ("open", "closed"):
+            query = {"state": state, "head": f"{owner}:{branch}", "per_page": 100}
+            page, more = 1, True
+            while more:
+                batch = self._json(
+                    "/pulls", {**query, "sort": "updated", "direction": "desc", "page": page}
+                )
+                more = len(batch) == 100
+                for pull in batch:
+                    updated = pull.get("updated_at")
+                    if state == "closed" and updated and datetime.fromisoformat(updated) < since:
+                        more = False
+                        break
+                    pulls.append(pull)
+                page += 1
         return pulls
 
     def jobs(self, run_id: int, attempt: int, *, limit: int = 1000) -> list[dict]:

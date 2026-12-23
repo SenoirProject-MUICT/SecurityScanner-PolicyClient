@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from policydesk_api.integrations.github import GitHubError
 from policydesk_api.services import scan_import
 from policydesk_api.services.scanner_setup_files import SCANNER_ACTION, render_workflow
 
@@ -34,6 +35,9 @@ def _blob(text):
     }
 
 
+SAME_REPOSITORY = {"id": 1}
+
+
 def _import(
     monkeypatch,
     jobs,
@@ -45,6 +49,7 @@ def _import(
     settings=None,
     event="pull_request",
     pr=None,
+    head_repository=SAME_REPOSITORY,
 ):
     admin, client = Mock(), Mock()
     client.jobs.return_value = jobs
@@ -66,7 +71,7 @@ def _import(
         "run_started_at": "2026-12-22T00:00:00Z" if attempt == 1 else "2026-12-22T00:30:00Z",
         "updated_at": "2026-12-22T01:00:00Z",
         "repository": {"id": 1},
-        "head_repository": {"id": 1},
+        "head_repository": head_repository,
     }
     repo = {"id": "r", "workspace_id": "w", "provider_repository_id": 1, "connection_id": "c"}
     monkeypatch.setattr(scan_import, "_pull_request", lambda *_: dict(pr or {}))
@@ -232,20 +237,30 @@ def test_a_commit_shared_by_two_pull_requests_is_marked_so():
 
 
 def _head_pull(number, ref="feature", **extra):
-    head = {"sha": "c" * 40, "ref": ref}
+    head = {"sha": "c" * 40, "ref": ref, "repo": {"id": extra.pop("head_repo", 12)}}
     return {"number": number, "head": head, "base": {"repo": {"id": 12}}, "state": "open", **extra}
 
 
-def _matched(of_branch, listed=None, event="pull_request"):
+OWN = {"id": 12, "owner": {"login": "octo"}}
+
+
+def _matched(of_branch, listed=None, event="pull_request", head_repository=OWN, asked=None):
     from unittest.mock import MagicMock
 
     run = {
         "event": event,
         "head_branch": "feature",
+        "head_repository": head_repository,
         "created_at": "2026-12-23T02:00:00Z",
         "pull_requests": [_head_pull(1)] if listed is None else listed,
     }
-    client = SimpleNamespace(pull_requests_for_branch=lambda owner, branch: of_branch)
+
+    def pulls_of(owner, branch, since):
+        if asked is not None:
+            asked.append((owner, branch, since.isoformat()))
+        return of_branch
+
+    client = SimpleNamespace(pull_requests_for_branch=pulls_of)
     repo = {
         "id": "repo",
         "workspace_id": "ws",
@@ -301,3 +316,68 @@ def test_any_run_of_a_pull_request_is_checked_for_a_target_change(monkeypatch, e
 def test_a_sibling_makes_the_commit_shared_whatever_started_the_run(event):
     sibling = _head_pull(2, state="closed", closed_at="2026-12-23T02:10:00Z")
     assert _matched([_head_pull(1), sibling], event=event) == {"shared_commit": True}
+
+
+def test_the_lookup_is_bounded_by_the_start_of_the_run_less_the_margin():
+    asked = []
+    assert _matched([_head_pull(1)], asked=asked)["pr_number"] == 1
+    assert asked == [("octo", "feature", "2026-12-23T01:58:30+00:00")]
+
+
+def test_a_forks_run_is_not_shared_with_this_repositorys_branch_of_the_same_name():
+    fork = {"id": 99, "owner": {"login": "forker"}}
+    own, forked = _head_pull(2), _head_pull(1, head_repo=99)
+    asked = []
+    pr = _matched([own, forked], listed=[forked], head_repository=fork, asked=asked)
+    assert pr["pr_number"] == 1
+    assert asked[0][0] == "forker"
+
+
+def test_a_run_of_a_deleted_fork_keeps_its_pull_request_without_a_sibling_lookup():
+    asked = []
+    pr = _matched([], head_repository=None, asked=asked)
+    assert (pr["pr_number"], asked) == (1, [])
+
+
+def test_a_run_of_a_deleted_fork_is_never_trusted(monkeypatch):
+    _, stored = _import(monkeypatch, [SCAN], head_repository=None)
+    assert (stored["authority"], stored["advisory_reason"]) == ("advisory", "fork")
+
+
+@pytest.mark.parametrize("head_repository", [{"id": 12}, {"owner": {"login": "octo"}}])
+def test_a_head_repository_without_its_owner_or_id_is_retried(head_repository):
+    with pytest.raises(GitHubError):
+        _matched([_head_pull(1)], head_repository=head_repository)
+
+
+def test_a_list_without_the_matched_pull_request_is_retried():
+    with pytest.raises(GitHubError):
+        _matched([])
+
+
+def test_connection_probe_looks_back_at_most_five_attempts(monkeypatch):
+    from policydesk_api.services import scanner_connection
+
+    client = Mock()
+    client.default_branch.return_value = "main"
+    client.branch_head.return_value = "b" * 40
+    client.workflow_paths.return_value = [PATH]
+    client.workflow.return_value = _blob(TEMPLATE)
+    client.job_file.return_value = None
+    run = {"id": 10, "status": "completed", "repository": {"id": 1}, "head_sha": "c" * 40}
+    client.latest_workflow_run.return_value = {**run, "run_attempt": 9}
+    client.run.side_effect = lambda _id, attempt: {**run, "run_attempt": attempt}
+    client.jobs.return_value = []
+    monkeypatch.setattr(scan_import, "github_scans", lambda *_: client)
+    monkeypatch.setattr(scan_import, "read_record", lambda *_, **__: (None, None))
+    repo = {"id": "r", "provider_repository_id": 1, "owner": "o", "name": "n"}
+    scanner_connection._probe({}, repo, {}, lambda *_: True)
+    assert [call.args[1] for call in client.run.call_args_list] == [8, 7, 6, 5, 4]
+
+
+def test_a_pull_request_of_another_repository_at_the_same_commit_is_not_the_runs():
+    fork = {"id": 99, "owner": {"login": "forker"}}
+    own, forked = _head_pull(2), _head_pull(1, head_repo=99)
+    pr = _matched([forked], listed=[own, forked], head_repository=fork)
+    assert pr["pr_number"] == 1
+    assert _matched([], listed=[own], head_repository=fork) == {}

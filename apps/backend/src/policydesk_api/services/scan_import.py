@@ -219,14 +219,30 @@ def _open_sibling(client: Any, repo: dict, run: dict, number: int) -> bool:
     started = _timestamp(run.get("created_at"))
     if started is None:
         raise GitHubError("GitHub did not provide the scan run\u2019s start time.")
-    for pull in client.pull_requests_for_branch(repo["owner"], run["head_branch"]):
+    # A deleted fork: nothing to look up, and its run is never trusted ("fork").
+    if run.get("head_repository") is None:
+        return False
+    head_id = run["head_repository"].get("id")
+    owner = (run["head_repository"].get("owner") or {}).get("login")
+    if not head_id or not owner:
+        raise GitHubError("GitHub did not say which repository the scan run came from.")
+    since = started - BASE_CHANGE_MARGIN
+    listed, sibling = False, False
+    # The run's own repository: a fork's branch may share its name with one of ours.
+    for pull in client.pull_requests_for_branch(owner, run["head_branch"], since):
         base = (pull.get("base") or {}).get("repo") or {}
-        if pull.get("number") == number or base.get("id") != repo["provider_repository_id"]:
+        head = (pull.get("head") or {}).get("repo") or {}
+        if head.get("id") != head_id or base.get("id") != repo["provider_repository_id"]:
+            continue
+        if pull.get("number") == number:
+            listed = True
             continue
         closed = _timestamp(pull.get("closed_at"))
-        if pull.get("state") == "open" or closed is None or closed > started - BASE_CHANGE_MARGIN:
-            return True
-    return False
+        sibling |= pull.get("state") == "open" or closed is None or closed > since
+    # A list that misses the matched pull request cannot show that no other one exists.
+    if not listed and not sibling:
+        raise GitHubError("GitHub did not list the scan\u2019s pull request on its branch yet.")
+    return sibling
 
 
 def base_changed_since(client: Any, pull: dict, run: dict) -> bool:
@@ -277,6 +293,7 @@ def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: s
             pulls = client.pull_requests_at(head_sha)
         except GitHubNotFound:
             return {}
+    head_id = (run.get("head_repository") or {}).get("id")
     matching = [
         pull
         for pull in pulls
@@ -285,6 +302,8 @@ def _pull_request(admin, client: GitHubScans, repo: dict, run: dict, head_sha: s
         and pull.get("head", {}).get("sha") == head_sha
         # The run's own branch: another branch at the same commit is another pull request.
         and pull.get("head", {}).get("ref") == run.get("head_branch")
+        # And its own repository: a fork can hold the same commit under the same branch name.
+        and (not head_id or (pull.get("head", {}).get("repo") or {}).get("id") in (None, head_id))
     ]
     # A shared commit can belong to multiple pull requests. Avoid attributing evidence arbitrarily.
     if len(matching) != 1:

@@ -202,9 +202,10 @@ def _probe(
             job_name = SCAN_JOB if gated else (sampled and sampled.job_name) or job_name
         jobs = client.jobs(run_id, attempt, limit=100)
         # A re-run of only the decision job did not scan: probe the attempt that did.
+        earliest = max(1, attempt - 5)
         while (
             gated
-            and attempt > max(1, run["run_attempt"] - 5)
+            and attempt > earliest
             and not any(
                 job.get("name") == SCAN_JOB and scan_import.ran_in_attempt(job, attempt, run)
                 for job in jobs
