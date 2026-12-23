@@ -422,6 +422,27 @@ def test_a_reinstalled_account_reconnects_in_a_workspace_that_holds_two(github, 
     assert [row["installation_id"] for row in github.store.saved] == [77]
 
 
+def test_a_reinstalled_account_is_offered_before_the_other_one_is_refreshed(github, monkeypatch):
+    """A workspace holds two. One was reinstalled while no webhook arrived, so its row has a dead ID."""
+    other = Installation(id=5, account_login="other-org", account_type="Organization", suspended=False)
+    stranger = Installation(id=88, account_login="ada", account_type="User", suspended=False)
+    github.installations = [other, INSTALLATION, stranger]
+    connected_to(
+        github,
+        monkeypatch,
+        {"id": "c-1", "installation_id": 5, "account_login": "other-org"},
+        {"id": "c-2", "installation_id": 6, "account_login": "Octo"},
+    )
+    github.store.claims = {5: "w-1", 6: "w-1"}
+
+    _, query, _ = callback(None)
+    offered = connections.list_pending_installations(make_user("initiator"), "w-1", query["token"])
+
+    assert query["github"] == "choose"
+    # Only the replacement: a new account could not be added, so it is not offered.
+    assert [item["installationId"] for item in offered] == [77]
+
+
 def test_each_offered_account_says_its_picture_size_and_who_is_choosing(github):
     github.installations = [replace(INSTALLATION, avatar_url="https://avatars.test/u/1")]
     _, query, _ = callback(None)
