@@ -66,6 +66,7 @@ def insert_policies(db, workspace: str, owner, specs: list[dict]) -> list[dict]:
             "labels": ["security"],
             "effective_from": None,
             "effective_until": None,
+            "severity": "medium",
             **spec,
         }
         for spec in specs
