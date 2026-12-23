@@ -18,6 +18,7 @@ export const scanReviewKeys = {
   list: (workspaceId: string, status: ReviewStatus) => ['scan-reviews', workspaceId, 'list', status] as const,
   detail: (workspaceId: string, id: string) => ['scan-reviews', workspaceId, 'detail', id] as const,
   events: (workspaceId: string, id: string) => ['scan-reviews', workspaceId, 'detail', id, 'events'] as const,
+  counts: (workspaceId: string) => ['scan-reviews', workspaceId, 'counts'] as const,
   riskTypes: (workspaceId: string) => ['scan-risk-types', workspaceId] as const,
   scanRun: (workspaceId: string, scanRunId: string) => ['scan-reviews', workspaceId, 'scan', scanRunId] as const,
   file: (workspaceId: string, reviewId: string, path: string) => ['scan-reviews', workspaceId, 'detail', reviewId, 'file', path] as const,
@@ -30,6 +31,13 @@ export function useScanReviewList(status: ReviewStatus, { enabled = true }: { en
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const query = useQuery({ queryKey: scanReviewKeys.list(workspaceId, status), queryFn: () => repository.list(workspaceId, { status } satisfies ReviewListQuery), enabled: Boolean(workspaceId) && enabled })
   return { reviews: query.data?.reviews ?? [], incomplete: query.data ? !query.data.complete : false, isLoading: Boolean(workspaceId) && enabled && query.isPending, error: message(query.error), refetch: query.refetch }
+}
+
+/** How many reviews are finished; null until the server has answered. */
+export function useCompletedReviewCount() {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const query = useQuery({ queryKey: scanReviewKeys.counts(workspaceId), queryFn: () => repository.counts(workspaceId), enabled: Boolean(workspaceId) })
+  return query.data?.completed ?? null
 }
 
 /** Who may review: active security admins and owners, with their open counts (the same rule the server assigns by). */

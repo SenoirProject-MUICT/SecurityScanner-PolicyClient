@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
 from typing import Any
 
+from policydesk_api.repositories.pagination import fetch_all_rows_by_id
+
 PROVIDER = "github"
 
 
@@ -213,14 +215,13 @@ def delete_request_rows_outside_workspace(
 
 
 def list_open_request_repository_ids(client: Any, workspace_id: str) -> list[str]:
-    rows = (
-        client.table("merge_requests")
-        .select("repository_id")
-        .eq("workspace_id", workspace_id)
-        .eq("state", "open")
-        .execute()
-        .data
-        or []
+    rows = fetch_all_rows_by_id(
+        lambda: (
+            client.table("merge_requests")
+            .select("id,repository_id")
+            .eq("workspace_id", workspace_id)
+            .eq("state", "open")
+        )
     )
     return [row["repository_id"] for row in rows]
 
@@ -288,16 +289,37 @@ def replace_request_file_rows(
 def list_review_request_rows(
     client: Any, workspace_id: str, repository_id: str | None, state: str | None
 ) -> list[dict]:
-    query = (
+    def build_query() -> Any:
+        query = (
+            client.table("merge_requests")
+            .select("*,repositories(full_name)")
+            .eq("workspace_id", workspace_id)
+        )
+        if repository_id:
+            query = query.eq("repository_id", repository_id)
+        if state:
+            query = query.eq("state", state)
+        return query
+
+    rows = fetch_all_rows_by_id(build_query)
+    return sorted(rows, key=_updated_at, reverse=True)
+
+
+def _updated_at(row: dict) -> datetime:
+    return datetime.fromisoformat(row["provider_updated_at"])
+
+
+def count_merged_request_rows(client: Any, workspace_id: str, connection_id: str) -> int:
+    response = (
         client.table("merge_requests")
-        .select("*,repositories(full_name)")
+        .select("id,repositories!inner(is_linked,connection_id)", count="exact", head=True)
         .eq("workspace_id", workspace_id)
+        .eq("state", "merged")
+        .eq("repositories.is_linked", True)
+        .eq("repositories.connection_id", connection_id)
+        .execute()
     )
-    if repository_id:
-        query = query.eq("repository_id", repository_id)
-    if state:
-        query = query.eq("state", state)
-    return query.order("provider_updated_at", desc=True).execute().data or []
+    return response.count or 0
 
 
 def get_review_request_row(client: Any, request_id: str, workspace_id: str) -> dict | None:

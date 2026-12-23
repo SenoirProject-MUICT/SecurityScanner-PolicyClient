@@ -14,7 +14,7 @@ import { ReviewFilterSheet, type ReviewFilters } from '@/components/scan-reviews
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { reviewTabs, severityLabel, isReviewSeverity, type ReviewTab } from '@/libs/scan-reviews/format'
-import { useReviewContext, useReviewers, useRiskTypes, useScanReviewActions, useScanReviewList } from '@/libs/scan-reviews/hooks'
+import { useCompletedReviewCount, useReviewContext, useReviewers, useRiskTypes, useScanReviewActions, useScanReviewList } from '@/libs/scan-reviews/hooks'
 import { useWorkspacePermissions } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -34,6 +34,7 @@ export function SecurityReviewsPage() {
 
   const open = useScanReviewList('open')
   const done = useScanReviewList('completed', { enabled: tab === 'done' })
+  const doneCount = useCompletedReviewCount()
   const { types } = useRiskTypes()
   const context = useReviewContext()
   const { reviewers, fewest, nameOf } = useReviewers(open.reviews)
@@ -73,11 +74,12 @@ export function SecurityReviewsPage() {
       actions={<Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/security-reviews/risk-types', workspaceId)} />}>{canManageRiskTypes ? 'Manage risk types' : 'Risk types'}</Button>} />
     <Tabs value={tab} onValueChange={(value) => update({ tab: String(value) })}>
       <div className="mb-3 flex items-center justify-between gap-3 border-b">
-        <TabsList variant="line" className="justify-start max-sm:min-w-0" aria-label="Review lists">
-          {reviewTabs.map((item) => <TabsTrigger key={item.value} value={item.value} className="max-sm:group-data-[variant=line]/tabs-list:px-1.5">
+        <TabsList variant="line" className="justify-start max-sm:min-w-0 max-sm:overflow-x-auto" aria-label="Review lists">
+          {reviewTabs.map((item) => <TabsTrigger key={item.value} value={item.value} className="max-sm:gap-0 max-sm:group-data-[variant=line]/tabs-list:px-1.5">
             {item.label}
-            {item.value === 'mine' && !open.isLoading && <span className={`ml-1 rounded-full px-1.5 py-0.5 font-mono text-xs tabular-nums ${mineCount ? 'bg-[var(--warning-surface)] text-[var(--warning-text)]' : 'bg-muted text-muted-foreground'}`}>{mineCount}</span>}
-            {item.value === 'open' && !open.isLoading && <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">{open.reviews.length}</span>}
+            {item.value === 'mine' && !open.isLoading && <span className={`ml-1 rounded-full px-1.5 py-0.5 font-mono text-xs max-sm:px-1 tabular-nums ${mineCount ? 'bg-[var(--warning-surface)] text-[var(--warning-text)]' : 'bg-muted text-muted-foreground'}`}>{mineCount}</span>}
+            {item.value === 'open' && !open.isLoading && <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 font-mono text-xs max-sm:px-1 text-muted-foreground tabular-nums">{open.reviews.length}</span>}
+            {item.value === 'done' && doneCount !== null && <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 font-mono text-xs max-sm:px-1 text-muted-foreground tabular-nums">{doneCount}</span>}
           </TabsTrigger>)}
         </TabsList>
         <Button variant="outline" size="sm" className="mb-1 max-sm:h-11 max-sm:min-w-11" onClick={() => setSheetOpen(true)}><ListFilter aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">Filter</span>{applied.length > 0 && <span className="ml-1 font-mono text-xs">{applied.length}</span>}</Button>

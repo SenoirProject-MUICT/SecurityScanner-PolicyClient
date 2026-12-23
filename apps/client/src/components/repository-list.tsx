@@ -11,10 +11,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { summarizeRepositoryAttention, type RepositoryAttentionSummary } from '@/libs/repositories/attention'
 import { formatAsOf, formatRelative } from '@/libs/repositories/format'
 import { useReviewRequests } from '@/libs/repositories/hooks'
-import { useScannerStatuses } from '@/libs/scanner/hooks'
+import { useScannerStatuses, type ScannerRowState } from '@/libs/scanner/hooks'
 import { ScannerRowStatus } from '@/components/scanner/scanner-row-status'
 import { rowStatus } from '@/components/scanner/scanner-copy'
-import type { RepositoryScannerStatus } from '@/libs/scanner'
 import {
   DEFAULT_REPOSITORY_FILTERS,
   REPOSITORY_SORT_LABELS,
@@ -181,7 +180,7 @@ export function RepositoryList({ repositories, countsFrom, isSyncing, now, notic
               <RepositoryRow
                 repository={repository}
                 details={details.get(repository.id)}
-                scanner={scanners.get(repository.id) ?? null}
+                scanner={scanners.get(repository.id) ?? 'checking'}
                 isConnectionOld={countsFrom !== null}
                 isSyncing={isSyncing}
                 now={now}
@@ -232,7 +231,7 @@ export function RepositoryListSkeleton() {
 type RowProps = {
   repository: ConnectedRepository
   details: RepositoryAttentionSummary | undefined
-  scanner: RepositoryScannerStatus | null
+  scanner: ScannerRowState
   isConnectionOld: boolean
   isSyncing: boolean
   now: number
@@ -267,7 +266,7 @@ function RepositoryRow({ repository, details, scanner, isConnectionOld, isSyncin
     repository.language,
     `${starsCount} stars`,
     `${forksCount} forks`,
-    scanner && rowStatus(scanner).label,
+    rowStatus(scanner).label,
   ].filter(Boolean).join(', ')
 
   return <Link

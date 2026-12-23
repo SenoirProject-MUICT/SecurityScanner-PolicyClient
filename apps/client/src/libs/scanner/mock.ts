@@ -65,7 +65,7 @@ function settingsOf(repository: ScannerRepository): ScannerSettings {
 
 export const mockScanner: ScannerService = {
   async getStatus(_workspaceId, repository) {
-    await simulateMockLoading()
+    await simulateMockLoading('scanner-status')
     failMockRequest('scanner-status')
     return statusOf(repository)
   },
