@@ -56,6 +56,13 @@ test.describe('Connect GitHub on first entry', () => {
     })
   }
 
+  test('owning another workspace offers nothing in one you only review @regression', async ({ page }) => {
+    await openMockWorkspace(page, { githubPrompt: true, role: 'reviewer', ownsElsewhere: true, shell: false })
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.waitForTimeout(900)
+    await expect(connectDialog(page)).toHaveCount(0)
+  })
+
   test('after dismissing, the same action lives in GitHub settings @regression', async ({ page }) => {
     await fakePlatformAdmin(page, { github: { connected: false, source: null, app: null, target: null, manageUrl: null, canReplace: false } })
     const { workspaceId } = await openMockWorkspace(page, { githubPrompt: true, shell: false })

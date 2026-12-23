@@ -226,6 +226,19 @@ def test_the_picker_names_the_accounts_waiting_for_the_permission(github):
     assert offered[0]["awaitingPermission"] == [INSTALLATION.account_login]
 
 
+def test_installing_on_a_waiting_organization_still_offers_the_accounts_that_work(github):
+    mine = Installation(id=88, account_login="ada", account_type="User", suspended=False)
+    github.installations = [INSTALLATION, mine]
+    github.needs_permission = {77}
+
+    _, query, _ = callback("77")
+    offered = connections.list_pending_installations(make_user("initiator"), "w-1", query["token"])
+
+    assert query["github"] == "choose"
+    assert [item["installationId"] for item in offered] == [88]
+    assert offered[0]["awaitingPermission"] == [INSTALLATION.account_login]
+
+
 def test_an_installation_the_user_cannot_reach_is_refused(github):
     _, query, _ = callback("999")
 

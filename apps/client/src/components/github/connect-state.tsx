@@ -14,7 +14,7 @@ import type { GithubCallbackReason } from '@/libs/repositories/callback'
 import type { ConnectOptions } from '@/libs/repositories/types'
 import { useWorkspaceMembers } from '@/libs/workspaces/hooks'
 
-type Failure = { illustration: ReactNode; title: string; description: string; action: string; alert?: boolean; newAccount?: boolean }
+type Failure = { illustration: ReactNode; title: string; description: string; action: string; alert?: boolean; newAccount?: boolean; retry?: boolean }
 
 const finished: Failure = { illustration: <UnpluggedIllustration />, title: 'GitHub didn’t finish the connection', description: 'Nothing was saved. Try again in a moment.', action: 'Try again', alert: true }
 const expired: Failure = { illustration: <UnpluggedIllustration />, title: 'The link from GitHub expired', description: 'GitHub’s link lasts 10 minutes. Start again and finish in one go.', action: 'Start again' }
@@ -25,7 +25,7 @@ const FAILURES: Record<Exclude<GithubCallbackReason, 'not_admin'>, Failure> = {
   approval_requested: { illustration: <WaitingIllustration />, title: 'Waiting for an organization owner', description: `GitHub asked the organization’s owners to approve ${BRAND.name}. When one does, connect again to choose it.`, action: 'Connect GitHub' },
   already_connected: { illustration: <LockedIllustration />, title: 'That account is linked to another workspace', description: 'A GitHub account can belong to one workspace only. Disconnect it there, or choose a different account.', action: 'Choose another account', newAccount: true },
   installation_not_accessible: { illustration: <LockedIllustration />, title: 'You need to be an owner of that GitHub organization', description: 'Only an organization owner can connect it. A personal account can only be connected by its owner. Ask an organization owner to connect it, or choose another account.', action: 'Choose another account', newAccount: true },
-  permission_missing: { illustration: <WaitingIllustration />, title: `${BRAND.name} needs one more GitHub permission`, description: `To check who owns an organization, ${BRAND.name} needs the Members permission (read). The platform owner adds it in the GitHub App’s settings, then an owner of the organization approves it on GitHub.`, action: 'Try again' },
+  permission_missing: { illustration: <WaitingIllustration />, title: `${BRAND.name} needs one more GitHub permission`, description: `To check who owns an organization, ${BRAND.name} needs the Members permission (read). The platform owner adds it in the GitHub App’s settings, then an owner of the organization approves it on GitHub. You can connect another account meanwhile.`, action: 'Choose another account', newAccount: true, retry: true },
   github_error: finished,
   installation_not_found: finished,
   expired_state: expired,
@@ -78,7 +78,8 @@ function Failed({ failure, isConnecting, onConnect }: { failure: Failure } & Pic
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [failure])
   return <StateView kind={failure.alert ? 'error' : 'empty'} headingRef={heading} illustration={failure.illustration} title={failure.title} description={failure.description}
-    action={connectAction(failure.action, isConnecting, () => onConnect({ newAccount: failure.newAccount }))} />
+    action={connectAction(failure.action, isConnecting, () => onConnect({ newAccount: failure.newAccount }))}
+    secondaryAction={failure.retry ? { label: 'Try again', onClick: () => onConnect() } : undefined} />
 }
 
 /** Owners are named, never by email address, so a member knows whom to ask. */

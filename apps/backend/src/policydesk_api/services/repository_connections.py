@@ -27,9 +27,7 @@ from policydesk_api.services.state_tokens import InvalidState, sign_state, verif
 
 logger = logging.getLogger("policydesk.api.repository_connections")
 
-# The GitHub App connection is an Owner capability: an active owner of at least
-# one workspace who is also a member of this workspace may connect and manage
-# it. Neither half alone is enough.
+# The GitHub App connection belongs to the workspace's active owner; owning another workspace gives nothing.
 OWNER_ONLY = (
     "Only the owner of this workspace can connect GitHub or manage its repositories."
 )
@@ -324,8 +322,9 @@ def _link_installed(
         user_id, _ = app.get_user(user_token)
         if app.controlled_repository_count(user_token, user_id, installation) is None:
             raise CallbackRejected("installation_not_accessible")
-    except MembersPermissionMissing as error:
-        raise CallbackRejected("permission_missing") from error
+    except MembersPermissionMissing:
+        # That organization has to wait for an approval; the person's other accounts do not.
+        return _offer_accounts(install_state, user_token)
     except GitHubNotFound as error:
         raise CallbackRejected("installation_not_found") from error
     except GitHubError as error:
@@ -346,9 +345,17 @@ def _link_installed(
 
 def _resume_authorization(install_state: InstallState, code: str) -> tuple[str | None, dict | None]:
     """The user authorized without installing. Returns a URL to continue at, or the workspace's existing connection."""
+    try:
+        user_token = get_github_app().exchange_code(code)
+    except GitHubError as error:
+        raise CallbackRejected("github_error") from error
+    return _offer_accounts(install_state, user_token)
+
+
+def _offer_accounts(install_state: InstallState, user_token: str) -> tuple[str | None, dict | None]:
+    """Where the person goes next, given every account they reach that has the app."""
     workspace_id, app = install_state.workspace_id, get_github_app()
     try:
-        user_token = app.exchange_code(code)
         installations = app.user_installations(user_token)
         claims = repository.list_installation_claims(
             get_admin_client(), [installation.id for installation in installations]
