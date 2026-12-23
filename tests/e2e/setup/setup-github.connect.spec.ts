@@ -3,16 +3,16 @@ import { createOwner, enterSetupCode, heading, openSetup, type SetupSeed } from 
 
 test.skip(({ mode }) => mode !== 'mock', 'Mock client: the GitHub App is created in place.')
 
-async function toGithubStep(page: import('@playwright/test').Page, seed: SetupSeed = {}) {
+async function toGithubStep(page: import('@playwright/test').Page, seed: SetupSeed = {}, title = 'Connect GitHub') {
   await openSetup(page, seed)
   await enterSetupCode(page)
   await createOwner(page)
-  await expect(heading(page, 'Connect GitHub')).toBeVisible()
+  await expect(heading(page, title)).toBeVisible()
 }
 
 test('connecting from the wizard shows GitHub as connected and continues @regression', async ({ page }) => {
   await toGithubStep(page)
-  await page.getByRole('radio', { name: /An organization/ }).check()
+  await page.getByRole('button', { name: 'Register it under an organization instead' }).click()
   await page.getByLabel('Organization name').fill('acme-co')
   await page.getByRole('button', { name: 'Continue to GitHub' }).click()
 
@@ -22,7 +22,8 @@ test('connecting from the wizard shows GitHub as connected and continues @regres
 })
 
 test('a server-settings App is shown as connected through the server @regression', async ({ page }) => {
-  await toGithubStep(page, { github: 'server' })
+  // Already provided by the server, so the step opens as connected and never offers the form.
+  await toGithubStep(page, { github: 'server' }, 'GitHub is connected')
   await expect(page.getByText('Connected through server settings')).toBeVisible()
 })
 

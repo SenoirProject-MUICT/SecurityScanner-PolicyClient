@@ -6,7 +6,7 @@ import { settingsDialog } from '../support/settings-overlay'
 
 test.skip(({ mode }) => mode !== 'mock', 'The mock client creates the GitHub App in place.')
 
-const noPlatformGithub = { github: { connected: false, source: null, app: null, target: null, installation: null, manageUrl: null, canReplace: false, sync: null } } as const
+const noPlatformGithub = { github: { connected: false, source: null, app: null, target: null, manageUrl: null, canReplace: false } } as const
 
 async function openPicker(page: import('@playwright/test').Page) {
   await settingsDialog(page).getByRole('button', { name: 'Connect GitHub', exact: true }).click()
@@ -20,7 +20,7 @@ test.describe('Connect GitHub picker', () => {
     const dialog = await openPicker(page)
     await expect(dialog.getByLabel('Organization name')).toHaveCount(0)
 
-    await dialog.getByRole('radio', { name: /An organization/ }).check()
+    await dialog.getByRole('button', { name: 'Register it under an organization instead' }).click()
     const field = dialog.getByLabel('Organization name')
     await expect(field).toBeVisible()
     await expect(field).toBeFocused()
@@ -30,7 +30,7 @@ test.describe('Connect GitHub picker', () => {
     await fakePlatformAdmin(page, noPlatformGithub)
     await openMockWorkspace(page, { path: '?settings=admin-github', shell: false })
     const dialog = await openPicker(page)
-    await dialog.getByRole('radio', { name: /An organization/ }).check()
+    await dialog.getByRole('button', { name: 'Register it under an organization instead' }).click()
     const field = dialog.getByLabel('Organization name')
 
     await dialog.getByRole('button', { name: 'Continue to GitHub' }).click()
@@ -50,7 +50,7 @@ test.describe('Connect GitHub picker', () => {
     const { calls } = await fakePlatformAdmin(page, { ...noPlatformGithub, githubManifest: () => ({ status: 200, body: { postUrl: '', manifest: {} } }) })
     await openMockWorkspace(page, { path: '?settings=admin-github', shell: false })
     const dialog = await openPicker(page)
-    await dialog.getByRole('radio', { name: /An organization/ }).check()
+    await dialog.getByRole('button', { name: 'Register it under an organization instead' }).click()
     await dialog.getByLabel('Organization name').fill('acme-security')
     await dialog.getByLabel('Organization name').press('Enter')
 

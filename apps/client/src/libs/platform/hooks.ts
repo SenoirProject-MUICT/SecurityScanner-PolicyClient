@@ -180,10 +180,7 @@ export function usePlatformGithub(enabled = true) {
 
 export function hasGithubProblem(info: PlatformGithubInfo | undefined): boolean {
   if (!info || !info.connected) return false
-  return info.installation === 'suspended'
-    || info.installation === 'uninstalled'
-    || (info.sync?.failing ?? 0) > 0
-    || Boolean(info.checkError)
+  return Boolean(info.checkError)
 }
 
 export function useStartPlatformGithubManifest() {

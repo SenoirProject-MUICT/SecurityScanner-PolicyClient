@@ -57,14 +57,13 @@ function WorkspaceGithubPicker(props: ConnectGithubDialogProps) {
 function GithubPicker({ open, onClose, onContinue, returnError = null, confirmReplace = false, initialTarget = 'personal', restoreFocus, onStartManifest, aboveSettings = false, readOnly = false, workspaceId = '', workspaceStart }: GithubPickerProps) {
   const isMobile = useIsMobile()
   const [step, setStep] = useState<Step>(returnError ? 'error' : 'picker')
-  const [target, setTarget] = useState<GithubAppTarget>(initialTarget)
+  const [underOrganization, setUnderOrganization] = useState(initialTarget === 'organization')
+  const target: GithubAppTarget = underOrganization ? 'organization' : 'personal'
   const [organization, setOrganization] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
   const [isLeaving, setIsLeaving] = useState(false)
   const [connected, setConnected] = useState<GithubAppStatus | null>(null)
-  const personalRef = useRef<HTMLInputElement>(null)
-  const organizationRef = useRef<HTMLInputElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const primaryRef = useRef<HTMLButtonElement & HTMLAnchorElement>(null)
   const busy = Boolean(workspaceStart?.isStarting) || isLeaving
@@ -135,17 +134,13 @@ function GithubPicker({ open, onClose, onContinue, returnError = null, confirmRe
 
   const content: ReactNode = step === 'picker'
     ? <>
-      <fieldset className="connect-github-choices" disabled={busy}>
-        <legend className="sr-only">Where should Zentra connect?</legend>
-        <label className="connect-github-choice" data-selected={target === 'personal'}>
-          <input ref={personalRef} type="radio" name="github-target" value="personal" checked={target === 'personal'} onChange={() => { setTarget('personal'); setFieldError(null) }} />
-          <span className="connect-github-choice-copy"><strong>My personal account</strong><span>Repositories you own.</span></span>
-        </label>
-        <label className="connect-github-choice" data-selected={target === 'organization'}>
-          <input ref={organizationRef} type="radio" name="github-target" value="organization" checked={target === 'organization'} onChange={() => { setTarget('organization'); window.requestAnimationFrame(() => nameRef.current?.focus()) }} />
-          <span className="connect-github-choice-copy"><strong>An organization</strong><span>Repositories in an organization you own or manage.</span></span>
-        </label>
-      </fieldset>
+      <p className="connect-github-note">This only registers the app. Each workspace owner picks their own account and repositories.</p>
+      <button
+        type="button" className="connect-github-disclosure" aria-expanded={underOrganization} disabled={busy}
+        onClick={() => { setUnderOrganization(!underOrganization); setFieldError(null); if (!underOrganization) window.requestAnimationFrame(() => nameRef.current?.focus()) }}
+      >
+        {underOrganization ? 'Register it under my own account instead' : 'Register it under an organization instead'}
+      </button>
       {target === 'organization' && <div className="connect-github-org">
         <label htmlFor="github-organization">Organization name</label>
         <div className="connect-github-input" data-invalid={fieldError ? 'true' : undefined}>
@@ -162,7 +157,7 @@ function GithubPicker({ open, onClose, onContinue, returnError = null, confirmRe
         <p className="connect-github-help">An organization owner may need to approve the app on GitHub.</p>
       </div>}
       {startError && <div role="alert" className="connect-github-alert"><strong>Couldn’t start the GitHub connection.</strong> <span>{startError}</span></div>}
-      <p className="connect-github-fine">GitHub opens in this tab. You’ll create the Zentra app, choose repositories, then come back here.</p>
+      <p className="connect-github-fine">{onStartManifest ? 'GitHub opens in this tab. You’ll create the Zentra app there, then come back here.' : 'GitHub opens in this tab. You’ll create the Zentra app, choose repositories, then come back here.'}</p>
     </>
     : step === 'error'
       ? <div role="alert" className="connect-github-alert"><strong>{returnError?.title}</strong> <span>{returnError?.message}</span></div>
@@ -191,7 +186,7 @@ function GithubPicker({ open, onClose, onContinue, returnError = null, confirmRe
 
   // Closing while the page is on its way to GitHub would leave the redirect half-cancelled.
   const handleOpenChange = (next: boolean) => { if (!next && !busy) close(step === 'result' ? 'done' : 'dismissed') }
-  const initialFocus = step === 'picker' ? (target === 'personal' ? personalRef : organizationRef) : primaryRef
+  const initialFocus = step === 'picker' && initialTarget === 'organization' ? nameRef : primaryRef
   const heading = <>
     {isMobile
       ? <><SheetTitle className="connect-github-title">{title}</SheetTitle><SheetDescription className="connect-github-description">{description}</SheetDescription></>

@@ -5,7 +5,7 @@ import { openMockWorkspace } from '../support/mock-workspace'
 
 test.skip(({ mode }) => mode !== 'mock', 'The mock client holds the GitHub App state.')
 
-const noPlatformGithub = { github: { connected: false, source: null, app: null, target: null, installation: null, manageUrl: null, canReplace: false, sync: null } } as const
+const noPlatformGithub = { github: { connected: false, source: null, app: null, target: null, manageUrl: null, canReplace: false } } as const
 
 const reasons = [
   ['invalid_state', 'We couldn’t verify this request.', 'For your security nothing was saved. Start again from Zentra.'],

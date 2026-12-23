@@ -19,40 +19,21 @@ import { GithubReturnDialog } from '@/components/github/github-return-dialog'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { SettingsSection } from '@/components/settings/settings-section'
 import { postManifestToGithub } from '@/libs/repositories/github-manifest'
-import { formatLongDate, formatRelativeTime, formatTimeOnly } from '@/libs/platform/format'
+import { formatLongDate, formatTimeOnly } from '@/libs/platform/format'
 import { safeHttpsUrl } from '@/libs/platform/urls'
 import {
   isForbiddenError,
   usePlatformGithub,
   useStartPlatformGithubManifest,
 } from '@/libs/platform/hooks'
-import type { GithubProblemKind, GithubSyncProblem, PlatformGithubInfo } from '@/libs/platform/types'
+import type { PlatformGithubInfo } from '@/libs/platform/types'
+import { useGithubAppVisibility } from '@/libs/repositories/hooks'
 import { PlainState } from '../../plain-state'
 import { SectionHeader } from '../../section-header'
 import { sectionById } from '../../sections'
 import { AdminLostAccess } from './admin-lost-access'
 import { RecentChanges } from './recent-changes'
 import './admin.css'
-
-const PROBLEM_COPY: Record<GithubProblemKind, { title: string; body: string; showAccessLink?: boolean }> = {
-  lost_permission: {
-    title: 'Lost permission',
-    body: 'GitHub answered 403: the app can no longer read them. Usually they were removed from the app’s repository access. Workspace owners see which ones in Repository.',
-    showAccessLink: true,
-  },
-  not_found: {
-    title: 'Not found',
-    body: 'GitHub answered 404: the repository was deleted, renamed, or moved out of reach. Workspace owners can see which ones in Repository.',
-  },
-  rate_limited: {
-    title: 'Rate limited',
-    body: 'GitHub is throttling requests for this app. Syncing resumes automatically once the limit resets.',
-  },
-  other: {
-    title: 'Sync error',
-    body: 'Some repositories failed to sync on the last attempt. Workspace owners see the latest status in Repository.',
-  },
-}
 
 export default function AdminGithubSection() {
   const section = sectionById('admin-github')
@@ -75,7 +56,10 @@ export default function AdminGithubSection() {
   const appSlug = data?.app?.slug ?? ''
   const slugMatched = Boolean(appSlug) && confirmSlug === appSlug
   const result = params.get('github-result')
-  const resultText = result === 'connected' ? 'GitHub App connected.' : result === 'already_connected'
+  // GitHub just sent the owner back saying it worked: until the server agrees, this is neither done nor failed.
+  const cameBack = result === 'connected' || result === 'already_connected'
+  const unconfirmed = cameBack && !data?.connected
+  const resultText = unconfirmed ? null : result === 'connected' ? 'GitHub App connected.' : result === 'already_connected'
     ? 'A GitHub App is already connected. Check the connection below.' : result === 'cancelled'
       ? 'You cancelled on GitHub. Nothing was changed.' : result === 'expired'
         ? 'The GitHub link expired. Start again from this section.' : result === 'github_error'
@@ -126,9 +110,9 @@ export default function AdminGithubSection() {
       }, { replace: true, state })}>Dismiss</Button></div>
     </div>}
 
-    {query.isPending ? (
+    {query.isPending || (unconfirmed && query.isFetching && !query.isError) ? (
       <div className="adm-skeleton" aria-busy="true">
-        <span className="sr-only">Loading GitHub App</span>
+        {cameBack ? <p role="status" className="adm-muted">Finishing the connection…</p> : <span className="sr-only">Loading GitHub App</span>}
         <Skeleton className="adm-skeleton-bar" style={{ width: '28%' }} />
         <Skeleton className="adm-skeleton-bar" style={{ width: '50%' }} />
         <Skeleton className="adm-skeleton-bar" style={{ width: '40%' }} />
@@ -140,6 +124,13 @@ export default function AdminGithubSection() {
         title="Couldn’t load GitHub App"
         body="Check your connection and try again."
         action={<Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Try again</Button>}
+      />
+    ) : unconfirmed ? (
+      <PlainState
+        role="status"
+        title="Finishing the connection…"
+        body="GitHub said the app was created, but it isn’t showing here yet."
+        action={<Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Check again</Button>}
       />
     ) : !data.connected ? (
       <PlainState
@@ -163,7 +154,7 @@ export default function AdminGithubSection() {
             <div className="adm-act">
               <span className="adm-status is-danger" role="alert"><i aria-hidden="true" />Couldn’t reach GitHub</span>
               <p className="adm-act-lead">
-                Showing what Zentra knew at {formatTimeOnly(data.checkedAt) || 'the last check'}. Sync health may be out of date.
+                Showing what Zentra knew at {formatTimeOnly(data.checkedAt) || 'the last check'}.
               </p>
               <div className="adm-act-btns">
                 <Button type="button" variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
@@ -177,36 +168,6 @@ export default function AdminGithubSection() {
         <div className={data.checkError ? 'adm-block adm-dimmed' : 'adm-block'}>
           <ConnectionRows data={data} />
         </div>
-
-        <SettingsSection
-          id="adm-github-sync"
-          headingLevel="h3"
-          title="Sync health"
-          description="Totals across all workspaces. Workspace and repository names stay private."
-        >
-          {data.sync ? (
-            <>
-              <SettingsRow rowId="github-sync" label="Last successful sync">
-                <span className="so-tabular">{formatRelativeTime(data.sync.lastSuccessAt)}</span>
-              </SettingsRow>
-              <SettingsRow label="Repositories">
-                {data.sync.total === 0 ? (
-                  <span className="adm-muted">No repositories linked yet</span>
-                ) : (
-                  <span className="so-tabular">
-                    {data.sync.healthy} syncing
-                    {data.sync.failing > 0 && <> · <span className="adm-dtext">{data.sync.failing} failing</span></>}
-                  </span>
-                )}
-              </SettingsRow>
-              {data.sync.problems.map((problem) => (
-                <ProblemBlock key={problem.kind} problem={problem} manageUrl={safeHttpsUrl(data.manageUrl) ?? safeHttpsUrl(data.app?.url)} />
-              ))}
-            </>
-          ) : (
-            <p className="adm-muted">Sync health isn’t available right now.</p>
-          )}
-        </SettingsSection>
 
         <SettingsSection
           id="adm-github-replace"
@@ -299,36 +260,7 @@ function ConnectionRows({ data }: { data: PlatformGithubInfo }) {
   return <>
     <SettingsRow rowId="github-connection" label="Connection">
       <div className="adm-col">
-        {data.installation === 'suspended' ? (
-          <>
-            <span className="adm-status is-warn"><i aria-hidden="true" />Suspended on GitHub</span>
-            <p className="adm-muted" style={{ marginTop: 6 }}>No pull requests are checked until someone unsuspends it on GitHub.</p>
-            {manageUrl && (
-              <a className="adm-link" style={{ marginTop: 8 }} href={manageUrl} target="_blank" rel="noopener noreferrer">
-                Open on GitHub
-                <ExternalLink aria-hidden="true" strokeWidth={1.75} />
-              </a>
-            )}
-          </>
-        ) : data.installation === 'uninstalled' ? (
-          <>
-            <span className="adm-status is-danger">
-              <i aria-hidden="true" />
-              {data.target?.login ? `Removed from ${data.target.login}` : 'Uninstalled on GitHub'}
-            </span>
-            <p className="adm-muted" style={{ marginTop: 6 }}>The app was uninstalled on GitHub. Install it again, or replace it.</p>
-            {manageUrl && (
-              <a className="adm-link" style={{ marginTop: 8 }} href={manageUrl} target="_blank" rel="noopener noreferrer">
-                Install again on GitHub
-                <ExternalLink aria-hidden="true" strokeWidth={1.75} />
-              </a>
-            )}
-          </>
-        ) : data.installation === null ? (
-          <span className="adm-status is-warn"><i aria-hidden="true" />Installation status unavailable</span>
-        ) : (
-          <span className="adm-status is-ok"><i aria-hidden="true" />Connected</span>
-        )}
+        <span className="adm-status is-ok"><i aria-hidden="true" />Connected</span>
       </div>
     </SettingsRow>
     {data.app && (
@@ -344,14 +276,9 @@ function ConnectionRows({ data }: { data: PlatformGithubInfo }) {
         </div>
       </SettingsRow>
     )}
-    {data.target && (
-      <SettingsRow label="Installed on">
-        <div className="adm-inline">
-          <span>{data.target.login}</span>
-          <span className="adm-tag">{data.target.type}</span>
-        </div>
-      </SettingsRow>
-    )}
+    <SettingsRow rowId="github-visibility" label="Who can install it">
+      <InstallAccess data={data} />
+    </SettingsRow>
     {data.app?.createdAt && (
       <SettingsRow label="Connected on">
         <span className="so-tabular">{formatLongDate(data.app.createdAt)}</span>
@@ -360,19 +287,29 @@ function ConnectionRows({ data }: { data: PlatformGithubInfo }) {
   </>
 }
 
-function ProblemBlock({ problem, manageUrl }: { problem: GithubSyncProblem; manageUrl: string | null }) {
-  const copy = PROBLEM_COPY[problem.kind] ?? PROBLEM_COPY.other
-  const repoLabel = problem.count === 1 ? 'repository' : 'repositories'
-  return (
-    <div className="adm-problem">
-      <h4>{copy.title} · {problem.count} {repoLabel}</h4>
-      <p>{copy.body}</p>
-      {copy.showAccessLink && manageUrl && (
-        <a className="adm-link" href={manageUrl} target="_blank" rel="noopener noreferrer">
-          Review repository access on GitHub
+/** A private App can only be installed on the account it is registered under. GitHub has no API to change that. */
+function InstallAccess({ data }: { data: PlatformGithubInfo }) {
+  const { visibility, isChecking, recheck } = useGithubAppVisibility()
+  if (visibility === null) return <span className="adm-muted">Checking…</span>
+  if (visibility === 'public') return <span>Any GitHub account</span>
+  const settingsUrl = safeHttpsUrl(data.manageUrl)
+  const advancedUrl = settingsUrl?.endsWith('/permissions') ? settingsUrl.replace(/permissions$/, 'advanced') : settingsUrl
+  return <div className="adm-col">
+    {visibility === 'private' ? <>
+      <strong>Only {data.target?.login ?? 'the account that owns it'} can install this app</strong>
+      <p className="adm-muted" style={{ marginTop: 6 }}>Workspace owners can’t connect their own accounts. In the app’s Advanced settings on GitHub, click <strong>Make public</strong>.</p>
+      {advancedUrl && (
+        <a className="adm-link" style={{ marginTop: 8 }} href={advancedUrl} target="_blank" rel="noopener noreferrer">
+          Open Advanced settings on GitHub
           <ExternalLink aria-hidden="true" strokeWidth={1.75} />
         </a>
       )}
+    </> : <>
+      <span>Couldn’t check</span>
+      <p className="adm-muted" style={{ marginTop: 6 }}>GitHub didn’t say. It may be rate limiting or unreachable.</p>
+    </>}
+    <div className="adm-act-btns" style={{ marginTop: 10 }}>
+      <Button type="button" variant="outline" size="sm" disabled={isChecking} onClick={recheck}>{isChecking ? 'Checking…' : 'Check again'}</Button>
     </div>
-  )
+  </div>
 }

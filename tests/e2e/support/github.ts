@@ -29,3 +29,23 @@ export async function connectWorkspaceGithub(page: Page) {
   await githubRegion(page).getByRole('button', { name: /^(Continue on GitHub|Connect GitHub)$/ }).click()
   await expect(githubRegion(page).getByText('Connected', { exact: true })).toBeVisible()
 }
+
+/** What the mock's anonymous check of the App answers: whether accounts other than its own can install it. */
+export async function setAppVisibility(page: Page, visibility: 'public' | 'private' | 'unknown') {
+  await page.addInitScript((value) => {
+    // Once per tab: a test changes it afterwards to stand for someone making the App public on GitHub.
+    if (sessionStorage.getItem('e2e-visibility-seeded')) return
+    sessionStorage.setItem('e2e-visibility-seeded', '1')
+    localStorage.setItem('zentra.mock.github.visibility', value)
+  }, visibility)
+}
+
+/** How many accounts GitHub offers this person when they come back to choose one (two by default). */
+export async function setOfferedAccounts(page: Page, accounts: '0' | '1' | '2' | 'many') {
+  await page.addInitScript((value) => localStorage.setItem('zentra.mock.github.accounts', value), accounts)
+}
+
+/** An organization the person could choose once its installation grants the App's Members permission. */
+export async function setAwaitingPermission(page: Page, login: string) {
+  await page.addInitScript((value) => localStorage.setItem('zentra.mock.github.awaitingPermission', value), login)
+}

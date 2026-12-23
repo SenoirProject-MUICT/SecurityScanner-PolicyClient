@@ -68,28 +68,13 @@ def list_active_connection_rows(admin: Any) -> list[dict]:
     )
 
 
-def insert_connection_row(admin: Any, values: dict) -> dict:
-    """Claim the installation. The unique (provider, installation_id) constraint makes
-    this atomic: exactly one workspace's insert can win; the loser gets 23505."""
-    values = dict(values, provider=PROVIDER, updated_at=_now())
-    return admin.table("repository_connections").insert(values).select("*").single().execute().data
+def claim_connection(admin: Any, values: dict) -> dict:
+    """Link an installation to a workspace, deciding and writing in one database transaction.
 
-
-def update_connection_row(
-    admin: Any, connection_id: str, workspace_id: str, values: dict
-) -> dict | None:
-    """Refresh this workspace's own connection row (reconnecting); None when the row
-    is no longer this workspace's."""
-    values = dict(values, provider=PROVIDER, updated_at=_now())
-    return _maybe_data(
-        admin.table("repository_connections")
-        .update(values)
-        .eq("id", connection_id)
-        .eq("workspace_id", workspace_id)
-        .select("*")
-        .maybe_single()
-        .execute()
-    )
+    The outcome is "linked" (with the row), "other_account" (with its login) or "claimed_elsewhere".
+    """
+    params = {f"p_{name}": value for name, value in values.items()}
+    return admin.rpc("claim_repository_connection", params).execute().data
 
 
 def update_connection_status(

@@ -27,17 +27,17 @@ const repositorySeeds = [
 
 const accountLogin = 'acme-labs'
 
-export function buildMockRepositories(connectionId: string, now: string): ConnectedRepository[] {
+export function buildMockRepositories(connectionId: string, now: string, owner: string = accountLogin): ConnectedRepository[] {
   return repositorySeeds.map((seed, index) => {
     const isLinked = !('isLinked' in seed)
     return {
       id: repositoryId(connectionId, index),
       connectionId,
       provider: 'github',
-      owner: accountLogin,
+      owner,
       name: seed.name,
-      fullName: `${accountLogin}/${seed.name}`,
-      url: `https://github.com/${accountLogin}/${seed.name}`,
+      fullName: `${owner}/${seed.name}`,
+      url: `https://github.com/${owner}/${seed.name}`,
       defaultBranch: 'main',
       isPrivate: seed.isPrivate,
       description: seed.description,

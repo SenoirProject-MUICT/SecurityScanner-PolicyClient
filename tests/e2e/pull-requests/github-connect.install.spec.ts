@@ -21,7 +21,8 @@ test.describe('Connecting GitHub', () => {
 
     await member.goto(`/${team.workspaceId}/repositories`)
 
-    await expect(member.getByText('Ask the workspace owner to connect GitHub.')).toBeVisible()
+    await expect(member.getByRole('heading', { name: 'GitHub isn’t connected yet' })).toBeVisible()
+    await expect(member.getByText(/^Only a workspace owner can connect it\. Ask /)).toBeVisible()
     await expect(member.getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0)
   })
 })

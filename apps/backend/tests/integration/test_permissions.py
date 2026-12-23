@@ -129,7 +129,7 @@ def filled(team, github):
     # Creating the policy records its "added" activity entry server-side.
     team.policy = team.admin.policy(team.workspace, name="Secret policy")
     team.label = team.admin.post("/labels", team.workspace, json={"name": "Secret label"}).json()
-    installation = github.install("secret-repo")
+    installation = github.install("secret-repo", owned=True)
     github.open_pull(installation, "secret-repo", 1)
     team.connection = team.admin.connect(team.workspace, installation)
     team.request = team.admin.get("/review-requests", team.workspace).json()[0]
