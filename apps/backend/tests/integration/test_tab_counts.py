@@ -59,7 +59,13 @@ def test_completed_review_count_is_the_workspace_total(db, request):
     scan(1, pr=1)
     scan(2, pr=2)
     (second, first) = success(owner.get(f"/workspaces/{workspace}/scan-reviews"))
-    decision = {"decision": "safe", "severity": "low", "reason": "Checked", "revision": 0}
+    decision = {
+        "decision": "safe",
+        "severity": "low",
+        "reason": "Checked",
+        "revision": 0,
+        "scan_run_id": first["scan_run_id"],
+    }
     success(
         admin.put(f"/workspaces/{workspace}/scan-reviews/{first['id']}/decision", json=decision)
     )

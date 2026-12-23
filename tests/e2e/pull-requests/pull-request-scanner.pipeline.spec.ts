@@ -36,3 +36,16 @@ test('fits scanner results and the log sheet on a phone @mobile', async ({ page,
   await team.as('admin')
   await checkPipeline(page, team.workspaceId)
 })
+
+test('keeps the scan log after only the decision job was re-run @regression', async ({ page, team, mode }) => {
+  test.skip(mode !== 'mock', 'mock data only')
+  await team.as('admin')
+  await page.addInitScript(() => sessionStorage.setItem('e2e-decision-rerun', '1'))
+  await connectMock(page, team.workspaceId)
+  await page.getByRole('link', { name: /policydesk-web/ }).click()
+  await page.getByRole('link', { name: /Redesign the policy library empty state/ }).click()
+  await openPullTab(page, 'Pipeline')
+  await expect(page.getByRole('heading', { name: 'Security scan: needs review' })).toBeVisible()
+  const scan = page.getByRole('region', { name: 'Security scan' })
+  await expect(scan.getByRole('button', { name: 'View log for Scan' })).toBeVisible()
+})

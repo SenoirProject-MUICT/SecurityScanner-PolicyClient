@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, type Connect, type Plugin } from 'vite'
 import { helpPagesPlugin } from './help-pages-plugin.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -27,6 +27,19 @@ function buildLabel() {
   }
 }
 
+/** The public help pages are not for search engines. The app adds a robots meta too; this covers crawlers that run no script. */
+function helpNoIndex(): Plugin {
+  const mark: Connect.NextHandleFunction = (request, response, next) => {
+    if (/^\/help(?:[/?]|$)/.test(request.url ?? '')) response.setHeader('X-Robots-Tag', 'noindex')
+    next()
+  }
+  return {
+    name: 'help-noindex',
+    configureServer: (server) => { server.middlewares.use(mark) },
+    configurePreviewServer: (server) => { server.middlewares.use(mark) },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD_LABEL__: JSON.stringify(buildLabel()) },
@@ -34,6 +47,7 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
+    helpNoIndex(),
     // HELP_PAGES_DIR swaps in the test pages; a normal build only ever reads docs/help.
     helpPagesPlugin({ root: path.join(__dirname, '../..'), dir: process.env.HELP_PAGES_DIR }),
   ],

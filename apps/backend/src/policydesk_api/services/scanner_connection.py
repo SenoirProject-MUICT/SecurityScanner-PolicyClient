@@ -13,6 +13,8 @@ from policydesk_api.schemas.scanner_repository import (
 )
 from policydesk_api.services import scan_import
 from policydesk_api.services.pull_request_checks import scanner_read
+from policydesk_api.services.scanner_configuration import inspect_workflow
+from policydesk_api.services.scanner_setup_files import SCAN_JOB
 from policydesk_api.services.scanner_status import (
     APP_ACCESS,
     WORKFLOW_MISSING,
@@ -184,22 +186,49 @@ def _probe(
         return _result(steps)
 
     job_succeeded = False
+    gated = False
+    job_name = detection.job_name
     try:
+        # The run may be older or newer than the default branch's workflow: its own file says which
+        # job scans, and whether that job's colour is the verdict.
+        if head := run.get("head_sha"):
+            blob = client.workflow(detection.workflow_path, head)
+            gated = scan_import.gate_workflow(blob) is not None
+            wanted = settings.get("check_name")
+            artifact = settings.get("artifact_name") or "skillscan-record"
+            sampled = inspect_workflow(blob, wanted, artifact)
+            if sampled and sampled.job_name is None:
+                sampled = inspect_workflow(blob, None, artifact)
+            job_name = SCAN_JOB if gated else (sampled and sampled.job_name) or job_name
         jobs = client.jobs(run_id, attempt, limit=100)
+        # A re-run of only the decision job did not scan: probe the attempt that did.
+        earliest = max(1, attempt - 5)
+        while (
+            gated
+            and attempt > earliest
+            and not any(
+                job.get("name") == SCAN_JOB and scan_import.ran_in_attempt(job, attempt, run)
+                for job in jobs
+            )
+        ):
+            attempt -= 1
+            run = client.run(run_id, attempt)
+            jobs = client.jobs(run_id, attempt, limit=100)
         matching = [
             job
             for job in jobs
-            if job.get("name") == detection.job_name
-            and scan_import.ran_in_attempt(job, attempt, run)
+            if job.get("name") == job_name and scan_import.ran_in_attempt(job, attempt, run)
         ]
         job = matching[0] if len(matching) == 1 else {}
         check_id = job.get("id")
         if type(check_id) is not int or check_id <= 0:
             steps["annotations"] = _failed("annotations", ANNOTATIONS_UNAVAILABLE)
         else:
-            client.annotations(check_id, 1)
+            annotations = client.annotations(check_id, 100 if gated else 1)
             steps["annotations"] = _passed("annotations", "GitHub check annotations are readable.")
-            job_succeeded = job.get("conclusion") == "success"
+            job_succeeded = job.get("conclusion") == "success" and (
+                not gated or scan_import.clean_exit(annotations)
+            )
     except GitHubRateLimited:
         raise
     except GitHubError:

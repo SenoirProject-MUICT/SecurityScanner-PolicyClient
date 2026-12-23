@@ -120,3 +120,159 @@ def list_file_findings(client: Any, scan_id: str, path: str) -> list[dict]:
             .order("id")
         )
     )
+
+
+# --- sending a decision to GitHub (service role) ---
+
+
+def claim_delivery(client: Any, review_id: str, claim: str) -> dict | None:
+    params = {"p_review_id": review_id, "p_claim": claim}
+    return client.rpc("claim_scan_review_delivery", params).execute().data or None
+
+
+def finish_delivery(client: Any, review: dict, claim: str, outcome: Any) -> bool:
+    params = {
+        "p_review_id": review["id"],
+        "p_claim": claim,
+        "p_revision": review["revision"],
+        "p_scan_run_id": review["scan_run_id"],
+        "p_generation": review.get("github_generation", 0),
+        "p_state": outcome.state,
+        "p_code": outcome.code,
+        "p_reason": outcome.reason,
+        "p_url": outcome.url,
+    }
+    return bool(client.rpc("finish_scan_review_delivery", params).execute().data)
+
+
+def get_delivery_scan(client: Any, workspace_id: str, scan_id: str) -> dict | None:
+    result = (
+        client.table("scan_runs")
+        .select(
+            "head_sha,provider_run_id,run_attempt,workflow_path,authority,status,"
+            "is_current_trusted,verdict"
+        )
+        .eq("workspace_id", workspace_id)
+        .eq("id", scan_id)
+        .maybe_single()
+        .execute()
+    )
+    return result.data if result else None
+
+
+def pending_deliveries(client: Any, repository_id: str) -> list[str]:
+    rows = (
+        client.table("scan_reviews")
+        .select("id")
+        .eq("repository_id", repository_id)
+        # A send that failed only because GitHub was away is tried again, so a pass cannot linger.
+        .or_("github_state.eq.pending,and(github_state.eq.failed,github_code.eq.github_unavailable)")
+        .is_("superseded_at", "null")
+        .limit(100)
+        .execute()
+        .data
+    )
+    return [row["id"] for row in rows]
+
+
+def claim_check(client: Any, scan_run_id: str, claim: str) -> dict | None:
+    params = {"p_scan_run_id": scan_run_id, "p_claim": claim}
+    return client.rpc("claim_scan_check", params).execute().data or None
+
+
+def finish_check(
+    client: Any, scan: dict, claim: str, state: str, reason: str | None, resend_review: bool
+) -> bool:
+    params = {
+        "p_scan_run_id": scan["id"],
+        "p_claim": claim,
+        "p_generation": scan["generation"],
+        "p_state": state,
+        "p_reason": reason,
+        "p_resend_review": resend_review,
+    }
+    return bool(client.rpc("finish_scan_check", params).execute().data)
+
+
+def pending_checks(client: Any, repository_id: str) -> list[str]:
+    rows = (
+        client.table("scan_check_deliveries")
+        .select("scan_run_id")
+        .eq("repository_id", repository_id)
+        .in_("state", ["pending", "failed"])
+        .order("updated_at")
+        .limit(100)
+        .execute()
+        .data
+    )
+    return [row["scan_run_id"] for row in rows]
+
+
+def requeue_checks(client: Any, repository_id: str, number: int) -> None:
+    params = {"p_repository_id": repository_id, "p_pr_number": number}
+    client.rpc("requeue_scan_checks", params).execute()
+
+
+def check_decision(client: Any, scan_run_id: str) -> str | None:
+    """The decision that stands for this scan, if a reviewer has made one."""
+    rows = (
+        client.table("scan_reviews")
+        .select("decision")
+        .eq("scan_run_id", scan_run_id)
+        .is_("superseded_at", "null")
+        .limit(1)
+        .execute()
+        .data
+    )
+    return rows[0]["decision"] if rows else None
+
+
+def has_trusted_scan(client: Any, scan: dict) -> bool:
+    query = client.table("scan_runs").select("id").eq("repository_id", scan["repository_id"])
+    number = scan["pr_number"]
+    # A commit shared by several pull requests has no number.
+    query = query.is_("pr_number", "null") if number is None else query.eq("pr_number", number)
+    return bool(
+        query.eq("head_sha", scan["head_sha"])
+        .eq("is_current_trusted", True)
+        .limit(1)
+        .execute()
+        .data
+    )
+
+
+def get_pull_author(client: Any, repository_id: str, number: int) -> int | None:
+    rows = (
+        client.table("scan_pull_authors")
+        .select("author_id")
+        .eq("repository_id", repository_id)
+        .eq("pr_number", number)
+        .limit(1)
+        .execute()
+        .data
+    )
+    return rows[0]["author_id"] if rows else None
+
+
+def save_pull_author(client: Any, repository_id: str, number: int, author_id: int) -> None:
+    client.table("scan_pull_authors").upsert(
+        {"repository_id": repository_id, "pr_number": number, "author_id": author_id},
+        on_conflict="repository_id,pr_number",
+    ).execute()
+
+
+def allows_self_approval(client: Any, workspace_id: str) -> bool:
+    rows = (
+        client.table("scan_review_settings")
+        .select("allow_self_approval")
+        .eq("workspace_id", workspace_id)
+        .limit(1)
+        .execute()
+        .data
+    )
+    return bool(rows and rows[0]["allow_self_approval"])
+
+
+def queue_shared_check(client: Any, repository_id: str, run_id: int, attempt: int) -> None:
+    params = {"p_repository_id": repository_id, "p_provider_run_id": run_id}
+    client.rpc("queue_shared_scan_check", {**params, "p_run_attempt": attempt}).execute()

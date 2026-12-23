@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router'
-import { Check, ChevronsUpDown, History, KeyRound, LayoutGrid, Mail, Settings, UserPlus } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronsUpDown, CircleHelp, History, KeyRound, LayoutGrid, Mail, Settings, UserPlus } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
+import { helpLinkProps } from '@/components/shell/help-link'
 import { SheetGrab } from '@/components/shell/sheet-grab'
 import {
   DropdownMenu,
@@ -232,6 +233,9 @@ function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, worksp
       <History aria-hidden="true" strokeWidth={1.75} />What’s new
       <WhatsNewStatus unread={unread} updateAvailable={available} />
     </button>
+    <a className="shell-sheet-row" {...helpLinkProps} onClick={closeDrawer}>
+      <CircleHelp aria-hidden="true" strokeWidth={1.75} />Help<ArrowUpRight className="shell-menu-end" aria-hidden="true" strokeWidth={1.75} />
+    </a>
     <div className="shell-menu-divider" />
     <p className="shell-menu-label">Switch workspace</p>
     <WorkspaceFilter many={workspaces.length > 6} query={query} setQuery={setQuery} onPickFirst={() => { const first = rows[0]; if (first) { selectWorkspace(first.id); closeDrawer() } }} />

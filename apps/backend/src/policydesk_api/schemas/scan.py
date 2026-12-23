@@ -23,6 +23,7 @@ class ScanRun(BaseModel):
             "workflow_changed",
             "fork",
             "workflow_only_on_branch",
+            "base_changed",
             "trust_off",
             "workflow_unverified_dependencies",
         ]

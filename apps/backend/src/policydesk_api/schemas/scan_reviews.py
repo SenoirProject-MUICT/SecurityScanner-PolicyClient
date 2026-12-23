@@ -19,6 +19,7 @@ class ReviewDecisionInput(BaseModel):
     risk_type_keys: list[RiskTypeKey] = Field(default_factory=list, max_length=100)
     severity: Severity
     reason: str = Field(min_length=1, max_length=4000)
+    scan_run_id: UUID  # the scan on screen: a review can move to a newer one while it is open
     revision: int = Field(
         ge=0, description="The review revision displayed when the form was opened."
     )
@@ -58,6 +59,13 @@ class ScanReview(BaseModel):
     decided_at: datetime | None
     superseded_at: datetime | None
     created_at: datetime
+    github_state: Literal["pending", "sent", "failed", "skipped"] | None = Field(
+        None, description="Where sending the decision to GitHub stands. Null when nothing is sent."
+    )
+    github_code: str | None = Field(None, description="Why sending failed or was skipped.")
+    github_reason: str | None = None
+    github_url: str | None = Field(None, description="Where the missing permission is granted.")
+    github_updated_at: datetime | None = None
 
 
 class ScanReviewEvent(BaseModel):
@@ -66,10 +74,32 @@ class ScanReviewEvent(BaseModel):
     scan_run_id: UUID | None
     actor_id: UUID | None
     kind: Literal[
-        "assigned", "taken", "reassigned", "carried_over", "superseded", "completed", "edited"
+        "assigned",
+        "taken",
+        "reassigned",
+        "carried_over",
+        "superseded",
+        "completed",
+        "edited",
+        "resent",
     ]
     details: dict
     created_at: datetime
+
+
+class ScanReviewApproval(BaseModel):
+    allowed: bool = Field(description="Whether the caller may mark this review safe.")
+    reason: Literal["link_required", "own_pull_request", "author_unknown"] | None = None
+    eligible_reviewer_ids: list[UUID] = Field(
+        description="Other workspace members who can mark it safe now."
+    )
+
+
+class ScanReviewSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    allow_self_approval: bool = Field(
+        description="Let people mark their own pull requests safe. Off unless the owner turns it on."
+    )
 
 
 class RiskTypeInput(BaseModel):

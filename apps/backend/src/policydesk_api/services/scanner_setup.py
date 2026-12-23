@@ -62,6 +62,29 @@ BRANCH = "policydesk/skillscan-setup"
 COMMIT_MESSAGE = "Set up Policy Desk skill scanning"
 PR_TITLE = "Set up Policy Desk skill scanning"
 SCANNER_OWNER = "senoirproject-muict"
+REQUIRED_CHECK_NOTICE = (
+    "To block merging until a scan passes, require the `Zentra security review` check from the "
+    "GitHub App “{app}”: in GitHub open Settings, then Rules or Branches, turn on required status "
+    "checks, add `Zentra security review` and pick “{app}” as its source. Do not leave the source "
+    "on “any source”: then any workflow in the repository could fake this check. That name covers "
+    "the default branch; on another protected branch require `Zentra security review (<branch>)`. "
+    "GitHub lists a check after it has run once, so do this after merging the setup. Remove "
+    "`decision`, `scan` and `skillscan` from the required checks. Pull requests from forks, or that "
+    "change the scanner workflow, fail this check: a repository admin has to merge them with a "
+    "bypass."
+)
+
+
+def required_check_notice() -> str:
+    """Names the App as GitHub lists it, which is not "Zentra"."""
+    app = get_github_app()
+    try:
+        name = app.get_app_info().name
+    except GitHubError:
+        name = app.settings.github_app_slug
+    return REQUIRED_CHECK_NOTICE.format(app=name)
+
+
 PENDING_STALE = timedelta(minutes=5)
 MAX_WORKFLOW_FILES = 24
 MAX_EXISTING_NAME = 200
@@ -167,6 +190,13 @@ def missing_permissions(connection: dict, repo: dict) -> dict | None:
         "account": connection["account_login"],
         "fallback": "copy_files",
     }
+
+
+def _app_id() -> int:
+    app_id = get_github_app().settings.github_app_id
+    if not app_id.isdigit():
+        raise problem(409, "github_app_missing", "Set up the GitHub App first.")
+    return int(app_id)
 
 
 def client_for(connection: dict, repo: dict, *, write: bool = False) -> GitHubSetup:
@@ -281,7 +311,10 @@ def plan(client: GitHubSetup, repo: dict, choices: SetupChoices, version: dict) 
         workflow_path,
         workflow_current,
         render_workflow(
-            scanner_sha=version["pinned_sha"], mode=choices.mode, default_branch=branch
+            scanner_sha=version["pinned_sha"],
+            mode=choices.mode,
+            default_branch=branch,
+            app_id=_app_id() if choices.mode == "pr" else None,
         ),
     )
 
@@ -296,6 +329,8 @@ def plan(client: GitHubSetup, repo: dict, choices: SetupChoices, version: dict) 
             f"{workflow_path} already runs the scanner. Policy Desk replaces the whole file; "
             "check the changes before merging."
         )
+    if choices.mode == "pr":
+        warnings.append(required_check_notice().replace("`", ""))
     return Plan(branch, head, paths, truncated, [job, workflow], warnings)
 
 
@@ -490,8 +525,26 @@ def _body(repo: dict, version: dict, choices: SetupChoices, files: list[SetupFil
         if choices.mode == "full-scan"
         else "the files each pull request changes"
     )
+    checks = (
+        "- The `scan` job reads the repository with `contents: read` only. The `decision` job reads "
+        "check runs (`checks: read`) and passes or fails the pull request.\n"
+        f"- {required_check_notice()}\n"
+        if choices.mode == "pr"
+        else "- The scanner job has no `run:` steps and reads the repository with `contents: read` only.\n"
+    )
+    security = (
+        "**This update is also a security fix.** With the old workflow, a pull request that adds a "
+        "file such as `pip.py` can run its own code in the scan job, fake the scan result and read "
+        "`TYPESAFE_API_KEY`. Merge it soon.\n\n"
+        if any(
+            item.action == "update" and "+          PYTHONSAFEPATH" in (item.diff or "")
+            for item in files
+        )
+        else ""
+    )
     return (
         "Policy Desk opened this pull request to add skill scanning to this repository.\n\n"
+        f"{security}"
         f"**What it adds**\n{listing}\n\n"
         f"The workflow scans {scan} with the Policy Desk scanner and saves the result so Policy Desk "
         "can show it. `job.yml` says which folders hold skills and knowledge; edit it to change that.\n\n"
@@ -502,7 +555,7 @@ def _body(repo: dict, version: dict, choices: SetupChoices, files: list[SetupFil
         "Without it, scans fail closed.\n\n"
         "**Good to know**\n"
         f"- Scanner version: `{version['version']}`, pinned to commit `{version['pinned_sha']}`.\n"
-        "- The scanner job has no `run:` steps and reads the repository with `contents: read` only.\n"
+        f"{checks}"
         "- Policy Desk never merges pull requests. Merge this one like any other change; "
         "your review and branch protection rules apply."
     )

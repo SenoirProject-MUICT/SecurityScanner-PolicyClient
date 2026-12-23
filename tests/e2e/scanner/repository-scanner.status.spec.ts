@@ -25,6 +25,19 @@ test.describe('Scanner tab', () => {
     await expect(page.getByRole('link', { name: 'Buy a key at typesafe.ai' })).toHaveAttribute('href', 'https://typesafe.ai/')
   })
 
+  test('an older workflow is offered an update through the setup page @regression', async ({ team }) => {
+    const page = await connectGithub(team)
+    await page.evaluate(() => sessionStorage.setItem('e2e-scanner-old-workflow', '1'))
+    await page.reload()
+    await openRepository(page, 'payments-api')
+    await page.getByRole('tab', { name: 'Scanner' }).click()
+
+    const update = page.getByRole('link', { name: 'Update the scanner workflow' })
+    await expect(page.getByRole('region', { name: 'Scanner' })).toContainText('doesn’t change its GitHub check')
+    await update.click()
+    await expect(page).toHaveURL(/\/scanner-setup$/)
+  })
+
   test('Test connection lists every step, then waits out the cooldown @regression', async ({ team }) => {
     const page = await connectGithub(team)
     await openRepository(page, 'payments-api')

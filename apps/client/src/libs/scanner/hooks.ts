@@ -90,3 +90,10 @@ export function useTestConnection(repository: ScannerRepository) {
   const retryAfter = until === null ? 0 : Math.max(0, Math.ceil((until - now) / 1000))
   return { result: stored.data?.result ?? null, test: mutation.mutate, isTesting: mutation.isPending, error: message(mutation.error), retryAfter }
 }
+
+/** Whether the repository's scanner workflow cannot read a decision. False while unknown. */
+export function useOutdatedWorkflow(repository: ScannerRepository | null) {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const query = useQuery({ queryKey: keys.status(workspaceId, repository?.id ?? ''), queryFn: () => scannerService.getStatus(workspaceId, repository!), enabled: Boolean(workspaceId && repository), retry: false, staleTime: 30_000 })
+  return Boolean(query.data?.workflow_outdated)
+}

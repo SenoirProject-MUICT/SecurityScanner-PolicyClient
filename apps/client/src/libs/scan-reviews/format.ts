@@ -35,14 +35,16 @@ export function summariseNames(names: string[], shown = 2) {
 /** One plain sentence for each history entry. */
 export function eventText(event: ScanReviewEvent, name: (id: string | null) => string) {
   const actor = name(event.actor_id)
+  const own = event.details.self_approval ? ' (they approved their own pull request)' : ''
   switch (event.kind) {
     case 'assigned': return event.details.reason === 'fewest_open' ? 'Assigned automatically to the reviewer with the fewest open reviews' : `Assigned to ${name(typeof event.details.to === 'string' ? event.details.to : null)}`
     case 'taken': return `${actor} took this review`
     case 'reassigned': return `${actor} reassigned it to ${name(typeof event.details.to === 'string' ? event.details.to : null)}`
     case 'carried_over': return 'Decision carried over from an earlier commit because the scanned content did not change'
     case 'superseded': return 'A newer commit changed the scanned content, so this review was replaced'
-    case 'completed': return `${actor} saved the review${typeof event.details.decision === 'string' ? ` as ${event.details.decision}` : ''}`
-    case 'edited': return `${actor} edited the review${typeof event.details.decision === 'string' ? `, now ${event.details.decision}` : ''}`
+    case 'completed': return `${actor} saved the review${typeof event.details.decision === 'string' ? ` as ${event.details.decision}` : ''}${own}`
+    case 'resent': return `Earlier decision (${String(event.details.decision)}, by ${name(typeof event.details.decided_by === 'string' ? event.details.decided_by : null)}) sent to GitHub automatically`
+    case 'edited': return `${actor} edited the review${typeof event.details.decision === 'string' ? `, now ${event.details.decision}` : ''}${own}`
   }
 }
 

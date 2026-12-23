@@ -23,6 +23,7 @@ function rateLimitError(): Error {
 const avatarLimits = { maxBytes: 2 * 1024 * 1024 }
 
 export const mockAuthService: AuthService = {
+  hasStoredSession: () => readSession() !== null,
   async getCurrentUser() { await simulateMockLoading('auth-current-user'); return readSession() },
   async signIn(email, password) {
     const normalizedEmail = email.trim().toLocaleLowerCase()

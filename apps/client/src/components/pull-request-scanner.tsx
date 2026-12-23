@@ -18,6 +18,8 @@ function advisoryReason(scan: ScanRun, defaultBranch: string) {
       return "This PR comes from a fork. GitHub doesn't give forks the scanner's secret key, so the scan couldn't run fully."
     case 'workflow_only_on_branch':
       return `The scanner workflow only exists in this PR's branch, not on ${branch}.`
+    case 'base_changed':
+      return 'The target branch changed after this scan started, so this result might not be genuine. Push a commit to scan again.'
     case 'trust_off':
       return 'Trust checks are off for this repository.'
     case 'workflow_unverified_dependencies':
@@ -76,7 +78,7 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
   return <section aria-label="Security scan" className="mb-8 min-w-0 space-y-3 [overflow-wrap:anywhere]">
     {scans.isError && <StateNotice kind="error" message="Scanner results couldn’t refresh." action={retry} />}
     {isScanning && <div className="flex flex-wrap items-center gap-3 text-sm" role="status"><ScannerVerdict verdict="scanning" /> <span>Security scan in progress</span></div>}
-    {current && <ScannerRun key={current.id} request={request} scan={current} defaultBranch={defaultBranch} reviewStatus={reviewStatus} job={jobForRun(scannerJobs, current)} />}
+    {current && <ScannerRun key={current.id} request={request} scan={current} defaultBranch={defaultBranch} reviewStatus={reviewStatus} job={jobForRun(scannerJobs, current) ?? scannerJobs?.get(String(current.provider_run_id))} />}
     {advisory.map((scan) => <ScannerRun key={scan.id} request={request} scan={scan} defaultBranch={defaultBranch} job={jobForRun(scannerJobs, scan)} />)}
     {!!history.length && <details className="rounded-lg border px-4">
       <summary className="cursor-pointer py-3 text-sm font-medium">{history.length} earlier {history.length === 1 ? 'run' : 'runs'}</summary>

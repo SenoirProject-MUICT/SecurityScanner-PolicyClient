@@ -52,6 +52,11 @@ def actions_for(connection: dict, repo: dict) -> Actions:
     return Actions(get_github_app(), connection["installation_id"], repo["full_name"])
 
 
+def _other_app(app_id: int | None) -> bool:
+    """Whether a workflow's decision job asks no App, or another one than this."""
+    return app_id is None or str(app_id) != get_github_app().settings.github_app_id
+
+
 def detect(client: GitHubScans, settings: dict, branch: str) -> RepositoryScannerStatus:
     sha = client.branch_head(branch)
     override = settings.get("workflow_path_override")
@@ -78,6 +83,9 @@ def detect(client: GitHubScans, settings: dict, branch: str) -> RepositoryScanne
             result.workflow_path = path
             result.job_name = workflow.job_name
             result.pinned_sha = workflow.pinned_sha
+            result.workflow_outdated = workflow.scans_pull_requests and _other_app(
+                workflow.gate_app_id
+            )
             problems.extend(workflow.problems)
             break
         if unmatched is None:
