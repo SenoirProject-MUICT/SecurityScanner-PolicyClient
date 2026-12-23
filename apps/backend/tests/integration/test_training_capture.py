@@ -454,6 +454,13 @@ def test_disagreement_between_scanner_and_reviewer_is_classified(
     assert capture["sample_of"](review["id"])["disagreement"] == expected
 
 
+def remove_repository(db, repository_id: str) -> None:
+    """Delete a repository's records; only a disconnected repository's can be."""
+    [row] = db.select("repositories", id=repository_id)
+    assert db.delete("repository_connections", id=row["connection_id"]).is_success
+    assert db.delete("repositories", id=repository_id).is_success
+
+
 def test_samples_survive_the_repository_being_removed(db, capture):
     run = capture["scan"](11, pr=11)
     review = capture["review_of"](run)
@@ -461,7 +468,7 @@ def test_samples_survive_the_repository_being_removed(db, capture):
     capture["process"]()
     sample = capture["sample_of"](review["id"])
 
-    assert db.delete("repositories", id=capture["repo"]).is_success
+    remove_repository(db, capture["repo"])
 
     assert db.select("scan_reviews", id=review["id"]) == []
     kept = capture["sample_of"](review["id"])
@@ -477,7 +484,7 @@ def test_a_pending_capture_for_a_removed_repository_is_marked_unavailable(db, ca
     review = capture["review_of"](run)
     capture["decide"](capture["owner"], review)
     sample_id = capture["sample_of"](review["id"])["id"]
-    assert db.delete("repositories", id=capture["repo"]).is_success
+    remove_repository(db, capture["repo"])
 
     fake = capture["process"]()
 

@@ -152,6 +152,7 @@ def _handle_installation(admin: Any, payload: dict) -> Outcome:
         return "ignored"
     if payload["action"] == "deleted":
         repository.delete_connection_row(admin, connection["id"], connection["workspace_id"])
+        get_github_app().forget_tokens(installation_id=connection["installation_id"])
     else:
         repository.update_connection_status(
             admin,

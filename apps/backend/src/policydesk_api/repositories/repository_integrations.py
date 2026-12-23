@@ -6,7 +6,10 @@ from policydesk_api.repositories.pagination import fetch_all_rows_by_id
 PROVIDER = "github"
 
 
-def get_connection_row(client: Any, connection_id: str, workspace_id: str) -> dict | None:
+def get_connection_row(client: Any, connection_id: str | None, workspace_id: str) -> dict | None:
+    # A disconnected repository has no connection, so whatever asks on its behalf gets none.
+    if connection_id is None:
+        return None
     return _maybe_data(
         client.table("repository_connections")
         .select("*")
@@ -117,11 +120,13 @@ def list_repository_rows(
 
 
 def get_repository_by_provider_id(admin: Any, provider_repository_id: int) -> dict | None:
+    """The connected row for a GitHub repository. Other workspaces may hold disconnected ones."""
     return _maybe_data(
         admin.table("repositories")
         .select("*")
         .eq("provider", PROVIDER)
         .eq("provider_repository_id", provider_repository_id)
+        .not_.is_("connection_id", "null")
         .maybe_single()
         .execute()
     )
@@ -144,25 +149,45 @@ def upsert_repository_rows(admin: Any, rows: list[dict]) -> list[dict]:
     rows = [dict(row, provider=PROVIDER, updated_at=_now()) for row in rows]
     return (
         admin.table("repositories")
-        .upsert(rows, on_conflict="provider,provider_repository_id")
+        .upsert(rows, on_conflict="workspace_id,provider,provider_repository_id")
         .execute()
         .data
         or []
     )
 
 
-def delete_repositories_except(
+def detach_repositories_except(
     admin: Any, connection_id: str, workspace_id: str, keep_provider_ids: list[int]
-) -> None:
+) -> list[dict]:
+    """Disconnect what the installation no longer lists. The database keeps its scans and reviews."""
     query = (
         admin.table("repositories")
-        .delete()
+        .update({"connection_id": None})
         .eq("connection_id", connection_id)
         .eq("workspace_id", workspace_id)
     )
     if keep_provider_ids:
         query = query.not_.in_("provider_repository_id", keep_provider_ids)
-    query.execute()
+    return query.execute().data or []
+
+
+def detach_repositories_elsewhere(
+    admin: Any, workspace_id: str, provider_ids: list[int]
+) -> list[dict]:
+    """Disconnect other workspaces' rows for repositories this installation now lists: they moved."""
+    if not provider_ids:
+        return []
+    return (
+        admin.table("repositories")
+        .update({"connection_id": None})
+        .eq("provider", PROVIDER)
+        .in_("provider_repository_id", provider_ids)
+        .neq("workspace_id", workspace_id)
+        .not_.is_("connection_id", "null")
+        .execute()
+        .data
+        or []
+    )
 
 
 def update_repository_row(admin: Any, repository_id: str, workspace_id: str, values: dict) -> None:
@@ -185,16 +210,6 @@ def delete_request_rows_for_repositories(
 ) -> None:
     if repository_ids:
         admin.table("merge_requests").delete().in_("repository_id", repository_ids).eq(
-            "workspace_id", workspace_id
-        ).execute()
-
-
-def delete_request_rows_outside_workspace(
-    admin: Any, repository_ids: list[str], workspace_id: str
-) -> None:
-    """Remove stale pull-request rows left behind when a repository moves to another workspace."""
-    if repository_ids:
-        admin.table("merge_requests").delete().in_("repository_id", repository_ids).neq(
             "workspace_id", workspace_id
         ).execute()
 

@@ -201,14 +201,17 @@ def reconcile_all() -> dict[str, int]:
 
 def _mirror_repositories(admin: Any, app: GitHubApp, connection: dict) -> list[dict]:
     visible = app.list_installation_repositories(connection["installation_id"])
-    known = {
-        row["provider_repository_id"]
-        for row in repository.list_repository_rows(
-            admin, connection["workspace_id"], connection["id"]
-        )
-    }
+    visible_ids = [repo.id for repo in visible]
+    workspace_id = connection["workspace_id"]
+    existing = repository.list_repository_rows(admin, workspace_id)
+    # Includes disconnected rows: one that returns keeps its id, history and link choice.
+    known = {row["provider_repository_id"] for row in existing}
     # The repositories picked while installing are followed; ones that appear later wait in the picker.
-    link_new = not known
+    link_new = not any(
+        row["connection_id"] == connection["id"] or row["provider_repository_id"] in visible_ids
+        for row in existing
+    )
+    moved = repository.detach_repositories_elsewhere(admin, workspace_id, visible_ids)
     rows = repository.upsert_repository_rows(
         admin, [repository_values(connection, repo) for repo in visible if repo.id in known]
     )
@@ -220,12 +223,13 @@ def _mirror_repositories(admin: Any, app: GitHubApp, connection: dict) -> list[d
             if repo.id not in known
         ],
     )
-    repository.delete_request_rows_outside_workspace(
-        admin, [row["id"] for row in rows], connection["workspace_id"]
+    removed = repository.detach_repositories_except(
+        admin, connection["id"], workspace_id, visible_ids
     )
-    repository.delete_repositories_except(
-        admin, connection["id"], connection["workspace_id"], [repo.id for repo in visible]
-    )
+    if moved or removed:
+        app.forget_tokens(
+            repository_ids={row["provider_repository_id"] for row in moved + removed}
+        )
     return rows
 
 

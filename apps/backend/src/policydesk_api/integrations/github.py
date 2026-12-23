@@ -397,6 +397,17 @@ class GitHubApp:
             wanted = {name: "read" for name in READ_PERMISSIONS if name in granted}
             return self._send("POST", url, headers, json={"permissions": wanted}).json()
 
+    def forget_tokens(
+        self, *, installation_id: int | None = None, repository_ids: set[int] | None = None
+    ) -> None:
+        """Drop cached tokens for an installation or repositories that are no longer connected."""
+        with self._tokens_lock:
+            self._tokens = {
+                key: token
+                for key, token in self._tokens.items()
+                if key[0] != installation_id and key[1] not in (repository_ids or set())
+            }
+
     def _installation_token(self, installation_id: int, repository_id: int | None) -> str:
         key = (installation_id, repository_id)
         with self._tokens_lock:

@@ -83,36 +83,72 @@ def test_request_and_file_values_strip_nul_bytes():
     assert file_vals["patch"] == "@@ -1 +1 @@\n+ab"
 
 
-def test_mirror_repositories_cleans_up_stale_requests_outside_workspace(monkeypatch):
-    cleaned: list[tuple[list[str], str]] = []
-    repo_obj = github.parse_repository(data.repository(101, "acme", "web"))
+def mirror(monkeypatch, existing: list[dict], visible: list[int]) -> dict:
+    """Run the mirror step against these stored rows; returns what it asked the database to do."""
+    done: dict = {"new": [], "known": [], "forgotten": set()}
+    repos = [github.parse_repository(data.repository(n, f"repo-{n}", "acme")) for n in visible]
 
     class FakeApp:
         def list_installation_repositories(self, _installation_id: int):
-            return [repo_obj]
+            return repos
 
-    monkeypatch.setattr(repository_sync.repository, "list_repository_rows", lambda *_args: [])
-    monkeypatch.setattr(
-        repository_sync.repository,
-        "upsert_repository_rows",
-        lambda _admin, rows: [{"id": "repo-uuid-1", **r} for r in rows],
-    )
-    monkeypatch.setattr(
-        repository_sync.repository,
-        "delete_repositories_except",
-        lambda *_args: None,
-    )
-    monkeypatch.setattr(
-        repository_sync.repository,
-        "delete_request_rows_outside_workspace",
-        lambda _admin, repo_ids, workspace_id: cleaned.append((repo_ids, workspace_id)),
-        raising=False,
-    )
+        def forget_tokens(self, *, repository_ids):
+            done["forgotten"] = repository_ids
 
-    connection = {"id": "conn-b", "workspace_id": "ws-b", "installation_id": 2}
+    def upsert(_admin, rows):
+        for row in rows:
+            done["new" if "is_linked" in row else "known"].append(row)
+        return rows
+
+    def elsewhere(_admin, workspace_id, ids):
+        done["elsewhere"] = (workspace_id, ids)
+        return []
+
+    def except_(_admin, connection_id, workspace_id, keep):
+        done["kept"] = (connection_id, workspace_id, keep)
+        return [
+            row
+            for row in existing
+            if row["connection_id"] == connection_id and row["provider_repository_id"] not in keep
+        ]
+
+    repository = repository_sync.repository
+    monkeypatch.setattr(repository, "list_repository_rows", lambda *_args: existing)
+    monkeypatch.setattr(repository, "upsert_repository_rows", upsert)
+    monkeypatch.setattr(repository, "detach_repositories_elsewhere", elsewhere)
+    monkeypatch.setattr(repository, "detach_repositories_except", except_)
+    connection = {"id": "conn", "workspace_id": "ws", "installation_id": 2}
     repository_sync._mirror_repositories(object(), FakeApp(), connection)
+    return done
 
-    assert cleaned == [(["repo-uuid-1"], "ws-b")]
+
+def test_a_first_import_follows_everything_even_beside_unrelated_history(monkeypatch):
+    old = {"provider_repository_id": 1, "connection_id": None}
+
+    done = mirror(monkeypatch, [old], visible=[2, 3])
+
+    assert [row["is_linked"] for row in done["new"]] == [True, True]
+    assert done["known"] == []
+    assert done["elsewhere"] == ("ws", [2, 3])
+    assert done["kept"] == ("conn", "ws", [2, 3])
+
+
+def test_a_returning_repository_keeps_its_own_link_choice_and_new_ones_wait(monkeypatch):
+    returning = {"provider_repository_id": 1, "connection_id": None}
+
+    done = mirror(monkeypatch, [returning], visible=[1, 2])
+
+    # No link choice is sent for it: the database restores the remembered one.
+    assert [row["provider_repository_id"] for row in done["known"]] == [1]
+    assert [row["is_linked"] for row in done["new"]] == [False]
+
+
+def test_the_tokens_of_a_repository_that_left_the_installation_are_forgotten(monkeypatch):
+    gone = {"provider_repository_id": 9, "connection_id": "conn"}
+
+    done = mirror(monkeypatch, [gone], visible=[2])
+
+    assert done["forgotten"] == {9}
 
 
 def test_repository_values_stores_metadata_and_strips_nul_bytes():
