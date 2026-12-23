@@ -56,6 +56,14 @@ test.describe('Connect GitHub on first entry', () => {
     })
   }
 
+  test('is not shown to a workspace owner who is not the platform owner @regression', async ({ page }) => {
+    await fakePlatformAdmin(page, { isPlatformOwner: false })
+    await openMockWorkspace(page, { githubPrompt: true, shell: false })
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.waitForTimeout(900)
+    await expect(connectDialog(page)).toHaveCount(0)
+  })
+
   test('owning another workspace offers nothing in one you only review @regression', async ({ page }) => {
     await openMockWorkspace(page, { githubPrompt: true, role: 'reviewer', ownsElsewhere: true, shell: false })
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()

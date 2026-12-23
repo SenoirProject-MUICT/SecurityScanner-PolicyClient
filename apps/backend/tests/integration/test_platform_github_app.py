@@ -10,7 +10,12 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from policydesk_api.services import platform_setup as setup
-from tests.integration.test_github_app_setup import blank, land, stored_rows  # noqa: F401
+from tests.integration.test_github_app_setup import (  # noqa: F401
+    blank,
+    land,
+    make_platform_owner,
+    stored_rows,
+)
 
 pytestmark = [
     pytest.mark.stored_app,
@@ -112,8 +117,10 @@ def test_a_user_who_lost_ownership_on_github_stores_nothing(owner, blank, api, d
 def test_a_setup_state_cannot_finish_a_workspace_setup_or_the_reverse(owner, team, blank, api, db):  # noqa: F811
     code = f"code-{uuid.uuid4().hex}"
     blank.create_manifest_app(code)
-    wizard = owner.post(PLATFORM_MANIFEST, json={}).json()["state"]
+    make_platform_owner(team.admin)  # only the platform owner may start either flow with no App
     workspace = team.admin.post(MANIFEST, json={"workspaceId": team.workspace}).json()["state"]
+    make_platform_owner(owner)
+    wizard = owner.post(PLATFORM_MANIFEST, json={}).json()["state"]
     rows = db.http.get("github_app_setup_states", params={"select": "*"}).json()
     # Swap what the two rows say they are: each signed state now points at the wrong kind of row.
     nonces = {

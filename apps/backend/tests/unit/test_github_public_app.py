@@ -151,9 +151,9 @@ def test_only_the_platform_owner_can_force_a_new_check(monkeypatch, settings_env
 
 
 def test_a_workspace_is_not_told_who_registered_the_platforms_app(world, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(github_app_setup.platform_setup, "is_platform_owner", lambda _id: False)
     world.connect()
     world.store.row["workspace_id"] = None
+    monkeypatch.setattr(github_app_setup.platform_setup, "is_platform_owner", lambda _id: False)
 
     status = github_app_setup.status(world.user("owner"), W_MAIN)
 
