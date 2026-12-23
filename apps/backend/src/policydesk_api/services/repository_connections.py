@@ -28,6 +28,8 @@ from policydesk_api.services.state_tokens import InvalidState, sign_state, verif
 logger = logging.getLogger("policydesk.api.repository_connections")
 
 # The GitHub App connection belongs to the workspace's active owner; owning another workspace gives nothing.
+# Versioned with the rule for who may connect: an approval signed under an older rule proves too little.
+CHOICE_PURPOSE = "github-install-choice-owner"
 OWNER_ONLY = (
     "Only the owner of this workspace can connect GitHub or manage its repositories."
 )
@@ -376,28 +378,26 @@ def _offer_accounts(install_state: InstallState, user_token: str) -> tuple[str |
                 blocked.append(str(missing))
                 return None
 
+        held = [item for item in installations if claims.get(item.id) == workspace_id]
+        # The account this workspace already has comes first: it can take no second one, so offering others
+        # instead would leave no way to reconnect. Refreshing takes the same proof as linking.
+        reconnect = next((item for item in held if controlled(item) is not None), None)
         counts = {
             installation.id: count
-            for installation in unclaimed
+            for installation in ([] if reconnect else unclaimed)
             if (count := controlled(installation)) is not None
         }
         offered = list(counts)
-        held = [item for item in installations if claims.get(item.id) == workspace_id]
-        # Refreshing the connection this workspace already has takes the same proof.
-        reconnect = next(
-            (item for item in ([] if offered else held) if controlled(item) is not None),
-            None,
-        )
     except GitHubError as error:
         raise CallbackRejected("github_error") from error
+    if reconnect:
+        return None, _save_connection(workspace_id, install_state.user_id, reconnect)
     if offered:
         # Linking exposes the account's repositories to the workspace, so the owner picks which account.
         token = _approval_token(
             install_state, offered, login=login, counts=counts, blocked=blocked
         )
         return _callback_url(workspace_id, {"github": "choose", "token": token}), None
-    if reconnect:
-        return None, _save_connection(workspace_id, install_state.user_id, reconnect)
     if blocked:
         raise CallbackRejected("permission_missing")
     if unclaimed or held:
@@ -432,7 +432,7 @@ def _approval_token(
         data["n"] = {str(installation_id): count for installation_id, count in counts.items()}
     if blocked:
         data["b"] = blocked
-    return _sign(data, get_github_app().settings.github_app_client_secret, "github-install-choice")
+    return _sign(data, get_github_app().settings.github_app_client_secret, CHOICE_PURPOSE)
 
 
 def _save_connection(workspace_id: str, user_id: str, installation: Installation) -> dict:
@@ -469,7 +469,7 @@ def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> di
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     try:
         data = _verify(
-            token, get_github_app().settings.github_app_client_secret, "github-install-choice"
+            token, get_github_app().settings.github_app_client_secret, CHOICE_PURPOSE
         )
     except CallbackRejected as rejection:
         raise HTTPException(

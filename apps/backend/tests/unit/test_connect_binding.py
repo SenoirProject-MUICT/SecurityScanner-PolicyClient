@@ -182,6 +182,33 @@ def test_an_installation_this_workspace_already_has_is_refreshed_directly(github
     assert connection["workspace_id"] == "w-1"
 
 
+def test_the_workspaces_own_account_is_reconnected_even_when_another_is_free(github):
+    """A second account cannot be added, so offering only that one would leave no way to reconnect."""
+    mine = Installation(id=88, account_login="ada", account_type="User", suspended=False)
+    github.installations = [INSTALLATION, mine]
+    github.store.claims = {77: "w-1"}
+
+    _, query, connection = callback(None)
+
+    assert query == {"github": "connected"}
+    assert connection["installation_id"] == 77
+
+
+@pytest.mark.parametrize("route", ["list", "link"])
+def test_an_approval_from_before_the_owner_rule_has_to_start_again(github, route):
+    """It proved only that the person could see the repositories, so it must not link anything now."""
+    old = connections._sign({"w": "w-1", "u": "initiator", "i": [77]}, SECRET, "github-install-choice")
+
+    with pytest.raises(HTTPException) as refused:
+        if route == "list":
+            connections.list_pending_installations(make_user("initiator"), "w-1", old)
+        else:
+            connections.link_pending_installation(make_user("initiator"), "w-1", old, 77)
+
+    assert refused.value.status_code == 410
+    assert github.store.saved == []
+
+
 def test_an_installation_another_workspace_has_is_refused(github):
     github.store.claims = {77: "w-2"}
 
