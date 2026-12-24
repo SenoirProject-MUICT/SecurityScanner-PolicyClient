@@ -42,6 +42,7 @@ export function keptScanOf(workspaceId: string, scanId: string) {
 export const mockHistoryRepository: HistoryRepository = {
   async disconnectedRepositories(workspaceId) {
     await simulateMockLoading()
+    failIfAsked()
     const reviews = await seesReviews(workspaceId)
     return read(workspaceId).repositories.map((repository) => reviews ? repository : { ...repository, review_count: null, open_review_count: null })
   },

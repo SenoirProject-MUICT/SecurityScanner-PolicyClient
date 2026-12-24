@@ -112,15 +112,16 @@ test.describe('A disconnected repository’s history', () => {
   })
 
   test('offers to try again when the history cannot be read @regression', async ({ team }) => {
-    const page = await team.as('owner')
-    await seedHistory(page, team)
+    const page = await openHistory(team)
+    await expect(scanList(page).getByRole('listitem')).toHaveCount(4)
+    // Set once the page knows its repository, so only the next read of scans fails.
     await page.evaluate(() => sessionStorage.setItem('e2e-history-fail', '1'))
-    await page.goto(`/${team.workspaceId}/repositories/${REPO}`)
+    await page.getByRole('button', { name: /^On hold/ }).click()
 
     await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t load this history' })).toBeVisible()
     await page.evaluate(() => sessionStorage.removeItem('e2e-history-fail'))
     await page.getByRole('button', { name: 'Try again' }).click()
-    await expect(scanList(page).getByRole('listitem')).toHaveCount(4)
+    await expect(scanList(page).getByRole('listitem')).toHaveCount(1)
   })
 
   test('an old pull request link says the copy is gone and leads to the history @regression', async ({ team }) => {
