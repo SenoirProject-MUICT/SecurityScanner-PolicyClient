@@ -101,6 +101,8 @@ export function useRepositoryConnections({ watchAccess = false }: { watchAccess?
   })
   return {
     connections: query.data ?? [],
+    /** Null until a read has answered, so "none connected" isn't taken from a failed one. */
+    known: query.data ?? null,
     isLoading: Boolean(workspaceId) && query.isPending,
     error: errorMessage(query.error),
     refetch: query.refetch,

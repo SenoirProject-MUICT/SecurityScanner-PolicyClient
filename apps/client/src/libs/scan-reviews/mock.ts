@@ -5,6 +5,7 @@ import { listWorkspaceMembers } from '@/libs/workspaces'
 import { useAuthStore } from '@/stores/auth-store'
 import { findInPages, MAX_REVIEW_PAGES, MAX_SCAN_PAGES, PAGE_SIZE, readAllPages } from './paging'
 import { DEFAULT_RISK_TYPES } from './defaults'
+import { keptScanOf } from '@/libs/disconnected-history/mock'
 import type { ReviewFile, ReviewSeverity, ScanFinding, ScanReview, ScanReviewEvent, ScanLookup, ScanReviewRepository, ScanRun, RiskTypeCatalogue } from './types'
 
 const storageKey = 'policy-desk.scan-reviews.v1'
@@ -100,7 +101,7 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     const store = read()
     await seed(store, workspaceId)
     write(store)
-    const rows = (store.reviews[workspaceId] ?? []).filter((review) => (status === 'open' ? !review.decided_at && !review.superseded_at : status === 'completed' ? Boolean(review.decided_at) && !review.superseded_at : Boolean(review.superseded_at)))
+    const rows = (store.reviews[workspaceId] ?? []).filter((review) => (status === 'open' ? !review.decided_at && !review.superseded_at && !review.repository_disconnected_at : status === 'completed' ? Boolean(review.decided_at) && !review.superseded_at : Boolean(review.superseded_at)))
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
     // Like the server: newest first, one page at a time.
     return readAllPages(async (offset, limit) => rows.slice(offset, offset + limit), pageSize(), maxPages(MAX_REVIEW_PAGES)).then(({ items, complete }) => ({ reviews: items, complete }))
@@ -226,6 +227,8 @@ export const mockScanReviewRepository: ScanReviewRepository = {
   },
   async scanRun(workspaceId, repositoryId, scanRunId): Promise<ScanLookup> {
     await simulateMockLoading()
+    const kept = keptScanOf(workspaceId, scanRunId)
+    if (kept) return { run: kept.scan as ScanRun, complete: true }
     const review = read().reviews[workspaceId]?.find((item) => item.scan_run_id === scanRunId)
     const target: ScanRun = { id: scanRunId, repository_id: repositoryId, pr_number: review?.pr_number ?? null, head_sha: scanRunId.endsWith('-newer') ? 'f00dfeed4f8b0a7c6e5d4c3b2a190807f6e5d4c3' : '3c9e2a1d4f8b0a7c6e5d4c3b2a190807f6e5d4c3', verdict: 'review', reasons: ['Hidden text in SKILL.md', 'A script sends a local file to an outside address'], severity_counts: { high: 2, medium: 1 }, finding_count_total: 3, findings_truncated: false, scanner_version: '1.4.0', completed_at: minutesAgo(41) }
     // The repository's history lists newer scans first; the referenced scan sits behind two newer ones.
@@ -234,6 +237,8 @@ export const mockScanReviewRepository: ScanReviewRepository = {
   },
   async file(workspaceId, reviewId, path): Promise<ReviewFile> {
     await simulateMockLoading()
+    // Lets a test see that a screen asked for no file at all.
+    window.sessionStorage.setItem('e2e-scan-file-reads', String(Number(window.sessionStorage.getItem('e2e-scan-file-reads')) + 1))
     const mode = fileMode()
     const review = read().reviews[workspaceId]?.find((item) => item.id === reviewId)
     const evidenceScan = review?.scan_run_id ?? 'scan'
@@ -245,5 +250,5 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     if (mode === 'changed') return { ...base, status: 'changed', content: null, invisible_count: 0, hidden_text: null }
     return base
   },
-  async findings() { await simulateMockLoading(); const path = findingPath(); return sampleFindings().map((finding, index) => index === 0 && path ? { ...finding, path } : finding) },
+  async findings(workspaceId, scanRunId) { await simulateMockLoading(); const kept = keptScanOf(workspaceId, scanRunId); if (kept) return kept.findings; const path = findingPath(); return sampleFindings().map((finding, index) => index === 0 && path ? { ...finding, path } : finding) },
 }
