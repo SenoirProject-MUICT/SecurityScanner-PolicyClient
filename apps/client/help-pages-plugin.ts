@@ -10,7 +10,7 @@ const literal = (value: unknown) =>
 
 /**
  * Builds the Markdown in `dir` (docs/help, relative to the repository root) into pages the app can
- * import: `virtual:help-pages` lists them, and each page is its own chunk. A broken page stops the
+ * import: `virtual:help-pages` lists them by topic, and each page is its own chunk. A broken page stops the
  * build; in `pnpm dev` the same message is shown on the page.
  */
 export function helpPagesPlugin({ root, dir = 'docs/help', testDir }: { root: string; dir?: string; testDir?: string }) {
@@ -21,7 +21,7 @@ export function helpPagesPlugin({ root, dir = 'docs/help', testDir }: { root: st
     const sites = await Promise.all(folders.map((folder) => readHelpSite(folder, root)))
     const errors = sites.flatMap((site) => site.errors)
     if (errors.length) fail(errors.map(({ file, line, message }) => `${file}:${line}\n  ${message}`).join('\n'))
-    return sites.flatMap((site) => site.pages)
+    return sites.flatMap((site) => site.topics)
   }
 
   return {
@@ -31,11 +31,14 @@ export function helpPagesPlugin({ root, dir = 'docs/help', testDir }: { root: st
     },
     async load(this: { error: (message: string) => never; addWatchFile: (file: string) => void }, id: string) {
       if (!id.startsWith(`\0${LIST}`) && !id.startsWith(`\0${PAGE}/`)) return null
-      const pages = await read((message) => this.error(message))
+      const topics = await read((message) => this.error(message))
+      const pages = topics.flatMap((topic) => topic.pages)
       if (id === `\0${LIST}`) {
-        const entries = pages.map(({ route, title, menu }) =>
-          `  { ...${literal({ route, title, menu })}, load: () => import(${literal(PAGE + route)}) },`)
-        return `export const helpPages = [${entries.length ? `\n${entries.join('\n')}\n` : ''}]\n`
+        const entry = ({ route, title, menu, intro }: (typeof pages)[number]) =>
+          `    { ...${literal({ route, title, menu, intro })}, load: () => import(${literal(PAGE + route)}) },`
+        const groups = topics.map(({ slug, name, pages }) =>
+          `  { ...${literal({ slug, name })}, pages: [\n${pages.map(entry).join('\n')}\n  ] },`)
+        return `export const helpTopics = [${groups.length ? `\n${groups.join('\n')}\n` : ''}]\n`
       }
       const page = pages.find(({ route }) => `\0${PAGE}${route}` === id)
       if (!page) return this.error(`There is no help page for ${id.slice(PAGE.length + 1)}.`)

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigationType } from 'react-router'
+import { useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent } from 'react'
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigation, useNavigationType } from 'react-router'
 import { useTheme } from 'next-themes'
 import { Moon, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,10 @@ import { buttonVariants } from '@/components/ui/button-variants'
 import { BrandMark } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
 import { authService } from '@/libs/auth'
-import { HELP_TOPICS } from './help-topics'
+import { helpTopics } from 'virtual:help-pages'
+import { topicOf } from './help-menu'
+import { HelpLoading } from './help-states'
+import { prefetchHelpPage } from './markdown-routes'
 import './help.css'
 
 /**
@@ -20,36 +23,47 @@ export function HelpShell() {
   // Only chooses the header button. Read from this device, so nothing is requested: asking the server
   // would need it to be up, and a failed answer there signs the person out.
   const [signedIn] = useState(() => authService.hasStoredSession())
-  const topic = HELP_TOPICS.find(({ path }) => pathname === path || pathname.startsWith(`${path}/`))
+  const topic = topicOf(helpTopics, pathname)
+  const loading = useNavigation().state === 'loading'
+  const section = sectionId(location.hash)
+
+  // Pointing at a link already fetches its page.
+  const prefetch = ({ target }: PointerEvent | FocusEvent) => {
+    const href = (target as Element).closest('a[href]')?.getAttribute('href')
+    if (href) prefetchHelpPage(href)
+  }
 
   // A followed link hands the keyboard on: to the section it names, otherwise to the content of a new
   // page. Not on the first load, where Tab starts at the top, and not on Back.
   const main = useRef<HTMLElement>(null)
   const shown = useRef(location)
   const navigation = useNavigationType()
-  useEffect(() => {
+  // A layout effect: the keyboard moves before the scrolled page is seen, so a quick Tab leaves from the
+  // new place. ScrollRestoration, a child, has scrolled by the time this runs.
+  useLayoutEffect(() => {
     const last = shown.current
     if (last === location) return
     shown.current = location
-    const id = navigation === 'POP' ? '' : location.hash.slice(1)
+    const id = navigation === 'POP' ? '' : sectionId(location.hash)
     // Without scrolling: ScrollRestoration has already put the window where it belongs.
-    const section = id ? document.getElementById(id) : null
-    if (section) section.focus({ preventScroll: true })
+    const heading = id ? document.getElementById(id) : null
+    if (heading) heading.focus({ preventScroll: true })
     else if (last.pathname !== location.pathname) main.current?.focus({ preventScroll: true })
   }, [location, navigation])
 
-  return <div className="help-site">
+  return <div className="help-site" onPointerOver={prefetch} onFocus={prefetch}>
     {/* React puts this in <head> and takes it out again when the help site closes. */}
     <meta name="robots" content="noindex" />
     {/* The window scrolls here: a new page starts at the top, a #section is followed and Back keeps the place. */}
-    <ScrollRestoration />
+    {/* It decodes the address too, and would break the page on one that cannot be decoded. */}
+    {section !== null && <ScrollRestoration />}
     {/* Moves focus itself: following the address would leave a history entry that Back cannot restore. */}
     <a className="help-skip" href="#help-main" onClick={(event) => { event.preventDefault(); main.current?.focus() }}>Skip to content</a>
     <header className="help-header">
       <Link className="help-brand" to="/help"><BrandMark />{BRAND.name} <span>Help</span></Link>
       {/* Links appear only where there is a choice: two or more. */}
-      {HELP_TOPICS.length > 1 && <nav className="help-topics" aria-label="Topics">
-        {HELP_TOPICS.map(({ label, path }) => <NavLink key={path} to={path}>{label}</NavLink>)}
+      {helpTopics.length > 1 && <nav className="help-topics" aria-label="Topics">
+        {helpTopics.map(({ slug, name, pages }) => <Link key={slug} to={pages[0].route} aria-current={slug === topic?.slug ? 'page' : undefined}>{name}</Link>)}
       </nav>}
       <div className="help-header-end">
         <ThemeButton />
@@ -59,13 +73,22 @@ export function HelpShell() {
         </Link>
       </div>
     </header>
-    {topic && topic.pages.length > 1 && <nav className="help-pages" aria-label={`${topic.label} pages`}>
-      {topic.pages.map(({ label, to }) => <NavLink key={to} to={to} end>{label}</NavLink>)}
+    {topic && topic.pages.length > 1 && <nav className="help-pages" aria-label={`${topic.name} pages`}>
+      {topic.pages.map(({ route, menu }) => <NavLink key={route} to={route} end>{menu}</NavLink>)}
     </nav>}
-    <main id="help-main" ref={main} className="help-main" tabIndex={-1}>
-      <Outlet />
+    <main id="help-main" ref={main} className="help-main" tabIndex={-1} data-loading={loading || undefined}>
+      <HelpLoading loading={loading}><Outlet /></HelpLoading>
     </main>
   </div>
+}
+
+/** The heading an address names, decoded so that any alphabet works; null when it cannot be decoded. */
+function sectionId(hash: string) {
+  try {
+    return decodeURIComponent(hash.slice(1))
+  } catch {
+    return null
+  }
 }
 
 /** Light or dark, saved in the same setting the app uses. */

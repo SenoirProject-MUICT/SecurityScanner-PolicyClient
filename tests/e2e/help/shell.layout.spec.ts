@@ -39,6 +39,10 @@ test.describe('Help site: layout and access', () => {
     await expect(skip).toBeInViewport()
     await page.keyboard.press('Tab')
     await expect(helpHeader(page).getByRole('link', { name: 'Zentra Help' })).toBeFocused()
+    for (const topic of await helpHeader(page).getByRole('navigation', { name: 'Topics' }).getByRole('link').all()) {
+      await page.keyboard.press('Tab')
+      await expect(topic).toBeFocused()
+    }
     await page.keyboard.press('Tab')
     await expect(helpHeader(page).getByRole('button', { name: /theme/i })).toBeFocused()
     await page.keyboard.press('Tab')

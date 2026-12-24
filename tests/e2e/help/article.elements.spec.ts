@@ -180,14 +180,30 @@ test.describe('following a link from far down a page', () => {
     await expect.poll(() => offset(page)).toBe(first)
   })
 
+  test('the section has the keyboard as soon as the page has moved to it', async ({ page }) => {
+    await openElements(page)
+    // Looks right after the scroll, before anything that waits for the next frame could have run.
+    await page.evaluate(() => {
+      const scroll = Element.prototype.scrollIntoView
+      Element.prototype.scrollIntoView = function (...options) {
+        scroll.apply(this, options)
+        queueMicrotask(() => { document.documentElement.dataset.focusedWithScroll = String(document.activeElement === this) })
+      }
+    })
+    await tocLink(page, 'Notes').press('Enter')
+    await expect(page.locator('html')).toHaveAttribute('data-focused-with-scroll', /.+/)
+    await expect(page.locator('html')).toHaveAttribute('data-focused-with-scroll', 'true')
+  })
+
   test('the keyboard carries on from the section that was chosen', async ({ page }) => {
     await openElements(page)
     await tocLink(page, 'Notes').press('Enter')
-    await expect(article(page).getByRole('heading', { name: 'Notes' })).toBeInViewport()
+    await expect(article(page).getByRole('heading', { name: 'Notes' })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(article(page).getByRole('heading', { name: 'Notes' }).getByRole('link', { name: 'Copy link to this section' })).toBeFocused()
 
     await article(page).getByRole('link', { name: 'back up to the tables' }).press('Enter')
+    await expect(article(page).getByRole('heading', { name: 'Tables' })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(article(page).getByRole('heading', { name: 'Tables' }).getByRole('link', { name: 'Copy link to this section' })).toBeFocused()
   })
