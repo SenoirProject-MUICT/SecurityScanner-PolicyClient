@@ -151,10 +151,16 @@
 /* end of page */
 .help-article > .afoot { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--rule); color: var(--text-muted); font-size: 15px; }
 .help-article .afoot a { color: var(--text-secondary); }
+.help-article .steps { display: flex; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
+.help-article .steps a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text-primary); }
+.help-article .steps .next { margin-left: auto; text-align: right; }
+.help-article .steps svg { flex: none; width: 16px; height: 16px; }
 
 @media (max-width: 640px) {
   .help-article { padding: 28px 16px 44px; }
   .help-article h1 { font-size: 27px; }
+  .help-article .steps { flex-direction: column; gap: 4px; }
+  .help-article .steps .next { margin-left: 0; text-align: left; }
   .help-article .intro { font-size: 17px; }
   .help-article h2 { margin-top: 48px; font-size: 20px; }
   .help-article > .toc.many { display: none; }

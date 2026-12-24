@@ -6,6 +6,7 @@ import { expect, test } from '../support/fixtures'
 // The real pages in docs/help, as built. A new page belongs in this list.
 
 const PAGES = [
+  ['/help', 'Help'],
   ['/help/api', 'Get your policies in one call'],
   ['/help/api/list', 'Read policies a page at a time'],
   ['/help/scanner', 'Add the scanner to your repository'],

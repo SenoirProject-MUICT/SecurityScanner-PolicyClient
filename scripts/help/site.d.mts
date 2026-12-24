@@ -6,6 +6,8 @@ export type SitePage = {
   file: string
   title: string
   menu: string
+  /** The paragraph under the title, as plain text. */
+  intro: string
   order: number
   app: boolean
   tree: Node

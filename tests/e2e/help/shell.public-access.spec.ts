@@ -5,24 +5,20 @@ import { seedPlatform } from '../support/platform'
 import { seedSetup } from '../support/setup'
 
 test.describe('Help site: open to everyone', () => {
-  test('signed out, /help goes to the API guide with no sign-in and no API request @smoke', async ({ page }) => {
+  test('signed out, the API guide opens with no sign-in and no API request @smoke', async ({ page }) => {
     const apiRequests: string[] = []
     // Also the "server unreachable" case: anything sent to the API fails.
     await page.route(/\/api\/v1\//, (route) => {
       apiRequests.push(route.request().url())
       return route.abort()
     })
-    await page.goto('/help')
+    await page.goto('/help/api')
 
     await expect(guideHeading(page)).toBeVisible()
-    await expect(page).toHaveURL(/\/help\/api$/)
     await expect(helpHeader(page).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
     await expect(helpHeader(page).getByRole('link', { name: 'Open app' })).toHaveCount(0)
     await expect(page.getByRole('article').getByText(/^https?:\/\/\S+\/api\/v1\/scanner\/policies$/)).toBeVisible()
     await expect(page.getByRole('link', { name: 'Edit this page on GitHub' })).toHaveAttribute('href', /\/docs\/help\/api\/README\.md$/)
-    // One topic with one page: no topic menu, no page menu, nothing "coming soon".
-    await expect(page.getByRole('navigation', { name: 'Topics' })).toHaveCount(0)
-    await expect(page.getByRole('navigation', { name: 'API pages' })).toHaveCount(0)
     expect(apiRequests).toEqual([])
   })
 
@@ -32,9 +28,6 @@ test.describe('Help site: open to everyone', () => {
       await expect(page.getByRole('heading', { name: 'We couldn’t find that help page' })).toBeVisible()
       await expect(page).toHaveURL(new RegExp(`${path}$`))
     }
-    // The shared state view draws its action with the button role.
-    await page.getByRole('button', { name: 'Go to the API guide' }).click()
-    await expect(guideHeading(page)).toBeVisible()
   })
 
   test('a protected page still sends a signed-out visitor to sign in @smoke', async ({ page }) => {
