@@ -90,7 +90,7 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     return { kind: 'connected', connection: withOpenCounts(record) }
   },
   async sync(connectionId, workspaceId) {
-    await simulateMockLoading()
+    await simulateMockLoading('sync')
     requireAdmin(workspaceId)
     const store = readStore()
     const record = findAccount(store[workspaceId], connectionId)

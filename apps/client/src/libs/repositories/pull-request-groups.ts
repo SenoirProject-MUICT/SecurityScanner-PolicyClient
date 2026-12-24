@@ -19,8 +19,15 @@ export const CHECKS_FILTER_OPTIONS: Array<{ value: PullRequestChecksFilter; labe
   { value: 'success', label: 'Passed' },
 ]
 
-export function repositoryName(request: Pick<ReviewRequest, 'repositoryFullName'>) {
-  return request.repositoryFullName.split('/').pop() || request.repositoryFullName
+export function repositoryName(request: Pick<ReviewRequest, 'repositoryFullName'>, shared?: ReadonlySet<string>) {
+  const name = request.repositoryFullName.split('/').pop() || request.repositoryFullName
+  return shared?.has(name) ? request.repositoryFullName : name
+}
+
+/** Names more than one repository goes by (the same name under two accounts), so those are shown in full. */
+export function sharedRepositoryNames(repositories: readonly { name: string }[]): ReadonlySet<string> {
+  const seen = new Set<string>()
+  return new Set(repositories.map((repository) => repository.name).filter((name) => seen.size === seen.add(name).size))
 }
 
 export function readFilters(params: URLSearchParams): PullRequestFilters {
@@ -49,14 +56,14 @@ export function sheetFilterCount(filters: PullRequestFilters) {
   return filters.repos.length + filters.authors.length + (filters.checks ? 1 : 0) + (filters.hideDrafts ? 1 : 0)
 }
 
-export function applyFilters(requests: ReviewRequest[], filters: PullRequestFilters) {
+export function applyFilters(requests: ReviewRequest[], filters: PullRequestFilters, shared?: ReadonlySet<string>) {
   const term = filters.query.trim().toLowerCase()
   return requests.filter((request) =>
-    (!filters.repos.length || filters.repos.includes(repositoryName(request)))
+    (!filters.repos.length || filters.repos.includes(repositoryName(request, shared)))
     && (!filters.checks || request.checksState === filters.checks)
     && (!filters.authors.length || filters.authors.includes(request.author.login))
     && (!filters.hideDrafts || !request.isDraft)
-    && (!term || [request.title, request.author.login, request.sourceBranch, `#${request.number}`, repositoryName(request)].some((value) => value.toLowerCase().includes(term))))
+    && (!term || [request.title, request.author.login, request.sourceBranch, `#${request.number}`, repositoryName(request, shared)].some((value) => value.toLowerCase().includes(term))))
 }
 
 /**

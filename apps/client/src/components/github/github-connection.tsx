@@ -44,8 +44,20 @@ export function GithubConnection() {
     setDisconnectTarget(null)
   }
 
+  const unreadable = <>
+    <span className="app-settings-status is-danger"><i aria-hidden="true" />Can’t read the GitHub connection</span>
+    <p className="app-settings-github-description">{statusError || connectionQuery.error || 'Try again in a moment.'}</p>
+    <div className="app-settings-github-actions"><Button type="button" variant="outline" size="sm" className={`${buttonClass} settings-button-secondary`} onClick={() => void (connectionQuery.error ? connectionQuery.refetch() : refetch())}>Try again</Button></div>
+  </>
+  const openAppSettings = <div className="app-settings-github-actions">
+    <Button type="button" className={`${buttonClass} settings-button-primary app-settings-connect`} onClick={(event) => openSettings('admin-github', event.currentTarget)}>
+      Open GitHub App settings
+    </Button>
+  </div>
+  const hasAccounts = connections.length > 0
+
   let body
-  if (isStatusLoading || isAccessLoading || connectionQuery.isLoading || (status?.configured === false && isPlatformRoleLoading)) {
+  if (isAccessLoading || connectionQuery.isLoading || (!hasAccounts && (isStatusLoading || (status?.configured === false && isPlatformRoleLoading)))) {
     body = <div className="gh-account" aria-hidden="true">
       <Skeleton className="settings-skeleton app-settings-skeleton-mark" />
       <div className="app-settings-skeleton-lines">
@@ -53,31 +65,39 @@ export function GithubConnection() {
         <Skeleton className="settings-skeleton app-settings-skeleton-line-sm" />
       </div>
     </div>
+  } else if (hasAccounts) {
+    // The accounts stay listed whatever the App's state: this is the only place to disconnect them.
+    body = <>
+      {!isStatusLoading && (!status || connectionQuery.error)
+        ? <div className="app-settings-github-copy mb-4">{unreadable}</div>
+        : status?.configured === false && <div className="app-settings-github-copy mb-4">
+          <p className="app-settings-github-description">GitHub isn’t set up on this server, so these accounts can’t sync.{!isPlatformOwner && ' Ask the platform owner to connect a GitHub App in Administration.'}</p>
+          {isPlatformOwner && openAppSettings}
+        </div>}
+      <ul className="gh-accounts" aria-label="Connected GitHub accounts">
+        {connections.map((connection) => <AccountLine
+          key={connection.id}
+          connection={connection}
+          manageUrl={safeHttpsUrl(connection.manageUrl) ?? safeHttpsUrl(status?.appUrl)}
+          canManage={canConnect}
+          onDisconnect={() => { hasDisconnected.current = false; setDisconnectTarget(connection) }}
+        />)}
+      </ul>
+      {connections.length > 1 && <p className="gh-note">New workspaces use one account. You can keep {connections.length === 2 ? 'both' : 'all'} of these, but once one is disconnected it can’t come back while {connections.length === 2 ? 'the other' : 'another'} is connected.</p>}
+    </>
   } else if (!status || connectionQuery.error) {
-    body = <div className="app-settings-github-copy">
-      <span className="app-settings-status is-danger"><i aria-hidden="true" />Can’t read the GitHub connection</span>
-      <p className="app-settings-github-description">{statusError || connectionQuery.error || 'Try again in a moment.'}</p>
-      <div className="app-settings-github-actions"><Button type="button" variant="outline" size="sm" className={`${buttonClass} settings-button-secondary`} onClick={() => void (connectionQuery.error ? connectionQuery.refetch() : refetch())}>Try again</Button></div>
-    </div>
+    body = <div className="app-settings-github-copy">{unreadable}</div>
   } else if (!status.configured) {
     body = <div className="app-settings-github-copy">
       <strong className="app-settings-heading">Not connected</strong>
       {isPlatformOwner
         ? <>
           <p className="app-settings-github-description">Connect a GitHub App for this server first, then install it for this workspace. Your policies work without it.</p>
-          <div className="app-settings-github-actions">
-            <Button
-              type="button"
-              className={`${buttonClass} settings-button-primary app-settings-connect`}
-              onClick={(event) => openSettings('admin-github', event.currentTarget)}
-            >
-              Open GitHub App settings
-            </Button>
-          </div>
+          {openAppSettings}
         </>
         : <p className="app-settings-github-description">GitHub isn’t set up on this server yet. Ask the platform owner to connect a GitHub App in Administration first. Your policies work without it.</p>}
     </div>
-  } else if (!(status.installation.connected && connections.length > 0)) {
+  } else {
     // The App's own account is never this workspace's: until its owner links one, there is nothing to name.
     body = <div className="app-settings-github-copy">
       <strong className="app-settings-heading">Not connected</strong>
@@ -92,19 +112,6 @@ export function GithubConnection() {
         </>
         : <p className="app-settings-github-description">Ask the workspace owner to connect GitHub. Your policies work without it.</p>}
     </div>
-  } else {
-    body = <>
-      <ul className="gh-accounts" aria-label="Connected GitHub accounts">
-        {connections.map((connection) => <AccountLine
-          key={connection.id}
-          connection={connection}
-          manageUrl={safeHttpsUrl(connection.manageUrl) ?? safeHttpsUrl(status.appUrl)}
-          canManage={canConnect}
-          onDisconnect={() => { hasDisconnected.current = false; setDisconnectTarget(connection) }}
-        />)}
-      </ul>
-      {connections.length > 1 && <p className="gh-note">New workspaces use one account. You can keep {connections.length === 2 ? 'both' : 'all'} of these, but once one is disconnected it can’t come back while {connections.length === 2 ? 'the other' : 'another'} is connected.</p>}
-    </>
   }
 
   return <>

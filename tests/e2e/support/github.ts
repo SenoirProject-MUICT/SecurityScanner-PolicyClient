@@ -52,10 +52,11 @@ export async function setAwaitingPermission(page: Page, login: string) {
 
 /**
  * Gives a connected mock workspace a second account, as one that connected two before the one-account rule
- * still has. It copies the first account under new ids, with `legacy-` repository names. Reload afterwards.
+ * still has. It copies the first account under new ids, with `legacy-` repository names except `payments-api`,
+ * which both accounts have. Reload afterwards.
  */
-export async function seedSecondAccount(page: Page, workspaceId: string, options: { login: string; status?: string; age?: number }) {
-  await page.evaluate(({ workspaceId, login, status, age }) => {
+export async function seedSecondAccount(page: Page, workspaceId: string, options: { login: string; status?: string; syncError?: string; age?: number }) {
+  await page.evaluate(({ workspaceId, login, status, syncError, age }) => {
     const key = 'policy-desk.repositories.v2'
     type Repository = { name: string; fullName: string; lastSyncedAt: string | null }
     type Record_ = { connection: { id: string; accountLogin: string; status: string; lastSyncedAt: string | null; manageUrl: string; repositories: Repository[] }; requests: { repositoryFullName: string }[]; syncCount: number; others?: Record_[] }
@@ -63,12 +64,15 @@ export async function seedSecondAccount(page: Page, workspaceId: string, options
     const record = store[workspaceId]!
     const copy = JSON.parse(JSON.stringify(record).replaceAll(record.connection.id, crypto.randomUUID())) as Record_
     delete copy.others
-    Object.assign(copy.connection, { accountLogin: login, manageUrl: `https://github.com/organizations/${login}/settings/installations/1`, ...(status ? { status } : {}) })
+    Object.assign(copy.connection, { accountLogin: login, manageUrl: `https://github.com/organizations/${login}/settings/installations/1`, ...(status ? { status } : {}), ...(syncError ? { syncError } : {}) })
     for (const repository of copy.connection.repositories) {
-      repository.name = `legacy-${repository.name}`
+      if (repository.name !== 'payments-api') repository.name = `legacy-${repository.name}`
       repository.fullName = `${login}/${repository.name}`
     }
-    for (const request of copy.requests) request.repositoryFullName = `${login}/legacy-${request.repositoryFullName.split('/')[1]}`
+    for (const request of copy.requests) {
+      const name = request.repositoryFullName.split('/')[1]
+      request.repositoryFullName = `${login}/${name === 'payments-api' ? name : `legacy-${name}`}`
+    }
     if (age !== undefined) {
       const then = new Date(Date.now() - age).toISOString()
       for (const { connection } of [record, copy]) {

@@ -74,12 +74,12 @@ export function GithubSyncMenu({ connections, problem, canManage, isSyncing, tri
           <DropdownMenuSeparator />
           {canManage
             ? <>
-                <DropdownMenuItem disabled={isSyncing} onClick={onSync}><RefreshCw aria-hidden="true" />Sync now</DropdownMenuItem>
-                {connections.map((connection) => <DropdownMenuLinkItem key={connection.id} href={connection.manageUrl} target="_blank" rel="noreferrer" className="[overflow-wrap:anywhere]">
+                <DropdownMenuItem disabled={isSyncing} className="max-sm:min-h-11" onClick={onSync}><RefreshCw aria-hidden="true" />Sync now</DropdownMenuItem>
+                {connections.map((connection) => <DropdownMenuLinkItem key={connection.id} href={connection.manageUrl} target="_blank" rel="noreferrer" className="max-sm:min-h-11 [overflow-wrap:anywhere]">
                   <ExternalLink aria-hidden="true" />{connections.length === 1 ? 'Manage access on GitHub' : `Manage ${connection.accountLogin} on GitHub`}
                 </DropdownMenuLinkItem>)}
                 <DropdownMenuSeparator />
-                <DropdownMenuLinkItem closeOnClick render={<Link to={settingsPath} />}><Settings aria-hidden="true" />GitHub settings</DropdownMenuLinkItem>
+                <DropdownMenuLinkItem closeOnClick className="max-sm:min-h-11" render={<Link to={settingsPath} />}><Settings aria-hidden="true" />GitHub settings</DropdownMenuLinkItem>
               </>
             : <p className="px-2 py-1.5 text-xs text-muted-foreground">Only the workspace owner can connect, sync, or disconnect GitHub.</p>}
         </DropdownMenuContent>

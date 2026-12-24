@@ -3,6 +3,8 @@ import { OUT_OF_DATE_AFTER_MS } from '../../../apps/client/src/libs/repositories
 import { horizontalOverflow } from '../support/app'
 import { connectGithub } from '../support/code-review'
 import { expect, test, type Team } from '../support/fixtures'
+import { seedMockWorkspaces } from '../support/mock-workspaces'
+import { navLink, workspaceMenuButton } from '../support/sidebar'
 import { githubRegion, seedSecondAccount } from '../support/github'
 
 test.skip(({ mode }) => mode !== 'mock', 'The server takes one account per workspace; only the mock can seed a second one.')
@@ -14,9 +16,9 @@ const account = (page: Page, login: string) => accounts(page).filter({ hasText: 
 const repositories = (page: Page) => page.getByRole('region', { name: 'Repositories' })
 const syncMenu = (page: Page) => page.getByRole('main').getByRole('button', { name: /^(Synced|Syncing|Not synced|GitHub|\d+ repositor)/ })
 
-async function twoAccounts(team: Team, options: { status?: string; age?: number; viewport?: { width: number; height: number } } = {}) {
+async function twoAccounts(team: Team, options: { status?: string; syncError?: string; age?: number; viewport?: { width: number; height: number } } = {}) {
   const page = await connectGithub(team, options.viewport)
-  await seedSecondAccount(page, team.workspaceId, { login: second, status: options.status, age: options.age })
+  await seedSecondAccount(page, team.workspaceId, { login: second, status: options.status, syncError: options.syncError, age: options.age })
   await page.reload()
   return page
 }
@@ -78,7 +80,7 @@ test.describe('A workspace with two GitHub accounts', () => {
     await expect(page.getByRole('tab', { name: /^Repositories 6/ })).toBeVisible()
     await expect(page.getByRole('tab', { name: /^Open 10/ })).toBeVisible()
     await expect(repositories(page).getByRole('link')).toHaveCount(6)
-    await expect(repositories(page).getByRole('link').filter({ hasText: 'legacy-payments-api' })).toBeVisible()
+    await expect(repositories(page).getByRole('link').filter({ hasText: 'legacy-policydesk-web' })).toBeVisible()
   })
 
   test('counts the merged pull requests of both accounts @regression', async ({ team }) => {
@@ -131,6 +133,82 @@ test.describe('A workspace with two GitHub accounts', () => {
     await expect(page.getByRole('dialog')).toContainText('legacy-docs-site')
   })
 
+  test('tells apart two repositories with the same name @regression', async ({ team }) => {
+    const page = await twoAccounts(team)
+    const both = [`${first}/payments-api`, `${second}/payments-api`]
+
+    for (const fullName of both) await expect(repositories(page).getByRole('link', { name: new RegExp(`^${fullName}, `) })).toBeVisible()
+    await expect(repositories(page).getByRole('link', { name: /^policydesk-web, / })).toBeVisible()
+
+    await page.getByRole('tab', { name: /^Open/ }).click()
+    await page.getByRole('button', { name: /^Filters/ }).click()
+    const filters = page.getByRole('dialog')
+    for (const fullName of both) await expect(filters.getByRole('checkbox', { name: fullName })).toBeVisible()
+    await filters.getByRole('checkbox', { name: both[1] }).click()
+    await page.keyboard.press('Escape')
+
+    await expect(page.getByRole('main').getByText(both[1]!, { exact: true })).not.toHaveCount(0)
+    await expect(page.getByRole('main').getByText(both[0]!, { exact: true })).toHaveCount(0)
+  })
+
+  test('syncs only the account whose notice was used @regression', async ({ team }) => {
+    const page = await twoAccounts(team, { syncError: 'GitHub did not answer.' })
+
+    await page.getByRole('status', { name: 'Sync problem' }).getByRole('button', { name: 'Try again' }).click()
+
+    await expect(page.getByRole('status', { name: 'Sync problem' })).toHaveCount(0)
+    const synced = await page.evaluate((workspaceId) => {
+      const record = JSON.parse(localStorage.getItem('policy-desk.repositories.v2')!)[workspaceId]
+      return [record.syncCount, record.others[0].syncCount]
+    }, team.workspaceId)
+    expect(synced).toEqual([0, 1])
+  })
+
+  test('returns focus to Add repositories after the dialog opened from its menu @a11y', async ({ team }) => {
+    const page = await twoAccounts(team)
+    const add = page.getByRole('button', { name: 'Add repositories' })
+
+    await add.click()
+    await page.getByRole('menuitem', { name: second }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(add).toBeFocused()
+  })
+
+  test('gives the menu items 44px targets on a phone @mobile', async ({ team }) => {
+    const page = await twoAccounts(team, { viewport: { width: 390, height: 844 } })
+
+    for (const trigger of [page.getByRole('button', { name: /^Add/ }), syncMenu(page)]) {
+      await trigger.click()
+      const items = page.getByRole('menuitem')
+      await expect(items).not.toHaveCount(0)
+      for (const item of await items.all()) await expect.poll(async () => (await item.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('menu')).toHaveCount(0)
+    }
+  })
+
+  for (const [state, breakApp] of [
+    ['the server has no GitHub App', () => localStorage.removeItem('policy-desk.github-app.v1')],
+    ['the app status cannot be read', () => sessionStorage.setItem('mock-github-app', 'unavailable')],
+  ] as const) {
+    test(`still lists and disconnects accounts when ${state} @regression`, async ({ team }) => {
+      const page = await twoAccounts(team)
+      await page.evaluate(breakApp)
+      await openSettings(page, team)
+
+      await expect(accounts(page)).toHaveCount(2)
+      await expect(githubRegion(page).getByText(state.includes('no GitHub') ? /GitHub isn’t set up on this server/ : 'Can’t read the GitHub connection')).toBeVisible()
+      await account(page, second).getByRole('button', { name: `Disconnect ${second}…` }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect', exact: true }).click()
+
+      await expect(accounts(page)).toHaveCount(1)
+      await expect(account(page, first)).toBeVisible()
+    })
+  }
+
   test('says which account is suspended @regression', async ({ team }) => {
     const page = await twoAccounts(team, { status: 'suspended' })
 
@@ -155,4 +233,24 @@ test.describe('A workspace with two GitHub accounts', () => {
     }
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
   })
+})
+
+test('a sync still running in one workspace does not show in another @regression', async ({ page }) => {
+  const ids = await seedMockWorkspaces(page, [{ name: 'Alpha', role: 'owner' }, { name: 'Beta', role: 'owner' }])
+  for (const id of [ids.Beta!, ids.Alpha!]) {
+    await page.goto(`/${id}/repositories?view=repositories`)
+    await page.getByRole('button', { name: 'Connect GitHub' }).click()
+    await expect(repositories(page)).toBeVisible()
+  }
+  const sync = page.getByRole('main').getByRole('button', { name: 'Sync now' })
+  await page.evaluate(() => sessionStorage.setItem('mock-delay:sync', '60000'))
+  await sync.click()
+  await expect(sync).toBeDisabled()
+
+  await workspaceMenuButton(page).click()
+  await page.getByRole('menuitemradio', { name: 'Beta' }).click()
+  await expect(page).toHaveURL(new RegExp(ids.Beta!))
+  await navLink(page, 'Repository').click()
+
+  await expect(sync).toBeEnabled()
 })

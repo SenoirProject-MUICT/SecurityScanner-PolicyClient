@@ -17,6 +17,7 @@ import { RepositoryList, RepositoryListSkeleton } from '@/components/repository-
 import { formatAsOf } from '@/libs/repositories/format'
 import { useMergedCount } from '@/libs/repositories/merged-count'
 import { isFirstImport, useGithubStatus, useRepositoryConnectionActions, useRepositoryConnections } from '@/libs/repositories/hooks'
+import { sharedRepositoryNames } from '@/libs/repositories/pull-request-groups'
 import { connectionProblem, countsAsOf } from '@/libs/repositories/sync-health'
 import type { GithubCallbackReason } from '@/libs/repositories/callback'
 import { useConnectGithub } from '@/libs/repositories/use-connect-github'
@@ -65,6 +66,7 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
   const oldIds = new Set(oldAccounts.flatMap((account) => account.repositories.map((repository) => repository.id)))
   const total = repositories.reduce((sum, repository) => sum + repository.openRequestCount, 0)
   const linkedIds = repositories.map((repository) => repository.id)
+  const sharedNames = sharedRepositoryNames(repositories)
   const syncKey = repositories.map((repository) => `${repository.id}:${repository.syncStatus}:${repository.lastSyncedAt}:${repository.openRequestCount}`).join('|')
   const withOpen = repositories.filter((repository) => repository.openRequestCount > 0).length
   const mergedCount = useMergedCount(accounts.map((account) => account.id), syncKey, repositories.length > 0)
@@ -141,8 +143,8 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
                 <TabsTrigger value="merged">Merged{mergedCount !== null && <> <span className="ml-1 text-muted-foreground tabular-nums">{mergedCount}<span className="sr-only"> pull {mergedCount === 1 ? 'request' : 'requests'}</span></span></>}</TabsTrigger>
                 <TabsTrigger value="repositories">Repositories <span className="ml-1 text-muted-foreground tabular-nums">{repositories.length}</span></TabsTrigger>
               </TabsList>
-              <TabsContent value="open">{notice}<AllPullRequests state="open" linkedRepositoryIds={linkedIds} isImporting={isImporting} syncKey={syncKey} /></TabsContent>
-              <TabsContent value="merged">{notice}<AllPullRequests state="merged" linkedRepositoryIds={linkedIds} isImporting={isImporting} syncKey={syncKey} /></TabsContent>
+              <TabsContent value="open">{notice}<AllPullRequests state="open" linkedRepositoryIds={linkedIds} isImporting={isImporting} syncKey={syncKey} sharedNames={sharedNames} /></TabsContent>
+              <TabsContent value="merged">{notice}<AllPullRequests state="merged" linkedRepositoryIds={linkedIds} isImporting={isImporting} syncKey={syncKey} sharedNames={sharedNames} /></TabsContent>
               <TabsContent value="repositories"><RepositoryList repositories={repositories} oldIds={oldIds} isSyncing={isSyncing} now={now} notice={notice} /></TabsContent>
             </Tabs>
           : importing ? <RepositoryListSkeleton />
@@ -164,7 +166,7 @@ function AddRepositories({ accounts, disabled = false, variant = 'default', clas
   return <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant={variant} className={className} disabled={disabled} />}>{children}</DropdownMenuTrigger>
     <DropdownMenuContent align="end">
-      {accounts.map((account) => <DropdownMenuItem key={account.id} disabled={account.status !== 'active'} className="[overflow-wrap:anywhere]" onClick={() => onChoose(account.id)}>{account.accountLogin}</DropdownMenuItem>)}
+      {accounts.map((account) => <DropdownMenuItem key={account.id} disabled={account.status !== 'active'} className="max-sm:min-h-11 [overflow-wrap:anywhere]" onClick={() => onChoose(account.id)}>{account.accountLogin}</DropdownMenuItem>)}
     </DropdownMenuContent>
   </DropdownMenu>
 }

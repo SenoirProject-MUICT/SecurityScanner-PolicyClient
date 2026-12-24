@@ -30,6 +30,7 @@ import {
   type RepositorySortKey,
   type RepositoryVisibilityFilter,
 } from '@/libs/repositories/list-model'
+import { sharedRepositoryNames } from '@/libs/repositories/pull-request-groups'
 import { isOutOfDate } from '@/libs/repositories/sync-health'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -55,6 +56,7 @@ export function RepositoryList({ repositories, oldIds, isSyncing, now, notice }:
   const scanners = useScannerStatuses(repositories.filter((repository) => repository.isLinked).map(({ id, name }) => ({ id, name })))
 
   useSlashFocus(filterRef)
+  const sharedNames = sharedRepositoryNames(repositories)
 
   const languages = useMemo(() => collectLanguages(repositories), [repositories])
   const hasInternal = useMemo(() => repositories.some((repository) => effectiveVisibility(repository) === 'internal'), [repositories])
@@ -179,6 +181,7 @@ export function RepositoryList({ repositories, oldIds, isSyncing, now, notice }:
             <li key={repository.id} className="min-w-0">
               <RepositoryRow
                 repository={repository}
+                name={sharedNames.has(repository.name) ? repository.fullName : repository.name}
                 details={details.get(repository.id)}
                 scanner={scanners.get(repository.id) ?? 'checking'}
                 isConnectionOld={oldIds.has(repository.id)}
@@ -230,6 +233,8 @@ export function RepositoryListSkeleton() {
 
 type RowProps = {
   repository: ConnectedRepository
+  /** The short name, or the full one when another account has a repository called the same. */
+  name: string
   details: RepositoryAttentionSummary | undefined
   scanner: ScannerRowState
   isConnectionOld: boolean
@@ -237,7 +242,7 @@ type RowProps = {
   now: number
 }
 
-function RepositoryRow({ repository, details, scanner, isConnectionOld, isSyncing, now }: RowProps) {
+function RepositoryRow({ repository, name, details, scanner, isConnectionOld, isSyncing, now }: RowProps) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const failed = repository.syncStatus === 'failed'
   const outOfDate = isOutOfDate(repository.lastSyncedAt, now)
@@ -257,7 +262,7 @@ function RepositoryRow({ repository, details, scanner, isConnectionOld, isSyncin
 
   // The row's accessible name is built explicitly so decorative metadata stays quiet for screen readers.
   const spoken = [
-    repository.name,
+    name,
     visibility,
     isUnknown ? 'pull requests not counted yet' : `${count} open pull ${count === 1 ? 'request' : 'requests'}${isOld && repository.lastSyncedAt ? `, as of ${formatAsOf(repository.lastSyncedAt)}` : ''}`,
     hasDetails && details!.failing > 0 && `${details!.failing} with failing checks`,
@@ -280,7 +285,7 @@ function RepositoryRow({ repository, details, scanner, isConnectionOld, isSyncin
   >
     <div aria-hidden="true" className="flex min-w-0 flex-1 flex-col gap-1.5">
       <div className="flex min-w-0 items-center gap-2">
-        <span className="truncate text-[15px] font-semibold text-foreground">{repository.name}</span>
+        <span className="truncate text-[15px] font-semibold text-foreground">{name}</span>
         <Badge variant="outline" className="h-5 shrink-0 px-2 text-[11px] font-normal text-muted-foreground">{visLabel}</Badge>
         <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground sm:hidden" />
       </div>
