@@ -116,10 +116,12 @@ export function SecurityReviewsPage() {
 
   function renderEntry(review: ScanReview) {
     const title = context.title(review)
+    // The list shows the number after the title; the actions name the review in full.
+    const named = review.pr_number != null ? `${title} #${review.pr_number}` : title
     return <ReviewEntry review={review} to={withWorkspaceId(`/security-reviews/${review.id}`, workspaceId)} title={title} repository={context.repositoryName(review)}
       assigneeName={(tab === 'done' ? review.decided_by : review.assignee_id) ? nameOf(tab === 'done' ? review.decided_by : review.assignee_id) : null} currentUserId={me} types={types}
-      taking={actions.take.isPending} onTake={() => run(actions.take.mutateAsync(review.id), `You took ${title}`)}
-      actions={<AssigneeMenu reviewers={reviewers} fewest={fewest} currentUserId={me} assigneeId={review.assignee_id} label={title} disabled={actions.assign.isPending}
+      taking={actions.take.isPending} onTake={() => run(actions.take.mutateAsync(review.id), `You took ${named}`)}
+      actions={<AssigneeMenu reviewers={reviewers} fewest={fewest} currentUserId={me} assigneeId={review.assignee_id} label={named} disabled={actions.assign.isPending}
         onAssign={(userId) => run(actions.assign.mutateAsync({ reviewId: review.id, userId }), `Reassigned to ${nameOf(userId)}`)} />} />
   }
 }
