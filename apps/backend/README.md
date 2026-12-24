@@ -214,6 +214,7 @@ Webhooks deliver changes as they happen. GitHub cannot reach a local API, so wit
 - `POLICYDESK_APP_BASE_URL` and `POLICYDESK_CORS_ORIGINS` with the production web address.
 - `POLICYDESK_SUPABASE_URL`, `POLICYDESK_SUPABASE_ANON_KEY`, `POLICYDESK_SUPABASE_SERVICE_ROLE_KEY`, and `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY`.
 - The client build needs `VITE_API_BASE_URL` only. Never give it any of the secrets above.
+- The web client sends `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` from the Vite dev server and `vite preview`. This repository does not serve the built `dist/` folder, so if you host it yourself, send those two headers from your web server or CDN, so other websites cannot show Zentra in a frame.
 
 **Database:** apply every file in `supabase/migrations/` in filename order. A database that predates repository integration needs `20261022000000_repository_integrations.sql`, `20261023000000_repository_linking.sql`, `20261024000000_repository_connection_sync.sql`, and `20261025120000_pull_request_actions.sql`.
 
