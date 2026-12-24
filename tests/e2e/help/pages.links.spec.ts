@@ -74,6 +74,8 @@ test.describe('Help site: addresses', () => {
       await page.clock.pauseAt(Date.now() + 60_000)
 
       await pageLink(page, 'Shapes').click()
+      // The 0.3 seconds are counted from here; the clock must not move before it.
+      await expect(page.getByRole('main')).toHaveAttribute('data-loading', 'true')
       await page.clock.runFor(200)
       await expect(page.getByRole('heading', { level: 1, name: 'Every element, one system' })).toBeVisible()
       await expect(loading(page)).toHaveCount(0)

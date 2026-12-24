@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigation, useNavigationType } from 'react-router'
 import { useTheme } from 'next-themes'
 import { Moon, Sun } from 'lucide-react'
@@ -38,7 +38,9 @@ export function HelpShell() {
   const main = useRef<HTMLElement>(null)
   const shown = useRef(location)
   const navigation = useNavigationType()
-  useEffect(() => {
+  // A layout effect: the keyboard moves before the scrolled page is seen, so a quick Tab leaves from the
+  // new place. ScrollRestoration, a child, has scrolled by the time this runs.
+  useLayoutEffect(() => {
     const last = shown.current
     if (last === location) return
     shown.current = location
@@ -74,7 +76,7 @@ export function HelpShell() {
     {topic && topic.pages.length > 1 && <nav className="help-pages" aria-label={`${topic.name} pages`}>
       {topic.pages.map(({ route, menu }) => <NavLink key={route} to={route} end>{menu}</NavLink>)}
     </nav>}
-    <main id="help-main" ref={main} className="help-main" tabIndex={-1}>
+    <main id="help-main" ref={main} className="help-main" tabIndex={-1} data-loading={loading || undefined}>
       <HelpLoading loading={loading}><Outlet /></HelpLoading>
     </main>
   </div>

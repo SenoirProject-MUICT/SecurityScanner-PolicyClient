@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StateView } from '@/components/state-view/state-view'
 
@@ -10,7 +10,8 @@ export function HelpLoading({ loading, children }: { loading: boolean; children?
   // Set only when the wait was long, to the height that keeps the scroll position where it was.
   const [height, setHeight] = useState<number | null>(null)
 
-  useEffect(() => {
+  // A layout effect, so the wait is counted from the moment the page is marked as loading.
+  useLayoutEffect(() => {
     if (!loading) return
     const timer = window.setTimeout(() => setHeight(document.getElementById('help-main')?.offsetHeight ?? 0), 300)
     return () => {
