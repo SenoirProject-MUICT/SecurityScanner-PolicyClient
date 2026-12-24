@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { PageHeading } from '@/components/page-heading'
+import { ReviewRecord } from '@/components/scan-history/review-record'
 import { StateView } from '@/components/state-view/state-view'
 import { GithubDelivery } from '@/components/scan-reviews/github-delivery'
 import { ReviewEvidence } from '@/components/scan-reviews/review-evidence'
@@ -36,18 +37,23 @@ export function SecurityReviewPage() {
   const { nameOf } = useReviewers(open.reviews)
   const actions = useScanReviewActions()
   const review = detail.review
-  const files = useReviewFiles(reviewId, [...new Set(detail.findings.map((finding) => finding.path))])
+  const files = useReviewFiles(reviewId, review?.repository_disconnected_at ? [] : [...new Set(detail.findings.map((finding) => finding.path))])
   // Breadcrumb steps get the workspace prefix from the shell; direct links need it added here.
   const queuePath = '/security-reviews'
   const queueHref = withWorkspaceId(queuePath, workspaceId)
   const title = review ? context.title(review) : 'Review'
   const outdatedWorkflow = useOutdatedWorkflow(context.repositoryList.find((repo) => repo.id === review?.repository_id) ?? null)
-  usePageBreadcrumb([{ label: 'Security reviews', to: queuePath }, detail.isLoading ? { label: 'Review', pending: true } : { label: review ? `${title}${review.pr_number != null ? ` #${review.pr_number}` : ''}` : 'Review' }])
+  // A disconnected repository's review is part of that repository's history.
+  const gone = review?.repository_disconnected_at ? context.disconnected.find((repo) => repo.id === review.repository_id) ?? null : null
+  usePageBreadcrumb(review?.repository_disconnected_at
+    ? [{ label: 'Repository', to: '/repositories' }, { label: gone?.name ?? 'Repository', to: `/repositories/${review.repository_id}` }, { label: review.pr_number != null ? `#${review.pr_number}` : 'Review' }]
+    : [{ label: 'Security reviews', to: queuePath }, detail.isLoading ? { label: 'Review', pending: true } : { label: review ? `${title}${review.pr_number != null ? ` #${review.pr_number}` : ''}` : 'Review' }])
   // The scan this visit started on. A later one resets the form, so nothing chosen for it is saved unread.
   const [opened, setOpened] = useState<{ id: string; scan: string } | null>(null)
   if (review && opened?.id !== review.id) setOpened({ id: review.id, scan: review.scan_run_id })
 
-  if (detail.isLoading) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
+  // A record names its account, so it waits for that list instead of correcting itself on screen.
+  if (detail.isLoading || (review?.repository_disconnected_at && context.disconnectedLoading)) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
     <LoadingStatus label="Loading review"><div className="grid gap-9 lg:grid-cols-[minmax(0,1fr)_440px]"><div><Skeleton className="h-6 w-64" /><Skeleton className="mt-4 h-40 w-full" /></div><Skeleton className="h-96 w-full" /></div></LoadingStatus></div>
   if (!review) {
     const forbidden = detail.errorStatus === 403
@@ -55,6 +61,8 @@ export function SecurityReviewPage() {
       : forbidden ? <StateView kind="no-access" title="Only security admins and owners can open reviews" description="Ask a workspace owner to change your role if you need to review scans." action={{ label: 'Back to Overview', href: withWorkspaceId('/', workspaceId) }} />
       : <StateView kind="error" title="Couldn’t load this review" description={detail.error || 'Something went wrong.'} action={{ label: 'Try again', onClick: detail.refetch }} secondaryAction={{ label: 'Back to Security reviews', href: queueHref }} />}</div>
   }
+
+  if (review.repository_disconnected_at) return <ReviewRecord review={review} detail={detail} repository={gone} nameOf={nameOf} />
 
   const request = context.requestOf(review)
   const carried = detail.events.some((event) => event.kind === 'carried_over')

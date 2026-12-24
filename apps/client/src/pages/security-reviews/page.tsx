@@ -46,6 +46,9 @@ export function SecurityReviewsPage() {
     const matches = list.filter((review) => (!filters.repo || review.repository_id === filters.repo) && (!filters.reviewer || (tab === 'done' ? review.decided_by : review.assignee_id) === filters.reviewer) && (!filters.severity || review.suggested_severity === filters.severity))
     return [...matches].sort((a, b) => tab === 'done' ? (b.decided_at ?? '').localeCompare(a.decided_at ?? '') : a.created_at.localeCompare(b.created_at))
   }, [tab, open.reviews, source.reviews, me, filters.repo, filters.reviewer, filters.severity])
+  // Reviews of a disconnected repository wait outside these lists; one line says where.
+  const holding = context.disconnected.filter((repo) => repo.open_review_count)
+  const held = holding.reduce((sum, repo) => sum + (repo.open_review_count ?? 0), 0)
   const mineCount = open.reviews.filter((review) => review.assignee_id === me).length
 
   function update(next: Record<string, string>) {
@@ -86,6 +89,7 @@ export function SecurityReviewsPage() {
       </div>
     </Tabs>
 
+    {tab !== 'done' && held > 0 && <p className="mb-2 text-[length:var(--type-sm)] text-muted-foreground">{held} more {held === 1 ? 'is on hold because its repository is' : holding.length === 1 ? 'are on hold because their repository is' : 'are on hold because their repositories are'} disconnected. <Link to={withWorkspaceId(holding.length === 1 ? `/repositories/${holding[0]!.id}?show=on-hold` : '/repositories?view=repositories&show=disconnected', workspaceId)} className="text-foreground underline underline-offset-2">View {held === 1 ? 'it' : 'them'}</Link></p>}
     {tab === 'open' && reviewers.length > 0 && <div role="group" className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[length:var(--type-sm)] text-muted-foreground" aria-label="Open per reviewer">
       <span>Open per reviewer</span>
       {reviewers.map((reviewer) => <button key={reviewer.userId} type="button" aria-pressed={filters.reviewer === reviewer.userId} className="rounded-sm text-foreground underline-offset-2 hover:underline aria-pressed:font-semibold aria-pressed:underline max-sm:min-h-11" onClick={() => update({ reviewer: filters.reviewer === reviewer.userId ? '' : reviewer.userId })}>{reviewer.name}{reviewer.userId === me ? ' (you)' : ''} {reviewer.open}</button>)}

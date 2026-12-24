@@ -6,9 +6,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { GithubIcon } from '@/components/github-icon'
 import { PageHeading } from '@/components/page-heading'
+import { DisconnectedRepositoryView } from '@/components/scan-history/disconnected-repository'
 import { ReviewQueue } from '@/components/review-queue'
 import { ScannerPanel } from '@/components/scanner/scanner-panel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useDisconnectedRepositories } from '@/libs/disconnected-history/hooks'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { formatRelative } from '@/libs/repositories/format'
 import { useRepositoryConnections } from '@/libs/repositories/hooks'
@@ -29,9 +31,15 @@ export function RepositoryPage() {
   const canSetUp = canSetUpScanner(role)
   const setup = useSetupPullRequest({ id: repository?.id ?? '', name: repository?.name ?? '' }, canSetUp && Boolean(repository))
 
-  usePageBreadcrumb(isLoading ? [{ label: 'Repository', pending: true }] : repository ? [{ label: repository.name }] : [{ label: 'Repository' }])
+  // Only asked when no connected repository answers to this address.
+  const disconnected = useDisconnectedRepositories({ enabled: !isLoading && !repository })
+  const gone = repository ? undefined : disconnected.repositories.find((item) => item.id === repositoryId)
+  const loading = isLoading || disconnected.isLoading
+  const name = repository?.name ?? gone?.name
 
-  if (isLoading) return <div className="w-full">
+  usePageBreadcrumb(loading ? [{ label: 'Repository', pending: true }] : name ? [{ label: 'Repository', to: '/repositories' }, { label: name }].slice(gone ? 0 : 1) : [{ label: 'Repository' }])
+
+  if (loading) return <div className="w-full">
     <PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-56" />} description={<Skeleton aria-hidden="true" className="h-4 w-90 max-w-full" />} actions={<Skeleton aria-hidden="true" className="h-9 w-35 max-sm:size-11" />} />
     <LoadingStatus label="Loading repository">
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:justify-between"><Skeleton className="h-9 w-70 max-sm:h-11 max-sm:w-full" /><Skeleton className="h-9 w-80 max-sm:h-11 max-sm:w-full" /></div>
@@ -39,10 +47,13 @@ export function RepositoryPage() {
     </LoadingStatus>
   </div>
 
+  if (gone) return <DisconnectedRepositoryView repository={gone} connections={connections} />
+
+  const failure = error || disconnected.error
   if (!repository) return <div className="w-full">
-    <PageHeading title={error ? 'Couldn’t load repository' : 'Repository not available'} />
-    {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>}
-    {!error && <p className="mb-4 max-w-[60ch] text-muted-foreground">This repository is no longer linked to the workspace. An admin may have unlinked it, or removed it from the GitHub installation.</p>}
+    <PageHeading title={failure ? 'Couldn’t load repository' : 'Repository not available'} />
+    {failure && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{failure}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => { void refetch(); void disconnected.refetch() }}>Try again</Button></AlertDescription></Alert>}
+    {!failure && <p className="mb-4 max-w-[60ch] text-muted-foreground">This repository is no longer linked to the workspace. An admin may have unlinked it, or removed it from the GitHub installation.</p>}
     <Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Back to Repository</Button>
   </div>
 
