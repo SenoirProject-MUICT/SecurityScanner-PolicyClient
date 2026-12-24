@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { SHARDS } from './e2e-shards.mjs'
 
 const outcomes = new Set(['expected', 'unexpected', 'flaky', 'skipped'])
 
@@ -34,8 +35,8 @@ export function matchFailures(reports, issues) {
 function readReports() {
   const reports = []
   for (const [suite, enabled, count] of [
-    ['mock', process.env.E2E_MOCK, 2],
-    ['stack', process.env.E2E_STACK, 3],
+    ['mock', process.env.E2E_MOCK, SHARDS.mock],
+    ['stack', process.env.E2E_STACK, SHARDS.stack],
   ]) {
     if (enabled !== 'true') continue
     for (let index = 0; index < count; index++) {

@@ -35,6 +35,14 @@ Discord messages (`notify` setting): `push: always`, `schedule: changes`, `manua
 CodeQL runs from `codeql.yml` on its own triggers. The required check in the branch ruleset is **CI result**:
 a skipped job counts as passing, a failed or cancelled one does not.
 
+## E2E shards
+
+The mock and stack suites each run in three jobs. `scripts/ci/e2e-shards.mjs` gives every spec file
+to one of them, balanced by the run times in `scripts/ci/e2e-seconds.json`, so a new spec needs no
+entry. Each job should take under about 9 minutes; when they drift apart, refresh the times as the
+script's header says. To change a shard count, change `SHARDS` there and the matrix in `ci-e2e.yml`
+(a CI script test fails if they differ).
+
 ## Playwright gate
 
 The **Playwright gate** checks all enabled E2E shards together using each test's outcome after
