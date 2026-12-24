@@ -6,11 +6,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { GithubIcon } from '@/components/github-icon'
 import { PageHeading } from '@/components/page-heading'
+import { DeletedHistory } from '@/components/scan-history/deleted-history'
 import { DisconnectedRepositoryView } from '@/components/scan-history/disconnected-repository'
 import { ReviewQueue } from '@/components/review-queue'
 import { ScannerPanel } from '@/components/scanner/scanner-panel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useDisconnectedRepositories } from '@/libs/disconnected-history/hooks'
+import { useHistoryDeletion } from '@/libs/history-deletion/hooks'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { formatRelative } from '@/libs/repositories/format'
 import { useRepositoryConnections } from '@/libs/repositories/hooks'
@@ -34,10 +36,12 @@ export function RepositoryPage() {
   // Only asked when no connected repository answers to this address.
   const disconnected = useDisconnectedRepositories({ enabled: !isLoading && !repository })
   const gone = repository ? undefined : disconnected.repositories.find((item) => item.id === repositoryId)
-  const loading = isLoading || disconnected.isLoading
-  const name = repository?.name ?? gone?.name
+  // Nothing answers to this address: its history may have been deleted.
+  const deleted = useHistoryDeletion(!isLoading && !repository && !disconnected.isLoading && !gone && repositoryId ? { repositoryId } : null)
+  const loading = isLoading || disconnected.isLoading || deleted.isLoading
+  const name = repository?.name ?? gone?.name ?? deleted.deletion?.repository_name
 
-  usePageBreadcrumb(loading ? [{ label: 'Repository', pending: true }] : name ? [{ label: 'Repository', to: '/repositories' }, { label: name }].slice(gone ? 0 : 1) : [{ label: 'Repository' }])
+  usePageBreadcrumb(loading ? [{ label: 'Repository', pending: true }] : name ? [{ label: 'Repository', to: '/repositories' }, { label: name }].slice(gone || deleted.deletion ? 0 : 1) : [{ label: 'Repository' }])
 
   if (loading) return <div className="w-full">
     <PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-56" />} description={<Skeleton aria-hidden="true" className="h-4 w-90 max-w-full" />} actions={<Skeleton aria-hidden="true" className="h-9 w-35 max-sm:size-11" />} />
@@ -47,6 +51,7 @@ export function RepositoryPage() {
     </LoadingStatus>
   </div>
 
+  if (deleted.deletion) return <DeletedHistory deletion={deleted.deletion} />
   if (gone) return <DisconnectedRepositoryView repository={gone} connections={known} onRetry={() => void refetch()} />
 
   const failure = error || disconnected.error

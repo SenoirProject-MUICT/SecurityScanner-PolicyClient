@@ -7,6 +7,7 @@ from policydesk_api.api.v1.routes.features import router as features_router
 from policydesk_api.api.v1.routes.github_integration import health_router as github_health_router
 from policydesk_api.api.v1.routes.github_integration import router as github_integration_router
 from policydesk_api.api.v1.routes.health import router as health_router
+from policydesk_api.api.v1.routes.history_deletion import router as history_deletion_router
 from policydesk_api.api.v1.routes.labels import router as labels_router
 from policydesk_api.api.v1.routes.maintenance import router as maintenance_router
 from policydesk_api.api.v1.routes.me import router as me_router
@@ -61,6 +62,7 @@ api_router.include_router(repository_connections_router)
 api_router.include_router(review_requests_router)
 api_router.include_router(pull_request_checks_router)
 api_router.include_router(scans_router)
+api_router.include_router(history_deletion_router)
 api_router.include_router(scan_reviews_router)
 api_router.include_router(training_router)
 api_router.include_router(scanner_repository_router)

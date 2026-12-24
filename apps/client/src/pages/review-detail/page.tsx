@@ -6,6 +6,7 @@ import { ChangedFilesList } from '@/components/changed-files-list'
 import { PullRequestActions } from '@/components/pull-request-actions'
 import { PullRequestSpine } from '@/components/pull-request-spine'
 import { CheckStatusIcon } from '@/components/pull-request-checks'
+import { DeletedHistory } from '@/components/scan-history/deleted-history'
 import { StateView } from '@/components/state-view/state-view'
 import { PullRequestScanner } from '@/components/pull-request-scanner'
 import { PullRequestWorkflows } from '@/components/pull-request-workflows'
@@ -15,6 +16,7 @@ import { PullRequestDescription } from '@/components/pull-request-description'
 import { FilesSkeleton, MergeBarSkeleton, PullRequestSkeleton } from '@/components/pull-request-skeleton'
 import { ReviewStateBadge } from '@/components/review-request-card'
 import { useDisconnectedRepositories } from '@/libs/disconnected-history/hooks'
+import { useHistoryDeletion } from '@/libs/history-deletion/hooks'
 import { formatRelative } from '@/libs/repositories/format'
 import { usePullRequestStatus, useRepositoryConnections, useReviewRequest, useReviewRequestFiles } from '@/libs/repositories/hooks'
 import { useMediaQuery } from '@/libs/hooks/use-media-query'
@@ -58,6 +60,7 @@ export function ReviewDetailPage() {
   // A missing pull request may be one whose copy went when its repository was disconnected.
   const disconnected = useDisconnectedRepositories({ enabled: !isLoading && !request })
   const gone = request ? undefined : disconnected.repositories.find((repo) => repo.id === repositoryId)
+  const deleted = useHistoryDeletion(!isLoading && !request && !disconnected.isLoading && !gone && repositoryId ? { repositoryId } : null)
   const currentScan = scans.data?.find((scan) => scan.head_sha === headSha && scan.is_current_trusted && scan.authority === 'trusted')
   const verdict = trustedVerdict(currentScan)
   const defaultBranch = connections.flatMap((connection) => connection.repositories).find((repo) => repo.id === repositoryId)?.defaultBranch ?? request?.targetBranch ?? 'main'
@@ -82,7 +85,8 @@ export function ReviewDetailPage() {
     setSearchParams(nextParams)
   }
 
-  if (isLoading || (!request && disconnected.isLoading)) return <PullRequestSkeleton />
+  if (isLoading || (!request && disconnected.isLoading) || deleted.isLoading) return <PullRequestSkeleton />
+  if (deleted.deletion) return <DeletedHistory deletion={deleted.deletion} />
   if (!request && disconnected.error) return <StateView kind="error" headingLevel={1} title="Couldn’t load this pull request" description="Try again in a moment." action={{ label: 'Try again', onClick: () => void disconnected.refetch() }} />
   if (gone) return <StateView kind="not-found" headingLevel={1} title="This pull request’s copy is gone" description="Zentra removes copies when a repository is disconnected. Its scans and reviews are still here." action={{ label: 'View the history', onClick: () => void navigate(withWorkspaceId(repositoryPath, workspaceId)) }} />
   if (!request) {

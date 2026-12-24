@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router'
 import { PageHeading } from '@/components/page-heading'
+import { DeletedHistory } from '@/components/scan-history/deleted-history'
 import { ScanHeading } from '@/components/scan-history/scan-history-entry'
 import { ReviewEvidence } from '@/components/scan-reviews/review-evidence'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
@@ -7,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { goneBecause, scanTitle } from '@/libs/disconnected-history/format'
 import { useKeptScan } from '@/libs/disconnected-history/hooks'
+import { useHistoryDeletion } from '@/libs/history-deletion/hooks'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { shortSha } from '@/libs/repositories/format'
 import { useRepositoryConnections } from '@/libs/repositories/hooks'
@@ -21,13 +23,16 @@ export function KeptScanPage() {
   const connections = useRepositoryConnections()
   const { scan, isLoading, notFound, error, findings, findingsLoading, findingsError, refetch } = useKeptScan(scanId)
   const repositoryPath = `/repositories/${repositoryId}`
+  const deleted = useHistoryDeletion(notFound && repositoryId ? { repositoryId } : null)
+  const loading = isLoading || deleted.isLoading
 
-  usePageBreadcrumb([{ label: 'Repository', to: '/repositories' }, ...(isLoading ? [{ label: '', pending: true }] : scan
+  usePageBreadcrumb([{ label: 'Repository', to: '/repositories' }, ...(loading ? [{ label: '', pending: true }] : deleted.deletion ? [{ label: deleted.deletion.repository_name }] : scan
     ? [{ label: scan.repository.name, to: repositoryPath }, { label: scan.pr_number != null ? `#${scan.pr_number}` : 'Scan' }]
     : [{ label: 'Scan' }])])
 
-  if (isLoading) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
+  if (loading) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
     <LoadingStatus label="Loading scan"><Skeleton className="h-6 w-64" /><Skeleton className="mt-4 h-40 w-full" /></LoadingStatus></div>
+  if (deleted.deletion) return <DeletedHistory deletion={deleted.deletion} />
   if (!scan) {
     const back = { label: 'Back to the history', onClick: () => void navigate(withWorkspaceId(repositoryPath, workspaceId)) }
     return <div className="w-full">{notFound
