@@ -9,6 +9,7 @@ from policydesk_api.integrations.github import (
     GitHubAccessDenied,
     GitHubNotFound,
     GitHubRateLimited,
+    GitHubServerError,
     GitHubUnauthorized,
     GitHubUnavailable,
 )
@@ -17,7 +18,8 @@ from policydesk_api.services import repository_sync, scan_checks, scan_import
 
 logger = logging.getLogger(__name__)
 MAX_RECENT_ATTEMPTS = 5
-# Failures the next run would meet too: GitHub refusing us, GitHub down, or the database unreachable.
+# Failures the next run would meet too: GitHub refusing us or unreachable, or the database unreachable.
+# A server error is not one of them: GitHub can keep failing on a single run.
 STOPS_THE_PASS = (
     GitHubRateLimited,
     GitHubUnauthorized,
@@ -87,9 +89,9 @@ def import_runs(connection: dict, repo: dict, head_sha: str | None = None, *, cl
                     candidate,
                     source="reconciliation",
                 )
-            except STOPS_THE_PASS:
-                raise
             except Exception as error:
+                if isinstance(error, STOPS_THE_PASS) and not isinstance(error, GitHubServerError):
+                    raise
                 failed.add(subject)
                 logger.warning(
                     "Scan run import failed repository_id=%s run_id=%s attempt=%s error_type=%s",

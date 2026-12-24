@@ -13,6 +13,34 @@ router = APIRouter(tags=["scans"])
 _RUN_FIELDS = ",".join(ScanRun.model_fields)
 
 
+def _first_starts(
+    user: CurrentUser, workspace_id: str, repo_id: str, rows: list[dict]
+) -> dict[int, str]:
+    """When each run that may need rewording first started.
+
+    A re-run keeps its first attempt's event. That attempt may be on another page, or belong to no
+    pull request (a push run), so it is read apart from the listed rows.
+    """
+    runs = {row["provider_run_id"] for row in rows if row["advisory_reason"] == "base_changed"}
+    if not runs:
+        return {}
+    attempts = (
+        user.supabase.table("scan_runs")
+        .select("provider_run_id,started_at")
+        .eq("workspace_id", workspace_id)
+        .eq("repository_id", repo_id)
+        .in_("provider_run_id", sorted(runs))
+        .not_.is_("started_at", "null")
+        .order("run_attempt")  # first attempts first, should the answer be cut short
+        .execute()
+        .data
+    )
+    started: dict[int, str] = {}
+    for row in cast(list[dict], attempts):
+        started.setdefault(row["provider_run_id"], row["started_at"])
+    return started
+
+
 def _scan_history(
     user: CurrentUser, workspace_id: str, repo_id: str, number: int | None, offset: int, limit: int
 ) -> list[ScanRun]:
@@ -32,11 +60,7 @@ def _scan_history(
         .data
     )
     rows = cast(list[dict], rows)
-    # A re-run keeps its first attempt's event, so the earliest listed start is the one that counts.
-    started: dict[int, str] = {}
-    for row in sorted(rows, key=lambda row: row["run_attempt"]):
-        if row["started_at"]:
-            started.setdefault(row["provider_run_id"], row["started_at"])
+    started = _first_starts(user, workspace_id, repo_id, rows)
     return [
         ScanRun.model_validate(
             {
