@@ -77,8 +77,19 @@ export type LoadingProbe = {
 }
 
 /** Records the loader's timeline in the page from the first script onwards. */
-export async function installLoadingProbe(page: Page, appHeading: string) {
-  await page.addInitScript((heading) => {
+export async function installLoadingProbe(page: Page, appHeading: string, { fakeClock = false } = {}) {
+  await page.addInitScript(({ heading, fakeClock }) => {
+    // CSS animations ignore a fake clock and run in real time, so the mark could fade in while the
+    // page's own 150ms has not passed. On a fake clock they are tied to page time before each read.
+    const firstSeen = new WeakMap<Element, number>()
+    const tieToPageClock = (mark: Element) => {
+      const start = firstSeen.get(mark) ?? performance.now()
+      firstSeen.set(mark, start)
+      for (const animation of mark.getAnimations({ subtree: true })) {
+        animation.pause()
+        animation.currentTime = performance.now() - start
+      }
+    }
     const probe: LoadingProbe = { mountedAt: null, visibleAt: null, wrapperShown: false, exitAt: null, appAt: null, lastInkOffset: null, timers: [] }
     Object.assign(window, { __loadingProbe: probe })
     const originalSetTimeout = window.setTimeout.bind(window)
@@ -93,6 +104,7 @@ export async function installLoadingProbe(page: Page, appHeading: string) {
       const loader = document.querySelector('.workspace-loading')
       const mark = loader?.querySelector('.zentra-drawn')
       if (loader && probe.mountedAt === null) probe.mountedAt = performance.now()
+      if (fakeClock && mark) tieToPageClock(mark)
       if (mark && loader && getComputedStyle(loader).visibility !== 'hidden' && Number(getComputedStyle(mark).opacity) > 0.01 && probe.visibleAt === null) probe.visibleAt = performance.now()
       const ink = loader?.querySelector('.zentra-drawn-ink')
       if (ink) probe.lastInkOffset = parseFloat(getComputedStyle(ink).strokeDashoffset)
@@ -106,7 +118,7 @@ export async function installLoadingProbe(page: Page, appHeading: string) {
       if (probe.appAt === null) requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
-  }, appHeading)
+  }, { heading: appHeading, fakeClock })
 }
 
 export function readLoadingProbe(page: Page) {
