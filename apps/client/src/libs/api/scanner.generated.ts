@@ -11,8 +11,49 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Repository Scans */
+        /**
+         * Repository Scans
+         * @description A repository's scans, newest first, connected or not. Only security admins and owners may
+         *     filter by review outcome.
+         */
         get: operations["repository_scans_api_v1_repositories__repository_id__scans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/{repository_id}/scans/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Repository Scan Counts */
+        get: operations["repository_scan_counts_api_v1_repositories__repository_id__scans_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/disconnected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Disconnected Repositories
+         * @description The workspace's disconnected repositories, the latest to go first.
+         */
+        get: operations["disconnected_repositories_api_v1_repositories_disconnected_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -78,6 +119,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scans/{scan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Scan */
+        get: operations["read_scan_api_v1_scans__scan_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scans/{scan_id}/findings": {
         parameters: {
             query?: never;
@@ -107,6 +165,26 @@ export interface paths {
          * @description List the workspace review queue and its historical reviews.
          */
         get: operations["list_scan_reviews_api_v1_workspaces__workspace_id__scan_reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/scan-reviews/{review_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Scan Review
+         * @description Read the review and IDs of the current scan and the scan that was decided.
+         */
+        get: operations["get_scan_review_api_v1_workspaces__workspace_id__scan_reviews__review_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -160,6 +238,42 @@ export interface components {
             status: string;
         };
         /**
+         * DisconnectedRepository
+         * @description A repository Zentra can no longer read, and how much it kept about it.
+         */
+        DisconnectedRepository: {
+            /** Account Login */
+            account_login: string | null;
+            /**
+             * Disconnected At
+             * Format: date-time
+             */
+            disconnected_at: string;
+            /** Disconnected Reason */
+            disconnected_reason: ("account_disconnected" | "repository_removed") | null;
+            /** Full Name */
+            full_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Open Review Count
+             * @description Reviews on hold until the repository returns. Null for reviewers.
+             */
+            open_review_count: number | null;
+            /**
+             * Review Count
+             * @description Null for people who may not see reviews.
+             */
+            review_count: number | null;
+            /** Scan Count */
+            scan_count: number;
+        };
+        /**
          * ErrorResponse
          * @description Standard error payload returned by the API.
          */
@@ -187,6 +301,206 @@ export interface components {
              */
             too_many_runs: boolean;
         };
+        /**
+         * RepositoryScan
+         * @description A scan as it is listed in its repository's history.
+         */
+        RepositoryScan: {
+            /** Advisory Reason */
+            advisory_reason: ("workflow_changed" | "fork" | "workflow_only_on_branch" | "base_changed" | "opened_after_scan" | "trust_off" | "workflow_unverified_dependencies") | null;
+            /** Advisory Reason Text */
+            readonly advisory_reason_text: string | null;
+            /**
+             * Authority
+             * @enum {string}
+             */
+            authority: "trusted" | "advisory";
+            /** Base Sha */
+            base_sha: string | null;
+            /** Category Counts */
+            category_counts: {
+                [key: string]: number;
+            };
+            /** Check Run Id */
+            check_run_id: number | null;
+            /** Completed At */
+            completed_at: string | null;
+            /** Content Hash */
+            content_hash: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finding Count Total */
+            finding_count_total: number | null;
+            /** Findings Truncated */
+            findings_truncated: boolean;
+            /** Head Sha */
+            head_sha: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Current Trusted */
+            is_current_trusted: boolean;
+            /** Merge Request Id */
+            merge_request_id: string | null;
+            /** Policy Hash */
+            policy_hash: string | null;
+            /** Policy Source */
+            policy_source: string | null;
+            /** Policy Version */
+            policy_version: string | null;
+            /** Pr Number */
+            pr_number: number | null;
+            /** Pr Title */
+            pr_title: string | null;
+            /** Provider Run Id */
+            provider_run_id: number;
+            /** Reasons */
+            reasons: string[];
+            /**
+             * Repository Id
+             * Format: uuid
+             */
+            repository_id: string;
+            /** @description Null when the scan has no review, and for people who may not see reviews. */
+            review: components["schemas"]["ScanOutcome"] | null;
+            /** Rulepack Version */
+            rulepack_version: string | null;
+            /** Run Attempt */
+            run_attempt: number;
+            /** Scanner Version */
+            scanner_version: string | null;
+            /** Severity Counts */
+            severity_counts: {
+                [key: string]: number;
+            };
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "scanning" | "completed";
+            /** Superseded At */
+            superseded_at: string | null;
+            /** Trust Changed At */
+            trust_changed_at?: string | null;
+            /** Trust Changed By Name */
+            trust_changed_by_name?: string | null;
+            /** Verdict */
+            verdict: ("allow" | "review" | "block" | "error" | "nothing_to_scan") | null;
+            /** Workflow Path */
+            workflow_path: string;
+        };
+        /**
+         * RepositoryScanCounts
+         * @description Totals for the history's filter. The review totals are null for reviewers.
+         */
+        RepositoryScanCounts: {
+            /** Completed */
+            completed: number | null;
+            /** Open */
+            open: number | null;
+            /** Total */
+            total: number;
+        };
+        /** ScanDetail */
+        ScanDetail: {
+            /** Advisory Reason */
+            advisory_reason: ("workflow_changed" | "fork" | "workflow_only_on_branch" | "base_changed" | "opened_after_scan" | "trust_off" | "workflow_unverified_dependencies") | null;
+            /** Advisory Reason Text */
+            readonly advisory_reason_text: string | null;
+            /**
+             * Authority
+             * @enum {string}
+             */
+            authority: "trusted" | "advisory";
+            /** Base Sha */
+            base_sha: string | null;
+            /** Category Counts */
+            category_counts: {
+                [key: string]: number;
+            };
+            /** Check Run Id */
+            check_run_id: number | null;
+            /** Completed At */
+            completed_at: string | null;
+            /** Content Hash */
+            content_hash: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finding Count Total */
+            finding_count_total: number | null;
+            /** Findings Truncated */
+            findings_truncated: boolean;
+            /** Head Sha */
+            head_sha: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Current Trusted */
+            is_current_trusted: boolean;
+            /** Merge Request Id */
+            merge_request_id: string | null;
+            /** Policy Hash */
+            policy_hash: string | null;
+            /** Policy Source */
+            policy_source: string | null;
+            /** Policy Version */
+            policy_version: string | null;
+            /** Pr Number */
+            pr_number: number | null;
+            /** Pr Title */
+            pr_title: string | null;
+            /** Provider Run Id */
+            provider_run_id: number;
+            /** Reasons */
+            reasons: string[];
+            repository: components["schemas"]["ScanRepository"];
+            /**
+             * Repository Id
+             * Format: uuid
+             */
+            repository_id: string;
+            /** @description Null when the scan has no review, and for people who may not see reviews. */
+            review: components["schemas"]["ScanOutcome"] | null;
+            /** Rulepack Version */
+            rulepack_version: string | null;
+            /** Run Attempt */
+            run_attempt: number;
+            /** Scanner Version */
+            scanner_version: string | null;
+            /** Severity Counts */
+            severity_counts: {
+                [key: string]: number;
+            };
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "scanning" | "completed";
+            /** Superseded At */
+            superseded_at: string | null;
+            /** Trust Changed At */
+            trust_changed_at?: string | null;
+            /** Trust Changed By Name */
+            trust_changed_by_name?: string | null;
+            /** Verdict */
+            verdict: ("allow" | "review" | "block" | "error" | "nothing_to_scan") | null;
+            /** Workflow Path */
+            workflow_path: string;
+        };
         /** ScanFinding */
         ScanFinding: {
             /** Evidence */
@@ -207,6 +521,49 @@ export interface components {
             severity: string;
             /** Truncated */
             truncated: boolean;
+        };
+        /**
+         * ScanOutcome
+         * @description What a scan's review came to. A null decision means nobody has decided it yet.
+         */
+        ScanOutcome: {
+            /** Assignee Id */
+            assignee_id: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decision */
+            decision: ("safe" | "risky") | null;
+            /**
+             * Review Id
+             * Format: uuid
+             */
+            review_id: string;
+            /** Risk Type Keys */
+            risk_type_keys: string[];
+            /** Severity */
+            severity: ("info" | "low" | "medium" | "high" | "critical") | null;
+            /** Suggested Severity */
+            suggested_severity: ("info" | "low" | "medium" | "high" | "critical") | null;
+        };
+        /** ScanRepository */
+        ScanRepository: {
+            /** Account Login */
+            account_login: string | null;
+            /** Disconnected At */
+            disconnected_at: string | null;
+            /** Disconnected Reason */
+            disconnected_reason: ("account_disconnected" | "repository_removed") | null;
+            /** Full Name */
+            full_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** ScanReview */
         ScanReview: {
@@ -232,8 +589,18 @@ export interface components {
             id: string;
             /** Pr Number */
             pr_number: number | null;
+            /**
+             * Pr Title
+             * @description Kept once the pull request's copy is gone, as after a disconnect.
+             */
+            pr_title?: string | null;
             /** Reason */
             reason: string | null;
+            /**
+             * Repository Disconnected At
+             * @description Since when the review's repository is disconnected and it is read-only.
+             */
+            repository_disconnected_at?: string | null;
             /**
              * Repository Id
              * Format: uuid
@@ -400,6 +767,7 @@ export interface operations {
                 workspace_id: string;
                 offset?: number;
                 limit?: number;
+                outcome?: ("open" | "completed") | null;
             };
             header?: {
                 authorization?: string | null;
@@ -417,7 +785,75 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScanRun"][];
+                    "application/json": components["schemas"]["RepositoryScan"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    repository_scan_counts_api_v1_repositories__repository_id__scans_counts_get: {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                repository_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryScanCounts"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnected_repositories_api_v1_repositories_disconnected_get: {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisconnectedRepository"][];
                 };
             };
             /** @description Validation Error */
@@ -632,6 +1068,41 @@ export interface operations {
             };
         };
     };
+    read_scan_api_v1_scans__scan_id__get: {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                scan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     scan_findings_api_v1_scans__scan_id__findings_get: {
         parameters: {
             query: {
@@ -699,6 +1170,58 @@ export interface operations {
             };
             /** @description The caller does not have the required workspace role. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_scan_review_api_v1_workspaces__workspace_id__scan_reviews__review_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                review_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanReview"];
+                };
+            };
+            /** @description The caller does not have the required workspace role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The requested review, risk type, or version was not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

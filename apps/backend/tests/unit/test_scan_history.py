@@ -1,12 +1,12 @@
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-from policydesk_api.api.v1.routes import scans
+from policydesk_api.services import scan_history
 
 
 def _row(attempt, started, opened, reason="base_changed"):
     return {
-        **{name: None for name in scans.ScanRun.model_fields},
+        **{name: None for name in scan_history.ScanRun.model_fields},
         "id": str(uuid4()),
         "repository_id": str(uuid4()),
         "provider_run_id": 10,
@@ -63,10 +63,22 @@ class _Query:
         return MagicMock(data=self.rows)
 
 
-def _history(rows, number=None, limit=25):
+def _user(rows):
     user = MagicMock()
     user.supabase.table.side_effect = lambda _name: _Query(rows)
-    shown = scans._scan_history(user, "w", "r", number, 0, limit)
+    return user
+
+
+def _history(rows, number=None, limit=25):
+    with (
+        patch.object(scan_history, "require_reviewer_or_above"),
+        patch.object(
+            scan_history.integrations,
+            "get_review_request_row",
+            return_value={"repository_id": "r", "number": number},
+        ),
+    ):
+        shown = scan_history.pull_request_scans(_user(rows), "w", "p", offset=0, limit=limit)
     return [run.advisory_reason for run in shown]
 
 
@@ -94,3 +106,46 @@ def test_a_rerun_of_a_push_run_is_explained_by_its_first_attempt_outside_the_lis
 
     assert _history([rerun, first], number=5) == ["opened_after_scan"]
     assert _history([rerun, first], limit=1) == ["opened_after_scan"]
+
+
+def test_the_repository_list_reads_the_first_attempts_in_one_query():
+    opened = "2026-12-23T02:30:00+00:00"
+    listed = [
+        {**_row(2, "2026-12-23T03:00:00+00:00", opened), "provider_run_id": n, "pr_title": None}
+        for n in (10, 11)
+    ]
+    first = [
+        {**_row(1, "2026-12-23T02:00:00+00:00", None), "provider_run_id": n, "pr_title": None}
+        for n in (10, 11)
+    ]
+    user = _user(listed + first)
+    with (
+        patch.object(scan_history, "require_reviewer_or_above", return_value={"role": "reviewer"}),
+        patch.object(scan_history.integrations, "get_repository_row", return_value={"id": "r"}),
+    ):
+        shown = scan_history.repository_scans(user, "w", "r", offset=0, limit=2, outcome=None)
+
+    assert [run.advisory_reason for run in shown] == ["opened_after_scan"] * 2
+    assert user.supabase.table.call_count == 2  # the page, then every run's attempts at once
+
+
+def test_one_scan_takes_its_reason_from_the_first_attempts_start():
+    opened = "2026-12-23T02:30:00+00:00"
+    first = _row(1, "2026-12-23T02:00:00+00:00", opened)
+    rerun = {**_row(2, "2026-12-23T03:00:00+00:00", opened), "pr_title": None}
+    repo = {
+        "id": rerun["repository_id"],
+        "name": "n",
+        "full_name": "o/n",
+        "account_login": "o",
+        "disconnected_at": None,
+        "disconnected_reason": None,
+    }
+    with (
+        patch.object(scan_history, "require_reviewer_or_above", return_value={"role": "reviewer"}),
+        patch.object(scan_history.repository, "get_scan", return_value=rerun),
+        patch.object(scan_history.repository, "list_run_attempts", return_value=[first, rerun]),
+        patch.object(scan_history.integrations, "get_repository_row", return_value=repo),
+    ):
+        shown = scan_history.get_scan(MagicMock(), "w", rerun["id"])
+    assert shown.advisory_reason == "opened_after_scan"
