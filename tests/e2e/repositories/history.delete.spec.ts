@@ -47,7 +47,7 @@ test.describe('Deleting a disconnected repository’s history', () => {
     await expect(dialog(page)).toHaveAccessibleName('Delete the history of payments-api?')
     await expect(dialog(page)).toContainText('This is permanent. Nobody can bring it back, and connecting acme-labs again won’t either.')
     await expect(dialog(page)).toContainText('4 scans with their findings, and 2 reviews with their decisions and reasons. 1 of them was never decided.')
-    await expect(dialog(page)).toContainText('Your policies, API keys and training samples already collected. GitHub isn’t touched.')
+    await expect(dialog(page)).toContainText('Your policies, API keys, notifications and training samples already collected. GitHub isn’t touched.')
     await expect(nameField(page)).toBeFocused()
     await expect(confirm(page)).toBeDisabled()
     for (const wrong of ['Payments-API', 'payments-ap', 'acme-labs/payments-api']) {
@@ -55,9 +55,15 @@ test.describe('Deleting a disconnected repository’s history', () => {
       await expect(confirm(page)).toBeDisabled()
     }
 
+    // A web-first assertion can't see a screen that is gone again a moment later, so every change is watched.
+    await page.evaluate(() => new MutationObserver(() => {
+      if (document.body.textContent?.includes('This history was deleted')) document.body.dataset.flashed = 'yes'
+    }).observe(document.body, { childList: true, subtree: true, characterData: true }))
     await deleteIt(page)
 
     await expect(dialog(page)).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1, name: 'Repository' })).toBeVisible()
+    await expect(page.locator('body')).not.toHaveAttribute('data-flashed')
     await expect(page).toHaveURL(/\/repositories\?view=repositories&show=disconnected/)
     await expect(deletedHeading(page)).toHaveCount(0)
     await expect(page.getByRole('main').getByText('payments-api')).toHaveCount(0)
@@ -76,6 +82,30 @@ test.describe('Deleting a disconnected repository’s history', () => {
     }
     await page.getByRole('main').getByRole('button', { name: 'Back to Repository' }).or(page.getByRole('main').getByRole('link', { name: 'Back to Repository' })).click()
     await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/repositories`))
+  })
+
+  test('a review opened before the delete does not come back from the cache @regression', async ({ team }) => {
+    const page = await team.as('owner')
+    await openHistory(team)
+    // Every step stays in the app, so what was read before the delete is still cached.
+    await scanList(page).getByRole('link', { name: /Expire stale sessions/ }).click()
+    await expect(page.getByText('The hidden tag text tells the agent to send the keys out.')).toBeVisible()
+    await page.getByRole('navigation', { name: /breadcrumb/i }).getByRole('link', { name: 'payments-api' }).click()
+    await moreButton(page).click()
+    await page.getByRole('menuitem', { name: 'Delete this history…' }).click()
+    await deleteIt(page)
+
+    await expect(page).toHaveURL(/show=disconnected/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Repository' })).toBeVisible()
+    await expect(deletedHeading(page)).toHaveCount(0)
+
+    // Straight from the list to the review, so no heading of an earlier page can answer for it.
+    await page.evaluate(() => history.go(-2))
+
+    await expect(page).toHaveURL(/security-reviews\/kept-review-risky$/)
+    await expect(deletedHeading(page)).toBeVisible()
+    await expect(page.getByText('The hidden tag text tells the agent to send the keys out.')).toHaveCount(0)
+    await expect(page.getByRole('navigation', { name: /breadcrumb/i })).not.toContainText('#128')
   })
 
   for (const persona of ['security_admin', 'member'] satisfies Persona[]) {

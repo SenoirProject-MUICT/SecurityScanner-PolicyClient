@@ -37,8 +37,10 @@ def find_deletion(
     review_id: str | None = None,
 ) -> HistoryDeletion:
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
-    row = repository.find_deletion(
-        user.supabase, workspace_id, repository_id=repository_id, review_id=review_id
+    row = (
+        repository.find_repository_deletion(user.supabase, workspace_id, repository_id)
+        if repository_id
+        else repository.find_review_deletion(user.supabase, workspace_id, review_id)
     )
     if not row:
         raise HTTPException(status_code=404, detail="No history was deleted here.")

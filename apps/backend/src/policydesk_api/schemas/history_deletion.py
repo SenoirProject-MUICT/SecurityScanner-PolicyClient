@@ -12,11 +12,11 @@ class HistoryDeletionInput(BaseModel):
 class HistoryDeletion(BaseModel):
     """What an old link to a deleted history can say."""
 
-    repository_id: UUID
     repository_name: str
     deleted_by_name: str | None
     deleted_at: datetime
 
 
 class HistoryDeletionResult(HistoryDeletion):
+    repository_id: UUID
     already_deleted: bool

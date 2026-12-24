@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useNavigate } from 'react-router'
 import { Ellipsis, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -48,6 +48,17 @@ function DeleteHistoryDialog({ repository, open, onClose, finalFocus }: { reposi
   const [error, setError] = useState('')
   const { name, account_login: account } = repository
   const matches = typed === name
+  // What this page showed is forgotten only as the page goes. Any earlier and it redraws as the
+  // old-link page first: awaiting navigate() doesn't wait for the next page to be on screen.
+  const page = useRef<{ left: boolean; forget?: () => void }>({ left: false })
+  useEffect(() => {
+    const current = page.current
+    current.left = false
+    return () => {
+      current.left = true
+      current.forget?.()
+    }
+  }, [])
 
   async function confirm(event: FormEvent) {
     event.preventDefault()
@@ -57,9 +68,10 @@ function DeleteHistoryDialog({ repository, open, onClose, finalFocus }: { reposi
     const outcome = await remove(name)
     if (outcome === 'deleted') {
       toast.success(`History of ${name} deleted`)
-      // Away first, so this page doesn't turn into the old-link one on the way out.
+      // They may have gone elsewhere while waiting: don't pull them back.
+      if (page.current.left) return forget()
+      page.current.forget = forget
       await navigate(withWorkspaceId('/repositories?view=repositories&show=disconnected', workspaceId))
-      forget()
       return
     }
     setBusy(false)
@@ -92,7 +104,7 @@ function DeleteHistoryDialog({ repository, open, onClose, finalFocus }: { reposi
           <dt>Deleted</dt>
           <dd>{whatGoes(repository)}</dd>
           <dt>Stays</dt>
-          <dd>Your policies, API keys and training samples already collected. GitHub isn’t touched.</dd>
+          <dd>Your policies, API keys, notifications and training samples already collected. GitHub isn’t touched.</dd>
         </dl>
         <label className="flex flex-col gap-1.5 text-sm">
           <span className="[overflow-wrap:anywhere]">Type <code className="font-mono text-[13px]">{name}</code> to confirm</span>

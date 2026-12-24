@@ -101,7 +101,9 @@ def test_exactly_that_repositorys_history_goes_and_every_other_table_is_untouche
     lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
     before, after = json.loads(lines[0]), json.loads(lines[-1])
 
-    changed = {table: after[table] - count for table, count in before.items() if after[table] != count}
+    changed = {
+        table: after[table] - count for table, count in before.items() if after[table] != count
+    }
 
     assert changed == {
         "repositories": -1,
@@ -240,6 +242,54 @@ def test_nobody_can_edit_the_record_of_a_delete(world):  # noqa: F811
     )
 
 
+def records_as(person, columns: str, **filters):
+    """What a member can read of the records with their own token, past the API."""
+    return person.rest.http.get(
+        "repository_history_deletions", params={"select": columns, **filters}
+    )
+
+
+def deleted_review(person, workspace: str, review: str):
+    return person.rest.rpc(
+        "review_history_deletion", {"p_workspace_id": workspace, "p_review_id": review}
+    )
+
+
+SHOWN = "repository_id,workspace_id,repository_name,deleted_by_name,deleted_at"
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_the_record_does_not_say_how_many_reviews_there_were(world, role):  # noqa: F811
+    person = as_role(world, role)
+    disconnect(world)
+    ok(delete_history(world.team.admin, world.workspace, world.repo))
+
+    assert ok(records_as(person, SHOWN))[0]["repository_name"] == "web-app"
+    for columns in ("*", "review_ids", "deleted_by", "provider_repository_id"):
+        assert records_as(person, columns).status_code == 403, columns
+    probe = records_as(person, "repository_id", review_ids=f"cs.{{{world.review['id']}}}")
+    assert probe.status_code == 403
+
+
+def test_a_review_link_is_answered_only_to_that_workspaces_members(world, person, anon):  # noqa: F811
+    disconnect(world)
+    ok(delete_history(world.team.admin, world.workspace, world.repo))
+    stranger = person("Stranger")
+    theirs = stranger.new_workspace("Elsewhere")
+    review = world.review["id"]
+
+    answer = ok(deleted_review(world.team.member, world.workspace, review))
+
+    assert set(answer) == {"repository_name", "deleted_by_name", "deleted_at"}
+    assert (answer["repository_name"], answer["deleted_by_name"]) == ("web-app", "Admin")
+    for workspace in (world.workspace, theirs):
+        assert ok(deleted_review(stranger, workspace, review)) is None
+    unsigned = anon.rpc(
+        "review_history_deletion", {"p_workspace_id": world.workspace, "p_review_id": review}
+    )
+    assert unsigned.status_code in (401, 403)
+
+
 def test_an_owner_who_handed_the_workspace_over_can_no_longer_delete(world):  # noqa: F811
     person = as_role(world, "security_admin")
     disconnect(world)
@@ -310,12 +360,11 @@ def test_old_links_say_who_deleted_it_and_when(world, role):  # noqa: F811
 
     deleted = ok(delete_history(world.team.admin, world.workspace, world.repo))
 
-    expected = {
-        key: deleted[key]
-        for key in ("repository_id", "repository_name", "deleted_by_name", "deleted_at")
-    }
+    expected = {key: deleted[key] for key in ("repository_name", "deleted_by_name", "deleted_at")}
     assert ok(deletion_of(person, world.workspace, repository)) == expected
     assert ok(deletion_of(person, world.workspace, review)) == expected
+    never = "/scan-reviews/00000000-0000-4000-8000-000000000000"
+    assert deletion_of(person, world.workspace, never).status_code == 404
     assert history_of(world, person).status_code == 404
     assert person.get(f"/scans/{world.scan['id']}", world.workspace).status_code == 404
 
@@ -329,7 +378,7 @@ def test_another_workspace_learns_nothing_from_an_old_link(world, person):  # no
     for path in (f"/repositories/{world.repo}", f"/scan-reviews/{world.review['id']}"):
         assert deletion_of(stranger, theirs, path).status_code == 404
         assert deletion_of(stranger, world.workspace, path).status_code == 403
-    assert stranger.rest.select("repository_history_deletions", order="repository_id") == []
+    assert ok(records_as(stranger, SHOWN)) == []
 
 
 def test_a_reconnect_after_a_delete_starts_fresh(world):  # noqa: F811

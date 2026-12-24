@@ -8,22 +8,20 @@ def delete_history(client: Any, workspace_id: str, repository_id: str, name: str
     return client.rpc("delete_repository_history", params).execute().data
 
 
-def find_deletion(
-    client: Any,
-    workspace_id: str,
-    *,
-    repository_id: str | None = None,
-    review_id: str | None = None,
-) -> dict | None:
-    """The record of a delete, found by the deleted repository or by one of its reviews."""
-    query = (
+def find_repository_deletion(client: Any, workspace_id: str, repository_id: str) -> dict | None:
+    rows = (
         client.table("repository_history_deletions")
-        .select("repository_id,repository_name,deleted_by_name,deleted_at")
+        .select("repository_name,deleted_by_name,deleted_at")
         .eq("workspace_id", workspace_id)
+        .eq("repository_id", repository_id)
+        .limit(1)
+        .execute()
+        .data
     )
-    if repository_id:
-        query = query.eq("repository_id", repository_id)
-    else:
-        query = query.contains("review_ids", [review_id])
-    rows = query.limit(1).execute().data
     return rows[0] if rows else None
+
+
+def find_review_deletion(client: Any, workspace_id: str, review_id: str) -> dict | None:
+    """Through a function: which reviews a record holds is not readable."""
+    params = {"p_workspace_id": workspace_id, "p_review_id": review_id}
+    return client.rpc("review_history_deletion", params).execute().data

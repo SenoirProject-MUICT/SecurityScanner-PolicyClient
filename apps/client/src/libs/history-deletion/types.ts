@@ -1,5 +1,5 @@
 /** Who deleted a repository's kept history, and when: what an old link to it can still say. */
-export type HistoryDeletion = { repository_id: string; repository_name: string; deleted_by_name: string | null; deleted_at: string }
+export type HistoryDeletion = { repository_name: string; deleted_by_name: string | null; deleted_at: string }
 
 /** An old link names its repository, or only a review. */
 export type DeletionTarget = { repositoryId: string } | { reviewId: string }

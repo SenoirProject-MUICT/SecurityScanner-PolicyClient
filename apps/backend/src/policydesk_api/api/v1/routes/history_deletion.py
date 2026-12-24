@@ -32,9 +32,7 @@ def repository_history_deletion(
     repository_id: UUID, user: CurrentUser, workspace_id: UUID
 ) -> HistoryDeletion:
     """Who deleted this repository's history and when; 404 when nobody did."""
-    return history_deletion.find_deletion(
-        user, str(workspace_id), repository_id=str(repository_id)
-    )
+    return history_deletion.find_deletion(user, str(workspace_id), repository_id=str(repository_id))
 
 
 @router.get("/scan-reviews/{review_id}/history-deletion")

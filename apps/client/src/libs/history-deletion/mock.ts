@@ -12,7 +12,7 @@ const storageKey = 'policy-desk.disconnected-history.v1'
 type Kept = {
   repositories?: DisconnectedRepository[]
   scans?: { id: string; repository_id: string }[]
-  deletions?: (HistoryDeletion & { review_ids: string[] })[]
+  deletions?: (HistoryDeletion & { repository_id: string; review_ids: string[] })[]
   /** Repositories connected again since the page was opened. */
   reconnected?: string[]
 }

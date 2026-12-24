@@ -39,8 +39,9 @@ export function SecurityReviewPage() {
   const { nameOf } = useReviewers(open.reviews)
   const actions = useScanReviewActions()
   const review = detail.review
-  // A review that isn't there may have gone with its repository's history.
-  const deleted = useHistoryDeletion(!review && detail.errorStatus === 404 ? { reviewId } : null)
+  // A review that isn't there may have gone with its repository's history. A cached copy of it can
+  // still be here, so this asks on the server's answer alone.
+  const deleted = useHistoryDeletion(detail.errorStatus === 404 ? { reviewId } : null)
   const files = useReviewFiles(reviewId, review?.repository_disconnected_at ? [] : [...new Set(detail.findings.map((finding) => finding.path))])
   // Breadcrumb steps get the workspace prefix from the shell; direct links need it added here.
   const queuePath = '/security-reviews'
@@ -49,7 +50,9 @@ export function SecurityReviewPage() {
   const outdatedWorkflow = useOutdatedWorkflow(context.repositoryList.find((repo) => repo.id === review?.repository_id) ?? null)
   // A disconnected repository's review is part of that repository's history.
   const gone = review?.repository_disconnected_at ? context.disconnected.find((repo) => repo.id === review.repository_id) ?? null : null
-  usePageBreadcrumb(review?.repository_disconnected_at
+  usePageBreadcrumb(deleted.deletion
+    ? [{ label: 'Security reviews', to: queuePath }, { label: 'Review' }]
+    : review?.repository_disconnected_at
     ? [{ label: 'Repository', to: '/repositories' }, { label: gone?.name ?? 'Repository', to: `/repositories/${review.repository_id}` }, { label: review.pr_number != null ? `#${review.pr_number}` : 'Review' }]
     : [{ label: 'Security reviews', to: queuePath }, detail.isLoading ? { label: 'Review', pending: true } : { label: review ? `${title}${review.pr_number != null ? ` #${review.pr_number}` : ''}` : 'Review' }])
   // The scan this visit started on. A later one resets the form, so nothing chosen for it is saved unread.

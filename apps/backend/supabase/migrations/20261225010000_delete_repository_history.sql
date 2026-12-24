@@ -17,7 +17,8 @@ create table public.repository_history_deletions (
   repository_full_name text not null,
   provider text not null,
   provider_repository_id bigint not null,
-  -- A review's address does not name its repository.
+  -- A review's address does not name its repository. Not granted to anyone signed in: its length
+  -- is the number of reviews, which not every member is shown.
   review_ids uuid[] not null default '{}',
   -- Neither a foreign key nor looked up later: the record outlives the account.
   deleted_by uuid not null,
@@ -30,7 +31,9 @@ create index repository_history_deletions_workspace_idx
 alter table public.repository_history_deletions enable row level security;
 revoke all on table public.repository_history_deletions
   from public, anon, authenticated, service_role;
-grant select on table public.repository_history_deletions to authenticated, service_role;
+grant select (repository_id, workspace_id, repository_name, deleted_by_name, deleted_at)
+  on table public.repository_history_deletions to authenticated;
+grant select on table public.repository_history_deletions to service_role;
 create policy "Workspace members can read history deletions" on public.repository_history_deletions
   for select to authenticated using (
     exists (
@@ -111,3 +114,29 @@ $$;
 revoke execute on function public.delete_repository_history(uuid, uuid, text)
   from public, anon, authenticated, service_role;
 grant execute on function public.delete_repository_history(uuid, uuid, text) to authenticated;
+
+-- The record a deleted review's old link needs, for a member of that workspace; otherwise null.
+create function public.review_history_deletion(p_workspace_id uuid, p_review_id uuid)
+returns jsonb
+language sql stable security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'repository_name', deletion.repository_name,
+    'deleted_by_name', deletion.deleted_by_name,
+    'deleted_at', deletion.deleted_at
+  )
+  from public.repository_history_deletions deletion
+  where deletion.workspace_id = p_workspace_id
+    and p_review_id = any (deletion.review_ids)
+    and exists (
+      select 1 from public.workspace_memberships membership
+      where membership.workspace_id = p_workspace_id
+        and membership.user_id = (select auth.uid())
+        and membership.status = 'active'
+    )
+$$;
+
+revoke execute on function public.review_history_deletion(uuid, uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.review_history_deletion(uuid, uuid) to authenticated;
