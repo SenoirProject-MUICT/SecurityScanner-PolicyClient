@@ -17,7 +17,7 @@ from tests.integration.test_policy_versions_migration import _run_cli
 
 MIGRATIONS = Path(__file__).parents[2] / "supabase" / "migrations"
 TARGET_MIGRATION = "20261223010000_keep_disconnected_repositories.sql"
-PORT_BASE = int(os.environ.get("PD_DISCONNECT_MIGRATION_PORT_BASE", "16420"))
+PORT_BASE = int(os.environ.get("PD_DISCONNECT_MIGRATION_PORT_BASE", "16120"))
 TABLES = ("repository_connections", "repositories", "scan_runs", "scan_findings", "scan_reviews")
 ADDED = {
     "repositories": {

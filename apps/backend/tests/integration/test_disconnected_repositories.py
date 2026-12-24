@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.integration.conftest import send_webhook
+from tests.integration.conftest import github_returns, send_webhook
 from tests.integration.test_github_connect import connected, installation  # noqa: F401
 from tests.support import github_data as data
 
@@ -543,7 +543,7 @@ def test_nothing_new_is_accepted_for_a_disconnected_repository(world):
     refused(owner.rest.rpc("request_scan_review_delivery", assign))
     assert db.select("scan_reviews", id=world.review["id"])[0]["reason"] == "It overrides instructions."
 
-    settings = f"/repositories/{world.repo}/scanner-status/settings"
+    settings = f"/repositories/{world.repo}/scanner/settings"
     refused(owner.patch(settings, world.workspace, json={"check_name": "other"}))
     refused(
         owner.rest.update(
@@ -604,9 +604,14 @@ def test_the_deploy_gap_loses_nothing_and_the_next_sync_recovers(world):
 
     # A reconnect whose import failed leaves the history waiting; the next sync brings it back.
     disconnect(world)
-    account = world.team.installation
+    owner = world.team.admin
+    state = owner.start_connect(world.workspace)
+    query = github_returns(owner.api, state, world.team.installation["id"])
+    # GitHub stops answering after the redirect back, so only the import fails.
     world.github.failing.add("/installation/repositories")
-    connection = reconnect(world, account)
+    response = owner.finish_connect(world.workspace, query)
+    assert response.status_code == 201, response.text
+    [connection] = owner.connections(world.workspace)
     assert connection["syncError"] and connection["repositories"] == []
     assert history(world, world.repo) == before
 
@@ -634,6 +639,9 @@ def test_an_open_review_is_on_hold_until_the_repository_returns(world):
     assert [item["id"] for item in completed] == [world.review["id"]]
     assert ok(owner.get(f"{world.base}/{open_review['id']}"))["decision"] is None
 
+    # The pull request has not moved: it is imported again at the commit that was scanned.
+    api = f"{world.team.installation['login']}/api"
+    world.github.pulls[api][2]["head"]["sha"] = "f" * 40
     reconnect(world, world.team.installation)
 
     [back] = ok(owner.get(world.base, params={"status": "open"}))
