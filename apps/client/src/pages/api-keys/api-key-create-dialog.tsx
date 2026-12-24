@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, ChevronRight, Copy, X } from 'lucide-react'
+import { Check, Copy, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { CopyButton } from '@/components/ui/copy-button'
 import {
   Dialog,
   DialogContent,
@@ -21,9 +20,14 @@ import {
 } from '@/components/ui/sheet'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { SheetGrab } from '@/components/shell/sheet-grab'
-import { apiBaseUrl } from '@/libs/api/config'
 import { ApiError, HttpStatus } from '@/libs/api/client'
-import { buildQuickStartCurl, formatExpiryPreview, formatShortDate } from '@/libs/api-keys/describe'
+import {
+  API_KEY_TYPES,
+  findApiKeyType,
+  formatExpiryPreview,
+  formatShortDate,
+  getApiKeyTypeLabel,
+} from '@/libs/api-keys/describe'
 import {
   API_KEY_DEFAULT_EXPIRY_DAYS,
   API_KEY_DEFAULT_SCOPE,
@@ -34,16 +38,17 @@ import {
   API_KEY_MIN_EXPIRY_DAYS,
   API_KEY_NAME_COUNTER_THRESHOLD,
   type ApiKey,
+  type ApiKeyScope,
   type CreateApiKeyInput,
   type CreatedApiKey,
 } from '@/libs/api-keys/types'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
+import { newTabProps } from '@/libs/new-tab'
 
 type ExpiryChoice = '30' | '90' | '365' | 'custom'
 
 export interface ApiKeyCreateDialogProps {
   open: boolean
-  workspaceId: string
   workspaceName: string
   activeCount: number
   replacingKey: ApiKey | null
@@ -63,7 +68,6 @@ interface RevealedSecret {
 
 export function ApiKeyCreateDialog({
   open,
-  workspaceId,
   workspaceName,
   activeCount,
   replacingKey,
@@ -78,6 +82,7 @@ export function ApiKeyCreateDialog({
   const [name, setName] = useState(replacingKey?.name ?? '')
   const [expiryChoice, setExpiryChoice] = useState<ExpiryChoice>(String(API_KEY_DEFAULT_EXPIRY_DAYS) as ExpiryChoice)
   const [customDays, setCustomDays] = useState('180')
+  const [chosenScope, setChosenScope] = useState<ApiKeyScope>(API_KEY_DEFAULT_SCOPE)
   const [busy, setBusy] = useState(false)
   const [nameError, setNameError] = useState('')
   const [expiryError, setExpiryError] = useState('')
@@ -127,7 +132,12 @@ export function ApiKeyCreateDialog({
   const previewDate = validPreviewDays ? formatExpiryPreview(validPreviewDays) : null
   const showCounter = name.length >= API_KEY_NAME_COUNTER_THRESHOLD
   const nameOver = trimmedName.length > API_KEY_MAX_NAME_LENGTH
-  const curlSnippet = buildQuickStartCurl(apiBaseUrl, workspaceId)
+  // A replacement keeps the old key's scopes as they are, known to this app or not.
+  const scopes = replacingKey?.scopes ?? [chosenScope]
+  const typeLabel = getApiKeyTypeLabel(scopes)
+  const typeOptions = replacingKey && !findApiKeyType(scopes)
+    ? [{ scope: typeLabel, label: typeLabel, description: '' }]
+    : API_KEY_TYPES
 
   function clearAndClose() {
     setRevealed(null)
@@ -214,7 +224,7 @@ export function ApiKeyCreateDialog({
       const created = await onCreate({
         name: trimmedName,
         expiresInDays: daysValue,
-        scopes: [API_KEY_DEFAULT_SCOPE],
+        scopes,
       })
       // Drop the secret silently if the user switched workspace, signed out, or closed while waiting.
       if (!mountedRef.current || scopeRef.current !== requestScope) return
@@ -261,7 +271,7 @@ export function ApiKeyCreateDialog({
       : 'Create API key'
 
   const headerSubtitle = revealed ? (
-    `${revealed.metadata.name} · policies:read · Expires ${formatShortDate(revealed.metadata.expiresAt)}`
+    `${revealed.metadata.name} · ${getApiKeyTypeLabel(revealed.metadata.scopes)} · Expires ${formatShortDate(revealed.metadata.expiresAt)}`
   ) : replacingKey ? (
     <>
       For <strong>{workspaceName}</strong>. The old key (
@@ -311,14 +321,26 @@ export function ApiKeyCreateDialog({
         )}
       </div>
 
-      <div className="api-key-field">
-        <span className="api-key-label">Access</span>
-        <p className="api-key-scope-line">
-          <strong>Read policies</strong>
-          <code>{API_KEY_DEFAULT_SCOPE}</code>
-        </p>
-        <p className="api-key-help">The policies endpoint currently requires a signed-in user’s access token.</p>
-      </div>
+      <fieldset className="api-key-types" disabled={Boolean(replacingKey)}>
+        <legend className="api-key-label">Key type</legend>
+        {typeOptions.map((type, index) => (
+          <label className="api-key-type-option" key={type.scope}>
+            <input
+              type="radio"
+              name="api-key-type"
+              checked={type.label === typeLabel}
+              onChange={() => setChosenScope(type.scope)}
+              aria-labelledby={`api-key-type-${index}`}
+              aria-describedby={type.description ? `api-key-type-${index}-help` : undefined}
+            />
+            <span>
+              <strong id={`api-key-type-${index}`}>{type.label}</strong>
+              {type.description && <small id={`api-key-type-${index}-help`}>{type.description}</small>}
+            </span>
+          </label>
+        ))}
+        {replacingKey && <p className="api-key-help">A replacement keeps the type of the old key.</p>}
+      </fieldset>
 
       <div className="api-key-field">
         <span className="api-key-label">Expires after</span>
@@ -411,26 +433,16 @@ export function ApiKeyCreateDialog({
         Save this key in your tool’s secret store now. You won’t see it again. Clipboard history may retain it.
       </p>
 
-      <details className="api-key-quickstart">
-        <summary>
-          <ChevronRight aria-hidden="true" />
-          <span>Fetch policies with curl</span>
-        </summary>
-        <p className="api-key-help">Use your session access token for this request. Workspace API keys cannot fetch policies yet.</p>
-        <div className="api-key-code-wrap">
-          <div className="api-key-code-head">
-            <span>curl</span>
-            <CopyButton
-              content={curlSnippet}
-              variant="ghost"
-              size="icon-sm"
-              className="api-key-code-copy"
-              aria-label="Copy curl command"
-            />
-          </div>
-          <pre className="api-key-code">{curlSnippet}</pre>
-        </div>
-      </details>
+      <p>
+        <a
+          className="api-keys-link"
+          href={findApiKeyType(revealed.metadata.scopes)?.guidePath ?? '/help/api'}
+          {...newTabProps('See how to call it')}
+        >
+          See how to call it
+        </a>
+      </p>
+      <p className="api-key-help">Opens in a new tab. The key is not passed along; you paste it.</p>
     </div>
   ) : null
 
