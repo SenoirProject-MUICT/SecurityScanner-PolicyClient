@@ -316,6 +316,26 @@ def test_a_decision_that_cannot_apply_is_kept_and_skipped(world, change, code):
     assert github.writes == []
 
 
+@pytest.mark.parametrize("lost", ["account", "repository"])
+@pytest.mark.parametrize("decision", ["safe", "risky"])
+def test_a_disconnect_while_sending_writes_nothing_to_github(world, monkeypatch, decision, lost):
+    github, store = world
+    store.review["decision"] = decision
+    # Connected when the send starts, gone by the time it is ready to write.
+    repos = iter([REPO])
+    gone = dict(REPO, connection_id=None) if lost == "repository" else REPO
+    connections = iter([{"installation_id": 1, "status": "active"}])
+
+    def connection_row(_admin, connection_id, _workspace_id):
+        return next(connections, None) if connection_id else None
+
+    monkeypatch.setattr(delivery.integrations, "get_repository_row", lambda *_: next(repos, gone))
+    monkeypatch.setattr(delivery.integrations, "get_connection_row", connection_row)
+
+    assert _send(store) == ("failed", "not_connected")
+    assert github.writes == []
+
+
 @pytest.mark.parametrize(("app_has_it", "who"), [(False, "platform owner"), (True, "octo")])
 def test_a_missing_actions_permission_says_who_must_do_what(world, app_has_it, who):
     github, store = world

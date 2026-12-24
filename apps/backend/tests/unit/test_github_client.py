@@ -340,6 +340,24 @@ def test_every_setting_is_needed_to_count_as_configured(app, missing):
     assert not github.GitHubApp(app.settings.model_copy(update={missing: ""})).configured
 
 
+def test_tokens_of_a_disconnected_installation_or_repository_are_minted_again(app, fake):
+    route = token_route(fake)
+    other = token_route(fake, installation_id=2)
+    app.installation_token(1)
+    app.scanner_installation_token(1, 8)
+    app.scanner_installation_token(2, 9)
+    app.scanner_installation_token(2, 10)
+
+    app.forget_tokens(installation_id=1)
+    app.forget_tokens(repository_ids={9})
+
+    app.installation_token(1)
+    app.scanner_installation_token(1, 8)
+    app.scanner_installation_token(2, 9)
+    app.scanner_installation_token(2, 10)  # untouched: still cached
+    assert (route.call_count, other.call_count) == (4, 3)
+
+
 def test_scanner_installation_tokens_are_read_only_and_repository_scoped(app, fake):
     import json
 

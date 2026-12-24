@@ -39,14 +39,15 @@ def test_a_stored_pull_request_summarises_its_files():
     ) == (10, 5, "w", "repo")
 
 
-def test_reconciliation_carries_on_after_one_connection_fails(monkeypatch):
+@pytest.mark.parametrize("error", [github.GitHubError("nope"), RuntimeError("database")])
+def test_reconciliation_carries_on_after_one_connection_fails(monkeypatch, error):
     connections = [{"id": "a", "installation_id": 1}, {"id": "b", "installation_id": 2}]
     synced = []
 
     def sync(connection):
         synced.append(connection["id"])
         if connection["id"] == "a":
-            raise github.GitHubError("nope")
+            raise error
 
     monkeypatch.setattr(repository_sync, "get_admin_client", object)
     monkeypatch.setattr(
@@ -83,36 +84,63 @@ def test_request_and_file_values_strip_nul_bytes():
     assert file_vals["patch"] == "@@ -1 +1 @@\n+ab"
 
 
-def test_mirror_repositories_cleans_up_stale_requests_outside_workspace(monkeypatch):
-    cleaned: list[tuple[list[str], str]] = []
-    repo_obj = github.parse_repository(data.repository(101, "acme", "web"))
+def mirror(monkeypatch, existing: list[dict], visible: list[int]) -> dict:
+    """Run the mirror step against these stored rows; returns what it asked the database to do."""
+    done: dict = {"forgotten": set()}
+    repos = [github.parse_repository(data.repository(n, f"repo-{n}", "acme")) for n in visible]
 
     class FakeApp:
         def list_installation_repositories(self, _installation_id: int):
-            return [repo_obj]
+            return repos
 
-    monkeypatch.setattr(repository_sync.repository, "list_repository_rows", lambda *_args: [])
-    monkeypatch.setattr(
-        repository_sync.repository,
-        "upsert_repository_rows",
-        lambda _admin, rows: [{"id": "repo-uuid-1", **r} for r in rows],
-    )
-    monkeypatch.setattr(
-        repository_sync.repository,
-        "delete_repositories_except",
-        lambda *_args: None,
-    )
-    monkeypatch.setattr(
-        repository_sync.repository,
-        "delete_request_rows_outside_workspace",
-        lambda _admin, repo_ids, workspace_id: cleaned.append((repo_ids, workspace_id)),
-        raising=False,
-    )
+        def forget_tokens(self, *, repository_ids):
+            done["forgotten"] = repository_ids
 
-    connection = {"id": "conn-b", "workspace_id": "ws-b", "installation_id": 2}
+    def save(_admin, connection_id, workspace_id, rows):
+        done.update(saved_for=(connection_id, workspace_id), rows=rows)
+        disconnected = [
+            row["provider_repository_id"]
+            for row in existing
+            if row["connection_id"] == connection_id
+            and row["provider_repository_id"] not in visible
+        ]
+        return {"repositories": rows, "disconnected": disconnected}
+
+    repository = repository_sync.repository
+    monkeypatch.setattr(repository, "list_repository_rows", lambda *_args: existing)
+    monkeypatch.setattr(repository, "mirror_connection_repositories", save)
+    connection = {"id": "conn", "workspace_id": "ws", "installation_id": 2}
     repository_sync._mirror_repositories(object(), FakeApp(), connection)
+    return done
 
-    assert cleaned == [(["repo-uuid-1"], "ws-b")]
+
+def test_a_first_import_follows_everything_even_beside_unrelated_history(monkeypatch):
+    old = {"provider_repository_id": 1, "connection_id": None}
+
+    done = mirror(monkeypatch, [old], visible=[2, 3])
+
+    assert done["saved_for"] == ("conn", "ws")
+    assert [(row["provider_repository_id"], row["is_linked"]) for row in done["rows"]] == [
+        (2, True),
+        (3, True),
+    ]
+
+
+def test_repositories_that_appear_on_a_return_wait_in_the_picker(monkeypatch):
+    returning = {"provider_repository_id": 1, "connection_id": None}
+
+    done = mirror(monkeypatch, [returning], visible=[1, 2])
+
+    # The database ignores this for a known row and restores the remembered choice.
+    assert [row["is_linked"] for row in done["rows"]] == [False, False]
+
+
+def test_the_tokens_of_a_repository_that_left_the_installation_are_forgotten(monkeypatch):
+    gone = {"provider_repository_id": 9, "connection_id": "conn"}
+
+    done = mirror(monkeypatch, [gone], visible=[2])
+
+    assert done["forgotten"] == {9}
 
 
 def test_repository_values_stores_metadata_and_strips_nul_bytes():
@@ -236,18 +264,24 @@ def test_failed_repository_sync_notifies_with_a_daily_dedupe_key(monkeypatch, er
     monkeypatch.setattr(repository_sync, "_set_sync_status", update_status)
     monkeypatch.setattr(repository_sync, "_sync_pull_requests", Mock(side_effect=error))
     monkeypatch.setattr(repository_sync.notifications, "notify_workspace", notify)
-    row = {"id": "repo", "full_name": "org/repo"}
     connection = {"id": "connection", "workspace_id": "workspace"}
+    monkeypatch.setattr(
+        repository_sync.repository,
+        "get_repository_row",
+        lambda *_: {"connection_id": "connection"},
+    )
 
-    for _ in range(2):
-        repository_sync._sync_repository(None, None, connection, row)
+    # Two repositories of one connection fail on the same day: one notice, not two.
+    for name in ("repo", "other"):
+        repository_sync._sync_repository(None, None, connection, connected_row(name))
 
     assert update_status.call_args.args[2] == "failed"
     assert notify.call_count == 2
-    assert notify.call_args == notify.call_args_list[0]
-    assert notify.call_args.args == ("workspace", "workspace.github_sync_failed")
-    assert notify.call_args.kwargs["data"] == {"repository": "org/repo"}
-    assert notify.call_args.kwargs["dedupe_key"].startswith("gh-sync-failed:repo:")
+    first, second = notify.call_args_list
+    assert first.args == ("workspace", "workspace.github_sync_failed")
+    assert first.kwargs["data"] == {"repository": "org/repo"}
+    assert first.kwargs["dedupe_key"] == second.kwargs["dedupe_key"]
+    assert first.kwargs["dedupe_key"].startswith("gh-sync-failed:connection:")
 
 
 @pytest.mark.parametrize(
@@ -282,3 +316,69 @@ def test_repository_sync_failure_notice_works_when_access_is_intact():
     _, body, _ = render(kind, {"repository": "org/repo", "workspace_id": "workspace"})
 
     assert body == "Check the sync status in Repositories."
+
+
+def connected_row(row_id: str, **values) -> dict:
+    return {"id": row_id, "full_name": f"org/{row_id}", "connection_id": "connection"} | values
+
+
+@pytest.mark.parametrize("entry", ["whole connection", "newly linked"])
+def test_an_import_stops_touching_repositories_that_were_disconnected(monkeypatch, entry):
+    """A disconnect during a long import: no token is fetched for what is left."""
+    rows = [connected_row(name, is_linked=True) for name in ("first", "second", "third")]
+    stored = {row["id"]: dict(row) for row in rows}
+    imported = []
+
+    def importing(_admin, _app, _connection, row):
+        imported.append(row["id"])
+        for value in stored.values():
+            value["connection_id"] = None
+
+    monkeypatch.setattr(repository_sync, "get_admin_client", object)
+    monkeypatch.setattr(repository_sync, "get_github_app", object)
+    monkeypatch.setattr(repository_sync, "_mirror_repositories", lambda *_: rows)
+    monkeypatch.setattr(repository_sync.repository, "list_repository_rows", lambda *_: rows)
+    monkeypatch.setattr(
+        repository_sync.repository, "get_repository_row", lambda _a, row_id, _w: stored[row_id]
+    )
+    monkeypatch.setattr(repository_sync.repository, "update_repository_rows", Mock())
+    monkeypatch.setattr(repository_sync.repository, "update_connection_sync", Mock())
+    monkeypatch.setattr(repository_sync, "_sync_repository", importing)
+    connection = {"id": "connection", "workspace_id": "workspace"}
+
+    if entry == "whole connection":
+        repository_sync.sync_connection(connection)
+    else:
+        repository_sync.sync_repositories(connection, [row["id"] for row in rows])
+
+    assert imported == ["first"]
+
+
+def test_a_repository_disconnected_mid_import_is_not_reported_as_failed(monkeypatch):
+    update_status = Mock()
+    notify = Mock()
+    monkeypatch.setattr(repository_sync, "_set_sync_status", update_status)
+    monkeypatch.setattr(
+        repository_sync, "_sync_pull_requests", Mock(side_effect=github.GitHubNotFound("gone"))
+    )
+    monkeypatch.setattr(
+        repository_sync.repository,
+        "get_repository_row",
+        lambda *_: {"connection_id": None},
+    )
+    monkeypatch.setattr(repository_sync.notifications, "notify_workspace", notify)
+    connection = {"id": "connection", "workspace_id": "workspace"}
+
+    repository_sync._sync_repository(None, None, connection, connected_row("repo"))
+
+    assert [call.args[2] for call in update_status.call_args_list] == ["syncing"]
+    notify.assert_not_called()
+
+
+def test_a_sync_status_is_only_written_while_the_row_is_still_connected(monkeypatch):
+    update = Mock()
+    monkeypatch.setattr(repository_sync.repository, "update_repository_row", update)
+
+    repository_sync._set_sync_status(None, connected_row("repo", workspace_id="w"), "succeeded")
+
+    assert update.call_args.kwargs == {"connection_id": "connection"}

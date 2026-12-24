@@ -145,7 +145,7 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
       <AlertDialogContent finalFocus={() => document.getElementById('connect-github') ?? syncMenuRef.current ?? true}>
         <AlertDialogHeader>
           <AlertDialogTitle>Disconnect GitHub?</AlertDialogTitle>
-          <AlertDialogDescription>{disconnectTarget?.accountLogin} will be disconnected. This permanently deletes, for its repositories, the imported pull requests, scan results and findings, security review decisions and their history, and scanner settings. Connecting again imports pull requests, but deleted reviews do not come back. Your policies and the training samples already collected are kept. The app stays installed on GitHub until you remove it there.</AlertDialogDescription>
+          <AlertDialogDescription>{disconnectTarget?.accountLogin} will be disconnected. For its repositories, scan results and findings, security review decisions and their history, and scanner settings are kept, read-only until you connect them again. Imported pull requests and their diffs are deleted; open ones are imported again when you reconnect. Scanner API keys keep working until you revoke them. Your policies and the training samples already collected are kept too. The app stays installed on GitHub until you remove it there.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
