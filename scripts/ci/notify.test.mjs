@@ -52,6 +52,14 @@ test('without NEEDS, an integration-only failure marks Backend and the notificat
   assert.match(notification.description, /❌ Backend/)
 })
 
+test('without NEEDS, a failed integration shard marks Backend failed', () => {
+  const needs = needsFromJobs([
+    { name: 'Backend / Integration (1)', conclusion: 'success' },
+    { name: 'Backend / Integration (2)', conclusion: 'failure' },
+  ])
+  assert.deepEqual(needs, { backend: { result: 'failure' } })
+})
+
 test('push to main: skipped optional jobs stay out of the line', () => {
   const lines = jobLines(fixture('needs-main-push')).map((line) => line.text)
   assert.deepEqual(lines, ['✅ Client', '✅ Backend', '✅ Database', '⏭️ E2E', '✅ Workflow checks'])
