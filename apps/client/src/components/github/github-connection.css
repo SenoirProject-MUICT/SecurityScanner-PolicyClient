@@ -42,3 +42,13 @@
   .gh-account > button { grid-column: 1 / -1; min-height: 44px; margin-top: 8px; }
   .gh-account-link { min-height: 44px; }
 }
+
+/* The Disconnect dialog's facts. */
+.gh-outcome { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px 16px; margin: 0; font-size: var(--type-sm); line-height: var(--leading-sm); }
+.gh-outcome dt { color: var(--text-primary); font-weight: 500; }
+.gh-outcome dd { margin: 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+.gh-outcome a { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 640px) {
+  .gh-outcome { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .gh-outcome dd { margin-bottom: 10px; }
+}
