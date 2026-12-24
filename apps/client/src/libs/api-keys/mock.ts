@@ -7,6 +7,7 @@ import {
   API_KEY_MAX_EXPIRY_DAYS,
   API_KEY_MAX_NAME_LENGTH,
   API_KEY_MIN_EXPIRY_DAYS,
+  API_KEY_SCANNER_SCOPE,
   type ApiKey,
   type ApiKeyRepository,
   type CreatedApiKey,
@@ -15,7 +16,7 @@ import {
 // Non-secret mock metadata only (id, name, short display prefix, timestamps). Plaintext tokens are never persisted.
 const METADATA_STORE = 'policy-desk.integration-metadata.v1'
 const MANAGE_KEYS_ERROR = 'Only a security admin or the owner can manage API keys.'
-const ALLOWED_SCOPES = new Set<string>([API_KEY_DEFAULT_SCOPE])
+const ALLOWED_SCOPES = new Set<string>([API_KEY_DEFAULT_SCOPE, API_KEY_SCANNER_SCOPE])
 
 function requireManager(workspaceId: string) {
   const { user, role } = getMockWorkspaceAccess(workspaceId)
@@ -100,7 +101,7 @@ export const mockApiKeyRepository: ApiKeyRepository = {
     const scopes = Array.from(new Set(input.scopes ?? [API_KEY_DEFAULT_SCOPE]))
     if (!scopes.length || scopes.some((scope) => !ALLOWED_SCOPES.has(scope))) {
       throw new ApiError(
-        `Scopes must be one or more of: ${API_KEY_DEFAULT_SCOPE}.`,
+        `Scopes must be one or more of: ${[...ALLOWED_SCOPES].join(', ')}.`,
         HttpStatus.UnprocessableEntity,
       )
     }

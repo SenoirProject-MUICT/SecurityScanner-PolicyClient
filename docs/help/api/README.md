@@ -14,7 +14,7 @@ Send one GET request with a scanner key. You get every policy back as JSON.
 GET https://policy.example.com/api/v1/scanner/policies
 ```
 
-You need a scanner key. The **API keys** page cannot make one yet, so [make it with two calls](#get-a-key). Keep the key in `POLICYDESK_API_KEY`.
+You need a scanner key. [Make one on the **API keys** page](#get-a-key) and keep it in `POLICYDESK_API_KEY`.
 
 - **curl**
   ```sh
@@ -125,7 +125,7 @@ Errors come as `{"detail": "…"}`.
   ```
 - `403` **Wrong type of key.** Use a scanner key.
 
-  A key that reads pages of policies cannot read this address.
+  A **Regular** key cannot read this address.
   ```json
   {"detail": "This API key does not have the scope this endpoint needs."}
   ```
@@ -146,10 +146,24 @@ Errors come as `{"detail": "…"}`.
 
 ### Get a key
 
-Only a workspace **owner** or **security admin** can make one. You need two values first:
+Only a workspace **owner** or **security admin** can make one.
+
+1. Open **API keys** from the workspace menu.
+2. Press **Create API key** and type a **Tool name**.
+3. Under **Key type**, choose **Scanner**.
+4. Under **Expires after**, keep **90 days** or choose another time.
+5. Press **Create key**.
+6. Press **Copy**, and save the key in your tool’s secret store.
+
+> [!IMPORTANT]
+> The key is shown once. Nobody can show it to you again.
+
+<details><summary>Make a key with the API, for automation</summary>
+
+You need two values first:
 
 - **Your password sign-in.** The first call uses it.
-- **Your workspace ID.** Open **API keys** in Zentra. It is the value after `workspaceId=` in the browser's address bar.
+- **Your workspace ID.** Open **API keys** in Zentra. In the browser’s address bar, it is the part just before `/api-keys`.
 
 First, sign in. Copy `session.accessToken` from the answer.
 
@@ -170,18 +184,19 @@ curl -sS --fail-with-body -X POST \
   "https://policy.example.com/api/v1/api-keys?workspace_id=$WORKSPACE_ID"
 ```
 
-> [!IMPORTANT]
-> The full key is in `key`. Copy it now. Nobody can show it to you again.
+The full key is in `key`. Copy it now: it is not sent again.
 
 The access token can do everything you can. Keep it private and out of CI.
+
+</details>
 
 <details><summary>Expiry, replacing and revoking</summary>
 
 Every key expires. `expiresInDays` is 1 to 730, and 90 if you leave it out. A workspace can hold 25 active keys; one more answers `409`.
 
-To replace a key: make a new one, put it in your tool, check that it works, then revoke the old one.
+To replace a key: on the **API keys** page, open the key’s **More** menu and choose **Replace with a new key**. The new key keeps the type. Put it in your tool, check that it works, then revoke the old one.
 
-Revoke a key on the **API keys** page, or with this call. It stops working on the next request. Revoke it at once if it may have leaked.
+Revoke a key with **Revoke** on the **API keys** page, or with this call. It stops working on the next request. Revoke it at once if it may have leaked.
 
 ```sh
 curl -sS --fail-with-body -X POST \

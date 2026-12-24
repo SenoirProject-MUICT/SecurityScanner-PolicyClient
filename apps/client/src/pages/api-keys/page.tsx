@@ -26,6 +26,7 @@ import {
 import { useApiKeys, useCreateApiKeyRequest, useRevokeApiKey } from '@/libs/api-keys/hooks'
 import { API_KEY_MAX_ACTIVE, API_KEY_SEARCH_THRESHOLD, type ApiKey } from '@/libs/api-keys/types'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
+import { newTabProps } from '@/libs/new-tab'
 import { useWorkspaceMembers, useWorkspaceRole, useWorkspaces } from '@/libs/workspaces/hooks'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { canManageApiKeys } from '@/libs/workspaces/permissions'
@@ -33,7 +34,6 @@ import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { ApiKeyCreateDialog } from './api-key-create-dialog'
 import { ApiKeyEntry } from './api-key-entry'
-import { ApiKeyQuickStartSheet } from './api-key-quick-start-sheet'
 import { ApiKeyRevokeDialog } from './api-key-revoke-dialog'
 import './api-keys.css'
 
@@ -81,7 +81,6 @@ export function ApiKeysPage() {
   const [createNonce, setCreateNonce] = useState(0)
   const [replacingKey, setReplacingKey] = useState<ApiKey | null>(null)
   const [revokingKey, setRevokingKey] = useState<ApiKey | null>(null)
-  const [quickStartOpen, setQuickStartOpen] = useState(false)
   const [newKeyIds, setNewKeyIds] = useState<ReadonlySet<string>>(() => new Set())
   const [pendingCreatedToast, setPendingCreatedToast] = useState<string | null>(null)
   const [initialNowMs] = useState(() => Date.now())
@@ -159,8 +158,9 @@ export function ApiKeysPage() {
           kind="no-access"
           headingLevel={1}
           title="You can’t open API keys in this workspace"
-          description="Only the workspace owner and security admins can see and manage its keys."
+          description="Only the workspace owner and security admins can create or manage keys. Ask one of them for the key your tool needs."
           action={{ label: 'Back to policies', onClick: () => navigate('/policies') }}
+          secondaryAction={{ label: 'Read the API guide', href: '/help/api', newTab: true }}
         />
       </div>
     )
@@ -186,10 +186,10 @@ export function ApiKeysPage() {
         <div className="api-keys-heading">
           <h1>API keys</h1>
           <p>
-            Manage read-only keys for this workspace. Policy requests currently require a user session.{' '}
-            <button type="button" className="api-keys-link whitespace-nowrap" onClick={() => setQuickStartOpen(true)}>
+            Read-only keys for your tools.{' '}
+            <a className="api-keys-link whitespace-nowrap" href="/help/api" {...newTabProps('How to use a key')}>
               How to use a key
-            </button>
+            </a>
           </p>
         </div>
         <div className="api-keys-header-actions">
@@ -258,9 +258,9 @@ export function ApiKeysPage() {
           kind="empty"
           illustration={<KeyIllustration />}
           title="No API keys yet"
-          description="Create a workspace key with the policies:read scope."
+          description="Create a key so a tool or scanner can read this workspace’s policies."
           action={{ label: 'Create API key', icon: Plus, onClick: () => openCreate(null) }}
-          secondaryAction={{ label: 'How keys work', onClick: () => setQuickStartOpen(true) }}
+          secondaryAction={{ label: 'How keys work', href: '/help/api', newTab: true }}
         />
       ) : (
         <>
@@ -399,7 +399,6 @@ export function ApiKeysPage() {
         <ApiKeyCreateDialog
           key={`${sessionScopeKey}:${createNonce}:${replacingKey?.id ?? 'new'}`}
           open
-          workspaceId={workspaceId}
           workspaceName={workspaceName}
           activeCount={counts.active}
           replacingKey={replacingKey}
@@ -421,12 +420,6 @@ export function ApiKeysPage() {
         onRefreshKeys={handleRefreshKeys}
         onRevoked={(key) => toast.success(`Revoked ‘${key.name}’.`)}
         onForbidden={handleForbidden}
-      />
-
-      <ApiKeyQuickStartSheet
-        open={quickStartOpen}
-        onOpenChange={setQuickStartOpen}
-        workspaceId={workspaceId}
       />
     </div>
   )

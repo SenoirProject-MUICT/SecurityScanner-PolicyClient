@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
-  buildQuickStartCurl,
+  getApiKeyTypeLabel,
   describeApiKey,
   filterApiKeys,
   getApiKeyCounts,
@@ -141,10 +141,10 @@ describe('describeApiKey', () => {
     assert.deepEqual(resolveCreatorName(null, members), { name: 'Unavailable', unavailable: true })
   })
 
-  it('builds a quick-start curl snippet with $POLICYDESK_ACCESS_TOKEN and no plaintext secret', () => {
-    const snippet = buildQuickStartCurl('https://api.example.com/api/v1', 'ws_8f2c')
-    assert.match(snippet, /Authorization: Bearer \$POLICYDESK_ACCESS_TOKEN/)
-    assert.match(snippet, /https:\/\/api\.example\.com\/api\/v1\/workspaces\/ws_8f2c\/policies\?status=active/)
-    assert.doesNotMatch(snippet, /pdk_live_/)
+  it('names the two key types and keeps the raw name of a scope it does not know', () => {
+    assert.equal(getApiKeyTypeLabel(['policies:read']), 'Regular')
+    assert.equal(getApiKeyTypeLabel(['scanner:policies:read']), 'Scanner')
+    assert.equal(getApiKeyTypeLabel(['reports:read']), 'reports:read')
+    assert.equal(getApiKeyTypeLabel(['policies:read', 'reports:read']), 'policies:read, reports:read')
   })
 })

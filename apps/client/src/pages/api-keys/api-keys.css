@@ -270,6 +270,12 @@
   font-size: var(--type-sm);
 }
 
+.api-key-id-line .api-key-type {
+  color: var(--text-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .api-key-prefix {
   color: var(--text-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -442,19 +448,56 @@
   line-height: 1.45;
 }
 
-.api-key-scope-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 8px;
+.api-key-types {
+  display: grid;
+  min-width: 0;
   margin: 0;
-  font-size: var(--type-base);
+  padding: 0;
+  border: 0;
 }
 
-.api-key-scope-line code {
-  color: var(--text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12.5px;
+.api-key-types legend {
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.api-key-type-option {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 0;
+  color: var(--text-primary);
+  font-size: var(--type-base);
+  line-height: 1.45;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+}
+
+.api-key-type-option input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--brand);
+}
+
+.api-key-type-option strong {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.api-key-type-option small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--type-sm);
+}
+
+.api-key-types:disabled .api-key-type-option {
+  cursor: default;
+}
+
+.api-key-types > .api-key-help {
+  margin-top: 8px;
 }
 
 .api-key-expiry-group {
@@ -555,73 +598,6 @@
   color: var(--text-primary);
   font-size: var(--type-base);
   line-height: 1.5;
-}
-
-.api-key-quickstart {
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 12px;
-}
-
-.api-key-quickstart summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-primary);
-  font-size: var(--type-sm);
-  font-weight: 600;
-  cursor: pointer;
-  list-style: none;
-}
-
-.api-key-quickstart summary::-webkit-details-marker {
-  display: none;
-}
-
-.api-key-quickstart summary svg {
-  width: 15px;
-  height: 15px;
-  color: var(--text-muted);
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-.api-key-quickstart[open] summary svg {
-  transform: rotate(90deg);
-}
-
-.api-key-code-wrap {
-  margin-top: 10px;
-  overflow: hidden;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-default);
-  border-radius: 10px;
-}
-
-.api-key-code-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 8px 6px 14px;
-  border-bottom: 1px solid var(--border-subtle);
-  color: var(--text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-}
-
-.api-key-code {
-  margin: 0;
-  padding: 12px 14px;
-  overflow-x: auto;
-  color: var(--text-primary);
-  background: transparent;
-  border: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12.5px;
-  line-height: 1.55;
-  white-space: pre;
-}
-
-.api-key-code-copy {
-  flex: none;
 }
 
 .api-key-guard-footer {
@@ -820,7 +796,4 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .api-key-quickstart summary svg {
-    transition: none;
-  }
 }
