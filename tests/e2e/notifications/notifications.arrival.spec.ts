@@ -53,14 +53,36 @@ test.describe('a notification arriving while the list is open', () => {
   test('reopening shows an item counted while the panel was closed @regression', async ({ page }) => {
     await page.keyboard.press('Escape')
     await expect(panel(page)).toBeHidden()
-    await arrive(page, { title: 'Pull request #144 needs review', minutesAgo: 0 })
 
-    // The count is stale at 35 s, but the feed was fetched only 15 s ago.
-    await page.clock.fastForward(15_000)
-    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    // The installed clock also runs with real time, so how old the count is by now depends on the
+    // machine. Pause it, and read the count at a known moment: an arrival shows that it was read.
+    // While paused, the app renders and animates only when the clock is run.
+    await page.clock.pauseAt(Date.now() + 60_000)
+    const returnToTab = async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+      await page.clock.runFor(1_000)
+    }
+    await arrive(page, { title: 'Pull request #143 needs review', minutesAgo: 1 })
+    await page.clock.fastForward(31_000)
+    await returnToTab()
     await expect(bell(page)).toHaveAccessibleName('Notifications, 4 unread')
 
+    await page.clock.fastForward(20_000)
     await bell(page).click()
+    await page.clock.runFor(1_000)
+    await expect(panel(page).getByRole('link').first()).toContainText('#143')
+    await page.keyboard.press('Escape')
+    await page.clock.runFor(1_000)
+    await expect(panel(page)).toBeHidden()
+    await arrive(page, { title: 'Pull request #144 needs review', minutesAgo: 0 })
+
+    // The count is stale at 37 s, but the feed was fetched only 17 s ago.
+    await page.clock.fastForward(15_000)
+    await returnToTab()
+    await expect(bell(page)).toHaveAccessibleName('Notifications, 5 unread')
+
+    await bell(page).click()
+    await page.clock.runFor(1_000)
     await expect(panel(page).getByRole('link').first()).toContainText('#144')
     await expect(panel(page).getByRole('button', { name: /new notification/ })).toBeHidden()
   })
