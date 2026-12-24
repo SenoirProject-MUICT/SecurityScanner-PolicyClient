@@ -49,3 +49,37 @@ export async function setOfferedAccounts(page: Page, accounts: '0' | '1' | '2' |
 export async function setAwaitingPermission(page: Page, login: string) {
   await page.addInitScript((value) => localStorage.setItem('zentra.mock.github.awaitingPermission', value), login)
 }
+
+/**
+ * Gives a connected mock workspace a second account, as one that connected two before the one-account rule
+ * still has. It copies the first account under new ids, with `legacy-` repository names except `payments-api`,
+ * which both accounts have. Reload afterwards.
+ */
+export async function seedSecondAccount(page: Page, workspaceId: string, options: { login: string; status?: string; syncError?: string; age?: number }) {
+  await page.evaluate(({ workspaceId, login, status, syncError, age }) => {
+    const key = 'policy-desk.repositories.v2'
+    type Repository = { name: string; fullName: string; lastSyncedAt: string | null }
+    type Record_ = { connection: { id: string; accountLogin: string; status: string; lastSyncedAt: string | null; manageUrl: string; repositories: Repository[] }; requests: { repositoryFullName: string }[]; syncCount: number; others?: Record_[] }
+    const store = JSON.parse(localStorage.getItem(key)!) as Record<string, Record_>
+    const record = store[workspaceId]!
+    const copy = JSON.parse(JSON.stringify(record).replaceAll(record.connection.id, crypto.randomUUID())) as Record_
+    delete copy.others
+    Object.assign(copy.connection, { accountLogin: login, manageUrl: `https://github.com/organizations/${login}/settings/installations/1`, ...(status ? { status } : {}), ...(syncError ? { syncError } : {}) })
+    for (const repository of copy.connection.repositories) {
+      if (repository.name !== 'payments-api') repository.name = `legacy-${repository.name}`
+      repository.fullName = `${login}/${repository.name}`
+    }
+    for (const request of copy.requests) {
+      const name = request.repositoryFullName.split('/')[1]
+      request.repositoryFullName = `${login}/${name === 'payments-api' ? name : `legacy-${name}`}`
+    }
+    if (age !== undefined) {
+      const then = new Date(Date.now() - age).toISOString()
+      for (const { connection } of [record, copy]) {
+        connection.lastSyncedAt = then
+        for (const repository of connection.repositories) if (repository.lastSyncedAt) repository.lastSyncedAt = then
+      }
+    }
+    localStorage.setItem(key, JSON.stringify({ ...store, [workspaceId]: { ...record, others: [copy] } }))
+  }, { workspaceId, ...options })
+}

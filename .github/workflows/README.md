@@ -18,7 +18,8 @@ Files: `ci.yml` (entry) · `ci-client|help|backend|database|e2e|workflows.yml` (
 | `workflows` | Workflow checks (actionlint, CI script tests, README table) | yes | yes | no | no | |
 | `client` | Client lint and build | if `client` changed | yes | yes | yes | |
 | `help` | Help pages (content check and client build) | if `help` changed | yes | yes | yes | |
-| `backend` | Backend checks and integration tests | if `backend` or `database` changed | yes | yes | yes | |
+| `backend` | Backend checks (lint, typecheck, unit tests) | if `backend` or `database` changed | yes | yes | yes | |
+| `integration` | Backend integration tests (two shards) | if `backend` or `database` changed | no | yes | yes | Only when `backend` runs. Slow, so not on every push to main; the schedule covers it. |
 | `database` | Database migrations | if `database` changed | yes | yes | yes | |
 | `e2e_mock` | E2E mock (no database) | if `e2e` changed | no | yes | yes | Slow, so not on every push to main; the schedule covers it. |
 | `e2e_stack` | E2E stack (real Supabase) | if `e2e-stack` changed | no | yes | yes | Slow, so not on every push to main; the schedule covers it. |

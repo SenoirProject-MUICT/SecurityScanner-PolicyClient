@@ -13,18 +13,15 @@ Use a regular key and your workspace ID. You choose the status, the date and the
 GET https://policy.example.com/api/v1/workspaces/{workspaceId}/policies
 ```
 
-1. Open **API keys** from the workspace menu. Press **Create API key**, type a **Tool name**, then press **Create key**.
+1. Open **API keys** from the workspace menu. Press **Create API key**, type a **Tool name**, keep **Key type** on **Regular**, then press **Create key**.
 2. Copy the key. It is shown once. Keep it in `POLICYDESK_API_KEY`.
-3. Copy your workspace ID: the value after `workspaceId=` in the address bar. Keep it in `WORKSPACE_ID`.
+3. Copy your workspace ID: in the address bar, it is the part just before `/api-keys`. Keep it in `WORKSPACE_ID`.
 
 ```sh
 curl -sS --fail-with-body \
   -H "Authorization: Bearer $POLICYDESK_API_KEY" \
   "https://policy.example.com/api/v1/workspaces/$WORKSPACE_ID/policies?limit=50&offset=0"
 ```
-
-> [!NOTE]
-> Some screens still say a key cannot read policies yet. It can, with this call.
 
 ## Choose what you get
 

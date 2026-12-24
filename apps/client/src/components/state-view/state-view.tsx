@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode, Ref } from 'react'
 import { AlertCircle, Info, WifiOff } from 'lucide-react'
+import { newTabProps } from '@/libs/new-tab'
 import { cn } from '@/libs/utils'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia } from '@/components/ui/empty'
@@ -27,6 +28,8 @@ export interface StateViewAction {
   icon?: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
   onClick?: () => void
   href?: string
+  /** With `href`: open it in a new tab, so nothing on this page is lost. */
+  newTab?: boolean
   disabled?: boolean
   /** Under way: the button stays focusable and ignores presses. */
   busy?: boolean
@@ -79,7 +82,7 @@ function renderActionLink(action: StateViewAction, className?: string) {
   )
   if (action.href && !action.disabled) {
     return (
-      <a href={action.href} className={cn('state-view-link', className)}>
+      <a href={action.href} {...(action.newTab && newTabProps(action.label))} className={cn('state-view-link', className)}>
         {content}
       </a>
     )
@@ -106,7 +109,7 @@ function renderPrimaryAction(action: StateViewAction) {
   )
   if (action.href && !action.disabled) {
     return (
-      <Button nativeButton={false} render={<a href={action.href} />}>
+      <Button nativeButton={false} render={<a href={action.href} {...(action.newTab && newTabProps(action.label))} />}>
         {content}
       </Button>
     )
