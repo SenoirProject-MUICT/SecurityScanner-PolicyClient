@@ -9,6 +9,7 @@ import { goneBecause, scanTitle } from '@/libs/disconnected-history/format'
 import { useKeptScan } from '@/libs/disconnected-history/hooks'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { shortSha } from '@/libs/repositories/format'
+import { useRepositoryConnections } from '@/libs/repositories/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
@@ -17,6 +18,7 @@ export function KeptScanPage() {
   const { repositoryId = '', scanId = '' } = useParams()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const navigate = useNavigate()
+  const connections = useRepositoryConnections()
   const { scan, isLoading, notFound, error, findings, findingsLoading, findingsError, refetch } = useKeptScan(scanId)
   const repositoryPath = `/repositories/${repositoryId}`
 
@@ -33,7 +35,8 @@ export function KeptScanPage() {
       : <StateView kind="error" title="Couldn’t load this scan" description={error} action={{ label: 'Try again', onClick: refetch }} secondaryAction={back} />}</div>
   }
 
-  const gone = scan.repository.disconnected_at ? goneBecause(scan.repository) : null
+  // The notice waits for the connections, so it doesn't name a cause and then correct it.
+  const gone = scan.repository.disconnected_at && !connections.isLoading ? goneBecause(scan.repository, connections.known) : null
   return <div className="w-full">
     <PageHeading title={<span className="[overflow-wrap:anywhere]" title={scanTitle(scan)}><ScanHeading scan={scan} /></span>}
       description={<span className="flex flex-wrap items-center gap-x-1.5">

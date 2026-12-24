@@ -3,7 +3,7 @@ import { PageHeading } from '@/components/page-heading'
 import { ReviewEvidence } from '@/components/scan-reviews/review-evidence'
 import { SeverityWord } from '@/components/scan-reviews/severity'
 import { StateNotice } from '@/components/state-view/state-view'
-import { goneBecause, onDate, scanTitle } from '@/libs/disconnected-history/format'
+import { goneBecause, onDate, ownConnection, scanTitle } from '@/libs/disconnected-history/format'
 import type { DisconnectedRepository } from '@/libs/disconnected-history/types'
 import { shortSha } from '@/libs/repositories/format'
 import { eventText, riskTypeNames } from '@/libs/scan-reviews/format'
@@ -16,17 +16,21 @@ type Props = {
   review: ScanReview
   detail: ReturnType<typeof useScanReview>
   repository: DisconnectedRepository | null
+  /** Null when the connections couldn't be read. */
+  connections: { accountLogin: string }[] | null
   nameOf: (id: string | null) => string
 }
 
 /** A review whose repository is disconnected: what was found and decided. Nothing here can change it. */
-export function ReviewRecord({ review, detail, repository, nameOf }: Props) {
+export function ReviewRecord({ review, detail, repository, connections, nameOf }: Props) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { types } = useRiskTypes()
   const since = review.repository_disconnected_at!
   const account = repository?.account_login ?? null
   const removed = repository?.disconnected_reason === 'repository_removed'
-  const why = repository ? goneBecause(repository) : 'This repository is disconnected'
+  const why = repository ? goneBecause(repository, connections) : 'This repository is disconnected'
+  // Only an account known to be away is what the review waits for; otherwise it is the repository.
+  const awaitsAccount = !removed && repository && connections && !ownConnection(repository, connections)
   const title = scanTitle(review)
   const names = riskTypeNames(review.risk_type_keys, types)
   const events = [...detail.events].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
@@ -48,7 +52,7 @@ export function ReviewRecord({ review, detail, repository, nameOf }: Props) {
         <p className="mt-1 text-[length:var(--type-sm)] text-muted-foreground">
           {review.decision && review.decided_at ? `Decided by ${nameOf(review.decided_by)} on ${onDate(review.decided_at)}`
             : review.superseded_at ? 'A newer commit changed the scanned content, so another review took its place.'
-            : `On hold since ${onDate(since)}.${review.assignee_id ? ` When ${removed ? 'the repository returns' : `${account ?? 'the account'} is connected again`}, it goes back to ${nameOf(review.assignee_id)}.` : ''}`}
+            : `On hold since ${onDate(since)}.${review.assignee_id ? ` When ${awaitsAccount ? `${account ?? 'the account'} is connected again` : 'the repository returns'}, it goes back to ${nameOf(review.assignee_id)}.` : ''}`}
         </p>
         {names.length > 0 && <Fact title="Risk types">{names.join(', ')}</Fact>}
         {review.reason && <Fact title="Reason">{review.reason}</Fact>}

@@ -24,7 +24,7 @@ export function RepositoryPage() {
   const { repositoryId } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const { connections, isLoading, error, refetch } = useRepositoryConnections()
+  const { connections, known, isLoading, error, refetch } = useRepositoryConnections()
   const repository = connections.flatMap((connection) => connection.repositories).find((item) => item.id === repositoryId && item.isLinked)
 
   const { role } = useWorkspaceRole()
@@ -47,7 +47,7 @@ export function RepositoryPage() {
     </LoadingStatus>
   </div>
 
-  if (gone) return <DisconnectedRepositoryView repository={gone} connections={connections} />
+  if (gone) return <DisconnectedRepositoryView repository={gone} connections={known} onRetry={() => void refetch()} />
 
   const failure = error || disconnected.error
   if (!repository) return <div className="w-full">

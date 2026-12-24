@@ -53,7 +53,7 @@ export function SecurityReviewPage() {
   if (review && opened?.id !== review.id) setOpened({ id: review.id, scan: review.scan_run_id })
 
   // A record names its account, so it waits for that list instead of correcting itself on screen.
-  if (detail.isLoading || (review?.repository_disconnected_at && context.disconnectedLoading)) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
+  if (detail.isLoading || (review?.repository_disconnected_at && (context.disconnectedLoading || context.connectionsLoading))) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
     <LoadingStatus label="Loading review"><div className="grid gap-9 lg:grid-cols-[minmax(0,1fr)_440px]"><div><Skeleton className="h-6 w-64" /><Skeleton className="mt-4 h-40 w-full" /></div><Skeleton className="h-96 w-full" /></div></LoadingStatus></div>
   if (!review) {
     const forbidden = detail.errorStatus === 403
@@ -62,7 +62,7 @@ export function SecurityReviewPage() {
       : <StateView kind="error" title="Couldn’t load this review" description={detail.error || 'Something went wrong.'} action={{ label: 'Try again', onClick: detail.refetch }} secondaryAction={{ label: 'Back to Security reviews', href: queueHref }} />}</div>
   }
 
-  if (review.repository_disconnected_at) return <ReviewRecord review={review} detail={detail} repository={gone} nameOf={nameOf} />
+  if (review.repository_disconnected_at) return <ReviewRecord review={review} detail={detail} repository={gone} connections={context.knownConnections} nameOf={nameOf} />
 
   const request = context.requestOf(review)
   const carried = detail.events.some((event) => event.kind === 'carried_over')

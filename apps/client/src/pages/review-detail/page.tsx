@@ -83,6 +83,7 @@ export function ReviewDetailPage() {
   }
 
   if (isLoading || (!request && disconnected.isLoading)) return <PullRequestSkeleton />
+  if (!request && disconnected.error) return <StateView kind="error" headingLevel={1} title="Couldn’t load this pull request" description="Try again in a moment." action={{ label: 'Try again', onClick: () => void disconnected.refetch() }} />
   if (gone) return <StateView kind="not-found" headingLevel={1} title="This pull request’s copy is gone" description="Zentra removes copies when a repository is disconnected. Its scans and reviews are still here." action={{ label: 'View the history', onClick: () => void navigate(withWorkspaceId(repositoryPath, workspaceId)) }} />
   if (!request) {
     return <section className="flex max-w-[72ch] flex-col items-start gap-3">

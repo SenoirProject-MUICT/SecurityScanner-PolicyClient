@@ -57,7 +57,7 @@ export function useReviewers(openReviews: ScanReview[]) {
 
 /** Repository names and pull request titles for the reviews on screen. */
 export function useReviewContext() {
-  const { connections } = useRepositoryConnections()
+  const { connections, known: knownConnections, isLoading: connectionsLoading } = useRepositoryConnections()
   const { requests } = useReviewRequests({ repositoryId: null, state: 'all' })
   const { repositories: disconnected, isLoading: disconnectedLoading } = useDisconnectedRepositories()
   return useMemo(() => {
@@ -66,6 +66,8 @@ export function useReviewContext() {
     return {
       disconnected,
       disconnectedLoading,
+      knownConnections,
+      connectionsLoading,
       repositoryName: (review: ScanReview) => {
         const gone = disconnected.find((repo) => repo.id === review.repository_id)
         return gone ? `${gone.name}, disconnected` : repos.get(review.repository_id)?.name ?? 'Repository'
@@ -74,7 +76,7 @@ export function useReviewContext() {
       title: (review: ScanReview) => titles.get(`${review.repository_id}#${review.pr_number}`)?.title ?? review.pr_title ?? (review.pr_number ? `Pull request #${review.pr_number}` : 'Scan'),
       requestOf: (review: ScanReview) => titles.get(`${review.repository_id}#${review.pr_number}`) ?? null,
     }
-  }, [connections, requests, disconnected, disconnectedLoading])
+  }, [connections, requests, disconnected, disconnectedLoading, knownConnections, connectionsLoading])
 }
 
 export function useScanReview(reviewId: string) {
