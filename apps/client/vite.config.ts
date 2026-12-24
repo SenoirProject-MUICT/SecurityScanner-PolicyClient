@@ -40,9 +40,18 @@ function helpNoIndex(): Plugin {
   }
 }
 
+/** Other websites must not be able to show Zentra in a frame (clickjacking). Set as headers: a meta tag cannot do this. */
+const framingHeaders = {
+  'Content-Security-Policy': "frame-ancestors 'none'",
+  'X-Frame-Options': 'DENY',
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD_LABEL__: JSON.stringify(buildLabel()) },
+  // The dev server (pnpm dev, pnpm start) and vite preview (pnpm start --lan, the test servers) both serve the app.
+  server: { headers: framingHeaders },
+  preview: { headers: framingHeaders },
   plugins: [
     react(),
     babel({ presets: [reactCompilerPreset()] }),
