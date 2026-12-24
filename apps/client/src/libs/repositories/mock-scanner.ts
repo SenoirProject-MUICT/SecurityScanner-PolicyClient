@@ -19,8 +19,9 @@ export function mockScans(request: ReviewRequest): components['schemas']['ScanRu
     policy_version: null, policy_hash: null, content_hash: null, created_at: request.updatedAt,
     started_at: request.updatedAt, completed_at: request.updatedAt, superseded_at: null, is_current_trusted: true,
   }
+  const advisoryReason = mockScenario('scans') === 'opened-later' ? 'opened_after_scan' : 'fork'
   return [{ ...trusted, id: 'mock-advisory-scan', provider_run_id: 49, check_run_id: 149,
-    authority: 'advisory', advisory_reason: 'fork', verdict: 'allow', is_current_trusted: false,
+    authority: 'advisory', advisory_reason: advisoryReason, verdict: 'allow', is_current_trusted: false,
     reasons: [], severity_counts: {}, category_counts: {}, finding_count_total: 0,
   }, trusted]
 }

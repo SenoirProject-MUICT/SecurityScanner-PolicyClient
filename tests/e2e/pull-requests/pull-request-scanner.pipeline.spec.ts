@@ -49,3 +49,15 @@ test('keeps the scan log after only the decision job was re-run @regression', as
   const scan = page.getByRole('region', { name: 'Security scan' })
   await expect(scan.getByRole('button', { name: 'View log for Scan' })).toBeVisible()
 })
+
+test('says a scan started before the pull request was opened @regression', async ({ page, team, mode }) => {
+  test.skip(mode !== 'mock', 'mock data only')
+  await page.addInitScript(() => window.sessionStorage.setItem('mock-scenario:scans', 'opened-later'))
+  await team.as('admin')
+  await connectMock(page, team.workspaceId)
+  await page.getByRole('link', { name: /policydesk-web/ }).click()
+  await page.getByRole('link', { name: /Redesign the policy library empty state/ }).click()
+  await openPullTab(page, 'Pipeline')
+  await expect(page.getByText('This scan started before the pull request was opened. Push a new commit to scan again.')).toBeVisible()
+  await expect(page.getByText(/target branch changed/)).toBeHidden()
+})
