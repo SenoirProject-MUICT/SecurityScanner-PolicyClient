@@ -28,6 +28,10 @@ export type ScanReview = {
   github_reason?: string | null
   github_url?: string | null
   github_updated_at?: string | null
+  /** Kept once the pull request's copy is gone. */
+  pr_title?: string | null
+  /** Since when the review's repository is disconnected and it is read-only. */
+  repository_disconnected_at?: string | null
 }
 
 export type ScanReviewEventKind = 'assigned' | 'taken' | 'reassigned' | 'carried_over' | 'superseded' | 'completed' | 'edited' | 'resent'

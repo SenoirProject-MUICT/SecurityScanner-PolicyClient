@@ -1,4 +1,4 @@
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Avatar } from '@/components/ui/avatar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -6,6 +6,7 @@ import { ChangedFilesList } from '@/components/changed-files-list'
 import { PullRequestActions } from '@/components/pull-request-actions'
 import { PullRequestSpine } from '@/components/pull-request-spine'
 import { CheckStatusIcon } from '@/components/pull-request-checks'
+import { StateView } from '@/components/state-view/state-view'
 import { PullRequestScanner } from '@/components/pull-request-scanner'
 import { PullRequestWorkflows } from '@/components/pull-request-workflows'
 import { ScannerVerdict } from '@/components/scanner-verdict'
@@ -13,6 +14,7 @@ import { trustedVerdict, usePullRequestScans, useWorkflowChecks, type ScanRun } 
 import { PullRequestDescription } from '@/components/pull-request-description'
 import { FilesSkeleton, MergeBarSkeleton, PullRequestSkeleton } from '@/components/pull-request-skeleton'
 import { ReviewStateBadge } from '@/components/review-request-card'
+import { useDisconnectedRepositories } from '@/libs/disconnected-history/hooks'
 import { formatRelative } from '@/libs/repositories/format'
 import { usePullRequestStatus, useRepositoryConnections, useReviewRequest, useReviewRequestFiles } from '@/libs/repositories/hooks'
 import { useMediaQuery } from '@/libs/hooks/use-media-query'
@@ -52,6 +54,10 @@ export function ReviewDetailPage() {
   const headSha = live.status?.headSha ?? request?.headSha
   const scans = usePullRequestScans(request ?? undefined, workspaceId, headSha)
   const { connections } = useRepositoryConnections()
+  const navigate = useNavigate()
+  // A missing pull request may be one whose copy went when its repository was disconnected.
+  const disconnected = useDisconnectedRepositories({ enabled: !isLoading && !request })
+  const gone = request ? undefined : disconnected.repositories.find((repo) => repo.id === repositoryId)
   const currentScan = scans.data?.find((scan) => scan.head_sha === headSha && scan.is_current_trusted && scan.authority === 'trusted')
   const verdict = trustedVerdict(currentScan)
   const defaultBranch = connections.flatMap((connection) => connection.repositories).find((repo) => repo.id === repositoryId)?.defaultBranch ?? request?.targetBranch ?? 'main'
@@ -61,7 +67,9 @@ export function ReviewDetailPage() {
   const repositoryName = request?.repositoryFullName.split('/').pop() || request?.repositoryFullName
   const repositoryPath = `/repositories/${repositoryId}`
   // Workspace › repository name › pull request title.
-  usePageBreadcrumb(request
+  usePageBreadcrumb(gone
+    ? [{ label: gone.name, to: repositoryPath }, { label: 'Pull request' }]
+    : request
     ? [{ label: repositoryName ?? 'Repository', to: repositoryPath }, { label: request.title }]
     : isLoading ? [{ label: '', to: repositoryPath, pending: true }, { label: '', pending: true }] : [{ label: 'Repository', to: repositoryPath }, { label: 'Pull request' }])
 
@@ -74,7 +82,9 @@ export function ReviewDetailPage() {
     setSearchParams(nextParams)
   }
 
-  if (isLoading) return <PullRequestSkeleton />
+  if (isLoading || (!request && disconnected.isLoading)) return <PullRequestSkeleton />
+  if (!request && disconnected.error) return <StateView kind="error" headingLevel={1} title="Couldn’t load this pull request" description="Try again in a moment." action={{ label: 'Try again', onClick: () => void disconnected.refetch() }} />
+  if (gone) return <StateView kind="not-found" headingLevel={1} title="This pull request’s copy is gone" description="Zentra removes copies when a repository is disconnected. Its scans and reviews are still here." action={{ label: 'View the history', onClick: () => void navigate(withWorkspaceId(repositoryPath, workspaceId)) }} />
   if (!request) {
     return <section className="flex max-w-[72ch] flex-col items-start gap-3">
       <h1 className="text-2xl font-semibold tracking-tight">Pull request not available</h1>

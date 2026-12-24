@@ -58,6 +58,7 @@ const router = createBrowserRouter([
       { element: <ScannerSetupRouteLayout />, children: [
         { path: 'repositories/:repositoryId/scanner-setup', lazy: async () => ({ Component: (await import('@/pages/scanner-setup/page')).ScannerSetupPage }) },
       ] },
+      { path: 'repositories/:repositoryId/scans/:scanId', lazy: async () => ({ Component: (await import('@/pages/kept-scan/page')).KeptScanPage }) },
       { path: 'repositories/:repositoryId/:requestId', lazy: async () => ({ Component: (await import('@/pages/review-detail/page')).ReviewDetailPage }) },
       { element: <RoleRouteLayout allow={canAccessTrainingData} notice="Only a security admin or the workspace owner can open Training data" toastId="training-route-guard" />, children: [
         { path: 'training-data', lazy: async () => ({ Component: (await import('@/pages/training-data/page')).TrainingDataPage }) },
