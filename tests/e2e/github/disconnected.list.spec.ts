@@ -48,6 +48,14 @@ test.describe('The Disconnected repositories list', () => {
     await expect(page.getByRole('region', { name: 'Repositories' })).toBeVisible()
   })
 
+  test('opens from the address without a view too @regression', async ({ team }) => {
+    const page = await withHistory(team)
+    await page.goto(address(team, '?show=disconnected'))
+
+    await expect(page.getByRole('tab', { name: /^Repositories/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(rows(page)).toHaveCount(4)
+  })
+
   test('shows history size, account, date and reason, and links only rows with scans @regression', async ({ team }) => {
     const page = await withHistory(team)
     await page.goto(address(team))

@@ -59,13 +59,14 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const [params, setParams] = useSearchParams()
   const paramView = params.get('view')
-  const view: AreaView = paramView === 'merged' || paramView === 'repositories' ? paramView : 'open'
   const kept = useDisconnectedRepositories()
   const hasKept = kept.repositories.length > 0
   // A failed refresh keeps the list on screen, so this is only for having nothing to show.
   const keptFailed = Boolean(kept.error) && !hasKept
   // With nothing disconnected, the same address shows the live list.
   const showKept = params.get('show') === 'disconnected' && (hasKept || kept.isLoading || keptFailed)
+  // The disconnected list's address opens its tab with or without ?view.
+  const view: AreaView = paramView === 'merged' || paramView === 'repositories' ? paramView : showKept ? 'repositories' : 'open'
 
   const repositories = accounts.flatMap((account) => account.repositories).filter((repository) => repository.isLinked)
   const problems = accounts.map((account) => ({ account, problem: connectionProblem(account, now) }))
