@@ -236,6 +236,8 @@ export interface ApiKeyType {
   description: string
   /** The help page that shows how to call the API with it. */
   guidePath: string
+  /** The help page that calls it from the browser. */
+  tryPath: string
 }
 
 /** The types a person can create, the server's default first. */
@@ -245,12 +247,14 @@ export const API_KEY_TYPES: readonly ApiKeyType[] = [
     label: 'Regular',
     description: 'Reads policies a page at a time, with filters. Pick it for scripts and dashboards that look some up.',
     guidePath: '/help/api/list',
+    tryPath: '/help/api/try?endpoint=list',
   },
   {
     scope: API_KEY_SCANNER_SCOPE,
     label: 'Scanner',
     description: 'Reads every active and inactive policy in one call. Pick it for a scanner or CI job that checks code.',
     guidePath: '/help/api',
+    tryPath: '/help/api/try',
   },
 ]
 

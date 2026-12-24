@@ -99,7 +99,9 @@ test.describe('Help pages match the API', () => {
       const prose = read(page).replace(/^[ \t]*(`{3,})[\s\S]*?^[ \t]*\1/gm, '').replace(/`[^`\n]*`/g, '')
       for (const [, target] of prose.matchAll(/\]\(([^)\s]+)\)/g)) {
         if (/^(https?|mailto):/.test(target)) continue
-        const [file, anchor] = target.split('#')
+        const [address, anchor] = target.split('#')
+        // A query chooses something on a page the app draws, such as the call to try.
+        const [file] = address.split('?')
         const linked = file ? path.join(path.dirname(page), file) : page
         expect(fs.existsSync(path.join(root, linked)), `${page} → ${target}`).toBe(true)
         if (anchor) expect(anchors(linked), `${page} → ${target}`).toContain(anchor)

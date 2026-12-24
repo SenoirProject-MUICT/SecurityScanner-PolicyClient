@@ -114,9 +114,9 @@ test.describe('nothing but Markdown gets in', () => {
   })
 
   test('keeps https, mail and file links, and points files at their help page', async () => {
-    const page = await tree('[a](https://github.com) [b](mailto:a@b.co) [c](try.md) [d](README.md#get-a-key) [e](../scanner/README.md) [f](#here)')
+    const page = await tree('[a](https://github.com) [b](mailto:a@b.co) [c](try.md) [q](try.md?endpoint=list) [d](README.md#get-a-key) [e](../scanner/README.md) [f](#here)')
     expect(tags(page, 'a').map((link) => link.properties?.href))
-      .toEqual(['https://github.com', 'mailto:a@b.co', '/help/api/try', '/help/api#get-a-key', '/help/scanner', '#here'])
+      .toEqual(['https://github.com', 'mailto:a@b.co', '/help/api/try', '/help/api/try?endpoint=list', '/help/api#get-a-key', '/help/scanner', '#here'])
   })
 })
 

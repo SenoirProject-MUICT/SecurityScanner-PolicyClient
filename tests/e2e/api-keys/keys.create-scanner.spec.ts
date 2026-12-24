@@ -43,7 +43,8 @@ test.describe('Creating an API key of a chosen type', () => {
     const secret = (await reveal.getByTestId('api-key-secret').innerText()).trim()
 
     // The guide opens in its own tab, so the show-once key stays on screen.
-    await expect(reveal.getByRole('link', { name: 'Try it' })).toHaveCount(0)
+    const tryLink = reveal.getByRole('link', { name: 'Try it (opens in a new tab)' })
+    await expect(tryLink).toHaveAttribute('href', '/help/api/try')
     const guideLink = reveal.getByRole('link', { name: 'See how to call it (opens in a new tab)' })
     await expect(guideLink).toHaveAttribute('href', '/help/api')
     const opened = page.waitForEvent('popup')
@@ -73,6 +74,7 @@ test.describe('Creating an API key of a chosen type', () => {
 
     const guideLink = reveal.getByRole('link', { name: 'See how to call it (opens in a new tab)' })
     await expect(guideLink).toHaveAttribute('href', '/help/api/list')
+    await expect(reveal.getByRole('link', { name: 'Try it (opens in a new tab)' })).toHaveAttribute('href', '/help/api/try?endpoint=list')
     const opened = page.waitForEvent('popup')
     await guideLink.click()
     const guide = await opened
