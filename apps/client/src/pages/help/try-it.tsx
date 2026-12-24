@@ -39,6 +39,8 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
   const { reply, etag, send, reset, forgetEtag } = useTryCall()
 
   const keyInput = useRef<HTMLInputElement>(null)
+  const sendButton = useRef<HTMLButtonElement>(null)
+  const replyArea = useRef<HTMLElement>(null)
   const [key, setKey] = useState('')
   const [show, setShow] = useState(false)
   const [workspace, setWorkspace] = useState('')
@@ -136,6 +138,9 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
     if (!ready || sending || secondsLeft > 0) return
     void send({ url: address(), key: trimmed, etag: endpoint === 'all' && conditional ? etag : null, asked: { endpoint, enabledOnly, status } })
   }
+  // A button in the reply goes away when pressed, so focus is moved first: to Send, or to the key if Send cannot take it.
+  const focusForm = () => (ready ? sendButton : keyInput).current?.focus()
+
   const onEnter = (event: KeyboardEvent) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) call() }
 
   const choose = (next: Asked['endpoint']) => setParams(next === 'list' ? { endpoint: 'list' } : {}, { replace: true, preventScrollReset: true })
@@ -143,8 +148,8 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
   const onKeyChange = (value: string) => {
     setKey(value)
     if (answer) setEditedSince(answer.call)
-    // The wait and the ETag belong to the key that was sent.
-    if (answer?.status === 429) reset()
+    // A call in flight, the wait and the ETag belong to the key that was sent.
+    if (sending || answer?.status === 429) reset()
     dropEtag()
   }
   const rejected = answer?.status === 401 && editedSince !== answer.call
@@ -180,7 +185,7 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
             placeholder="Paste your key (pdk_live_…)"
             disabled={blocked}
             aria-invalid={rejected || Boolean(keyMistake) || undefined}
-            aria-describedby="try-key-help"
+            aria-describedby={keyMistake ? 'try-key-mistake try-key-help' : 'try-key-help'}
             // Keeps the key out of session replays and password managers.
             data-sentry-mask="true"
             data-1p-ignore
@@ -191,7 +196,7 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
           <Button type="button" variant="outline" disabled={!key} onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</Button>
           <Button type="button" variant="outline" disabled={!key} onClick={clear}>Clear</Button>
         </div>
-        {keyMistake && <p className="mistake">{keyMistake}</p>}
+        {keyMistake && <p className="mistake" id="try-key-mistake">{keyMistake}</p>}
         <p className="help" id="try-key-help">Kept only on this page and never saved. Leave the page and it is gone.</p>
       </div>
 
@@ -200,7 +205,7 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
           ? <Check label={<>Only policies in effect (<code>enabled=true</code>)</>} checked={enabledOnly} onChange={setEnabledOnly} />
           : <>
               <Field id="try-workspace" label="Workspace ID" wide mistake={workspaceMistake}>
-                <Input id="try-workspace" autoComplete="off" spellCheck={false} placeholder="00000000-0000-0000-0000-000000000000" value={workspace} onChange={(event) => setWorkspace(event.target.value)} onKeyDown={onEnter} />
+                <Input id="try-workspace" aria-invalid={Boolean(workspaceMistake) || undefined} aria-describedby={workspaceMistake ? 'try-workspace-mistake' : undefined} autoComplete="off" spellCheck={false} placeholder="00000000-0000-0000-0000-000000000000" value={workspace} onChange={(event) => setWorkspace(event.target.value)} onKeyDown={onEnter} />
               </Field>
               <Field id="try-status" label="Status">
                 <Select value={status} onValueChange={(value) => setStatus(String(value))}>
@@ -229,25 +234,26 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
 
       <div className="sendrow">
         {/* Stays focusable while it works, so focus is not lost and Tab goes on into the reply. */}
-        <Button type="button" className="send" disabled={!canSend} focusableWhenDisabled={sending || secondsLeft > 0} onClick={() => call()}>
+        <Button ref={sendButton} type="button" className="send" disabled={!canSend} focusableWhenDisabled={sending || secondsLeft > 0} onClick={() => call()}>
           {sending ? 'Sending…' : secondsLeft > 0
             ? <><span aria-hidden="true">Send in {secondsLeft} s</span><span className="sr-only">Send</span></>
             : 'Send'}
         </Button>
-        <span className="help">A real call. It counts toward this key’s limit of {about.limit} a minute.</span>
+        <span className="help">A real call. It counts toward this key’s limit of {about.limit} a minute, unless your server sets another limit.</span>
       </div>
     </div>
 
-    <section className="reply" aria-label="Reply">
+    <section ref={replyArea} className="reply" aria-label="Reply" tabIndex={-1}>
       <TryReplyArea
         reply={reply}
         blocked={blocked}
         curl={`curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY" "${address()}"`}
         secondsLeft={secondsLeft}
-        onCancel={reset}
-        onRetry={() => call()}
-        onSendWithoutEtag={() => { setOnlyIfChanged(false); call(false) }}
-        onSwitch={choose}
+        onCancel={() => { focusForm(); reset() }}
+        onRetry={() => { focusForm(); call() }}
+        onSendWithoutEtag={() => { focusForm(); setOnlyIfChanged(false); call(false) }}
+        // The other address needs another key, so Send is not ready: the reply keeps the focus.
+        onSwitch={(next) => { replyArea.current?.focus(); choose(next) }}
       />
     </section>
   </div>
@@ -275,7 +281,7 @@ function Field({ id, label, wide, narrow, mistake, children }: { id: string; lab
   return <div className="field" data-size={wide ? 'wide' : narrow ? 'narrow' : undefined}>
     <label htmlFor={id}>{label}</label>
     {children}
-    {mistake && <p className="mistake">{mistake}</p>}
+    {mistake && <p className="mistake" id={`${id}-mistake`}>{mistake}</p>}
   </div>
 }
 

@@ -156,7 +156,9 @@ function Answered({ answer, secondsLeft, onRetry, onSendWithoutEtag, onSwitch }:
   if (status === 422) return refused('One of the values is wrong.', fieldHint(detail))
   if (status === 429) {
     const over = secondsLeft === 0
-    const reason = detail === TOO_MANY_BAD_KEYS ? 'This key was refused too many times.' : 'This key used all its calls for this minute.'
+    const reason = detail === TOO_MANY_BAD_KEYS ? 'This key was refused too many times.'
+      : detail === BUSY ? 'The server is busy.'
+      : 'This key used all its calls for this minute.'
     return <>
       {statusLine}
       {/* The heading keeps the first number: a screen reader hears the start and the end, not every second. */}
