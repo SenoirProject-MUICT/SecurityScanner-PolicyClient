@@ -73,7 +73,7 @@ export function useReviewContext() {
         return gone ? `${gone.name}, disconnected` : repos.get(review.repository_id)?.name ?? 'Repository'
       },
       repositoryList: [...repos.values()].filter((repo) => repo.isLinked).map((repo) => ({ id: repo.id, name: repo.name })),
-      title: (review: ScanReview) => titles.get(`${review.repository_id}#${review.pr_number}`)?.title ?? review.pr_title ?? (review.pr_number ? `Pull request #${review.pr_number}` : 'Scan'),
+      title: (review: ScanReview) => titles.get(`${review.repository_id}#${review.pr_number}`)?.title ?? review.pr_title ?? (review.pr_number ? 'Pull request' : 'Scan'),
       requestOf: (review: ScanReview) => titles.get(`${review.repository_id}#${review.pr_number}`) ?? null,
     }
   }, [connections, requests, disconnected, disconnectedLoading, knownConnections, connectionsLoading])
