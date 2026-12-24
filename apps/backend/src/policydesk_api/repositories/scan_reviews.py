@@ -3,6 +3,11 @@ from typing import Any
 from policydesk_api.repositories.pagination import fetch_all_rows
 from policydesk_api.schemas.scan_reviews import ReviewStatus, ScanReview, ScanReviewEvent
 
+# Every field but the one read from the repository's row.
+_REVIEW_COLUMNS = ",".join(
+    name for name in ScanReview.model_fields if name != "repository_disconnected_at"
+)
+
 
 def count_completed_reviews(client: Any, workspace_id: str) -> int:
     response = (
@@ -26,10 +31,9 @@ def list_reviews(
     offset: int,
     limit: int,
 ) -> list[dict]:
-    columns = ",".join(ScanReview.model_fields)
     # The open queue is live work: nothing can be decided for a disconnected repository.
-    if status == "open":
-        columns += ",repositories!inner(connection_id)"
+    join = "repositories!inner(connection_id," if status == "open" else "repositories("
+    columns = f"{_REVIEW_COLUMNS},{join}disconnected_at)"
     query = client.table("scan_reviews").select(columns).eq("workspace_id", workspace_id)
     if status == "open":
         query = query.not_.is_("repositories.connection_id", "null")
@@ -58,7 +62,7 @@ def list_reviews(
 def get_review(client: Any, workspace_id: str, review_id: str) -> dict | None:
     result = (
         client.table("scan_reviews")
-        .select(",".join(ScanReview.model_fields))
+        .select(f"{_REVIEW_COLUMNS},repositories(disconnected_at)")
         .eq("workspace_id", workspace_id)
         .eq("id", review_id)
         .maybe_single()

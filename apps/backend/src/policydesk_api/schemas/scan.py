@@ -2,7 +2,13 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, Field, computed_field
+
+from policydesk_api.schemas.scan_reviews import Decision, Severity
+
+DisconnectedReason = Literal["account_disconnected", "repository_removed"]
+# Scans whose review is waiting (on hold while the repository is disconnected) or was decided.
+ReviewOutcomeFilter = Literal["open", "completed"]
 
 
 class ScanRun(BaseModel):
@@ -73,6 +79,65 @@ class ScanRun(BaseModel):
         if self.advisory_reason == "workflow_unverified_dependencies":
             return "The scanner workflow has dependencies that could not be verified."
         return None
+
+
+class ScanOutcome(BaseModel):
+    """What a scan's review came to. A null decision means nobody has decided it yet."""
+
+    review_id: UUID
+    decision: Decision | None
+    severity: Severity | None
+    suggested_severity: Severity | None
+    risk_type_keys: list[str]
+    assignee_id: UUID | None
+    decided_by: UUID | None
+    decided_at: datetime | None
+
+
+class RepositoryScan(ScanRun):
+    """A scan as it is listed in its repository's history."""
+
+    pr_title: str | None
+    review: ScanOutcome | None = Field(
+        description="Null when the scan has no review, and for people who may not see reviews."
+    )
+
+
+class ScanRepository(BaseModel):
+    id: UUID
+    name: str
+    full_name: str
+    account_login: str | None
+    disconnected_at: datetime | None
+    disconnected_reason: DisconnectedReason | None
+
+
+class ScanDetail(RepositoryScan):
+    repository: ScanRepository
+
+
+class RepositoryScanCounts(BaseModel):
+    """Totals for the history's filter. The review totals are null for reviewers."""
+
+    total: int
+    open: int | None
+    completed: int | None
+
+
+class DisconnectedRepository(BaseModel):
+    """A repository Zentra can no longer read, and how much it kept about it."""
+
+    id: UUID
+    name: str
+    full_name: str
+    account_login: str | None
+    disconnected_at: datetime
+    disconnected_reason: DisconnectedReason | None
+    scan_count: int
+    review_count: int | None = Field(description="Null for people who may not see reviews.")
+    open_review_count: int | None = Field(
+        description="Reviews on hold until the repository returns. Null for reviewers."
+    )
 
 
 class ScanFinding(BaseModel):

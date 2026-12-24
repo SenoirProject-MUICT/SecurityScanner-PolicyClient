@@ -10,6 +10,7 @@ from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import (
     is_active_owner,
+    is_active_security_admin_or_owner,
     require_github_connection_manager,
     require_reviewer_or_above,
 )
@@ -22,6 +23,7 @@ from policydesk_api.integrations.github import (
     get_github_app,
 )
 from policydesk_api.repositories import repository_integrations as repository
+from policydesk_api.repositories import scan_history
 from policydesk_api.services import repository_sync
 from policydesk_api.services.state_tokens import InvalidState, sign_state, verify_state
 
@@ -219,9 +221,14 @@ def list_connections(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
     connections = repository.list_connection_rows(user.supabase, workspace_id)
     repositories = repository.list_repository_rows(user.supabase, workspace_id)
     open_counts = Counter(repository.list_open_request_repository_ids(user.supabase, workspace_id))
+    history, sees_reviews = _kept_history(user, workspace_id)
     return [
         _map_connection(
-            row, [repo for repo in repositories if repo["connection_id"] == row["id"]], open_counts
+            row,
+            [repo for repo in repositories if repo["connection_id"] == row["id"]],
+            open_counts,
+            history,
+            sees_reviews,
         )
         for row in connections
     ]
@@ -249,6 +256,7 @@ def list_connection(user: AuthenticatedUser, workspace_id: str, connection_id: s
         connection,
         repositories,
         Counter(repository.list_open_request_repository_ids(user.supabase, workspace_id)),
+        *_kept_history(user, workspace_id),
     )
 
 
@@ -532,7 +540,34 @@ def _callback_url(workspace_id: str | None, query: dict[str, str]) -> str:
     return f"{base}{path}?{urlencode(query)}"
 
 
-def _map_connection(row: dict, repositories: list[dict], open_counts: Counter) -> dict:
+def _kept_history(user: AuthenticatedUser, workspace_id: str) -> tuple[dict[str, dict], bool]:
+    """The counts per repository, and whether this person may see the review ones."""
+    return scan_history.history_counts(user.supabase, workspace_id), (
+        is_active_security_admin_or_owner(user.supabase, workspace_id, user.id)
+    )
+
+
+def _last_gap(repo: dict, history: dict, sees_reviews: bool) -> dict | None:
+    """When the repository was last disconnected, and what from before then is back."""
+    if not repo.get("last_gap_ended_at"):
+        return None
+    return {
+        "startedAt": repo["last_gap_started_at"],
+        "endedAt": repo["last_gap_ended_at"],
+        "scanCount": history.get("returned_scan_count", 0),
+        "reviewCount": history.get("returned_review_count", 0) if sees_reviews else None,
+        "openReviewCount": history.get("returned_open_review_count", 0) if sees_reviews else None,
+    }
+
+
+def _map_connection(
+    row: dict,
+    repositories: list[dict],
+    open_counts: Counter,
+    history: dict[str, dict] | None = None,
+    sees_reviews: bool = False,
+) -> dict:
+    history = history or {}
     return {
         "id": row["id"],
         "workspaceId": row["workspace_id"],
@@ -544,6 +579,12 @@ def _map_connection(row: dict, repositories: list[dict], open_counts: Counter) -
         "connectedAt": row["created_at"],
         "syncError": row.get("sync_error"),
         "lastSyncedAt": row.get("last_synced_at"),
+        # Reviews waiting for a decision, which a disconnect would put on hold.
+        "openReviewCount": sum(
+            history.get(repo["id"], {}).get("open_review_count", 0) for repo in repositories
+        )
+        if sees_reviews
+        else None,
         "manageUrl": get_github_app().installation_settings_url(
             row["account_login"], row["account_type"], row["installation_id"]
         ),
@@ -570,6 +611,7 @@ def _map_connection(row: dict, repositories: list[dict], open_counts: Counter) -
                 "syncError": repo.get("sync_error"),
                 "lastSyncedAt": repo.get("last_synced_at"),
                 "openRequestCount": open_counts[repo["id"]],
+                "lastGap": _last_gap(repo, history.get(repo["id"], {}), sees_reviews),
             }
             for repo in repositories
         ],
