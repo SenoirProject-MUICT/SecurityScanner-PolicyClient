@@ -9,6 +9,7 @@ from policydesk_api.integrations.github import (
     GitHubAccessDenied,
     GitHubNotFound,
     GitHubRateLimited,
+    GitHubServerError,
     GitHubUnauthorized,
     GitHubUnavailable,
 )
@@ -17,7 +18,8 @@ from policydesk_api.services import repository_sync, scan_checks, scan_import
 
 logger = logging.getLogger(__name__)
 MAX_RECENT_ATTEMPTS = 5
-# Failures the next run would meet too: GitHub refusing us, GitHub down, or the database unreachable.
+# Failures the next run would meet too: GitHub refusing us or unreachable, or the database unreachable.
+# A server error is not one of them: GitHub can keep failing on a single run.
 STOPS_THE_PASS = (
     GitHubRateLimited,
     GitHubUnauthorized,
@@ -37,8 +39,18 @@ def reconcile_repository(
     return failed
 
 
-def import_runs(connection: dict, repo: dict, head_sha: str | None = None, *, client=None) -> int:
-    """Import the recent runs that are not stored yet. Returns how many failed; the next pass retries."""
+def import_runs(
+    connection: dict,
+    repo: dict,
+    head_sha: str | None = None,
+    *,
+    client=None,
+    server_errors: list[GitHubServerError] | None = None,
+) -> int:
+    """Import the recent runs that are not stored yet. Returns how many failed; the next pass retries.
+
+    A caller with no next pass passes server_errors, to fail after the other runs are imported.
+    """
     admin = get_admin_client()
     client = client or scan_import.github_scans(connection, repo)
     settings = scan_import.scanner_settings(admin, repo)
@@ -87,9 +99,12 @@ def import_runs(connection: dict, repo: dict, head_sha: str | None = None, *, cl
                     candidate,
                     source="reconciliation",
                 )
-            except STOPS_THE_PASS:
-                raise
             except Exception as error:
+                if isinstance(error, GitHubServerError):
+                    if server_errors is not None:
+                        server_errors.append(error)
+                elif isinstance(error, STOPS_THE_PASS):
+                    raise
                 failed.add(subject)
                 logger.warning(
                     "Scan run import failed repository_id=%s run_id=%s attempt=%s error_type=%s",

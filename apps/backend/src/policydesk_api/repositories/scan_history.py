@@ -85,12 +85,14 @@ def get_scan(client: Any, workspace_id: str, scan_id: str, *, with_reviews: bool
     return result.data if result else None
 
 
-def list_run_attempts(client: Any, repository_id: str, provider_run_id: int) -> list[dict]:
+def list_run_attempts(client: Any, repository_id: str, provider_run_ids: list[int]) -> list[dict]:
+    """Every attempt of these runs, whichever pull request each belongs to, or none."""
     return (
         client.table("scan_runs")
         .select("provider_run_id,run_attempt,started_at")
         .eq("repository_id", repository_id)
-        .eq("provider_run_id", provider_run_id)
+        .in_("provider_run_id", provider_run_ids)
+        .order("run_attempt")  # first attempts first, should the answer be cut short
         .execute()
         .data
     )

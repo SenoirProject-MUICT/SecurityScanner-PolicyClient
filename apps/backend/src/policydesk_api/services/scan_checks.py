@@ -9,7 +9,7 @@ import logging
 from uuid import uuid4
 
 from policydesk_api.core.supabase import get_admin_client
-from policydesk_api.integrations.github import GitHubError, get_github_app
+from policydesk_api.integrations.github import GitHubError, GitHubNotFound, get_github_app
 from policydesk_api.integrations.github_reviews import review_client
 from policydesk_api.repositories import repository_integrations as integrations
 from policydesk_api.repositories import scan_reviews as repository
@@ -200,7 +200,10 @@ def _judge(github, scan: dict, pull: dict, used: dict | None, app_id: int):
         reason = scan["advisory_reason"]
         if reason == "base_changed":
             # The run's own creation time: a re-run's start would be later than the opening.
-            run = github.run(scan["provider_run_id"])
+            try:
+                run = github.run(scan["provider_run_id"])
+            except GitHubNotFound:
+                run = {}  # deleted: keep the stored reason
             reason = shown_reason(reason, pull.get("created_at"), run.get("created_at"))
         summary = UNTRUSTED.get(reason, UNFINISHED)
         return "failure", "Scan not trusted", summary

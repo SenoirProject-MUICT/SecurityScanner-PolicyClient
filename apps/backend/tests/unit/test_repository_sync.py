@@ -1,4 +1,4 @@
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -389,7 +389,9 @@ GAP = {"last_gap_ended_at": "2026-12-24T00:00:00Z", "last_synced_at": None}
 HEADS = ["a" * 40, "b" * 40]
 
 
-def resync(monkeypatch, row: dict, *, scanned: bool = True, outage: bool = False) -> list[str]:
+def resync(
+    monkeypatch, row: dict, *, scanned: bool = True, outage: bool = False, real_imports=False
+) -> list[str]:
     """One repository sync, as the order of what it did."""
     events: list[str] = []
 
@@ -397,7 +399,7 @@ def resync(monkeypatch, row: dict, *, scanned: bool = True, outage: bool = False
         events.append("pull requests")
         return HEADS
 
-    def imports(_connection, _repo, head):
+    def imports(_connection, _repo, head, **_):
         if outage:
             raise github.GitHubUnavailable("GitHub could not be reached.")
         events.append(f"scans of {head[0]}")
@@ -407,7 +409,8 @@ def resync(monkeypatch, row: dict, *, scanned: bool = True, outage: bool = False
     )
     monkeypatch.setattr(repository_sync, "_sync_pull_requests", pulls)
     monkeypatch.setattr(repository_sync.scan_reviews, "has_scans", lambda *_: scanned)
-    monkeypatch.setattr(scan_reconciliation, "import_runs", imports)
+    if not real_imports:
+        monkeypatch.setattr(scan_reconciliation, "import_runs", imports)
     monkeypatch.setattr(scan_checks, "deliver_pending", lambda _id: events.append("send"))
     monkeypatch.setattr(repository_sync.repository, "get_repository_row", lambda *_: row)
     monkeypatch.setattr(repository_sync.notifications, "notify_workspace", Mock())
@@ -433,6 +436,33 @@ def test_nothing_is_sent_and_the_next_sync_tries_again_when_scans_cannot_be_read
     row = connected_row("repo", workspace_id="workspace", **GAP)
 
     assert resync(monkeypatch, row, outage=True) == ["syncing", "pull requests", "failed"]
+
+
+def test_a_server_error_on_one_run_still_fails_the_first_sync_after_a_gap(monkeypatch):
+    """A later pass may skip such a run, but this catch-up is never repeated once it succeeds."""
+    client, asked = Mock(), []
+    client.runs.side_effect = lambda head_sha, **_: [
+        {"id": n, "run_attempt": 1, "status": "completed", "head_sha": head_sha, "path": str(n)}
+        for n in (2, 1)
+    ]
+
+    def import_run(_admin, _client, _repo, _settings, run, **_):
+        asked.append((run["head_sha"][0], run["id"]))
+        if asked[-1] == ("a", 2):
+            raise github.GitHubServerError("GitHub returned an unexpected error.")
+        return True
+
+    reads = scan_reconciliation.scan_import
+    monkeypatch.setattr(scan_reconciliation, "get_admin_client", MagicMock)
+    monkeypatch.setattr(reads, "github_scans", lambda *_: client)
+    monkeypatch.setattr(reads, "scanner_settings", lambda *_: {})
+    monkeypatch.setattr(reads, "import_run", import_run)
+    row = connected_row("repo", workspace_id="workspace", **GAP)
+
+    events = resync(monkeypatch, row, real_imports=True)
+
+    assert asked == [("a", 2), ("a", 1), ("b", 2), ("b", 1)]  # the rest is still imported
+    assert events == ["syncing", "pull requests", "failed"]  # and nothing is sent
 
 
 @pytest.mark.parametrize(

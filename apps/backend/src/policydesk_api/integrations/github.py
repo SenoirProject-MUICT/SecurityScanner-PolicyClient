@@ -64,6 +64,10 @@ class GitHubUnavailable(GitHubError):
     """GitHub could not be reached or is failing: other requests would fail too."""
 
 
+class GitHubServerError(GitHubUnavailable):
+    """GitHub answered with a server error. It may be about this one resource only."""
+
+
 class GitHubRefused(GitHubError):
     """GitHub understood a write and refused it. The message is GitHub's own, for the person who asked."""
 
@@ -741,7 +745,7 @@ def _raise_for_status(response: httpx.Response) -> httpx.Response:
         response.request.method,
         response.request.url.path,
     )
-    failure = GitHubUnavailable if status >= 500 else GitHubError
+    failure = GitHubServerError if status >= 500 else GitHubError
     raise failure("GitHub returned an unexpected error. Try again in a few minutes.")
 
 

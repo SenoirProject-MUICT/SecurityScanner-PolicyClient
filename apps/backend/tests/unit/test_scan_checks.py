@@ -3,6 +3,8 @@
 import httpx
 import pytest
 
+from policydesk_api.integrations.github import GitHubNotFound
+from policydesk_api.integrations.github_reviews import GitHubReviews
 from policydesk_api.services import scan_checks
 from tests.unit.test_scan_review_delivery import (  # noqa: F401
     HEAD,
@@ -213,6 +215,20 @@ def test_a_run_from_before_the_pull_request_was_opened_says_that(checks):
     )
 
 
+def test_a_run_deleted_on_github_still_gets_its_explanation(checks, monkeypatch):
+    github, queue, send = checks
+
+    def gone(*_args):
+        raise GitHubNotFound("gone")
+
+    monkeypatch.setattr(GitHubReviews, "run", gone)
+
+    state = send(authority="advisory", advisory_reason="base_changed", is_current_trusted=False)
+
+    assert state == "sent"
+    assert only(github) == ("completed", "failure", scan_checks.UNTRUSTED["base_changed"])
+
+
 def test_github_not_answering_passes_nothing_and_is_retried(checks):
     github, queue, send = checks
     github.tip, github.compare = "f" * 40, httpx.Response(503)
@@ -336,9 +352,7 @@ def test_a_scan_replaced_while_checking_publishes_nothing(checks, monkeypatch, a
     github, queue, send = checks
     repository = scan_checks.repository
     trusted_elsewhere = iter([False])
-    monkeypatch.setattr(
-        repository, "has_trusted_scan", lambda *_: next(trusted_elsewhere, True)
-    )
+    monkeypatch.setattr(repository, "has_trusted_scan", lambda *_: next(trusted_elsewhere, True))
     monkeypatch.setattr(
         repository, "get_delivery_scan", lambda *_: queue.scan | {"is_current_trusted": False}
     )

@@ -58,7 +58,7 @@ def repository_scans(
         with_reviews=sees_reviews,
         outcome=outcome,
     )
-    started = _first_starts(rows)
+    started = _first_starts(user, repository_id, rows)
     return [RepositoryScan.model_validate(_history_row(row, started)) for row in rows]
 
 
@@ -77,7 +77,7 @@ def pull_request_scans(
         limit=limit,
         pr_number=request["number"],
     )
-    started = _first_starts(rows)
+    started = _first_starts(user, request["repository_id"], rows)
     return [ScanRun.model_validate(_run_row(row, started)) for row in rows]
 
 
@@ -105,15 +105,8 @@ def get_scan(user: AuthenticatedUser, workspace_id: str, scan_id: str) -> ScanDe
     )
     if not row or not repo:
         raise HTTPException(status_code=404, detail="Scan not found.")
-    # An earlier attempt's start decides which reason is shown, and it is another row.
-    attempts = (
-        repository.list_run_attempts(user.supabase, row["repository_id"], row["provider_run_id"])
-        if row["advisory_reason"]
-        else []
-    )
-    return ScanDetail.model_validate(
-        {**_history_row(row, _first_starts(attempts)), "repository": repo}
-    )
+    started = _first_starts(user, row["repository_id"], [row])
+    return ScanDetail.model_validate({**_history_row(row, started), "repository": repo})
 
 
 def disconnected_repositories(
@@ -141,10 +134,18 @@ def disconnected_repositories(
     return listed
 
 
-def _first_starts(rows: list[dict]) -> dict[int, str]:
-    # A re-run keeps its first attempt's event, so the earliest listed start is the one that counts.
+def _first_starts(user: AuthenticatedUser, repository_id: str, rows: list[dict]) -> dict[int, str]:
+    """When each run that may need rewording first started.
+
+    A re-run keeps its first attempt's event. That attempt may be on another page, or belong to no
+    pull request (a push run), so the runs' attempts are read apart from the listed rows.
+    """
+    runs = {row["provider_run_id"] for row in rows if row["advisory_reason"] == "base_changed"}
+    if not runs:
+        return {}
+    attempts = repository.list_run_attempts(user.supabase, repository_id, sorted(runs))
     started: dict[int, str] = {}
-    for row in sorted(rows, key=lambda row: row["run_attempt"]):
+    for row in sorted(attempts, key=lambda row: row["run_attempt"]):
         if row["started_at"]:
             started.setdefault(row["provider_run_id"], row["started_at"])
     return started
