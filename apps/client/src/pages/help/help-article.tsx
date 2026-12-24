@@ -15,9 +15,12 @@ export type HelpPage = { title: string; file: string; tree: PageNode; assets: st
 
 const EDIT_URL = 'https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/edit/main/'
 
-/** A link to another help page stays inside the app. */
+/**
+ * A link to another help page, or to a section of this one, goes through the router. A plain “#” link
+ * makes a history entry with no key of its own, so Back would restore the wrong scroll position.
+ */
 function HelpAnchor({ href = '', ...props }: ComponentProps<'a'>) {
-  return href.startsWith('/help') ? <Link to={href} {...props} /> : <a href={href} {...props} />
+  return href.startsWith('/help') || href.startsWith('#') ? <Link to={href} {...props} /> : <a href={href} {...props} />
 }
 
 // The element names the build step writes, and what draws each of them.

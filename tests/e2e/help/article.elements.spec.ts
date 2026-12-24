@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { article, openElements } from '../support/help-article'
+import { article, openArticle, openElements } from '../support/help-article'
 
 // Only the mock web server is built with the test pages (HELP_TEST_PAGES_DIR); the real stack serves docs/help only.
 test.skip(({ mode }) => mode !== 'mock', 'The test pages exist only in the mock build.')
@@ -140,5 +140,76 @@ test.describe('following a link from far down a page', () => {
     await expect(body.getByRole('heading', { name: 'Notes' })).toBeInViewport()
     // Still the same page, so focus is not pulled away to its start.
     await expect(page.getByRole('main')).not.toBeFocused()
+  })
+
+  const offset = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
+  /** Brings the link on screen, so clicking it does not scroll, and says where the page then is. */
+  async function offsetAt(page: Page, link: Locator) {
+    await link.scrollIntoViewIfNeeded()
+    return offset(page)
+  }
+  const tocLink = (page: Page, name: string) => article(page).getByRole('navigation', { name: 'On this page' }).getByRole('link', { name })
+
+  test('Back from a section returns to where the reader was, on a page opened directly', async ({ page }) => {
+    await openArticle(page, '/help/api', 'Get your policies in one call')
+    const link = tocLink(page, 'Details')
+    const before = await offsetAt(page, link)
+    await link.click()
+    await expect(article(page).getByRole('heading', { name: 'Details' })).toBeInViewport()
+
+    await page.goBack()
+    await expect.poll(() => offset(page)).toBe(before)
+  })
+
+  test('each page and section keeps its own place through two steps Back', async ({ page }) => {
+    await openElements(page)
+    const toShapes = article(page).getByRole('link', { name: 'the shapes real pages use' })
+    const first = await offsetAt(page, toShapes)
+    await toShapes.click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Shapes that real pages use' })).toBeInViewport()
+
+    const section = tocLink(page, 'Answers with a link')
+    const second = await offsetAt(page, section)
+    await section.click()
+    await expect(article(page).getByRole('heading', { name: 'Answers with a link' })).toBeInViewport()
+
+    await page.goBack()
+    await expect.poll(() => offset(page)).toBe(second)
+    await page.goBack()
+    await expect(page.getByRole('heading', { level: 1, name: 'Every element, one system' })).toBeAttached()
+    await expect.poll(() => offset(page)).toBe(first)
+  })
+
+  test('the keyboard carries on from the section that was chosen', async ({ page }) => {
+    await openElements(page)
+    await tocLink(page, 'Notes').press('Enter')
+    await expect(article(page).getByRole('heading', { name: 'Notes' })).toBeInViewport()
+    await page.keyboard.press('Tab')
+    await expect(article(page).getByRole('heading', { name: 'Notes' }).getByRole('link', { name: 'Copy link to this section' })).toBeFocused()
+
+    await article(page).getByRole('link', { name: 'back up to the tables' }).press('Enter')
+    await page.keyboard.press('Tab')
+    await expect(article(page).getByRole('heading', { name: 'Tables' }).getByRole('link', { name: 'Copy link to this section' })).toBeFocused()
+  })
+
+  test('copying a heading link and skipping to the content leave Back as it was', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await openElements(page)
+    const skip = page.getByRole('link', { name: 'Skip to content' })
+    await skip.press('Enter')
+    await expect(page.getByRole('main')).toBeFocused()
+    await expect(page).not.toHaveURL(/#/)
+
+    const tables = article(page).getByRole('heading', { name: 'Tables' }).getByRole('link', { name: 'Copy link to this section' })
+    await tables.click()
+    await expect(page.getByText('Link copied')).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/help\/sample#tables$/)
+
+    const link = tocLink(page, 'Notes')
+    const before = await offsetAt(page, link)
+    await link.click()
+    await expect(article(page).getByRole('heading', { name: 'Notes' })).toBeInViewport()
+    await page.goBack()
+    await expect.poll(() => offset(page)).toBe(before)
   })
 })

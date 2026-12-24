@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { Link2 } from 'lucide-react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 /** A section heading with a link to itself. */
@@ -19,7 +20,8 @@ export function HelpHeading({ level, id, children }: { level: 2 | 3; id: string;
     }
   }
 
-  return <Heading id={id}>
+  // Focusable from script, so a link to the section can hand it the keyboard.
+  return <Heading id={id} tabIndex={-1}>
     {children}
     <a className="anchor" href={`#${id}`} aria-label="Copy link to this section" aria-describedby={id} onClick={(event) => void copyLink(event)}>
       <Link2 aria-hidden="true" />
@@ -30,7 +32,7 @@ export function HelpHeading({ level, id, children }: { level: 2 | 3; id: string;
 /** “On this page”: one line of section links. Long lists fold into one row on a phone. */
 export function HelpToc({ items }: { items: string }) {
   const sections = JSON.parse(items) as [id: string, name: string][]
-  const links = sections.map(([id, name]) => <a key={id} href={`#${id}`}>{name}</a>)
+  const links = sections.map(([id, name]) => <Link key={id} to={`#${id}`}>{name}</Link>)
   const many = sections.length > 4
   return <>
     <nav className={many ? 'toc many' : 'toc'} aria-label="On this page">{links}</nav>
