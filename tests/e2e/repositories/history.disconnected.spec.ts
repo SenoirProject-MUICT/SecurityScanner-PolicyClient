@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { horizontalOverflow } from '../support/app'
-import { connectMockAccount, keptScan, LONG_NAME, openHistory, REPO, scanList, seedHistory } from '../support/disconnected-history'
+import { connectMockAccount, HISTORY_KEY, keptScan, LONG_NAME, openHistory, REPO, scanList, seedHistory } from '../support/disconnected-history'
 import { expect, test } from '../support/fixtures'
 
 test.skip(({ mode }) => mode !== 'mock', 'The history is seeded into the mock server.')
@@ -51,6 +51,16 @@ test.describe('A disconnected repository’s history', () => {
     await page.getByRole('button', { name: 'Show 6 more' }).click()
     await expect(scanList(page).getByRole('listitem')).toHaveCount(31)
     await expect(page.getByRole('button', { name: /^Show \d+ more$/ })).toHaveCount(0)
+  })
+
+  test('reads the disconnected list again after connecting @regression', async ({ team }) => {
+    const page = await openHistory(team)
+    await expect(scanList(page).getByRole('listitem')).toHaveCount(4)
+    // As the server would once the repository is back: it leaves the disconnected list.
+    await page.evaluate((key) => localStorage.removeItem(key), HISTORY_KEY)
+    await page.getByRole('button', { name: 'Connect GitHub' }).click()
+
+    await expect(page.getByRole('heading', { name: 'Repository not available' })).toBeVisible()
   })
 
   test('a security admin sees outcomes but is told only the owner can connect again @regression', async ({ team }) => {

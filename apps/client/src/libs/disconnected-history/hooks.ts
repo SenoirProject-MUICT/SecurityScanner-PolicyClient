@@ -10,7 +10,8 @@ const repository = useRuntimeModeStore.getState().isProd ? apiHistoryRepository 
 export const HISTORY_PAGE_SIZE = 25
 
 export const historyKeys = {
-  repositories: (workspaceId: string) => ['disconnected-history', workspaceId, 'repositories'] as const,
+  // Under the connections key, so connecting, disconnecting and syncing read this list again.
+  repositories: (workspaceId: string) => ['repository-connections', workspaceId, 'disconnected'] as const,
   scans: (workspaceId: string, repositoryId: string, outcome: OutcomeFilter | null) => ['disconnected-history', workspaceId, 'scans', repositoryId, outcome] as const,
   counts: (workspaceId: string, repositoryId: string) => ['disconnected-history', workspaceId, 'counts', repositoryId] as const,
   scan: (workspaceId: string, scanId: string) => ['disconnected-history', workspaceId, 'scan', scanId] as const,
