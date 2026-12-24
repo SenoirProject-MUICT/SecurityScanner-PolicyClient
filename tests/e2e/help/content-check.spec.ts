@@ -105,6 +105,14 @@ test.describe('rules', () => {
     expect(check()).toEqual({ status: 0, output: '3 help pages are fine.\n' })
   })
 
+  // These links are made with no place in the file, unlike every other link.
+  for (const [kind, text] of [['a web address', 'See [https://example.com]'], ['an email address', '[ask help@example.com]']]) {
+    test(`passes ${kind} written inside square brackets`, () => {
+      site(text)
+      expect(check()).toEqual({ status: 0, output: '3 help pages are fine.\n' })
+    })
+  }
+
   test('passes every page in docs/help', () => {
     const run = spawnSync('pnpm', ['-s', 'help:check'], { encoding: 'utf8' })
     expect(run.stdout + run.stderr).toMatch(/^\d+ help pages are fine\.\n$/)

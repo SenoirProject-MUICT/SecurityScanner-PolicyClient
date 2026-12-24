@@ -191,7 +191,7 @@ function linkTarget(node, { topic, fail, links }) {
   const { url } = node
   // Spaces and control characters are how a scheme gets past a check, so none are let through.
   if (![...url].some((character) => character <= ' ')) {
-    const line = node.position.start.line
+    const line = node.position?.start.line ?? 1
     if (/^#[^\\]*$/.test(url)) {
       links.push({ line, anchor: url.slice(1) })
       return url
