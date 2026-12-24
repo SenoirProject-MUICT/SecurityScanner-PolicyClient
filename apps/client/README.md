@@ -1,4 +1,4 @@
-# Policy Desk
+# Zentra
 
 A React client for managing policies and reusable labels. Production requests go to the FastAPI backend; the client does not connect to Supabase directly. It also supports local mock data.
 

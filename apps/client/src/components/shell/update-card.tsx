@@ -42,7 +42,7 @@ export function UpdateCard({ model, onOpenDialog, onRemind, onSkip, bare }: Prop
   const danger = kind === 'rollback'
   const step = stepOf(model.progress)
   const restarting = kind === 'running' && model.jobState === 'restarting'
-  const heading = kind === 'running' ? (restarting ? 'Restarting Policy Desk' : `Updating to ${version}`)
+  const heading = kind === 'running' ? (restarting ? 'Restarting Zentra' : `Updating to ${version}`)
     : kind === 'failed' ? 'Update didn’t finish'
     : kind === 'rollback' ? 'The update needs your help'
     : kind === 'blocked' ? `${version} needs a manual update`
@@ -51,8 +51,8 @@ export function UpdateCard({ model, onOpenDialog, onRemind, onSkip, bare }: Prop
     : kind === 'failed' ? `You’re still on ${current}. Nothing changed.`
     : kind === 'rollback' ? 'It stopped and couldn’t undo itself. Follow the manual steps.'
     : kind === 'blocked' ? (model.info?.blockedReason ?? 'This server can’t update itself.')
-    : model.needsDatabase ? 'Includes a database update. Policy Desk is offline for about 2 minutes.'
-    : 'A new version of Policy Desk is ready to install.'
+    : model.needsDatabase ? 'Includes a database update. Zentra is offline for about 2 minutes.'
+    : 'A new version of Zentra is ready to install.'
   const glyph = kind === 'running' ? <LoaderCircle className="is-spinning" aria-hidden="true" strokeWidth={1.75} />
     : kind === 'failed' || kind === 'rollback' ? <CircleAlert aria-hidden="true" strokeWidth={1.75} />
     : null

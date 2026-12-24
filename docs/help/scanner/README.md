@@ -8,7 +8,7 @@ order: 1
 Zentra opens a pull request with two files. You check it and merge it. Nothing changes before that.
 
 > [!NOTE]
-> Some screens, and your GitHub App, still use the older name **Policy Desk**. It is the same product.
+> A GitHub App created earlier may still be called **Policy Desk …**. It is the same product.
 
 ## Before you start
 
@@ -116,13 +116,13 @@ Zentra cannot write the files for that account yet. The page says why.
 
 </details>
 
-<details><summary>Policy Desk needs one more permission on GitHub</summary>
+<details><summary>Zentra needs one more permission on GitHub</summary>
 
 A GitHub owner of the account approves it under **Settings → Installations**. The server owner may have to add the permission to the app first. Then come back and press **Open pull request** again.
 
 </details>
 
-<details><summary>GitHub didn’t let Policy Desk open the pull request</summary>
+<details><summary>GitHub didn’t let Zentra open the pull request</summary>
 
 Copy the two files with the buttons on that page and add them yourself, or ask a repository admin to let the app create branches and pull requests.
 

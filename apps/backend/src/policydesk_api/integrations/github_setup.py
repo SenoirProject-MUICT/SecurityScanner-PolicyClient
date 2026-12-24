@@ -134,7 +134,7 @@ class GitHubSetup(GitHubScans):
             return response.json()
         if response.status_code == 401:
             raise GitHubUnauthorized(
-                "GitHub denied access. Check that the Policy Desk app is still installed."
+                "GitHub denied access. Check that your GitHub App is still installed."
             )
         if (
             response.status_code in (403, 404, 409, 422)

@@ -1,6 +1,6 @@
-# Policy Desk monorepo
+# Zentra monorepo
 
-Policy Desk is a place for a team to write and manage its policies, with an optional approval step. This repository contains the web client, FastAPI backend, and Supabase database project, and you can run all of it on your own computer.
+Zentra is a place for a team to write and manage its policies, with an optional approval step. This repository contains the web client, FastAPI backend, and Supabase database project, and you can run all of it on your own computer.
 
 - [First installation](#first-installation) — everything local, no cloud account needed.
 - [Update](#update) to a newer release.
@@ -39,7 +39,7 @@ pnpm start
 The first run downloads packages and about 1.5 GB of Docker images, so give it several minutes. It is ready when you see:
 
 ```text
-Policy Desk is ready:  http://localhost:5173
+Zentra is ready:  http://localhost:5173
 ```
 
 ### 3. Create the first account and workspace
@@ -55,11 +55,11 @@ Saving a policy publishes it right away. If your team wants a security admin or 
 
 ### 4. Connect GitHub (optional)
 
-Each installation uses its own GitHub App, registered once from inside Policy Desk: in the first-run wizard or **Settings > GitHub App**, click **Connect GitHub** and confirm **Create GitHub App** on GitHub. It is registered under the GitHub account you are signed in to (or an organization, under **Register it under an organization instead**). This only registers the App: it is public, so each workspace owner then installs it on their own account or organization and picks their own repositories. Policy Desk stores the App's credentials encrypted in its database, so there is nothing to copy and no restart. Only the platform owner can register it (from Settings, they must also own the workspace), and replacing an existing App needs an explicit confirmation. A local API cannot receive GitHub webhooks, so use **Sync now** to pick up changes. The App reads pull requests and checks, and can merge, close, or reopen them; Policy Desk only does that when a person asks, under their own GitHub account. If you prefer to create the App by hand, see [Manual setup](apps/backend/README.md#manual-setup). Details, permissions, and production steps are in [`apps/backend/README.md`](apps/backend/README.md#github-repository-integration).
+Each installation uses its own GitHub App, registered once from inside Zentra: in the first-run wizard or **Settings > GitHub App**, click **Connect GitHub** and confirm **Create GitHub App** on GitHub. It is registered under the GitHub account you are signed in to (or an organization, under **Register it under an organization instead**). This only registers the App: it is public, so each workspace owner then installs it on their own account or organization and picks their own repositories. Zentra stores the App's credentials encrypted in its database, so there is nothing to copy and no restart. Only the platform owner can register it (from Settings, they must also own the workspace), and replacing an existing App needs an explicit confirmation. A local API cannot receive GitHub webhooks, so use **Sync now** to pick up changes. The App reads pull requests and checks, and can merge, close, or reopen them; Zentra only does that when a person asks, under their own GitHub account. If you prefer to create the App by hand, see [Manual setup](apps/backend/README.md#manual-setup). Details, permissions, and production steps are in [`apps/backend/README.md`](apps/backend/README.md#github-repository-integration).
 
 ## Open it on your phone or another computer
 
-By default only this computer can open Policy Desk. To let devices on your network use it:
+By default only this computer can open Zentra. To let devices on your network use it:
 
 ```sh
 pnpm start --lan
@@ -90,10 +90,10 @@ The database lives in Docker volumes named after `project_id` in [`apps/backend/
 
 ## Update
 
-Policy Desk updates from [GitHub releases](https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/releases), not from `main`. The version you run is shown at the bottom of the sidebar and under **Account settings → About**; click it for **What’s new**, the notes of past releases. A copy that is not on a release shows `dev (abc1234)`.
+Zentra updates from [GitHub releases](https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient/releases), not from `main`. The version you run is shown at the bottom of the sidebar and under **Account settings → About**; click it for **What’s new**, the notes of past releases. A copy that is not on a release shows `dev (abc1234)`.
 
 - **In the app:** the installation’s update admin gets a notice once per release, and the sidebar version says **Update available**. Either opens the notes of every release since yours, then **Continue** and **Update**. Keep the tab and the `pnpm start` terminal open; the app restarts by itself and shows the new version.
-- **In a terminal:** stop Policy Desk with Ctrl+C, then run `pnpm update-app` and `pnpm start`. `pnpm update-app --check` only reports.
+- **In a terminal:** stop Zentra with Ctrl+C, then run `pnpm update-app` and `pnpm start`. `pnpm update-app --check` only reports.
 
 By default the update admin is the active owner of the workspace created first on this installation, so on a fresh install it is the first person to sign up and create a workspace. On a shared install, set `POLICYDESK_UPDATE_ADMIN_EMAILS` so a chosen operator, not whoever happened to create the first workspace, can update. Being the owner of some other workspace is not enough.
 
@@ -138,7 +138,7 @@ Too many failed sign-ins from one place are paused for a few minutes, so passwor
 
 ### Ports already in use
 
-Policy Desk uses these ports:
+Zentra uses these ports:
 
 | Port | Used by | Where to change it |
 | --- | --- | --- |
