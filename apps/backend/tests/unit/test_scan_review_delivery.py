@@ -42,6 +42,30 @@ AREAS = {
 }
 
 
+def stamp(run_id: int, attempt: int) -> str:
+    # Later runs and later attempts start later.
+    return f"2026-12-24T{run_id % 24:02d}:{attempt:02d}:00Z"
+
+
+def scanner_run(run_id: int, attempt: int = 1, **changes) -> dict:
+    return {
+        "id": run_id,
+        "run_attempt": attempt,
+        "run_started_at": stamp(run_id, attempt),
+        "event": "pull_request",
+        "path": PATH,
+        "head_sha": HEAD,
+        "head_repository": {"id": 45},
+        **changes,
+    }
+
+
+def ran(run_id: int, attempt: int, **changes) -> dict:
+    """A scan job that ran in this attempt."""
+    job = {"id": run_id * 10, "name": "scan", "status": "completed", "conclusion": "failure"}
+    return job | {"run_attempt": attempt, "started_at": stamp(run_id, attempt)} | changes
+
+
 class FakeGitHub:
     def __init__(self) -> None:
         self.checks: list[dict] = []
@@ -51,6 +75,9 @@ class FakeGitHub:
         ]
         self.run_status = "completed"
         self.run_created_at = None
+        self.runs: list[dict] = []  # what GitHub lists for the commit
+        self.attempts: dict[tuple[int, int], list[dict]] = {}  # (run, attempt) -> its jobs
+        self.runs_error = None
         self.pull = {"state": "open", "head": {"sha": HEAD}, "base": {"ref": "main"}}
         self.pulls_at_head: list[dict] = []
         self.tip = "e" * 40  # the target branch now; the scan saw the same commit
@@ -110,6 +137,16 @@ class FakeGitHub:
             name = request.url.params.get("check_name")
             named = [item for item in self.checks if item.get("name") == name]
             return httpx.Response(200, json={"check_runs": named})
+        if path == "/actions/runs":
+            assert request.url.params["head_sha"] == HEAD
+            if self.runs_error:
+                return self.runs_error
+            return httpx.Response(200, json={"workflow_runs": self.runs})
+        if attempt := re.fullmatch(r"/actions/runs/(\d+)/attempts/(\d+)", path):
+            return httpx.Response(200, json=scanner_run(int(attempt[1]), int(attempt[2])))
+        listed = re.fullmatch(r"/actions/runs/(\d+)/attempts/(\d+)/jobs", path)
+        if listed and (key := (int(listed[1]), int(listed[2]))) in self.attempts:
+            return httpx.Response(200, json={"jobs": self.attempts[key]})
         if path == "/actions/runs/99":
             run = {"id": 99, "status": self.run_status, "created_at": self.run_created_at}
             return httpx.Response(200, json=run)
@@ -173,18 +210,23 @@ class Store:
             "provider_run_id": 99,
             "run_attempt": 1,
             "workflow_path": PATH,
+            "started_at": stamp(99, 1),
             "authority": "trusted",
             "status": "completed",
             "is_current_trusted": True,
             "verdict": "review",
         }
         self.claim = None
+        self.imported: dict[tuple[int, int], dict] = {}  # other attempts Zentra has stored
 
     def claim_delivery(self, _admin, review_id, claim):
         if self.review["github_state"] != "pending" or self.claim not in (None, claim):
             return None
         self.claim = claim
         return dict(self.review)
+
+    def get_attempt_result(self, _admin, _workspace, _repository, run_id, attempt):
+        return self.imported.get((run_id, attempt))
 
     def finish_delivery(self, _admin, review, claim, outcome):
         if (review["revision"], review["scan_run_id"]) != (
@@ -220,6 +262,9 @@ def world(monkeypatch):
     monkeypatch.setattr(delivery.repository, "claim_delivery", store.claim_delivery)
     monkeypatch.setattr(delivery.repository, "finish_delivery", store.finish_delivery)
     monkeypatch.setattr(delivery.repository, "get_delivery_scan", lambda *_: store.scan)
+    monkeypatch.setattr(
+        delivery.repository, "get_attempt_result", store.get_attempt_result, raising=False
+    )
     monkeypatch.setattr(delivery.integrations, "get_repository_row", lambda *_: REPO)
     monkeypatch.setattr(
         delivery.integrations,
@@ -555,3 +600,183 @@ def test_an_approval_already_published_is_taken_back_after_a_retarget(world):
     assert _send(store) == ("skipped", "base_changed")
     (check,) = github.checks
     assert check["conclusion"] == "failure"
+
+
+# A newer scan of the same commit, which Zentra may not have read after a gap in the connection.
+
+
+def newer_run(github, run_id=100, attempt=1) -> None:
+    github.runs = [scanner_run(99), scanner_run(run_id, attempt)]
+    github.attempts[(run_id, attempt)] = [ran(run_id, attempt)]
+
+
+def rerun_of_the_scan(github) -> None:
+    github.runs = [scanner_run(99, 2)]
+    github.attempts[(99, 2)] = [ran(99, 2)]
+
+
+def queued_rerun(github) -> None:
+    github.runs = [scanner_run(99, 2)]
+    github.attempts[(99, 2)] = [ran(99, 2, status="queued", conclusion=None, started_at=None)]
+
+
+def run_without_jobs_yet(github) -> None:
+    github.runs = [scanner_run(100)]
+    github.attempts[(100, 1)] = []
+
+
+def older_run_scanned_again(github) -> None:
+    again = {"run_started_at": "2026-12-24T23:00:00Z"}
+    github.runs = [scanner_run(99), scanner_run(50, 2, **again)]
+    github.attempts[(50, 2)] = [ran(50, 2, started_at=again["run_started_at"])]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [newer_run, rerun_of_the_scan, queued_rerun, run_without_jobs_yet, older_run_scanned_again],
+)
+def test_an_approval_is_not_sent_past_a_newer_scan_zentra_has_not_read(world, change):
+    github, store = world
+    change(github)
+
+    assert _send(store) == ("failed", "newer_scan")
+    assert github.writes == []
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {"status": "pending", "verdict": None},
+        # Not trusted, so the database keeps the older scan: it still must not be approved past.
+        {"status": "completed", "verdict": "block"},
+        {"status": "completed", "verdict": "error"},
+    ],
+)
+def test_a_newer_scan_that_did_not_pass_holds_the_approval_back(world, stored):
+    github, store = world
+    newer_run(github)
+    store.imported[(100, 1)] = stored
+
+    assert _send(store) == ("failed", "newer_scan")
+    assert github.writes == []
+
+
+@pytest.mark.parametrize("verdict", ["allow", "nothing_to_scan", "review"])
+def test_a_newer_scan_zentra_read_that_did_not_block_changes_nothing(world, verdict):
+    github, store = world
+    newer_run(github)
+    store.imported[(100, 1)] = {"status": "completed", "verdict": verdict}
+
+    assert _send(store) == ("sent", None)
+
+
+def decision_job_re_run(github) -> None:
+    """What sending a decision does itself: a new attempt that carries the scan job over."""
+    github.runs = [scanner_run(99, 2)]
+    carried = ran(99, 1) | {"run_attempt": 2}
+    decision = ran(99, 2, id=501, name="decision")
+    github.attempts[(99, 2)] = [carried, decision]
+
+
+def older_runs_decision_re_run(github) -> None:
+    again = {"run_started_at": "2026-12-24T23:00:00Z"}
+    github.runs = [scanner_run(99), scanner_run(50, 2, **again)]
+    github.attempts[(50, 2)] = [
+        ran(50, 1) | {"run_attempt": 2},
+        ran(50, 2, id=501, name="decision", started_at=again["run_started_at"]),
+    ]
+
+
+def other_runs(github) -> None:
+    """None of these can be a trusted scan of this commit that came after."""
+    github.runs = [
+        scanner_run(50),
+        scanner_run(99),
+        scanner_run(100, path=".github/workflows/tests.yml"),
+        scanner_run(101, event="push"),
+        scanner_run(102, head_repository={"id": 46}),
+        scanner_run(103, head_repository=None),
+    ]
+
+
+@pytest.mark.parametrize("change", [decision_job_re_run, older_runs_decision_re_run, other_runs])
+def test_runs_that_did_not_scan_again_do_not_hold_the_approval_back(world, change):
+    github, store = world
+    change(github)
+
+    assert _send(store) == ("sent", None)
+
+
+def test_a_scan_is_found_behind_a_later_decision_re_run(world):
+    github, store = world
+    decision_job_re_run(github)
+    github.runs = [scanner_run(99, 3)]
+    github.attempts[(99, 3)] = [
+        ran(99, 2) | {"run_attempt": 3},
+        ran(99, 3, id=501, name="decision"),
+    ]
+    github.attempts[(99, 2)] = [ran(99, 2)]
+
+    assert _send(store) == ("failed", "newer_scan")
+
+
+def test_a_risky_decision_is_sent_whatever_scans_came_later(world):
+    github, store = world
+    store.review["decision"] = "risky"
+    newer_run(github)
+
+    assert _send(store) == ("sent", None)
+
+
+def test_a_pass_already_published_is_taken_back_when_a_newer_scan_appears(world):
+    github, store = world
+    assert _send(store) == ("sent", None)
+    newer_run(github)
+    store.review["github_state"] = "pending"
+
+    assert _send(store) == ("failed", "newer_scan")
+    assert [check["conclusion"] for check in github.checks] == ["failure"]
+
+
+def test_when_github_cannot_list_the_runs_nothing_is_approved_and_it_is_retried(world):
+    github, store = world
+    github.runs_error = httpx.Response(502, json={"message": "Bad gateway"})
+
+    assert _send(store) == ("failed", "github_unavailable")
+    assert github.writes == []
+
+
+def gone_while_reading(monkeypatch) -> None:
+    """Connected when the send starts, gone by the time it is ready to write."""
+    repos = iter([REPO])
+    gone = dict(REPO, connection_id=None)
+    monkeypatch.setattr(delivery.integrations, "get_repository_row", lambda *_: next(repos, gone))
+    monkeypatch.setattr(
+        delivery.integrations,
+        "get_connection_row",
+        lambda _admin, connection_id, _workspace: (
+            {"installation_id": 1, "status": "active"} if connection_id else None
+        ),
+    )
+
+
+def test_a_disconnect_while_sending_does_not_take_a_pass_back(world, monkeypatch):
+    github, store = world
+    assert _send(store) == ("sent", None)
+    github.pull["base"]["ref"] = "release"  # the pass would now be taken back
+    store.review["github_state"] = "pending"
+    github.writes.clear()
+    gone_while_reading(monkeypatch)
+
+    assert _send(store) == ("failed", "not_connected")
+    assert github.writes == []
+
+
+def test_a_scan_replaced_while_sending_is_not_approved(world, monkeypatch):
+    github, store = world
+    scans = iter([store.scan])
+    replaced = dict(store.scan, is_current_trusted=False)
+    monkeypatch.setattr(delivery.repository, "get_delivery_scan", lambda *_: next(scans, replaced))
+
+    assert _send(store) == ("skipped", "scan_replaced")
+    assert github.writes == []

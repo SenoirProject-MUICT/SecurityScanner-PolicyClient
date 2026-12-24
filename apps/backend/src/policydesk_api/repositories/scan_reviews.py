@@ -151,11 +151,40 @@ def get_delivery_scan(client: Any, workspace_id: str, scan_id: str) -> dict | No
     result = (
         client.table("scan_runs")
         .select(
-            "head_sha,provider_run_id,run_attempt,workflow_path,authority,status,"
+            "head_sha,provider_run_id,run_attempt,workflow_path,started_at,authority,status,"
             "is_current_trusted,verdict"
         )
         .eq("workspace_id", workspace_id)
         .eq("id", scan_id)
+        .maybe_single()
+        .execute()
+    )
+    return result.data if result else None
+
+
+def has_scans(client: Any, workspace_id: str, repository_id: str) -> bool:
+    return bool(
+        client.table("scan_runs")
+        .select("id")
+        .eq("workspace_id", workspace_id)
+        .eq("repository_id", repository_id)
+        .limit(1)
+        .execute()
+        .data
+    )
+
+
+def get_attempt_result(
+    client: Any, workspace_id: str, repository_id: str, run_id: int, attempt: int
+) -> dict | None:
+    """What is stored about one attempt of a scanner run, if it was imported."""
+    result = (
+        client.table("scan_runs")
+        .select("status,verdict")
+        .eq("workspace_id", workspace_id)
+        .eq("repository_id", repository_id)
+        .eq("provider_run_id", run_id)
+        .eq("run_attempt", attempt)
         .maybe_single()
         .execute()
     )

@@ -19,6 +19,7 @@ from policydesk_api.services.scanner_setup_files import REVIEW_CHECK_NAME, revie
 
 logger = logging.getLogger("policydesk.api.scan_checks")
 NEW_SCAN = "Needs a new scan"
+DISCONNECTED = ("failed", "Reconnect GitHub for this repository.", False)
 
 UNTRUSTED = {
     "fork": "This pull request comes from a fork, so its scan is not trusted. A maintainer has to "
@@ -86,12 +87,17 @@ def retargeted(repository_id: str, number: int) -> None:
     deliver_pending(repository_id)
 
 
+def _replaced(admin, scan: dict, current: dict | None) -> bool:
+    """Another scan of this commit speaks for it."""
+    if scan["authority"] == "trusted":
+        return not current or not current["is_current_trusted"]
+    return repository.has_trusted_scan(admin, scan)
+
+
 def _send(admin, scan: dict) -> tuple[str, str | None, bool]:
     done = ("sent", None, False)
     trusted = scan["authority"] == "trusted"
-    if trusted and not scan["is_current_trusted"]:
-        return done  # a newer scan of this commit speaks for it
-    if not trusted and repository.has_trusted_scan(admin, scan):
+    if _replaced(admin, scan, scan):
         return done
     repo = integrations.get_repository_row(admin, scan["repository_id"], scan["workspace_id"])
     connection = (
@@ -100,7 +106,7 @@ def _send(admin, scan: dict) -> tuple[str, str | None, bool]:
         else None
     )
     if not connection or connection["status"] != "active":
-        return ("failed", "Reconnect GitHub for this repository.", False)
+        return DISCONNECTED
 
     app = get_github_app()
     installation = connection["installation_id"]
@@ -116,7 +122,11 @@ def _send(admin, scan: dict) -> tuple[str, str | None, bool]:
 
     default = reader.default_branch(provider_id)
     if number is None:
-        return _shared(reader, writer, scan, provider_id, default, app_id)
+
+        def connected() -> bool:
+            return delivery.still_connected(admin, repo)
+
+        return _shared(reader, writer, connected, scan, provider_id, default, app_id)
     pull = reader.pull_request(number)
     if pull.get("state") != "open" or (pull.get("head") or {}).get("sha") != head:
         return done
@@ -133,7 +143,18 @@ def _send(admin, scan: dict) -> tuple[str, str | None, bool]:
     if isinstance(conclusion, delivery.Outcome):
         return ("failed", conclusion.reason, False)
     name = review_check_name((pull.get("base") or {}).get("ref"), default)
+    newer = conclusion == "success" and delivery.newer_scan(admin, reader, repo, scan)
     github = writer()
+    if not delivery.still_connected(admin, repo):
+        return DISCONNECTED
+    # A newer scan may have been imported during the reads above: its check must stay on top.
+    latest = repository.get_delivery_scan(admin, scan["workspace_id"], scan["id"])
+    if _replaced(admin, scan, latest):
+        return done
+    if newer:
+        names = {name, REVIEW_CHECK_NAME}
+        delivery.take_back(github, app_id, number, scan, names, newer.reason)
+        return ("failed", newer.reason, False)
     delivery.publish_check(
         github, app_id, number, scan, conclusion, title, summary, name, only_changes=True
     )
@@ -145,7 +166,7 @@ def _send(admin, scan: dict) -> tuple[str, str | None, bool]:
     return done
 
 
-def _shared(reader, writer, scan: dict, provider_id: int, default: str, app_id: int):
+def _shared(reader, writer, connected, scan: dict, provider_id: int, default: str, app_id: int):
     """One run for several pull requests belongs to none: say so under each target's check."""
     head, path = scan["head_sha"], scan["workflow_path"]
     pulls = [
@@ -157,6 +178,8 @@ def _shared(reader, writer, scan: dict, provider_id: int, default: str, app_id: 
     # One may have been closed since the run: the import still could not say which it belonged to.
     if pulls and gated:
         github = writer()
+        if not connected():
+            return DISCONNECTED
         for ref in sorted({(pull.get("base") or {}).get("ref") for pull in pulls}):
             name = review_check_name(ref, default)
             title = "Shared by several pull requests"

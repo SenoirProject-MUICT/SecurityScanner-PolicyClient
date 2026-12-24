@@ -3,7 +3,7 @@ from unittest.mock import Mock
 import pytest
 
 from policydesk_api.integrations import github
-from policydesk_api.services import repository_sync
+from policydesk_api.services import repository_sync, scan_checks, scan_reconciliation
 from policydesk_api.services.notification_catalogue import CATALOGUE, render
 from tests.support import github_data as data
 
@@ -271,17 +271,18 @@ def test_failed_repository_sync_notifies_with_a_daily_dedupe_key(monkeypatch, er
         lambda *_: {"connection_id": "connection"},
     )
 
-    # Two repositories of one connection fail on the same day: one notice, not two.
-    for name in ("repo", "other"):
+    # Each repository has its own daily notice: one failure does not hide another's.
+    for name in ("repo", "repo", "other"):
         repository_sync._sync_repository(None, None, connection, connected_row(name))
 
     assert update_status.call_args.args[2] == "failed"
-    assert notify.call_count == 2
-    first, second = notify.call_args_list
+    assert notify.call_count == 3
+    first, again, other = notify.call_args_list
     assert first.args == ("workspace", "workspace.github_sync_failed")
     assert first.kwargs["data"] == {"repository": "org/repo"}
-    assert first.kwargs["dedupe_key"] == second.kwargs["dedupe_key"]
-    assert first.kwargs["dedupe_key"].startswith("gh-sync-failed:connection:")
+    assert first.kwargs["dedupe_key"] == again.kwargs["dedupe_key"]
+    assert first.kwargs["dedupe_key"].startswith("gh-sync-failed:repo:")
+    assert other.kwargs["dedupe_key"].startswith("gh-sync-failed:other:")
 
 
 @pytest.mark.parametrize(
@@ -382,3 +383,83 @@ def test_a_sync_status_is_only_written_while_the_row_is_still_connected(monkeypa
     repository_sync._set_sync_status(None, connected_row("repo", workspace_id="w"), "succeeded")
 
     assert update.call_args.kwargs == {"connection_id": "connection"}
+
+
+GAP = {"last_gap_ended_at": "2026-12-24T00:00:00Z", "last_synced_at": None}
+HEADS = ["a" * 40, "b" * 40]
+
+
+def resync(monkeypatch, row: dict, *, scanned: bool = True, outage: bool = False) -> list[str]:
+    """One repository sync, as the order of what it did."""
+    events: list[str] = []
+
+    def pulls(*_):
+        events.append("pull requests")
+        return HEADS
+
+    def imports(_connection, _repo, head):
+        if outage:
+            raise github.GitHubUnavailable("GitHub could not be reached.")
+        events.append(f"scans of {head[0]}")
+
+    monkeypatch.setattr(
+        repository_sync, "_set_sync_status", lambda _a, _r, status, *_: events.append(status)
+    )
+    monkeypatch.setattr(repository_sync, "_sync_pull_requests", pulls)
+    monkeypatch.setattr(repository_sync.scan_reviews, "has_scans", lambda *_: scanned)
+    monkeypatch.setattr(scan_reconciliation, "import_runs", imports)
+    monkeypatch.setattr(scan_checks, "deliver_pending", lambda _id: events.append("send"))
+    monkeypatch.setattr(repository_sync.repository, "get_repository_row", lambda *_: row)
+    monkeypatch.setattr(repository_sync.notifications, "notify_workspace", Mock())
+    connection = {"id": "connection", "workspace_id": "workspace"}
+    repository_sync._sync_repository(None, None, connection, row)
+    return events
+
+
+def test_after_a_gap_every_open_head_is_imported_before_anything_is_sent(monkeypatch):
+    row = connected_row("repo", workspace_id="workspace", **GAP)
+
+    assert resync(monkeypatch, row) == [
+        "syncing",
+        "pull requests",
+        "scans of a",
+        "scans of b",
+        "send",
+        "succeeded",
+    ]
+
+
+def test_nothing_is_sent_and_the_next_sync_tries_again_when_scans_cannot_be_read(monkeypatch):
+    row = connected_row("repo", workspace_id="workspace", **GAP)
+
+    assert resync(monkeypatch, row, outage=True) == ["syncing", "pull requests", "failed"]
+
+
+@pytest.mark.parametrize(
+    ("values", "scanned"),
+    [
+        ({"last_gap_ended_at": None, "last_synced_at": None}, True),
+        (GAP | {"last_synced_at": "2026-12-24T01:00:00Z"}, True),
+        (GAP, False),
+    ],
+)
+def test_scans_are_only_imported_for_the_first_sync_after_a_gap(monkeypatch, values, scanned):
+    row = connected_row("repo", workspace_id="workspace", **values)
+
+    assert resync(monkeypatch, row, scanned=scanned) == ["syncing", "pull requests", "succeeded"]
+
+
+def test_repositories_are_only_marked_busy_while_still_connected(monkeypatch):
+    """A disconnect at this instant must not leave one shown as syncing."""
+    mark = Mock()
+    rows = [connected_row("repo", is_linked=True)]
+    monkeypatch.setattr(repository_sync, "get_admin_client", object)
+    monkeypatch.setattr(repository_sync, "get_github_app", object)
+    monkeypatch.setattr(repository_sync, "_mirror_repositories", lambda *_: rows)
+    monkeypatch.setattr(repository_sync.repository, "update_repository_rows", mark)
+    monkeypatch.setattr(repository_sync.repository, "update_connection_sync", Mock())
+    monkeypatch.setattr(repository_sync, "_still_connected", lambda *_: False)
+
+    repository_sync.sync_connection({"id": "connection", "workspace_id": "workspace"})
+
+    assert mark.call_args.kwargs == {"connection_id": "connection"}

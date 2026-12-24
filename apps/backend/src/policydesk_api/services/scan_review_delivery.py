@@ -24,6 +24,7 @@ from policydesk_api.integrations.github_reviews import GitHubReviews, review_cli
 from policydesk_api.integrations.workflow_yaml import load_workflow
 from policydesk_api.repositories import repository_integrations as integrations
 from policydesk_api.repositories import scan_reviews as repository
+from policydesk_api.services.scan_import import newer_scan_attempts
 from policydesk_api.services.scanner_configuration import file_content
 from policydesk_api.services.scanner_setup_files import (
     BASE_NOTICE,
@@ -42,6 +43,7 @@ MAX_ROUNDS = 5  # decisions changed while sending
 JOB_WAIT_SECONDS = 3
 JOB_WAITS = 20
 QUEUED = ("queued", "waiting", "pending", "requested")
+NOT_BLOCKING = ("allow", "nothing_to_scan", "review")
 
 
 @dataclass(frozen=True)
@@ -79,6 +81,11 @@ WORKFLOW_OUTDATED = _skipped(
     "Update the scanner workflow.",
 )
 NOT_CONNECTED = _failed("not_connected", "Reconnect GitHub for this repository, then try again.")
+NEWER_SCAN = _failed(
+    "newer_scan",
+    "GitHub has a newer scan of this commit that did not pass, or that Zentra has not read yet, so "
+    "no approval was sent. Try again when that scan is in.",
+)
 
 
 def deliver(review_id: str) -> None:
@@ -164,18 +171,21 @@ def _send(admin, review: dict) -> Outcome:
     safe = review["decision"] == "safe"
     base = (pull.get("base") or {}).get("ref")
     name = review_check_name(base, reader.default_branch(repo["provider_repository_id"]))
-    if safe and (problem := base_problem(reader, scan, base)):
-        if problem.state == "skipped":
-            # Approved before the target changed: that pass must not outlive the comparison.
+    problem = None
+    if safe:
+        problem = base_problem(reader, scan, base) or newer_scan(admin, reader, repo, scan)
+    # The reads above take a while: a disconnect during them must not be followed by a write.
+    if not still_connected(admin, repo):
+        return NOT_CONNECTED
+    latest = repository.get_delivery_scan(admin, review["workspace_id"], review["scan_run_id"])
+    if not latest or not latest["is_current_trusted"]:
+        return SCAN_REPLACED  # a newer scan was imported meanwhile
+    if problem:
+        if problem.state == "skipped" or problem is NEWER_SCAN:
+            # Approved before this: that pass must not outlive what it was based on.
             names = {name, REVIEW_CHECK_NAME}
             take_back(github, app_id, number, scan, names, problem.reason)
         return problem
-    # The reads above take a while: a disconnect during them must not be followed by a write.
-    current = integrations.get_repository_row(admin, repo["id"], review["workspace_id"])
-    if not current or not integrations.get_connection_row(
-        admin, current["connection_id"], review["workspace_id"]
-    ):
-        return NOT_CONNECTED
     _write_check(github, app_id, number, scan, safe, name)
     run_id = scan["provider_run_id"]
     outcome = (
@@ -193,6 +203,29 @@ def _send(admin, review: dict) -> Outcome:
             )
             outcome = replace(outcome, reason=reason)
     return outcome
+
+
+def still_connected(admin, repo: dict) -> bool:
+    """Read again right before writing to GitHub."""
+    current = integrations.get_repository_row(admin, repo["id"], repo["workspace_id"])
+    return bool(current) and bool(
+        integrations.get_connection_row(admin, current["connection_id"], repo["workspace_id"])
+    )
+
+
+def newer_scan(admin, github: GitHubReviews, repo: dict, scan: dict) -> Outcome | None:
+    """Why this scan may no longer pass: GitHub holds a later one of the commit.
+
+    After a gap in the connection the database may not know it yet, so GitHub is asked.
+    """
+    for run_id, attempt in newer_scan_attempts(github, repo["provider_repository_id"], scan):
+        stored = repository.get_attempt_result(
+            admin, repo["workspace_id"], repo["id"], run_id, attempt
+        )
+        # One that was read and passed is already part of the database's judgement.
+        if not stored or stored["status"] != "completed" or stored["verdict"] not in NOT_BLOCKING:
+            return NEWER_SCAN
+    return None
 
 
 def base_problem(github: GitHubReviews, scan: dict, base: str | None) -> Outcome | None:

@@ -1,6 +1,7 @@
 import base64
 import re
 from binascii import Error as Base64Error
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Any
@@ -382,6 +383,48 @@ def ran_in_attempt(job: dict, attempt: int, run: dict) -> bool:
         and attempt_started is not None
         and started >= attempt_started
     )
+
+
+def _may_have_scanned(jobs: list[dict], attempt: int, run: dict) -> bool:
+    """False only when this attempt surely re-ran other jobs and left the scan alone."""
+    scans = [job for job in jobs if job.get("name") == SCAN_JOB]
+    if scans:
+        # A scan job carried over from an earlier attempt is a completed one that started before.
+        return any(
+            job.get("status") != "completed" or ran_in_attempt(job, attempt, run) for job in scans
+        )
+    return attempt == 1 or not any(ran_in_attempt(job, attempt, run) for job in jobs)
+
+
+def newer_scan_attempts(
+    client: GitHubScans, repository_id: int, scan: dict
+) -> Iterator[tuple[int, int]]:
+    """(run, attempt) of each scan of the same commit and workflow that started after this one.
+
+    Only runs that could be trusted: this repository's own pull request runs.
+    """
+    mine = (_timestamp(scan.get("started_at")), scan["provider_run_id"])
+    for run in client.runs(head_sha=scan["head_sha"]):
+        if (
+            str(run.get("path") or "").partition("@")[0] != scan["workflow_path"]
+            or run.get("event") != "pull_request"
+            or (run.get("head_repository") or {}).get("id") != repository_id
+        ):
+            continue
+        run_id, latest = _identifier(run.get("id")), _identifier(run.get("run_attempt"))
+        if not run_id or not latest:
+            raise GitHubError("GitHub did not identify a scan run of this commit.")
+        same = run_id == scan["provider_run_id"]
+        for attempt in range(latest, scan["run_attempt"] if same else 0, -1):
+            tried = run if attempt == latest else client.run(run_id, attempt)
+            if not same:
+                started = _timestamp(tried.get("run_started_at"))
+                if started is None or mine[0] is None:
+                    raise GitHubError("GitHub did not provide the scan attempt\u2019s start time.")
+                if (started, run_id) < mine:
+                    break  # its earlier attempts are older still
+            if _may_have_scanned(client.jobs(run_id, attempt), attempt, tried):
+                yield run_id, attempt
 
 
 def import_run(

@@ -4,7 +4,13 @@ import httpx
 import pytest
 
 from policydesk_api.services import scan_checks
-from tests.unit.test_scan_review_delivery import HEAD, world  # noqa: F401
+from tests.unit.test_scan_review_delivery import (  # noqa: F401
+    HEAD,
+    gone_while_reading,
+    newer_run,
+    stamp,
+    world,
+)
 
 
 class Queue:
@@ -284,3 +290,58 @@ def test_the_trusted_scan_lookup_handles_a_shared_commit(number, expected):
     assert scan_reviews.has_trusted_scan(client, scan) is False
     used = [c for c in query.method_calls if c[1] and c[1][0] == "pr_number"]
     assert [name for name, *_ in used] == [expected]
+
+
+@pytest.mark.parametrize("verdict", ["allow", "nothing_to_scan"])
+def test_a_pass_is_not_published_past_a_newer_scan_zentra_has_not_read(checks, verdict):
+    github, queue, send = checks
+    newer_run(github)
+
+    assert send(verdict=verdict, started_at=stamp(99, 1)) == "failed"
+    assert github.writes == []
+    assert "newer scan" in queue.reason
+
+
+def test_a_published_pass_is_taken_back_when_a_newer_scan_appears(checks):
+    github, _, send = checks
+    assert send() == "sent"
+    newer_run(github)
+
+    assert send() == "failed"
+    assert only(github)[:2] == ("completed", "failure")
+
+
+def test_a_block_is_published_whatever_scans_came_later(checks):
+    github, _, send = checks
+    newer_run(github)
+
+    assert send(verdict="block") == "sent"
+    assert only(github)[:2] == ("completed", "failure")
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_a_disconnect_while_checking_writes_nothing_to_github(checks, monkeypatch, shared):
+    github, queue, send = checks
+    github.pulls_at_head = [github.pull]
+    gone_while_reading(monkeypatch)
+
+    assert send(pr_number=None if shared else 7) == "failed"
+    assert github.writes == []
+    assert queue.reason == "Reconnect GitHub for this repository."
+
+
+@pytest.mark.parametrize("authority", ["trusted", "advisory"])
+def test_a_scan_replaced_while_checking_publishes_nothing(checks, monkeypatch, authority):
+    """A newer scan imported during the GitHub reads has its own check: this one must not cover it."""
+    github, queue, send = checks
+    repository = scan_checks.repository
+    trusted_elsewhere = iter([False])
+    monkeypatch.setattr(
+        repository, "has_trusted_scan", lambda *_: next(trusted_elsewhere, True)
+    )
+    monkeypatch.setattr(
+        repository, "get_delivery_scan", lambda *_: queue.scan | {"is_current_trusted": False}
+    )
+
+    assert send(authority=authority, advisory_reason="fork") == "sent"
+    assert github.writes == []
