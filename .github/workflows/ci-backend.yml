@@ -3,6 +3,11 @@ name: Backend
 
 on:
   workflow_call:
+    inputs:
+      integration:
+        description: Run the integration tests (not on pushes to main; see ci-rules.yml)
+        type: boolean
+        required: true
     secrets:
       DOCKERHUB_USERNAME:
         required: false
@@ -35,6 +40,7 @@ jobs:
 
   integration:
     name: Integration
+    if: inputs.integration
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Each shard has its own runner and Supabase; tests/support/shards.py splits the test files.
