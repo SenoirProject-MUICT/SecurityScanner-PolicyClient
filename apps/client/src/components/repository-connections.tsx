@@ -46,7 +46,7 @@ type RepositoryConnectionsProps = {
 export function RepositoryConnections({ focusOn, failure, onDismissFailure, linkingStep, children }: RepositoryConnectionsProps) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const { canConnectGitHub, isLoading: isAccessLoading } = useWorkspacePermissions()
-  const { connections, isLoading, error, refetch } = useRepositoryConnections()
+  const { connections, known, isLoading, error, refetch } = useRepositoryConnections()
   const { configured, isLoading: isStatusLoading } = useGithubStatus()
   const { sync } = useRepositoryConnectionActions()
   const { startConnect, isConnecting } = useConnectGithub()
@@ -134,7 +134,7 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
   useEffect(() => { if (hasConnectFocus) connectButtonRef.current?.focus() }, [hasConnectFocus])
   const description = linkingStep ? null : isPending
     ? <Skeleton aria-hidden="true" className="h-5 w-60" />
-    : onlyKept && hasKept ? <DisconnectedSummary login={kept.repositories[0]!.account_login} canConnect={canConnectGitHub} isConfigured={configured} />
+    : onlyKept && hasKept && known ? <DisconnectedSummary login={kept.repositories[0]!.account_login} canConnect={canConnectGitHub} isConfigured={configured} />
     : !isConnected || importing || repositories.length === 0 ? null
           : total === 0 ? 'No open pull requests.'
             : countsFrom ? `${plural(total, 'open pull request')} as of ${formatAsOf(countsFrom)}.`
@@ -146,7 +146,7 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
       <Plus aria-hidden="true" data-icon="inline-start" /><span>Add<span className="max-sm:sr-only"> repositories</span></span>
     </AddRepositories>}
   </>
-  const connect = onlyKept && canConnectGitHub && configured && <Button ref={connectButtonRef} className="shrink-0 rounded-[var(--radius-control)] px-3.5 max-sm:h-11" disabled={isConnecting} onClick={() => { if (failure) onDismissFailure?.(); void startConnect() }}>
+  const connect = onlyKept && known && canConnectGitHub && configured && <Button ref={connectButtonRef} className="shrink-0 rounded-[var(--radius-control)] px-3.5 max-sm:h-11" disabled={isConnecting} onClick={() => { if (failure) onDismissFailure?.(); void startConnect() }}>
     {isConnecting ? <><LoaderCircle aria-hidden="true" data-icon="inline-start" className="animate-spin" />Opening GitHub…</> : 'Connect GitHub'}
   </Button>
 

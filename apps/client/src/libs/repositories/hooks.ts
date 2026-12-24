@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { historyKeys } from '@/libs/disconnected-history/hooks'
+import { scanReviewKeys } from '@/libs/scan-reviews/hooks'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { repositoryMutationKeys, repositoryQueryKeys } from './query-keys'
 import { authorizeGithub, closePullRequest, completeGithubLink, connectGithub, disconnectRepositoryConnection, getGithubAppStatus, getGithubAppVisibility, getGithubStatus, getPullRequestStatus, getReviewRequest, linkInstallation, listPendingInstallations, listRepositoryConnections, listReviewRequestFiles, listReviewRequests, mergePullRequest, reopenPullRequest, setLinkedRepositories, startGithubAppManifest, syncRepositoryConnection, unlinkGithub, type ConnectOptions, type StartGithubAppInput, type MergeInput, type PullRequestStatus, type RepositoryConnection, type ReviewRequest, type ReviewRequestFilters } from './index'
@@ -19,6 +21,28 @@ export function isFirstImport(connection: RepositoryConnection) {
 
 function isImporting(connection: RepositoryConnection) {
   return isFirstImport(connection) || connection.repositories.some((repo) => repo.syncStatus === 'syncing')
+}
+
+/** What a connections read says about which repositories Zentra can read, and how far their import is. */
+const attachments = (connections: RepositoryConnection[]) => JSON.stringify(connections.map((connection) => [
+  connection.id,
+  connection.lastSyncedAt,
+  connection.repositories.map((repository) => `${repository.id}:${repository.isLinked}:${repository.syncStatus}`),
+]))
+
+/**
+ * The server reattaches a reconnected account's repositories in the background, and only this list is
+ * polled. So when it shows a change, everything that says "disconnected" is read again.
+ */
+async function readConnections(queryClient: QueryClient, workspaceId: string) {
+  const before = queryClient.getQueryData<RepositoryConnection[]>(repositoryQueryKeys.connections(workspaceId))
+  const connections = await listRepositoryConnections(workspaceId)
+  if (before && attachments(before) !== attachments(connections)) {
+    for (const queryKey of [historyKeys.repositories(workspaceId), historyKeys.all(workspaceId), scanReviewKeys.all(workspaceId)]) {
+      void queryClient.invalidateQueries({ queryKey })
+    }
+  }
+  return connections
 }
 
 export function useGithubStatus() {
@@ -91,9 +115,10 @@ export function usePendingInstallations(token: string) {
 /** `watchAccess` keeps the list fresh while an admin may be changing the App's repository access on GitHub in another tab. */
 export function useRepositoryConnections({ watchAccess = false }: { watchAccess?: boolean } = {}) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: repositoryQueryKeys.connections(workspaceId),
-    queryFn: () => listRepositoryConnections(workspaceId),
+    queryFn: () => readConnections(queryClient, workspaceId),
     enabled: Boolean(workspaceId),
     // Imports run on the server after connecting or linking, so keep polling until they settle.
     refetchInterval: (current) => watchAccess || current.state.data?.some(isImporting) ? IMPORT_POLL_MS : false,

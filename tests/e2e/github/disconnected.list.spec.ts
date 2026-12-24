@@ -70,6 +70,28 @@ test.describe('The Disconnected repositories list', () => {
     await expect(rows(page).nth(3).getByRole('link')).toHaveCount(0)
   })
 
+  test('opens the kept history from a row @regression', async ({ team }) => {
+    const page = await withHistory(team)
+    await page.goto(address(team))
+
+    await rows(page).nth(0).getByRole('link').click()
+
+    await expect(page.getByRole('heading', { level: 1, name: 'payments-api' })).toBeVisible()
+    await expect(page.getByRole('main')).toContainText('Disconnected Nov 4, 2026')
+    await expect(page.getByRole('heading', { name: 'Repository not available' })).toHaveCount(0)
+  })
+
+  test('claims no disconnect when the connections could not be read @regression', async ({ team }) => {
+    const page = await withHistory(team)
+    await page.evaluate(() => sessionStorage.setItem('mock-fail:repository-connections', 'on'))
+    await page.goto(address(team, ''))
+
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('The server is not responding.')
+    await expect(rows(page)).toHaveCount(4)
+    await expect(page.getByRole('main')).not.toContainText('is disconnected.')
+    await expect(page.getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0)
+  })
+
   test('filters by name, and clears a search with no match @regression', async ({ team }) => {
     const page = await withHistory(team)
     await page.goto(address(team))
