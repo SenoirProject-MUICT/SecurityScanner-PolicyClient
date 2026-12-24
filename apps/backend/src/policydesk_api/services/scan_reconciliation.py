@@ -30,6 +30,14 @@ STOPS_THE_PASS = (
 def reconcile_repository(
     connection: dict, repo: dict, head_sha: str | None = None, *, client=None
 ) -> int:
+    """Import the missed runs, then send what is waiting. Returns how many imports failed."""
+    failed = import_runs(connection, repo, head_sha, client=client)
+    # Also the retry for a decision whose sender stopped part way.
+    scan_checks.deliver_pending(repo["id"])
+    return failed
+
+
+def import_runs(connection: dict, repo: dict, head_sha: str | None = None, *, client=None) -> int:
     """Import the recent runs that are not stored yet. Returns how many failed; the next pass retries."""
     admin = get_admin_client()
     client = client or scan_import.github_scans(connection, repo)
@@ -93,8 +101,6 @@ def reconcile_repository(
                 break
             if recognized is False:
                 break
-    # Also the retry for a decision whose sender stopped part way.
-    scan_checks.deliver_pending(repo["id"])
     return len(failed)
 
 

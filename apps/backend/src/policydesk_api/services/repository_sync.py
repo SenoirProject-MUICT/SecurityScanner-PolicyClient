@@ -15,7 +15,8 @@ from policydesk_api.integrations.github import (
 )
 from policydesk_api.integrations.github_pull_requests import get_checks_state
 from policydesk_api.repositories import repository_integrations as repository
-from policydesk_api.services import notifications
+from policydesk_api.repositories import scan_reviews
+from policydesk_api.services import notifications, scan_checks
 
 logger = logging.getLogger("policydesk.api.repository_sync")
 
@@ -115,6 +116,7 @@ def sync_connection(connection: dict) -> None:
         [row["id"] for row in linked],
         connection["workspace_id"],
         {"sync_status": "syncing", "sync_error": None},
+        connection_id=connection["id"],
     )
     repository.update_connection_sync(admin, connection["id"], connection["workspace_id"], None)
     for repository_row in linked:
@@ -238,7 +240,8 @@ def _still_connected(admin: Any, connection: dict, repository_row: dict) -> bool
 def _sync_repository(admin: Any, app: GitHubApp, connection: dict, repository_row: dict) -> None:
     _set_sync_status(admin, repository_row, "syncing")
     try:
-        _sync_pull_requests(admin, app, connection, repository_row)
+        heads = _sync_pull_requests(admin, app, connection, repository_row)
+        _import_missed_scans(admin, connection, repository_row, heads)
     except GitHubError as error:
         failure = str(error)
     except Exception:
@@ -251,16 +254,35 @@ def _sync_repository(admin: Any, app: GitHubApp, connection: dict, repository_ro
         return
     _set_sync_status(admin, repository_row, "failed", failure)
     day = datetime.now(UTC).date().isoformat()
-    # One notice for the connection, naming the first repository that failed that day.
     notifications.notify_workspace(
         connection["workspace_id"],
         "workspace.github_sync_failed",
         data={"repository": repository_row["full_name"]},
-        dedupe_key=f"gh-sync-failed:{connection['id']}:{day}",
+        dedupe_key=f"gh-sync-failed:{repository_row['id']}:{day}",
     )
 
 
-def _sync_pull_requests(admin: Any, app: GitHubApp, connection: dict, repository_row: dict) -> None:
+def _import_missed_scans(
+    admin: Any, connection: dict, repository_row: dict, heads: list[str]
+) -> None:
+    """The first sync after a gap: read what was scanned meanwhile before anything is sent."""
+    # A disconnect clears last_synced_at, so a failed first sync is tried again.
+    if not repository_row.get("last_gap_ended_at") or repository_row.get("last_synced_at"):
+        return
+    if not scan_reviews.has_scans(admin, repository_row["workspace_id"], repository_row["id"]):
+        return  # nothing older that could be sent
+    # Imported here: scan_reconciliation imports this module.
+    from policydesk_api.services import scan_reconciliation
+
+    for head in dict.fromkeys(heads):
+        scan_reconciliation.import_runs(connection, repository_row, head)
+    scan_checks.deliver_pending(repository_row["id"])
+
+
+def _sync_pull_requests(
+    admin: Any, app: GitHubApp, connection: dict, repository_row: dict
+) -> list[str]:
+    """Returns the head commits of the open pull requests."""
     installation_id, full_name = connection["installation_id"], repository_row["full_name"]
     known_open = {
         row["provider_request_id"]: row["number"]
@@ -278,6 +300,7 @@ def _sync_pull_requests(admin: Any, app: GitHubApp, connection: dict, repository
         except GitHubNotFound:
             continue
         _store_pull_request(admin, app, connection, repository_row, pr)
+    return [pr.head_sha for pr in open_requests]
 
 
 def _store_pull_request(

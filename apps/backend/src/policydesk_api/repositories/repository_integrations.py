@@ -1,9 +1,27 @@
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from policydesk_api.repositories.pagination import fetch_all_rows_by_id
+from postgrest.exceptions import APIError
+
+from policydesk_api.repositories.pagination import fetch_all_rows, fetch_all_rows_by_id
 
 PROVIDER = "github"
+DEADLOCK_ATTEMPTS = 3
+
+
+def _retrying_deadlocks(write: Callable[[], Any]) -> Any:
+    """Run a write again when the database aborted it to break a deadlock.
+
+    Storing a pull request copy and disconnecting its repository take the same two rows in opposite
+    order. The loser's transaction is rolled back whole, so running it again is safe.
+    """
+    for attempt in range(1, DEADLOCK_ATTEMPTS + 1):
+        try:
+            return write()
+        except APIError as error:
+            if error.code != "40P01" or attempt == DEADLOCK_ATTEMPTS:
+                raise
 
 
 def get_connection_row(client: Any, connection_id: str | None, workspace_id: str) -> dict | None:
@@ -77,7 +95,8 @@ def claim_connection(admin: Any, values: dict) -> dict:
     The outcome is "linked" (with the row), "other_account" (with its login) or "claimed_elsewhere".
     """
     params = {f"p_{name}": value for name, value in values.items()}
-    return admin.rpc("claim_repository_connection", params).execute().data
+    claim = admin.rpc("claim_repository_connection", params)
+    return _retrying_deadlocks(claim.execute).data
 
 
 def update_connection_status(
@@ -100,23 +119,26 @@ def update_connection_sync(
 
 
 def delete_connection_row(admin: Any, connection_id: str, workspace_id: str) -> bool:
-    return bool(
+    delete = (
         admin.table("repository_connections")
         .delete()
         .eq("id", connection_id)
         .eq("workspace_id", workspace_id)
-        .execute()
-        .data
     )
+    return bool(_retrying_deadlocks(delete.execute).data)
 
 
 def list_repository_rows(
     client: Any, workspace_id: str, connection_id: str | None = None
 ) -> list[dict]:
-    query = client.table("repositories").select("*").eq("workspace_id", workspace_id)
-    if connection_id:
-        query = query.eq("connection_id", connection_id)
-    return query.order("full_name").execute().data or []
+    def build_query() -> Any:
+        query = client.table("repositories").select("*").eq("workspace_id", workspace_id)
+        if connection_id:
+            query = query.eq("connection_id", connection_id)
+        return query.order("full_name").order("id")
+
+    # Disconnected repositories keep their rows, so a workspace can pass the API's row limit.
+    return fetch_all_rows(build_query)
 
 
 def get_repository_by_provider_id(admin: Any, provider_repository_id: int) -> dict | None:
@@ -151,18 +173,15 @@ def mirror_connection_repositories(
     Returns the saved rows and the GitHub ids that were disconnected. Nothing changes if the
     connection is gone.
     """
-    return (
-        admin.rpc(
-            "mirror_connection_repositories",
-            {
-                "p_connection_id": connection_id,
-                "p_workspace_id": workspace_id,
-                "p_repositories": rows,
-            },
-        )
-        .execute()
-        .data
+    mirror = admin.rpc(
+        "mirror_connection_repositories",
+        {
+            "p_connection_id": connection_id,
+            "p_workspace_id": workspace_id,
+            "p_repositories": rows,
+        },
     )
+    return _retrying_deadlocks(mirror.execute).data
 
 
 def update_repository_row(
@@ -186,12 +205,25 @@ def update_repository_row(
 
 
 def update_repository_rows(
-    admin: Any, repository_ids: list[str], workspace_id: str, values: dict
+    admin: Any,
+    repository_ids: list[str],
+    workspace_id: str,
+    values: dict,
+    *,
+    connection_id: str | None = None,
 ) -> None:
-    if repository_ids:
-        admin.table("repositories").update(dict(values, updated_at=_now())).in_(
-            "id", repository_ids
-        ).eq("workspace_id", workspace_id).execute()
+    """With connection_id, write only the rows that still belong to that connection."""
+    if not repository_ids:
+        return
+    query = (
+        admin.table("repositories")
+        .update(dict(values, updated_at=_now()))
+        .in_("id", repository_ids)
+        .eq("workspace_id", workspace_id)
+    )
+    if connection_id is not None:
+        query = query.eq("connection_id", connection_id)
+    query.execute()
 
 
 def delete_request_rows_for_repositories(
@@ -254,12 +286,10 @@ def update_request_checks_state(
 
 def upsert_request_row(admin: Any, values: dict) -> dict:
     values = dict(values, provider=PROVIDER, last_synced_at=_now())
-    return (
-        admin.table("merge_requests")
-        .upsert(values, on_conflict="provider,repository_id,provider_request_id")
-        .execute()
-        .data[0]
+    upsert = admin.table("merge_requests").upsert(
+        values, on_conflict="provider,repository_id,provider_request_id"
     )
+    return _retrying_deadlocks(upsert.execute).data[0]
 
 
 def replace_request_file_rows(

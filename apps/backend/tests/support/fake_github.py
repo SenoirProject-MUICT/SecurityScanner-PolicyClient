@@ -25,6 +25,8 @@ class FakeGitHub:
         self.owned: set[str] = set()
         self.member_of: set[str] = set()
         self.failing: set[str] = set()  # paths that answer 500
+        self.answers: dict[str, object] = {}  # path -> body, ahead of everything below
+        self.writes: list[tuple[str, dict]] = []  # (path, body) of answered writes
         self.manifest_apps: dict[
             str, dict
         ] = {}  # one-time manifest codes -> the app GitHub would create
@@ -95,6 +97,12 @@ class FakeGitHub:
         )
         if path in self.failing:
             return httpx.Response(500)
+        if path in self.answers:
+            if request.method != "GET":
+                self.writes.append((path, json.loads(request.content)))
+            return self._json(self.answers[path])
+        if re.fullmatch(r"/repos/[^/]+/[^/]+/actions/runs", path):
+            return self._json({"workflow_runs": []})
         if match := re.fullmatch(r"/app-manifests/([^/]+)/conversions", path):
             created = self.manifest_apps.pop(match[1], None)
             if not created:

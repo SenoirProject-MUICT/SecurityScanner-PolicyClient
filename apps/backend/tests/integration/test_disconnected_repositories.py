@@ -1,5 +1,6 @@
 """Losing GitHub access keeps a repository's scans and reviews, read-only, until it comes back."""
 
+import base64
 import re
 import subprocess
 import threading
@@ -9,10 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from policydesk_api.services import repository_sync
+from policydesk_api.services import repository_sync, scan_import
+from policydesk_api.services.scanner_setup_files import render_workflow
 from tests.integration.conftest import github_returns, send_webhook
 from tests.integration.test_github_connect import connected, installation  # noqa: F401
 from tests.support import github_data as data
+from tests.support.fake_github import unique_id
 
 DISCONNECTED = "This repository is disconnected from GitHub"
 HISTORY = (
@@ -721,6 +724,132 @@ def psql_command() -> list[str]:
         "-v",
         "ON_ERROR_STOP=1",
     ]
+
+
+def newer_blocking_scan(world: World) -> None:
+    """GitHub holds a later scan of the reviewed commit that Zentra never received."""
+    full_name = f"{world.team.installation['login']}/web-app"
+    number, pull = 1, world.github.pulls[full_name][1]
+    repo = {"id": world.github_id}
+    pull["user"] = {"id": 9000}
+    pull["created_at"] = "2026-12-20T00:00:00Z"
+    pull["head"] |= {"ref": "skills", "repo": repo}
+    pull["base"] |= {"ref": "main", "repo": repo}
+    path = ".github/workflows/skillscan.yml"
+    workflow = render_workflow(scanner_sha="a" * 40, mode="pr", default_branch="main", app_id=42)
+    started = "2026-12-23T00:00:00Z"
+    run = {
+        "id": 12,
+        "run_attempt": 1,
+        "status": "completed",
+        "event": "pull_request",
+        "path": path,
+        "head_sha": pull["head"]["sha"],
+        "head_branch": "skills",
+        "repository": repo,
+        "head_repository": repo | {"owner": {"login": world.team.installation["login"]}},
+        "created_at": started,
+        "run_started_at": started,
+        "updated_at": "2026-12-23T00:05:00Z",
+        "pull_requests": [{"number": number, "head": pull["head"], "base": pull["base"]}],
+    }
+    job = {"id": 120, "name": "scan", "status": "completed", "conclusion": "failure"}
+    base = f"/repos/{full_name}"
+    world.github.answers |= {
+        base: {"id": world.github_id, "default_branch": "main"},
+        f"{base}/actions/runs": {"workflow_runs": [run]},
+        f"{base}/actions/runs/12/attempts/1/jobs": {
+            "jobs": [job | {"run_attempt": 1, "started_at": started}]
+        },
+        f"{base}/contents/{path}": {
+            "type": "file",
+            "encoding": "base64",
+            "sha": "d" * 40,
+            "content": base64.b64encode(workflow.encode()).decode(),
+        },
+        f"{base}/issues/{number}/events": [],
+        f"{base}/check-runs/120/annotations": [],
+        f"{base}/commits/{pull['head']['sha']}/check-runs": {"check_runs": []},
+        f"{base}/check-runs": {},
+    }
+
+
+def test_after_a_gap_a_newer_block_replaces_the_approval_before_anything_is_sent(
+    world, monkeypatch
+):
+    db = world.db
+    ok(db.update("scan_runs", {"started_at": "2026-12-22T00:00:00Z"}, id=world.scan["id"]))
+    approval = decision(
+        world, p_decision="safe", p_risk_type_keys=[], p_severity="low", p_reason="Reviewed."
+    )
+    # Marking something safe needs a linked GitHub account that is not the author's.
+    admin = world.team.admin
+    db.delete("github_user_links", user_id=admin.id)
+    link = {"user_id": admin.id, "github_login": "octo", "access_token": "sealed"}
+    ok(db.insert("github_user_links", link | {"github_user_id": unique_id()}))
+    ok(admin.rest.rpc("save_scan_review_decision", approval))
+    record = {
+        "verdict": "block",
+        "reasons": ["Instruction override"],
+        "finding_counts": {"high": 1},
+        "category_counts": {"prompt-injection": 1, "scanner": 0},
+        "file_hashes": {"SKILL.md": "e" * 64},
+        "policy_source": "default",
+    }
+    monkeypatch.setattr(scan_import, "read_record", lambda *_, **__: (record, None))
+    disconnect(world)
+    newer_blocking_scan(world)
+
+    reconnect(world, world.team.installation)
+
+    [review] = db.select("scan_reviews", id=world.review["id"])
+    assert review["superseded_at"], "the approval no longer speaks for the commit"
+    checks = [body for path, body in world.github.writes if path.endswith("/check-runs")]
+    assert [check["conclusion"] for check in checks] == ["failure"]
+
+
+def test_a_disconnect_that_deadlocks_with_a_pull_request_write_is_tried_again(world):
+    """A webhook holds the pull request copy and then needs the repository; a disconnect the reverse."""
+    [pull] = world.db.select("merge_requests", repository_id=world.repo)
+    session = subprocess.Popen(
+        psql_command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    )
+    session.stdin.write(
+        "begin;\n"
+        f"select 1 from public.merge_requests where id = '{pull['id']}' for update;\n"
+        "select 'holding';\n"
+    )
+    session.stdin.flush()
+    for line in session.stdout:
+        if "holding" in line:
+            break
+    answers = []
+    leave = threading.Thread(
+        target=lambda: answers.append(
+            world.team.admin.delete(
+                f"/repository-connections/{world.team.connection['id']}", world.workspace
+            )
+        )
+    )
+    leave.start()
+    # Once the disconnect waits for this session, ask for what it holds. It waited first, so the
+    # database finds the cycle in its transaction and aborts that one.
+    session.communicate(
+        "do $$ begin for attempt in 1..500 loop\n"
+        "  perform pg_stat_clear_snapshot();\n"
+        "  exit when exists (select 1 from pg_stat_activity\n"
+        "    where pg_backend_pid() = any (pg_blocking_pids(pid)));\n"
+        "  perform pg_sleep(0.02);\n"
+        "end loop; end $$;\n"
+        f"select 1 from public.repositories where id = '{world.repo}' for update;\n"
+        "commit;\n",
+        timeout=30,
+    )
+    leave.join(timeout=30)
+
+    assert session.returncode == 0, "the other side of the cycle was the one aborted"
+    assert answers[0].status_code == 204, answers[0].text
+    assert_detached(world, world.repo)
 
 
 def test_a_decision_that_races_a_disconnect_waits_and_is_refused(world):
