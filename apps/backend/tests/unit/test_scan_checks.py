@@ -328,3 +328,20 @@ def test_a_disconnect_while_checking_writes_nothing_to_github(checks, monkeypatc
     assert send(pr_number=None if shared else 7) == "failed"
     assert github.writes == []
     assert queue.reason == "Reconnect GitHub for this repository."
+
+
+@pytest.mark.parametrize("authority", ["trusted", "advisory"])
+def test_a_scan_replaced_while_checking_publishes_nothing(checks, monkeypatch, authority):
+    """A newer scan imported during the GitHub reads has its own check: this one must not cover it."""
+    github, queue, send = checks
+    repository = scan_checks.repository
+    trusted_elsewhere = iter([False])
+    monkeypatch.setattr(
+        repository, "has_trusted_scan", lambda *_: next(trusted_elsewhere, True)
+    )
+    monkeypatch.setattr(
+        repository, "get_delivery_scan", lambda *_: queue.scan | {"is_current_trusted": False}
+    )
+
+    assert send(authority=authority, advisory_reason="fork") == "sent"
+    assert github.writes == []

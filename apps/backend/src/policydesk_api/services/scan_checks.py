@@ -87,12 +87,17 @@ def retargeted(repository_id: str, number: int) -> None:
     deliver_pending(repository_id)
 
 
+def _replaced(admin, scan: dict, current: dict | None) -> bool:
+    """Another scan of this commit speaks for it."""
+    if scan["authority"] == "trusted":
+        return not current or not current["is_current_trusted"]
+    return repository.has_trusted_scan(admin, scan)
+
+
 def _send(admin, scan: dict) -> tuple[str, str | None, bool]:
     done = ("sent", None, False)
     trusted = scan["authority"] == "trusted"
-    if trusted and not scan["is_current_trusted"]:
-        return done  # a newer scan of this commit speaks for it
-    if not trusted and repository.has_trusted_scan(admin, scan):
+    if _replaced(admin, scan, scan):
         return done
     repo = integrations.get_repository_row(admin, scan["repository_id"], scan["workspace_id"])
     connection = (
@@ -142,6 +147,10 @@ def _send(admin, scan: dict) -> tuple[str, str | None, bool]:
     github = writer()
     if not delivery.still_connected(admin, repo):
         return DISCONNECTED
+    # A newer scan may have been imported during the reads above: its check must stay on top.
+    latest = repository.get_delivery_scan(admin, scan["workspace_id"], scan["id"])
+    if _replaced(admin, scan, latest):
+        return done
     if newer:
         names = {name, REVIEW_CHECK_NAME}
         delivery.take_back(github, app_id, number, scan, names, newer.reason)
