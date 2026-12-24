@@ -20,7 +20,8 @@ export function KeptScanPage() {
   const navigate = useNavigate()
   const connections = useRepositoryConnections()
   const { scan, isLoading, notFound, error, findings, findingsLoading, findingsError, refetch } = useKeptScan(scanId)
-  const repositoryPath = `/repositories/${repositoryId}`
+  // A connected repository lists this scan on its History tab; a disconnected one is that list.
+  const repositoryPath = `/repositories/${repositoryId}${scan && !scan.repository.disconnected_at ? '?tab=history' : ''}`
 
   usePageBreadcrumb([{ label: 'Repository', to: '/repositories' }, ...(isLoading ? [{ label: '', pending: true }] : scan
     ? [{ label: scan.repository.name, to: repositoryPath }, { label: scan.pr_number != null ? `#${scan.pr_number}` : 'Scan' }]

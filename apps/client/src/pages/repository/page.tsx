@@ -7,10 +7,11 @@ import { LoadingStatus } from '@/components/ui/loading-status'
 import { GithubIcon } from '@/components/github-icon'
 import { PageHeading } from '@/components/page-heading'
 import { DisconnectedRepositoryView } from '@/components/scan-history/disconnected-repository'
+import { ScanHistory } from '@/components/scan-history/scan-history'
 import { ReviewQueue } from '@/components/review-queue'
 import { ScannerPanel } from '@/components/scanner/scanner-panel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useDisconnectedRepositories } from '@/libs/disconnected-history/hooks'
+import { useDisconnectedRepositories, useScanCounts } from '@/libs/disconnected-history/hooks'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { formatRelative } from '@/libs/repositories/format'
 import { useRepositoryConnections } from '@/libs/repositories/hooks'
@@ -35,6 +36,12 @@ export function RepositoryPage() {
   const disconnected = useDisconnectedRepositories({ enabled: !isLoading && !repository })
   const gone = repository ? undefined : disconnected.repositories.find((item) => item.id === repositoryId)
   const loading = isLoading || disconnected.isLoading
+
+  // The History tab is there once something was scanned; its address waits for that answer.
+  const scans = useScanCounts(repository?.id ?? '')
+  const asked = searchParams.get('tab')
+  const hasHistory = Boolean(scans.data?.total)
+  const tab = asked === 'scanner' ? 'scanner' : asked === 'history' && (hasHistory || scans.isLoading) ? 'history' : 'pull-requests'
   const name = repository?.name ?? gone?.name
 
   usePageBreadcrumb(loading ? [{ label: 'Repository', pending: true }] : name ? [{ label: 'Repository', to: '/repositories' }, { label: name }].slice(gone ? 0 : 1) : [{ label: 'Repository' }])
@@ -76,17 +83,21 @@ export function RepositoryPage() {
       {repository.syncStatus === 'failed' ? <><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="[overflow-wrap:anywhere]">Sync failed. {repository.syncError}</span></>
         : repository.syncStatus === 'syncing' ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />Syncing with GitHub…</> : 'Not synced yet.'}
     </p>}
-    <Tabs value={searchParams.get('tab') === 'scanner' ? 'scanner' : 'pull-requests'} onValueChange={(next) => setSearchParams((current) => {
+    <Tabs value={tab} onValueChange={(next) => setSearchParams((current) => {
       const nextParams = new URLSearchParams(current)
-      if (next === 'scanner') nextParams.set('tab', 'scanner'); else nextParams.delete('tab')
+      // The history's own filter does not travel to the other tabs.
+      nextParams.delete('show')
+      if (next === 'pull-requests') nextParams.delete('tab'); else nextParams.set('tab', String(next))
       return nextParams
     }, { replace: true })}>
       <TabsList variant="line" className="mb-4 w-full justify-start border-b">
         <TabsTrigger value="pull-requests">Pull requests</TabsTrigger>
         <TabsTrigger value="scanner">Scanner</TabsTrigger>
+        {(hasHistory || tab === 'history') && <TabsTrigger value="history">History</TabsTrigger>}
       </TabsList>
       <TabsContent value="pull-requests"><ReviewQueue key={repository.id} repositoryId={repository.id} defaultBranch={repository.defaultBranch} openCount={repository.openRequestCount} isImporting={repository.syncStatus === 'syncing'} lastSyncedAt={repository.lastSyncedAt} /></TabsContent>
       <TabsContent value="scanner"><ScannerPanel key={repository.id} repository={{ id: repository.id, name: repository.name }} /></TabsContent>
+      <TabsContent value="history"><ScanHistory key={repository.id} repositoryId={repository.id} onHold={false} gap={repository.lastGap} emptyDescription="Nothing has been scanned in this repository yet." /></TabsContent>
     </Tabs>
   </div>
 }

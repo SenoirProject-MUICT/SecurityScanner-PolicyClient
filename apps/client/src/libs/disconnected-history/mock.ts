@@ -1,5 +1,6 @@
 import { simulateMockLoading } from '@/libs/mock-delay'
 import { ApiError } from '@/libs/api/client'
+import { mockRepositoryIntegration } from '@/libs/repositories/mock'
 import { listWorkspaceMembers } from '@/libs/workspaces'
 import { canReviewScans } from '@/libs/workspaces/permissions'
 import { useAuthStore } from '@/stores/auth-store'
@@ -39,6 +40,12 @@ export function keptScanOf(workspaceId: string, scanId: string) {
   return scan ? { scan, findings: kept.findings[scanId] ?? [] } : null
 }
 
+/** A connected repository as a kept scan names it. */
+async function connectedRepository(workspaceId: string, repositoryId: string) {
+  const found = (await mockRepositoryIntegration.listConnections(workspaceId)).flatMap((connection) => connection.repositories).find((item) => item.id === repositoryId)
+  return found && { id: found.id, name: found.name, full_name: found.fullName, disconnected_at: null }
+}
+
 export const mockHistoryRepository: HistoryRepository = {
   async disconnectedRepositories(workspaceId) {
     await simulateMockLoading()
@@ -65,7 +72,7 @@ export const mockHistoryRepository: HistoryRepository = {
     await simulateMockLoading()
     const kept = read(workspaceId)
     const scan = kept.scans.find((item) => item.id === scanId)
-    const repository = scan && kept.repositories.find((item) => item.id === scan.repository_id)
+    const repository = scan && (kept.repositories.find((item) => item.id === scan.repository_id) ?? await connectedRepository(workspaceId, scan.repository_id))
     if (!scan || !repository) throw new ApiError('Scan not found.', 404)
     return { ...withReview(scan, await seesReviews(workspaceId)), repository } as KeptScan
   },

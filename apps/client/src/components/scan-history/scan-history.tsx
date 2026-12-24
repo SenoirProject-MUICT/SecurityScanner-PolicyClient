@@ -1,11 +1,14 @@
+import { Fragment } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
+import { gapSentence } from '@/libs/disconnected-history/format'
 import { HISTORY_PAGE_SIZE, useScanHistory } from '@/libs/disconnected-history/hooks'
 import type { OutcomeFilter } from '@/libs/disconnected-history/types'
+import type { RepositoryGap } from '@/libs/repositories/types'
 import { useReviewers, useRiskTypes } from '@/libs/scan-reviews/hooks'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
@@ -17,9 +20,9 @@ const filterParam = { 'on-hold': 'open', open: 'open', reviewed: 'completed' } a
 
 /**
  * A repository's kept scans, newest first. `onHold`: the repository is disconnected, so an undecided
- * review waits instead of being open.
+ * review waits instead of being open. `gap`: when it was last not connected, written into the list.
  */
-export function ScanHistory({ repositoryId, onHold, emptyDescription }: { repositoryId: string; onHold: boolean; emptyDescription: string }) {
+export function ScanHistory({ repositoryId, onHold, emptyDescription, gap }: { repositoryId: string; onHold: boolean; emptyDescription: string; gap?: RepositoryGap | null }) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -49,6 +52,9 @@ export function ScanHistory({ repositoryId, onHold, emptyDescription }: { reposi
   const hasMore = history.hasMore && (total == null || shown < total)
   const next = total == null ? HISTORY_PAGE_SIZE : Math.min(HISTORY_PAGE_SIZE, total - shown)
 
+  // Above the newest scan from before the gap, so a quiet time doesn't look like a clean one.
+  const beforeGap = gap ? history.scans.findIndex((scan) => Date.parse(scan.created_at) < Date.parse(gap.startedAt)) : -1
+
   if (history.isLoading) return <LoadingStatus label="Loading scans">{[0, 1, 2].map((item) => <div key={item} className="border-b py-3.5"><Skeleton className="h-5 w-3/5" /><Skeleton className="mt-2 h-4 w-2/5" /><Skeleton className="mt-2 h-4 w-1/3" /></div>)}</LoadingStatus>
   if (history.error && !shown) return <StateView kind="error" size="section" title="Couldn’t load this history" description="Nothing was lost. Try again in a moment." action={{ label: 'Try again', onClick: history.refetch }} />
   if (!shown && !outcome) return <StateView kind="empty" size="section" title="No scans were kept" description={emptyDescription} action={{ label: 'Back to Repository', onClick: () => void navigate(withWorkspaceId('/repositories', workspaceId)) }} />
@@ -61,10 +67,13 @@ export function ScanHistory({ repositoryId, onHold, emptyDescription }: { reposi
     </ToggleGroup>}
     {history.error && <StateNotice kind="error" message="Couldn’t refresh this history. Showing what was loaded earlier." action={{ label: 'Try again', onClick: history.hasMore ? history.loadMore : history.refetch }} className="mb-2" />}
     {!shown ? <StateView kind="no-results" size="section" title={outcome === 'open' ? (onHold ? 'No reviews are on hold' : 'No reviews are open') : 'No scans have been reviewed'} description="The other scans are still here." action={{ label: 'Show all scans', onClick: () => setShow('all') }} />
-      : <div role="list" aria-label="Scans">{history.scans.map((scan) => <div role="listitem" key={scan.id}>
-        <ScanHistoryEntry scan={scan} onHold={onHold} types={types} nameOf={nameOf}
-          to={withWorkspaceId(scan.review ? `/security-reviews/${scan.review.review_id}` : `/repositories/${repositoryId}/scans/${scan.id}`, workspaceId)} />
-      </div>)}</div>}
+      : <div role="list" aria-label="Scans">{history.scans.map((scan, index) => <Fragment key={scan.id}>
+        {gap && index === beforeGap && <div role="listitem" className="border-b py-3 text-[length:var(--type-sm)] text-muted-foreground">{gapSentence(gap)}</div>}
+        <div role="listitem">
+          <ScanHistoryEntry scan={scan} onHold={onHold} types={types} nameOf={nameOf}
+            to={withWorkspaceId(scan.review ? `/security-reviews/${scan.review.review_id}` : `/repositories/${repositoryId}/scans/${scan.id}`, workspaceId)} />
+        </div>
+      </Fragment>)}</div>}
     {hasMore && <div className="flex flex-wrap items-center gap-3 pt-4">
       <Button variant="outline" className="max-sm:h-11" disabled={history.isLoadingMore} focusableWhenDisabled onClick={history.loadMore}>Show {next} more</Button>
       {total != null && <span className="text-xs text-muted-foreground">Showing {shown} of {total} scans</span>}
