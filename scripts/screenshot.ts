@@ -15,6 +15,7 @@ import { createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { buildMockSeed, MOCK_KEYS, type MockScenario, type MockSeed } from '../tests/e2e/support/seed-mock.ts'
+import { stopProcessGroup } from './process-group.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const CLIENT_DIR = path.join(ROOT, 'apps/client')
@@ -201,7 +202,8 @@ async function startServer(clientDir = CLIENT_DIR, baseUrl?: string): Promise<Se
   const outDir = mkdtempSync(path.join(os.tmpdir(), 'zentra-shot-build-'))
   const env = { ...process.env, VITE_DATA_MODE: 'mock', VITE_MOCK_DELAY_MS: '0' }
   console.log(`Building the mock client${clientDir === CLIENT_DIR ? '' : ` from ${clientDir}`}…`)
-  const build = spawnSync('pnpm', ['exec', 'vite', 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'warn'], {
+  // --bypass-lock is safe only because outDir is a fresh temp folder: this build shares no other output with a concurrent build.
+  const build = spawnSync('pnpm', ['exec', 'vite', 'build', '--bypass-lock', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'warn'], {
     cwd: clientDir,
     env,
     encoding: 'utf8',
@@ -219,11 +221,12 @@ async function startServer(clientDir = CLIENT_DIR, baseUrl?: string): Promise<Se
     cwd: clientDir,
     env,
     stdio: 'ignore',
+    detached: true, // its own process group, so stopProcessGroup can end vite too
   })
   try {
     await waitForServer(url)
   } catch (error) {
-    child.kill('SIGTERM')
+    await stopProcessGroup(child)
     rmSync(outDir, { recursive: true, force: true })
     throw error
   }
@@ -231,11 +234,7 @@ async function startServer(clientDir = CLIENT_DIR, baseUrl?: string): Promise<Se
   return {
     url,
     stop: async () => {
-      child.kill('SIGTERM')
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 3000)
-        child.once('exit', () => { clearTimeout(timer); resolve() })
-      })
+      await stopProcessGroup(child)
       rmSync(outDir, { recursive: true, force: true })
     },
   }
