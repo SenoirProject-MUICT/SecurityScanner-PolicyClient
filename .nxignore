@@ -1,5 +1,9 @@
 # Changes to these never affect a project, so a documentation-only pull request runs no tests.
+# docs/help is the exception below.
 # The verify skill's scripts and fake GitHub under .claude/ are test code and stay visible.
 **/*.md
-docs/
+docs/*
+# Except the help pages: the app is built from them, so a change to one is checked.
+!docs/help/
+!docs/help/**
 .agents/

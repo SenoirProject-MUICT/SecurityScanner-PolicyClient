@@ -54,6 +54,12 @@ Link to other pages by file, such as `[A page at a time](list.md)`. It works on 
 
 ## Check it
 
+This names the file, the line and the fix. CI runs it on every pull request that changes a help page:
+
+```sh
+pnpm help:check
+```
+
 The API pages are tested against the API’s own source, in `tests/e2e/help/api-guide.content.spec.ts`. If you change a field or a status answer, change the page too:
 
 ```sh

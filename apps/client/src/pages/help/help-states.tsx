@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StateView } from '@/components/state-view/state-view'
+import './help-loading.css'
 
 /**
  * Keeps what is on screen while a page is fetched, and shows the page's shape only if that takes more
