@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { OUT_OF_DATE_AFTER_MS } from '../../../apps/client/src/libs/repositories/sync-health'
 import { horizontalOverflow } from '../support/app'
 import { expect, test, type Team } from '../support/fixtures'
+import { githubRegion } from '../support/github'
 
 test.skip(({ mode }) => mode !== 'mock', 'Uses the mock client’s sample GitHub account.')
 
@@ -120,18 +121,22 @@ test.describe('Repository list', () => {
 
     await expect(page.getByRole('menu')).toContainText('acme-labs')
     await expect(page.getByRole('menuitem', { name: 'Manage access on GitHub' })).toHaveAttribute('href', /installations/)
-    await page.getByRole('menuitem', { name: 'Disconnect GitHub…' }).click()
+    await expect(page.getByRole('menuitem', { name: /Disconnect/ })).toHaveCount(0)
+    await page.getByRole('menuitem', { name: 'GitHub settings' }).click()
+
+    // Disconnecting lives in settings only.
+    const disconnect = githubRegion(page).getByRole('button', { name: 'Disconnect acme-labs…' })
+    await disconnect.click()
     const dialog = page.getByRole('alertdialog')
     await expect(dialog).toContainText('security review decisions and their history, and scanner settings are kept')
     await expect(dialog).toContainText('Imported pull requests and their diffs are deleted')
     await expect(dialog).toContainText('Scanner API keys keep working until you revoke them')
     await dialog.getByRole('button', { name: 'Cancel' }).click()
-    await expect(syncMenu(page)).toBeFocused()
+    await expect(disconnect).toBeFocused()
 
-    await syncMenu(page).click()
-    await page.getByRole('menuitem', { name: 'Disconnect GitHub…' }).click()
+    await disconnect.click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click()
-    await expect(page.getByRole('button', { name: 'Connect GitHub' })).toBeFocused()
+    await expect(githubRegion(page).getByRole('button', { name: 'Connect GitHub' })).toBeFocused()
   })
 
   test('gives a member a suspended connection without admin actions @regression', async ({ team }) => {
