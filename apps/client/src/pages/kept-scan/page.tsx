@@ -22,7 +22,8 @@ export function KeptScanPage() {
   const navigate = useNavigate()
   const connections = useRepositoryConnections()
   const { scan, isLoading, notFound, error, findings, findingsLoading, findingsError, refetch } = useKeptScan(scanId)
-  const repositoryPath = `/repositories/${repositoryId}`
+  // A connected repository lists this scan on its History tab; a disconnected one is that list.
+  const repositoryPath = `/repositories/${repositoryId}${scan && !scan.repository.disconnected_at ? '?tab=history' : ''}`
   const deleted = useHistoryDeletion(notFound && repositoryId ? { repositoryId } : null)
   const loading = isLoading || deleted.isLoading
 

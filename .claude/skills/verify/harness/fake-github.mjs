@@ -263,6 +263,8 @@ async function api(request, response, url, path) {
   const installation = installationFromToken(request)
   if (!installation) return send(response, 401, { message: 'Bad credentials' })
   if (state.delayMs) await new Promise((resolve) => setTimeout(resolve, state.delayMs))
+  // No scanner runs here; a reconnect asks for those it missed.
+  if (/^\/repos\/[^/]+\/[^/]+\/actions\/runs$/.test(path)) return send(response, 200, { total_count: 0, workflow_runs: [] })
   if (path === '/installation/repositories') {
     if (!url.searchParams.has('page')) state.listings += 1
     if (state.failImport && state.listings > 1) return send(response, 502, { message: 'Server Error' })

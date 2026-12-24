@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DisconnectedRepositories } from '@/components/disconnected-repositories'
 import { AllPullRequests } from '@/components/all-pull-requests'
+import { HistoryBack } from '@/components/history-back'
 import { GithubSyncMenu, GithubSyncNotice } from '@/components/github-sync'
 import { LinkRepositoriesDialog } from '@/components/link-repositories-dialog'
 import { GithubConnectState } from '@/components/github/connect-state'
@@ -19,7 +20,7 @@ import { RepositoryList, RepositoryListSkeleton } from '@/components/repository-
 import { useDisconnectedRepositories } from '@/libs/disconnected-history/hooks'
 import { formatAsOf } from '@/libs/repositories/format'
 import { useMergedCount } from '@/libs/repositories/merged-count'
-import { isFirstImport, useGithubStatus, useRepositoryConnectionActions, useRepositoryConnections } from '@/libs/repositories/hooks'
+import { isNewlyConnected, useGithubStatus, useRepositoryConnectionActions, useRepositoryConnections } from '@/libs/repositories/hooks'
 import { sharedRepositoryNames } from '@/libs/repositories/pull-request-groups'
 import { connectionProblem, countsAsOf } from '@/libs/repositories/sync-health'
 import type { GithubCallbackReason } from '@/libs/repositories/callback'
@@ -28,6 +29,7 @@ import { useWorkspaceMembers, useWorkspacePermissions } from '@/libs/workspaces/
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import type { RepositoryConnection } from '@/libs/repositories'
+import { whatCameBack } from '@/libs/disconnected-history/came-back'
 
 type AreaView = 'open' | 'merged' | 'repositories'
 
@@ -80,7 +82,8 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
   const syncKey = repositories.map((repository) => `${repository.id}:${repository.syncStatus}:${repository.lastSyncedAt}:${repository.openRequestCount}`).join('|')
   const withOpen = repositories.filter((repository) => repository.openRequestCount > 0).length
   const mergedCount = useMergedCount(accounts.map((account) => account.id), syncKey, repositories.length > 0)
-  const importingAccount = accounts.find(isFirstImport)
+  const importingAccount = accounts.find(isNewlyConnected)
+  const cameBack = whatCameBack(importingAccount, kept.repositories)
   const isImporting = isSyncing || Boolean(importingAccount)
 
   /** `skipped` are accounts left out because they are still suspended, so success is never claimed for them. */
@@ -169,7 +172,9 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
     <PageHeading titleRef={headingRef} title="Repository" description={description} actions={actions || connect || (isPending ? <span className="block h-9 sm:h-9" aria-hidden="true" /> : null)} />
     {(isConnected || onlyKept) && children}
     {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>}
-    {importing && importingAccount && <ImportNotice connection={importingAccount} count={importingAccount.repositories.filter((repository) => repository.isLinked).length} canManage={canConnectGitHub} onChoose={() => setLinkTargetId(importingAccount.id)} />}
+    {importing && importingAccount && <ImportNotice connection={importingAccount} count={importingAccount.repositories.filter((repository) => repository.isLinked).length} canManage={canConnectGitHub} onChoose={() => setLinkTargetId(importingAccount.id)}>
+      {cameBack && <HistoryBack back={cameBack} manageUrl={canConnectGitHub ? importingAccount.manageUrl : null} workspaceId={workspaceId} />}
+    </ImportNotice>}
     {isPending
       ? <RepositoryListSkeleton />
       : linkingStep ? linkingStep
@@ -196,7 +201,7 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
               <TabsContent value="repositories">
                 {showKept ? keptList(keptSwitch) : <>
                   {keptSwitch && <div className="mb-4">{keptSwitch}</div>}
-                  <RepositoryList repositories={repositories} oldIds={oldIds} isSyncing={isSyncing} now={now} notice={notice} />
+                  <RepositoryList repositories={repositories} returnedScans={cameBack?.scansByRepository} oldIds={oldIds} isSyncing={isSyncing} now={now} notice={notice} />
                 </>}
               </TabsContent>
             </Tabs>
@@ -257,7 +262,7 @@ function NoRepositories({ accounts, canManage, isSyncing, onChoose }: NoReposito
 }
 
 /** The account that was just connected, and how far its first import has got. */
-function ImportNotice({ connection, count, canManage, onChoose }: { connection: RepositoryConnection; count: number; canManage: boolean; onChoose: () => void }) {
+function ImportNotice({ connection, count, canManage, onChoose, children }: { connection: RepositoryConnection; count: number; canManage: boolean; onChoose: () => void; children: ReactNode }) {
   const isOrganization = connection.accountType === 'Organization'
   return <div className="mb-4 flex flex-col gap-3">
     <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
@@ -265,10 +270,14 @@ function ImportNotice({ connection, count, canManage, onChoose }: { connection: 
       <span className="font-medium [overflow-wrap:anywhere]">{connection.accountLogin}</span>
       <span className="text-muted-foreground">{isOrganization ? 'Organization' : 'Personal account'} · connected just now</span>
     </p>
-    <p role="status" className="text-sm text-muted-foreground">
-      Importing pull requests from {count ? plural(count, 'repository', 'repositories') : 'your repositories'}. Each one appears here when it’s ready.
-      {canManage && count > 0 && <>{' '}<button type="button" className="-my-3 py-3 text-foreground underline underline-offset-2 sm:my-0 sm:py-0" onClick={onChoose}>Choose repositories</button></>}
-    </p>
+    {/* One polite region that is there from the start, so what came back is read when it arrives. */}
+    <div role="status" className="max-w-[72ch] text-sm text-muted-foreground">
+      {children}
+      <p>
+        Importing pull requests from {count ? plural(count, 'repository', 'repositories') : 'your repositories'}. Each one appears here when it’s ready.
+        {canManage && count > 0 && <>{' '}<button type="button" className="-my-3 py-3 text-foreground underline underline-offset-2 sm:my-0 sm:py-0" onClick={onChoose}>Choose repositories</button></>}
+      </p>
+    </div>
   </div>
 }
 

@@ -263,3 +263,43 @@ def test_a_replaced_review_counts_only_if_it_was_decided(world):  # noqa: F811
     assert ok(history_of(world, owner, outcome="open")) == []
     [item] = ok(disconnected_list(owner, world.workspace))
     assert (item["review_count"], item["open_review_count"]) == (1, 0)
+
+
+def test_a_scan_from_before_its_pull_request_opened_still_says_so(world):  # noqa: F811
+    run = world.scan
+    ok(
+        world.db.update(
+            "merge_requests",
+            {"provider_created_at": "2099-01-01T00:00:00+00:00"},
+            repository_id=world.repo,
+        )
+    )
+    ok(
+        world.db.update(
+            "scan_runs",
+            {
+                "authority": "advisory",
+                "advisory_reason": "base_changed",
+                "is_current_trusted": False,
+                "started_at": "2026-12-20T00:00:00+00:00",
+            },
+            id=run["id"],
+        )
+    )
+    person = world.team.admin
+    shown = ok(history_of(world, person))
+    assert [item["advisory_reason"] for item in shown] == ["opened_after_scan"]
+
+    disconnect(world)
+
+    [item] = ok(history_of(world, person))
+    assert item["advisory_reason"] == "opened_after_scan"
+    one = ok(person.get(f"/scans/{run['id']}", world.workspace))
+    assert one["advisory_reason"] == "opened_after_scan"
+    # Only the words come from the saved time: the scan is as untrusted as before.
+    [row] = world.db.select("scan_runs", id=run["id"])
+    assert (row["authority"], row["advisory_reason"], row["is_current_trusted"]) == (
+        "advisory",
+        "base_changed",
+        False,
+    )

@@ -27,6 +27,14 @@ export function useDisconnectedRepositories({ enabled = true }: { enabled?: bool
   return { repositories: query.data ?? [], isLoading: Boolean(workspaceId) && enabled && query.isPending, error: message(query.error), refetch: query.refetch }
 }
 
+/** The totals of a repository's kept scans; an empty ID asks for nothing. */
+export function useScanCounts(repositoryId: string) {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const enabled = Boolean(workspaceId && repositoryId)
+  const query = useQuery({ queryKey: historyKeys.counts(workspaceId, repositoryId), queryFn: () => repository.counts(workspaceId, repositoryId), enabled })
+  return { data: query.data, isLoading: enabled && query.isPending, isError: query.isError, refetch: query.refetch }
+}
+
 /** A repository's scans, a page at a time, with the totals for each filter. */
 export function useScanHistory(repositoryId: string, outcome: OutcomeFilter | null) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -38,7 +46,7 @@ export function useScanHistory(repositoryId: string, outcome: OutcomeFilter | nu
     getNextPageParam: (last, all) => last.length < HISTORY_PAGE_SIZE ? undefined : all.reduce((sum, page) => sum + page.length, 0),
     enabled,
   })
-  const counts = useQuery({ queryKey: historyKeys.counts(workspaceId, repositoryId), queryFn: () => repository.counts(workspaceId, repositoryId), enabled })
+  const counts = useScanCounts(repositoryId)
   return {
     scans: pages.data?.pages.flat() ?? [],
     counts: counts.data ?? null,
