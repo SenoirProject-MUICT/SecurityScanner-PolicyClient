@@ -23,7 +23,7 @@ test.describe('Help site: open to everyone', () => {
   })
 
   test('an unknown help address says the page was not found and stays signed out @smoke', async ({ page }) => {
-    for (const path of ['/help/nothing', '/help/api/does-not-exist', '/help/api/try']) {
+    for (const path of ['/help/nothing', '/help/api/does-not-exist']) {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: 'We couldn’t find that help page' })).toBeVisible()
       await expect(page).toHaveURL(new RegExp(`${path}$`))

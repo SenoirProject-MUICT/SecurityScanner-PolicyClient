@@ -433,13 +433,20 @@ export function ApiKeyCreateDialog({
         Save this key in your tool’s secret store now. You won’t see it again. Clipboard history may retain it.
       </p>
 
-      <p>
+      <p className="flex flex-wrap gap-x-5 gap-y-1">
         <a
           className="api-keys-link"
           href={findApiKeyType(revealed.metadata.scopes)?.guidePath ?? '/help/api'}
           {...newTabProps('See how to call it')}
         >
           See how to call it
+        </a>
+        <a
+          className="api-keys-link"
+          href={findApiKeyType(revealed.metadata.scopes)?.tryPath ?? '/help/api/try'}
+          {...newTabProps('Try it')}
+        >
+          Try it
         </a>
       </p>
       <p className="api-key-help">Opens in a new tab. The key is not passed along; you paste it.</p>

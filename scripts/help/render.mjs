@@ -16,7 +16,7 @@ const SETTINGS = { menu: 'string', order: 'number', topic: 'string', app: 'boole
 const NOTE = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/
 const FOLD_TAG = /\s*(?:<details>\s*<summary>([^<>]*)<\/summary>|(<\/details>))\s*/y
 const PICTURE = /^images\/[\w-]+(?:\.[\w-]+)*\.(?:png|jpe?g|webp|gif|svg)$/i
-const PAGE_LINK = /^((?:\.{1,2}\/)*(?:[\w-]+\/)*[\w-]+\.md)(#[\p{L}\p{M}\p{N}_-]*)?$/u
+const PAGE_LINK = /^((?:\.{1,2}\/)*(?:[\w-]+\/)*[\w-]+\.md)(\?[a-z]+=[a-z-]+)?(#[\p{L}\p{M}\p{N}_-]*)?$/u
 
 /** The shapes real keys and tokens have. A placeholder such as <your key> matches none of them. */
 export const KEYS = /pdk_live_[\w-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bsk-[\w-]{20,}|\bsb_secret_[\w-]{20,}|\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/g
@@ -201,8 +201,9 @@ function linkTarget(node, { topic, fail, links }) {
     if (page) {
       // Whether that page and heading exist is checked once every page has been read.
       const target = path.posix.join(topic, page[1])
-      links.push({ line, written: page[1], target, anchor: page[2]?.slice(1) })
-      return routeOf(path.posix.join('/', target).slice(1)) + (page[2] ?? '')
+      links.push({ line, written: page[1], target, anchor: page[3]?.slice(1) })
+      // The query chooses something on a page the app draws itself, such as the call to try.
+      return routeOf(path.posix.join('/', target).slice(1)) + (page[2] ?? '') + (page[3] ?? '')
     }
   }
   fail(node, `“${url}”: links can only go to https:// addresses, mailto: addresses or .md files here.`)

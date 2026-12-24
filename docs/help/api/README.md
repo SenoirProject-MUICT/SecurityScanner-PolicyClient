@@ -14,7 +14,7 @@ Send one GET request with a scanner key. You get every policy back as JSON.
 GET https://policy.example.com/api/v1/scanner/policies
 ```
 
-You need a scanner key. [Make one on the **API keys** page](#get-a-key) and keep it in `POLICYDESK_API_KEY`.
+You need a scanner key. [Make one on the **API keys** page](#get-a-key) and keep it in `POLICYDESK_API_KEY`. No tool at hand? [Try this call in your browser](try.md).
 
 - **curl**
   ```sh

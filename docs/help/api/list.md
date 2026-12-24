@@ -23,6 +23,8 @@ curl -sS --fail-with-body \
   "https://policy.example.com/api/v1/workspaces/$WORKSPACE_ID/policies?limit=50&offset=0"
 ```
 
+No tool at hand? [Try this call in your browser](try.md?endpoint=list).
+
 ## Choose what you get
 
 | Parameter | What it does | Default |

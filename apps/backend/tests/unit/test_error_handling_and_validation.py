@@ -43,6 +43,12 @@ def test_unhandled_500_preserves_cors_headers():
         ]
 
 
+def test_a_browser_on_another_origin_may_read_the_etag():
+    response = TestClient(app).get("/openapi.json", headers={"Origin": ORIGIN})
+    exposed = response.headers.get("access-control-expose-headers", "")
+    assert {"ETag", "Retry-After"} <= {name.strip() for name in exposed.split(",")}
+
+
 @pytest.mark.parametrize(
     ("code", "expected_status"),
     [

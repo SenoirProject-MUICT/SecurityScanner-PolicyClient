@@ -1,0 +1,56 @@
+/* “Try it”: the request on top, one reply underneath. */
+.try-it { width: 100%; max-width: 976px; margin-inline: auto; padding: 44px 28px 56px; font-size: 16px; line-height: 1.65; }
+.try-it h1 { font-size: 34px; font-weight: 600; letter-spacing: -0.022em; line-height: 1.25; text-wrap: balance; overflow-wrap: break-word; }
+.try-it .intro { max-width: 52ch; margin-top: 12px; color: var(--text-secondary); font-size: 18px; line-height: 1.55; }
+.try-it code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; }
+
+.try-it .req { display: grid; gap: 18px; margin-top: 24px; }
+.try-it .field { display: grid; gap: 5px; min-width: 0; justify-items: start; }
+.try-it .field > :is(label, .lab) { font-size: 13px; font-weight: 600; }
+.try-it .field > :is([data-slot="input"], .keyrow) { justify-self: stretch; }
+.try-it .seg { flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--border-control); border-radius: 11px; background: var(--surface-panel); }
+.try-it .seg button { min-height: 32px; padding: 5px 13px; border-radius: 8px; color: var(--text-secondary); font-size: 14px; }
+.try-it .seg button[aria-pressed="true"] { background: var(--surface-selected); color: var(--text-primary); font-weight: 600; }
+.try-it .address { overflow-wrap: anywhere; }
+.try-it .verb { font-weight: 600; color: var(--success-text); }
+.try-it .keyrow { display: flex; gap: 8px; max-width: 620px; }
+.try-it .keyrow input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.try-it .help { max-width: 70ch; color: var(--text-muted); font-size: 13px; }
+.try-it .mistake { color: var(--danger-text); font-size: 13px; }
+.try-it .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 14px 20px; }
+.try-it .filters .field { width: 180px; }
+.try-it .filters .field[data-size="wide"] { flex: 1 1 260px; max-width: 370px; }
+.try-it .filters .field[data-size="narrow"] { width: 90px; }
+.try-it .check { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 14px; }
+.try-it .sendrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-bottom: 22px; border-bottom: 1px solid var(--border-strong); }
+.try-it .send { min-width: 96px; font-variant-numeric: tabular-nums; }
+.try-it .send[aria-disabled="true"] { opacity: 0.5; }
+
+.try-it .reply { min-height: 120px; padding-top: 20px; }
+.try-it .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.try-it .code3 { font: 600 22px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.try-it .code3[data-tone="ok"] { color: var(--success-text); }
+.try-it .code3[data-tone="warn"] { color: var(--warning-text); }
+.try-it .code3[data-tone="bad"] { color: var(--danger-text); }
+.try-it .status .t { margin-left: auto; color: var(--text-muted); font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.try-it .say { max-width: 70ch; margin: 6px 0 12px; font-size: 15px; }
+.try-it .say a { font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.try-it .textbtn { height: auto; padding: 0; color: var(--text-primary); font-size: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.try-it .waiting { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--border-strong); border-radius: 12px; }
+/* The code box is the one the guides use; only the article’s own page spacing is taken off. */
+.try-it .try-code { max-width: none; margin: 8px 0 0; padding: 0; }
+.try-it .try-code > * { max-width: none; }
+.try-it .cut { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 14px; border-top: 1px dashed var(--border-control); color: var(--text-secondary); font-size: 13px; }
+
+@media (max-width: 640px) {
+  .try-it { padding: 28px 16px 44px; }
+  .try-it h1 { font-size: 27px; }
+  .try-it .intro { font-size: 17px; }
+  .try-it .keyrow { flex-wrap: wrap; }
+  .try-it .keyrow input { flex-basis: 100%; }
+  .try-it :is([data-slot="input"], [data-slot="select-trigger"], .keyrow button, .seg button, .check) { min-height: 44px; }
+  .try-it .filters .field[data-size="wide"] { flex-basis: 100%; max-width: none; }
+  .try-it .send { width: 100%; min-height: 44px; }
+  .try-it .status .t { flex-basis: 100%; margin-left: 0; }
+  .try-it .textbtn { min-height: 44px; }
+}
