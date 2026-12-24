@@ -78,11 +78,11 @@ export function SetupForm({ repository, branch, suggestions, versions, onOpened 
   const openIt = showReview && <section aria-labelledby="open-heading" className="flex flex-col gap-4">
     <h2 id="open-heading" className="text-[length:var(--type-lg)] font-semibold">When you open the pull request</h2>
     <ul className="m-0 list-disc pl-5 leading-7 text-muted-foreground">
-      <li>Policy Desk creates the branch <code className="font-mono">{branch}</code> from <code className="font-mono">{suggestions.default_branch}</code>.</li>
+      <li>Zentra creates the branch <code className="font-mono">{branch}</code> from <code className="font-mono">{suggestions.default_branch}</code>.</li>
       <li>It adds both files in one commit and opens the pull request.</li>
       <li>It never merges. Your branch rules and required reviews apply as usual.</li>
     </ul>
-    <p>The scanner’s Jev intent analysis needs a TypeSafe key, which is a paid service. <a className="inline-flex items-center gap-0.5 underline" href="https://typesafe.ai/" target="_blank" rel="noreferrer">Buy one at typesafe.ai<ArrowUpRight aria-hidden="true" className="size-3.5" /></a> and add it as the <code className="font-mono">TYPESAFE_API_KEY</code> secret before merging. Policy Desk never handles the key.</p>
+    <p>The scanner’s Jev intent analysis needs a TypeSafe key, which is a paid service. <a className="inline-flex items-center gap-0.5 underline" href="https://typesafe.ai/" target="_blank" rel="noreferrer">Buy one at typesafe.ai<ArrowUpRight aria-hidden="true" className="size-3.5" /></a> and add it as the <code className="font-mono">TYPESAFE_API_KEY</code> secret before merging. Zentra never handles the key.</p>
     <SetupProblem error={openError ?? (valid && structured ? failure : null)} files={preview?.files ?? []} onRetry={openError || !(valid && structured) ? undefined : () => void refetch()} />
     <div className="flex items-center gap-3">
       {isMobile && <Button type="button" variant="outline" className="max-sm:h-11" onClick={() => setStep(2)}>Back</Button>}

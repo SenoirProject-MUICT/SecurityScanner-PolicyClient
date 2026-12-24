@@ -261,7 +261,7 @@ async function runApplication() {
     if (stopping) clearInterval(watcher)
     else if (!lanIp && !hosted && existsSync(requestFile)) {
       clearInterval(watcher)
-      step('Updating Policy Desk')
+      step('Updating Zentra')
       updating = true
       setTimeout(() => stop(0), 1000)
     }
@@ -273,7 +273,7 @@ async function runApplication() {
     if (await responds(`http://127.0.0.1:${api.port}/openapi.json`) && await isListening(web.port)) {
       finishRestart()
       const open = lanIp ? `http://${lanIp}:${web.port}` : appUrl
-      console.log(`\n  Policy Desk is ready:  ${open}\n  API documentation:     ${new URL('/docs', lanIp ? `http://${lanIp}:${api.port}` : apiBaseUrl)}${mailUrl ? `\n  Local test mailbox:    ${mailUrl}` : ''}\n`)
+      console.log(`\n  Zentra is ready:  ${open}\n  API documentation:     ${new URL('/docs', lanIp ? `http://${lanIp}:${api.port}` : apiBaseUrl)}${mailUrl ? `\n  Local test mailbox:    ${mailUrl}` : ''}\n`)
       if (lanIp) {
         const others = addresses.filter((address) => address !== lanIp)
         console.log(`  Open ${open} on a phone or computer on the same Wi-Fi.

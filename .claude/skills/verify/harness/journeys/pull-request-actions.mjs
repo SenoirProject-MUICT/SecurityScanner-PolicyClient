@@ -243,7 +243,7 @@ await runJourney('pull-request-actions', async ({ page, shot, record, env, evide
   assert(approval, 'captured the approval')
   const returned = `${limitUrl}?${new URLSearchParams({ github_link_code: approval.code, github_link_state: approval.state })}`
   await member.goto(returned)
-  await member.getByText('This GitHub approval was started by a different Policy Desk sign-in.').waitFor()
+  await member.getByText('This GitHub approval was started by a different Zentra sign-in.').waitFor()
   await member.getByRole('button', { name: 'Authorize GitHub' }).waitFor()
   await member.screenshot({ path: `${evidenceDir}/member-cannot-take-over.png`, fullPage: true })
   assert(read('no link was made', `select count(*) from public.github_user_links where user_id in (select user_id from public.workspace_memberships where workspace_id = '${workspaceId}')`) === '0', 'no account linked')

@@ -476,7 +476,7 @@ function richStorage(workspaceId: string, options: { longText?: boolean } = {}) 
     workspaceId,
     name,
     ownerId: MOCK_USER.id,
-    createdBy: 'Policy Desk',
+    createdBy: 'Zentra',
     createdAt: new Date(0).toISOString(),
   }))
 

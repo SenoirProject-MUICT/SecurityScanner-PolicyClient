@@ -7,7 +7,7 @@ from policydesk_api.core.version import APP_VERSION
 
 
 class Settings(BaseSettings):
-    app_name: str = "Policy Desk API"
+    app_name: str = "Zentra API"
     app_version: str = APP_VERSION
     api_prefix: str = "/api/v1"
     cors_origins: list[str] = ["http://localhost:5173"]

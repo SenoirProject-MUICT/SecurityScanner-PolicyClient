@@ -40,7 +40,7 @@ export function ScannerSetupPage() {
     <Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />}>Back to Repository</Button>
   </div>
 
-  const heading = <PageHeading title={`Set up the scanner for ${repository.name}`} description="Policy Desk opens a pull request with two files. You check it and merge it; nothing changes before that." />
+  const heading = <PageHeading title={`Set up the scanner for ${repository.name}`} description="Zentra opens a pull request with two files. You check it and merge it; nothing changes before that." />
   const existing = opened ?? current.pullRequest
 
   let body

@@ -110,7 +110,7 @@ def complete_link(user: AuthenticatedUser, code: str, state: str) -> dict:
     if data["u"] != user.id:
         raise HTTPException(
             status_code=403,
-            detail="This GitHub approval was started by a different Policy Desk sign-in. Click Authorize GitHub again.",
+            detail="This GitHub approval was started by a different Zentra sign-in. Click Authorize GitHub again.",
         )
     try:
         token = app.exchange_user_code(code)

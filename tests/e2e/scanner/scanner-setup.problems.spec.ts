@@ -11,7 +11,7 @@ test.describe('Set up scanner, when something is in the way', () => {
     const main = page.getByRole('main')
     await main.getByRole('button', { name: 'Open pull request' }).click()
 
-    await expect(main.getByRole('heading', { name: 'Policy Desk needs one more permission on GitHub' })).toBeVisible()
+    await expect(main.getByRole('heading', { name: 'Zentra needs one more permission on GitHub' })).toBeVisible()
     await expect(main.getByText('Workflows: Read and write')).toBeVisible()
     await expect(main.getByRole('button', { name: 'Copy job.yml' })).toBeVisible()
     await expect(main.getByRole('button', { name: 'Copy .github/workflows/skillscan.yml' })).toBeVisible()
@@ -23,7 +23,7 @@ test.describe('Set up scanner, when something is in the way', () => {
     const main = page.getByRole('main')
     await main.getByRole('button', { name: 'Open pull request' }).click()
 
-    await expect(main.getByRole('heading', { name: 'Policy Desk can’t tell whether the scanner is already set up' })).toBeVisible()
+    await expect(main.getByRole('heading', { name: 'Zentra can’t tell whether the scanner is already set up' })).toBeVisible()
     await expect(main.getByText(/more than 20 workflow files/)).toBeVisible()
     await expect(main.getByRole('button', { name: 'Copy job.yml' })).toBeVisible()
   })
@@ -32,7 +32,7 @@ test.describe('Set up scanner, when something is in the way', () => {
     const page = await openWizard(team, 'payments-api', 'preview_workflow_search_limited')
     const main = page.getByRole('main')
 
-    await expect(main.getByRole('heading', { name: 'Policy Desk can’t tell whether the scanner is already set up' })).toBeVisible()
+    await expect(main.getByRole('heading', { name: 'Zentra can’t tell whether the scanner is already set up' })).toBeVisible()
     await expect(main.getByText(/more than 20 workflow files/)).toBeVisible()
     await expect(main.getByRole('button', { name: 'Open pull request' })).toBeDisabled()
   })
@@ -41,7 +41,7 @@ test.describe('Set up scanner, when something is in the way', () => {
     const page = await openWizard(team, 'payments-api', 'preview_permission_missing')
     const main = page.getByRole('main')
 
-    await expect(main.getByRole('heading', { name: 'Policy Desk needs one more permission on GitHub' })).toBeVisible()
+    await expect(main.getByRole('heading', { name: 'Zentra needs one more permission on GitHub' })).toBeVisible()
     await expect(main.getByText('Workflows: Read and write')).toBeVisible()
     await expect(main.getByRole('button', { name: 'Open pull request' })).toBeDisabled()
   })

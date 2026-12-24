@@ -129,7 +129,7 @@ test.describe('Set up scanner wizard', () => {
   test('opening the pull request ends on next steps and never asks for the key @smoke', async ({ team }) => {
     const page = await openWizard(team)
     const main = page.getByRole('main')
-    await expect(main.getByText('Policy Desk never handles the key.')).toBeVisible()
+    await expect(main.getByText('Zentra never handles the key.')).toBeVisible()
 
     await main.getByRole('button', { name: 'Open pull request' }).click()
 

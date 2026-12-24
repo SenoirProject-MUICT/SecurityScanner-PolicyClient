@@ -49,6 +49,7 @@ from policydesk_api.services.scanner_setup_files import (
     skills_outside,
     suggest_folders,
     unified_diff,
+    with_current_name,
 )
 
 logger = logging.getLogger("policydesk.api.scanner_setup")
@@ -56,11 +57,11 @@ logger = logging.getLogger("policydesk.api.scanner_setup")
 KEY_URL = "https://typesafe.ai/"
 KEY_NOTICE = (
     "The scanner's intent analysis needs a TypeSafe key, a paid service you buy at typesafe.ai. "
-    "Add it to the repository as the TYPESAFE_API_KEY Actions secret. Policy Desk never sees the key."
+    "Add it to the repository as the TYPESAFE_API_KEY Actions secret. Zentra never sees the key."
 )
 BRANCH = "policydesk/skillscan-setup"
-COMMIT_MESSAGE = "Set up Policy Desk skill scanning"
-PR_TITLE = "Set up Policy Desk skill scanning"
+COMMIT_MESSAGE = "Set up Zentra skill scanning"
+PR_TITLE = "Set up Zentra skill scanning"
 SCANNER_OWNER = "senoirproject-muict"
 REQUIRED_CHECK_NOTICE = (
     "To block merging until a scan passes, require the `Zentra security review` check from the "
@@ -173,11 +174,11 @@ def missing_permissions(connection: dict, repo: dict) -> dict | None:
     return {
         "code": "permission_missing",
         "fix": (
-            "Ask the Policy Desk platform owner to add the missing permission to the GitHub App, "
+            "Ask the Zentra platform owner to add the missing permission to the GitHub App, "
             "then ask a GitHub owner of this account to approve it."
             if operator
-            else "A GitHub owner of this account needs to approve the new permission for the Policy "
-            "Desk app. Until then, copy the files into the repository yourself."
+            else "A GitHub owner of this account needs to approve the new permission for your "
+            "GitHub App. Until then, copy the files into the repository yourself."
         ),
         "missing": missing,
         "grant": [f"{PERMISSION_LABELS[name]}: Read and write" for name in missing],
@@ -241,7 +242,7 @@ def _decoded(blob: dict, path: str) -> str:
         raise problem(
             409,
             "file_unreadable",
-            f"{path} exists but is not a regular text file Policy Desk can read. "
+            f"{path} exists but is not a regular text file Zentra can read. "
             "Change it yourself and try again.",
             field=path,
         )
@@ -271,7 +272,7 @@ def _workflow_target(client: GitHubSetup, head: str) -> tuple[str, str | None, b
         raise problem(
             409,
             "workflow_search_limited",
-            f"This repository has more than {MAX_WORKFLOW_FILES} workflow files, so Policy Desk cannot "
+            f"This repository has more than {MAX_WORKFLOW_FILES} workflow files, so Zentra cannot "
             "confirm that none of them already runs the scanner. Add the scanner files yourself, or "
             "remove workflows you no longer use and try again.",
         )
@@ -290,7 +291,9 @@ def _workflow_target(client: GitHubSetup, head: str) -> tuple[str, str | None, b
 def _file(path: str, current: str | None, content: str) -> SetupFile:
     if current is None:
         return SetupFile(path=path, action="create", content=content)
-    diff = unified_diff(path, current, content)
+    diff = None
+    if with_current_name(current) != content:
+        diff = unified_diff(path, current, content)
     return SetupFile(
         path=path, action="update" if diff else "unchanged", content=content, diff=diff
     )
@@ -326,7 +329,7 @@ def plan(client: GitHubSetup, repo: dict, choices: SetupChoices, version: dict) 
         )
     if replaces and workflow.action == "update":
         warnings.append(
-            f"{workflow_path} already runs the scanner. Policy Desk replaces the whole file; "
+            f"{workflow_path} already runs the scanner. Zentra replaces the whole file; "
             "check the changes before merging."
         )
     if choices.mode == "pr":
@@ -543,20 +546,20 @@ def _body(repo: dict, version: dict, choices: SetupChoices, files: list[SetupFil
         else ""
     )
     return (
-        "Policy Desk opened this pull request to add skill scanning to this repository.\n\n"
+        "Zentra opened this pull request to add skill scanning to this repository.\n\n"
         f"{security}"
         f"**What it adds**\n{listing}\n\n"
-        f"The workflow scans {scan} with the Policy Desk scanner and saves the result so Policy Desk "
+        f"The workflow scans {scan} with the Zentra scanner and saves the result so Zentra "
         "can show it. `job.yml` says which folders hold skills and knowledge; edit it to change that.\n\n"
         "**Before it can scan: add the `TYPESAFE_API_KEY` secret**\n"
         "The scanner's intent analysis needs a TypeSafe key. TypeSafe is a paid service: "
         f"buy a key at [typesafe.ai]({KEY_URL}), then add it as an Actions secret named `TYPESAFE_API_KEY` "
-        f"([add the secret]({secrets})). Policy Desk never sees or stores the key. "
+        f"([add the secret]({secrets})). Zentra never sees or stores the key. "
         "Without it, scans fail closed.\n\n"
         "**Good to know**\n"
         f"- Scanner version: `{version['version']}`, pinned to commit `{version['pinned_sha']}`.\n"
         f"{checks}"
-        "- Policy Desk never merges pull requests. Merge this one like any other change; "
+        "- Zentra never merges pull requests. Merge this one like any other change; "
         "your review and branch protection rules apply."
     )
 
@@ -676,8 +679,8 @@ def _open(
         raise problem(
             409,
             "github_refused",
-            "GitHub did not allow Policy Desk to open the pull request. Copy the files into a branch "
-            "yourself, or ask a repository admin to allow the Policy Desk app to create branches and "
+            "GitHub did not allow Zentra to open the pull request. Copy the files into a branch "
+            "yourself, or ask a repository admin to allow your GitHub App to create branches and "
             "pull requests.",
             message=str(error),
             fallback="copy_files",
