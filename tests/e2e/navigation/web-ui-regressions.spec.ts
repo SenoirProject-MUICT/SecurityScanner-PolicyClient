@@ -115,9 +115,9 @@ test.describe('load error states', () => {
 })
 
 test.describe('workspace access loss', () => {
+  // Any request still running would notice an earlier change and leave the page before the click
+  // lands, so access is taken away by the click itself, ahead of the app's own handlers.
   test('deactivated member leaves the workspace and sees access disabled @regression', async ({ page }) => {
-    // Skipped: the app can show the access screen before the click lands; fix is prepared.
-    test.skip()
     const workspaceId = `mock-workspace-${uniqueId()}`
     await seedMockSession(page, {
       workspaces: [{ id: workspaceId, name: 'Team Space' }],
@@ -128,17 +128,27 @@ test.describe('workspace access loss', () => {
 
     // Deactivate the member behind the scenes.
     await page.evaluate(() => {
-      const data = JSON.parse(localStorage.getItem('policy-desk.mock-workspaces.v1') ?? '{}') as { members: Array<{ status: string }> }
-      data.members.forEach((m) => { m.status = 'disabled' })
-      localStorage.setItem('policy-desk.mock-workspaces.v1', JSON.stringify(data))
+      window.addEventListener('click', () => {
+        const data = JSON.parse(localStorage.getItem('policy-desk.mock-workspaces.v1') ?? '{}') as { members: Array<{ status: string }> }
+        data.members.forEach((m) => { m.status = 'disabled' })
+        localStorage.setItem('policy-desk.mock-workspaces.v1', JSON.stringify(data))
+      }, { capture: true, once: true })
     })
 
     await navLink(page, 'Labels').click()
     await expect(page.getByRole('heading', { name: 'Access is disabled' })).toBeVisible()
+
+    // Once an admin reactivates the member, checking again brings them back.
+    await page.evaluate(() => {
+      const data = JSON.parse(localStorage.getItem('policy-desk.mock-workspaces.v1') ?? '{}') as { members: Array<{ status: string }> }
+      data.members.forEach((m) => { m.status = 'active' })
+      localStorage.setItem('policy-desk.mock-workspaces.v1', JSON.stringify(data))
+    })
+    await page.getByRole('button', { name: 'Check access' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Labels' })).toBeVisible()
   })
 
   test('deleted workspace leaves the app and shows the workspace picker with notice @regression', async ({ page }) => {
-    test.fixme(true, '#108: the Labels link detaches during the click when the workspace disappears')
     const ws1 = `mock-workspace-${uniqueId()}`
     const ws2 = `mock-workspace-${uniqueId()}`
     await seedMockSession(page, {
@@ -153,10 +163,12 @@ test.describe('workspace access loss', () => {
 
     // Delete ws1 behind the scenes.
     await page.evaluate((deletedId) => {
-      const data = JSON.parse(localStorage.getItem('policy-desk.mock-workspaces.v1') ?? '{}') as { workspaces: Array<{ id: string }>; members: Array<{ workspaceId: string }> }
-      data.workspaces = data.workspaces.filter((w) => w.id !== deletedId)
-      data.members = data.members.filter((m) => m.workspaceId !== deletedId)
-      localStorage.setItem('policy-desk.mock-workspaces.v1', JSON.stringify(data))
+      window.addEventListener('click', () => {
+        const data = JSON.parse(localStorage.getItem('policy-desk.mock-workspaces.v1') ?? '{}') as { workspaces: Array<{ id: string }>; members: Array<{ workspaceId: string }> }
+        data.workspaces = data.workspaces.filter((w) => w.id !== deletedId)
+        data.members = data.members.filter((m) => m.workspaceId !== deletedId)
+        localStorage.setItem('policy-desk.mock-workspaces.v1', JSON.stringify(data))
+      }, { capture: true, once: true })
     }, ws1)
 
     await navLink(page, 'Labels').click()
