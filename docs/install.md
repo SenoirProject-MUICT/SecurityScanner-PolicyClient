@@ -50,9 +50,9 @@ The account from step 3 is the [Platform owner](operating.md#platform-owner-and-
 
 ## Add teammates
 
-Teammates use the same installation. Each creates an account, then joins your workspace in one of two ways:
+Teammates use the same installation. Each creates an account, then the workspace owner adds them in one of two ways:
 
-- **Join code.** Open the workspace menu, then **Settings → Members → Join codes**, click **New code** and share it. They choose **Join with a code**.
+- **Join code.** Open the workspace menu, then **Settings → Members**, click **Join codes**, then **Create join code**, and share the code. They choose **Join with a code**.
 - **Invitation.** Invite the email address of an account that already exists. The invitation appears inside Zentra. No email is sent.
 
 ## Connect GitHub (optional)

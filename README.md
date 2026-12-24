@@ -20,7 +20,7 @@ It is for teams that keep AI agent skills or knowledge files on GitHub and want 
 
 Zentra does three things.
 
-1. **Keeps your policies.** Write, review and publish them. Your own tools can read them through the policies API with a scanner key.
+1. **Keeps your policies.** Write, review and publish them. Your own tools can read the published ones through the policies API with a scanner key.
 2. **Shows what the scanner found.** Connect GitHub, then add the scanner, a separate program. Zentra opens a setup pull request; you merge it and add your TypeSafe key in GitHub. The scanner then scans pull requests that change your AI agent skill or knowledge folders, and Zentra shows the result.
 3. **Records a person’s decision.** When a scan asks for review, an owner or security admin chooses **Safe** or **Risky** and gives a reason. The `Zentra security review` check on GitHub follows that decision.
 
@@ -56,7 +56,7 @@ Each workspace has its own policies, repositories and members, with three roles:
 
 ### Read your policies from your tools
 
-A scanner key lets your own tools fetch every policy in one call. The key is read-only, and you can [try the call in your browser](docs/help/api/try.md).
+A scanner key lets your own tools fetch all your published policies in one call, including ones you have turned off. The key is read-only, and you can [try the call in your browser](docs/help/api/try.md).
 
 ### Keep history when a repository goes away
 
