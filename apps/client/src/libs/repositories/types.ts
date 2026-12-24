@@ -28,6 +28,8 @@ export type ConnectedRepository = {
 }
 
 export type RepositoryConnection = {
+  /** Reviews that go on hold if this account is disconnected. Null for people who may not see reviews. */
+  openReviewCount?: number | null
   id: string
   workspaceId: string
   provider: RepositoryProvider

@@ -54,11 +54,9 @@ test.describe('A workspace with two GitHub accounts', () => {
       await openSettings(page, team)
 
       await account(page, target).getByRole('button', { name: `Disconnect ${target}…` }).click()
-      const dialog = page.getByRole('alertdialog', { name: 'Disconnect GitHub?' })
-      await expect(dialog).toContainText(`${target} will be disconnected.`)
-      await expect(dialog).not.toContainText(kept)
-      await expect(dialog).toContainText('scanner settings are kept, read-only until you connect them again')
-      await expect(dialog).not.toContainText('permanently deletes')
+      const dialog = page.getByRole('alertdialog', { name: `Disconnect ${target}?` })
+      await expect(dialog.getByRole('strong')).toHaveText(`You can’t undo this while ${kept} is connected.`)
+      await expect(dialog).toContainText('Scanner settings, your policies and collected training samples are kept too.')
       await dialog.getByRole('button', { name: 'Disconnect', exact: true }).click()
 
       await expect(accounts(page)).toHaveCount(1)
