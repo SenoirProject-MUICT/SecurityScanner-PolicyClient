@@ -49,7 +49,7 @@ test('incomplete and infrastructure reports block before issue lookup', () => {
   }
 })
 
-test('the CLI requires both enabled mock shards and a successful lookup when needed', t => {
+test('the CLI requires every enabled mock shard and a successful lookup when needed', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'playwright-gate-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const env = { ...process.env, E2E_MOCK: 'true', E2E_STACK: 'false', GITHUB_REPOSITORY: 'owner/repo' }
@@ -65,6 +65,8 @@ test('the CLI requires both enabled mock shards and a successful lookup when nee
   writeShard(0, report(failure), 1)
   assert.match(run().stderr, /shard mock-1/)
   writeShard(1, report({ ...other, outcome: 'expected' }), 0)
+  assert.match(run().stderr, /shard mock-2/)
+  writeShard(2, report({ ...passing, qualified: '[mock] third.spec.ts › passes' }), 0)
   assert.equal(run().status, 1)
   writeFileSync(join(cwd, 'flaky-issues.json'), JSON.stringify([[issue(failure.qualified)]]))
   const accepted = run()
