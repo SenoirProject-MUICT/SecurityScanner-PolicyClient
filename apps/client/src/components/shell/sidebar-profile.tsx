@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { NavLink, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { ChevronsUpDown, LogOut, UserRound } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { SheetGrab } from '@/components/shell/sheet-grab'
@@ -8,7 +8,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLinkItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -17,13 +16,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type { FooterLayout } from '@/components/shell/shell-footer'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
-import { withWorkspaceId } from '@/libs/workspaces/navigation'
+import { useOpenSettings } from '@/components/shell/open-settings'
+import { SetupGuideRestoreItem, SetupGuideRestoreSheetRow } from '@/components/shell/setup-guide-restore'
 
 /** The person, at the bottom of the sidebar, with the menu that belongs to them. */
-export function SidebarProfile({ layout, workspaceId, onCloseDrawer }: { layout: FooterLayout; workspaceId?: string; onCloseDrawer?: () => void }) {
+export function SidebarProfile({ layout, onCloseDrawer }: { layout: FooterLayout; onCloseDrawer?: () => void }) {
   const { user } = useAuth()
   const { signOut } = useAuthMutations()
   const navigate = useNavigate()
+  const openSettings = useOpenSettings()
+  const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const rail = layout === 'rail'
   // The phone header has room for the avatar only.
@@ -55,7 +57,7 @@ export function SidebarProfile({ layout, workspaceId, onCloseDrawer }: { layout:
   const triggerLabel = `Account menu, ${name}`
 
   if (isMobile) return <>
-    <button type="button" className="shell-profile-trigger" data-layout={layout} aria-label={triggerLabel} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>
+    <button ref={trigger} type="button" className="shell-profile-trigger" data-layout={layout} aria-label={triggerLabel} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>
       {triggerCopy}
     </button>
     <Sheet open={open} onOpenChange={setOpen}>
@@ -65,10 +67,9 @@ export function SidebarProfile({ layout, workspaceId, onCloseDrawer }: { layout:
         <div className="shell-sheet-body">
           {user && <ProfileHeader name={name} email={email} src={user.avatarUrl} />}
           <div className="shell-menu-divider" />
-          {workspaceId && <>
-            <NavLink className="shell-sheet-row" to={withWorkspaceId('/settings', workspaceId)} onClick={onCloseDrawer}><UserRound aria-hidden="true" strokeWidth={1.75} />Account settings</NavLink>
-            <div className="shell-menu-divider" />
-          </>}
+          <button type="button" className="shell-sheet-row" onClick={() => { setOpen(false); onCloseDrawer?.(); openSettings('account', trigger.current) }}><UserRound aria-hidden="true" strokeWidth={1.75} />Account</button>
+          <div className="shell-menu-divider" />
+          <SetupGuideRestoreSheetRow onDone={() => setOpen(false)} />
           <button type="button" className="shell-sheet-row" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" strokeWidth={1.75} />Sign out</button>
         </div>
       </SheetContent>
@@ -78,16 +79,15 @@ export function SidebarProfile({ layout, workspaceId, onCloseDrawer }: { layout:
   return <>
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <Tooltip disabled={!rail}>
-        <TooltipTrigger render={<DropdownMenuTrigger className="shell-profile-trigger" aria-label={triggerLabel} />}>{triggerCopy}</TooltipTrigger>
+        <TooltipTrigger render={<DropdownMenuTrigger ref={trigger} className="shell-profile-trigger" aria-label={triggerLabel} />}>{triggerCopy}</TooltipTrigger>
         <TooltipContent side="right" hidden={!rail}>{name}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent className="shell-menu shell-profile-menu" side="right" align="end" sideOffset={8}>
         <ProfileHeader name={name} email={email} src={user?.avatarUrl} />
         <DropdownMenuSeparator />
-        {workspaceId && <>
-          <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to={withWorkspaceId('/settings', workspaceId)} />}><UserRound aria-hidden="true" strokeWidth={1.75} />Account settings</DropdownMenuLinkItem>
-          <DropdownMenuSeparator />
-        </>}
+        <DropdownMenuItem className="shell-menu-row" onClick={() => openSettings('account', trigger.current)}><UserRound aria-hidden="true" strokeWidth={1.75} />Account</DropdownMenuItem>
+        <SetupGuideRestoreItem />
+        <DropdownMenuSeparator />
         <DropdownMenuItem className="shell-menu-row" onClick={() => void handleSignOut()}><LogOut aria-hidden="true" strokeWidth={1.75} />Sign out</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

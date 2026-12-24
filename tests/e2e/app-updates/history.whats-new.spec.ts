@@ -1,35 +1,35 @@
 import { expect, test } from '../support/fixtures'
 import { api } from '../support/stack'
 import type { StackTeam } from '../support/fixtures'
-import { fakeUpdates, installed, release } from '../support/releases'
+import { fakeUpdates, fakeWhatsNew, installed, release } from '../support/releases'
 
 test.skip(({ mode }) => mode !== 'stack', 'Release notes come from the API.')
 
 const history = [release(installed, '## New features\n\n- The version you have')]
 
 test.describe('Version history', () => {
-  test('opens from App settings → About and marks the installed release @smoke', async ({ page, team }) => {
-    await fakeUpdates(page, { history })
+  test('opens from Settings → What’s new and marks the installed release @smoke', async ({ page, team }) => {
+    await fakeWhatsNew(page, { releases: history, unread: null })
     await team.as('admin')
-    await page.goto(`/${team.workspaceId}/app-settings`)
-    await page.getByRole('button', { name: 'What’s new', exact: true }).click()
-    const entry = page.getByRole('dialog', { name: 'What’s new' }).getByRole('article', { name: `Version ${installed}` })
+    await page.goto(`/${team.workspaceId}?settings=whats-new`)
+    const entry = page.getByRole('dialog', { name: 'Settings' }).getByRole('article', { name: `Version ${installed}` })
     await expect(entry).toContainText('Installed')
     await expect(entry).toContainText('The version you have')
   })
 
-  test('links to GitHub when the notes cannot be fetched @regression', async ({ page, team }) => {
-    await fakeUpdates(page, { checkError: 'Could not reach GitHub to check for updates.' })
+  test('says when the notes cannot be fetched and links to GitHub @regression', async ({ page, team }) => {
+    await fakeWhatsNew(page, { releases: [], checkError: 'Could not reach GitHub to check for updates.', unread: null })
     await team.as('admin')
-    await page.goto(`/${team.workspaceId}/app-settings`)
-    await page.getByRole('button', { name: 'What’s new', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: 'What’s new' })
-    await expect(dialog.getByRole('status')).toHaveText('Could not reach GitHub to check for updates.')
-    await expect(dialog.getByRole('link', { name: 'All releases on GitHub' })).toHaveAttribute('href', 'https://github.com/example/fork/releases')
+    await page.goto(`/${team.workspaceId}?settings=whats-new`)
+    const dialog = page.getByRole('dialog', { name: 'Settings' })
+    await expect(dialog.getByRole('heading', { name: 'Couldn’t load release notes' })).toBeVisible()
+    await expect(dialog.getByText('Could not reach GitHub to check for updates.')).toBeVisible()
+    await expect(dialog.getByRole('link', { name: /All releases on GitHub/ })).toHaveAttribute('href', 'https://github.com/example/fork/releases')
   })
 
   test('is shown once by itself after an update @regression', async ({ page, team }) => {
     await fakeUpdates(page, { history })
+    await fakeWhatsNew(page, { releases: history, unread: null })
     // As if this browser last ran an older version.
     await page.addInitScript(() => {
       if (sessionStorage.getItem('e2e-older')) return
@@ -38,7 +38,7 @@ test.describe('Version history', () => {
     })
     await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
-    const dialog = page.getByRole('dialog', { name: 'What’s new' })
+    const dialog = page.getByRole('dialog', { name: `Zentra ${installed}` })
     await expect(dialog).toContainText('The version you have')
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()

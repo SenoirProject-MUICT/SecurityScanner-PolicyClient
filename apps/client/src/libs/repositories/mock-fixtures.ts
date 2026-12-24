@@ -17,29 +17,35 @@ type RequestSeed = {
 }
 
 const repositorySeeds = [
-  { name: 'policydesk-web', isPrivate: true },
-  { name: 'payments-api', isPrivate: true },
-  { name: 'infra-config', isPrivate: false },
+  { name: 'policydesk-web', isPrivate: true, description: 'Security policy client web application', language: 'TypeScript', starsCount: 48, forksCount: 9, updatedHoursAgo: 5 },
+  { name: 'payments-api', isPrivate: true, description: 'Payment processing service and rate limiter', language: 'Python', starsCount: 31, forksCount: 6, updatedHoursAgo: 2 },
+  { name: 'infra-config', isPrivate: false, description: 'Terraform modules and deployment manifests', language: 'HCL', starsCount: 14, forksCount: 4, updatedHoursAgo: 26 },
   // The App can see these, but the workspace has not linked them, so the picker has something to offer.
-  { name: 'docs-site', isPrivate: false, isLinked: false },
-  { name: 'mobile-app', isPrivate: true, isLinked: false },
+  { name: 'docs-site', isPrivate: false, isLinked: false, description: 'Documentation site and policy guides', language: 'MDX', starsCount: 7, forksCount: 2, updatedHoursAgo: 72 },
+  { name: 'mobile-app', isPrivate: true, isLinked: false, description: 'Companion mobile app for approvals', language: 'TypeScript', starsCount: 19, forksCount: 3, updatedHoursAgo: 120 },
 ] as const
 
 const accountLogin = 'acme-labs'
 
-export function buildMockRepositories(connectionId: string, now: string): ConnectedRepository[] {
+export function buildMockRepositories(connectionId: string, now: string, owner: string = accountLogin): ConnectedRepository[] {
   return repositorySeeds.map((seed, index) => {
     const isLinked = !('isLinked' in seed)
     return {
       id: repositoryId(connectionId, index),
       connectionId,
       provider: 'github',
-      owner: accountLogin,
+      owner,
       name: seed.name,
-      fullName: `${accountLogin}/${seed.name}`,
-      url: `https://github.com/${accountLogin}/${seed.name}`,
+      fullName: `${owner}/${seed.name}`,
+      url: `https://github.com/${owner}/${seed.name}`,
       defaultBranch: 'main',
       isPrivate: seed.isPrivate,
+      description: seed.description,
+      language: seed.language,
+      starsCount: seed.starsCount,
+      forksCount: seed.forksCount,
+      visibility: seed.isPrivate ? 'private' : 'public',
+      updatedAt: hoursAgo(seed.updatedHoursAgo),
       isLinked,
       syncStatus: isLinked ? 'succeeded' : 'idle',
       syncError: null,

@@ -95,6 +95,21 @@ test.describe('Merging a pull request', () => {
     })
   }
 
+  test('a refused Close does not speak for an allowed Merge @regression', async ({ admin, github }) => {
+    await github.pull(7, { viewerCanUpdate: false }, 'api-service')
+
+    await openPull(admin, github.path(7))
+    await authorizeGithub(admin)
+
+    const refusal = `@${githubLogin} needs write access to this repository, or to be the author.`
+    await expect(admin.getByRole('heading', { name: 'Ready to merge' })).toBeVisible()
+    await expect(action(admin, 'Merge…')).toBeEnabled()
+    await expect(action(admin, 'Merge…')).toHaveAccessibleDescription('')
+    await expect(action(admin, 'Close pull request')).toBeDisabled()
+    await expect(action(admin, 'Close pull request')).toHaveAccessibleDescription(refusal)
+    await expect(admin.getByText('A check that is not required failed, no conflicts.')).toBeVisible()
+  })
+
   test('nothing can be changed without write access on GitHub @regression', async ({ admin, github }) => {
     await github.configure({ userPermission: 'READ' })
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { toast } from 'sonner'
 import { LoaderCircle, TriangleAlert } from 'lucide-react'
@@ -10,8 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
 import { PolicyDetail, PolicyDetailSkeleton } from '@/components/policy-detail'
-import { PolicyHistory } from '@/components/policy-history'
+import { StateView } from '@/components/state-view/state-view'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { getPolicyStatusView } from '@/libs/policies/status-view'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { usePolicies, usePolicyHistory } from '@/libs/policies/hooks'
@@ -30,6 +31,7 @@ const decisionCopy: Record<Decision, { title: string; description: string; label
 
 export function PolicyDetailPage() {
   const { policyId } = useParams()
+  const [searchParams] = useSearchParams()
   const navigate = useWorkspaceNavigate()
   const { user } = useAuth()
   const { role } = useWorkspaceRole()
@@ -54,7 +56,7 @@ export function PolicyDetailPage() {
   const canDelete = canDeletePolicies(role)
   const canReview = canChangePolicyStatus(role)
   const access = { canReview, canEdit, currentUserId: user?.id ?? '', activeWriterCount: members.filter((member) => canWritePolicies(member.role) && member.status === 'active').length }
-  usePageBreadcrumb(policy ? [{ label: 'Policies', to: '/policies' }, { label: policy.name }] : isLoading ? [{ label: 'Policies', to: '/policies' }, { label: '', pending: true }] : [{ label: 'Policies', to: '/policies' }])
+  usePageBreadcrumb(policy ? [{ label: 'Policies', to: '/policies' }, { label: formatPolicyDisplayName(policy.name) }] : isLoading ? [{ label: 'Policies', to: '/policies' }, { label: '', pending: true }] : [{ label: 'Policies', to: '/policies' }])
   // Refetch only when the connection comes back, not on first mount, so a fresh cache is kept.
   const wasOffline = useRef(offline)
   useEffect(() => {
@@ -147,27 +149,50 @@ export function PolicyDetailPage() {
 
   async function deleteCurrent() {
     if (!policy) return
-    try { await remove(policy.id); toast.success('Policy removed', { description: policy.name }); navigate('/policies') }
+    try { await remove(policy.id); toast.success('Policy removed', { description: formatPolicyDisplayName(policy.name) }); navigate('/policies') }
     catch (cause) { toast.error('Could not remove policy', { description: getMessage(cause) }) }
     finally { setConfirmDelete(false) }
   }
 
   if (isLoading) return <PolicyDetailSkeleton />
-  if (error) return <section className="page-empty"><h1>Couldn’t load this policy</h1><p>{error || 'The server didn’t respond. Check your connection and try again.'}</p><div className="page-empty-actions"><Button onClick={() => void refetchPolicies()}>Try again</Button><Button variant="outline" onClick={() => navigate('/policies')}>Back to policies</Button></div></section>
-  if (!policy) return <section className="page-empty"><h1>Policy not found</h1><p>It may have been removed, or it belongs to a workspace you’re not in.</p><Button variant="outline" onClick={() => navigate('/policies')}>Back to policies</Button></section>
+  if (error) {
+    return (
+      <StateView
+        kind="error"
+        size="page"
+        headingLevel={1}
+        title="Couldn’t load this policy"
+        description={error || 'The server didn’t respond. Check your connection and try again.'}
+        action={{ label: 'Try again', onClick: () => void refetchPolicies() }}
+        secondaryAction={{ label: 'Back to policies', onClick: () => navigate('/policies') }}
+      />
+    )
+  }
+  if (!policy) {
+    return (
+      <StateView
+        kind="not-found"
+        size="page"
+        headingLevel={1}
+        title="Policy not found"
+        description="It may have been removed, or it belongs to a workspace you’re not in."
+        action={{ label: 'Back to policies', onClick: () => navigate('/policies') }}
+      />
+    )
+  }
 
   const view = getPolicyStatusView(policy, history.events, access, reviewEnabled, reviewStatus === 'ready' ? 'ready' : reviewStatus === 'loading' ? 'loading' : 'error')
-  const hiddenNoteId = view.note ? history.events.find((event) => event.note === view.note?.text && event.policyVersion === policy.version && (view.note?.kind === 'reject' ? event.action === 'rejected' : event.action === 'submitted'))?.id : undefined
+  const searchQuery = searchParams.get('q')?.trim().toLowerCase() ?? ''
+  const initialExpanded = Boolean(searchQuery && policy.description.toLowerCase().includes(searchQuery))
   async function copyValue(kind: 'link' | 'id') {
     if (!policy) return
     try { await navigator.clipboard.writeText(kind === 'link' ? window.location.href : policy.id); toast.success(kind === 'link' ? 'Link copied' : 'Policy ID copied') }
     catch { toast.error('Couldn’t copy. Select the text and copy it yourself.') }
   }
   const copy = shownDecision ? decisionCopy[shownDecision] : null
-  const historyList = <PolicyHistory events={history.events} isLoading={history.isLoading} error={history.error} currentUserId={user?.id ?? ''} hiddenNoteId={hiddenNoteId} onRetry={() => void history.refetch()} />
-  return <><PolicyDetail policy={policy} policies={policies} view={view} history={historyList} canEdit={canEdit} canDelete={canDelete} offline={offline} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} isBusy={isWorkflowUpdating} announcement={announcement} onEdit={() => setEditorOpen(true)} onDelete={() => { if (canDelete) setConfirmDelete(true) }} onToggle={(checked) => void toggle(checked ? 'active' : 'inactive')} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onRetrySettings={() => void refetchSettings()} onCopy={(kind) => void copyValue(kind)} /><PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} onReloadLatest={reloadLatestPolicy} />
+  return <><PolicyDetail policy={policy} policies={policies} members={members} view={view} events={history.events} historyLoading={history.isLoading} historyError={history.error} currentUserId={user?.id ?? ''} initialExpanded={initialExpanded} canEdit={canEdit} canDelete={canDelete} offline={offline} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} isBusy={isWorkflowUpdating} announcement={announcement} onEdit={() => setEditorOpen(true)} onDelete={() => { if (canDelete) setConfirmDelete(true) }} onToggle={(checked) => void toggle(checked ? 'active' : 'inactive')} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onRetrySettings={() => void refetchSettings()} onRetryHistory={() => void history.refetch()} onCopy={(kind) => void copyValue(kind)} /><PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} onReloadLatest={reloadLatestPolicy} />
     <Dialog open={decision !== null && reviewEnabled === true} onOpenChange={(open) => { if (!open) { setDecision(null); setDecisionConflict('') } }}><DialogContent className="approval-dialog" finalFocus={() => decidedRef.current ? document.getElementById('policy-status') : true}>{copy && <form onSubmit={(event) => { event.preventDefault(); void confirmDecision() }} noValidate>
-      <DialogHeader><DialogTitle>{copy.title}</DialogTitle><DialogDescription>“{policy.name}” · {copy.description}</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{copy.title}</DialogTitle><DialogDescription>“{formatPolicyDisplayName(policy.name)}” · {copy.description}</DialogDescription></DialogHeader>
       {decisionConflict && <div className="policy-approval-notice items-center mb-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{decisionConflict} Close this dialog to review the latest version. Your note is still here if you want to copy it.</span></div>}
       <Field data-invalid={Boolean(noteError)} className="approval-note-field"><FieldLabel htmlFor="approval-note">{copy.label} {shownDecision !== 'reject' && <span className="optional-label">Optional</span>}</FieldLabel><Textarea id="approval-note" value={note} onChange={(event) => { setNote(event.target.value); if (noteError) setNoteError('') }} aria-invalid={Boolean(noteError)} placeholder={copy.placeholder} rows={4} maxLength={1000} />{noteError ? <FieldError>{noteError}</FieldError> : <FieldDescription>Saved in the policy’s activity history.</FieldDescription>}</Field>
       <DialogFooter className="approval-dialog-footer"><Button type="button" variant="outline" onClick={() => { setDecision(null); setDecisionConflict('') }}>{decisionConflict ? 'Review latest version' : 'Cancel'}</Button><Button type="submit" disabled={isWorkflowUpdating || Boolean(decisionConflict)} className={shownDecision === 'reject' ? 'confirm-delete' : 'dialog-submit'}>{isWorkflowUpdating ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : copy.confirm}</Button></DialogFooter>

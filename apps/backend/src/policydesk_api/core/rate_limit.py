@@ -40,6 +40,9 @@ class RateLimiter:
         self._clock = clock
         self._attempts: dict[str, deque[float]] = {}
 
+    def set_window(self, seconds: float) -> None:
+        self._window = seconds
+
     def retry_after(self, key: str, limit: int) -> int | None:
         """Seconds until the key may try again, or None while it is not limited."""
         attempts = self._live(key)
@@ -101,6 +104,54 @@ class RateLimiter:
 def get_sign_in_limiter() -> RateLimiter:
     settings = get_settings()
     return RateLimiter(settings.rate_limit_window_seconds, settings.rate_limit_max_tracked_keys)
+
+
+class BoundedRateLimiter(RateLimiter):
+    """A limiter that still tracks new failures when it is full.
+
+    The base class sweeps every key when it fills up and then stops tracking, so a flood of
+    invented keys makes each new failure rescan all of them and leaves later failures uncounted.
+    Here a full limiter evicts its oldest key instead: constant work, and the key being limited
+    right now is always tracked.
+    """
+
+    def record(self, key: str) -> float | None:
+        now = self._clock()
+        attempts = self._live(key, now)
+        if attempts is None:
+            if len(self._attempts) >= self._max_tracked:
+                del self._attempts[next(iter(self._attempts))]
+            attempts = self._attempts[key] = deque()
+        attempts.append(now)
+        return now
+
+
+@lru_cache
+def get_api_key_limiter() -> BoundedRateLimiter:
+    settings = get_settings()
+    return BoundedRateLimiter(
+        settings.rate_limit_window_seconds, settings.rate_limit_max_tracked_keys
+    )
+
+
+API_KEY_USAGE_WINDOW_SECONDS = 60
+
+
+@lru_cache
+def get_api_key_usage_limiter() -> BoundedRateLimiter:
+    """Successful requests per API key per minute (see `api_key_auth.require_api_key`)."""
+    return BoundedRateLimiter(
+        API_KEY_USAGE_WINDOW_SECONDS, get_settings().rate_limit_max_tracked_keys
+    )
+
+
+@lru_cache
+def get_training_download_limiter() -> BoundedRateLimiter:
+    """Training data downloads per person and workspace (see `services.training_data`)."""
+    settings = get_settings()
+    return BoundedRateLimiter(
+        settings.training_download_window_seconds, settings.rate_limit_max_tracked_keys
+    )
 
 
 def too_many_attempts(wait_seconds: int) -> HTTPException:

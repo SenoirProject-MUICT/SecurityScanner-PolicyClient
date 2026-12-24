@@ -13,7 +13,7 @@ Every workspace has exactly one **owner** (its creator; transferable through the
 - **Security admin** — may create, edit, and delete workspace content: policies (including submit, approve, reject, publish, and status changes), labels, and acting on pull requests. Cannot manage the workspace itself.
 - **Reviewer** — strictly read-only: no create, edit, delete, status change, or review decision anywhere. Invitations and join codes always create reviewers; the owner promotes people later.
 
-The permission checks live in one place, `src/policydesk_api/core/permissions.py`: `require_reviewer_or_above` (read), `require_security_admin_or_owner` (write), `require_owner` (workspace management), and `require_any_workspace_owner` (the GitHub App connection, which an active owner of *any* workspace may use — a deliberate exception to per-workspace scoping). `tests/integration/test_permission_matrix.py` asserts every route against every role.
+The permission checks live in one place, `src/policydesk_api/core/permissions.py`: `require_reviewer_or_above` (read), `require_security_admin_or_owner` (write), `require_owner` (workspace management), and `require_github_connection_manager` (the GitHub App connection: the active owner of that workspace). `tests/integration/test_permission_matrix.py` asserts every route against every role.
 
 ## FastAPI layout
 
@@ -43,7 +43,7 @@ Run these from the repository root. The first run installs the test dependencies
 
 Extra arguments go to pytest, for example `pnpm test:backend:unit -k policy`.
 
-The integration tests run the real FastAPI app against Supabase, with GitHub faked in-process. The command starts a temporary project (its own `project_id`, ports 56320–56324), applies every migration to an empty database, and removes it afterwards; your `policies-client` data is never touched. The temporary project runs the storage service too, so the image upload tests exercise real object storage. Set `PD_TEST_PORT_BASE` if those ports are taken, and `PD_TEST_WORKERS` to change the number of parallel workers (4). To reuse a stack you already run, set `VERIFY_SUPABASE_WORKDIR` to its directory; the tests refuse `policies-client`.
+The integration tests run the real FastAPI app against Supabase, with GitHub faked in-process. The command starts a temporary project (its own `project_id`, ports 15020–15024, outside Linux's ephemeral range), applies every migration to an empty database, and removes it afterwards; your `policies-client` data is never touched. The temporary project runs the storage service too, so the image upload tests exercise real object storage. Set `PD_TEST_PORT_BASE` if those ports are taken, and `PD_TEST_WORKERS` to change the number of parallel workers (4). To reuse a stack you already run, set `VERIFY_SUPABASE_WORKDIR` to its directory; the tests refuse `policies-client`.
 
 Without `VERIFY_SUPABASE_WORKDIR`, a bare `pytest` in `apps/backend` runs the unit tests and skips the integration tests. Neither suite reads `apps/backend/.env`. The `unit` and `integration` markers follow the folders.
 
@@ -86,15 +86,19 @@ The counters live in the API process's memory: `pnpm start` runs a single uvicor
 - `/api/v1/auth/*` — proxies sign-in, sign-up, refresh, sign-out, current user, and profile updates to Supabase Auth. Sign-in is rate-limited ([Sign-in rate limiting](#sign-in-rate-limiting)): too many failed attempts answer `429` with a `Retry-After` header.
 - `POST /api/v1/auth/me/password` (`{"currentPassword", "newPassword"}`) — the signed-in person changes their own password; success is `204 No Content`. The current password is verified against Supabase Auth first: a wrong one is `400 {"detail": "Current password is incorrect."}`, and `newPassword` must be 8–72 UTF-8 bytes (`422`) and differ from the current one (`400 {"detail": "New password must be different."}`). The update uses the service role server-side and always targets the signed-in account; the request carries no user id.
 - `/api/v1/policies` and `/api/v1/policies/activity` — policy records and activity history.
+- `GET /api/v1/workspaces/{workspace_id}/policies?status=active&limit=50&offset=0` — paginated external-consumer endpoint (`external` OpenAPI tag); `status` defaults to `active` and excludes scheduled/expired policies using UTC today (override with `on=YYYY-MM-DD`). Auth: a workspace API key with `policies:read` or a signed-in member's Bearer token (the dependency tells them apart by the key's `pdk_live_` shape). A key reads `active` and `inactive` policies of its own workspace only (`403` for `draft`, `pending`, `rejected`) and is limited per minute; see [`docs/help/api/list.md`](../../docs/help/api/list.md).
+- `GET /api/v1/scanner/policies` (also `GET /api/v1/workspaces/{workspace_id}/scanner/policies`)[`?on=YYYY-MM-DD`][`&enabled=true`] — every `active` and `inactive` policy in one response, for the scanner (`scanner` OpenAPI tag). Key only, scope `scanner:policies:read`; user sessions and `policies:read` keys get `401`/`403`. The workspace is the key's own (no workspace ID needed on the short address; a `workspace_id` in the query or headers is ignored, and the longer address refuses a workspace that is not the key's own with `403`). Ordered by `id`, with `enabled`, `severity`, `version`, a `contentHash` and a weak `ETag` (`W/"<contentHash>"`) (`If-None-Match` gives `304` after the key is checked). More than 5,000 policies or 1.5 MiB gives `413`; the list is never truncated. Responses of 1 KiB or more are gzipped for clients that ask, app-wide. Limited to 30 requests per key per minute, shared across both addresses. See [`docs/help/api/README.md`](../../docs/help/api/README.md).
 - `/api/v1/policies/{id}/submit`, `/approve`, and `/reject` — the review workflow, available only when the workspace has policy review on (`409` otherwise) and limited to security admins and the owner (a submitter who is not the only writer needs someone else to approve). `POST /api/v1/policies/{id}/publish` publishes a draft when review is off. `/history` is the per-policy history. `PATCH /api/v1/policies/{id}/status` turns published policies on or off and is limited to security admins and the owner. Reviewers can read everything but change nothing.
+- `GET` and `POST /api/v1/api-keys`, `POST /api/v1/api-keys/{id}/revoke` — workspace API keys for external tools (owner and security admins only; the secret is shown once and only its SHA-256 is stored). External routes authenticate with `require_api_key(scope)` from `api/api_key_auth.py`. See [`docs/help/api/README.md`](../../docs/help/api/README.md#get-a-key) and, for running the server, [`docs/api-keys.md`](../../docs/api-keys.md).
 - `GET` and `PUT /api/v1/workspace-settings` — the workspace's policy review setting (off by default). Any active member can read it; only the owner can change it.
 
 The API decides a saved policy's status from the review setting and is the only writer: `20261025000000_optional_policy_review.sql` revokes direct `insert`/`update` on `policies` from user tokens. Deploy that migration and this API version together.
 - `/api/v1/labels` — workspace label CRUD and policy label propagation.
 - `/api/v1/workspace-members` — membership, invitations, and expiring join-code actions.
 - `GET /api/v1/integrations/github/status` — whether this server has a GitHub App configured.
-- `GET /api/v1/integrations/github/install-url` — where **Connect GitHub** goes (install or authorize page) with a signed, 10-minute `state`; `new_account=true` forces the install page. Owners only: an active owner of at least one workspace (not necessarily this one) may use the GitHub App connection.
-- `GET` and `POST /api/v1/integrations/github/pending-installations` — list and connect the accounts an owner may choose after authorizing. Owners only, as above.
+- `GET /api/v1/integrations/github/app/visibility` — `{"visibility": "public" | "private" | "unknown"}`: whether accounts other than the App's own can install it, from an anonymous `GET /apps/{slug}` against `POLICYDESK_GITHUB_API_URL` (cached; `refresh=true` re-asks, platform owner only). Rate limits and network errors are `unknown`.
+- `GET /api/v1/integrations/github/install-url` — where **Connect GitHub** goes (install or authorize page) with a signed, 10-minute `state`; `new_account=true` forces the install page. Only the active owner of this workspace.
+- `GET` and `POST /api/v1/integrations/github/pending-installations` — list and connect the accounts an owner may choose after authorizing. Owners only, as above. Each listed account also carries `avatarUrl`, `viewerLogin` (the GitHub login of the person choosing) and `repositoryCount`; any of them may be `null`.
 - `GET /api/v1/integrations/github/callback` — GitHub App Callback URL. Redirects to `{POLICYDESK_APP_BASE_URL}/{workspaceId}/repositories` with `?github=confirm&installation=…&token=…` after an install (the web app then finishes with `POST pending-installations`), `?github=choose&token=…` when the owner still has to pick an account, `?github=connected` when the workspace already had that installation (it is refreshed), or `?github=error&reason=<code>`. It never links a new account itself.
 - `POST /api/v1/integrations/github/webhook` — signed GitHub webhooks. Deliveries are deduplicated by `X-GitHub-Delivery` and processed after the response.
 - `GET /api/v1/integrations/github/user/authorize-url`, `POST` and `DELETE /api/v1/integrations/github/user` — link or unlink the signed-in person's own GitHub account.
@@ -117,12 +121,17 @@ Apply `20261022000000_repository_integrations.sql`, `20261023000000_repository_l
 Policy Desk has no shared GitHub App. Each installation creates its own, so your repository data and credentials stay with you. An owner does it in the app, using GitHub's App-manifest flow:
 
 1. Set `POLICYDESK_API_BASE_URL` (where GitHub and browsers reach this API, default `http://localhost:8000`) and `POLICYDESK_APP_BASE_URL`, and apply `20261215000000_in_app_github_app.sql`.
-2. An owner opens **Code review**, clicks **Connect GitHub**, and chooses a personal account or an organization (an organization needs permission to create GitHub Apps there; a private app can only be installed on the account that owns it).
-3. GitHub shows **Create GitHub App** with everything filled in. After confirming, GitHub returns to the API, which exchanges the one-time code for the App's credentials, stores them encrypted, and sends the owner on to install the App.
+2. The platform owner (first-run wizard or **Settings > GitHub App**) clicks **Connect GitHub**. The App is registered under the GitHub account they are signed in to, or under an organization they name (which needs permission to create GitHub Apps there). The App is always **public**, so any account can install it; registering it does not decide which account a workspace uses.
+3. GitHub shows **Create GitHub App** with everything filled in. After confirming, GitHub returns to the API, which exchanges the one-time code for the App's credentials and stores them encrypted.
+4. Each workspace owner clicks **Connect GitHub** on the **Repository** page and installs the App on their own account or organization. A workspace only sees the installation its owner linked.
 
-Only an active owner of at least one workspace who also belongs to the workspace they connect from may do this; security admins and reviewers are refused. The state value that travels to GitHub and back is signed, expires after 10 minutes, is bound to that user and workspace, and works once. Connecting again while an App exists needs `confirmReplace: true`, and only an owner of the workspace that connected it may replace it; repositories connected through the old App stop syncing. An App set in `POLICYDESK_GITHUB_APP_*` settings (manual setup) is managed by the server and cannot be replaced from the app.
+**Apps created before this change may be private**, which limits installs to the account the App is registered under. **Settings > GitHub App** says so ("Only <account> can install this app"). GitHub has no API to change it: open the App's **Advanced** settings on GitHub, click **Make public**, then **Check again**.
 
-The private key, client secret and webhook secret are Fernet-encrypted (with `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY`, or the service role key if unset) in `github_app_credentials`, a table only the API's service role can read. Changing that key makes the stored App unreadable: the app then refuses to connect or replace (503) instead of guessing, so delete the row in `github_app_credentials` and connect GitHub again. A temporary database error is handled the same way, and the API keeps using the App it already had. They are never logged or returned. Stored credentials win over `POLICYDESK_GITHUB_APP_*`, and other API processes pick up a new connection within 30 seconds.
+Because the App is public, strangers can install it. Their installations are linked to no workspace, so their webhooks are answered and dropped without being stored or processed.
+
+Only the active owner of the workspace being connected may do this; security admins and reviewers are refused, also when they own another workspace. The state value that travels to GitHub and back is signed, expires after 10 minutes, is bound to that user and workspace, and works once. Connecting again while an App exists needs `confirmReplace: true`, and only an owner of the workspace that connected it may replace it; repositories connected through the old App stop syncing. An App set in `POLICYDESK_GITHUB_APP_*` settings (manual setup) is managed by the server and cannot be replaced from the app.
+
+The private key, client secret and webhook secret are Fernet-encrypted (with `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY`, or the service role key if unset) in `github_app_credentials`, a table only the API's service role can read. Changing that key makes the stored App unreadable: the app then refuses to connect or replace (503) instead of guessing, so delete the row in `github_app_credentials` and connect GitHub again. A temporary database error is handled the same way, and the API keeps using the App it already had. They are never logged or returned. Stored credentials win over `POLICYDESK_GITHUB_APP_*`, and other API processes pick up a first connection at once and a replaced App within 30 seconds.
 
 A local API cannot receive webhooks, so the App is created without one; with an `https` public `POLICYDESK_API_BASE_URL`, the manifest includes the webhook.
 
@@ -130,10 +139,10 @@ A local API cannot receive webhooks, so the App is created without one; with an 
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /integrations/github/app/status?workspace_id=` | Any member: whether an App is connected, its slug and target, installation state, and what the caller may do. No secrets. |
-| `POST /integrations/github/app/manifest` | Owner: body `{workspaceId, target: "personal" \| "organization", organization?, public?, confirmReplace?}`. Returns `{postUrl, manifest, state, expiresInSeconds, appName, target}`; the browser POSTs `manifest` (JSON string, form field `manifest`) to `postUrl`. |
+| `GET /integrations/github/app/status?workspace_id=` | Any member: whether an App is connected, its slug and target, installation state, and what the caller may do (with no App yet, `canManage` is true only for a workspace owner who is also the platform owner). No secrets. |
+| `POST /integrations/github/app/manifest` | Owner: body `{workspaceId, target: "personal" \| "organization", organization?, confirmReplace?}` (the App is always public). While the server has no App, the caller must also be the platform owner (403 otherwise; the callback checks again and answers `not_admin`). Returns `{postUrl, manifest, state, expiresInSeconds, appName, target}`; the browser POSTs `manifest` (JSON string, form field `manifest`) to `postUrl`. |
 | `GET /integrations/github/app/callback?code&state` | GitHub's redirect (no session). Always 302s: to the App's install page on success, or to `{app}/<workspaceId>/repositories?github_app=error&reason=<reason>`. Reasons: `invalid_state`, `expired_state`, `not_admin`, `cancelled`, `already_connected`, `owner_mismatch`, `github_error`. |
-| `POST /platform/github/app/manifest` | Platform owner only (first-run wizard; 401 anonymous, 403 everyone else including workspace Owners). Body `{target: "personal" \| "organization", organization?, public?}`, no workspace and no replace flag. Same response shape as the workspace endpoint. 409 `{detail: {reason: "already_connected" \| "server_settings", message}}` when an App exists; it never replaces one. The callback then redirects to `{app}/setup/github?result=connected\|cancelled\|github_error\|already_connected\|not_owner`. |
+| `POST /platform/github/app/manifest` | Platform owner only (first-run wizard; 401 anonymous, 403 everyone else including workspace Owners). Body `{target: "personal" \| "organization", organization?}` (the App is always public), no workspace and no replace flag. Same response shape as the workspace endpoint. 409 `{detail: {reason: "already_connected" \| "server_settings", message}}` when an App exists; it never replaces one. The callback then redirects to `{app}/setup/github?result=connected\|cancelled\|github_error\|already_connected\|not_owner`. |
 
 Rollback: stop using the routes and delete the row in `github_app_credentials` (the App then falls back to the `POLICYDESK_GITHUB_APP_*` settings); the two tables can be dropped.
 
@@ -143,7 +152,9 @@ A workspace owner opens **Code review** (under **GitHub** in the sidebar) and cl
 
 **Only the person who clicked Connect GitHub can finish.** GitHub's redirect is a plain browser navigation, so the API cannot tell whose browser it is in. If it linked the account right there, an owner could send their install link to someone else and receive that person's installation in their own workspace. The callback therefore only returns a 10-minute token naming the user who started, and the link is made when the signed-in web app sends it back as that same user, who must still be an owner of some workspace. Someone who followed another person's link gets "This GitHub approval belongs to another session" and nothing is connected.
 
-**Access rule:** the person connecting must be able to see, with their own GitHub account, every repository selected for the app on that account. This stops someone with access to one organization repository from showing all of them to a workspace. If an account is refused, ask someone with access to all the selected repositories to connect, or narrow the selection on GitHub (the app's **Configure** page).
+**Access rule:** the person connecting must control the account, not only see it. A personal account can be connected only by that GitHub user. An organization can be connected only by one of its active owners (`GET /user/memberships/orgs/{org}` must answer state `active`, role `admin`), because the connection covers the whole installation, including repositories added later. Anything GitHub does not clearly confirm is refused, as are suspended installations. The same check applies after installing, after authorizing and when reconnecting.
+
+That check needs the App's organization permission **Members: read**. An App registered earlier does not have it: the platform owner adds it in the App's settings on GitHub, then an owner of each organization approves it on the installation. Until then that organization cannot be connected (the screens say so); existing connections keep working. Because the App asks for an organization permission, only organization owners can install it on an organization.
 
 - First time, GitHub shows its install page. After **Install**, the owner is back on Code review while the import runs.
 - If the app is already installed somewhere, GitHub asks the owner to authorize instead (its install page would not return), then the owner picks the account.
@@ -193,7 +204,7 @@ Webhooks deliver changes as they happen. GitHub cannot reach a local API, so wit
 
 ### Going to production
 
-**Recommended: a separate production app**, so development never shares credentials or callback addresses with production. Set `POLICYDESK_API_BASE_URL` and `POLICYDESK_APP_BASE_URL` to the production https addresses, then connect GitHub from the app as above: the manifest then includes the webhook. Choose an organization as the target to have it own the App. To let other accounts install it, make the App public under **GitHub > Settings > Developer settings > GitHub Apps > the app > Advanced** (or pass `public: true` to the manifest endpoint).
+**Recommended: a separate production app**, so development never shares credentials or callback addresses with production. Set `POLICYDESK_API_BASE_URL` and `POLICYDESK_APP_BASE_URL` to the production https addresses, then connect GitHub from the app as above: the manifest then includes the webhook. Choose an organization as the target to have it own the App. Manually created apps must be made public under **GitHub > Settings > Developer settings > GitHub Apps > the app > Advanced**. Apps created from Policy Desk are public already.
 
 **Alternative: edit the existing app** in **GitHub > Settings > Developer settings > GitHub Apps** (under the organization if it owns the app). Change **Homepage URL** and **Callback URL**, activate the webhook with `{API}/api/v1/integrations/github/webhook` and the secret from `POLICYDESK_GITHUB_WEBHOOK_SECRET`, subscribe to **Pull request**, **Check run**, **Check suite**, and **Status**, and under **Advanced** make the app public if other accounts will install it. Local development can no longer use that app.
 
@@ -220,7 +231,7 @@ Webhooks deliver changes as they happen. GitHub cannot reach a local API, so wit
 
 Use this instead of the in-app flow if you prefer to create the app by hand. An App set this way lives in the server settings and cannot be replaced from the app.
 
-1. In GitHub, open **Settings > Developer settings > GitHub Apps > New GitHub App**. Create it under the organization if it will be installed there.
+1. In GitHub, open **Settings > Developer settings > GitHub Apps > New GitHub App**. Under **Where can this GitHub App be installed?** choose **Any account**, so each workspace owner can use their own.
 2. Set **Callback URL** to `{API}/api/v1/integrations/github/callback`, where `{API}` is the base URL of this API.
 3. Select **Request user authorization (OAuth) during installation**. GitHub then sends users to the Callback URL after installing (the Setup URL is not used).
 4. Set **Webhook URL** to `{API}/api/v1/integrations/github/webhook` and enter a random **Webhook secret**, or clear **Active** if GitHub cannot reach the API.
@@ -237,3 +248,62 @@ Then set these backend settings:
 - `POLICYDESK_GITHUB_WEBHOOK_SECRET` is the webhook secret from step 4.
 - `POLICYDESK_APP_BASE_URL` is the web app address users return to.
 - `POLICYDESK_GITHUB_API_URL` defaults to `https://api.github.com`. Change it only for GitHub Enterprise Server.
+
+### Scanner reconciliation
+
+Schedule the scanner reconciliation job nightly in the API environment. It repairs
+workflow deliveries from the last seven days across active linked repositories.
+Opening a pull request also checks its current head in the background, at most once
+per repository and head every five minutes. Each reconciliation checks up to the
+five most recent attempts per workflow run.
+
+```cron
+20 2 * * * cd /path/to/apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.reconcile_scans
+```
+
+### Scanner review decision events
+
+The review queue exposes its API in OpenAPI under **scan reviews**. Reviewers can
+use the scan IDs in a review to load evidence through the existing scan API. A
+carried-over decision keeps the original evidence ID in `decision_scan_run_id`.
+
+The service-role-readable `scan_review_events` table is the interface for training
+capture. A `completed` or `edited` row is committed with the decision and includes
+the event ID, workspace ID, review ID, actor ID, timestamp, and original evidence
+scan ID. Its `details` contains the revision, decision, risk type keys, severity,
+reason, and catalogue version. Treat the event ID as the delivery identity and
+apply only newer revisions to the training record keyed by review ID. Assignment,
+carry-over, and supersession events do not create training records. Historical
+catalogue membership is available by version through `read_scan_risk_types`.
+An unversioned read also returns retired definitions.
+
+### Training data capture
+
+Every `completed` or `edited` review event also writes a training sample, in the same
+transaction. A sample is a snapshot of the labels, the scanner output (verdict, reasons,
+findings by line, versions), the repository name, PR and commit. It has no foreign key to
+the review, scan or repository, so it survives the repository being removed or transferred.
+Editing a finished review updates the same sample and adds a history entry. Only evidence
+from a trusted scan is captured.
+
+File text is fetched afterwards, one job per sample. Schedule the capture job every minute
+or two in the API environment. It also purges expired text:
+
+```cron
+* * * * * cd /path/to/apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.capture_training
+```
+
+Each file is read at the scan's head commit through the GitHub App installation and kept
+only if its SHA-256 matches the scan's recorded hash. A mismatch, a missing or oversized
+file (over 1 MB), text that is not UTF-8, more than 200 files, or a failed fetch marks the
+sample **incomplete** with a reason. An incomplete sample holds no text at all: once the capture ends with a failed file, the text of the files that did verify is withheld too. Jobs are claimed with a lease,
+retried with backoff, share the installation's rate-limit cooldown with the pull request
+checks, and give up after eight attempts. File text is never logged.
+
+`GET` and `PUT /workspaces/{id}/training-settings` read and change how long file text is
+kept: 30 days, 90 days, 1 year, or forever (the default). Only the owner may change it, and
+each change is recorded with who made it. Past the limit the purge deletes file text only;
+labels, scanner output and history stay, and the sample is marked incomplete.
+`PUT /workspaces/{id}/training-samples/{sample_id}/exclusion` excludes a sample from training
+exports or includes it again (security admins and owners). Samples are readable only by
+security admins and owners of the workspace and are written only by the backend.

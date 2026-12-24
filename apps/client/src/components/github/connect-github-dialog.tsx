@@ -28,26 +28,45 @@ type ConnectGithubDialogProps = {
   initialTarget?: GithubAppTarget
   /** Moves focus here when the dialog closes; the first-entry case uses the main content. */
   restoreFocus?: () => void
+  /** Override manifest start (e.g. POST /platform/github/app/manifest in Administration). */
+  onStartManifest?: (input: { target: GithubAppTarget; organization?: string }) => Promise<{ postUrl: string; manifest: unknown }>
+  /** Lift the picker above the Settings overlay. */
+  aboveSettings?: boolean
+  /** Explain a callback without offering a retry to someone who cannot connect GitHub. */
+  readOnly?: boolean
 }
 
 type Step = 'picker' | 'error' | 'result'
 
-export function ConnectGithubDialog({ open, onClose, onContinue, returnError = null, confirmReplace = false, initialTarget = 'personal', restoreFocus }: ConnectGithubDialogProps) {
-  const isMobile = useIsMobile()
+type GithubPickerProps = ConnectGithubDialogProps & {
+  workspaceId?: string
+  workspaceStart?: ReturnType<typeof useStartGithubApp>
+}
+
+export function ConnectGithubDialog(props: ConnectGithubDialogProps) {
+  if (props.onStartManifest || props.readOnly) return <GithubPicker {...props} />
+  return <WorkspaceGithubPicker {...props} />
+}
+
+function WorkspaceGithubPicker(props: ConnectGithubDialogProps) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const { start, isStarting } = useStartGithubApp()
+  const workspaceStart = useStartGithubApp()
+  return <GithubPicker {...props} workspaceId={workspaceId} workspaceStart={workspaceStart} />
+}
+
+function GithubPicker({ open, onClose, onContinue, returnError = null, confirmReplace = false, initialTarget = 'personal', restoreFocus, onStartManifest, aboveSettings = false, readOnly = false, workspaceId = '', workspaceStart }: GithubPickerProps) {
+  const isMobile = useIsMobile()
   const [step, setStep] = useState<Step>(returnError ? 'error' : 'picker')
-  const [target, setTarget] = useState<GithubAppTarget>(initialTarget)
+  const [underOrganization, setUnderOrganization] = useState(initialTarget === 'organization')
+  const target: GithubAppTarget = underOrganization ? 'organization' : 'personal'
   const [organization, setOrganization] = useState('')
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [startError, setStartError] = useState<string | null>(null)
   const [isLeaving, setIsLeaving] = useState(false)
   const [connected, setConnected] = useState<GithubAppStatus | null>(null)
-  const personalRef = useRef<HTMLInputElement>(null)
-  const organizationRef = useRef<HTMLInputElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const primaryRef = useRef<HTMLButtonElement & HTMLAnchorElement>(null)
-  const busy = isStarting || isLeaving
+  const busy = Boolean(workspaceStart?.isStarting) || isLeaving
 
   // Coming back with the browser's Back button can restore this page as it was left.
   useEffect(() => {
@@ -74,7 +93,18 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
     setStartError(null)
     onContinue?.()
     try {
-      const result = await start({ target, organization: target === 'organization' ? organization.trim() : undefined, confirmReplace })
+      if (onStartManifest) {
+        const result = await onStartManifest({ target, organization: target === 'organization' ? organization.trim() : undefined })
+        if (result.postUrl) {
+          setIsLeaving(true)
+          postManifestToGithub(result.postUrl, typeof result.manifest === 'string' ? result.manifest : JSON.stringify(result.manifest))
+        } else {
+          close('done')
+        }
+        return
+      }
+      if (!workspaceStart) return
+      const result = await workspaceStart.start({ target, organization: target === 'organization' ? organization.trim() : undefined, confirmReplace })
       if (result.kind === 'form') {
         setIsLeaving(true)
         postManifestToGithub(result.postUrl, result.manifest)
@@ -95,26 +125,22 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
 
   const title = step === 'result' ? 'GitHub is connected' : step === 'error' ? 'GitHub didn’t finish' : confirmReplace ? 'Replace the GitHub app' : 'Connect GitHub'
   const description = step === 'result'
-    ? 'Zentra created its GitHub app and it is installed. Next, link repositories to this workspace so their pull requests show up in Code review.'
+    ? 'Zentra created its GitHub app and it is installed. Next, link repositories to this workspace so their pull requests show up in Repository.'
     : step === 'error'
       ? 'Nothing was saved, so you can try again.'
       : confirmReplace
         ? 'Zentra will create a new GitHub app and use it instead of the current one. Repositories linked through the old app stop syncing until they are connected again.'
-        : 'Zentra can review pull requests against your policies. This is optional, and you can do it later in App settings.'
+        : 'Zentra can review pull requests against your policies. This is optional, and you can do it later in Settings.'
 
   const content: ReactNode = step === 'picker'
     ? <>
-      <fieldset className="connect-github-choices" disabled={busy}>
-        <legend className="sr-only">Where should Zentra connect?</legend>
-        <label className="connect-github-choice" data-selected={target === 'personal'}>
-          <input ref={personalRef} type="radio" name="github-target" value="personal" checked={target === 'personal'} onChange={() => { setTarget('personal'); setFieldError(null) }} />
-          <span className="connect-github-choice-copy"><strong>My personal account</strong><span>Repositories you own.</span></span>
-        </label>
-        <label className="connect-github-choice" data-selected={target === 'organization'}>
-          <input ref={organizationRef} type="radio" name="github-target" value="organization" checked={target === 'organization'} onChange={() => { setTarget('organization'); window.requestAnimationFrame(() => nameRef.current?.focus()) }} />
-          <span className="connect-github-choice-copy"><strong>An organization</strong><span>Repositories in an organization you own or manage.</span></span>
-        </label>
-      </fieldset>
+      <p className="connect-github-note">This only registers the app. Each workspace owner picks their own account and repositories.</p>
+      <button
+        type="button" className="connect-github-disclosure" aria-expanded={underOrganization} disabled={busy}
+        onClick={() => { setUnderOrganization(!underOrganization); setFieldError(null); if (!underOrganization) window.requestAnimationFrame(() => nameRef.current?.focus()) }}
+      >
+        {underOrganization ? 'Register it under my own account instead' : 'Register it under an organization instead'}
+      </button>
       {target === 'organization' && <div className="connect-github-org">
         <label htmlFor="github-organization">Organization name</label>
         <div className="connect-github-input" data-invalid={fieldError ? 'true' : undefined}>
@@ -131,7 +157,7 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
         <p className="connect-github-help">An organization owner may need to approve the app on GitHub.</p>
       </div>}
       {startError && <div role="alert" className="connect-github-alert"><strong>Couldn’t start the GitHub connection.</strong> <span>{startError}</span></div>}
-      <p className="connect-github-fine">GitHub opens in this tab. You’ll create the Zentra app, choose repositories, then come back here.</p>
+      <p className="connect-github-fine">{onStartManifest ? 'GitHub opens in this tab. You’ll create the Zentra app there, then come back here.' : 'GitHub opens in this tab. You’ll create the Zentra app, choose repositories, then come back here.'}</p>
     </>
     : step === 'error'
       ? <div role="alert" className="connect-github-alert"><strong>{returnError?.title}</strong> <span>{returnError?.message}</span></div>
@@ -150,8 +176,8 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
     </>
     : step === 'error'
       ? <>
-        <Button ref={primaryRef} type="button" className="connect-github-primary" onClick={tryAgain}>Try again</Button>
-        <Button type="button" variant="ghost" className="connect-github-secondary" onClick={() => close('dismissed')}>Close</Button>
+        {!readOnly && <Button ref={primaryRef} type="button" className="connect-github-primary" onClick={tryAgain}>Try again</Button>}
+        <Button ref={readOnly ? primaryRef : undefined} type="button" variant={readOnly ? 'default' : 'ghost'} className={readOnly ? 'connect-github-primary' : 'connect-github-secondary'} onClick={() => close('dismissed')}>Close</Button>
       </>
       : <>
         <Button ref={primaryRef} className="connect-github-primary" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/repositories', workspaceId)} />} onClick={() => onClose('done')}>Link repositories</Button>
@@ -160,7 +186,7 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
 
   // Closing while the page is on its way to GitHub would leave the redirect half-cancelled.
   const handleOpenChange = (next: boolean) => { if (!next && !busy) close(step === 'result' ? 'done' : 'dismissed') }
-  const initialFocus = step === 'picker' ? (target === 'personal' ? personalRef : organizationRef) : primaryRef
+  const initialFocus = step === 'picker' && initialTarget === 'organization' ? nameRef : primaryRef
   const heading = <>
     {isMobile
       ? <><SheetTitle className="connect-github-title">{title}</SheetTitle><SheetDescription className="connect-github-description">{description}</SheetDescription></>
@@ -169,7 +195,7 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
 
   if (isMobile) {
     return <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent side="bottom" showCloseButton={false} initialFocus={initialFocus} className="connect-github-sheet">
+      <SheetContent side="bottom" layer={aboveSettings ? 'dialog' : 'sheet'} showCloseButton={false} initialFocus={initialFocus} className="connect-github-sheet">
         <span className="connect-github-handle" aria-hidden="true" />
         {heading}
         <div className="connect-github-body">{content}</div>
@@ -178,7 +204,12 @@ export function ConnectGithubDialog({ open, onClose, onContinue, returnError = n
     </Sheet>
   }
   return <Dialog open={open} onOpenChange={handleOpenChange}>
-    <DialogContent showCloseButton={!busy} initialFocus={initialFocus} className="connect-github-dialog">
+    <DialogContent
+      showCloseButton={!busy}
+      initialFocus={initialFocus}
+      overlayClassName={aboveSettings ? 'z-(--z-alert)' : undefined}
+      className={`connect-github-dialog${aboveSettings ? ' z-(--z-alert)' : ''}`}
+    >
       {heading}
       <div className="connect-github-body">{content}</div>
       <DialogFooter className="connect-github-footer">{footer}</DialogFooter>

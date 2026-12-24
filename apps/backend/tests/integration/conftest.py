@@ -120,8 +120,8 @@ class Rest:
             timeout=20,
         )
 
-    def select(self, table: str, **filters) -> list[dict]:
-        response = self.http.get(table, params={"select": "*", "order": "id", **_eq(filters)})
+    def select(self, table: str, *, order: str = "id", **filters) -> list[dict]:
+        response = self.http.get(table, params={"select": "*", "order": order, **_eq(filters)})
         assert response.is_success, f"select {table}: {response.status_code} {response.text}"
         return response.json()
 

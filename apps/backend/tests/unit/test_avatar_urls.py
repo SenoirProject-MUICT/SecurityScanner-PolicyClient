@@ -73,7 +73,32 @@ def test_add_avatar_urls_sets_null_for_people_without_a_picture():
 
 
 def test_policy_list_carries_the_creators_picture(monkeypatch):
-    admin = ProfilesTable([{"id": "u1", "avatar_url": "https://img/u1.png"}])
+    class PolicyAdmin:
+        def __init__(self, profiles, memberships):
+            self.profiles = profiles
+            self.memberships = memberships
+            self.current = ""
+
+        def table(self, name):
+            self.current = name
+            return self
+
+        def select(self, columns):
+            return self
+
+        def eq(self, column, value):
+            return self
+
+        def in_(self, column, ids):
+            return self
+
+        def execute(self):
+            return Resp(self.profiles if self.current == "profiles" else self.memberships)
+
+    admin = PolicyAdmin(
+        profiles=[{"id": "u1", "avatar_url": "https://img/u1.png", "display_name": "Ada"}],
+        memberships=[{"user_id": "u1", "role": "owner"}],
+    )
     monkeypatch.setattr(policies, "require_reviewer_or_above", MagicMock())
     monkeypatch.setattr(policies, "get_admin_client", lambda: admin)
     monkeypatch.setattr(
@@ -98,6 +123,8 @@ def test_policy_list_carries_the_creators_picture(monkeypatch):
 
     assert policy["createdByAvatarUrl"] == "https://img/u1.png"
     assert policy["createdBy"] == "Ada"
+    assert policy["createdByRole"] == "owner"
+    assert policy["createdByName"] == "Ada"
 
 
 def test_policy_history_carries_each_actors_picture(monkeypatch):

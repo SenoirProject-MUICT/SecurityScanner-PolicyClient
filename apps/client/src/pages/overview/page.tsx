@@ -5,7 +5,8 @@ import { CalendarClock, Check, ChevronRight, CircleCheck, CircleDashed, CircleMi
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
-import { GettingStarted, GettingStartedLoading, SetupNextStep } from '@/components/getting-started'
+import { StarterPolicyPicker } from '@/components/starter-policy-picker'
+import { GettingStarted, GettingStartedLoading } from '@/components/getting-started'
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import type { PolicyStarter } from '@/constants/policy-starters'
 import { useWorkspaceNavigate, withWorkspaceId } from '@/libs/workspaces/navigation'
@@ -14,9 +15,11 @@ import { canChangePolicyStatus, canCreatePolicy, canManageMembers } from '@/libs
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { usePolicies } from '@/libs/policies/hooks'
 import { wasWorkspaceEmpty } from '@/libs/policies/empty-workspace'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { readOverviewSectionCounts, rememberOverviewSectionCounts } from '@/libs/policies/overview-cards'
 import { useAuth } from '@/stores/auth-store'
 import { getPolicyLifecycle, type Policy, type PolicyActivity, type PolicyActivityType, type PolicyDraftInput } from '@/libs/policies'
+import { countAttentionPullRequests } from '@/libs/repositories/attention'
 import { useRepositoryConnections, useReviewRequests } from '@/libs/repositories/hooks'
 import { type ChecksState } from '@/libs/repositories'
 import { buildActivityModel, type ActivityModel } from './activity-model'
@@ -50,6 +53,7 @@ export function OverviewPage() {
   const navigate = useWorkspaceNavigate()
   const [editorOpen, setEditorOpen] = useState(false)
   const [starter, setStarter] = useState<PolicyStarter>()
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [showAllAttention, setShowAllAttention] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   const periodParam = Number(searchParams.get('period'))
@@ -59,6 +63,17 @@ export function OverviewPage() {
   const { members, isLoading: membersLoading, error: membersError, refetch: refetchMembers } = useWorkspaceMembers()
   const { connections, isLoading: connectionsLoading, error: connectionsError, refetch: refetchConnections } = useRepositoryConnections()
   const { requests: openRequests, isLoading: requestsLoading, error: requestsError, refetch: refetchRequests } = useReviewRequests({ repositoryId: null, state: 'open' })
+
+  // The sidebar's "Use an example" asks for the starter choices. With no policies and no history the
+  // getting-started list answers it; once the workspace has history (a deleted policy keeps it) this
+  // is the dashboard, which offers the starter picker instead.
+  const wantsExamples = searchParams.get('examples') === '1'
+  const dashboardShown = !isLoading && !error && (policies.length > 0 || activity.length > 0)
+  useEffect(() => {
+    if (!wantsExamples || !dashboardShown) return
+    if (canCreate) setPickerOpen(true)
+    setSearchParams((current) => { const next = new URLSearchParams(current); next.delete('examples'); return next }, { replace: true })
+  }, [wantsExamples, dashboardShown, canCreate, setSearchParams])
 
   const [now, setNow] = useState(() => dayjs())
   useEffect(() => {
@@ -102,7 +117,7 @@ export function OverviewPage() {
   const comingUpSoon = buildComingUp(summaries, todayKey, 7)
   const upcomingSoonCount = new Set(comingUpSoon.map((event) => event.policyId)).size
   const sortedRequests = sortOpenPullRequests(openRequests)
-  const failingPullRequests = openRequests.filter((request) => request.checksState === 'failure').length
+  const failingPullRequests = countAttentionPullRequests(openRequests)
   const hasGithub = connections.length > 0
   const showPullRequestStat = hasGithub
   const failedSyncRepositories = failedSyncRepositoryCount(connections)
@@ -161,13 +176,13 @@ export function OverviewPage() {
       if (signal?.aborted) {
         // Cancel closed the dialog, but the server already applied the change. Say so instead of hiding it.
         toast.success(`${outcome} before you cancelled`, {
-          description: policy.name,
+          description: formatPolicyDisplayName(policy.name),
           action: { label: 'Open policy', onClick: () => navigate(`/policies/${policy.id}`) },
         })
         return policy
       }
       setEditorOpen(false)
-      toast.success(outcome, { description: policy.name })
+      toast.success(outcome, { description: formatPolicyDisplayName(policy.name) })
       navigate(`/policies/${policy.id}`)
       return policy
     } catch (cause) { toast.error('Could not create policy', { description: getMessage(cause) }); throw cause }
@@ -186,7 +201,7 @@ export function OverviewPage() {
     <div className="ov-header-actions">
       <PeriodControl value={periodDays} onChange={changePeriod} />
       {canCreate && <span className="section-heading ov-create-wrap">
-        <Button className="primary-action ov-create" aria-label="Create policy" onClick={() => setEditorOpen(true)}><Plus aria-hidden="true" data-icon="inline-start" /><span className="ov-create-label">Create policy</span></Button>
+        <Button className="primary-action ov-create" aria-label="Create policy" onClick={() => { setStarter(undefined); setEditorOpen(true) }}><Plus aria-hidden="true" data-icon="inline-start" /><span className="ov-create-label">Create policy</span></Button>
       </span>}
     </div>
   </header>
@@ -217,7 +232,6 @@ export function OverviewPage() {
     {isLoading && <p className="sr-only" role="status">Loading your policy workspace</p>}
     {header(description)}
     {error && <div className="page-alert" role="alert"><span>{error}</span><Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button></div>}
-    {!error && <SetupNextStep isOwner={isOwner} onNavigate={navigate} />}
     <div className="ov-layout">
       <div className="ov-main">
         <section className="ov-stats" aria-label="Workspace numbers" style={{ '--ov-stat-count': showPullRequestStat ? 4 : 3 } as CSSProperties}>
@@ -311,7 +325,7 @@ export function OverviewPage() {
               : <ul className="ov-policy-list">
               {recent.map((policy) => <li key={policy.id}>
                 <Link className="ov-policy-row" to={withWorkspaceId(`/policies/${policy.id}`, workspaceId)}>
-                  <span className="ov-policy-main"><strong>{policy.name}</strong><span className="ov-policy-meta">{policy.createdBy} · {formatRelative(policy.updatedAt)}</span></span>
+                  <span className="ov-policy-main"><strong>{formatPolicyDisplayName(policy.name)}</strong><span className="ov-policy-meta">{policy.createdBy} · {formatRelative(policy.updatedAt)}</span></span>
                   <PolicyStatusBadge policy={policy} icon />
                 </Link>
               </li>)}
@@ -359,14 +373,14 @@ export function OverviewPage() {
               : <ul className="ov-coming-list">
                 {comingUp.map((event) => <li key={event.key} className="ov-coming-row">
                   <span className="ov-date">{event.dateLabel}</span>
-                  <span className="ov-policy-main"><strong>{event.name}</strong><span className="ov-policy-meta">{event.detail}</span></span>
+                  <span className="ov-policy-main"><strong>{formatPolicyDisplayName(event.name)}</strong><span className="ov-policy-meta">{event.detail}</span></span>
                 </li>)}
               </ul>}
           {!isLoading && <Link className="ov-link ov-section-link" to={withWorkspaceId('/policies?view=calendar', workspaceId)}>Open the calendar</Link>}
         </section>
 
         <section className="ov-section ov-review" aria-labelledby="ov-review-title">
-          <SectionHead id="ov-review-title" title="Code review" sub="Open pull requests in connected repositories" />
+          <SectionHead id="ov-review-title" title="Repository" sub="Open pull requests in connected repositories" />
           {reviewLoading
             ? <div className="ov-review-list" aria-hidden="true">{[0, 1, 2].map((item) => <span data-slot="skeleton" className="ov-skel ov-skel-row" key={item} />)}</div>
             : reviewError
@@ -391,7 +405,8 @@ export function OverviewPage() {
       </div>
     </div>
     </div>
-    <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} />
+    <StarterPolicyPicker open={canCreate && pickerOpen} onOpenChange={setPickerOpen} onSelect={(next) => { setStarter(next); setPickerOpen(false); setEditorOpen(true) }} />
+    <PolicyEditorDialog key="policy-editor" open={editorOpen} onOpenChange={setEditorOpen} onSave={save} policy={null} starter={starter} />
   </>
 }
 

@@ -42,10 +42,6 @@ export class UpdateRefused extends Error {
   }
 }
 
-export function getUpdateInfo(workspaceId: string) {
-  return apiRequest<UpdateInfo>(`${ApiRoute.updates.collection}?${queryString({ workspace_id: workspaceId })}`)
-}
-
 export function getVersionHistory(workspaceId: string) {
   return apiRequest<VersionHistory>(`${ApiRoute.updates.history}?${queryString({ workspace_id: workspaceId })}`)
 }

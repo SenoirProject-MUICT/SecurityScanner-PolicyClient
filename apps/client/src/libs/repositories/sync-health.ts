@@ -1,7 +1,7 @@
 import type { RepositoryConnection } from './types'
 
 /**
- * How old the last sync may be before the Code review page warns that its counts may be out of date.
+ * How old the last sync may be before the Repository page warns that its counts may be out of date.
  * This is the only place the limit is set: no logic or wording repeats it.
  */
 export const OUT_OF_DATE_AFTER_MS = 24 * 60 * 60 * 1000

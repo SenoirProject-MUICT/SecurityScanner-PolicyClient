@@ -35,6 +35,13 @@ class PlatformStore(FakeStore):
         self.states[nonce] = {"user": user_id, "workspace": workspace_id, "used": False}
         self.states[nonce]["origin"] = "workspace"
 
+    def save_platform_app(self, admin, actor, expected_app, values):
+        existing = self.get_credentials_row(admin)
+        if (existing["app_id"] if existing else None) != expected_app:
+            return False
+        self.save_credentials_row(admin, values)
+        return True
+
     def insert_platform_setup_state(self, admin, nonce, user_id, expires_at):
         self.states[nonce] = {"user": user_id, "workspace": None, "used": False, "origin": "setup"}
 
@@ -71,7 +78,6 @@ def start(world, user_id=OWNER, **options):
         world.user(user_id),
         options.get("target", "personal"),
         options.get("organization"),
-        options.get("public", False),
     )
 
 
@@ -186,7 +192,9 @@ def test_an_app_connected_meanwhile_is_not_replaced(world):
 
 def test_a_setup_state_cannot_complete_against_a_workspace_state_row(world):
     # The signed state says "setup" but the stored row belongs to a workspace setup.
+    world.owner = "owner"
     workspace_nonce_state = world.start("owner")["state"]
+    world.owner = OWNER
     (nonce,) = world.store.states
     forged = start(world)
     world.store.states[nonce]["origin"] = "workspace"
@@ -199,6 +207,7 @@ def test_a_setup_state_cannot_complete_against_a_workspace_state_row(world):
 
 
 def test_a_workspace_state_cannot_complete_against_a_setup_row(world):
+    world.owner = "owner"
     state = world.start("owner")["state"]
     for row in world.store.states.values():
         row["origin"] = "setup"
@@ -218,7 +227,7 @@ def client(world, monkeypatch):
         app.dependency_overrides[get_current_user] = lambda: make_user(user_id)
 
     monkeypatch.setattr(
-        setup, "start_for_platform", lambda user, *args: {"state": "s", "manifest": {}}
+        setup, "start_for_platform", lambda user, *args, **kwargs: {"state": "s", "manifest": {}}
     )
     http = TestClient(app)
     http.as_user = as_user  # type: ignore[attr-defined]
@@ -305,7 +314,9 @@ def test_the_platform_owner_can_still_replace_it(world):
 
 def test_an_app_whose_workspace_was_deleted_is_not_a_back_door(world):
     # The workspace column is nulled when its workspace is deleted, which looks the same as a wizard App.
+    world.owner = "owner"
     world.connect("owner")
+    world.owner = OWNER
     world.store.row["workspace_id"] = None
 
     with pytest.raises(Exception) as refused:
@@ -322,3 +333,35 @@ def test_an_expired_wizard_state_returns_to_the_wizard(world):
 
     assert result_of(url) == "expired"
     assert world.store.row is None
+
+
+def test_platform_replacement_requires_matching_slug_and_current_app(world):
+    assert result_of(complete_url(APP_SECRETS["code"], start(world)["state"], None)) == "connected"
+    with pytest.raises(Exception) as refused:
+        setup.start_for_platform(
+            world.user(OWNER), "personal", None, replace=True, confirm_slug="wrong"
+        )
+    assert refused.value.status_code == 422
+    slug = world.store.row["slug"]
+    started = setup.start_for_platform(
+        world.user(OWNER), "personal", None, replace=True, confirm_slug=slug
+    )
+    world.store.row["app_id"] = 9999
+    assert (
+        result_of(complete_url(APP_SECRETS["code"], started["state"], None)) == "already_connected"
+    )
+    assert world.store.row["app_id"] == 9999
+
+
+def test_platform_replacement_commits_after_confirmation(world):
+    assert result_of(complete_url(APP_SECRETS["code"], start(world)["state"], None)) == "connected"
+    world.store.row["app_id"] = 9999
+    started = setup.start_for_platform(
+        world.user(OWNER),
+        "personal",
+        None,
+        replace=True,
+        confirm_slug=world.store.row["slug"],
+    )
+    assert result_of(complete_url(APP_SECRETS["code"], started["state"], None)) == "connected"
+    assert world.store.row["app_id"] == 4242

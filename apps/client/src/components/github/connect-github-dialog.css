@@ -7,15 +7,6 @@
 .connect-github-description { margin: 4px 0 20px; color: var(--text-muted); font-size: var(--type-base, 14px); line-height: 20px; }
 .connect-github-body { display: grid; gap: 12px; min-width: 0; }
 
-.connect-github-choices { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.connect-github-choice { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; gap: 12px; padding: 14px 16px; cursor: pointer; border: 1px solid var(--border-default); border-radius: var(--radius-control); transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out); }
-.connect-github-choice:hover { background: var(--surface-hover); }
-.connect-github-choice[data-selected="true"] { background: var(--surface-subtle); border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
-.connect-github-choice:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
-.connect-github-choice input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--brand); }
-.connect-github-choice-copy { display: grid; gap: 2px; min-width: 0; font-size: var(--type-sm, 13px); line-height: 18px; }
-.connect-github-choice-copy strong { font-size: var(--type-base, 14px); font-weight: 600; }
-.connect-github-choice-copy > span { color: var(--text-muted); }
 
 .connect-github-org { display: grid; gap: 6px; margin-left: 32px; }
 .connect-github-org label { font-size: 13px; font-weight: 500; line-height: 18px; }
@@ -24,6 +15,10 @@
 .connect-github-input[data-invalid="true"] { border-color: var(--danger-text); }
 .connect-github-input span { display: flex; align-items: center; padding: 0 10px; color: var(--text-muted); background: var(--surface-subtle); border-right: 1px solid var(--border-default); font-size: 13px; }
 .connect-github-input input { min-width: 0; flex: 1; padding: 0 10px; color: inherit; background: transparent; border: 0; outline: 0; font-size: 14px; }
+.connect-github-note { margin: 0; color: var(--text-secondary); font-size: var(--type-base, 14px); line-height: 20px; }
+.connect-github-disclosure { justify-self: start; min-height: 36px; padding: 0; cursor: pointer; color: var(--text-muted); background: transparent; border: 0; font-size: var(--type-sm, 13px); text-decoration: underline; text-underline-offset: 3px; }
+.connect-github-disclosure:hover { color: var(--text-primary); }
+.connect-github-disclosure:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .connect-github-help, .connect-github-fine { margin: 0; color: var(--text-muted); font-size: var(--type-xs, 12px); line-height: 16px; }
 .connect-github-fine { margin-top: 8px; }
 .connect-github-error-text { margin: 0; color: var(--danger-text); font-size: 12px; line-height: 16px; }
@@ -43,7 +38,6 @@
 @media (max-width: 767px) {
   .connect-github-title { font-size: 18px; line-height: 26px; }
   .connect-github-description { font-size: 15px; line-height: 22px; }
-  .connect-github-choice { min-height: 56px; padding: 16px; }
   .connect-github-input { height: 44px; }
   .connect-github-input input { font-size: 16px; }
   .connect-github-footer { flex-direction: column; }
@@ -52,5 +46,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .connect-github-spin { animation-duration: 2.4s; }
-  .connect-github-choice { transition: none; }
 }
+.connect-github-sheet .connect-github-disclosure { min-height: 44px; }

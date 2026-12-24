@@ -1,0 +1,525 @@
+"""Unit tests for policy_versions storage, read API, schema, and migration consistency."""
+
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from postgrest.exceptions import APIError
+from pydantic import ValidationError
+
+from policydesk_api.api.dependencies import get_current_user
+from policydesk_api.core.permissions import NOT_A_MEMBER
+from policydesk_api.main import app
+from policydesk_api.repositories import policies as policy_repo
+from policydesk_api.schemas.policy import PolicyUpdateInput
+from policydesk_api.services import policies
+from tests.unit.conftest import make_user
+
+WORKSPACE = "workspace-1"
+OTHER_WORKSPACE = "workspace-2"
+MIGRATION_PATH = (
+    Path(__file__).parents[2] / "supabase" / "migrations" / "20261220060000_policy_versions.sql"
+)
+
+
+class FakePolicyVersionsRepository:
+    def __init__(self) -> None:
+        self.rows: dict[str, dict] = {}
+        self.versions: dict[tuple[str, int], dict] = {}
+        self.events: list[dict] = []
+        self.activities: list[dict] = []
+        self.transitions: list[dict] = []
+        self.version_read_clients: list[object] = []
+        self.review = False
+        self.admins = 1
+        self.write_error: Exception | None = None
+
+    def add_policy(self, **overrides) -> dict:
+        row = {
+            "id": f"policy-{len(self.rows) + 1}",
+            "workspace_id": WORKSPACE,
+            "name": "Passwords",
+            "description": "Rotate quarterly",
+            "labels": ["auth"],
+            "status": "active",
+            "effective_from": "2026-01-01",
+            "effective_until": "2026-12-31",
+            "version": 1,
+            "owner_id": "user-1",
+            "created_by": "Ada",
+            "submitted_by": None,
+            "submitted_at": None,
+            "created_at": "2026-01-01T00:00:00+00:00",
+            "updated_at": "2026-01-01T00:00:00+00:00",
+        }
+        row.update(overrides)
+        self.rows[row["id"]] = row
+        self.versions[(row["id"], row["version"])] = {
+            "id": f"ver-{row['id']}-{row['version']}",
+            "workspace_id": row["workspace_id"],
+            "policy_id": row["id"],
+            "version": row["version"],
+            "name": row["name"],
+            "description": row["description"],
+            "labels": list(row["labels"]),
+            "effective_from": row["effective_from"],
+            "effective_until": row["effective_until"],
+            "status": row["status"],
+            "created_by": row["owner_id"],
+            "created_by_name": row["created_by"],
+            "created_at": row["updated_at"],
+        }
+        return row
+
+    def get_review_enabled(self, client, workspace_id):
+        return self.review
+
+    def get_policy_row(self, client, policy_id, workspace_id):
+        row = self.rows.get(policy_id)
+        return dict(row) if row and row["workspace_id"] == workspace_id else None
+
+    def transition_policy_row(
+        self,
+        client,
+        policy_id,
+        workspace_id,
+        from_statuses,
+        version,
+        values,
+        *,
+        actor_id=None,
+        actor_name=None,
+    ):
+        if self.write_error is not None:
+            raise self.write_error
+        row = self.rows[policy_id]
+        if row["status"] not in from_statuses or row["version"] != version:
+            return None
+        self.transitions.append(
+            {
+                "policy_id": policy_id,
+                "workspace_id": workspace_id,
+                "from_statuses": from_statuses,
+                "version": version,
+                "values": dict(values),
+                "actor_id": actor_id,
+                "actor_name": actor_name,
+            }
+        )
+        row.update(values)
+        return dict(row)
+
+    def create_approval_event_row(self, admin, values):
+        self.events.append(values)
+
+    def create_activity_row(
+        self, client, workspace_id, owner_id, policy_id, policy_name, activity_type
+    ):
+        self.activities.append(activity_type)
+
+    def list_policy_version_rows(self, client, workspace_id, policy_id):
+        self.version_read_clients.append(client)
+        rows = [
+            dict(row)
+            for row in self.versions.values()
+            if row["workspace_id"] == workspace_id and row["policy_id"] == policy_id
+        ]
+        return sorted(rows, key=lambda r: r["version"], reverse=True)
+
+    def get_policy_version_row(self, client, workspace_id, policy_id, version):
+        self.version_read_clients.append(client)
+        row = self.versions.get((policy_id, version))
+        if not row or row["workspace_id"] != workspace_id:
+            return None
+        return dict(row)
+
+
+@pytest.fixture
+def repo(monkeypatch):
+    fake = FakePolicyVersionsRepository()
+    monkeypatch.setattr(policies, "repository", fake)
+    monkeypatch.setattr(policies, "get_admin_client", lambda: object())
+    monkeypatch.setattr(policies, "require_reviewer_or_above", lambda *args: None)
+    monkeypatch.setattr(policies, "require_security_admin_or_owner", lambda *args: None)
+    return fake
+
+
+def update_payload(**overrides) -> PolicyUpdateInput:
+    values = {
+        "name": "Passwords",
+        "description": "Rotate quarterly",
+        "labels": ["auth"],
+        "status": "active",
+        "effective_from": "2026-01-01",
+        "effective_until": "2026-12-31",
+        "expected_version": 1,
+    }
+    values.update(overrides)
+    return PolicyUpdateInput(**values)
+
+
+@pytest.mark.parametrize(
+    ("field", "new_value"),
+    [
+        ("name", "Passwords updated"),
+        ("description", "Rotate every 60 days"),
+        ("labels", ["auth", "soc2"]),
+        ("effective_from", "2026-02-01"),
+        ("effective_until", "2027-06-30"),
+    ],
+)
+def test_material_edit_bumps_version_and_passes_actor_identity(repo, field, new_value):
+    repo.review = True
+    row = repo.add_policy(status="active", version=1)
+    editor = make_user("user-2", "Mali")
+
+    updated = policies.update_policy(
+        editor, WORKSPACE, row["id"], update_payload(**{field: new_value})
+    )
+
+    assert updated["version"] == 2
+    assert len(repo.transitions) == 1
+    transition = repo.transitions[0]
+    assert transition["values"]["version"] == 2
+    assert transition["actor_id"] == "user-2"
+    assert transition["actor_name"] == "Mali"
+
+
+def test_review_off_error_from_versioned_update_maps_to_conflict(repo):
+    row = repo.add_policy(status="draft", version=1)
+    repo.write_error = APIError(
+        {"message": policies.REVIEW_OFF, "code": "23514", "hint": None, "details": None}
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        policies.update_policy(make_user(), WORKSPACE, row["id"], update_payload(name="New name"))
+
+    assert (refused.value.status_code, refused.value.detail) == (409, policies.REVIEW_OFF)
+
+
+def test_transition_policy_row_uses_atomic_rpc_when_version_bumps():
+    admin = MagicMock()
+    rpc_result = SimpleNamespace(data=[{"id": "policy-1", "version": 2, "status": "pending"}])
+    admin.rpc.return_value.execute.return_value = rpc_result
+
+    updated = policy_repo.transition_policy_row(
+        admin,
+        "policy-1",
+        WORKSPACE,
+        ["active"],
+        1,
+        {
+            "name": "Passwords v2",
+            "description": "Updated",
+            "labels": ["auth"],
+            "effective_from": "2026-01-01",
+            "effective_until": "2026-12-31",
+            "status": "pending",
+            "version": 2,
+            "submitted_by": "user-2",
+            "submitted_at": "2026-12-20T05:00:00+00:00",
+        },
+        actor_id="user-2",
+        actor_name="Mali",
+    )
+
+    assert updated == {"id": "policy-1", "version": 2, "status": "pending"}
+    admin.rpc.assert_called_once()
+    fn_name, params = admin.rpc.call_args.args
+    assert fn_name == "update_policy_with_version"
+    assert params["p_policy_id"] == "policy-1"
+    assert params["p_workspace_id"] == WORKSPACE
+    assert params["p_from_statuses"] == ["active"]
+    assert params["p_expected_version"] == 1
+    assert params["p_new_version"] == 2
+    assert params["p_name"] == "Passwords v2"
+    assert params["p_description"] == "Updated"
+    assert params["p_labels"] == ["auth"]
+    assert params["p_effective_from"] == "2026-01-01"
+    assert params["p_effective_until"] == "2026-12-31"
+    assert params["p_status"] == "pending"
+    assert params["p_update_submission"] is True
+    assert params["p_submitted_by"] == "user-2"
+    assert params["p_submitted_at"] == "2026-12-20T05:00:00+00:00"
+    assert params["p_actor_id"] == "user-2"
+    assert params["p_actor_name"] == "Mali"
+
+
+def test_transition_policy_row_returns_none_when_rpc_updates_nothing():
+    admin = MagicMock()
+    admin.rpc.return_value.execute.return_value = SimpleNamespace(data=[])
+
+    updated = policy_repo.transition_policy_row(
+        admin,
+        "policy-1",
+        WORKSPACE,
+        ["active"],
+        1,
+        {"name": "Passwords v2", "status": "pending", "version": 2},
+        actor_id="user-2",
+        actor_name="Mali",
+    )
+
+    assert updated is None
+
+
+def test_transition_policy_row_keeps_direct_update_when_version_is_unchanged():
+    admin = MagicMock()
+    query = admin.table.return_value.update.return_value
+    query.eq.return_value = query
+    query.in_.return_value = query
+    query.select.return_value = query
+    query.maybe_single.return_value.execute.return_value = SimpleNamespace(
+        data={"id": "policy-1", "version": 1, "status": "active"}
+    )
+
+    updated = policy_repo.transition_policy_row(
+        admin, "policy-1", WORKSPACE, ["pending"], 1, {"status": "active"}
+    )
+
+    assert updated == {"id": "policy-1", "version": 1, "status": "active"}
+    admin.rpc.assert_not_called()
+    admin.table.assert_called_once_with("policies")
+
+
+def test_list_policy_versions_returns_newest_first_using_user_client(repo):
+    row = repo.add_policy(version=2, status="active", description="Version 2")
+    repo.versions[(row["id"], 3)] = {
+        "id": "ver-3",
+        "workspace_id": WORKSPACE,
+        "policy_id": row["id"],
+        "version": 3,
+        "name": "Passwords v3",
+        "description": "Version 3 waiting",
+        "labels": ["auth", "strict"],
+        "effective_from": "2026-01-01",
+        "effective_until": None,
+        "status": "pending",
+        "created_by": "user-2",
+        "created_by_name": "Mali",
+        "created_at": "2026-12-20T05:00:00+00:00",
+    }
+    user = make_user("user-3", "Reviewer")
+
+    versions = policies.list_policy_versions(user, WORKSPACE, row["id"])
+
+    assert [v["version"] for v in versions] == [3, 2]
+    assert versions[0] == {
+        "id": "ver-3",
+        "workspaceId": WORKSPACE,
+        "policyId": row["id"],
+        "version": 3,
+        "name": "Passwords v3",
+        "description": "Version 3 waiting",
+        "labels": ["auth", "strict"],
+        "effectiveFrom": "2026-01-01",
+        "effectiveUntil": None,
+        "severity": "medium",
+        "status": "pending",
+        "createdBy": "user-2",
+        "createdByName": "Mali",
+        "createdAt": "2026-12-20T05:00:00+00:00",
+    }
+    assert versions[1]["status"] == "active"
+    assert repo.version_read_clients == [user.supabase]
+
+
+def test_get_policy_version_returns_requested_version(repo):
+    row = repo.add_policy(version=2, status="active", description="Applies now")
+    user = make_user("user-3", "Reviewer")
+
+    version = policies.get_policy_version(user, WORKSPACE, row["id"], 2)
+
+    assert version["version"] == 2
+    assert version["description"] == "Applies now"
+    assert version["status"] == "active"
+    assert repo.version_read_clients == [user.supabase]
+
+
+def test_version_reads_refuse_missing_or_other_workspace_policy(repo):
+    other = repo.add_policy(workspace_id=OTHER_WORKSPACE, version=1)
+    user = make_user()
+
+    with pytest.raises(HTTPException) as list_err:
+        policies.list_policy_versions(user, WORKSPACE, other["id"])
+    with pytest.raises(HTTPException) as get_err:
+        policies.get_policy_version(user, WORKSPACE, other["id"], 1)
+    with pytest.raises(HTTPException) as missing_err:
+        policies.list_policy_versions(user, WORKSPACE, "missing-policy")
+
+    assert list_err.value.status_code == 404
+    assert get_err.value.status_code == 404
+    assert missing_err.value.status_code == 404
+    assert repo.version_read_clients == []
+
+
+def test_get_policy_version_returns_404_for_missing_version(repo):
+    row = repo.add_policy(version=1)
+
+    with pytest.raises(HTTPException) as err:
+        policies.get_policy_version(make_user(), WORKSPACE, row["id"], 99)
+
+    assert err.value.status_code == 404
+
+
+def test_policy_version_response_schema_validates_and_aliases():
+    from policydesk_api.schemas.policy import PolicyVersionResponse
+
+    model = PolicyVersionResponse(
+        id="ver-1",
+        workspace_id=WORKSPACE,
+        policy_id="policy-1",
+        version=1,
+        name="Rule",
+        description="Body",
+        labels=["sec"],
+        effective_from=None,
+        effective_until=None,
+        status="active",
+        created_by=None,
+        created_by_name="Ada",
+        created_at="2026-12-20T05:00:00+00:00",
+    )
+    assert model.model_dump(by_alias=True) == {
+        "id": "ver-1",
+        "workspaceId": WORKSPACE,
+        "policyId": "policy-1",
+        "version": 1,
+        "name": "Rule",
+        "description": "Body",
+        "labels": ["sec"],
+        "effectiveFrom": None,
+        "effectiveUntil": None,
+        "severity": "medium",
+        "status": "active",
+        "createdBy": None,
+        "createdByName": "Ada",
+        "createdAt": "2026-12-20T05:00:00+00:00",
+    }
+
+    with pytest.raises(ValidationError):
+        PolicyVersionResponse(
+            id="ver-1",
+            workspace_id=WORKSPACE,
+            policy_id="policy-1",
+            version=0,
+            name="Rule",
+            status="active",
+            created_at="2026-12-20T05:00:00+00:00",
+        )
+
+    with pytest.raises(ValidationError):
+        PolicyVersionResponse(
+            id="ver-1",
+            workspace_id=WORKSPACE,
+            policy_id="policy-1",
+            version=2_147_483_648,
+            name="Rule",
+            status="active",
+            created_at="2026-12-20T05:00:00+00:00",
+        )
+
+    legacy = PolicyVersionResponse(
+        id="ver-legacy",
+        workspace_id=WORKSPACE,
+        policy_id="policy-1",
+        version=2,
+        name="Legacy v2",
+        status="active",
+        created_by=None,
+        created_by_name="Unknown member",
+        created_at=None,
+    )
+    assert legacy.model_dump(by_alias=True)["createdAt"] is None
+
+
+def test_version_routes_return_camelcase_and_enforce_validation_and_permissions(repo, monkeypatch):
+    row = repo.add_policy(version=2, status="active", description="Applies now")
+    user = make_user("user-3", "Reviewer")
+    app.dependency_overrides[get_current_user] = lambda: user
+    try:
+        client = TestClient(app)
+
+        list_resp = client.get(f"/api/v1/policies/{row['id']}/versions?workspace_id={WORKSPACE}")
+        assert list_resp.status_code == 200
+        assert [item["version"] for item in list_resp.json()] == [2]
+        assert list_resp.json()[0]["workspaceId"] == WORKSPACE
+        assert list_resp.json()[0]["policyId"] == row["id"]
+        assert list_resp.json()[0]["createdByName"] == "Ada"
+
+        get_resp = client.get(f"/api/v1/policies/{row['id']}/versions/2?workspace_id={WORKSPACE}")
+        assert get_resp.status_code == 200
+        assert get_resp.json()["description"] == "Applies now"
+
+        assert (
+            client.get(
+                f"/api/v1/policies/{row['id']}/versions/0?workspace_id={WORKSPACE}"
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                f"/api/v1/policies/{row['id']}/versions/2147483648?workspace_id={WORKSPACE}"
+            ).status_code
+            == 422
+        )
+        assert (
+            client.get(
+                f"/api/v1/policies/{row['id']}/versions/2147483647?workspace_id={WORKSPACE}"
+            ).status_code
+            == 404
+        )
+        assert client.get(f"/api/v1/policies/{row['id']}/versions?workspace_id=").status_code == 422
+
+        def deny(*args):
+            raise HTTPException(status_code=403, detail=NOT_A_MEMBER)
+
+        monkeypatch.setattr(policies, "require_reviewer_or_above", deny)
+        assert (
+            client.get(
+                f"/api/v1/policies/{row['id']}/versions?workspace_id={WORKSPACE}"
+            ).status_code
+            == 403
+        )
+        assert (
+            client.get(
+                f"/api/v1/policies/{row['id']}/versions/2?workspace_id={WORKSPACE}"
+            ).status_code
+            == 403
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_migration_matches_material_fields_and_locks_down_writes():
+    sql = MIGRATION_PATH.read_text()
+
+    assert "create table if not exists public.policy_versions" in sql
+    assert "unique (policy_id, version)" in sql
+    assert "alter table public.policy_versions enable row level security;" in sql
+    assert "revoke all on table public.policy_versions from anon, authenticated;" in sql
+    assert "grant select on table public.policy_versions to authenticated;" in sql
+    assert "insert into public.policy_versions" in sql
+    assert "created_at timestamptz default now()" in sql
+    assert "from public.policy_approval_events e" in sql
+    assert "e.action = 'reopened'" in sql
+    assert "e.action in ('reopened', 'submitted', 'published')" not in sql
+    assert "order by e.occurred_at asc, e.id asc" in sql
+    assert "when greatest(coalesce(p.version, 1), 1) = 1 then p.owner_id" in sql
+    assert "when greatest(coalesce(p.version, 1), 1) = 1 then p.created_at" in sql
+    assert "policydesk.label_rename" in sql
+    marker = "create or replace function public.enforce_policy_version_bump()"
+    latest = [
+        text
+        for path in sorted(MIGRATION_PATH.parent.glob("*.sql"))
+        if marker in (text := path.read_text())
+    ][-1]
+    trigger = latest[latest.index(marker) :].split("$$;", 1)[0]
+    for field in policies.MATERIAL_FIELDS:
+        if field == "labels":
+            assert "v_new_labels is distinct from v_old_labels" in trigger
+        else:
+            assert f"new.{field}" in trigger and f"old.{field}" in trigger

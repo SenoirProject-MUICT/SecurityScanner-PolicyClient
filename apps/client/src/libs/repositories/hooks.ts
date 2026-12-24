@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { repositoryMutationKeys, repositoryQueryKeys } from './query-keys'
-import { authorizeGithub, closePullRequest, completeGithubLink, connectGithub, disconnectRepositoryConnection, getGithubAppStatus, getGithubStatus, getPullRequestStatus, getReviewRequest, linkInstallation, listPendingInstallations, listRepositoryConnections, listReviewRequests, mergePullRequest, reopenPullRequest, setLinkedRepositories, startGithubAppManifest, syncRepositoryConnection, unlinkGithub, type ConnectOptions, type StartGithubAppInput, type MergeInput, type PullRequestStatus, type RepositoryConnection, type ReviewRequest, type ReviewRequestFilters } from './index'
+import { authorizeGithub, closePullRequest, completeGithubLink, connectGithub, disconnectRepositoryConnection, getGithubAppStatus, getGithubAppVisibility, getGithubStatus, getPullRequestStatus, getReviewRequest, linkInstallation, listPendingInstallations, listRepositoryConnections, listReviewRequestFiles, listReviewRequests, mergePullRequest, reopenPullRequest, setLinkedRepositories, startGithubAppManifest, syncRepositoryConnection, unlinkGithub, type ConnectOptions, type StartGithubAppInput, type MergeInput, type PullRequestStatus, type RepositoryConnection, type ReviewRequest, type ReviewRequestFilters } from './index'
 
 const IMPORT_POLL_MS = 3000
 const IMPORT_WINDOW_MS = 2 * 60 * 1000
@@ -40,6 +40,23 @@ export function useGithubAppStatus() {
   return { status: query.data ?? null, isLoading: Boolean(workspaceId) && query.isPending, error: errorMessage(query.error), refetch: query.refetch }
 }
 
+const VISIBILITY_KEY = ['github-app-visibility'] as const
+
+/** Whether accounts other than the App's own can install it. Asked on its own, so no page waits for GitHub. */
+export function useGithubAppVisibility() {
+  const queryClient = useQueryClient()
+  const query = useQuery({ queryKey: VISIBILITY_KEY, queryFn: () => getGithubAppVisibility(), staleTime: 5 * 60_000, retry: false })
+  const recheck = useMutation({
+    mutationFn: () => getGithubAppVisibility(true),
+    onSuccess: (visibility) => queryClient.setQueryData(VISIBILITY_KEY, visibility),
+  })
+  return {
+    visibility: query.data ?? (query.isError ? 'unknown' as const : null),
+    isChecking: query.isFetching || recheck.isPending,
+    recheck: () => recheck.mutate(),
+  }
+}
+
 export function useStartGithubApp() {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -68,7 +85,7 @@ export function usePendingInstallations(token: string) {
     enabled: Boolean(workspaceId && token),
     retry: false,
   })
-  return { installations: query.data ?? [], isLoading: query.isPending, error: errorMessage(query.error) }
+  return { installations: query.data ?? [], isLoading: query.isPending, error: query.error }
 }
 
 /** `watchAccess` keeps the list fresh while an admin may be changing the App's repository access on GitHub in another tab. */
@@ -94,8 +111,10 @@ export function useRepositoryConnectionActions() {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const refresh = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.githubAppStatus(workspaceId) }),
     queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.connections(workspaceId) }),
     queryClient.invalidateQueries({ queryKey: repositoryQueryKeys.allReviewRequests(workspaceId) }),
+    queryClient.invalidateQueries({ queryKey: ['platform', 'github'] }),
   ])
   const connectMutation = useMutation({
     mutationKey: repositoryMutationKeys.connect(workspaceId),
@@ -131,7 +150,6 @@ export function useRepositoryConnectionActions() {
     linkInstallation: linkInstallationMutation.mutateAsync,
     linkingInstallationId: linkInstallationMutation.isPending ? linkInstallationMutation.variables.installationId : null,
     sync: syncMutation.mutateAsync,
-    syncingConnectionId: syncMutation.isPending ? syncMutation.variables : null,
     setLinkedRepositories: linkMutation.mutateAsync,
     isLinking: linkMutation.isPending,
     disconnect: disconnectMutation.mutateAsync,
@@ -159,7 +177,7 @@ export function useReviewRequest(id: string | undefined) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const query = useQuery({
     queryKey: repositoryQueryKeys.reviewRequest(workspaceId, id ?? ''),
-    queryFn: () => getReviewRequest(id!, workspaceId),
+    queryFn: () => getReviewRequest(id!, workspaceId, { includeFiles: false }),
     enabled: Boolean(workspaceId && id),
     // Coming from a list, the title, state, author and branches are already known: show them while the files load.
     placeholderData: () => {
@@ -177,6 +195,21 @@ export function useReviewRequest(id: string | undefined) {
     isPartial: query.isPlaceholderData,
     isLoading: Boolean(workspaceId && id) && query.isPending,
     error: errorMessage(query.error),
+  }
+}
+
+export function useReviewRequestFiles(id: string | undefined, options: { enabled: boolean }) {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  const query = useQuery({
+    queryKey: repositoryQueryKeys.reviewRequestFiles(workspaceId, id ?? ''),
+    queryFn: () => listReviewRequestFiles(id!, workspaceId),
+    enabled: Boolean(workspaceId && id && options.enabled),
+  })
+  return {
+    files: query.data ?? [],
+    isLoading: Boolean(workspaceId && id && options.enabled) && query.isPending,
+    error: errorMessage(query.error),
+    refetch: query.refetch,
   }
 }
 

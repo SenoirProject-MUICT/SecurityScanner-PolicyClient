@@ -1,0 +1,54 @@
+/* Notifications: one plain stream. Unread is a small dot and heavier text; no tinted rows, no row borders. */
+.ntf-bell { position: relative; }
+.ntf-bell[aria-expanded="true"], .ntf-bell[data-popup-open] { background: var(--nav-selected); color: var(--text-primary); }
+.ntf-bell:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.ntf-badge { position: absolute; top: 0; right: 0; min-width: 16px; height: 16px; padding: 0 4px; color: var(--primary-foreground); background: var(--primary); border-radius: 8px; font-size: 10px; font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+.topbar-bell { display: none; }
+@media (max-width: 767px), (max-height: 480px) and (pointer: coarse) { .topbar-bell { display: grid; } }
+
+.ntf-popover { overflow: hidden; background: var(--surface-raised); border: 1px solid var(--border-default); border-radius: var(--radius-surface); box-shadow: var(--shadow-popover); }
+.ntf-panel { position: relative; display: flex; max-height: min(34rem, 80dvh); flex-direction: column; color: var(--text-primary); }
+.ntf-sheet .ntf-panel { max-height: 78dvh; }
+.ntf-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-1) var(--space-4); }
+.ntf-head h2 { font-size: var(--type-base); font-weight: 600; line-height: var(--leading-base); outline: none; }
+.ntf-scroll { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--space-2); }
+.ntf-warning { padding: var(--space-1) var(--space-4); margin: 0; color: var(--warning-text); font-size: var(--type-sm); }
+.ntf-warning button { color: inherit; text-decoration: underline; cursor: pointer; }
+.ntf-group { padding: var(--space-3) var(--space-4) var(--space-1); color: var(--text-muted); font-size: var(--type-xs); font-weight: 500; line-height: var(--leading-xs); }
+.ntf-list ul { margin: 0; padding: 0; list-style: none; }
+
+.ntf-row { display: flex; align-items: flex-start; gap: 0; padding-inline: var(--space-1); }
+.ntf-link { display: flex; min-width: 0; flex: 1 1 auto; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); color: inherit; text-align: left; text-decoration: none; background: transparent; border: 0; border-radius: var(--radius-item); cursor: pointer; }
+.ntf-link:hover, .ntf-more:hover { background: var(--nav-hover); }
+.ntf-link:focus-visible, .ntf-more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.ntf-dot { width: 8px; height: 8px; flex: 0 0 auto; margin-top: 6px; border-radius: 50%; background: transparent; transition: background-color 120ms var(--ease-out); }
+.ntf-row[data-unread] .ntf-dot { background: var(--primary); }
+.ntf-text { display: grid; min-width: 0; flex: 1 1 auto; gap: 2px; }
+.ntf-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--type-sm); line-height: var(--leading-sm); color: var(--text-secondary); }
+.ntf-row[data-unread] .ntf-title { color: var(--text-primary); font-weight: 600; }
+.ntf-body { color: var(--text-secondary); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.ntf-meta { overflow: hidden; color: var(--text-muted); font-size: var(--type-xs); line-height: var(--leading-xs); text-overflow: ellipsis; white-space: nowrap; }
+.ntf-more { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; margin-top: var(--space-1); color: var(--text-muted); background: transparent; border: 0; border-radius: var(--radius-control); cursor: pointer; }
+.ntf-more > svg { width: 16px; height: 16px; }
+.ntf-check { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 2px; accent-color: var(--primary); }
+.ntf-row[data-density="touch"] .ntf-title { font-size: 15px; line-height: 22px; }
+.ntf-row[data-density="touch"] .ntf-link { min-height: 44px; padding-block: var(--space-3); }
+.ntf-row[data-density="touch"] .ntf-more { width: 44px; height: 44px; margin-top: 0; }
+.ntf-row[data-density="page"] .ntf-title { -webkit-line-clamp: 1; }
+@media (max-width: 767px) { .ntf-row[data-density="page"] .ntf-link { min-height: 44px; } .ntf-row[data-density="page"] .ntf-more { width: 44px; height: 44px; } }
+
+.ntf-state { display: grid; justify-items: start; gap: var(--space-1); padding: var(--space-6) var(--space-4); color: var(--text-muted); font-size: var(--type-sm); }
+.ntf-state p { margin: 0; }
+.ntf-state .ntf-state-title { color: var(--text-primary); font-size: var(--type-base); font-weight: 600; }
+.ntf-state button { margin-top: var(--space-2); }
+.ntf-skeleton { display: grid; gap: 6px; padding: var(--space-2) var(--space-4) var(--space-2) calc(var(--space-4) + 16px); }
+.ntf-skeleton span { height: 12px; border-radius: 4px; background: var(--surface-hover); }
+.ntf-skeleton span:last-child { width: 45%; height: 10px; }
+.ntf-pill { position: absolute; top: 52px; left: 50%; z-index: 1; transform: translateX(-50%); padding: 6px 14px; color: var(--text-primary); background: var(--surface-raised); border: 1px solid var(--border-default); border-radius: 999px; box-shadow: var(--shadow-popover); font-size: var(--type-sm); font-weight: 500; cursor: pointer; animation: ntf-fade 180ms var(--ease-out); }
+.ntf-pill:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@keyframes ntf-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ntf-pill { animation: none; } .ntf-dot { transition: none; } }
+.ntf-foot { padding: var(--space-2) var(--space-4) var(--space-3); }
+.ntf-foot a { color: var(--text-secondary); font-size: var(--type-sm); text-decoration: underline; text-underline-offset: 3px; }
+.ntf-foot a:hover { color: var(--text-primary); }
+.ntf-foot a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

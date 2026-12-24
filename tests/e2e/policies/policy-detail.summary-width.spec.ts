@@ -46,6 +46,7 @@ test.describe('policy summary line length', () => {
     await setDescription(page, id, summary)
     await page.goto(`/${team.workspaceId}/policies/${id}`)
     await expect(page.locator('.policy-text-body')).toContainText('We protect customer data')
+    await page.getByRole('button', { name: 'Read the rest' }).click()
 
     const lines = await charactersPerLine(page)
     const longest = Math.max(...lines)

@@ -1,96 +1,248 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { AlertCircle, ChevronRight, CircleX, GitPullRequest, LoaderCircle, Lock, Search } from 'lucide-react'
+import { AlertCircle, ChevronRight, CircleX, GitFork, GitPullRequest, LoaderCircle, Search, Star } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useSlashFocus } from '@/components/use-slash-focus'
 import { Input } from '@/components/ui/input'
 import { LoadingStatus } from '@/components/ui/loading-status'
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { summarizeRepositoryAttention, type RepositoryAttentionSummary } from '@/libs/repositories/attention'
 import { formatAsOf, formatRelative } from '@/libs/repositories/format'
 import { useReviewRequests } from '@/libs/repositories/hooks'
+import { useScannerStatuses, type ScannerRowState } from '@/libs/scanner/hooks'
+import { ScannerRowStatus } from '@/components/scanner/scanner-row-status'
+import { rowStatus } from '@/components/scanner/scanner-copy'
+import {
+  DEFAULT_REPOSITORY_FILTERS,
+  REPOSITORY_SORT_LABELS,
+  REPOSITORY_VISIBILITY_LABELS,
+  activityTimestamp,
+  collectLanguages,
+  effectiveVisibility,
+  filterAndSortRepositories,
+  hasActiveRepositoryFilters,
+  hasOnlySearchFilter,
+  languageColor,
+  visibilityLabel,
+  type RepositoryFilters,
+  type RepositorySortKey,
+  type RepositoryVisibilityFilter,
+} from '@/libs/repositories/list-model'
+import { sharedRepositoryNames } from '@/libs/repositories/pull-request-groups'
 import { isOutOfDate } from '@/libs/repositories/sync-health'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import type { ConnectedRepository, ReviewRequest } from '@/libs/repositories'
+import type { ConnectedRepository } from '@/libs/repositories'
 import { cn } from '@/libs/utils'
 
 type RepositoryListProps = {
   repositories: ConnectedRepository[]
-  /** The connection's counts are no longer current, and this is their date; null while they are. */
-  countsFrom: string | null
+  /** Repositories of an account whose sync is failing, suspended or out of date: their counts are no longer current. */
+  oldIds: ReadonlySet<string>
   isSyncing: boolean
   now: number
-  /** Sits between the filter and the list. */
+  /** Sits between the toolbar and the list for real sync failures/suspensions. */
   notice: React.ReactNode
 }
 
-type Details = { drafts: number; failing: number; updatedAt: string }
+const sortKeys: RepositorySortKey[] = ['open-prs', 'needs-attention', 'last-activity', 'stars', 'name']
 
-const columns = 'grid grid-cols-[minmax(0,1fr)_auto_16px] gap-x-3 md:grid-cols-[minmax(0,2fr)_112px_minmax(0,1.4fr)_16px] md:gap-x-6 lg:grid-cols-[minmax(0,2fr)_144px_minmax(0,1.6fr)_152px_16px]'
-
-export function RepositoryList({ repositories, countsFrom, isSyncing, now, notice }: RepositoryListProps) {
-  const [search, setSearch] = useState('')
+export function RepositoryList({ repositories, oldIds, isSyncing, now, notice }: RepositoryListProps) {
+  const [filters, setFilters] = useState<RepositoryFilters>(DEFAULT_REPOSITORY_FILTERS)
   const filterRef = useRef<HTMLInputElement>(null)
   const details = useOpenRequestDetails(repositories)
+  const scanners = useScannerStatuses(repositories.filter((repository) => repository.isLinked).map(({ id, name }) => ({ id, name })))
 
   useSlashFocus(filterRef)
+  const sharedNames = sharedRepositoryNames(repositories)
 
-  const term = search.trim().toLowerCase()
-  const visible = repositories
-    .filter((repository) => repository.fullName.toLowerCase().includes(term))
-    .sort((a, b) => b.openRequestCount - a.openRequestCount || a.name.localeCompare(b.name))
-  const open = visible.filter((repository) => repository.openRequestCount > 0)
-  const quiet = visible.filter((repository) => repository.openRequestCount === 0 && repository.lastSyncedAt !== null)
-  const unknown = visible.filter((repository) => repository.openRequestCount === 0 && repository.lastSyncedAt === null)
-  const group = (title: string, items: ConnectedRepository[], compact: boolean) => items.length > 0 && <div>
-    <div className="flex items-baseline gap-2 px-3 pt-6 pb-2 max-sm:px-1">
-      <h2 className="text-[length:var(--type-sm)] font-medium">{title}</h2>
-      <span className="text-[length:var(--type-sm)] text-muted-foreground tabular-nums">{items.length}</span>
-      {countsFrom && <span className="ml-auto text-xs text-[var(--warning-text)]">as of {formatAsOf(countsFrom)}</span>}
-    </div>
-    <ul>{items.map((repository) => <li key={repository.id} className="min-w-0">
-      <RepositoryRow repository={repository} details={details.get(repository.id)} isConnectionOld={countsFrom !== null} isSyncing={isSyncing} now={now} compact={compact} />
-    </li>)}</ul>
-  </div>
+  const languages = useMemo(() => collectLanguages(repositories), [repositories])
+  const hasInternal = useMemo(() => repositories.some((repository) => effectiveVisibility(repository) === 'internal'), [repositories])
+  const visibilityOptions: RepositoryVisibilityFilter[] = hasInternal ? ['all', 'public', 'private', 'internal'] : ['all', 'public', 'private']
+  const effectiveFilters: RepositoryFilters = useMemo(() => ({
+    ...filters,
+    language: filters.language !== 'all' && languages.includes(filters.language) ? filters.language : 'all',
+    visibility: filters.visibility === 'internal' && !hasInternal ? 'all' : filters.visibility,
+  }), [filters, languages, hasInternal])
+
+  const visible = useMemo(
+    () => filterAndSortRepositories(
+      repositories,
+      details,
+      effectiveFilters,
+      (repository) => oldIds.has(repository.id) || repository.syncStatus === 'failed' || isOutOfDate(repository.lastSyncedAt, now),
+    ),
+    [repositories, details, effectiveFilters, oldIds, now],
+  )
+
+  const filtersActive = hasActiveRepositoryFilters(effectiveFilters)
+  const onlySearch = hasOnlySearchFilter(effectiveFilters)
+
+  function clearFilters() {
+    setFilters((current) => ({ ...DEFAULT_REPOSITORY_FILTERS, sort: current.sort }))
+    filterRef.current?.focus()
+  }
 
   return <>
-    <div className="mb-4 relative w-full sm:max-w-80">
-      <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input ref={filterRef} type="search" aria-label="Filter repositories" placeholder="Filter repositories" className="rounded-[var(--radius-control)] pl-9 max-sm:h-11 max-sm:text-base" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setSearch('') }} />
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="relative w-full sm:w-56 xl:w-72">
+        <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          ref={filterRef}
+          type="search"
+          aria-label="Filter repositories"
+          placeholder="Filter repositories"
+          className="rounded-[var(--radius-control)] pl-9 max-sm:h-11 max-sm:text-base"
+          value={filters.search}
+          onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))}
+          onKeyDown={(event) => { if (event.key === 'Escape') setFilters((current) => ({ ...current, search: '' })) }}
+        />
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-pressed={effectiveFilters.needsAttention}
+        onClick={() => setFilters((current) => ({ ...current, needsAttention: !current.needsAttention }))}
+        className={cn(
+          'rounded-[var(--radius-control)] max-sm:h-11',
+          effectiveFilters.needsAttention && 'border-[var(--danger-border)] bg-[var(--danger-surface)] font-medium text-[var(--danger-text)] hover:bg-[var(--danger-surface)] hover:text-[var(--danger-text)]',
+        )}
+      >
+        Needs attention
+      </Button>
+      <Select
+        value={effectiveFilters.visibility}
+        onValueChange={(value) => setFilters((current) => ({ ...current, visibility: (value ?? 'all') as RepositoryVisibilityFilter }))}
+      >
+        <SelectTrigger aria-label="Visibility" className="min-w-[118px] rounded-[var(--radius-control)] max-sm:h-11">
+          <span>{REPOSITORY_VISIBILITY_LABELS[effectiveFilters.visibility]}</span>
+        </SelectTrigger>
+        <SelectContent align="start">
+          {visibilityOptions.map((option) => (
+            <SelectItem key={option} value={option}>{REPOSITORY_VISIBILITY_LABELS[option]}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {languages.length > 0 && <Select
+        value={effectiveFilters.language}
+        onValueChange={(value) => setFilters((current) => ({ ...current, language: value ?? 'all' }))}
+      >
+        <SelectTrigger aria-label="Language" className="min-w-[126px] rounded-[var(--radius-control)] max-sm:h-11">
+          <span className="inline-flex items-center gap-1.5">
+            {effectiveFilters.language !== 'all' && <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: languageColor(effectiveFilters.language) ?? undefined }} />}
+            <span>{effectiveFilters.language === 'all' ? 'All languages' : effectiveFilters.language}</span>
+          </span>
+        </SelectTrigger>
+        <SelectContent align="start">
+          <SelectItem value="all">All languages</SelectItem>
+          {languages.map((language) => (
+            <SelectItem key={language} value={language}>
+              <span className="inline-flex items-center gap-2">
+                <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: languageColor(language) ?? undefined }} />
+                <span>{language}</span>
+              </span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>}
+      <div className="flex items-center gap-2 sm:ml-auto">
+        <span className="shrink-0 text-sm text-muted-foreground">Sort by</span>
+        <Select
+          value={effectiveFilters.sort}
+          onValueChange={(value) => setFilters((current) => ({ ...current, sort: (value ?? 'open-prs') as RepositorySortKey }))}
+        >
+          <SelectTrigger aria-label="Sort repositories" className="min-w-[152px] rounded-[var(--radius-control)] max-sm:h-11">
+            <span>{REPOSITORY_SORT_LABELS[effectiveFilters.sort]}</span>
+          </SelectTrigger>
+          <SelectContent align="end">
+            {sortKeys.map((option) => (
+              <SelectItem key={option} value={option}>{REPOSITORY_SORT_LABELS[option]}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {filtersActive && <Button type="button" variant="ghost" size="sm" className="max-sm:h-11" onClick={clearFilters}>Clear filters</Button>}
     </div>
     {notice}
     <section aria-label="Repositories">
-      <div aria-hidden="true" className={cn(columns, 'h-8 items-center border-b border-[var(--border-subtle)] px-3 text-xs text-muted-foreground max-sm:hidden')}>
-        <span>Repository</span><span>Open pull requests</span><span>Needs attention</span><span className="max-lg:hidden">Last activity</span><span />
-      </div>
-      {visible.length === 0 && <div className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground">
-        <p className="[overflow-wrap:anywhere]">No repositories match “{search.trim()}”.</p>
-        <Button variant="ghost" className="max-sm:h-11" onClick={() => { setSearch(''); filterRef.current?.focus() }}>Clear filter</Button>
-      </div>}
-      {group(countsFrom ? 'Had open pull requests' : 'With open pull requests', open, false)}
-      {group(countsFrom ? 'Had none open' : 'No open pull requests', quiet, true)}
-      {group('Not synced yet', unknown, true)}
+      {visible.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-[var(--radius-surface,0.75rem)] border border-dashed border-[var(--border-default)] px-4 py-12 text-center text-muted-foreground">
+          <p className="[overflow-wrap:anywhere]">
+            {onlySearch ? `No repositories match “${filters.search.trim()}”.` : 'No repositories match the selected filters.'}
+          </p>
+          <Button variant="ghost" className="max-sm:h-11" onClick={clearFilters}>{onlySearch ? 'Clear filter' : 'Clear filters'}</Button>
+        </div>
+      ) : (
+        <ul className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)] max-sm:flex max-sm:flex-col max-sm:gap-3 max-sm:divide-y-0 max-sm:border-0">
+          {visible.map((repository) => (
+            <li key={repository.id} className="min-w-0">
+              <RepositoryRow
+                repository={repository}
+                name={sharedNames.has(repository.name) ? repository.fullName : repository.name}
+                details={details.get(repository.id)}
+                scanner={scanners.get(repository.id) ?? 'checking'}
+                isConnectionOld={oldIds.has(repository.id)}
+                isSyncing={isSyncing}
+                now={now}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   </>
 }
 
-/** The same boxes as the loaded list, so nothing moves when the data arrives. */
+/** Placeholder boxes sized like the redesigned toolbar and rows so nothing shifts while loading. */
 export function RepositoryListSkeleton() {
   return <LoadingStatus label="Loading repositories">
-    <Skeleton className="mb-4 h-9 w-full sm:w-80 max-sm:h-11" />
-    <div className={cn(columns, 'h-8 items-center border-b border-[var(--border-subtle)] px-3 text-xs text-muted-foreground max-sm:hidden')}>
-      <span>Repository</span><span>Open pull requests</span><span>Needs attention</span><span className="max-lg:hidden">Last activity</span><span />
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      <Skeleton className="h-9 w-full sm:w-64 lg:w-72 max-sm:h-11" />
+      <Skeleton className="h-8 w-32 max-sm:h-11" />
+      <Skeleton className="h-8 w-32 max-sm:h-11" />
+      <Skeleton className="h-8 w-40 sm:ml-auto max-sm:h-11" />
     </div>
-    {[0, 1, 2].map((item) => <div key={item} className={cn(columns, 'min-h-14 items-center px-3 max-sm:px-1')}>
-      <span className="flex flex-col gap-1.5"><Skeleton className="h-3.5 w-40" /><Skeleton className="h-3 w-20 sm:hidden" /></span>
-      <Skeleton className="h-3.5 w-6" /><Skeleton className="h-5 w-30 max-md:hidden" /><Skeleton className="h-3 w-20 max-lg:hidden" /><span />
-    </div>)}
+    <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)] max-sm:flex max-sm:flex-col max-sm:gap-3 max-sm:divide-y-0 max-sm:border-0">
+      {[0, 1, 2].map((item) => (
+        <div key={item} className="flex flex-col gap-3 px-3 py-4 sm:flex-row sm:items-center sm:justify-between max-sm:rounded-[var(--radius-surface,0.75rem)] max-sm:border max-sm:border-[var(--border-subtle)] max-sm:bg-card max-sm:p-3.5">
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-5 w-14 rounded-full" />
+            </div>
+            <Skeleton className="h-3.5 w-72 max-w-full" />
+            <div className="flex items-center gap-4">
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-3 w-10" />
+              <Skeleton className="h-3 w-10" />
+              <Skeleton className="h-3 w-24" />
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Skeleton className="h-5 w-28" />
+            <Skeleton className="h-4 w-14" />
+          </div>
+        </div>
+      ))}
+    </div>
   </LoadingStatus>
 }
 
-type RowProps = { repository: ConnectedRepository; details: Details | undefined; isConnectionOld: boolean; isSyncing: boolean; now: number; compact: boolean }
+type RowProps = {
+  repository: ConnectedRepository
+  /** The short name, or the full one when another account has a repository called the same. */
+  name: string
+  details: RepositoryAttentionSummary | undefined
+  scanner: ScannerRowState
+  isConnectionOld: boolean
+  isSyncing: boolean
+  now: number
+}
 
-function RepositoryRow({ repository, details, isConnectionOld, isSyncing, now, compact }: RowProps) {
+function RepositoryRow({ repository, name, details, scanner, isConnectionOld, isSyncing, now }: RowProps) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const failed = repository.syncStatus === 'failed'
   const outOfDate = isOutOfDate(repository.lastSyncedAt, now)
@@ -99,62 +251,110 @@ function RepositoryRow({ repository, details, isConnectionOld, isSyncing, now, c
   const syncing = isSyncing || repository.syncStatus === 'syncing'
   const count = repository.openRequestCount
   const isUnknown = count === 0 && repository.lastSyncedAt === null
-  const showDetails = !isOld && count > 0 && details
-  const activity = showDetails ? details.updatedAt : repository.lastSyncedAt
+  // Attention uses the same cached open pull requests as Overview, even when the last full sync is old.
+  const hasDetails = count > 0 && Boolean(details)
+  const updatedDate = activityTimestamp(repository, details, isOld)
+  const dotColor = languageColor(repository.language)
+  const visibility = effectiveVisibility(repository)
+  const visLabel = visibilityLabel(visibility)
+  const starsCount = typeof repository.starsCount === 'number' && Number.isFinite(repository.starsCount) ? repository.starsCount : 0
+  const forksCount = typeof repository.forksCount === 'number' && Number.isFinite(repository.forksCount) ? repository.forksCount : 0
 
-  // The row's name is built, so the visual cells are hidden from screen readers.
+  // The row's accessible name is built explicitly so decorative metadata stays quiet for screen readers.
   const spoken = [
-    repository.name,
-    repository.isPrivate && 'private',
+    name,
+    visibility,
     isUnknown ? 'pull requests not counted yet' : `${count} open pull ${count === 1 ? 'request' : 'requests'}${isOld && repository.lastSyncedAt ? `, as of ${formatAsOf(repository.lastSyncedAt)}` : ''}`,
-    showDetails && details.failing > 0 && `${details.failing} with failing checks`,
-    showDetails && details.drafts > 0 && plural(details.drafts, 'draft'),
-    failed ? 'sync failed' : syncing ? 'syncing' : activity && `updated ${formatRelative(activity)}`,
+    hasDetails && details!.failing > 0 && `${details!.failing} with failing checks`,
+    hasDetails && details!.drafts > 0 && plural(details!.drafts, 'draft'),
+    failed ? 'sync failed' : syncing ? 'syncing' : updatedDate && `updated ${formatRelative(updatedDate)}`,
+    repository.language,
+    `${starsCount} stars`,
+    `${forksCount} forks`,
+    rowStatus(scanner).label,
   ].filter(Boolean).join(', ')
-
-  const second = failed
-    ? <span className="flex items-start gap-1.5 text-xs text-[var(--danger-text)]"><AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" /><span className="line-clamp-2 [overflow-wrap:anywhere]">Sync failed{repository.lastSyncedAt ? `, count from ${formatAsOf(repository.lastSyncedAt)}` : ''}. {repository.syncError}</span></span>
-    : syncing
-      ? <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LoaderCircle aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />Syncing</span>
-      : outOfDate && !isConnectionOld
-        ? <span className="block text-xs text-[var(--warning-text)]">Last synced {formatRelative(repository.lastSyncedAt!)}</span>
-        : showDetails && <span className="block truncate text-xs text-muted-foreground md:hidden">
-            {details.failing > 0 && <><span className="text-[var(--danger-text)]">{details.failing} failing</span> · </>}
-            {details.drafts > 0 && <>{plural(details.drafts, 'draft')} · </>}
-            updated {formatRelative(details.updatedAt)}
-          </span>
 
   return <Link
     to={withWorkspaceId(`/repositories/${repository.id}`, workspaceId)}
     title={repository.fullName}
     aria-label={spoken}
-    className={cn(columns, 'items-center rounded-[var(--radius-item)] px-3 transition-colors duration-[var(--motion-fast)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] max-sm:px-1', compact ? 'min-h-11 sm:min-h-11 max-sm:min-h-12' : 'min-h-14 max-sm:min-h-15')}
+    className={cn(
+      'flex min-h-14 items-center justify-between gap-6 px-3 py-4 transition-colors duration-[var(--motion-fast)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]',
+      'max-sm:flex-col max-sm:items-stretch max-sm:gap-3 max-sm:rounded-[var(--radius-surface,0.75rem)] max-sm:border max-sm:border-[var(--border-subtle)] max-sm:bg-card max-sm:p-3.5 max-sm:shadow-[0_1px_2px_rgba(0,0,0,0.03)]',
+    )}
   >
-    <span aria-hidden="true" className="flex min-w-0 flex-col gap-0.5 py-1.5">
-      <span className="flex items-center gap-1.5">
-        <span className={cn('truncate', !compact && 'font-medium')}>{repository.name}</span>
-        {repository.isPrivate && <Lock className="size-3.5 shrink-0 text-muted-foreground" />}
+    <div aria-hidden="true" className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="truncate text-[15px] font-semibold text-foreground">{name}</span>
+        <Badge variant="outline" className="h-5 shrink-0 px-2 text-[11px] font-normal text-muted-foreground">{visLabel}</Badge>
+        <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground sm:hidden" />
+      </div>
+      {repository.description && (
+        <p className="line-clamp-2 max-w-[72ch] text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          {repository.description}
+        </p>
+      )}
+      {failed ? (
+        <p className="flex items-start gap-1.5 text-xs text-[var(--danger-text)]">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+          <span className="line-clamp-2 [overflow-wrap:anywhere]">
+            Sync failed{repository.lastSyncedAt ? `, count from ${formatAsOf(repository.lastSyncedAt)}` : ''}. {repository.syncError}
+          </span>
+        </p>
+      ) : syncing ? (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />Syncing
+        </p>
+      ) : outOfDate && !isConnectionOld ? (
+        <p className="text-xs text-[var(--warning-text)]">Last synced {formatRelative(repository.lastSyncedAt!)}</p>
+      ) : null}
+      <ScannerRowStatus status={scanner} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {repository.language && dotColor && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: dotColor }} />
+            <span>{repository.language}</span>
+          </span>
+        )}
+        <span className="inline-flex items-center gap-1 tabular-nums">
+          <Star className="size-3.5 shrink-0" />
+          <span>{starsCount.toLocaleString()}</span>
+        </span>
+        <span className="inline-flex items-center gap-1 tabular-nums">
+          <GitFork className="size-3.5 shrink-0" />
+          <span>{forksCount.toLocaleString()}</span>
+        </span>
+        {updatedDate && (
+          <span>
+            {isOld && repository.lastSyncedAt ? `As of ${formatAsOf(repository.lastSyncedAt)}` : `Updated ${formatRelative(updatedDate)}`}
+          </span>
+        )}
+      </div>
+    </div>
+
+    <div aria-hidden="true" className="flex shrink-0 flex-wrap items-center gap-3 max-sm:justify-between max-sm:border-t max-sm:border-[var(--border-subtle)] max-sm:pt-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        {hasDetails && details!.failing > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--danger-border)] bg-[var(--danger-surface)] px-2 py-0.5 text-xs text-[var(--danger-text)]">
+            <CircleX className="size-3 shrink-0" />
+            <span>{details!.failing} with failing checks</span>
+          </span>
+        )}
+        {hasDetails && details!.drafts > 0 && (
+          <span className="rounded-[var(--radius-item)] border border-[var(--border-default)] px-2 py-0.5 text-xs text-muted-foreground">
+            {plural(details!.drafts, 'draft')}
+          </span>
+        )}
+      </div>
+      <span className={cn(
+        'inline-flex items-center gap-1.5 text-sm tabular-nums',
+        count === 0 ? 'text-muted-foreground' : isOld ? 'text-muted-foreground underline decoration-dashed decoration-[var(--border-strong)] underline-offset-4' : 'font-medium text-foreground',
+      )}>
+        <GitPullRequest className="size-4 shrink-0 text-muted-foreground" />
+        <span>{isUnknown ? '—' : `${count} open`}</span>
       </span>
-      {second && <span className={cn(!failed && !syncing && !(outOfDate && !isConnectionOld) ? '' : 'lg:hidden')}>{second}</span>}
-    </span>
-    <span aria-hidden="true" className={cn('flex items-center gap-1.5 tabular-nums', count === 0 ? 'text-muted-foreground' : isOld ? 'text-muted-foreground underline decoration-dashed decoration-[var(--border-strong)] underline-offset-4' : '')}>
-      {count > 0 && <GitPullRequest className="size-4 text-muted-foreground" />}
-      {isUnknown ? '—' : count}
-    </span>
-    <span aria-hidden="true" className="flex flex-wrap items-center gap-2 max-md:hidden">
-      {showDetails && !failed ? <>
-        {details.failing > 0 && <span className="inline-flex items-center gap-1 rounded-[var(--radius-item)] border border-[var(--danger-border)] bg-[var(--danger-surface)] px-2 py-0.5 text-xs text-[var(--danger-text)]"><CircleX className="size-3" />{details.failing} with failing checks</span>}
-        {details.drafts > 0 && <span className="rounded-[var(--radius-item)] border border-[var(--border-default)] px-2 py-0.5 text-xs text-muted-foreground">{plural(details.drafts, 'draft')}</span>}
-        {details.failing === 0 && details.drafts === 0 && <span className="text-muted-foreground">—</span>}
-      </> : <span className="text-muted-foreground">—</span>}
-    </span>
-    <span aria-hidden="true" className="text-[length:var(--type-sm)] text-muted-foreground max-lg:hidden">
-      {failed ? <span className="text-[var(--danger-text)]">Sync failed</span>
-        : syncing ? <span className="inline-flex items-center gap-1.5"><LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />Syncing</span>
-        : outOfDate && !isConnectionOld ? <span className="rounded-[var(--radius-item)] bg-[var(--warning-surface)] px-2 py-0.5 text-xs text-[var(--warning-text)]">Last synced {formatRelative(repository.lastSyncedAt!)}</span>
-        : activity ? formatRelative(activity) : '—'}
-    </span>
-    <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground max-sm:hidden" />
+    </div>
   </Link>
 }
 
@@ -164,20 +364,7 @@ function useOpenRequestDetails(repositories: ConnectedRepository[]) {
   // The server imports in the background, so read the pull requests again when a sync changes something.
   const version = repositories.map((repository) => `${repository.lastSyncedAt}:${repository.openRequestCount}`).join()
   useEffect(() => { void refetch() }, [version, refetch])
-  return summarizeByRepository(requests)
-}
-
-function summarizeByRepository(requests: ReviewRequest[]) {
-  const summaries = new Map<string, Details>()
-  for (const request of requests) {
-    const current = summaries.get(request.repositoryId) ?? { drafts: 0, failing: 0, updatedAt: request.updatedAt }
-    summaries.set(request.repositoryId, {
-      drafts: current.drafts + (request.isDraft ? 1 : 0),
-      failing: current.failing + (request.checksState === 'failure' ? 1 : 0),
-      updatedAt: request.updatedAt > current.updatedAt ? request.updatedAt : current.updatedAt,
-    })
-  }
-  return summaries
+  return summarizeRepositoryAttention(requests)
 }
 
 function plural(count: number, word: string) { return `${count} ${word}${count === 1 ? '' : 's'}` }

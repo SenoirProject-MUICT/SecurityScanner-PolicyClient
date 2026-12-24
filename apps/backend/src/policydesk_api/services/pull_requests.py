@@ -29,6 +29,7 @@ from policydesk_api.repositories import repository_integrations as repository
 from policydesk_api.schemas.repository import MergeInput
 from policydesk_api.services import github_accounts, repository_sync
 from policydesk_api.services.github_accounts import LinkedAccount
+from policydesk_api.services.scanner_setup_files import REVIEW_CHECK_NAME
 
 logger = logging.getLogger("policydesk.api.pull_requests")
 
@@ -61,7 +62,7 @@ class Target:
 
 
 def get_status(user: AuthenticatedUser, workspace_id: str, request_id: str) -> dict:
-    target = _target(user, workspace_id, request_id)
+    target = get_target(user, workspace_id, request_id)
     permissions = _permissions(target.connection)
     account = github_accounts.linked_account(user.id)
     overview, account, can_see = _read(user.id, target, account)
@@ -105,7 +106,7 @@ def _set_state(
 
 def _act(user: AuthenticatedUser, workspace_id: str, request_id: str, action: str, write) -> dict:
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, ACT_ON_PULL_REQUESTS)
-    target = _target(user, workspace_id, request_id)
+    target = get_target(user, workspace_id, request_id)
     account = github_accounts.linked_account(user.id)
     if not account:
         raise HTTPException(
@@ -154,7 +155,7 @@ def _refusal(action: str, login: str, refused: GitHubRefused) -> HTTPException:
     )
 
 
-def _target(user: AuthenticatedUser, workspace_id: str, request_id: str) -> Target:
+def get_target(user: AuthenticatedUser, workspace_id: str, request_id: str) -> Target:
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
     row = repository.get_review_request_row(user.supabase, request_id, workspace_id)
     repository_row = row and repository.get_repository_row(
@@ -333,9 +334,9 @@ def _merge_availability(overview: Overview, account: LinkedAccount, missing: lis
     if overview.mergeable == "UNKNOWN":
         return _blocked("GitHub is still checking whether this can be merged.")
     if failing:
-        return _blocked(f"Required checks are failing: {', '.join(failing)}.")
+        return _blocked(f"Required checks are failing: {', '.join(dict.fromkeys(failing))}.")
     if running:
-        return _blocked(f"Waiting for required checks: {', '.join(running)}.")
+        return _blocked(f"Waiting for required checks: {', '.join(dict.fromkeys(running))}.")
     if overview.merge_state == "BEHIND":
         return _blocked(
             f"This branch must be updated with {overview.target_branch} before merging."
@@ -353,6 +354,16 @@ def _merge_availability(overview: Overview, account: LinkedAccount, missing: lis
     if not overview.methods:
         return _blocked("This repository does not allow any merge method.")
     return ALLOWED
+
+
+def _listed_checks(checks: list) -> list:
+    """The App's review check repeats the workflow's decision job: list it only when it is required."""
+    own = (REVIEW_CHECK_NAME, f"{REVIEW_CHECK_NAME} (")
+    return [
+        check
+        for check in checks
+        if check.required or not (check.name == own[0] or check.name.startswith(own[1]))
+    ]
 
 
 def _map_status(
@@ -389,7 +400,7 @@ def _map_status(
                     "text": check.output_text,
                 },
             }
-            for check in overview.checks
+            for check in _listed_checks(overview.checks)
         ],
         "mergeMethods": overview.methods,
         "mergeMessages": overview.messages,

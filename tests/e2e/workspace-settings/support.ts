@@ -11,6 +11,9 @@ export const sections = [
   { id: 'general', link: 'General', title: 'General' },
   { id: 'members', link: 'Members', title: 'Members' },
   { id: 'policy-review', link: 'Policy review', title: 'Policy review' },
+  { id: 'integrations', link: 'Integrations', title: 'Integrations' },
+  { id: 'notifications', link: 'Notifications', title: 'Notifications' },
+  { id: 'training-data', link: 'Training data', title: 'Training data' },
   { id: 'danger', link: 'Danger zone', title: 'Danger zone' },
 ] as const
 

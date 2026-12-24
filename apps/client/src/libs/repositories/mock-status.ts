@@ -1,3 +1,4 @@
+import { mockScenario, repeatedChecks } from './mock-scanner'
 import type { ChecksState, PullRequestCheck, PullRequestStatus, ReviewRequestDetail } from './types'
 
 // Pull request numbers pick a scenario, so passing, running, and blocked states are all reachable.
@@ -6,9 +7,10 @@ export function mockChecksState(number: number): ChecksState {
 }
 
 export function buildMockStatus(request: ReviewRequestDetail, githubLogin: string | null): PullRequestStatus {
-  const checksState = mockChecksState(request.number)
-  const check = (name: string, source: string, status: PullRequestCheck['status'], required: boolean, seconds: number): PullRequestCheck => {
-    const started = Date.parse(request.updatedAt)
+  const repeated = mockScenario('checks') === 'repeated-runs'
+  const checksState = repeated ? 'success' : mockChecksState(request.number)
+  const check = (name: string, source: string, status: PullRequestCheck['status'], required: boolean, seconds: number, offsetSeconds = 0): PullRequestCheck => {
+    const started = Date.parse(request.updatedAt) + offsetSeconds * 1000
     return {
       name, source, status, required, description: '', url: `${request.url}/checks`,
       checkRunId: null, workflowRunId: null, jobId: null, conclusion: null, output: { title: '', summary: '', text: '' },
@@ -16,12 +18,19 @@ export function buildMockStatus(request: ReviewRequestDetail, githubLogin: strin
       completedAt: status === 'queued' || status === 'in_progress' ? null : new Date(started + seconds * 1000).toISOString(),
     }
   }
-  const checks = [
+  const checks = repeated ? repeatedChecks(request) : [
     check('Lint and build', 'CI', 'success', true, 74),
     check('Unit tests', 'CI', checksState === 'pending' ? 'in_progress' : checksState === 'failure' ? 'failure' : 'success', true, 132),
     check('Deploy preview', 'CI', checksState === 'pending' ? 'queued' : 'skipped', false, 0),
     // One pull request has a long stage, to exercise the "+n more" fold.
-    ...(request.number === 209 ? Array.from({ length: 6 }, (_, index) => check(`Integration shard ${index + 1}`, 'CI', 'success', false, 40 + index)) : []),
+    ...(request.number === 209
+      ? Array.from({ length: 6 }, (_, index) => check(`Integration shard ${index + 1}`, 'CI', 'success', false, 40 + index))
+      : [
+        check('Policy scan', 'Security', checksState === 'pending' ? 'in_progress' : 'success', true, 48, 150),
+        check('Secret detection', 'Security', checksState === 'success' ? 'success' : checksState === 'pending' ? 'queued' : 'skipped', false, 22, 160),
+        check('Staging build', 'Deploy', checksState === 'success' ? 'success' : checksState === 'pending' ? 'queued' : 'skipped', false, 95, 300),
+        check('Smoke checks', 'Deploy', checksState === 'success' ? 'success' : checksState === 'pending' ? 'queued' : 'skipped', false, 31, 310),
+      ]),
   ]
   const blocked = (reason: string) => ({ allowed: false, reason })
   const allowed = { allowed: true, reason: null }

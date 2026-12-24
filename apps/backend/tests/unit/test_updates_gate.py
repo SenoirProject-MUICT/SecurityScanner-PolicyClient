@@ -1,129 +1,88 @@
-"""Server-wide update endpoints require server-level admin access, not just any throwaway workspace."""
+from fastapi.testclient import TestClient
 
-from types import SimpleNamespace
-
-import pytest
-from fastapi import HTTPException
-from starlette.requests import Request
-
-from policydesk_api.services import updates
+from policydesk_api.api.dependencies import get_current_user
+from policydesk_api.main import app
+from policydesk_api.services import platform_setup
 from tests.unit.conftest import make_user
 
 
-def _local_request() -> Request:
-    scope = {
-        "type": "http",
-        "method": "GET",
-        "path": "/api/v1/updates",
-        "headers": [(b"host", b"localhost:8000"), (b"origin", b"http://localhost:5173")],
-        "client": ("127.0.0.1", 12345),
-    }
-    return Request(scope)
-
-
-class FakeTable:
-    def __init__(self, rows: list[dict]) -> None:
-        self._rows = list(rows)
-        self._limit: int | None = None
-        self._orders: list[tuple[str, bool]] = []
-
-    def select(self, *_args):
-        return self
-
-    def eq(self, column: str, value):
-        self._rows = [row for row in self._rows if row.get(column) == value]
-        return self
-
-    def order(self, column: str, desc: bool = False):
-        self._orders.append((column, desc))
-        return self
-
-    def limit(self, count: int):
-        self._limit = count
-        return self
-
-    def maybe_single(self):
-        return self
-
-    def execute(self):
-        rows = list(self._rows)
-        for column, desc in reversed(self._orders):
-            rows.sort(key=lambda row: row.get(column, ""), reverse=desc)
-        if self._limit is not None:
-            rows = rows[: self._limit]
-        return SimpleNamespace(data=rows)
-
-
-class FakeAdmin:
-    def __init__(self, workspaces: list[dict], memberships: list[dict]) -> None:
-        self._tables = {"workspaces": workspaces, "workspace_memberships": memberships}
-
-    def table(self, name: str) -> FakeTable:
-        return FakeTable(self._tables.get(name, []))
-
-
-def test_throwaway_workspace_writer_cannot_access_updates_info_or_start(monkeypatch, settings_env):
+def test_legacy_update_routes_require_platform_ownership(monkeypatch, settings_env):
     settings_env(update_dir="", update_check="false")
-    primary = {"id": "ws-primary", "created_at": "2026-01-01T00:00:00Z"}
-    throwaway = {"id": "ws-throwaway", "created_at": "2026-01-02T00:00:00Z"}
-    memberships = [
-        {"workspace_id": "ws-primary", "user_id": "admin-1", "role": "owner", "status": "active"},
-        {
-            "workspace_id": "ws-primary",
-            "user_id": "member-1",
-            "role": "reviewer",
-            "status": "active",
-        },
-        {
-            "workspace_id": "ws-throwaway",
-            "user_id": "member-1",
-            "role": "security_admin",
-            "status": "active",
-        },
-    ]
-    fake_admin = FakeAdmin([throwaway, primary], memberships)
-    monkeypatch.setattr(updates, "require_security_admin_or_owner", lambda *args: None)
-    monkeypatch.setattr(updates, "get_admin_client", lambda: fake_admin, raising=False)
-    monkeypatch.setattr(
-        updates,
-        "is_active_owner",
-        lambda _client, ws_id, user_id: any(
-            m["workspace_id"] == ws_id
-            and m["user_id"] == user_id
-            and m["role"] == "owner"
-            and m["status"] == "active"
-            for m in memberships
-        ),
-        raising=False,
-    )
-
-    member = make_user("member-1")
-    with pytest.raises(HTTPException) as info_err:
-        updates.get_info(member, "ws-throwaway", _local_request())
-    assert info_err.value.status_code == 403
-
-    with pytest.raises(HTTPException) as start_err:
-        updates.start(member, "ws-throwaway", "v1.0.0", _local_request())
-    assert start_err.value.status_code == 403
-
-    # The founding workspace's owner still passes.
-    admin = make_user("admin-1")
-    result = updates.get_info(admin, "ws-primary", _local_request())
-    assert result["enabled"] is False
+    client = TestClient(app)
+    path = "/api/v1/updates?workspace_id=unrelated-workspace"
+    assert client.get(path).status_code == 401
+    user = make_user("workspace-owner")
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: user)
+    monkeypatch.setattr(platform_setup, "is_platform_owner", lambda _: False)
+    assert client.get(path).status_code == 403
+    assert client.post(path, json={"version": "v1.9.0"}).status_code == 403
+    monkeypatch.setattr(platform_setup, "is_platform_owner", lambda _: True)
+    assert client.get(path).json()["enabled"] is False
 
 
-def test_configured_update_admin_emails_override_primary_workspace(monkeypatch, settings_env):
-    settings_env(
-        update_dir="",
-        update_check="false",
-        update_admin_emails='["ops-1@example.com"]',
-    )
-    monkeypatch.setattr(updates, "require_security_admin_or_owner", lambda *args: None)
+def test_platform_update_supplies_changelog_without_the_legacy_endpoint(monkeypatch, settings_env):
+    from policydesk_api.services import updates
 
-    ops = make_user("ops-1")
-    other = make_user("other-1")
+    settings_env(update_check="true")
+    release = {
+        "version": "99.0.0",
+        "tag": "v99.0.0",
+        "publishedAt": None,
+        "url": "https://github.com/example/zentra/releases/tag/v99.0.0",
+        "notes": "Some breaking changes.",
+        "breaking": True,
+        "hasMigrations": True,
+    }
+    monkeypatch.setattr(updates, "_releases", lambda: ([release], None))
+    monkeypatch.setattr(updates, "_enabled", lambda: True)
+    monkeypatch.setattr(platform_setup, "is_platform_owner", lambda _: True)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: make_user("owner"))
 
-    assert updates.get_info(ops, "ws-any", _local_request())["enabled"] is False
-    with pytest.raises(HTTPException) as err:
-        updates.get_info(other, "ws-any", _local_request())
-    assert err.value.status_code == 403
+    info = TestClient(app).get("/api/v1/platform/update").json()
+
+    assert info["latest"] == release
+    assert info["releases"] == [release]
+    assert info["releasesBehind"] == 1
+
+
+def test_platform_update_checks_preflight_and_preserves_supervisor_protocol(
+    monkeypatch, settings_env, tmp_path
+):
+    import json
+
+    from policydesk_api.services import updates
+
+    settings_env(update_dir=str(tmp_path), update_check="true")
+    owner = make_user("platform-owner")
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: owner)
+    monkeypatch.setattr(platform_setup, "is_platform_owner", lambda _: True)
+    monkeypatch.setattr(updates, "APP_VERSION", "1.0.0")
+    monkeypatch.setattr(updates, "_releases", lambda: ([{"tag": "v1.9.0"}], None))
+    calls = []
+
+    def record(*args, **kwargs):
+        calls.append(kwargs)
+        return True
+
+    monkeypatch.setattr(updates.administration, "rpc", record)
+    monkeypatch.setattr(updates, "_preflight", lambda _: {"ok": False, "manualSteps": ["Restart"]})
+    origin = {"Origin": "http://localhost:5173"}
+    client = TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 54321))
+    path = "/api/v1/platform/update"
+    response = client.post(path, json={"version": "v1.9.0"}, headers=origin)
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]["manualSteps"] == ["Restart"]
+    assert client.post(path, json={"version": "v2.0.0"}, headers=origin).status_code == 422
+    assert not (tmp_path / "request.json").exists()
+    assert calls == []
+
+    monkeypatch.setattr(updates, "_preflight", lambda _: {"ok": True})
+    response = client.post(path, json={"version": "v1.9.0"}, headers=origin)
+    assert response.status_code == 202, response.text
+    token = response.json()["token"]
+    assert json.loads((tmp_path / "request.json").read_text()) == {
+        "version": "v1.9.0",
+        "token": token,
+    }
+    assert calls == [{"p_actor": owner.id, "p_action": "update.requested", "p_version": "v1.9.0"}]
+    assert client.post(path, json={"version": "v1.9.0"}, headers=origin).status_code == 409

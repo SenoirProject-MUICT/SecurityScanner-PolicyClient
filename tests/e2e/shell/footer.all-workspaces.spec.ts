@@ -13,33 +13,33 @@ async function openAllWorkspaces(page: import('@playwright/test').Page) {
 }
 
 test.describe('All workspaces: personal destinations', () => {
-  test('Account settings opens the default workspace’s account page @smoke @regression', async ({ page }) => {
+  test('Account opens the Settings overlay on All workspaces @smoke @regression', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    const id = await openAllWorkspaces(page)
+    await openAllWorkspaces(page)
     await profileMenuButton(page).click()
-    await page.getByRole('menuitem', { name: 'Account settings' }).click()
-    await expect(page).toHaveURL(new RegExp(`/${id}/settings$`))
-    await expect(page.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible()
+    await page.getByRole('menuitem', { name: 'Account', exact: true }).click()
+    await expect(page).toHaveURL(/\/\?settings=account$/)
+    await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { level: 2, name: 'Account', exact: true })).toBeVisible()
   })
 
-  test('App settings opens the default workspace’s app settings @smoke @regression', async ({ page }) => {
+  test('Settings opens the overlay from the gear on All workspaces @smoke @regression', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    const id = await openAllWorkspaces(page)
+    await openAllWorkspaces(page)
     await quickSettingsButton(page).click()
-    await quickSettingsMenu(page).getByRole('menuitem', { name: 'App settings' }).click()
-    await expect(page).toHaveURL(new RegExp(`/${id}/app-settings$`))
-    await expect(page.getByRole('heading', { level: 1, name: 'App settings', exact: true })).toBeVisible()
+    await quickSettingsMenu(page).getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await expect(page).toHaveURL(/\/\?settings=account$/)
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
   })
 
   test('both work from the phone header @mobile', async ({ page }) => {
-    const id = await openAllWorkspaces(page)
+    await openAllWorkspaces(page)
     await quickSettingsButton(page).click()
-    await quickSettingsMenu(page).getByRole('menuitem', { name: 'App settings' }).click()
-    await expect(page).toHaveURL(new RegExp(`/${id}/app-settings$`))
-
+    await quickSettingsMenu(page).getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    await expect(page).toHaveURL(/\/\?settings=/)
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
     await page.goto('/')
     await profileMenuButton(page).click()
-    await page.getByRole('dialog', { name: 'Account menu' }).getByRole('link', { name: 'Account settings' }).click()
-    await expect(page).toHaveURL(new RegExp(`/${id}/settings$`))
+    await page.getByRole('dialog', { name: 'Account menu' }).getByRole('button', { name: 'Account', exact: true }).click()
+    await expect(page).toHaveURL(/\/\?settings=account$/)
   })
 })

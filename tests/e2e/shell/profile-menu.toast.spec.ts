@@ -14,7 +14,10 @@ test.describe('Profile menu over a bottom toast', () => {
    */
   test('clears a displayed toast and still opens with its personal destinations @mobile @a11y', async ({ page }) => {
     const { workspaceId } = await openMockWorkspace(page)
-    await page.goto(`/${workspaceId}/repositories?github=confirm&token=e2e&installation=1`)
+    // Connect one account, then finish connecting a second: the server refuses it, and says why in a toast.
+    await page.goto(`/${workspaceId}/repositories?github=confirm&token=mock-choose&installation=48213907`)
+    await expect(page.getByRole('tab', { name: /Repositories/ })).toBeVisible()
+    await page.goto(`/${workspaceId}/repositories?github=confirm&token=mock-choose&installation=2002`)
 
     const toastItem = page.locator('[data-sonner-toast]').filter({ hasText: 'Could not connect GitHub' })
     await expect(toastItem).toBeVisible()
@@ -26,7 +29,7 @@ test.describe('Profile menu over a bottom toast', () => {
     await profileMenuButton(page).click()
     const sheet = page.getByRole('dialog', { name: 'Account menu' })
     await expect(sheet).toBeVisible()
-    await expect(sheet.getByRole('link', { name: 'Account settings' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Account', exact: true })).toBeVisible()
     await expect(sheet.getByRole('link', { name: 'App settings' })).toHaveCount(0)
     await expect(sheet.getByRole('button', { name: 'Sign out' })).toBeVisible()
   })

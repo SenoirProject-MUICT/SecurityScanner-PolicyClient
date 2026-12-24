@@ -25,8 +25,11 @@ export default defineConfig<Options>({
   workers: Number(process.env.E2E_WORKERS) || (CI ? 4 : 2),
   retries: CI ? 2 : 1,
   forbidOnly: CI,
+  maxFailures: 0,
   // CI shards the run; the blobs are merged into one HTML report afterwards.
-  reporter: CI ? [['blob'], ['list'], ['github']] : [['list'], ['html', { open: 'never' }]],
+  reporter: CI ? [['blob'], ['list'], ['github'],
+    ...(process.env.PLAYWRIGHT_GATE_REPORT ? [['./scripts/ci/playwright-gate-reporter.ts'] as [string]] : []),
+  ] : [['list'], ['html', { open: 'never' }]],
   // @live needs real GitHub, so it only runs when asked for.
   grepInvert: process.env.E2E_LIVE ? undefined : /@live/,
   use: {
@@ -48,7 +51,8 @@ export default defineConfig<Options>({
     command: mockServer,
     cwd: 'apps/client',
     url: mockUrl,
-    env: { VITE_DATA_MODE: 'mock', VITE_MOCK_DELAY_MS: '50' },
+    // The help site is built from the test pages, so its specs do not depend on what docs/help says.
+    env: { VITE_DATA_MODE: 'mock', VITE_MOCK_DELAY_MS: '50', HELP_TEST_PAGES_DIR: 'tests/e2e/help/fixtures' },
     timeout: 180_000,
     // Another checkout's server on this port would silently test the wrong code.
     reuseExistingServer: false,

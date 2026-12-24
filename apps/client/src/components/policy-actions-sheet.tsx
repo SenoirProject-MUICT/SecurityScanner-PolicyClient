@@ -5,6 +5,7 @@ import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/com
 import { PolicyStatusBadge } from '@/components/policy-status-badge'
 import { PolicyLabelDot } from '@/components/policy-label-badge'
 import type { Policy } from '@/libs/policies'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 
 const CLOSE_AFTER = 80
 
@@ -56,7 +57,7 @@ export function PolicyActionsSheet({ policy, canEdit, canDelete, onOpenChange, o
       <div className="policy-actions-handle" data-slot="policy-sheet-handle" aria-hidden="true" onPointerDown={startDrag} />
       {policy && <>
         <SheetHeader className="policy-actions-head">
-          <SheetTitle className="policy-actions-title">{policy.name}</SheetTitle>
+          <SheetTitle className="policy-actions-title">{formatPolicyDisplayName(policy.name)}</SheetTitle>
           <div className="policy-actions-meta">
             <PolicyStatusBadge policy={policy} icon />
             {policy.labels.map((label) => <PolicyLabelDot label={label} key={label} />)}

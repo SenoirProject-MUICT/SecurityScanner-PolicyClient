@@ -1,5 +1,7 @@
 export type AuthUser = { id: string; email: string; name: string; avatarUrl: string | null }
 export type AuthService = {
+  /** Whether this device holds a sign-in. Reads storage only; the server may still reject it. */
+  hasStoredSession(): boolean
   getCurrentUser(): Promise<AuthUser | null>
   signIn(email: string, password: string): Promise<AuthUser>
   signUp(email: string, password: string, name: string): Promise<AuthUser | null>

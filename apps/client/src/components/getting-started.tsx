@@ -1,13 +1,16 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef } from 'react'
+import { useSearchParams } from 'react-router'
 import { Check, ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SectionHeading } from '@/components/app-shell'
 import { Skeleton } from '@/components/ui/skeleton'
 import { POLICY_STARTERS, type PolicyStarter } from '@/constants/policy-starters'
 import { useGithubStatus, useRepositoryConnections } from '@/libs/repositories/hooks'
-import { useWorkspaceJoinCodes, useWorkspaceMembers } from '@/libs/workspaces/hooks'
-import { rememberSetupCardShown, wasSetupCardShown } from '@/libs/policies/overview-cards'
+import { serializeSetupGuide } from '@/libs/shell-cards/snooze'
+import { readStored, writeStored } from '@/libs/shell-cards/storage'
+import { useTeamStep } from '@/libs/shell-cards/team-step'
 import { useAuth } from '@/stores/auth-store'
+import { setupGuideKey } from '@/libs/shell-cards/storage'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
 type Props = {
@@ -28,10 +31,21 @@ export function GettingStarted({ workspaceName, isOwner, canCreate, onCreatePoli
   const team = useTeamStep(isOwner)
   const github = useGithubStep(isOwner)
   const progressKey = useSetupKey()
+  const examples = useRef<HTMLDetailsElement>(null)
+  const [params, setParams] = useSearchParams()
+  const wantsExamples = params.get('examples') === '1'
+
+  // The sidebar's "Use an example" lands here asking for the starter choices: open them and move to the first.
+  useEffect(() => {
+    if (!wantsExamples) return
+    if (examples.current) examples.current.open = true
+    examples.current?.querySelector<HTMLElement>('li button')?.focus()
+    setParams((current) => { const next = new URLSearchParams(current); next.delete('examples'); return next }, { replace: true })
+  }, [wantsExamples, setParams])
 
   // Remember who started setup here, so the dashboard can offer the next step later.
   useEffect(() => {
-    if (isOwner && !localStorage.getItem(progressKey)) localStorage.setItem(progressKey, 'open')
+    if (isOwner && !readStored(progressKey)) writeStored(progressKey, serializeSetupGuide({ state: 'open' }))
   }, [isOwner, progressKey])
 
   return <section aria-label="Getting started" className="getting-started">
@@ -45,7 +59,7 @@ export function GettingStarted({ workspaceName, isOwner, canCreate, onCreatePoli
           <h2>Add your first policy</h2>
           <p>A rule your team agrees to follow.</p>
           <Button className="primary-action" onClick={() => onCreatePolicy()}><Plus data-icon="inline-start" /> Create policy</Button>
-          <details>
+          <details ref={examples}>
             <summary><span>Start from an example</span><ChevronDown aria-hidden="true" /></summary>
             <ul>
               {POLICY_STARTERS.map((starter) => <li key={starter.name}><button type="button" onClick={() => onCreatePolicy(starter)}>{starter.name}</button></li>)}
@@ -99,51 +113,6 @@ function LoadingStep({ className = '', hasDetail = false }: { className?: string
   </div>
 }
 
-/**
- * One line on the dashboard for the step still left after the first policy. Only for the owner
- * who started setup in this browser — inviting people is theirs alone — and gone once someone
- * else is in the workspace.
- */
-export function SetupNextStep({ isOwner, onNavigate }: Pick<Props, 'isOwner' | 'onNavigate'>) {
-  const team = useTeamStep(isOwner)
-  const progressKey = useSetupKey()
-  const { user } = useAuth()
-  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const [dismissed, setDismissed] = useState(false)
-  const progressOpen = localStorage.getItem(progressKey) === 'open'
-  const enabled = isOwner && !dismissed && progressOpen
-  const loading = team.isLoading
-  const shown = enabled && !loading && !team.error && !team.done
-  // Before the team request answers, hold the card's own shape only if it was here last visit.
-  // Reserving it every time would leave a gap for people whose setup is finished and for whom the
-  // setup flag is still 'open'.
-  const remembered = enabled && wasSetupCardShown(user?.id, workspaceId)
-
-  useEffect(() => {
-    if (dismissed || !progressOpen) { rememberSetupCardShown(user?.id, workspaceId, false); return }
-    // Someone else's workspace (or a role we do not know yet) says nothing about the card.
-    if (!isOwner) return
-    if (!loading) rememberSetupCardShown(user?.id, workspaceId, shown)
-  }, [dismissed, progressOpen, isOwner, loading, shown, user?.id, workspaceId])
-
-  if (!enabled || (loading && !remembered) || team.error || team.done) return null
-
-  function hide() {
-    rememberSetupCardShown(user?.id, workspaceId, false)
-    localStorage.setItem(progressKey, 'hidden')
-    // This button is about to disappear; leave keyboard users on the page's main action.
-    document.querySelector<HTMLElement>('.section-heading button')?.focus()
-    setDismissed(true)
-  }
-
-  return <aside className="setup-next" aria-label="Finish setting up" aria-busy={loading || undefined}>
-    <SetupCount done={2} isLoading={loading} />
-    <p><strong>Next: invite your team</strong><span>{team.detail}</span></p>
-    <Button variant="outline" disabled={loading} onClick={() => onNavigate('/workspace-management?section=members')}>Invite people</Button>
-    <Button variant="ghost" disabled={loading} onClick={hide}>Hide</Button>
-  </aside>
-}
-
 /** Workspace, first policy and team. GitHub is optional, so it is not counted. */
 function SetupCount({ done, isLoading = false }: { done: number; isLoading?: boolean }) {
   return <div className="setup-count">
@@ -175,32 +144,7 @@ function StepLink({ title, detail, done, onClick }: { title: string; detail: str
 function useSetupKey() {
   const { user } = useAuth()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  return `policydesk-setup:v1:${user?.id}:${workspaceId}`
-}
-
-/** Read from the member list and join codes, never from what the user has clicked. */
-function useTeamStep(isOwner: boolean) {
-  const { user } = useAuth()
-  const members = useWorkspaceMembers()
-  const joinCodes = useWorkspaceJoinCodes()
-  const [now] = useState(() => Date.now())
-
-  const others = members.members.filter((member) => member.userId !== user?.id && member.status !== 'disabled')
-  const invited = others.filter((member) => member.status === 'invited').length
-  const people = others.length - invited + 1
-  const hasOpenCode = joinCodes.codes.some((code) => !code.revokedAt && Date.parse(code.expiresAt) > now)
-  const done = others.length > 0
-
-  return {
-    done,
-    isLoading: members.isLoading,
-    error: members.error,
-    title: done ? (people > 1 ? `${people} people in this workspace` : `${invited} ${invited === 1 ? 'invitation' : 'invitations'} pending`) : isOwner ? 'Invite your team' : 'Meet your team',
-    detail: members.isLoading ? 'Checking…'
-      : members.error ? 'Couldn’t check who is here'
-      : hasOpenCode ? 'Join code not used yet'
-      : 'Only you so far',
-  }
+  return setupGuideKey(user?.id, workspaceId)
 }
 
 function useGithubStep(isOwner: boolean) {

@@ -1,5 +1,5 @@
 from datetime import UTC, date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -53,20 +53,70 @@ def _validate_effective_date(value: str | None) -> str | None:
     return parsed
 
 
-class PolicyInput(BaseModel):
+_NAME_DESCRIPTION = "Human-readable policy name."
+_DESCRIPTION_HELP = "Policy summary and rule details."
+_LABELS_DESCRIPTION = "Workspace label names attached to the policy."
+_SEVERITY_DESCRIPTION = (
+    "How serious it is if this policy is broken. Lowercase: `low`, `medium` or `high`. "
+    "New and existing policies default to `medium`, never null."
+)
+
+PolicySeverity = Literal["low", "medium", "high"]
+
+
+class PolicyEditableFields(BaseModel):
+    """Shared base for user-editable policy fields.
+
+    Both ``PolicyInput`` and ``PolicyResponse`` inherit from this model, and
+    ``services.policies.MATERIAL_FIELDS`` is derived from its field names.
+    Any field added here is therefore treated as material (editing it on an
+    approved policy reopens review when policy review is enabled).
+    """
+
     model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
 
-    name: str = Field(min_length=1, max_length=MAX_POLICY_NAME_LENGTH)
-    description: str = Field(default="", max_length=10000)
-    labels: list[str] = Field(default_factory=list, max_length=MAX_POLICY_LABELS)
+    name: Annotated[str, Field(description=_NAME_DESCRIPTION)]
+    description: Annotated[str, Field(description=_DESCRIPTION_HELP)] = ""
+    labels: Annotated[list[str], Field(description=_LABELS_DESCRIPTION)] = Field(
+        default_factory=list
+    )
+    effective_from: str | None = Field(
+        default=None, description="Optional ISO date (YYYY-MM-DD) when the policy starts applying."
+    )
+    effective_until: str | None = Field(
+        default=None, description="Optional ISO date (YYYY-MM-DD) when the policy stops applying."
+    )
+    severity: PolicySeverity = Field(
+        default="medium",
+        description=_SEVERITY_DESCRIPTION,
+    )
+
+
+class PolicyInput(PolicyEditableFields):
+    name: Annotated[
+        str,
+        Field(min_length=1, max_length=MAX_POLICY_NAME_LENGTH, description=_NAME_DESCRIPTION),
+    ]
+    description: Annotated[
+        str,
+        Field(max_length=10000, description=_DESCRIPTION_HELP),
+    ] = ""
+    labels: Annotated[
+        list[str],
+        Field(max_length=MAX_POLICY_LABELS, description=_LABELS_DESCRIPTION),
+    ] = Field(default_factory=list)
     # Authors keep a draft or save the policy. Anything but "draft" means "save it";
     # the workspace's review setting decides whether that submits or publishes.
-    status: Literal["draft", "pending", "active"] = "draft"
-    effective_from: str | None = None
-    effective_until: str | None = None
+    status: Literal["draft", "pending", "active"] = Field(
+        default="draft",
+        description="Requested workflow state on save. The workspace review setting decides the resulting status.",
+    )
     # The acting user's calendar date, used to record "scheduled" activity consistently
     # with the status badge the client renders. Optional: the server falls back to UTC.
-    local_date: str | None = None
+    local_date: str | None = Field(
+        default=None,
+        description="Optional caller local ISO date (YYYY-MM-DD) used for activity logging.",
+    )
 
     @field_validator("name")
     @classmethod
@@ -132,6 +182,91 @@ class PolicyInput(BaseModel):
 class PolicyUpdateInput(PolicyInput):
     expected_version: int = Field(ge=1)
 
+    # Omitted severity means "unchanged". Defaults are not validated, so `None` only ever means
+    # omitted: a sent `null` is refused, and the published schema offers neither null nor a default.
+    severity: PolicySeverity = Field(  # ty: ignore[no-matching-overload]
+        default=None,
+        description=_SEVERITY_DESCRIPTION,
+        json_schema_extra=lambda schema: schema.pop("default", None),
+    )
+
+
+PolicyStatus = Literal["draft", "pending", "active", "inactive", "rejected"]
+
+
+class PolicyResponse(PolicyEditableFields):
+    """Canonical API representation of a policy record (single source of truth for OpenAPI)."""
+
+    id: str = Field(description="Unique policy identifier (UUID).")
+    workspace_id: str = Field(description="Workspace that owns this policy (UUID).")
+    status: PolicyStatus = Field(
+        description="Workflow status of the policy. Only 'active' policies are enabled."
+    )
+    owner_id: str = Field(
+        default="",
+        description="User ID of the policy creator (UUID), or empty string if unavailable.",
+    )
+    created_by: str = Field(
+        default="",
+        description="Display name of the member who created the policy.",
+    )
+    created_by_avatar_url: str | None = Field(
+        default=None,
+        description="Public avatar URL of the creator when uploaded.",
+    )
+    created_at: str = Field(description="ISO 8601 timestamp when the policy was created.")
+    updated_at: str = Field(description="ISO 8601 timestamp when the policy was last updated.")
+    version: int = Field(
+        default=1,
+        ge=1,
+        description="Content version incremented on every material edit.",
+    )
+    submitted_by: str | None = Field(
+        default=None,
+        description="User ID of the member who last submitted the policy for review.",
+    )
+    submitted_at: str | None = Field(
+        default=None,
+        description="ISO 8601 timestamp of the last review submission.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_nullable_defaults(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        normalized = dict(data)
+        if normalized.get("description") is None:
+            normalized["description"] = ""
+        if normalized.get("labels") is None:
+            normalized["labels"] = []
+        if normalized.get("owner_id") is None:
+            normalized["owner_id"] = ""
+        if normalized.get("created_by") is None:
+            normalized["created_by"] = ""
+        if not normalized.get("version"):
+            normalized["version"] = 1
+        if normalized.get("severity") not in ("low", "medium", "high"):
+            normalized["severity"] = "medium"
+        return normalized
+
+
+class PolicyPageResponse(BaseModel):
+    """Paginated policy collection returned by the external policies endpoint."""
+
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+    items: list[PolicyResponse] = Field(description="Policies matching the requested filters.")
+    limit: int = Field(ge=1, description="Maximum number of policies requested for this page.")
+    offset: int = Field(ge=0, description="Zero-based index of the first returned policy.")
+    total: int = Field(ge=0, description="Total number of matching policies in the workspace.")
+
+
+class ErrorResponse(BaseModel):
+    """Standard error payload returned by the API."""
+
+    detail: str = Field(description="Human-readable explanation of the error.")
+
 
 class PolicyStatusInput(BaseModel):
     model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
@@ -189,3 +324,25 @@ class ReviewDecisionInput(BaseModel):
     @classmethod
     def _valid_local_date(cls, value: str | None) -> str | None:
         return _validate_local_date(value)
+
+
+class PolicyVersionResponse(BaseModel):
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+    id: str
+    workspace_id: str
+    policy_id: str
+    version: int = Field(ge=1, le=2_147_483_647)
+    name: str
+    description: str = ""
+    labels: list[str] = Field(default_factory=list)
+    effective_from: str | None = None
+    effective_until: str | None = None
+    severity: PolicySeverity = Field(
+        default="medium",
+        description=_SEVERITY_DESCRIPTION,
+    )
+    status: Literal["draft", "pending", "active", "inactive", "rejected"]
+    created_by: str | None = None
+    created_by_name: str = ""
+    created_at: str | None = None

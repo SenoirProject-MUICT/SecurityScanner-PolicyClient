@@ -1,25 +1,29 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { profileMenuButton, quickSettingsButton } from '../support/sidebar'
+import { quickSettingsButton } from '../support/sidebar'
+import { fakePlatformAdmin } from '../support/admin'
 
-test.skip(({ mode }) => mode !== 'mock', 'The profile menu is drawn by the mock client.')
+test.skip(({ mode }) => mode !== 'mock', 'The Settings menu is drawn by the mock client.')
 
-test.describe('App settings entry', () => {
-  test('opens from Quick settings with its breadcrumb and keeps Account settings reachable @smoke', async ({ page }) => {
-    const { workspaceId } = await openMockWorkspace(page)
+test.describe('Installation settings entry', () => {
+  test('finds GitHub in Settings search and keeps Account in that same dialog @smoke', async ({ page }) => {
+    await fakePlatformAdmin(page)
+    const { workspaceId } = await openMockWorkspace(page, { path: '/policies' })
 
     await quickSettingsButton(page).click()
-    await page.getByRole('menuitem', { name: 'App settings' }).click()
-
-    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/app-settings$`))
-    await expect(page.getByRole('heading', { level: 1, name: 'App settings', exact: true })).toBeVisible()
-    await expect(page.locator('.workspace-breadcrumb')).toContainText('App settings')
-
-    await profileMenuButton(page).click()
-    await page.getByRole('menuitem', { name: 'Account settings' }).click()
-
-    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/settings$`))
-    await expect(page.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible()
-    await expect(page.locator('.workspace-breadcrumb')).toContainText('Account settings')
+    await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Settings' })
+    const search = dialog.getByRole('combobox', { name: 'Search settings' })
+    await search.fill('who can install')
+    await search.press('ArrowDown')
+    await search.press('Enter')
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/policies\\?settings=admin-github$`))
+    await expect(dialog.getByRole('heading', { name: 'GitHub App', exact: true })).toBeVisible()
+    await expect(dialog.getByText('This workspace', { exact: true })).toHaveCount(0)
+    await dialog.getByRole('tab', { name: 'Account', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/policies\\?settings=account$`))
+    await page.goBack()
+    await expect(dialog).toBeHidden()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/policies$`))
   })
 })

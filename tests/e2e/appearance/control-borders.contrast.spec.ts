@@ -133,7 +133,7 @@ for (const theme of themes) {
       await expect.poll(
         () => current.evaluate((element) => getComputedStyle(element).borderTopColor),
         { message: 'disabled password border' },
-      ).toBe(theme === 'light' ? 'rgb(232, 236, 230)' : 'rgb(58, 58, 58)')
+      ).toBe(theme === 'light' ? 'rgb(232, 236, 230)' : 'oklch(0.29 0 0)')
     })
   })
 }

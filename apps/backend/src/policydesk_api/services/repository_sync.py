@@ -6,13 +6,17 @@ from typing import Any, Literal
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations import github
 from policydesk_api.integrations.github import (
+    GitHubAccessDenied,
     GitHubApp,
     GitHubError,
     GitHubNotFound,
+    GitHubUnauthorized,
     get_github_app,
 )
 from policydesk_api.integrations.github_pull_requests import get_checks_state
 from policydesk_api.repositories import repository_integrations as repository
+from policydesk_api.repositories import scan_reviews
+from policydesk_api.services import notifications, scan_checks
 
 logger = logging.getLogger("policydesk.api.repository_sync")
 
@@ -34,6 +38,12 @@ def repository_values(connection: dict, repo: github.Repository) -> dict:
         "html_url": _clean_text(repo.html_url) or "",
         "default_branch": _clean_text(repo.default_branch) or "",
         "is_private": repo.is_private,
+        "description": _clean_text(repo.description) or None,
+        "language": _clean_text(repo.language) or None,
+        "stargazers_count": max(0, int(repo.stargazers_count)),
+        "forks_count": max(0, int(repo.forks_count)),
+        "visibility": repo.visibility,
+        "provider_updated_at": _clean_text(repo.updated_at) or None,
     }
 
 
@@ -96,6 +106,8 @@ def sync_connection(connection: dict) -> None:
         repository.update_connection_sync(
             admin, connection["id"], connection["workspace_id"], str(error)
         )
+        if isinstance(error, (GitHubUnauthorized, GitHubAccessDenied, GitHubNotFound)):
+            notify_connection_lost(connection)
         raise
     linked = [row for row in rows if row["is_linked"]]
     # Mark them all before importing any, so the page never sees a gap where nothing looks busy.
@@ -104,10 +116,22 @@ def sync_connection(connection: dict) -> None:
         [row["id"] for row in linked],
         connection["workspace_id"],
         {"sync_status": "syncing", "sync_error": None},
+        connection_id=connection["id"],
     )
     repository.update_connection_sync(admin, connection["id"], connection["workspace_id"], None)
     for repository_row in linked:
-        _sync_repository(admin, app, connection, repository_row)
+        # A disconnect can land during a long import: stop before fetching anything for it.
+        if _still_connected(admin, connection, repository_row):
+            _sync_repository(admin, app, connection, repository_row)
+
+
+def notify_connection_lost(connection: dict) -> None:
+    day = datetime.now(UTC).date().isoformat()
+    notifications.notify_workspace(
+        connection["workspace_id"],
+        "workspace.github_connection_lost",
+        dedupe_key=f"gh-conn-lost:{connection['id']}:{day}",
+    )
 
 
 def sync_new_connection(connection: dict) -> None:
@@ -132,7 +156,11 @@ def sync_repositories(connection: dict, repository_ids: list[str]) -> None:
     for repository_row in repository.list_repository_rows(
         admin, connection["workspace_id"], connection["id"]
     ):
-        if repository_row["is_linked"] and repository_row["id"] in repository_ids:
+        if (
+            repository_row["is_linked"]
+            and repository_row["id"] in repository_ids
+            and _still_connected(admin, connection, repository_row)
+        ):
             _sync_repository(admin, app, connection, repository_row)
 
 
@@ -144,6 +172,20 @@ def refresh_pull_request(connection: dict, repository_row: dict, number: int) ->
         connection,
         repository_row,
         app.get_pull_request(connection["installation_id"], repository_row["full_name"], number),
+    )
+
+
+def refresh_scanner_pull_request(
+    connection: dict, repository_row: dict, app: GitHubApp, pull: dict
+) -> None:
+    # The PR mirror stays on the normal installation token: the scanner token is down-scoped
+    # (no statuses:read), so reusing it would turn the stored checks_state into null.
+    _store_pull_request(
+        get_admin_client(),
+        app,
+        connection,
+        repository_row,
+        github.parse_pull_request(pull),
     )
 
 
@@ -162,58 +204,90 @@ def reconcile_all() -> dict[str, int]:
                 connection["installation_id"],
                 error,
             )
+        except Exception:
+            failed += 1
+            logger.exception("Reconciliation crashed connection_id=%s", connection["id"])
     return {"connections": len(connections), "failed": failed}
 
 
 def _mirror_repositories(admin: Any, app: GitHubApp, connection: dict) -> list[dict]:
     visible = app.list_installation_repositories(connection["installation_id"])
-    known = {
-        row["provider_repository_id"]
-        for row in repository.list_repository_rows(
-            admin, connection["workspace_id"], connection["id"]
-        )
-    }
+    visible_ids = [repo.id for repo in visible]
+    workspace_id = connection["workspace_id"]
+    # Includes disconnected rows: one that returns keeps its id, history and link choice.
+    existing = repository.list_repository_rows(admin, workspace_id)
     # The repositories picked while installing are followed; ones that appear later wait in the picker.
-    link_new = not known
-    rows = repository.upsert_repository_rows(
-        admin, [repository_values(connection, repo) for repo in visible if repo.id in known]
+    link_new = not any(
+        row["connection_id"] == connection["id"] or row["provider_repository_id"] in visible_ids
+        for row in existing
     )
-    rows += repository.upsert_repository_rows(
+    saved = repository.mirror_connection_repositories(
         admin,
-        [
-            dict(repository_values(connection, repo), is_linked=link_new)
-            for repo in visible
-            if repo.id not in known
-        ],
+        connection["id"],
+        workspace_id,
+        [dict(repository_values(connection, repo), is_linked=link_new) for repo in visible],
     )
-    repository.delete_request_rows_outside_workspace(
-        admin, [row["id"] for row in rows], connection["workspace_id"]
-    )
-    repository.delete_repositories_except(
-        admin, connection["id"], connection["workspace_id"], [repo.id for repo in visible]
-    )
-    return rows
+    if saved["disconnected"]:
+        app.forget_tokens(repository_ids=set(saved["disconnected"]))
+    return saved["repositories"]
+
+
+def _still_connected(admin: Any, connection: dict, repository_row: dict) -> bool:
+    row = repository.get_repository_row(admin, repository_row["id"], connection["workspace_id"])
+    return bool(row) and row["connection_id"] == connection["id"]
 
 
 def _sync_repository(admin: Any, app: GitHubApp, connection: dict, repository_row: dict) -> None:
     _set_sync_status(admin, repository_row, "syncing")
     try:
-        _sync_pull_requests(admin, app, connection, repository_row)
+        heads = _sync_pull_requests(admin, app, connection, repository_row)
+        _import_missed_scans(admin, connection, repository_row, heads)
     except GitHubError as error:
-        _set_sync_status(admin, repository_row, "failed", str(error))
+        failure = str(error)
     except Exception:
         logger.exception("Repository sync crashed repository_id=%s", repository_row["id"])
-        _set_sync_status(
-            admin,
-            repository_row,
-            "failed",
-            "Sync stopped because of an unexpected error. Try again.",
-        )
+        failure = "Sync stopped because of an unexpected error. Try again."
     else:
         _set_sync_status(admin, repository_row, "succeeded")
+        return
+    if not _still_connected(admin, connection, repository_row):
+        return
+    _set_sync_status(admin, repository_row, "failed", failure)
+    day = datetime.now(UTC).date().isoformat()
+    notifications.notify_workspace(
+        connection["workspace_id"],
+        "workspace.github_sync_failed",
+        data={"repository": repository_row["full_name"]},
+        dedupe_key=f"gh-sync-failed:{repository_row['id']}:{day}",
+    )
 
 
-def _sync_pull_requests(admin: Any, app: GitHubApp, connection: dict, repository_row: dict) -> None:
+def _import_missed_scans(
+    admin: Any, connection: dict, repository_row: dict, heads: list[str]
+) -> None:
+    """The first sync after a gap: read what was scanned meanwhile before anything is sent."""
+    # A disconnect clears last_synced_at, so a failed first sync is tried again.
+    if not repository_row.get("last_gap_ended_at") or repository_row.get("last_synced_at"):
+        return
+    if not scan_reviews.has_scans(admin, repository_row["workspace_id"], repository_row["id"]):
+        return  # nothing older that could be sent
+    # Imported here: scan_reconciliation imports this module.
+    from policydesk_api.services import scan_reconciliation
+
+    server_errors = []
+    for head in dict.fromkeys(heads):
+        scan_reconciliation.import_runs(
+            connection, repository_row, head, server_errors=server_errors
+        )
+    if server_errors:
+        raise server_errors[0]  # the sync fails, so the next one tries again
+    scan_checks.deliver_pending(repository_row["id"])
+
+
+def _sync_pull_requests(
+    admin: Any, app: GitHubApp, connection: dict, repository_row: dict
+) -> list[str]:
+    """Returns the head commits of the open pull requests."""
     installation_id, full_name = connection["installation_id"], repository_row["full_name"]
     known_open = {
         row["provider_request_id"]: row["number"]
@@ -231,14 +305,21 @@ def _sync_pull_requests(admin: Any, app: GitHubApp, connection: dict, repository
         except GitHubNotFound:
             continue
         _store_pull_request(admin, app, connection, repository_row, pr)
+    return [pr.head_sha for pr in open_requests]
 
 
 def _store_pull_request(
-    admin: Any, app: GitHubApp, connection: dict, repository_row: dict, pr: github.PullRequest
+    admin: Any,
+    app: GitHubApp,
+    connection: dict,
+    repository_row: dict,
+    pr: github.PullRequest,
 ) -> None:
     # Always refetch files: skipping "unchanged" requests would never repair a run that stopped between these writes.
     files = app.list_pull_request_files(
-        connection["installation_id"], repository_row["full_name"], pr.number
+        connection["installation_id"],
+        repository_row["full_name"],
+        pr.number,
     )
     checks_state = get_checks_state(
         app,
@@ -262,5 +343,9 @@ def _set_sync_status(
     if status == "succeeded":
         values["last_synced_at"] = datetime.now(UTC).isoformat()
     repository.update_repository_row(
-        admin, repository_row["id"], repository_row["workspace_id"], values
+        admin,
+        repository_row["id"],
+        repository_row["workspace_id"],
+        values,
+        connection_id=repository_row["connection_id"],
     )

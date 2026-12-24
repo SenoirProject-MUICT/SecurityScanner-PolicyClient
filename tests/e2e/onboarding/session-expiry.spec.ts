@@ -5,12 +5,12 @@ test.describe('session expiry and sign-out', () => {
   test('signing out in one tab redirects a second open tab to sign-in @regression', async ({ team }) => {
     const firstTab = await team.as('member')
     await firstTab.goto(`/${team.workspaceId}/policies`)
-    await expect(firstTab.getByRole('heading', { name: 'All policies' })).toBeVisible()
+    await expect(firstTab.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
 
     const secondTab = await firstTab.context().newPage()
     try {
       await secondTab.goto(`/${team.workspaceId}/policies`)
-      await expect(secondTab.getByRole('heading', { name: 'All policies' })).toBeVisible()
+      await expect(secondTab.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
 
       await signOutFromApp(firstTab)
       await expect(firstTab).toHaveURL(/\/login/)
@@ -25,7 +25,7 @@ test.describe('session expiry and sign-out', () => {
 
     const page = await team.as('owner')
     await page.goto(`/${team.workspaceId}/policies`)
-    await expect(page.getByRole('heading', { name: 'All policies' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Policies', exact: true })).toBeVisible()
 
     await page.evaluate(() => {
       window.localStorage.setItem(

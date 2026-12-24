@@ -1,7 +1,7 @@
 // Checks, mergeability, and the writes on a pull request, as the fake GitHub plays them.
 const run = (name, workflow, status, conclusion, required, seconds = 60) => ({ kind: 'run', name, workflow, status, conclusion, required, seconds })
 
-export const FULL_PERMISSIONS = { metadata: 'read', pull_requests: 'write', contents: 'write', checks: 'write', statuses: 'read', actions: 'read' }
+export const FULL_PERMISSIONS = { metadata: 'read', members: 'read', pull_requests: 'write', contents: 'write', checks: 'write', statuses: 'read', actions: 'read' }
 export const USER_LOGIN = 'mona-reviewer'
 
 export function sampleChecks(number) {
@@ -73,7 +73,7 @@ export function graphql(state, { query, variables }, viewer) {
         pullRequest: {
           title: pull.title, state: pull.mergedAt ? 'MERGED' : pull.state.toUpperCase(), isDraft: pull.draft,
           mergeable: pull.mergeable ?? 'MERGEABLE', mergeStateStatus: mergeState(pull), reviewDecision: pull.reviewDecision ?? null,
-          viewerCanUpdate: canWrite, headRefOid: headSha(pull), headRefName: pull.head, baseRefName: 'main',
+          viewerCanUpdate: pull.viewerCanUpdate ?? canWrite, headRefOid: headSha(pull), headRefName: pull.head, baseRefName: 'main',
           mergeTitle: `Merge pull request #${pull.number} from ${owner}/${pull.head}`, mergeBody: pull.title,
           squashTitle: `${pull.title} (#${pull.number})`, squashBody: '* first commit', commits,
         },

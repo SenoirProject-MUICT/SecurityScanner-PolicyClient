@@ -46,7 +46,8 @@ CI uses [Nx affected](https://nx.dev/docs/features/ci-features/affected) to run 
 
 | You changed | CI runs |
 | --- | --- |
-| Only documentation (`*.md`, `docs/`) | nothing |
+| A help page (`docs/help`) or `scripts/help` | help content check (`pnpm help:check`) and client build |
+| Only other documentation (`*.md`, `docs/`) | nothing |
 | `apps/client` | client lint/typecheck/build, mock, stack and visual tests |
 | `apps/backend` (not migrations) | backend checks, stack tests |
 | `apps/backend/supabase` | migrations check, backend checks, stack tests |
@@ -140,9 +141,31 @@ Check every changed image before committing it. [`docs/visual-testing.md`](docs/
 - The API is the only writer of protected tables. Keep row-level security and grants that way.
 - Tick the database box in the pull request template.
 
+### How to add a policy field
+
+On the backend, editable policy fields live in `PolicyEditableFields` (`apps/backend/src/policydesk_api/schemas/policy.py`), which `PolicyInput` and `PolicyResponse` both inherit from. `services.policies.MATERIAL_FIELDS` is derived from `PolicyEditableFields.model_fields` — **any field added to `PolicyEditableFields` automatically becomes material**, meaning editing it on an approved policy increments `version` and reopens review when policy review is enabled. If a new editable field should *not* reopen review, exclude it from `MATERIAL_FIELDS` explicitly.
+
+What still needs manual edits on the backend:
+- `PolicyInput` re-declares `name`, `description`, and `labels` to add input length constraints (shared descriptions are kept in constants) so `PolicyResponse` stays lenient for historical rows.
+- `PolicyResponse._coerce_nullable_defaults` explicitly lists which nullable DB columns coerce to `""`, `[]`, or `1`.
+- `services.policies._map_policy` is used by **both** existing client routes and the external route (`list_policy_page`), and stays lenient so unexpected DB values cannot turn into `500` responses. Any new field returned by the API (including the external route) must be added to `_map_policy`.
+- The repository uses `.select("*")` and does not list column names.
+
+To add a new policy field:
+
+1. **Database migration** — add a timestamped SQL file in `apps/backend/supabase/migrations/` adding the column to `public.policies`, and update `apps/backend/supabase/schema.sql` to match.
+2. **Backend schema & serializer** — add the field to `PolicyEditableFields` (if user-editable; note the `MATERIAL_FIELDS` effect above) or `PolicyResponse` (if system-managed). Add input validation constraints on `PolicyInput` and update `_coerce_nullable_defaults` / `services.policies._map_policy` if the column can be `null` or is returned by existing client routes.
+3. **Frontend types & API client** (until OpenAPI TypeScript generation is added) — update `Policy` (and `PolicyFields` / `toPolicyPayload` if editable) in `apps/client/src/libs/policies/types.ts` and `apps/client/src/libs/policies/api.ts`.
+4. **Frontend UI & mocks** (if displayed or edited) — update `apps/client/src/components/policy-editor-dialog.tsx`, `apps/client/src/constants/policy.ts`, `apps/client/src/libs/policies/mock.ts`, and `apps/client/src/libs/policy-assistant/mock.ts`.
+5. **Tests & docs** — update fake row fixtures in `apps/backend/tests/unit/test_policy_status_rules.py`, `apps/backend/tests/unit/test_policy_activity.py`, and `apps/backend/tests/unit/test_enabled_policies.py`, plus the pages in `docs/help/api/` if consumer-visible.
+
+> **Known follow-ups for full single source of truth:**
+> - Generate `apps/client` TypeScript policy types directly from FastAPI's `/openapi.json` (e.g. with `openapi-typescript`).
+> - Align frontend/backend length limits (`POLICY_NAME_MAX_LENGTH` is `80` in `apps/client/src/constants/policy.ts` vs `160` in `schemas/policy.py`; `POLICY_SUMMARY_MAX_LENGTH` is `500` vs `10000`).
+
 ## CI, for maintainers
 
-- `.github/workflows/ci.yml` (**Policy Platform**) runs on pull requests, pushes to `main`, every 6 hours and by hand. A `plan` job decides which jobs run from `.github/ci-rules.yml`; see `.github/workflows/README.md` for the table, the `ci:full` and `ci:skip-e2e` labels and the Discord setup. Each group of jobs lives in its own `ci-*.yml`, so checks read `Policy Platform / Client / Lint and build`, `Policy Platform / E2E / stack (1/3)` and so on.
+- `.github/workflows/ci.yml` (**Policy Platform**) runs on pull requests, pushes to `main`, every 3 hours and by hand. A `plan` job decides which jobs run from `.github/ci-rules.yml`; see `.github/workflows/README.md` for the table, the `ci:full` and `ci:skip-e2e` labels and the Discord setup. Each group of jobs lives in its own `ci-*.yml`, so checks read `Policy Platform / Client / Lint and build`, `Policy Platform / E2E / stack (1/3)` and so on. Post-run issue tracking and Discord notifications run in `ci-notify.yml` (**Policy Platform follow-up**) via `workflow_run`.
 - The branch ruleset should require only **CI result**, which fails if any job it covers fails or is cancelled. Add a new group to its `needs`.
 - `fork-follow-up.yml` finds CI runs by the name `Policy Platform`; rename both together.
 - What each file affects is set by `nx.json`, `.nxignore` and the `project.json` files. Skipped jobs count as passing. Nx Cloud is off.

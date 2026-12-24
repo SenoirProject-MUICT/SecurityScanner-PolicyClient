@@ -141,6 +141,12 @@ class World:
         self.db.join(W_MAIN, "admin", "security_admin")
         self.db.join(W_MAIN, "reviewer", "reviewer")
         self.db.join(W_OTHER, "attacker", "owner")
+        self.platform_owner: str | None = "owner"
+        monkeypatch.setattr(
+            setup.platform_setup,
+            "is_platform_owner",
+            lambda user_id: user_id == self.platform_owner,
+        )
         http = httpx.Client(transport=httpx.MockTransport(self.github.handler))
 
         def current_app():
@@ -165,7 +171,6 @@ class World:
             workspace,
             options.get("target", "personal"),
             options.get("organization"),
-            options.get("public", False),
             options.get("confirm_replace", False),
         )
 
@@ -207,8 +212,11 @@ def test_start_builds_the_manifest_for_a_personal_account(world):
     assert manifest["redirect_url"] == "https://api.test/api/v1/integrations/github/app/callback"
     assert manifest["callback_urls"] == ["https://api.test/api/v1/integrations/github/callback"]
     assert manifest["url"] == "https://app.test"
-    assert manifest["public"] is False
+    assert manifest["public"] is True
     assert manifest["default_permissions"]["pull_requests"] == "write"
+    # An organization can only be connected by its owner, and reading who that is needs this one.
+    assert manifest["default_permissions"]["members"] == "read"
+    assert {"workflow_run", "check_run", "push"} <= set(manifest["default_events"])
     assert (
         manifest["hook_attributes"]["url"] == "https://api.test/api/v1/integrations/github/webhook"
     )
@@ -258,11 +266,14 @@ def test_a_personal_app_takes_no_organization(world):
         ("reviewer", W_MAIN),  # a member, but a reviewer
         ("admin", W_MAIN),  # a security admin who owns nothing
         ("attacker", W_MAIN),  # owns another workspace, not a member of this one
+        ("elsewhere-owner", W_MAIN),  # a security admin here who owns another workspace
         ("stranger", W_MAIN),
         ("owner", W_OTHER),  # owns W_MAIN but is not a member of W_OTHER
     ],
 )
-def test_only_an_owner_who_belongs_to_the_workspace_can_start(world, user_id, workspace):
+def test_only_this_workspaces_owner_can_start(world, user_id, workspace):
+    world.db.join(W_MAIN, "elsewhere-owner", "security_admin")
+    world.db.join(W_OTHER, "elsewhere-owner", "owner")
     with pytest.raises(HTTPException) as refused:
         world.start(user_id, workspace)
 
@@ -280,13 +291,45 @@ def test_a_pending_member_cannot_start(world):
     assert refused.value.status_code == 403
 
 
-def test_the_decided_rule_lets_a_member_who_owns_another_workspace_start(world):
-    # Decided rule: an active member here who owns at least one workspace. A plain reviewer or security admin
-    # who owns nothing is refused (see above).
-    world.db.join(W_MAIN, "mixed", "reviewer")
-    world.db.join(W_OTHER, "mixed", "owner")
+# --- the server's first App ---
 
-    assert world.start("mixed", W_MAIN)["state"]
+
+@pytest.mark.parametrize("platform_owner", ["someone-else", None])
+def test_a_workspace_owner_cannot_create_the_first_app(world, platform_owner):
+    world.platform_owner = platform_owner
+
+    with pytest.raises(HTTPException) as refused:
+        world.start("attacker", W_OTHER, confirm_replace=True)
+
+    assert refused.value.status_code == 403
+    assert "platform owner" in refused.value.detail
+    assert world.store.states == {}
+
+
+@pytest.mark.parametrize("platform_owner", ["someone-else", None])
+def test_a_platform_owner_removed_while_on_github_cannot_finish(world, platform_owner):
+    state = world.start()["state"]
+    world.platform_owner = platform_owner
+
+    assert error_reason(complete_url(APP_SECRETS["code"], state, None)) == "not_admin"
+    assert world.store.row is None
+    assert world.github.conversions == []
+
+
+def test_status_offers_creating_the_first_app_to_the_platform_owner_only(world):
+    assert setup.status(world.user("owner"), W_MAIN)["canManage"] is True
+    assert setup.status(world.user("attacker"), W_OTHER)["canManage"] is False
+
+    world.connect()
+
+    assert setup.status(world.user("attacker"), W_OTHER)["canManage"] is True
+
+
+def test_replacing_does_not_need_the_platform_owner(world):
+    world.connect()
+    world.platform_owner = None
+
+    assert world.connect(confirm_replace=True).startswith("https://github.com/")
 
 
 # --- completing ---
@@ -386,7 +429,7 @@ def test_an_expired_state_returns_to_the_workspace(world):
         url = complete_url("code", start["state"], None)
 
     assert error_reason(url) == "expired_state"
-    assert url.startswith(f"https://app.test/{W_MAIN}/repositories?")
+    assert url.startswith(f"https://app.test/{W_MAIN}/workspace-management?section=integrations&")
     assert world.github.conversions == []
 
 
@@ -421,6 +464,7 @@ def test_a_cross_workspace_attacker_cannot_land_a_connection_in_another_workspac
     with pytest.raises(HTTPException):
         world.start("attacker", W_MAIN)
     # ...and a state they mint for their own workspace cannot be re-pointed: the workspace is signed.
+    world.platform_owner = "attacker"
     own = world.start("attacker", W_OTHER)["state"]
     payload, _, signature = own.partition(".")
     import base64
@@ -885,7 +929,10 @@ def test_the_callback_never_redirects_anywhere_else(world, monkeypatch):
     client = TestClient(app)
     for outcome, expected in (
         (setup.SetupOutcome("error", workspace_id="//evil.test"), "https://app.test/?"),
-        (setup.SetupOutcome("error", workspace_id="ws"), "https://app.test/ws/repositories?"),
+        (
+            setup.SetupOutcome("error", workspace_id="ws"),
+            "https://app.test/ws/workspace-management?section=integrations&",
+        ),
         (
             setup.SetupOutcome("install", app_slug="x", install_state="s"),
             "https://github.com/apps/x/",

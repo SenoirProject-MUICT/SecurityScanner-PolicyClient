@@ -1,0 +1,69 @@
+/* Version compare dialog and its small trigger. Diff marks are never colour-only: every changed
+   row has a visible +, − or ± marker, added text is underlined, removed text is struck through,
+   and each inline change carries a screen-reader label. */
+.version-compare-trigger { height: auto; min-height: 24px; padding: 0 2px; color: var(--text-secondary); font-size: var(--type-sm); font-weight: 500; line-height: var(--leading-sm); text-decoration: underline; text-decoration-color: var(--border-control); text-underline-offset: 3px; }
+.version-compare-trigger:hover { color: var(--text-primary); background: transparent; text-decoration-color: currentColor; }
+.version-compare-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+
+/* The editor's shared dialog shell gives the compare view its phone bottom sheet and close button. */
+@media (min-width: 768px) {
+  .policy-dialog.policy-version-compare-dialog { width: min(100% - 32px, 760px); max-width: 760px; }
+}
+.version-compare-scroll { display: grid; flex: 1 1 auto; align-content: start; min-height: 0; gap: 16px; padding: 12px 24px 24px; overflow-y: auto; overscroll-behavior: contain; }
+.version-compare-state { min-height: 240px; }
+
+.version-compare-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 10px; }
+.version-compare-field { display: grid; min-width: 0; gap: 6px; }
+.version-compare-field > label { color: var(--text-muted); font-size: var(--type-xs); font-weight: 500; line-height: var(--leading-xs); }
+.version-compare-field select { width: 100%; min-width: 0; min-height: 40px; padding: 8px 28px 8px 12px; color: var(--text-primary); background: var(--surface-input); border: 1px solid var(--border-control); border-radius: var(--radius-control); font: inherit; font-size: var(--type-sm); line-height: var(--leading-sm); cursor: pointer; text-overflow: ellipsis; }
+.version-compare-field select:hover { border-color: var(--border-strong); }
+.version-compare-field select:focus-visible { border-color: var(--focus-ring); outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.version-compare-arrow { display: grid; min-height: 40px; place-items: center; color: var(--text-subtle); font-size: 16px; }
+
+.version-compare-overview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.version-compare-summary { margin: 0; color: var(--text-secondary); font-size: var(--type-sm); font-variant-numeric: tabular-nums; line-height: var(--leading-sm); }
+.version-compare-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; padding: 0; color: var(--text-muted); font-size: var(--type-xs); line-height: var(--leading-xs); list-style: none; }
+.version-compare-legend-item { display: inline-flex; align-items: center; gap: 4px; }
+
+.version-compare-diff { display: grid; gap: 2px; }
+.version-compare-line { display: grid; grid-template-columns: 18px 28px minmax(0, 1fr); align-items: start; gap: 8px; padding: 4px 8px; border-radius: 6px; }
+.version-compare-line--added { background: color-mix(in srgb, var(--success-surface) 65%, transparent); }
+.version-compare-line--removed { background: color-mix(in srgb, var(--danger-surface) 65%, transparent); }
+.version-compare-line--changed { background: var(--surface-subtle); }
+.version-compare-marker { display: inline-grid; justify-items: center; color: var(--text-muted); font-size: 14px; font-weight: 600; line-height: 1.6; }
+.version-compare-marker--added { color: var(--success-text); }
+.version-compare-marker--removed { color: var(--danger-text); }
+.version-compare-marker--changed { color: var(--text-secondary); }
+.version-compare-number { color: var(--text-subtle); font-size: var(--type-xs); font-variant-numeric: tabular-nums; line-height: 22px; text-align: right; user-select: none; }
+.version-compare-text { min-width: 0; color: var(--text-primary); font-size: 14px; line-height: 22px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.version-compare-segment { color: var(--text-primary); border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.version-compare-segment--added { background: var(--success-surface); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 2px; }
+.version-compare-segment--removed { background: var(--danger-surface); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+
+.version-compare-fold-row { padding: 2px 0; }
+.version-compare-fold-button { display: flex; width: 100%; min-height: 36px; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px; color: var(--text-secondary); background: transparent; border: 0; border-radius: var(--radius-item); font: inherit; font-size: var(--type-sm); font-weight: 500; line-height: var(--leading-sm); cursor: pointer; }
+.version-compare-fold-button:hover { color: var(--text-primary); background: var(--surface-subtle); }
+.version-compare-fold-button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.version-compare-fold-icon { width: 15px; height: 15px; flex: none; }
+
+.version-compare-skeleton { display: grid; gap: 16px; }
+.version-compare-skeleton-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.version-compare-skeleton-field { height: 40px; border-radius: var(--radius-control); }
+.version-compare-skeleton-rows { display: grid; gap: 10px; }
+.version-compare-skeleton-row { height: 18px; border-radius: 6px; }
+.version-compare-skeleton-row:nth-child(2n) { width: 88%; }
+.version-compare-skeleton-row:nth-child(3n) { width: 70%; }
+.version-compare-skeleton-row:nth-child(4n) { width: 94%; }
+
+@media (max-width: 767px) {
+  .version-compare-trigger { min-height: 44px; padding: 0 4px; font-size: var(--type-base); }
+  .version-compare-scroll { gap: 14px; padding: 8px 20px 16px; }
+  .version-compare-controls { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .version-compare-arrow { display: none; }
+  .version-compare-field select { min-height: 44px; font-size: 16px; }
+  .version-compare-line { grid-template-columns: 16px 22px minmax(0, 1fr); gap: 6px; padding: 3px 6px; }
+  .version-compare-fold-button { min-height: 44px; }
+  .version-compare-skeleton-controls { grid-template-columns: 1fr; }
+  .version-compare-skeleton-field { height: 44px; }
+  .version-compare-skeleton-field:nth-child(2) { display: none; }
+}

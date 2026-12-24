@@ -1,5 +1,5 @@
 import { apiRequest, ApiRoute, HttpMethod, queryString } from '@/libs/api/client'
-import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyToggleStatus } from './types'
+import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyToggleStatus, PolicyVersion } from './types'
 
 export const apiPolicyRepository: PolicyRepository = {
   list(workspaceId) {
@@ -35,6 +35,12 @@ export const apiPolicyRepository: PolicyRepository = {
   listActivity(workspaceId) {
     return apiRequest<PolicyActivity[]>(`${ApiRoute.policies.activity}?${queryString({ workspace_id: workspaceId })}`)
   },
+  listVersions(id, workspaceId) {
+    return apiRequest<PolicyVersion[]>(`${ApiRoute.policies.versions(id)}?${queryString({ workspace_id: workspaceId })}`)
+  },
+  getVersion(id, version, workspaceId) {
+    return apiRequest<PolicyVersion>(`${ApiRoute.policies.version(id, version)}?${queryString({ workspace_id: workspaceId })}`)
+  },
 }
 
 function toPolicyPayload(input: PolicyInput) {
@@ -42,6 +48,8 @@ function toPolicyPayload(input: PolicyInput) {
     name: input.name,
     description: input.description,
     labels: input.labels,
+    // Left out, the server keeps the current value (medium for a new policy).
+    severity: input.severity,
     status: input.status,
     effectiveFrom: input.effectiveFrom,
     effectiveUntil: input.effectiveUntil,

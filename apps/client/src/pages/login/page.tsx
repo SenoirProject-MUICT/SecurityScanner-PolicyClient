@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { useForm, useFormState } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Navigate, useLocation, useNavigate, Link } from 'react-router'
 import { ArrowRight, Check, Fingerprint, LockKeyhole } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -15,6 +15,9 @@ import { BrandLogo } from '@/components/brand-logo'
 import { BRAND } from '@/constants/brand'
 import { isPasswordWithinByteLimit, PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
 import { signInRateLimitMessage } from '@/libs/auth/rate-limit'
+import { usePublicMaintenance } from '@/libs/platform/hooks'
+import { MaintenancePage } from '@/components/maintenance/maintenance-page'
+import { useMaintenanceStore } from '@/stores/maintenance-store'
 
 const email = z.email('Enter a valid email address.')
 // The length rule belongs to new passwords only; sign-in just needs whatever the account already has.
@@ -40,6 +43,9 @@ export function LoginPage() {
   const form = useForm<Values>({ resolver: zodResolver(isCreating ? signUpSchema : signInSchema), defaultValues: { name: '', email: '', password: '' } })
   // useFormState rather than form.formState, which the React Compiler can leave showing a stale render.
   const { errors, isSubmitting } = useFormState({ control: form.control })
+  const maintenance = usePublicMaintenance({ poll: false })
+  const maintenanceActive = useMaintenanceStore((state) => state.active)
+  if (maintenanceActive) return <MaintenancePage />
   if (user) return <Navigate to="/" replace />
   const redirectTo = (location.state as { from?: string } | null)?.from ?? '/'
 
@@ -152,6 +158,12 @@ export function LoginPage() {
             {!isCreating && <button type="button" className="forgot-link" onClick={() => setMessage('Password recovery is not available yet. Contact your workspace administrator.')}>Forgot password?</button>}
             <Button type="submit" className="login-submit" disabled={isSubmitting}>{isSubmitting ? 'One moment…' : isCreating ? 'Create account' : 'Sign in'}<ArrowRight size={15} /></Button>
           </form>
+          <p className="login-help">Connecting a tool? <Link to="/help/api">Read the API guide</Link></p>
+          {maintenance.data?.enabled && (
+            <p className="demo-hint" role="status">
+              {BRAND.name} is in maintenance. Only the platform owner can sign in.
+            </p>
+          )}
           <div className="login-switch">{isCreating ? 'Already have an account?' : `New to ${BRAND.name}?`} <button type="button" onClick={switchMode}>{isCreating ? 'Sign in' : 'Create an account'}</button></div>
           {!isProd && <><div className="login-divider"><span>OR</span></div><Button variant="outline" className="demo-button" onClick={() => void continueAsDemo()}><Fingerprint size={15} /> Continue as demo user</Button><p className="demo-hint"><LockKeyhole size={12} /> Mock sign-in stays on this device. Any valid email works.</p></>}
           {isProd && <p className="demo-hint"><LockKeyhole size={12} /> Authentication is securely handled by {BRAND.name}.</p>}

@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { sectionLink, sections, settingsNav, settingsPath } from './support'
+import { sectionLink, sections, settingsPath } from './support'
 
 test.describe('Workspace settings sections follow the URL', () => {
   test('opening each section writes it to the address bar @smoke', async ({ team }) => {
@@ -31,25 +31,22 @@ test.describe('Workspace settings sections follow the URL', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Policy review' })).toBeVisible()
   })
 
-  for (const value of ['nonsense', 'integrations', 'notifications']) {
-    test(`?section=${value} falls back to General @regression`, async ({ team }) => {
-      const page = await team.as('owner')
-      await page.goto(settingsPath(team.workspaceId, value))
-      await expect(page.getByRole('heading', { level: 1, name: 'General' })).toBeVisible()
-      await expect(page).toHaveURL(/section=general$/)
-    })
-  }
+  test('?section=nonsense falls back to General @regression', async ({ team }) => {
+    const page = await team.as('owner')
+    await page.goto(settingsPath(team.workspaceId, 'nonsense'))
+    await expect(page.getByRole('heading', { level: 1, name: 'General' })).toBeVisible()
+    await expect(page).toHaveURL(/section=general$/)
+  })
 
-  test('Integrations and Notifications are disabled and say they are coming @a11y', async ({ team }) => {
+  test('Integrations opens the GitHub workspace integration section @a11y', async ({ team }) => {
     const page = await team.as('owner')
     await page.goto(settingsPath(team.workspaceId))
-    for (const name of ['Integrations', 'Notifications']) {
-      const item = settingsNav(page).getByRole('link', { name: new RegExp(`^${name}`) })
-      await expect(item).toHaveAttribute('aria-disabled', 'true')
-      await expect(item).toHaveAccessibleDescription('Coming in a later update')
-      await item.click({ force: true })
-      await expect(page.getByRole('heading', { level: 1, name: 'General' })).toBeVisible()
-    }
+    const item = sectionLink(page, 'Integrations')
+    await expect(item).not.toHaveAttribute('aria-disabled', 'true')
+    await item.click()
+    await expect(page).toHaveURL(/section=integrations$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Integrations' })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'GitHub', exact: true })).toBeVisible()
   })
 
   test('the page has no "Workspace settings" title of its own @regression', async ({ team }) => {
@@ -75,7 +72,7 @@ test.describe('Workspace settings sections follow the URL', () => {
     await expect(sidebar.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
   })
 
-  test('a Security admin and a Reviewer cannot reach any section @regression', async ({ team }) => {
+  test('a Security admin and a Reviewer cannot reach owner-only settings @regression', async ({ team }) => {
     for (const persona of ['security_admin', 'reviewer'] as const) {
       const page = await team.as(persona)
       await page.goto(settingsPath(team.workspaceId, 'danger'))

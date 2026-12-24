@@ -2,12 +2,15 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
-import { canCreatePolicy, canDeletePolicies, canWritePolicies } from '@/libs/workspaces/permissions'
+import { canChangePolicyStatus, canCreatePolicy, canDeletePolicies, canWritePolicies } from '@/libs/workspaces/permissions'
 import { toast } from 'sonner'
 import { PoliciesSection } from '@/components/policies-section'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
+import { StarterPolicyPicker } from '@/components/starter-policy-picker'
+import type { PolicyStarter } from '@/constants/policy-starters'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { usePolicies } from '@/libs/policies/hooks'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import type { Policy, PolicyDraftInput } from '@/libs/policies'
 
 export function PoliciesPage() {
@@ -17,7 +20,10 @@ export function PoliciesPage() {
   const canEdit = canWritePolicies(role)
   const canDelete = canDeletePolicies(role)
   const canCreate = canCreatePolicy(role)
+  const canReview = canChangePolicyStatus(role)
   const [openedHere, setEditorOpen] = useState(false)
+  const [starterPickerOpen, setStarterPickerOpen] = useState(false)
+  const [starter, setStarter] = useState<PolicyStarter | undefined>()
   const [editing, setEditing] = useState<Policy | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Policy | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -29,10 +35,23 @@ export function PoliciesPage() {
 
   function changeEditorOpen(open: boolean) {
     setEditorOpen(open)
+    if (!open) setStarter(undefined)
     if (open || !requested) return
     const next = new URLSearchParams(searchParams)
     next.delete('new')
     setSearchParams(next, { replace: true })
+  }
+
+  function openBlankEditor() {
+    setStarter(undefined)
+    setEditorOpen(true)
+  }
+
+  function selectStarter(nextStarter: PolicyStarter) {
+    if (!canCreate) return
+    setStarterPickerOpen(false)
+    setStarter(nextStarter)
+    setEditorOpen(true)
   }
 
   async function save(input: PolicyDraftInput, signal?: AbortSignal): Promise<Policy> {
@@ -47,7 +66,8 @@ export function PoliciesPage() {
         return created
       }
       setEditorOpen(false)
-      toast.success(savedLabel(created), { description: created.name })
+      setStarter(undefined)
+      toast.success(savedLabel(created), { description: formatPolicyDisplayName(created.name) })
       // Replace the ?new=1 entry, so Back does not open the editor again.
       navigate(`/policies/${created.id}`, { replace: requested })
       return created
@@ -62,11 +82,11 @@ export function PoliciesPage() {
     try {
       const saved = await update(editing.id, input, expectedVersion ?? editing.version)
       if (signal?.aborted) {
-        toast.success('Policy updated before you cancelled', { description: saved.name })
+        toast.success('Policy updated before you cancelled', { description: formatPolicyDisplayName(saved.name) })
         return saved
       }
       setEditing(null)
-      toast.success('Policy updated', { description: saved.name })
+      toast.success('Policy updated', { description: formatPolicyDisplayName(saved.name) })
       return saved
     } catch (cause) {
       if (!signal?.aborted) toast.error('Could not update policy', { description: getMessage(cause) })
@@ -93,7 +113,7 @@ export function PoliciesPage() {
     setDeleteError('')
     try {
       await remove(deleteTarget.id)
-      toast.success('Policy deleted', { description: deleteTarget.name })
+      toast.success('Policy deleted', { description: formatPolicyDisplayName(deleteTarget.name) })
       setDeleteTarget(null)
     } catch (cause) {
       setDeleteError(getMessage(cause))
@@ -103,11 +123,12 @@ export function PoliciesPage() {
   }
 
   return <>
-    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={() => setEditorOpen(true)} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} onEdit={setEditing} onDelete={requestDelete} />
+    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={openBlankEditor} onOpenStarters={canCreate ? () => setStarterPickerOpen(true) : undefined} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} canReview={canReview} onEdit={setEditing} onDelete={requestDelete} />
+    <StarterPolicyPicker open={canCreate && starterPickerOpen} onOpenChange={setStarterPickerOpen} onSelect={selectStarter} />
     {/* One editor at a time: each one registers a router blocker for unsaved changes. */}
     {editing
       ? <PolicyEditorDialog open policy={editing} onOpenChange={(open) => { if (!open) setEditing(null) }} onSave={saveUpdate} onReloadLatest={reloadLatestEditingPolicy} />
-      : <PolicyEditorDialog open={editorOpen} policy={null} onOpenChange={changeEditorOpen} onSave={save} />}
+      : <PolicyEditorDialog open={editorOpen} policy={null} starter={starter} onOpenChange={changeEditorOpen} onSave={save} />}
     <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null) }}>
       <AlertDialogContent className="delete-dialog">
         <AlertDialogHeader>

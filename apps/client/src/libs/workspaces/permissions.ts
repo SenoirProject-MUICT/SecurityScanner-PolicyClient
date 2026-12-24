@@ -114,3 +114,28 @@ export function canActOnPullRequests(role: WorkspaceRole | null | undefined): bo
 export function canDraftWithAI(role: WorkspaceRole | null | undefined): boolean {
   return isWriter(role)
 }
+
+/** Creating, viewing and revoking workspace API keys: security admins and the owner. */
+export function canManageApiKeys(role: WorkspaceRole | null | undefined): boolean {
+  return isWriter(role)
+}
+
+/** Taking, reassigning and deciding security reviews, and reading the risk types: security admins and the owner. */
+export function canReviewScans(role: WorkspaceRole | null | undefined): boolean {
+  return isWriter(role)
+}
+
+/** Adding and removing the workspace's risk types: owner only. */
+export function canManageRiskTypes(role: WorkspaceRole | null | undefined): boolean {
+  return isOwner(role)
+}
+
+/** Opening the scanner setup pull request for a repository: security admins and the owner. */
+export function canSetUpScanner(role: WorkspaceRole | null | undefined): boolean {
+  return isWriter(role)
+}
+
+/** Training samples, download history and retention settings are restricted to workspace administrators. */
+export function canAccessTrainingData(role: WorkspaceRole | null | undefined): boolean {
+  return isWriter(role)
+}

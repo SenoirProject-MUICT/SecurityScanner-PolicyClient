@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { OUT_OF_DATE_AFTER_MS } from '../../../apps/client/src/libs/repositories/sync-health'
 import { horizontalOverflow } from '../support/app'
 import { expect, test, type Team } from '../support/fixtures'
+import { githubRegion } from '../support/github'
 
 test.skip(({ mode }) => mode !== 'mock', 'Uses the mock client’s sample GitHub account.')
 
@@ -9,7 +10,7 @@ type Stored = { connection: { status: string; syncError: string | null; lastSync
 
 async function connect(team: Team) {
   const page = await team.as('admin')
-  await page.goto(`/${team.workspaceId}/repositories`)
+  await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
   await page.getByRole('button', { name: 'Connect GitHub' }).click()
   await expect(repositories(page)).toBeVisible()
   return page
@@ -42,12 +43,12 @@ const syncMenu = (page: Page) => page.getByRole('main').getByRole('button', { na
 const notice = (page: Page) => page.getByRole('status', { name: 'Sync problem' })
 const keyError = 'The GitHub App private key on this server is not valid.'
 
-test.describe('Code review list', () => {
+test.describe('Repository list', () => {
   test('shows each open pull request count with the busiest repositories first @smoke', async ({ team }) => {
     const page = await connect(team)
 
     await expect(page.getByText('5 open pull requests across 3 repositories')).toBeVisible()
-    await expect(repositories(page).getByRole('heading', { name: 'With open pull requests' })).toBeVisible()
+    await expect(repositories(page).getByRole('heading')).toHaveCount(0)
     await expect(repositories(page).getByRole('link')).toContainText(['payments-api', 'policydesk-web', 'infra-config'])
     await expect(row(page, 'policydesk-web')).toHaveAccessibleName(/2 open pull requests, 2 with failing checks, 1 draft/)
     await expect(row(page, 'infra-config')).toHaveAccessibleName(/1 open pull request,/)
@@ -71,8 +72,9 @@ test.describe('Code review list', () => {
       await seed(page, team, { age })
 
       await expect(row(page, 'payments-api')).toBeVisible()
-      await expect(notice(page)).toHaveCount(isOld ? 1 : 0)
-      await expect(repositories(page).getByRole('heading', { name: isOld ? 'Had open pull requests' : 'With open pull requests' })).toBeVisible()
+      await expect(notice(page)).toHaveCount(0)
+      if (isOld) await expect(syncMenu(page)).toHaveAttribute('data-stale', 'true')
+      else await expect(syncMenu(page)).not.toHaveAttribute('data-stale', 'true')
     })
   }
 
@@ -84,7 +86,7 @@ test.describe('Code review list', () => {
     await expect(notice(page)).toContainText(keyError)
     await expect(page.getByText(/5 open pull requests as of /)).toBeVisible()
     await expect(row(page, 'payments-api')).toHaveAccessibleName(/2 open pull requests, as of/)
-    await expect(row(page, 'policydesk-web')).not.toHaveAccessibleName(/failing/)
+    await expect(row(page, 'policydesk-web')).toHaveAccessibleName(/2 open pull requests, as of .+, 2 with failing checks/)
 
     await notice(page).getByRole('button', { name: 'Try again' }).click()
 
@@ -119,21 +121,29 @@ test.describe('Code review list', () => {
 
     await expect(page.getByRole('menu')).toContainText('acme-labs')
     await expect(page.getByRole('menuitem', { name: 'Manage access on GitHub' })).toHaveAttribute('href', /installations/)
-    await page.getByRole('menuitem', { name: 'Disconnect GitHub…' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
-    await expect(syncMenu(page)).toBeFocused()
+    await expect(page.getByRole('menuitem', { name: /Disconnect/ })).toHaveCount(0)
+    await page.getByRole('menuitem', { name: 'GitHub settings' }).click()
 
-    await syncMenu(page).click()
-    await page.getByRole('menuitem', { name: 'Disconnect GitHub…' }).click()
+    // Disconnecting lives in settings only.
+    const disconnect = githubRegion(page).getByRole('button', { name: 'Disconnect acme-labs…' })
+    await disconnect.click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toContainText('security review decisions and their history, and scanner settings are kept')
+    await expect(dialog).toContainText('Imported pull requests and their diffs are deleted')
+    await expect(dialog).toContainText('Scanner API keys keep working until you revoke them')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(disconnect).toBeFocused()
+
+    await disconnect.click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click()
-    await expect(page.getByRole('button', { name: 'Connect GitHub' })).toBeFocused()
+    await expect(githubRegion(page).getByRole('button', { name: 'Connect GitHub' })).toBeFocused()
   })
 
   test('gives a member a suspended connection without admin actions @regression', async ({ team }) => {
     const page = await connect(team)
     await seed(page, team, { status: 'suspended' })
     await team.as('member')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
 
     await expect(notice(page)).toContainText('GitHub suspended this installation.')
     await expect(notice(page).getByRole('button')).toHaveCount(0)

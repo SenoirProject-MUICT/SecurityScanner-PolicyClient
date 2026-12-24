@@ -1,13 +1,14 @@
 import { horizontalOverflow } from '../support/app'
 import { expect, test } from '../support/fixtures'
+import { openPullTab } from '../support/mock-pull'
 import type { Page } from '@playwright/test'
 
 async function openMockPull(page: Page, workspaceId: string, title: string) {
-  await page.goto(`/${workspaceId}/repositories`)
+  await page.goto(`/${workspaceId}/repositories?view=repositories`)
   await page.getByRole('button', { name: 'Connect GitHub' }).click()
   await page.getByRole('link').filter({ hasText: title.startsWith('Rotate') ? 'infra-config' : 'payments-api' }).click()
   await page.getByRole('link').filter({ hasText: title }).click()
-  await expect(page.getByRole('heading', { name: 'Checks' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Merge status' })).toBeVisible()
 }
 
 test.describe('Pull requests in mock mode', () => {
@@ -16,7 +17,9 @@ test.describe('Pull requests in mock mode', () => {
   test('authorize, close and reopen without a backend @smoke', async ({ page, team }) => {
     await team.as('admin')
     await openMockPull(page, team.workspaceId, 'Rotate staging database credentials')
-    await expect(page.getByRole('region', { name: 'Checks' })).toContainText('Checks passed')
+    await expect(page.getByRole('region', { name: 'Merge status' })).toContainText('Checks passed')
+    await openPullTab(page, 'Pipeline')
+    await expect(page.getByRole('region', { name: 'Pipeline' })).toContainText('Passed')
 
     await page.getByRole('button', { name: 'Authorize GitHub' }).click()
     await page.getByRole('button', { name: 'Close pull request', exact: true }).click()
@@ -30,14 +33,15 @@ test.describe('Pull requests in mock mode', () => {
   test('running checks and actions fit a phone screen @mobile', async ({ page, team }) => {
     await team.as('admin')
     await openMockPull(page, team.workspaceId, 'Add per-customer rate limiting')
+    await openPullTab(page, 'Pipeline')
 
-    await expect(page.getByRole('region', { name: 'Checks' })).toContainText('In progress')
+    await expect(page.getByRole('region', { name: 'Pipeline' })).toContainText('In progress')
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
   })
 
   test('keeps a long branch name inside the row on a phone @mobile @regression', async ({ page, team }) => {
     await team.as('admin')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
     await page.getByRole('button', { name: 'Connect GitHub' }).click()
     await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
 

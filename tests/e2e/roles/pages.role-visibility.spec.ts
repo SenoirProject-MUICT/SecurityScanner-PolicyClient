@@ -1,7 +1,4 @@
-import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-
-const githubRegion = (page: Page) => page.getByRole('region', { name: 'GitHub' })
 
 /** Exactly which write controls each role sees on the main pages. */
 test.describe('Overview', () => {
@@ -29,14 +26,15 @@ test.describe('Policies', () => {
     const admin = await team.as('security_admin')
     await admin.goto(`/${team.workspaceId}/policies`)
     // Scoped to the page: the sidebar keeps its own New policy tool for writers.
-    await expect(admin.getByRole('main').getByRole('button', { name: 'New policy' })).toBeVisible()
-    await expect(admin.getByRole('main').getByRole('button', { name: 'Create first policy' })).toBeVisible()
+    // Empty library shows one New policy button inside StateView (plus starter picker).
+    await expect(admin.locator('[data-slot="state-view"]').getByRole('button', { name: 'New policy' })).toBeVisible()
+    await expect(admin.getByRole('main').getByRole('button', { name: 'Use a starter policy' })).toBeVisible()
 
     const reviewer = await team.as('reviewer')
     await reviewer.goto(`/${team.workspaceId}/policies`)
-    await expect(reviewer.getByText('Policies that this workspace’s security admins and owner add will appear here.')).toBeVisible()
+    await expect(reviewer.getByText('Security admins and the owner add policies. You’ll see them here as soon as they do.')).toBeVisible()
     await expect(reviewer.getByRole('main').getByRole('button', { name: 'New policy' })).toHaveCount(0)
-    await expect(reviewer.getByRole('main').getByRole('button', { name: 'Create first policy' })).toHaveCount(0)
+    await expect(reviewer.getByRole('main').getByRole('button', { name: 'Use a starter policy' })).toHaveCount(0)
     await expect(reviewer.getByRole('link', { name: 'Draft with AI' })).toHaveCount(0)
   })
 
@@ -114,24 +112,29 @@ test.describe('Labels', () => {
   })
 })
 
-test.describe('Code review and App settings', () => {
+test.describe('Repository and Workspace GitHub settings', () => {
   for (const persona of ['security_admin', 'reviewer'] as const) {
-    test(`${persona} is told the owner connects GitHub, in both places @regression`, async ({ team }) => {
+    test(`${persona} is told the owner connects GitHub and cannot open Workspace Integrations or Admin GitHub @regression`, async ({ team }) => {
       const page = await team.as(persona)
-      await page.goto(`/${team.workspaceId}/repositories`)
-      await expect(page.getByText('Ask the workspace owner to connect GitHub.')).toBeVisible()
+      const adminReads: string[] = []
+      page.on('request', (request) => { if (new URL(request.url()).pathname === '/api/v1/platform/github') adminReads.push(request.url()) })
+      await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
+      await expect(page.getByText(/^Only a workspace owner can connect it\. Ask /)).toBeVisible()
       await expect(page.getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0)
 
-      await page.goto(`/${team.workspaceId}/app-settings`)
-      await expect(githubRegion(page).getByText('Ask the workspace owner to connect GitHub. Your policies work without it.')).toBeVisible()
-      await expect(githubRegion(page).getByRole('button', { name: /Connect GitHub|Try again/ })).toHaveCount(0)
+      await page.goto(`/${team.workspaceId}/workspace-management?section=integrations`)
+      await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/?$`))
+
+      await page.goto(`/${team.workspaceId}?settings=admin-github`)
+      await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
+      expect(adminReads).toEqual([])
     })
   }
 
-  test('the owner connects GitHub from Code review @smoke', async ({ team, mode }) => {
+  test('the owner connects GitHub from Repository @smoke', async ({ team, mode }) => {
     test.skip(mode !== 'mock', 'the mock client provides the sample repositories')
     const page = await team.as('owner')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
     await page.getByRole('button', { name: 'Connect GitHub' }).click()
     await expect(page.getByRole('link').filter({ hasText: 'payments-api' })).toBeVisible()
   })
@@ -143,23 +146,24 @@ test.describe('Pull request actions (mock data)', () => {
   test('a reviewer reads a pull request with no actions; a security admin may act @regression', async ({ page, team }) => {
     // The owner connects, because only they may.
     await team.as('owner')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
     await page.getByRole('button', { name: 'Connect GitHub' }).click()
     await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
     await page.getByRole('link').filter({ hasText: 'Add per-customer rate limiting' }).click()
 
     await team.as('reviewer')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
     await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
     await page.getByRole('link').filter({ hasText: 'Add per-customer rate limiting' }).click()
     await expect(page.getByText('Merging, closing and reopening pull requests is done by a security admin or the workspace owner.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Merge…' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Close pull request' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Authorize GitHub' })).toHaveCount(0)
-    await expect(page.getByRole('region', { name: 'Checks' })).toBeVisible()
+    await page.getByRole('tab', { name: 'Pipeline' }).click()
+    await expect(page.getByRole('region', { name: 'Pipeline' })).toBeVisible()
 
     await team.as('security_admin')
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
     await page.getByRole('link').filter({ hasText: 'payments-api' }).click()
     await page.getByRole('link').filter({ hasText: 'Add per-customer rate limiting' }).click()
     await expect(page.getByRole('button', { name: 'Authorize GitHub' })).toBeVisible()

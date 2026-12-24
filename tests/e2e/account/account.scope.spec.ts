@@ -5,12 +5,12 @@ test.skip(({ mode }) => mode !== 'mock', 'Account settings are drawn by the mock
 
 test.describe('Account settings scope', () => {
   test('shows only the person’s own account and none of the application settings @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
-    const content = page.locator('.settings-page')
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
+    const content = page.getByRole('tabpanel')
 
-    await expect(content.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible()
-    await expect(content.getByText('Your profile and how you sign in. Changes here apply in every workspace.')).toBeVisible()
-    for (const heading of ['Profile', 'Sign-in', 'Session']) await expect(content.getByRole('heading', { level: 2, name: heading, exact: true })).toBeVisible()
+    await expect(content.getByRole('heading', { level: 2, name: 'Account', exact: true })).toBeVisible()
+    await expect(content.getByText('Your profile and how you sign in. Changes apply in every workspace.')).toBeVisible()
+    for (const heading of ['Profile', 'Sign-in', 'Session']) await expect(content.getByRole('heading', { level: 3, name: heading, exact: true })).toBeVisible()
 
     for (const gone of ['Data connection', 'GitHub code review', 'GitHub', 'About', 'Version', 'YOUR ACCOUNT']) {
       await expect(content.getByText(gone, { exact: true })).toHaveCount(0)
@@ -20,8 +20,8 @@ test.describe('Account settings scope', () => {
   })
 
   test('shows the email as selectable text, not a disabled input @regression', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
-    const content = page.locator('.settings-page')
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
+    const content = page.getByRole('tabpanel')
 
     const email = content.getByText('alex@example.com', { exact: true })
     await expect(email).toBeVisible()
@@ -31,7 +31,7 @@ test.describe('Account settings scope', () => {
   })
 
   test('signs out from the Session section @smoke', async ({ page }) => {
-    await openMockWorkspace(page, { path: '/settings' })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
 
     const session = page.getByRole('region', { name: 'Session' })
     await expect(session.getByText('You are signed in on this device.')).toBeVisible()

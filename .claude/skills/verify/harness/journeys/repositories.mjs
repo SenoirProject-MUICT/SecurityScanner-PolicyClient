@@ -23,11 +23,15 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   const syncMenu = (target = page) => target.getByRole('main').getByRole('button', { name: /^(Synced|Syncing|Not synced|GitHub|\d+ repositor)/ })
   const notice = () => page.getByRole('status', { name: 'Sync problem' })
   const disconnect = async () => {
+    const back = page.url()
     await syncMenu().click()
-    await page.getByRole('menuitem', { name: 'Disconnect GitHub…' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click()
+    await page.getByRole('menuitem', { name: 'GitHub settings' }).click()
+    await page.getByRole('button', { name: /^Disconnect .+…$/ }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect', exact: true }).click()
     await connect().waitFor()
-    await page.waitForFunction(() => document.activeElement?.id === 'connect-github') // keyboard users are not dropped to the top
+    await page.waitForFunction(() => document.activeElement?.hasAttribute('data-github-focus')) // keyboard users are not dropped to the top
+    await page.goto(back)
+    await connect().waitFor()
   }
 
   await github('reset')
@@ -150,7 +154,7 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   // --- Disconnect, then connect again while the app is still installed on GitHub ---
   await page.goto(repositoriesUrl)
   await disconnect()
-  assert(read('after disconnect', `select (select count(*) from public.repositories where workspace_id = '${workspaceId}'), (select count(*) from public.merge_requests where workspace_id = '${workspaceId}')`) === '0\t0', 'disconnect should remove imported rows')
+  assert(read('after disconnect', `select (select count(*) from public.repositories where workspace_id = '${workspaceId}' and connection_id is not null), (select count(*) from public.merge_requests where workspace_id = '${workspaceId}')`) === '0\t0', 'disconnect should detach repositories and remove imported pull requests')
   await connect().click()
   await page.getByRole('heading', { name: 'Authorize Policy Desk' }).waitFor()
   await shot('already-installed-authorize')

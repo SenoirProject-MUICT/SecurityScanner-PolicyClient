@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTheme } from 'next-themes'
-import { AppWindow, Monitor, Moon, Settings, Sun } from 'lucide-react'
+import { History, Monitor, Moon, Settings2, Sun } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,7 +13,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useOpenAppSettings } from '@/components/shell/open-app-settings'
+import { useOpenSettings } from '@/components/shell/open-settings'
+import { UnreadDot } from '@/components/whats-new/unread-dot'
+import { WhatsNewStatus } from '@/components/whats-new/whats-new-status'
+import { useWhatsNew } from '@/libs/releases/hooks'
+import { useUpdateUiStore } from '@/stores/update-ui-store'
 import type { FooterLayout } from '@/components/shell/shell-footer'
 
 const appearance = [
@@ -22,20 +26,24 @@ const appearance = [
   { value: 'system', label: 'System', Icon: Monitor },
 ] as const
 
-type QuickSettingsProps = { layout: FooterLayout; /** Empty when the person has no workspace to open settings in. */ workspaceId?: string; onNavigate?: () => void }
+type QuickSettingsProps = { layout: FooterLayout; onNavigate?: () => void }
 
-/** The gear beside the profile: Appearance and App settings, one click away. */
-export function QuickSettings({ layout, workspaceId, onNavigate }: QuickSettingsProps) {
+/** The gear beside the profile: Appearance and Settings, one click away. It is on every page, so it carries the one unread dot. */
+export function QuickSettings({ layout, onNavigate }: QuickSettingsProps) {
   const { theme, setTheme } = useTheme()
-  const openAppSettings = useOpenAppSettings(workspaceId)
+  const openSettings = useOpenSettings()
+  const { unread } = useWhatsNew()
+  const showUpdateUi = useUpdateUiStore((store) => store.show)
+  const trigger = useRef<HTMLButtonElement>(null)
   const touch = layout === 'drawer' || layout === 'bar'
   const [open, setOpen] = useState(false)
 
   return <DropdownMenu open={open} onOpenChange={setOpen}>
     {/* The tooltip stays out of the way while the menu is open, so Escape closes the menu first. */}
     <Tooltip disabled={touch || open}>
-      <TooltipTrigger render={<DropdownMenuTrigger className="shell-icon-button" data-touch={touch || undefined} aria-label="Quick settings" />}>
-        <Settings aria-hidden="true" strokeWidth={1.75} />
+      <TooltipTrigger render={<DropdownMenuTrigger ref={trigger} className="shell-icon-button" data-touch={touch || undefined} aria-label="Quick settings" aria-describedby={unread ? 'gear-unread-note' : undefined} />}>
+        <Settings2 aria-hidden="true" strokeWidth={1.75} />
+        {unread && <UnreadDot />}
       </TooltipTrigger>
       <TooltipContent side={layout === 'rail' ? 'right' : 'top'} hidden={touch}>Quick settings</TooltipContent>
     </Tooltip>
@@ -48,12 +56,15 @@ export function QuickSettings({ layout, workspaceId, onNavigate }: QuickSettings
           </DropdownMenuRadioItem>)}
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>
-      {workspaceId && <>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem className="shell-menu-row" onClick={() => { onNavigate?.(); openAppSettings() }}>
-          <AppWindow aria-hidden="true" strokeWidth={1.75} />App settings
-        </DropdownMenuItem>
-      </>}
+      <DropdownMenuSeparator />
+      {unread && <DropdownMenuItem className="shell-menu-row" onClick={() => { onNavigate?.(); showUpdateUi('history') }}>
+        <History aria-hidden="true" strokeWidth={1.75} />What’s new
+        <WhatsNewStatus unread={unread} updateAvailable={false} />
+      </DropdownMenuItem>}
+      <DropdownMenuItem className="shell-menu-row" onClick={() => { onNavigate?.(); openSettings(undefined, trigger.current) }}>
+        <Settings2 aria-hidden="true" strokeWidth={1.75} />Settings
+      </DropdownMenuItem>
     </DropdownMenuContent>
+  {unread && <span id="gear-unread-note" className="sr-only">New release notes</span>}
   </DropdownMenu>
 }

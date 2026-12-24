@@ -1,10 +1,11 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { connectMock, openPullFromList, setMockPatch } from '../support/mock-pull'
+import { connectMock, openPullFromList, openPullTab, setMockPatch } from '../support/mock-pull'
 
 async function openRateLimit(page: Page, workspaceId: string, theme: 'light' | 'dark' = 'light') {
   await page.addInitScript((value) => localStorage.setItem('zentra-theme', value), theme)
   await openPullFromList(page, workspaceId, 'payments-api', 'Add per-customer rate limiting')
+  await openPullTab(page, 'Changes')
   await expect(page.getByRole('heading', { name: 'Changed files' })).toBeVisible()
 }
 
@@ -68,6 +69,7 @@ test.describe('Diff view', () => {
       await connectMock(page, team.workspaceId)
       await setMockPatch(page, team.workspaceId, 209, 'src/routes/table.ts', patch)
       await openPullFromList(page, team.workspaceId, 'payments-api', 'Regenerate the API route table', { connected: true })
+      await openPullTab(page, 'Changes')
       await expect(page.getByRole('table', { name: /Changes/ }).first()).toBeVisible()
       const more = page.getByRole('button', { name: /Show \d+ more lines/ })
       if (hidden) { await expect(more).toHaveText('Show 1 more lines (1 hidden)'); await more.click() }

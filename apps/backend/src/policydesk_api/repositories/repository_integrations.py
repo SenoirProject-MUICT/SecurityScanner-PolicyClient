@@ -1,10 +1,33 @@
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from postgrest.exceptions import APIError
+
+from policydesk_api.repositories.pagination import fetch_all_rows, fetch_all_rows_by_id
+
 PROVIDER = "github"
+DEADLOCK_ATTEMPTS = 3
 
 
-def get_connection_row(client: Any, connection_id: str, workspace_id: str) -> dict | None:
+def _retrying_deadlocks(write: Callable[[], Any]) -> Any:
+    """Run a write again when the database aborted it to break a deadlock.
+
+    Storing a pull request copy and disconnecting its repository take the same two rows in opposite
+    order. The loser's transaction is rolled back whole, so running it again is safe.
+    """
+    for attempt in range(1, DEADLOCK_ATTEMPTS + 1):
+        try:
+            return write()
+        except APIError as error:
+            if error.code != "40P01" or attempt == DEADLOCK_ATTEMPTS:
+                raise
+
+
+def get_connection_row(client: Any, connection_id: str | None, workspace_id: str) -> dict | None:
+    # A disconnected repository has no connection, so whatever asks on its behalf gets none.
+    if connection_id is None:
+        return None
     return _maybe_data(
         client.table("repository_connections")
         .select("*")
@@ -66,28 +89,14 @@ def list_active_connection_rows(admin: Any) -> list[dict]:
     )
 
 
-def insert_connection_row(admin: Any, values: dict) -> dict:
-    """Claim the installation. The unique (provider, installation_id) constraint makes
-    this atomic: exactly one workspace's insert can win; the loser gets 23505."""
-    values = dict(values, provider=PROVIDER, updated_at=_now())
-    return admin.table("repository_connections").insert(values).select("*").single().execute().data
+def claim_connection(admin: Any, values: dict) -> dict:
+    """Link an installation to a workspace, deciding and writing in one database transaction.
 
-
-def update_connection_row(
-    admin: Any, connection_id: str, workspace_id: str, values: dict
-) -> dict | None:
-    """Refresh this workspace's own connection row (reconnecting); None when the row
-    is no longer this workspace's."""
-    values = dict(values, provider=PROVIDER, updated_at=_now())
-    return _maybe_data(
-        admin.table("repository_connections")
-        .update(values)
-        .eq("id", connection_id)
-        .eq("workspace_id", workspace_id)
-        .select("*")
-        .maybe_single()
-        .execute()
-    )
+    The outcome is "linked" (with the row), "other_account" (with its login) or "claimed_elsewhere".
+    """
+    params = {f"p_{name}": value for name, value in values.items()}
+    claim = admin.rpc("claim_repository_connection", params)
+    return _retrying_deadlocks(claim.execute).data
 
 
 def update_connection_status(
@@ -110,31 +119,36 @@ def update_connection_sync(
 
 
 def delete_connection_row(admin: Any, connection_id: str, workspace_id: str) -> bool:
-    return bool(
+    delete = (
         admin.table("repository_connections")
         .delete()
         .eq("id", connection_id)
         .eq("workspace_id", workspace_id)
-        .execute()
-        .data
     )
+    return bool(_retrying_deadlocks(delete.execute).data)
 
 
 def list_repository_rows(
     client: Any, workspace_id: str, connection_id: str | None = None
 ) -> list[dict]:
-    query = client.table("repositories").select("*").eq("workspace_id", workspace_id)
-    if connection_id:
-        query = query.eq("connection_id", connection_id)
-    return query.order("full_name").execute().data or []
+    def build_query() -> Any:
+        query = client.table("repositories").select("*").eq("workspace_id", workspace_id)
+        if connection_id:
+            query = query.eq("connection_id", connection_id)
+        return query.order("full_name").order("id")
+
+    # Disconnected repositories keep their rows, so a workspace can pass the API's row limit.
+    return fetch_all_rows(build_query)
 
 
 def get_repository_by_provider_id(admin: Any, provider_repository_id: int) -> dict | None:
+    """The connected row for a GitHub repository. Other workspaces may hold disconnected ones."""
     return _maybe_data(
         admin.table("repositories")
         .select("*")
         .eq("provider", PROVIDER)
         .eq("provider_repository_id", provider_repository_id)
+        .not_.is_("connection_id", "null")
         .maybe_single()
         .execute()
     )
@@ -151,46 +165,65 @@ def get_repository_row(client: Any, repository_id: str, workspace_id: str) -> di
     )
 
 
-def upsert_repository_rows(admin: Any, rows: list[dict]) -> list[dict]:
-    if not rows:
-        return []
-    rows = [dict(row, provider=PROVIDER, updated_at=_now()) for row in rows]
-    return (
-        admin.table("repositories")
-        .upsert(rows, on_conflict="provider,provider_repository_id")
-        .execute()
-        .data
-        or []
+def mirror_connection_repositories(
+    admin: Any, connection_id: str, workspace_id: str, rows: list[dict]
+) -> dict:
+    """Save what the installation lists and disconnect what left it, in one transaction.
+
+    Returns the saved rows and the GitHub ids that were disconnected. Nothing changes if the
+    connection is gone.
+    """
+    mirror = admin.rpc(
+        "mirror_connection_repositories",
+        {
+            "p_connection_id": connection_id,
+            "p_workspace_id": workspace_id,
+            "p_repositories": rows,
+        },
     )
+    return _retrying_deadlocks(mirror.execute).data
 
 
-def delete_repositories_except(
-    admin: Any, connection_id: str, workspace_id: str, keep_provider_ids: list[int]
+def update_repository_row(
+    admin: Any,
+    repository_id: str,
+    workspace_id: str,
+    values: dict,
+    *,
+    connection_id: str | None = None,
 ) -> None:
+    """With connection_id, write only while the row still belongs to that connection."""
     query = (
         admin.table("repositories")
-        .delete()
-        .eq("connection_id", connection_id)
+        .update(dict(values, updated_at=_now()))
+        .eq("id", repository_id)
         .eq("workspace_id", workspace_id)
     )
-    if keep_provider_ids:
-        query = query.not_.in_("provider_repository_id", keep_provider_ids)
+    if connection_id is not None:
+        query = query.eq("connection_id", connection_id)
     query.execute()
 
 
-def update_repository_row(admin: Any, repository_id: str, workspace_id: str, values: dict) -> None:
-    admin.table("repositories").update(dict(values, updated_at=_now())).eq("id", repository_id).eq(
-        "workspace_id", workspace_id
-    ).execute()
-
-
 def update_repository_rows(
-    admin: Any, repository_ids: list[str], workspace_id: str, values: dict
+    admin: Any,
+    repository_ids: list[str],
+    workspace_id: str,
+    values: dict,
+    *,
+    connection_id: str | None = None,
 ) -> None:
-    if repository_ids:
-        admin.table("repositories").update(dict(values, updated_at=_now())).in_(
-            "id", repository_ids
-        ).eq("workspace_id", workspace_id).execute()
+    """With connection_id, write only the rows that still belong to that connection."""
+    if not repository_ids:
+        return
+    query = (
+        admin.table("repositories")
+        .update(dict(values, updated_at=_now()))
+        .in_("id", repository_ids)
+        .eq("workspace_id", workspace_id)
+    )
+    if connection_id is not None:
+        query = query.eq("connection_id", connection_id)
+    query.execute()
 
 
 def delete_request_rows_for_repositories(
@@ -202,25 +235,14 @@ def delete_request_rows_for_repositories(
         ).execute()
 
 
-def delete_request_rows_outside_workspace(
-    admin: Any, repository_ids: list[str], workspace_id: str
-) -> None:
-    """Remove stale pull-request rows left behind when a repository moves to another workspace."""
-    if repository_ids:
-        admin.table("merge_requests").delete().in_("repository_id", repository_ids).neq(
-            "workspace_id", workspace_id
-        ).execute()
-
-
 def list_open_request_repository_ids(client: Any, workspace_id: str) -> list[str]:
-    rows = (
-        client.table("merge_requests")
-        .select("repository_id")
-        .eq("workspace_id", workspace_id)
-        .eq("state", "open")
-        .execute()
-        .data
-        or []
+    rows = fetch_all_rows_by_id(
+        lambda: (
+            client.table("merge_requests")
+            .select("id,repository_id")
+            .eq("workspace_id", workspace_id)
+            .eq("state", "open")
+        )
     )
     return [row["repository_id"] for row in rows]
 
@@ -264,12 +286,10 @@ def update_request_checks_state(
 
 def upsert_request_row(admin: Any, values: dict) -> dict:
     values = dict(values, provider=PROVIDER, last_synced_at=_now())
-    return (
-        admin.table("merge_requests")
-        .upsert(values, on_conflict="provider,repository_id,provider_request_id")
-        .execute()
-        .data[0]
+    upsert = admin.table("merge_requests").upsert(
+        values, on_conflict="provider,repository_id,provider_request_id"
     )
+    return _retrying_deadlocks(upsert.execute).data[0]
 
 
 def replace_request_file_rows(
@@ -288,16 +308,37 @@ def replace_request_file_rows(
 def list_review_request_rows(
     client: Any, workspace_id: str, repository_id: str | None, state: str | None
 ) -> list[dict]:
-    query = (
+    def build_query() -> Any:
+        query = (
+            client.table("merge_requests")
+            .select("*,repositories(full_name)")
+            .eq("workspace_id", workspace_id)
+        )
+        if repository_id:
+            query = query.eq("repository_id", repository_id)
+        if state:
+            query = query.eq("state", state)
+        return query
+
+    rows = fetch_all_rows_by_id(build_query)
+    return sorted(rows, key=_updated_at, reverse=True)
+
+
+def _updated_at(row: dict) -> datetime:
+    return datetime.fromisoformat(row["provider_updated_at"])
+
+
+def count_merged_request_rows(client: Any, workspace_id: str, connection_id: str) -> int:
+    response = (
         client.table("merge_requests")
-        .select("*,repositories(full_name)")
+        .select("id,repositories!inner(is_linked,connection_id)", count="exact", head=True)
         .eq("workspace_id", workspace_id)
+        .eq("state", "merged")
+        .eq("repositories.is_linked", True)
+        .eq("repositories.connection_id", connection_id)
+        .execute()
     )
-    if repository_id:
-        query = query.eq("repository_id", repository_id)
-    if state:
-        query = query.eq("state", state)
-    return query.order("provider_updated_at", desc=True).execute().data or []
+    return response.count or 0
 
 
 def get_review_request_row(client: Any, request_id: str, workspace_id: str) -> dict | None:

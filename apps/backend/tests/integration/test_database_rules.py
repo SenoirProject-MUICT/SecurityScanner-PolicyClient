@@ -22,7 +22,7 @@ def changed_nothing(response) -> bool:
 def setup(team, github):
     team.admin.review(team.workspace, True)
     team.pending = team.admin.policy(team.workspace, name="Waiting")
-    installation = github.install("web-app")
+    installation = github.install("web-app", owned=True)
     github.open_pull(installation, "web-app", 1)
     team.connection = team.admin.connect(team.workspace, installation)
     team.admin.join_code(team.workspace)
@@ -161,6 +161,7 @@ TABLES = [
     "policy_labels",
     "policy_activity",
     "policy_approval_events",
+    "policy_versions",
     "repository_connections",
     "repositories",
     "merge_requests",

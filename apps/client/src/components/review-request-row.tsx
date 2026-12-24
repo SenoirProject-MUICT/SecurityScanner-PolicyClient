@@ -1,3 +1,5 @@
+import { ScannerVerdict } from '@/components/scanner-verdict'
+import { useRepositoryVerdict, verdictLabels } from '@/libs/repositories/scanner'
 import { Link } from 'react-router'
 import { ChevronRight, CircleCheck, CircleX, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, LoaderCircle } from 'lucide-react'
 import { formatRelative } from '@/libs/repositories/format'
@@ -15,7 +17,7 @@ function stateOf(request: ReviewRequest) {
 
 const checks: Record<ChecksState, { long: string; short: string; Icon: typeof CircleX; tone: string }> = {
   failure: { long: 'Checks failed', short: 'Failed', Icon: CircleX, tone: 'border-[var(--danger-border)] bg-[var(--danger-surface)] text-[var(--danger-text)]' },
-  pending: { long: 'Checks running', short: 'Running', Icon: LoaderCircle, tone: 'border-[var(--warning-border)] bg-[var(--warning-surface)] text-[var(--warning-text)]' },
+  pending: { long: 'Checks running', short: 'Running', Icon: LoaderCircle, tone: 'border-[var(--info-border)] bg-[var(--info-surface)] text-[var(--info-text)]' },
   success: { long: 'Checks passed', short: 'Passed', Icon: CircleCheck, tone: 'border-[var(--success-border)] bg-[var(--success-surface)] text-[var(--success-text)]' },
 }
 
@@ -32,6 +34,7 @@ function Changes({ request }: { request: ReviewRequest }) {
 type RowProps = { request: ReviewRequest; to: string; defaultBranch: string }
 
 export function ReviewRequestRow({ request, to, defaultBranch }: RowProps) {
+  const verdict = useRepositoryVerdict(request)
   const { label, Icon, tone } = stateOf(request)
   const { total, additions, deletions } = request.fileSummary
   const showChecks = request.state === 'open' && request.checksState
@@ -41,6 +44,7 @@ export function ReviewRequestRow({ request, to, defaultBranch }: RowProps) {
     `#${request.number} by ${request.author.login}`,
     `from ${request.sourceBranch}`,
     label,
+    verdict && verdictLabels[verdict],
     showChecks && checks[request.checksState!].long.toLowerCase(),
     `${total} ${total === 1 ? 'file' : 'files'}, ${additions} additions, ${deletions} deletions`,
     `updated ${formatRelative(request.updatedAt)}`,
@@ -54,6 +58,7 @@ export function ReviewRequestRow({ request, to, defaultBranch }: RowProps) {
         {request.isDraft && request.state === 'open' && <span className="shrink-0 rounded-[var(--radius-item)] border border-[var(--border-default)] px-1.5 text-xs leading-5 text-muted-foreground">Draft</span>}
       </span>
       <span className="truncate text-xs text-muted-foreground">#{request.number} · {request.author.login} · <span className="font-mono">{request.sourceBranch}{target}</span><span className="md:hidden"> · {formatRelative(request.updatedAt)}</span></span>
+      {verdict && <span className="text-xs"><ScannerVerdict verdict={verdict} /></span>}
       <span className="mt-1 flex flex-wrap items-center gap-2 md:hidden">{showChecks && <ChecksChip state={request.checksState!} short />}<Changes request={request} /></span>
     </span>
     <span aria-hidden="true" className="max-md:hidden">{showChecks ? <ChecksChip state={request.checksState!} /> : <span className="text-muted-foreground">—</span>}</span>

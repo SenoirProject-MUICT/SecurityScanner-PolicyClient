@@ -12,7 +12,7 @@
 #   choice: a,b         manual runs: which "jobs" choices start it ("all" always does; "*" means any choice)
 #   why: text           shown in the README
 #
-# Triggers: pull_request, push (to main), schedule (every 6 hours, see ci.yml), manual (workflow_dispatch).
+# Triggers: pull_request, push (to main), schedule (every 3 hours, see ci.yml), manual (workflow_dispatch).
 
 jobs:
   workflows:
@@ -28,13 +28,28 @@ jobs:
     schedule: yes
     manual: yes
     choice: client
+  help:
+    title: Help pages (content check and client build)
+    pull_request: affected:help
+    push: yes
+    schedule: yes
+    manual: yes
   backend:
-    title: Backend checks
-    pull_request: affected:backend
+    title: Backend checks (lint, typecheck, unit tests)
+    pull_request: affected:backend,database
     push: yes
     schedule: yes
     manual: yes
     choice: backend
+  integration:
+    title: Backend integration tests (two shards)
+    pull_request: affected:backend,database
+    push: no
+    schedule: yes
+    manual: yes
+    choice: backend
+    needs: backend
+    why: Slow, so not on every push to main; the schedule covers it.
   database:
     title: Database migrations
     pull_request: affected:database
@@ -58,13 +73,6 @@ jobs:
     manual: yes
     choice: e2e,e2e-stack
     why: Slow, so not on every push to main; the schedule covers it.
-  visual:
-    title: Visual screenshots
-    pull_request: no
-    push: no
-    schedule: no
-    manual: no
-    why: Paused since 2026-12-14. To resume, set pull_request to affected:visual and the others to what you want.
   report:
     title: Test report
     needs: e2e
@@ -88,11 +96,12 @@ jobs:
     schedule: no
     manual: no
   issue:
-    title: Open or close the "Pipeline failing" issue
+    title: Open or close the failure issue
     pull_request: no
     push: yes
     schedule: yes
     manual: no
+    why: Runs in ci-notify.yml via workflow_run.
   notify:
     title: Discord message
     pull_request: no
@@ -100,7 +109,7 @@ jobs:
     schedule: yes
     manual: yes
     choice: "*"
-    why: Skipped quietly when the DISCORD_WEBHOOK_URL secret is not set.
+    why: Runs in ci-notify.yml via workflow_run; skipped quietly when DISCORD_WEBHOOK_URL is not set.
 
 # When notify posts: always, changes (only on failure and on recovery) or never.
 notify:

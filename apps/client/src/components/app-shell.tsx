@@ -11,7 +11,11 @@ import { Search } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
-import { UpdateNotice } from '@/components/update-notice'
+import { NotificationBell } from '@/components/notifications/notification-bell'
+import { MaintenanceBanner } from '@/components/maintenance/maintenance-banner'
+import { UpdateAttentionDot } from '@/components/shell/update-attention-dot'
+import { UpdateDialogs } from '@/components/update-dialogs'
+import { OfferBanner } from '@/components/ownership/offer-banner'
 import { GithubFirstEntryPrompt } from '@/components/github/first-entry-prompt'
 import { toast } from 'sonner'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -50,7 +54,9 @@ function AppLayout() {
     navigate(`${targetPath}${search}${location.hash}`, { replace: true })
   }
   return <div className="app-shell">
+    <MaintenanceBanner />
     <NavigationProgress state={navigationState} />
+    <OfferBanner />
     <TooltipProvider>
       <SidebarProvider className="app-workspace-layout" style={{ '--sidebar-width': '15rem', '--sidebar-width-icon': '3.5rem' } as CSSProperties}>
         <AppSidebar
@@ -66,6 +72,7 @@ function AppLayout() {
         <header className="topbar">
           <div className="topbar-context">
             <SidebarTrigger aria-label="Toggle sidebar" aria-keyshortcuts="Meta+B Control+B" title="Toggle sidebar (⌘B or Ctrl+B)" />
+            <UpdateAttentionDot />
             <Breadcrumb className="workspace-breadcrumb">
               <BreadcrumbList>
                 <BreadcrumbItem><BreadcrumbLink render={<NavLink to={withWorkspaceId('/', selectedWorkspaceId)} />}>{selectedWorkspace ? displayWorkspaceName(selectedWorkspace.name) : 'Workspace'}</BreadcrumbLink></BreadcrumbItem>
@@ -77,9 +84,10 @@ function AppLayout() {
               </BreadcrumbList>
             </Breadcrumb>
           </div>
+          <div className="topbar-bell"><NotificationBell layout="topbar" workspaceId={selectedWorkspaceId} /></div>
           <button ref={topbarSearchRef} type="button" className="topbar-search" aria-label="Search policies" onClick={() => search.show()} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
         </header>
-        <UpdateNotice />
+        <UpdateDialogs />
         <ScrollArea className="app-panel-scroll-root" viewportClassName="app-panel-scroll" viewportProps={{ style: { overflowX: 'hidden' } }}>
         <SidebarInset className="main-content"><AnimatePresence mode="wait"><motion.div key={location.pathname} className="route-page-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-4px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>{outlet}</motion.div></AnimatePresence></SidebarInset>
         </ScrollArea>
@@ -119,9 +127,11 @@ function getRouteTitle(pathname: string) {
   const routePath = `/${pathname.split('/').filter(Boolean).slice(1).join('/')}`
   if (routePath.startsWith('/policies/')) return 'Policy details'
   if (routePath.startsWith('/repositories/')) return routePath.split('/').length > 3 ? 'Pull request' : 'Repository'
+  if (routePath.startsWith('/security-reviews/')) return routePath === '/security-reviews/risk-types' ? 'Risk types' : 'Security review'
+  if (routePath.startsWith('/training-data/')) return 'Training sample'
   if (routePath === '/workspace-management') return 'Workspace settings'
-  if (routePath === '/settings') return 'Account settings'
-  if (routePath === '/app-settings') return 'App settings'
+  if (routePath === '/api-keys') return 'API keys'
+  if (routePath === '/notifications') return 'Notifications'
   return navigationGroups.flatMap((group) => group.items).find((item) => item.to === routePath)?.label ?? 'Overview'
 }
 

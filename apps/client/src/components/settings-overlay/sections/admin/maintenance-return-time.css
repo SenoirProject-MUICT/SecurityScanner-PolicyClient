@@ -1,0 +1,75 @@
+.maint-return-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.maint-return-date {
+  min-height: 36px;
+  min-width: 148px;
+  justify-content: flex-start;
+}
+
+.maint-return-chevron {
+  margin-inline-start: auto;
+  color: var(--text-muted);
+}
+
+.maint-return-fields .maint-return-time {
+  width: 78px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.maint-return-time:disabled {
+  color: var(--text-muted);
+  background: var(--surface-canvas);
+}
+
+.maint-return-clear {
+  color: var(--text-muted);
+}
+
+.maint-return-calendar {
+  box-sizing: border-box;
+  width: min(316px, calc(100vw - 20px));
+  max-height: var(--available-height);
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+}
+
+.maint-return-calendar .policy-calendar,
+.maint-return-calendar .month,
+.maint-return-calendar .month_grid {
+  width: 100%;
+  margin-inline: 0;
+}
+
+.maint-return-calendar .policy-calendar .day {
+  width: calc(100% / 7);
+}
+
+.maint-return-calendar .policy-calendar .day_button {
+  width: 100%;
+}
+
+.maint-return-calendar .policy-calendar .chevron {
+  fill: currentColor;
+}
+
+.maint-return-calendar .policy-calendar .day.selected .day_button {
+  color: var(--brand-foreground);
+  background: var(--brand);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .maint-return-fields :is(.maint-return-date, .maint-return-time, .maint-return-clear) {
+    min-height: 44px;
+  }
+
+  .maint-return-fields .maint-return-time {
+    font-size: 16px;
+  }
+}

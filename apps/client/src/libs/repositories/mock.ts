@@ -3,7 +3,8 @@ import { getMockWorkspaceAccess } from '@/libs/workspaces/mock'
 import { buildMockRepositories, buildMockRequests, mockAccount, repositoryId } from './mock-fixtures'
 import { buildMockStatus } from './mock-status'
 import { ApiError } from '@/libs/api/client'
-import type { ConnectedRepository, GithubAppStatus, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail, ReviewRequestState } from './types'
+import type { PlatformGithubInfo, PlatformGithubManifestInput, PlatformGithubManifestResult } from '@/libs/platform/types'
+import type { AppVisibility, ConnectedRepository, GithubAppStatus, PullRequestStatus, RepositoryConnection, RepositoryIntegrationRepository, ReviewRequest, ReviewRequestDetail, ReviewRequestState } from './types'
 
 const storageKey = 'policy-desk.repositories.v2'
 const FAILING_REPOSITORY_INDEX = 2
@@ -11,7 +12,9 @@ const linkKey = 'policy-desk.github-link'
 const appKey = 'policy-desk.github-app.v1'
 const failureMessage = 'GitHub denied access (403). The app lost permission to this repository. Re-open the GitHub App settings and grant access again, then sync.'
 
-type MockWorkspaceRecord = { connection: RepositoryConnection; requests: ReviewRequestDetail[]; syncCount: number }
+type MockWorkspaceRecord = { connection: RepositoryConnection; requests: ReviewRequestDetail[]; syncCount: number
+  /** Further accounts of a workspace that connected them before the one-account rule. Only a test seeds these. */
+  others?: MockWorkspaceRecord[] }
 type MockStore = Record<string, MockWorkspaceRecord>
 
 export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
@@ -19,10 +22,14 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     await simulateMockLoading()
     failMockRequest('repository-connections')
     const record = readStore()[workspaceId]
-    return record ? [withOpenCounts(record)] : []
+    if (record && !record.connection.lastSyncedAt && Date.now() - Date.parse(record.connection.connectedAt) > MOCK_IMPORT_MS) {
+      record.connection.lastSyncedAt = new Date().toISOString()
+      writeStore({ ...readStore(), [workspaceId]: record })
+    }
+    return accountsOf(record).map(withOpenCounts)
   },
   async getStatus() {
-    return { configured: true }
+    return { configured: window.sessionStorage.getItem('mock-github-app') !== 'none' }
   },
   async getAppStatus(workspaceId) {
     await simulateMockLoading()
@@ -48,11 +55,29 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     return { kind: 'connected', status: appStatusOf(workspaceId) }
   },
   // Mock mode never leaves the app, so there is no "already installed" choice to make.
-  async listPendingInstallations() {
-    return []
+  async listPendingInstallations(_workspaceId, token) {
+    await simulateMockLoading()
+    if (token !== MOCK_CHOICE_TOKEN) return []
+    const waiting = window.localStorage.getItem('zentra.mock.github.awaitingPermission')
+    return mockChoices().filter((choice) => choice.accountLogin !== waiting)
+      .map(({ installationId, accountLogin, accountType }, index) => ({ installationId, accountLogin, accountType, viewerLogin: personalAccount.accountLogin, repositoryCount: buildMockRepositories('', '', accountLogin).length + index, awaitingPermission: waiting ? [waiting] : [] }))
   },
-  async linkInstallation() {
-    throw new Error('Use Connect GitHub in mock mode.')
+  async linkInstallation(workspaceId, token, installationId) {
+    await simulateMockLoading('link-installation')
+    const account = token === MOCK_CHOICE_TOKEN ? mockChoices().find((item) => item.installationId === installationId) : undefined
+    if (!account) throw new Error('Use Connect GitHub in mock mode.')
+    requireAdmin(workspaceId)
+    const held = readStore()[workspaceId]?.connection.accountLogin
+    if (held && held !== account.accountLogin) throw new ApiError(`This workspace is already connected to ${held}. Disconnect ${held} first, then connect ${account.accountLogin}.`, 409)
+    const record = buildRecord(workspaceId, account)
+    // A real first import takes a while: this one finishes a few seconds later.
+    record.connection.lastSyncedAt = null
+    writeStore({ ...readStore(), [workspaceId]: record })
+    return withOpenCounts(record)
+  },
+  async getAppVisibility() {
+    await simulateMockLoading()
+    return mockVisibility()
   },
   async connect(workspaceId) {
     await simulateMockLoading()
@@ -65,11 +90,10 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     return { kind: 'connected', connection: withOpenCounts(record) }
   },
   async sync(connectionId, workspaceId) {
-    await simulateMockLoading()
+    await simulateMockLoading('sync')
     requireAdmin(workspaceId)
     const store = readStore()
-    const record = store[workspaceId]
-    if (!record || record.connection.id !== connectionId) throw new Error('This connection could not be found. Refresh the page and try again.')
+    const record = findAccount(store[workspaceId], connectionId)
     const now = new Date().toISOString()
     const syncCount = record.syncCount + 1
     // Every other sync loses access to one repository, so the failed state and its recovery are both reachable.
@@ -83,15 +107,14 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     ))
     const requests = record.requests.map((request) => request.repositoryId === failingId && shouldFail ? request : { ...request, lastSyncedAt: now })
     const next: MockWorkspaceRecord = { connection: { ...record.connection, repositories, lastSyncedAt: now, syncError: null }, requests, syncCount }
-    writeStore({ ...store, [workspaceId]: next })
+    writeAccount(store, workspaceId, next)
     return withOpenCounts(next)
   },
   async setLinkedRepositories(connectionId, workspaceId, repositoryIds) {
     await simulateMockLoading()
     requireAdmin(workspaceId)
     const store = readStore()
-    const record = store[workspaceId]
-    if (!record || record.connection.id !== connectionId) throw new Error('This connection could not be found. Refresh the page and try again.')
+    const record = findAccount(store[workspaceId], connectionId)
     const wanted = new Set(repositoryIds)
     if (repositoryIds.some((id) => !record.connection.repositories.some((repository) => repository.id === id))) {
       throw new Error('Some of these repositories are no longer available to the GitHub App. Refresh the page and try again.')
@@ -105,30 +128,35 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     })
     const requests = record.requests.filter((request) => wanted.has(request.repositoryId))
     const next: MockWorkspaceRecord = { ...record, connection: { ...record.connection, repositories }, requests }
-    writeStore({ ...store, [workspaceId]: next })
+    writeAccount(store, workspaceId, next)
     return withOpenCounts(next)
   },
   async disconnect(connectionId, workspaceId) {
     await simulateMockLoading()
     requireAdmin(workspaceId)
     const { [workspaceId]: record, ...rest } = readStore()
-    if (!record || record.connection.id !== connectionId) throw new Error('This connection could not be found. Refresh the page and try again.')
-    writeStore(rest)
+    findAccount(record, connectionId)
+    const [primary, ...others] = accountsOf(record).filter((account) => account.connection.id !== connectionId)
+    writeStore(primary ? { ...rest, [workspaceId]: { ...primary, others } } : rest)
   },
   async listReviewRequests(workspaceId, filters) {
     await simulateMockLoading()
-    const record = readStore()[workspaceId]
-    if (!record) return []
-    return record.requests
+    return requestsOf(workspaceId)
       .filter((request) => (!filters.repositoryId || request.repositoryId === filters.repositoryId) && (filters.state === 'all' || request.state === filters.state))
       .map(toSummary)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   },
-  async getReviewRequest(id, workspaceId) {
+  async getReviewRequest(id, workspaceId, options) {
     await simulateMockLoading('review-request')
-    const request = readStore()[workspaceId]?.requests.find((item) => item.id === id)
+    const request = requestsOf(workspaceId).find((item) => item.id === id)
     if (!request) throw new Error('This pull request could not be found. It may have been removed when GitHub was disconnected.')
-    return request
+    return options?.includeFiles === false ? { ...request, files: [] } : request
+  },
+  async listReviewRequestFiles(id, workspaceId) {
+    await simulateMockLoading('review-request-files')
+    const request = requestsOf(workspaceId).find((item) => item.id === id)
+    if (!request) throw new Error('This pull request could not be found. It may have been removed when GitHub was disconnected.')
+    return request.files
   },
   async getPullRequestStatus(id, workspaceId) {
     await simulateMockLoading('pull-request-status')
@@ -157,7 +185,7 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
 }
 
 function statusOf(id: string, workspaceId: string): PullRequestStatus {
-  const request = readStore()[workspaceId]?.requests.find((item) => item.id === id)
+  const request = requestsOf(workspaceId).find((item) => item.id === id)
   if (!request) throw new Error('This pull request could not be found. Refresh the page and try again.')
   return buildMockStatus(request, window.localStorage.getItem(linkKey))
 }
@@ -167,12 +195,12 @@ async function changeState(id: string, workspaceId: string, action: 'merge' | 'c
   const availability = statusOf(id, workspaceId).actions[action]
   if (!availability.allowed) throw new Error(availability.reason ?? 'This is not possible right now.')
   const store = readStore()
-  const record = store[workspaceId]
+  const record = accountsOf(store[workspaceId]).find((account) => account.requests.some((request) => request.id === id))!
   const now = new Date().toISOString()
   const requests = record.requests.map((request) => request.id !== id ? request : {
     ...request, state, updatedAt: now, closedAt: state === 'open' ? null : now, mergedAt: state === 'merged' ? now : null,
   })
-  writeStore({ ...store, [workspaceId]: { ...record, requests } })
+  writeAccount(store, workspaceId, { ...record, requests })
   return statusOf(id, workspaceId)
 }
 
@@ -183,13 +211,45 @@ function toSummary(detail: ReviewRequestDetail): ReviewRequest {
 }
 
 function withOpenCounts(record: MockWorkspaceRecord): RepositoryConnection {
+  const fallbacks = new Map(
+    buildMockRepositories(record.connection.id, record.connection.lastSyncedAt ?? record.connection.connectedAt)
+      .map((repository) => [repository.name, repository]),
+  )
   return {
     ...record.connection,
-    repositories: record.connection.repositories.map((repository) => ({
-      ...repository,
-      openRequestCount: record.requests.filter((request) => request.repositoryId === repository.id && request.state === 'open').length,
-    })),
+    repositories: record.connection.repositories.map((repository) => {
+      const fallback = fallbacks.get(repository.name)
+      return {
+        ...repository,
+        description: repository.description !== undefined ? repository.description : (fallback?.description ?? null),
+        language: repository.language !== undefined ? repository.language : (fallback?.language ?? null),
+        starsCount: typeof repository.starsCount === 'number' && Number.isFinite(repository.starsCount) ? repository.starsCount : (fallback?.starsCount ?? 0),
+        forksCount: typeof repository.forksCount === 'number' && Number.isFinite(repository.forksCount) ? repository.forksCount : (fallback?.forksCount ?? 0),
+        visibility: repository.visibility ?? fallback?.visibility ?? (repository.isPrivate ? 'private' : 'public'),
+        updatedAt: repository.updatedAt !== undefined ? repository.updatedAt : (fallback?.updatedAt ?? repository.lastSyncedAt ?? null),
+        openRequestCount: record.requests.filter((request) => request.repositoryId === repository.id && request.state === 'open').length,
+      }
+    }),
   }
+}
+
+function accountsOf(record: MockWorkspaceRecord | undefined): MockWorkspaceRecord[] {
+  return record ? [record, ...record.others ?? []] : []
+}
+
+function requestsOf(workspaceId: string) {
+  return accountsOf(readStore()[workspaceId]).flatMap((account) => account.requests)
+}
+
+function findAccount(record: MockWorkspaceRecord | undefined, connectionId: string) {
+  const account = accountsOf(record).find((item) => item.connection.id === connectionId)
+  if (!account) throw new Error('This connection could not be found. Refresh the page and try again.')
+  return account
+}
+
+function writeAccount(store: MockStore, workspaceId: string, next: MockWorkspaceRecord) {
+  const [primary, ...others] = accountsOf(store[workspaceId]).map((account) => account.connection.id === next.connection.id ? next : account)
+  writeStore({ ...store, [workspaceId]: { ...primary!, others } })
 }
 
 function requireAdmin(workspaceId: string) {
@@ -213,12 +273,36 @@ function writeStore(store: MockStore) {
 type MockApp = { appName: string; appSlug: string; appUrl: string; target: { type: 'personal' | 'organization'; login: string }; connectedAt: string; workspaceId: string }
 type MockAccount = Pick<RepositoryConnection, 'accountLogin' | 'accountType' | 'installationId' | 'manageUrl'>
 
+const MOCK_IMPORT_MS = 8000
+
+/** The mock's stand-in for GitHub's account choice (`?github=choose&token=mock-choose`). */
+const MOCK_CHOICE_TOKEN = 'mock-choose'
+const personalAccount: MockAccount = { accountLogin: 'ada-lovelace', accountType: 'User', installationId: 2002, manageUrl: 'https://github.com/settings/installations/2002' }
+
+/** `zentra.mock.github.visibility` is what GitHub's anonymous check of the App would answer; public unless a test says otherwise. */
+function mockVisibility(): AppVisibility {
+  const value = window.localStorage.getItem('zentra.mock.github.visibility')
+  return value === 'private' || value === 'unknown' ? value : 'public'
+}
+
+const organization = (accountLogin: string, installationId: number): MockAccount => ({ accountLogin, accountType: 'Organization', installationId, manageUrl: `https://github.com/organizations/${accountLogin}/settings/installations/${installationId}` })
+const manyAccounts = [personalAccount, mockAccount, ...['payments-guild', 'the-extraordinarily-long-organisation-1', 'data-platform', 'mobile-team', 'infra-crew'].map((login, index) => organization(login, 3001 + index))]
+
+/** `zentra.mock.github.accounts` is how many accounts GitHub offers: '0', '1', 'many', or two by default. */
+const mockChoices = (): MockAccount[] => {
+  const offered = window.localStorage.getItem('zentra.mock.github.accounts')
+  if (offered === '0') return []
+  if (offered === 'many') return manyAccounts
+  // A private App can only be installed on the account it is registered under.
+  return offered === '1' || mockVisibility() === 'private' ? [personalAccount] : [mockAccount, personalAccount]
+}
+
 function buildRecord(workspaceId: string, account: MockAccount): MockWorkspaceRecord {
   const now = new Date().toISOString()
   const connectionId = crypto.randomUUID()
   const connection: RepositoryConnection = {
     id: connectionId, workspaceId, provider: 'github', ...account, status: 'active', connectedAt: now, lastSyncedAt: now, syncError: null,
-    repositories: buildMockRepositories(connectionId, now),
+    repositories: buildMockRepositories(connectionId, now, account.accountLogin),
   }
   return { connection, requests: buildMockRequests(workspaceId, connectionId, now), syncCount: 0 }
 }
@@ -247,12 +331,42 @@ function appStatusOf(workspaceId: string): GithubAppStatus {
   const app = readApp()
   const access = getMockWorkspaceAccess(workspaceId)
   const canManage = access.role === 'owner'
-  const count = readStore()[workspaceId] ? 1 : 0
+  const count = accountsOf(readStore()[workspaceId]).length
   return {
     configured: Boolean(app), source: app ? 'in_app' : null,
     appSlug: app?.appSlug ?? null, appName: app?.appName ?? null, appUrl: app?.appUrl ?? null,
-    target: app?.target ?? null, connectedAt: app?.connectedAt ?? null,
+    target: app?.workspaceId === workspaceId ? app.target : null, connectedAt: app?.connectedAt ?? null,
     installation: { connected: count > 0, count }, canManage,
     canReplace: canManage && app?.workspaceId === workspaceId,
   }
+}
+
+/** Backend-free platform view of the same stored GitHub App the workspace Integrations page reads. */
+export async function mockGetPlatformGithub(): Promise<PlatformGithubInfo> {
+  await simulateMockLoading('platform-github')
+  failOnRequest()
+  const app = readApp()
+  const checkedAt = new Date().toISOString()
+  if (!app) return { connected: false, source: null, app: null, target: null, manageUrl: null, canReplace: false, checkError: null, checkedAt }
+  return {
+    connected: true, source: 'in_app',
+    app: { name: app.appName, slug: app.appSlug, url: app.appUrl, createdAt: app.connectedAt },
+    target: { login: app.target.login, type: app.target.type === 'organization' ? 'Organization' : 'User' },
+    manageUrl: `https://github.com/settings/apps/${app.appSlug}/permissions`, canReplace: true, checkError: null, checkedAt,
+  }
+}
+
+/** Creates or replaces the stored App without a workspace; each workspace then finishes with Continue on GitHub. */
+export async function mockStartPlatformGithub(input: PlatformGithubManifestInput): Promise<PlatformGithubManifestResult> {
+  await simulateMockLoading()
+  failOnRequest()
+  const organization = input.organization?.trim() ?? ''
+  if (input.target === 'organization' && !organization) throw new ApiError('Enter the GitHub organization’s name.', 422)
+  const app = readApp()
+  if (app && !input.replace) throw new ApiError('GitHub is already connected. Confirm to replace the connected app.', 409)
+  if (app && input.confirmSlug !== app.appSlug) throw new ApiError('Type the app’s name to confirm replacing it.', 422)
+  const login = input.target === 'organization' ? organization : 'alex-morgan'
+  writeApp({ appName: `Zentra (${login})`, appSlug: `zentra-${login}`, appUrl: `https://github.com/apps/zentra-${login}`, target: { type: input.target, login }, connectedAt: new Date().toISOString(), workspaceId: '' })
+  if (input.replace) writeStore({})
+  return { postUrl: '', manifest: null }
 }

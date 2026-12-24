@@ -44,18 +44,27 @@ function DialogContent({
   children,
   showCloseButton = true,
   overlayClassName,
+  layer = "dialog",
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
   overlayClassName?: string
+  /** Opt in when this modal opens over another dialog, such as Settings. */
+  layer?: "dialog" | "nested"
 }) {
+  const nested = layer === "nested"
   return (
     <DialogPortal>
-      <DialogOverlay className={overlayClassName} />
+      {/* Base UI omits the visual backdrop for nested dialogs unless explicitly requested. */}
+      <DialogOverlay
+        forceRender={nested}
+        className={cn(nested && "z-(--z-alert) bg-black/30 dark:bg-(--overlay-scrim) backdrop-blur-xs", overlayClassName)}
+      />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
           "fixed top-1/2 left-1/2 z-(--z-dialog) grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          nested && "z-(--z-alert)",
           className
         )}
         {...props}

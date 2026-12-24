@@ -1,4 +1,5 @@
 import { Search, SquarePen } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useSidebar } from '@/components/ui/sidebar'
 
@@ -9,7 +10,7 @@ type SidebarToolsProps = {
   onCreatePolicy?: () => void
 }
 
-/** Search and New policy sit together under the workspace, as quiet outline controls. */
+/** Search and New policy sit together under the workspace: Search is an outline field, New policy a shared ghost icon button. */
 export function SidebarTools({ onSearch, onSearchIntent, onCreatePolicy }: SidebarToolsProps) {
   const { state, isMobile } = useSidebar()
   const rail = state === 'collapsed' && !isMobile
@@ -25,7 +26,7 @@ export function SidebarTools({ onSearch, onSearchIntent, onCreatePolicy }: Sideb
       <TooltipContent side="right" hidden={!rail}>Search</TooltipContent>
     </Tooltip>
     {onCreatePolicy && <Tooltip disabled={isMobile}>
-      <TooltipTrigger render={<button type="button" className="shell-tool-button" aria-label="New policy" onClick={onCreatePolicy} />}>
+      <TooltipTrigger render={<Button type="button" variant="ghost" size="icon" className="shell-tool-button border-0 text-muted-foreground" aria-label="New policy" onClick={onCreatePolicy} />}>
         <SquarePen aria-hidden="true" strokeWidth={1.75} />
       </TooltipTrigger>
       <TooltipContent side={rail ? 'right' : 'bottom'} hidden={isMobile}>New policy</TooltipContent>

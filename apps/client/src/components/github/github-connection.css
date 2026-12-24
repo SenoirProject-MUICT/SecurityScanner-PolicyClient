@@ -1,0 +1,44 @@
+/* Workspace connection summary inside Settings. */
+
+.app-settings-heading { display: block; color: var(--text-primary); font-size: var(--type-base); font-weight: 600; line-height: var(--leading-base); }
+.app-settings-github-copy { display: grid; gap: 4px; min-width: 0; }
+.app-settings-github-description { margin: 0; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.app-settings-github-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+.gh-accounts { display: grid; margin: 0; padding: 0; list-style: none; }
+.gh-account { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: start; gap: 4px 12px; padding: 14px 0; border-top: 1px solid var(--border-subtle); }
+.gh-account:first-child { border-top: 0; padding-top: 0; }
+.gh-account-meta { color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); overflow-wrap: anywhere; }
+.gh-account-link { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--text-secondary); font-size: var(--type-sm); line-height: var(--leading-sm); text-decoration: underline; text-decoration-color: var(--border-control); text-underline-offset: 3px; }
+.gh-account-link:hover { color: var(--text-primary); }
+.gh-account-link svg { width: 14px; height: 14px; }
+.gh-note { max-width: 62ch; margin: 12px 0 0; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+
+.app-settings-owner { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-primary); font-size: var(--type-base); font-weight: 600; line-height: var(--leading-base); }
+.app-settings-pill { display: inline-block; padding: 0 8px; color: var(--text-secondary); background: transparent; border: 1px solid var(--border-default); border-radius: var(--radius-full); font-size: var(--type-xs); font-weight: 400; line-height: 18px; }
+.app-settings-status { display: inline-flex; align-items: center; gap: 6px; font-size: var(--type-sm); font-weight: 500; line-height: var(--leading-sm); }
+.app-settings-status i { display: inline-block; width: 8px; height: 8px; flex: 0 0 auto; background: var(--text-subtle); border-radius: var(--radius-full); }
+.app-settings-status.is-success { color: var(--success-text); }
+.app-settings-status.is-success i { background: var(--success-text); }
+.app-settings-status.is-warning { color: var(--warning-text); }
+.app-settings-status.is-warning i { background: var(--warning-text); }
+.app-settings-status.is-danger { color: var(--danger-text); }
+.app-settings-status.is-danger i { background: var(--danger-text); }
+
+.app-settings-spin { animation: app-settings-spin 1s linear infinite; }
+@keyframes app-settings-spin { to { transform: rotate(360deg); } }
+
+.app-settings-skeleton-mark { width: 32px; height: 32px; border-radius: var(--radius-control); }
+.app-settings-skeleton-lines { display: grid; gap: 8px; min-width: 0; }
+.app-settings-skeleton-line-lg { width: 140px; max-width: 100%; height: 14px; border-radius: var(--radius-item); }
+.app-settings-skeleton-line-sm { width: 320px; max-width: 100%; height: 12px; border-radius: var(--radius-item); }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-settings-spin { animation-duration: 2.4s; }
+}
+
+@media (max-width: 767px) {
+  .app-settings-connect { width: 100%; }
+  .gh-account > button { grid-column: 1 / -1; min-height: 44px; margin-top: 8px; }
+  .gh-account-link { min-height: 44px; }
+}

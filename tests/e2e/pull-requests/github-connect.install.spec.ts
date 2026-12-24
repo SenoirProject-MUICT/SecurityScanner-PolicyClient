@@ -4,7 +4,7 @@ test.describe('Connecting GitHub', () => {
   test.skip(({ mode }) => mode !== 'stack', 'needs the API and the fake GitHub')
 
   test('installing the App imports the repositories and their pull requests @smoke', async ({ admin, team, github }) => {
-    await admin.goto(`/${team.workspaceId}/repositories`)
+    await admin.goto(`/${team.workspaceId}/repositories?view=repositories`)
 
     for (const name of ['web-app', 'api-service']) {
       const row = admin.getByRole('link').filter({ hasText: name })
@@ -21,7 +21,8 @@ test.describe('Connecting GitHub', () => {
 
     await member.goto(`/${team.workspaceId}/repositories`)
 
-    await expect(member.getByText('Ask the workspace owner to connect GitHub.')).toBeVisible()
+    await expect(member.getByRole('heading', { name: 'GitHub isn’t connected yet' })).toBeVisible()
+    await expect(member.getByText(/^Only a workspace owner can connect it\. Ask /)).toBeVisible()
     await expect(member.getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0)
   })
 })

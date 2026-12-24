@@ -30,17 +30,17 @@ CATALOGUE: dict[str, NotificationType] = {
     "app.update_available": NotificationType(
         "app",
         "Zentra {version} is available",
-        "Start the update from App settings > About.",
-        "/app-settings?section=about",
+        "Start the update from Settings > Administration > App update.",
+        "/?settings=admin-update",
     ),
     "app.maintenance_scheduled": NotificationType(
         "app",
         "Maintenance on {when}",
         "Zentra will be read-only during this time.",
-        "/app-settings?section=about",
+        "/?settings=about",
     ),
     "app.release_published": NotificationType(
-        "app", "What's new in Zentra {version}", None, "/app-settings?section=about"
+        "app", "What's new in Zentra {version}", None, "/?settings=whats-new"
     ),
     "workspace.invitation_received": NotificationType(
         "workspace",
@@ -93,7 +93,7 @@ CATALOGUE: dict[str, NotificationType] = {
     "workspace.github_sync_failed": NotificationType(
         "workspace",
         "GitHub sync failed for {repository}",
-        "The GitHub App can no longer read this repository. Reconnect it in Repositories.",
+        "Check the sync status in Repositories.",
         "/{workspace_id}/repositories",
         EVERYONE,
         ADMINS,
@@ -105,6 +105,13 @@ CATALOGUE: dict[str, NotificationType] = {
         "/{workspace_id}/settings",
         OWNER,
         OWNER,
+    ),
+    "workspace.scan_review_assigned": NotificationType(
+        "workspace",
+        "A security review was assigned to you",
+        None,
+        "/{workspace_id}",
+        personal=True,
     ),
     "workspace.pr_needs_attention": NotificationType(
         "workspace",
@@ -143,7 +150,7 @@ CATALOGUE: dict[str, NotificationType] = {
         "/settings",
     ),
     "account.platform_owner_granted": NotificationType(
-        "account", "You are now the Platform owner", None, "/app-settings"
+        "account", "You are now the Platform owner", None, "/?settings=admin-owner"
     ),
 }
 

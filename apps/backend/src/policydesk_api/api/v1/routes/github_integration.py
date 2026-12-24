@@ -16,11 +16,14 @@ from policydesk_api.schemas.repository import (
 from policydesk_api.services import (
     github_accounts,
     github_app_setup,
+    github_app_visibility,
+    github_health,
     github_webhooks,
     repository_connections,
     repository_sync,
 )
 
+health_router = APIRouter(prefix="/github", tags=["github integration"])
 router = APIRouter(prefix="/integrations/github", tags=["github integration"])
 
 
@@ -41,9 +44,14 @@ def start_app_setup(payload: StartGithubAppInput, user: CurrentUser) -> dict:
         payload.workspace_id,
         payload.target,
         payload.organization,
-        payload.public,
         payload.confirm_replace,
     )
+
+
+@router.get("/app/visibility")
+def get_app_visibility(user: CurrentUser, refresh: bool = False) -> dict:
+    """Whether accounts other than the App's own can install it. Only the Platform owner can force a new check."""
+    return {"visibility": github_app_visibility.for_current_app(user.id, refresh)}
 
 
 @router.get("/app/callback", response_class=RedirectResponse, status_code=302)
@@ -67,10 +75,11 @@ def _callback_url(outcome: github_app_setup.SetupOutcome) -> str:
         query = urlencode({"state": outcome.install_state})
         return f"{get_github_app().web_url}/apps/{slug}/installations/new?{query}"
     reason = github_app_setup.REASONS.get(outcome.reason, "github_error")
-    query = urlencode({"github_app": "error", "reason": reason})
     workspace_id = outcome.workspace_id
     if workspace_id and github_app_setup.WORKSPACE_ID.fullmatch(workspace_id):
-        return f"{home}/{quote(workspace_id, safe='')}/repositories?{query}"
+        query = urlencode({"section": "integrations", "github_app": "error", "reason": reason})
+        return f"{home}/{quote(workspace_id, safe='')}/workspace-management?{query}"
+    query = urlencode({"settings": "about", "github_app": "error", "reason": reason})
     return f"{home}/?{query}"
 
 
@@ -168,3 +177,8 @@ async def receive_webhook(
     if delivery:
         background_tasks.add_task(github_webhooks.process_delivery, delivery, payload)
     return {"status": status}
+
+
+@health_router.get("/app-health")
+def get_app_health(user: CurrentUser) -> github_health.AppHealth:
+    return github_health.public_health()

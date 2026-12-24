@@ -5,13 +5,12 @@ from typing import Literal
 from urllib.parse import urlencode
 
 from fastapi import HTTPException
-from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import (
-    has_any_active_owner,
-    is_active_member,
+    is_active_owner,
+    is_active_security_admin_or_owner,
     require_github_connection_manager,
     require_reviewer_or_above,
 )
@@ -20,19 +19,21 @@ from policydesk_api.integrations.github import (
     GitHubError,
     GitHubNotFound,
     Installation,
+    MembersPermissionMissing,
     get_github_app,
 )
 from policydesk_api.repositories import repository_integrations as repository
+from policydesk_api.repositories import scan_history
 from policydesk_api.services import repository_sync
 from policydesk_api.services.state_tokens import InvalidState, sign_state, verify_state
 
 logger = logging.getLogger("policydesk.api.repository_connections")
 
-# The GitHub App connection is an Owner capability: an active owner of at least
-# one workspace who is also a member of this workspace may connect and manage
-# it. Neither half alone is enough.
+# The GitHub App connection belongs to the workspace's active owner; owning another workspace gives nothing.
+# Versioned with the rule for who may connect: an approval signed under an older rule proves too little.
+CHOICE_PURPOSE = "github-install-choice-owner"
 OWNER_ONLY = (
-    "Only an owner of a workspace who belongs to it can connect GitHub or manage its repositories."
+    "Only the owner of this workspace can connect GitHub or manage its repositories."
 )
 NOT_CONFIGURED = "GitHub connections are not set up on this server yet. Ask the person who runs Policy Desk to configure the GitHub App."
 CallbackReason = Literal[
@@ -43,6 +44,7 @@ CallbackReason = Literal[
     "approval_requested",
     "installation_not_found",
     "installation_not_accessible",
+    "permission_missing",
     "already_connected",
     "github_error",
 ]
@@ -102,7 +104,7 @@ def github_install_url(
     if new_account:
         return {"url": app.install_url(state)}
     try:
-        installed = app.list_app_installations()
+        installed = app.has_installations()
     except GitHubError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
     return {"url": app.authorize_url(state) if installed else app.install_url(state)}
@@ -125,14 +127,9 @@ def complete_github_installation(
             state or "", get_github_app().settings.github_app_client_secret
         )
         workspace_id = install_state.workspace_id
-        # The state was signed for a workspace owner, but roles may have changed
-        # while they were on GitHub. The rule is the one that issued the state,
-        # checked through the admin client because no user token travels with
-        # the redirect: still an active owner of at least one workspace, and
-        # still an active member of the workspace the connection lands in.
-        if not has_any_active_owner(
-            get_admin_client(), install_state.user_id
-        ) or not is_active_member(
+        # The state was signed for this workspace's owner, but ownership may have changed while they
+        # were on GitHub. Checked through the admin client because no user token travels with the redirect.
+        if not is_active_owner(
             get_admin_client(), install_state.workspace_id, install_state.user_id
         ):
             raise CallbackRejected("not_admin")
@@ -169,7 +166,8 @@ def list_pending_installations(
     user: AuthenticatedUser, workspace_id: str, token: str
 ) -> list[dict]:
     """The accounts the user may still connect, after authorizing with the app already installed."""
-    offered = _verify_choice(user, workspace_id, token)
+    choice = _verify_choice(user, workspace_id, token)
+    offered, counts = choice["i"], choice.get("n", {})
     claims = repository.list_installation_claims(get_admin_client(), offered)
     app = _configured_app()
     accounts = []
@@ -187,6 +185,10 @@ def list_pending_installations(
                 "installationId": installation.id,
                 "accountLogin": installation.account_login,
                 "accountType": installation.account_type,
+                "avatarUrl": installation.avatar_url,
+                "viewerLogin": choice.get("l"),
+                "repositoryCount": counts.get(str(installation.id)),
+                "awaitingPermission": choice.get("b", []),
             }
         )
     return accounts
@@ -195,7 +197,7 @@ def list_pending_installations(
 def link_pending_installation(
     user: AuthenticatedUser, workspace_id: str, token: str, installation_id: int
 ) -> dict:
-    if installation_id not in _verify_choice(user, workspace_id, token):
+    if installation_id not in _verify_choice(user, workspace_id, token)["i"]:
         raise HTTPException(
             status_code=403,
             detail="That GitHub account was not part of your authorization. Click Connect GitHub again.",
@@ -219,9 +221,14 @@ def list_connections(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
     connections = repository.list_connection_rows(user.supabase, workspace_id)
     repositories = repository.list_repository_rows(user.supabase, workspace_id)
     open_counts = Counter(repository.list_open_request_repository_ids(user.supabase, workspace_id))
+    history, sees_reviews = _kept_history(user, workspace_id)
     return [
         _map_connection(
-            row, [repo for repo in repositories if repo["connection_id"] == row["id"]], open_counts
+            row,
+            [repo for repo in repositories if repo["connection_id"] == row["id"]],
+            open_counts,
+            history,
+            sees_reviews,
         )
         for row in connections
     ]
@@ -249,6 +256,7 @@ def list_connection(user: AuthenticatedUser, workspace_id: str, connection_id: s
         connection,
         repositories,
         Counter(repository.list_open_request_repository_ids(user.supabase, workspace_id)),
+        *_kept_history(user, workspace_id),
     )
 
 
@@ -291,12 +299,16 @@ def set_linked_repositories(
 
 def disconnect(user: AuthenticatedUser, workspace_id: str, connection_id: str) -> None:
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
-    # Only local rows are removed; uninstalling the app stays a GitHub-side decision.
-    if not repository.delete_connection_row(get_admin_client(), connection_id, workspace_id):
+    admin = get_admin_client()
+    connection = repository.get_connection_row(admin, connection_id, workspace_id)
+    # Only the connection goes: its repositories keep their scans and reviews (the database detaches
+    # them), and uninstalling the app stays a GitHub-side decision.
+    if not connection or not repository.delete_connection_row(admin, connection_id, workspace_id):
         raise HTTPException(
             status_code=404,
             detail="This GitHub connection could not be found. Refresh the page and try again.",
         )
+    get_github_app().forget_tokens(installation_id=connection["installation_id"])
 
 
 def _configured_app():
@@ -321,8 +333,12 @@ def _link_installed(
         }:
             raise CallbackRejected("installation_not_accessible")
         installation = app.get_installation(int(installation_id))
-        if not app.user_can_see_all(user_token, installation):
+        user_id, _ = app.get_user(user_token)
+        if app.controlled_repository_count(user_token, user_id, installation) is None:
             raise CallbackRejected("installation_not_accessible")
+    except MembersPermissionMissing:
+        # That organization has to wait for an approval; the person's other accounts do not.
+        return _offer_accounts(install_state, user_token)
     except GitHubNotFound as error:
         raise CallbackRejected("installation_not_found") from error
     except GitHubError as error:
@@ -343,9 +359,17 @@ def _link_installed(
 
 def _resume_authorization(install_state: InstallState, code: str) -> tuple[str | None, dict | None]:
     """The user authorized without installing. Returns a URL to continue at, or the workspace's existing connection."""
+    try:
+        user_token = get_github_app().exchange_code(code)
+    except GitHubError as error:
+        raise CallbackRejected("github_error") from error
+    return _offer_accounts(install_state, user_token)
+
+
+def _offer_accounts(install_state: InstallState, user_token: str) -> tuple[str | None, dict | None]:
+    """Where the person goes next, given every account they reach that has the app."""
     workspace_id, app = install_state.workspace_id, get_github_app()
     try:
-        user_token = app.exchange_code(code)
         installations = app.user_installations(user_token)
         claims = repository.list_installation_claims(
             get_admin_client(), [installation.id for installation in installations]
@@ -353,21 +377,57 @@ def _resume_authorization(install_state: InstallState, code: str) -> tuple[str |
         unclaimed = [
             installation for installation in installations if installation.id not in claims
         ]
-        offered = [
-            installation.id
-            for installation in unclaimed
-            if app.user_can_see_all(user_token, installation)
-        ]
+        # Only accounts the user controls are offered. The check counts their repositories, so the
+        # picker's "12 repositories" costs no further call.
+        user_id, login = app.get_user(user_token) if installations else (None, None)
+        # Organizations whose ownership cannot be checked yet, to say so instead of leaving them out silently.
+        blocked: list[str] = []
+
+        def controlled(installation: Installation) -> int | None:
+            try:
+                return app.controlled_repository_count(user_token, user_id, installation)
+            except MembersPermissionMissing as missing:
+                blocked.append(str(missing))
+                return None
+
+        held = [item for item in installations if claims.get(item.id) == workspace_id]
+        # A workspace takes no second account, so what it already has comes first. An unclaimed installation
+        # of an account it has a row for replaces that row: it was reinstalled while no webhook arrived.
+        known = {
+            row["account_login"].casefold()
+            for row in repository.list_connection_rows(get_admin_client(), workspace_id)
+        }
+
+        def count_of(candidates: list[Installation]) -> dict[int, int]:
+            return {
+                item.id: count
+                for item in candidates
+                if (count := controlled(item)) is not None
+            }
+
+        counts = count_of([item for item in unclaimed if item.account_login.casefold() in known])
+        # Refreshing takes the same proof as linking.
+        reconnect = (
+            None
+            if counts
+            else next((item for item in held if controlled(item) is not None), None)
+        )
+        if not counts and not reconnect:
+            counts = count_of(unclaimed)
+        offered = list(counts)
     except GitHubError as error:
         raise CallbackRejected("github_error") from error
+    if reconnect:
+        return None, _save_connection(workspace_id, install_state.user_id, reconnect)
     if offered:
         # Linking exposes the account's repositories to the workspace, so the owner picks which account.
-        token = _approval_token(install_state, offered)
+        token = _approval_token(
+            install_state, offered, login=login, counts=counts, blocked=blocked
+        )
         return _callback_url(workspace_id, {"github": "choose", "token": token}), None
-    for installation in installations:
-        if claims.get(installation.id) == workspace_id:
-            return None, _save_connection(workspace_id, install_state.user_id, installation)
-    if unclaimed:
+    if blocked:
+        raise CallbackRejected("permission_missing")
+    if unclaimed or held:
         raise CallbackRejected("installation_not_accessible")
     if installations:
         raise CallbackRejected("already_connected")
@@ -378,7 +438,14 @@ def _resume_authorization(install_state: InstallState, code: str) -> tuple[str |
     ), None
 
 
-def _approval_token(install_state: InstallState, installation_ids: list[int]) -> str:
+def _approval_token(
+    install_state: InstallState,
+    installation_ids: list[int],
+    *,
+    login: str | None = None,
+    counts: dict[int, int] | None = None,
+    blocked: list[str] | None = None,
+) -> str:
     """What the signed-in app needs to finish linking. Only the user who started connecting can use it.
 
     GitHub's redirect is a plain browser navigation, so it cannot tell whose browser it is in. Linking
@@ -386,62 +453,50 @@ def _approval_token(install_state: InstallState, installation_ids: list[int]) ->
     installation in their own workspace.
     """
     data = {"w": install_state.workspace_id, "u": install_state.user_id, "i": installation_ids}
-    return _sign(data, get_github_app().settings.github_app_client_secret, "github-install-choice")
+    if login:
+        data["l"] = login
+    if counts:
+        data["n"] = {str(installation_id): count for installation_id, count in counts.items()}
+    if blocked:
+        data["b"] = blocked
+    return _sign(data, get_github_app().settings.github_app_client_secret, CHOICE_PURPOSE)
 
 
 def _save_connection(workspace_id: str, user_id: str, installation: Installation) -> dict:
-    """Claim the installation for this workspace, atomically.
+    """Claim the installation for this workspace.
 
-    The check-then-act this replaces let two workspaces link the same installation at
-    the same moment and flip the row's workspace between them. The claim is now the
-    insert itself: the unique (provider, installation_id) constraint lets exactly one
-    workspace win. A loser reads who did — another workspace's row is a conflict, this
-    workspace's own row is a reconnect (updated in place), and a row that vanished
-    mid-flight (a concurrent disconnect) is retried a bounded number of times.
+    The database decides and writes under one lock (claim_repository_connection): an installation belongs to
+    one workspace, and a workspace takes no second account, because the app only ever shows one. Workspaces
+    that already hold two keep them and can still reconnect either.
     """
-    admin = get_admin_client()
-    # An account has one installation of an app, so an older ID for it was uninstalled while no webhook arrived.
-    for row in repository.list_connection_rows(admin, workspace_id):
-        if (
-            row["account_login"] == installation.account_login
-            and row["installation_id"] != installation.id
-        ):
-            repository.delete_connection_row(admin, row["id"], workspace_id)
-    values = {
-        "workspace_id": workspace_id,
-        "installation_id": installation.id,
-        "account_login": installation.account_login,
-        "account_type": installation.account_type,
-        "status": "suspended" if installation.suspended else "active",
-        "connected_by": user_id,
-        "sync_error": None,
-        "last_synced_at": None,
-    }
-    for _ in range(3):
-        try:
-            return repository.insert_connection_row(admin, values)
-        except APIError as error:
-            if error.code != "23505":
-                raise
-        existing = repository.get_connection_by_installation(admin, installation.id)
-        if not existing:
-            # The conflicting row was disconnected while we read it; claim it again.
-            continue
-        if existing["workspace_id"] != workspace_id:
-            raise CallbackRejected("already_connected")
-        refreshed = repository.update_connection_row(admin, existing["id"], workspace_id, values)
-        if not refreshed:
-            # The row was disconnected between the read and the update.
-            continue
-        return refreshed
-    raise CallbackRejected("already_connected")
+    claim = repository.claim_connection(
+        get_admin_client(),
+        {
+            "workspace_id": workspace_id,
+            "installation_id": installation.id,
+            "account_login": installation.account_login,
+            "account_type": installation.account_type,
+            "status": "suspended" if installation.suspended else "active",
+            "connected_by": user_id,
+        },
+    )
+    if claim["outcome"] == "other_account":
+        other = claim["account_login"]
+        raise HTTPException(
+            status_code=409,
+            detail=f"This workspace is already connected to {other}. "
+            f"Disconnect {other} first, then connect {installation.account_login}.",
+        )
+    if claim["outcome"] == "claimed_elsewhere":
+        raise CallbackRejected("already_connected")
+    return claim["connection"]
 
 
-def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> list[int]:
+def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> dict:
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     try:
         data = _verify(
-            token, get_github_app().settings.github_app_client_secret, "github-install-choice"
+            token, get_github_app().settings.github_app_client_secret, CHOICE_PURPOSE
         )
     except CallbackRejected as rejection:
         raise HTTPException(
@@ -452,7 +507,7 @@ def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> li
             status_code=403,
             detail="This GitHub approval belongs to another session. Click Connect GitHub again.",
         )
-    return [int(item) for item in data.get("i") or []]
+    return {**data, "i": [int(item) for item in data.get("i") or []]}
 
 
 def _sign(data: dict, secret: str, purpose: str, now: float | None = None) -> str:
@@ -485,7 +540,34 @@ def _callback_url(workspace_id: str | None, query: dict[str, str]) -> str:
     return f"{base}{path}?{urlencode(query)}"
 
 
-def _map_connection(row: dict, repositories: list[dict], open_counts: Counter) -> dict:
+def _kept_history(user: AuthenticatedUser, workspace_id: str) -> tuple[dict[str, dict], bool]:
+    """The counts per repository, and whether this person may see the review ones."""
+    return scan_history.history_counts(user.supabase, workspace_id), (
+        is_active_security_admin_or_owner(user.supabase, workspace_id, user.id)
+    )
+
+
+def _last_gap(repo: dict, history: dict, sees_reviews: bool) -> dict | None:
+    """When the repository was last disconnected, and what from before then is back."""
+    if not repo.get("last_gap_ended_at"):
+        return None
+    return {
+        "startedAt": repo["last_gap_started_at"],
+        "endedAt": repo["last_gap_ended_at"],
+        "scanCount": history.get("returned_scan_count", 0),
+        "reviewCount": history.get("returned_review_count", 0) if sees_reviews else None,
+        "openReviewCount": history.get("returned_open_review_count", 0) if sees_reviews else None,
+    }
+
+
+def _map_connection(
+    row: dict,
+    repositories: list[dict],
+    open_counts: Counter,
+    history: dict[str, dict] | None = None,
+    sees_reviews: bool = False,
+) -> dict:
+    history = history or {}
     return {
         "id": row["id"],
         "workspaceId": row["workspace_id"],
@@ -497,6 +579,12 @@ def _map_connection(row: dict, repositories: list[dict], open_counts: Counter) -
         "connectedAt": row["created_at"],
         "syncError": row.get("sync_error"),
         "lastSyncedAt": row.get("last_synced_at"),
+        # Reviews waiting for a decision, which a disconnect would put on hold.
+        "openReviewCount": sum(
+            history.get(repo["id"], {}).get("open_review_count", 0) for repo in repositories
+        )
+        if sees_reviews
+        else None,
         "manageUrl": get_github_app().installation_settings_url(
             row["account_login"], row["account_type"], row["installation_id"]
         ),
@@ -511,11 +599,19 @@ def _map_connection(row: dict, repositories: list[dict], open_counts: Counter) -
                 "url": repo["html_url"],
                 "defaultBranch": repo["default_branch"],
                 "isPrivate": repo["is_private"],
+                "description": repo.get("description"),
+                "language": repo.get("language"),
+                "starsCount": int(repo.get("stargazers_count") or 0),
+                "forksCount": int(repo.get("forks_count") or 0),
+                "visibility": repo.get("visibility")
+                or ("private" if repo["is_private"] else "public"),
+                "updatedAt": repo.get("provider_updated_at"),
                 "isLinked": repo["is_linked"],
                 "syncStatus": repo["sync_status"],
                 "syncError": repo.get("sync_error"),
                 "lastSyncedAt": repo.get("last_synced_at"),
                 "openRequestCount": open_counts[repo["id"]],
+                "lastGap": _last_gap(repo, history.get(repo["id"], {}), sees_reviews),
             }
             for repo in repositories
         ],

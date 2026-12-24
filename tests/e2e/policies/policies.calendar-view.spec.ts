@@ -5,9 +5,16 @@ import { expect, test, type Team } from '../support/fixtures'
 const viewSwitch = (page: Page) => page.getByRole('radiogroup', { name: 'Policy view' })
 const viewOption = (page: Page, name: 'List' | 'Calendar') => viewSwitch(page).getByRole('radio', { name, exact: true })
 const monthRegion = (page: Page) => page.getByRole('region', { name: /^Policy calendar for / })
-const statusTabs = (page: Page) => page.getByRole('group', { name: 'Filter by status' })
-const search = (page: Page) => page.getByRole('textbox', { name: 'Filter this list' })
+const search = (page: Page) => page.getByRole('textbox', { name: 'Search policies' })
 const scheduleBar = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name}, .*Show schedule details$`) })
+
+async function selectStateFilter(page: Page, label: string) {
+  await page.getByRole('button', { name: /^Filter/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Filter' })
+  await sheet.getByRole('radio', { name: new RegExp(label) }).click()
+  await sheet.getByRole('button', { name: /^Show \d+ polic/ }).click()
+  await expect(sheet).toHaveCount(0)
+}
 
 async function openCalendar(page: Page, team: Team) {
   await openPolicies(page, team)
@@ -50,7 +57,7 @@ test.describe('policies calendar view', () => {
     const page = await team.as('admin')
     await openPolicies(page, team)
 
-    await statusTabs(page).getByRole('button', { name: 'Draft' }).click()
+    await selectStateFilter(page, 'Drafts')
     await search(page).fill('Still')
     await expect(page).toHaveURL(/status=draft/)
     await expect(page).toHaveURL(/q=Still/)
@@ -77,7 +84,7 @@ test.describe('policies calendar view', () => {
     expect(listParams.get('view')).not.toBe('calendar')
     expect(listParams.get('status')).toBe('draft')
     expect(listParams.get('q')).toBe('Still')
-    await expect(statusTabs(page).getByRole('button', { name: 'Draft' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: /Remove state filter Drafts/ })).toBeVisible()
     await expect(search(page)).toHaveValue('Still')
     await expect(policyCard(page, 'Still drafting')).toBeVisible()
     await expect(policyCard(page, 'Already live')).toHaveCount(0)
@@ -137,12 +144,12 @@ test.describe('policies calendar view', () => {
     expect(params.get('status')).toBe('active')
     expect(params.get('q')).toBe('Second')
 
-    await admin.getByRole('button', { name: 'Clear filter text' }).click()
+    await admin.getByRole('button', { name: 'Clear search' }).click()
     await expect(scheduleBar(admin, 'Active schedule')).toBeVisible()
     await expect(scheduleBar(admin, 'Second schedule')).toBeVisible()
     await expect(scheduleBar(admin, 'Draft schedule')).toHaveCount(0)
 
-    await statusTabs(admin).getByRole('button', { name: 'All', exact: true }).click()
+    await selectStateFilter(admin, 'Any state')
     await expect(scheduleBar(admin, 'Draft schedule')).toBeVisible()
   })
 
@@ -158,6 +165,7 @@ test.describe('policies calendar view', () => {
   })
 
   test('the view switch is a radio group with arrow keys, visible focus and the right checked state @a11y', async ({ team }) => {
+    await team.createPolicy('admin', 'Switch policy', 'draft')
     const page = await team.as('admin')
     await openPolicies(page, team)
 
@@ -166,7 +174,7 @@ test.describe('policies calendar view', () => {
     await expect(viewOption(page, 'Calendar')).toHaveAttribute('aria-checked', 'false')
 
     // Tab arrives on the checked option only, then arrow keys move focus and selection together.
-    await page.getByRole('button', { name: /^Filter by label/ }).focus()
+    await page.getByRole('button', { name: /Newest changes/ }).focus()
     await page.keyboard.press('Tab')
     await expect(viewOption(page, 'List')).toBeFocused()
     await expect(viewOption(page, 'List')).toHaveCSS('outline-style', 'solid')

@@ -12,8 +12,9 @@ import {
 } from '@/components/ui/sidebar'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { navigationGroups, type NavigationGroup } from '@/constants/navigation'
+import { useFeatures } from '@/libs/features/hooks'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
-import { canDraftWithAI } from '@/libs/workspaces/permissions'
+import { canAccessTrainingData, canDraftWithAI, canReviewScans } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 
 const closedSectionsKey = 'zentra-sidebar-closed'
@@ -26,7 +27,13 @@ export function SidebarNav({ workspaceId }: { workspaceId: string }) {
   const [closed, setClosed] = useState(readClosedSections)
   // Hide, never disable: Draft with AI writes a policy, so a reviewer's sidebar does not list it.
   const groups = navigationGroups
-    .map((group) => group.id === 'library' && !canDraftWithAI(role) ? { ...group, items: group.items.filter((item) => item.to !== '/assistant') } : group)
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(({ to }) =>
+        (to !== '/assistant' || canDraftWithAI(role)) &&
+        (to !== '/security-reviews' || canReviewScans(role)) &&
+        (to !== '/training-data' || canAccessTrainingData(role))),
+    }))
 
   function toggleSection(id: string, open: boolean) {
     const next = open ? closed.filter((item) => item !== id) : [...closed, id]
@@ -41,13 +48,29 @@ export function SidebarNav({ workspaceId }: { workspaceId: string }) {
 
 function Section({ group, workspaceId, iconOnly, open, onOpenChange }: { group: NavigationGroup; workspaceId: string; iconOnly: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { setOpenMobile } = useSidebar()
+  const { data: features } = useFeatures()
   const items = <SidebarGroupContent>
     <SidebarMenu aria-label={group.label}>
-      {group.items.map(({ to, label, end, icon: Icon }) => <SidebarMenuItem key={to}>
-        <SidebarMenuButton tooltip={label} render={<NavLink to={withWorkspaceId(to, workspaceId)} end={end} onClick={() => setOpenMobile(false)} />}>
-          <Icon aria-hidden="true" strokeWidth={1.75} /><span>{label}</span>
-        </SidebarMenuButton>
-      </SidebarMenuItem>)}
+      {group.items.map(({ to, label, end, icon: Icon, flag }) => {
+        const disabledByFlag = Boolean(flag && features && features[flag] === false)
+        return <SidebarMenuItem key={to}>
+          {disabledByFlag ? (
+            <SidebarMenuButton
+              tooltip={`${label} (Soon)`}
+              className="sidebar-item-soon is-soon"
+              render={<span role="link" aria-disabled="true" tabIndex={0} />}
+            >
+              <Icon aria-hidden="true" strokeWidth={1.75} />
+              <span>{label}</span>
+              {!iconOnly && <small>Soon</small>}
+            </SidebarMenuButton>
+          ) : (
+            <SidebarMenuButton tooltip={label} render={<NavLink to={withWorkspaceId(to, workspaceId)} end={end} onClick={() => setOpenMobile(false)} />}>
+              <Icon aria-hidden="true" strokeWidth={1.75} /><span>{label}</span>
+            </SidebarMenuButton>
+          )}
+        </SidebarMenuItem>
+      })}
     </SidebarMenu>
   </SidebarGroupContent>
 

@@ -86,3 +86,14 @@ def consume_setup_state(admin: Any, nonce: str, user_id: str, workspace_id: str)
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def save_platform_app(admin: Any, actor: str, expected_app: int | None, values: dict) -> bool:
+    return bool(
+        admin.rpc(
+            "save_platform_github_app",
+            {"p_actor": actor, "p_expected_app": expected_app, "p_values": values},
+        )
+        .execute()
+        .data
+    )

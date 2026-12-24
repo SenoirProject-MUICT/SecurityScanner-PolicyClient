@@ -44,7 +44,7 @@ export function CopyButton({ content, delay = 3000, onClick, onCopy, onCopyError
 
   return <Button data-slot="copy-button" onClick={(event) => void handleClick(event)} size={size} {...props}>
     <AnimatePresence mode="wait" initial={false}>
-      <motion.span key={localIsCopied ? 'check' : 'copy'} data-slot="copy-button-icon" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={{ duration: 0.15 }}>
+      <motion.span key={copied ? 'check' : 'copy'} data-slot="copy-button-icon" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={{ duration: 0.15 }}>
         <Icon />
       </motion.span>
     </AnimatePresence>

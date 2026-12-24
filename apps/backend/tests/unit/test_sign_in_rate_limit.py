@@ -183,6 +183,20 @@ def test_email_case_cannot_multiply_attempts(client, monkeypatch):
     assert attempt(client, "ada@example.com").status_code == 429
 
 
+@pytest.mark.parametrize("variant", ["Ada@Example.com", "  ada@example.com ", "ADA@EXAMPLE.COM"])
+def test_a_mixed_case_or_padded_email_is_blocked_once_the_limit_is_reached(
+    client, monkeypatch, variant
+):
+    monkeypatch.setattr(auth_routes, "_auth_request", fake_supabase())
+
+    for _ in range(PER_EMAIL):
+        assert attempt(client, "ada@example.com").status_code == 400
+
+    limited = attempt(client, variant)
+    assert limited.status_code == 429
+    assert limited.json() == {"detail": LIMIT_MESSAGE}
+
+
 def test_unknown_emails_count_like_wrong_passwords(client, monkeypatch):
     monkeypatch.setattr(auth_routes, "_auth_request", fake_supabase())
 
@@ -363,3 +377,11 @@ def test_release_gives_back_one_reserved_attempt():
 
     assert limiter.retry_after("key", 2) is None
     assert limiter.retry_after("key", 1) is not None
+
+
+@pytest.fixture(autouse=True)
+def isolated_platform_limit_store(monkeypatch):
+    from policydesk_api.services import administration
+
+    monkeypatch.setattr(administration, "_cached_limits", None)
+    monkeypatch.setattr(administration.repository, "rate_limits", lambda: {"value": {}})

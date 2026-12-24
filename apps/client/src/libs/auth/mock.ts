@@ -2,6 +2,7 @@ import type { AuthService, AuthUser } from './types'
 import { simulateMockLoading } from '@/libs/mock-delay'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from './password'
 import { ApiError } from '@/libs/api/client'
+import { DEFAULT_MAINTENANCE_MESSAGE, useMaintenanceStore } from '@/stores/maintenance-store'
 
 const storageKey = 'policy-desk.mock-auth.v1'
 /** One-way verifiers for the mock's password check. Kept in memory for this tab, never in storage. */
@@ -22,7 +23,8 @@ function rateLimitError(): Error {
 const avatarLimits = { maxBytes: 2 * 1024 * 1024 }
 
 export const mockAuthService: AuthService = {
-  async getCurrentUser() { await simulateMockLoading(); return readSession() },
+  hasStoredSession: () => readSession() !== null,
+  async getCurrentUser() { await simulateMockLoading('auth-current-user'); return readSession() },
   async signIn(email, password) {
     const normalizedEmail = email.trim().toLocaleLowerCase()
     if ((failedSignInAttempts.get(normalizedEmail) ?? 0) >= MOCK_FAILURE_LIMIT) throw rateLimitError()
@@ -37,6 +39,18 @@ export const mockAuthService: AuthService = {
       avatarUrl: null,
     }
     failedSignInAttempts.delete(normalizedEmail)
+    try {
+      const maintRaw = window.localStorage.getItem('zentra.mock.platform.maintenance')
+      const maint = maintRaw ? (JSON.parse(maintRaw) as { enabled?: boolean; message?: string; backAt?: string | null }) : null
+      const ownerId = window.localStorage.getItem('zentra.mock.setup.owner')
+      if (maint?.enabled && ownerId !== user.id) {
+        const message = maint.message || DEFAULT_MAINTENANCE_MESSAGE
+        useMaintenanceStore.getState().activate({ message, backAt: maint.backAt ?? null })
+        throw new ApiError(message, 503, { reason: 'maintenance', backAt: maint.backAt ?? null })
+      }
+    } catch (cause) {
+      if (cause instanceof ApiError) throw cause
+    }
     writeSession(user)
     rememberPassword(user.id, password)
     notify(user)
