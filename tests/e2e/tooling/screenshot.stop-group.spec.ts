@@ -5,8 +5,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { stopGroupOnExit, stopProcessGroup } from '../../../scripts/process-group.ts'
 
+// Only a real pid: process.kill(0, ...) signals the whole group, which includes the test runner.
 const alive = (pid: number) => {
+  if (pid <= 0) return false
   try { process.kill(pid, 0); return true } catch { return false }
+}
+
+const killPid = (pid: number) => {
+  if (pid <= 0) return
+  try { process.kill(pid, 'SIGKILL') } catch { /* already gone */ }
 }
 
 test('@regression stopping a screenshot server also stops the vite process under its pnpm wrapper', async () => {
@@ -22,7 +29,7 @@ test('@regression stopping a screenshot server also stops the vite process under
     await stopProcessGroup(child)
     await expect.poll(() => alive(grandchild), { timeout: 5_000 }).toBe(false)
   } finally {
-    try { process.kill(grandchild, 'SIGKILL') } catch { /* already gone */ }
+    killPid(grandchild)
   }
 })
 
@@ -51,7 +58,7 @@ test('@regression interrupting the screenshot script also stops its server group
     await expect.poll(() => alive(grandchild), { timeout: 5_000 }).toBe(false)
   } finally {
     try { owner.kill('SIGKILL') } catch { /* already gone */ }
-    try { process.kill(grandchild, 'SIGKILL') } catch { /* already gone */ }
+    killPid(grandchild)
     rmSync(dir, { recursive: true, force: true })
   }
 })
