@@ -113,3 +113,32 @@ test('nested bullets are hollow and text sits under its heading as designed', as
   await expect(body.getByRole('listitem').filter({ hasText: 'One level inside another.' }).last()).toHaveCSS('list-style-type', 'circle')
   await expect(body.getByRole('paragraph').filter({ hasText: 'A paragraph stays short.' })).toHaveCSS('margin-top', '14px')
 })
+
+// The window scrolls on the help site, so following a link has to move it.
+test.describe('following a link from far down a page', () => {
+  test.use({ viewport: { width: 1000, height: 400 } })
+
+  test('opens another page at its title, and Back returns to the same place', async ({ page }) => {
+    await openElements(page)
+    const link = article(page).getByRole('link', { name: 'the shapes real pages use' })
+    await link.click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Shapes that real pages use' })).toBeInViewport()
+    // The link that had focus is gone, so focus starts again at the new page, not at the top of the site.
+    await expect(page.getByRole('main')).toBeFocused()
+
+    await page.goBack()
+    await expect(link).toBeInViewport()
+  })
+
+  test('goes to a section of the same page, written with or without the file name', async ({ page }) => {
+    await openElements(page)
+    const body = article(page)
+    await body.getByRole('link', { name: 'back up to the tables' }).click()
+    await expect(body.getByRole('heading', { name: 'Tables' })).toBeInViewport()
+
+    await body.getByRole('link', { name: 'down to the notes' }).click()
+    await expect(body.getByRole('heading', { name: 'Notes' })).toBeInViewport()
+    // Still the same page, so focus is not pulled away to its start.
+    await expect(page.getByRole('main')).not.toBeFocused()
+  })
+})

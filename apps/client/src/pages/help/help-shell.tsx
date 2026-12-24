@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { useTheme } from 'next-themes'
 import { Moon, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,9 +21,22 @@ export function HelpShell() {
   const [signedIn] = useState(() => authService.hasStoredSession())
   const topic = HELP_TOPICS.find(({ path }) => pathname === path || pathname.startsWith(`${path}/`))
 
+  // A followed link leaves with its page, so on a new page focus starts at the content. Not on the
+  // first load, where Tab starts at the top, and not for a #section of the same page.
+  const main = useRef<HTMLElement>(null)
+  const shown = useRef(pathname)
+  useEffect(() => {
+    if (shown.current === pathname) return
+    shown.current = pathname
+    // Without scrolling: ScrollRestoration has already put the window where it belongs.
+    main.current?.focus({ preventScroll: true })
+  }, [pathname])
+
   return <div className="help-site">
     {/* React puts this in <head> and takes it out again when the help site closes. */}
     <meta name="robots" content="noindex" />
+    {/* The window scrolls here: a new page starts at the top, a #section is followed and Back keeps the place. */}
+    <ScrollRestoration />
     <a className="help-skip" href="#help-main">Skip to content</a>
     <header className="help-header">
       <Link className="help-brand" to="/help"><BrandMark />{BRAND.name} <span>Help</span></Link>
@@ -42,7 +55,7 @@ export function HelpShell() {
     {topic && topic.pages.length > 1 && <nav className="help-pages" aria-label={`${topic.label} pages`}>
       {topic.pages.map(({ label, to }) => <NavLink key={to} to={to} end>{label}</NavLink>)}
     </nav>}
-    <main id="help-main" className="help-main" tabIndex={-1}>
+    <main id="help-main" ref={main} className="help-main" tabIndex={-1}>
       <Outlet />
     </main>
   </div>

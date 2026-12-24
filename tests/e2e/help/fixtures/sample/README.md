@@ -141,3 +141,5 @@ It can hold anything: text, lists, code.
 ---
 
 A divider separates the end matter from the page.
+
+Then read [the shapes real pages use](shapes.md), go [back up to the tables](README.md#tables) or [down to the notes](#notes).

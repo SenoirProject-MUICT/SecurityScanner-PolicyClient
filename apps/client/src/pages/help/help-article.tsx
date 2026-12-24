@@ -1,4 +1,4 @@
-import { useEffect, type ComponentProps } from 'react'
+import type { ComponentProps } from 'react'
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
 import { Link } from 'react-router'
 import { toJsxRuntime, type Components } from 'hast-util-to-jsx-runtime'
@@ -37,12 +37,6 @@ export function HelpArticle({ page }: { page: HelpPage }) {
   // Pages are written with an example address. A configured relative API address is relative to this site.
   const server = new URL(apiBaseUrl, window.location.origin).href.replace(/\/$/, '').replace(/\/api\/v1$/, '')
   const tree = fillPage(page.tree, server, page.assets) as Parameters<typeof toJsxRuntime>[0]
-
-  // The page arrives after the address does, so a link to a section is followed once it is drawn.
-  useEffect(() => {
-    const id = decodeURIComponent(window.location.hash.slice(1))
-    if (id) document.getElementById(id)?.scrollIntoView()
-  }, [page])
 
   return <article className="help-article">
     {toJsxRuntime(tree, { Fragment, jsx, jsxs, components })}
