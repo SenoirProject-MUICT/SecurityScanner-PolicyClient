@@ -39,8 +39,18 @@ def reconcile_repository(
     return failed
 
 
-def import_runs(connection: dict, repo: dict, head_sha: str | None = None, *, client=None) -> int:
-    """Import the recent runs that are not stored yet. Returns how many failed; the next pass retries."""
+def import_runs(
+    connection: dict,
+    repo: dict,
+    head_sha: str | None = None,
+    *,
+    client=None,
+    server_errors: list[GitHubServerError] | None = None,
+) -> int:
+    """Import the recent runs that are not stored yet. Returns how many failed; the next pass retries.
+
+    A caller with no next pass passes server_errors, to fail after the other runs are imported.
+    """
     admin = get_admin_client()
     client = client or scan_import.github_scans(connection, repo)
     settings = scan_import.scanner_settings(admin, repo)
@@ -90,7 +100,10 @@ def import_runs(connection: dict, repo: dict, head_sha: str | None = None, *, cl
                     source="reconciliation",
                 )
             except Exception as error:
-                if isinstance(error, STOPS_THE_PASS) and not isinstance(error, GitHubServerError):
+                if isinstance(error, GitHubServerError):
+                    if server_errors is not None:
+                        server_errors.append(error)
+                elif isinstance(error, STOPS_THE_PASS):
                     raise
                 failed.add(subject)
                 logger.warning(

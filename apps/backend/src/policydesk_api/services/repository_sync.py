@@ -274,8 +274,13 @@ def _import_missed_scans(
     # Imported here: scan_reconciliation imports this module.
     from policydesk_api.services import scan_reconciliation
 
+    server_errors = []
     for head in dict.fromkeys(heads):
-        scan_reconciliation.import_runs(connection, repository_row, head)
+        scan_reconciliation.import_runs(
+            connection, repository_row, head, server_errors=server_errors
+        )
+    if server_errors:
+        raise server_errors[0]  # the sync fails, so the next one tries again
     scan_checks.deliver_pending(repository_row["id"])
 
 
