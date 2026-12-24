@@ -18,10 +18,11 @@ It is for teams that keep AI agent skills or knowledge files on GitHub and want 
 
 ## How it works
 
-1. **Write your policies.** Give each one a severity, labels and, if you want, start and end dates. Turn on approval if a second person should sign off.
-2. **Connect GitHub.** Zentra registers a GitHub App for your installation. Each workspace picks its own repositories.
-3. **Add the scanner.** Zentra opens a pull request with two files. Merge it, add your TypeSafe key in GitHub, and pull requests that change your skill or knowledge folders get scanned.
-4. **A person decides.** Zentra shows the result on the pull request and reports it to GitHub as a check.
+Zentra does three things.
+
+1. **Keeps your policies.** Write, review and publish them. Your own tools can read them through the policies API with a scanner key.
+2. **Shows what the scanner found.** Connect GitHub, then add the scanner, a separate program. Zentra opens a setup pull request; you merge it and add your TypeSafe key in GitHub. The scanner then scans pull requests that change your AI agent skill or knowledge folders, and Zentra shows the result.
+3. **Records a person’s decision.** When a scan asks for review, an owner or security admin chooses **Safe** or **Risky** and gives a reason. The `Zentra security review` check on GitHub follows that decision.
 
 | The scan says | The check |
 | --- | --- |
@@ -34,7 +35,7 @@ It is for teams that keep AI agent skills or knowledge files on GitHub and want 
 
 ### Keep policies with their history
 
-Search and filter policies, compare any two versions, and see who changed what. With policy review on, a new or edited policy does not apply until it is approved.
+Search and filter policies, compare any two versions, and see who changed what. With policy review on, a new or edited policy is not published until it is approved.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/policies-dark.webp">
@@ -55,7 +56,7 @@ Each workspace has its own policies, repositories and members, with three roles:
 
 ### Read your policies from your tools
 
-A workspace API key lets a tool or scanner fetch every policy in one call. The key is read-only, and you can [try the call in your browser](docs/help/api/try.md).
+A scanner key lets your own tools fetch every policy in one call. The key is read-only, and you can [try the call in your browser](docs/help/api/try.md).
 
 ### Keep history when a repository goes away
 
