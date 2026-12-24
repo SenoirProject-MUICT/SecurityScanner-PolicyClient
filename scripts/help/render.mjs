@@ -18,6 +18,14 @@ const FOLD_TAG = /\s*(?:<details>\s*<summary>([^<>]*)<\/summary>|(<\/details>))\
 const PICTURE = /^images\/[\w-]+(?:\.[\w-]+)*\.(?:png|jpe?g|webp|gif|svg)$/i
 const PAGE_LINK = /^((?:\.{1,2}\/)*(?:[\w-]+\/)*[\w-]+\.md)(#[\p{L}\p{M}\p{N}_-]*)?$/u
 
+/** The shapes real keys and tokens have. A placeholder such as <your key> matches none of them. */
+export const KEYS = /pdk_live_[\w-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bsk-[\w-]{20,}|\bsb_secret_[\w-]{20,}|\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/g
+
+/** The lines holding something that looks like a real key. The key itself is never repeated. */
+export const keyErrors = (source, file) => source.split('\n').flatMap((text, index) => text.match(KEYS)
+  ? [{ file, line: index + 1, message: 'This looks like a real key. Replace it with a placeholder such as <your key>. If it was real, revoke it now.' }]
+  : [])
+
 const markdown = unified().use(remarkParse).use(remarkGfm)
 const toHast = unified().use(remarkRehype)
 
@@ -31,15 +39,17 @@ const plain = (node) => node.value ?? (node.children ?? []).map(plain).join('')
 export const routeOf = (relative) => `/help/${relative.replace(/(^|\/)README\.md$/, '').replace(/\.md$/, '')}`.replace(/\/$/, '')
 
 export async function renderPage({ source, file, exists }) {
-  const errors = []
+  const errors = keyErrors(source, file)
   const fail = (node, message) => errors.push({ file, line: node?.position?.start.line ?? node?.line ?? 1, message })
   const { meta, body } = readSettings(source.replace(/\r\n?/g, '\n'), fail)
+  if (Object.hasOwn(meta, 'topic') && path.basename(file) !== 'README.md') fail({ line: 1 + source.split('\n').findIndex((line) => line.startsWith('topic:')) }, 'Only a topic’s README.md names the topic.')
   const root = markdown.parse(body.replaceAll(PLACEHOLDER, SERVER))
 
   buildFolds(root, fail)
   const assets = []
   const topic = path.posix.basename(path.posix.dirname(file.replaceAll('\\', '/')))
-  check(root, { fail, exists, topic })
+  const links = []
+  check(root, { fail, exists, topic, links })
 
   const ids = new Map()
   const sections = []
@@ -69,7 +79,9 @@ export async function renderPage({ source, file, exists }) {
 
   await transform(root, { fail, exists, assets })
   const tree = await toHast.run(root)
-  return { meta, title: title ?? '', tree: clean(tree), assets, errors: errors.sort((a, b) => a.line - b.line) }
+  // The headings a link can point at: the ones the app gives an address.
+  const anchors = root.children.flatMap((node) => node.data?.hName === 'help-heading' ? [node.data.hProperties.id] : [])
+  return { meta, title: title ?? '', tree: clean(tree), assets, links, anchors, errors: errors.sort((a, b) => a.line - b.line) }
 }
 
 /** The settings block at the top. Its lines are blanked rather than removed, so line numbers stay true. */
@@ -160,7 +172,7 @@ function refuseHtml(node, fail) {
 function check(node, context) {
   const { fail, exists, topic } = context
   if (node.type === 'html') refuseHtml(node, fail)
-  if (node.type === 'link' || node.type === 'definition') node.url = linkTarget(node, topic, fail)
+  if (node.type === 'link' || node.type === 'definition') node.url = linkTarget(node, context)
   if (node.type === 'imageReference') fail(node, 'Write the picture as ![What it shows](images/name.png).')
   if (node.type === 'footnoteReference' || node.type === 'footnoteDefinition') fail(node, 'Footnotes are not supported. Say it in the text.')
   if (node.type === 'image') {
@@ -175,13 +187,23 @@ function check(node, context) {
   })
 }
 
-function linkTarget(node, topic, fail) {
+function linkTarget(node, { topic, fail, links }) {
   const { url } = node
   // Spaces and control characters are how a scheme gets past a check, so none are let through.
   if (![...url].some((character) => character <= ' ')) {
-    if (/^(?:https:\/\/|mailto:)/i.test(url) || url.startsWith(SERVER) || /^#[^\\]*$/.test(url)) return url
+    const line = node.position?.start.line ?? 1
+    if (/^#[^\\]*$/.test(url)) {
+      links.push({ line, anchor: url.slice(1) })
+      return url
+    }
+    if (/^(?:https:\/\/|mailto:)/i.test(url) || url.startsWith(SERVER)) return url
     const page = PAGE_LINK.exec(url)
-    if (page) return routeOf(path.posix.join('/', topic, page[1]).slice(1)) + (page[2] ?? '')
+    if (page) {
+      // Whether that page and heading exist is checked once every page has been read.
+      const target = path.posix.join(topic, page[1])
+      links.push({ line, written: page[1], target, anchor: page[2]?.slice(1) })
+      return routeOf(path.posix.join('/', target).slice(1)) + (page[2] ?? '')
+    }
   }
   fail(node, `“${url}”: links can only go to https:// addresses, mailto: addresses or .md files here.`)
   return '#'
@@ -215,9 +237,9 @@ async function code(node, { fail }) {
   }
   const address = language === 'http' && /^(GET|POST|PUT|PATCH|DELETE) (\S+)$/.exec(node.value.trim())
   if (address) return element('help-address', { method: address[1], url: address[2] })
-  if (language === 'jsonc') {
-    wantsJson(node, fail)
-    if (/^\s*\/\//m.test(node.value)) return explained(node)
+  if (language === 'json' || language === 'jsonc') {
+    wantsJson(node, language, fail)
+    if (language === 'jsonc' && /^\s*\/\//m.test(node.value)) return explained(node)
   }
 
   const file = /(?:^|\s)title="([^"]*)"/.exec(node.meta ?? '')?.[1]
@@ -238,11 +260,11 @@ async function code(node, { fail }) {
 
 const token = ({ text, kind }) => kind ? element('span', { className: [kind] }, [textNode(text)]) : textNode(text)
 
-function wantsJson(node, fail) {
+function wantsJson(node, language, fail) {
   try {
-    JSON.parse(node.value.replace(/^\s*\/\/.*$/gm, ''))
+    JSON.parse(language === 'jsonc' ? node.value.replace(/^\s*\/\/.*$/gm, '') : node.value)
   } catch {
-    fail(node, 'This example is not valid JSON once the comments are gone. Look for a missing or extra comma.')
+    fail(node, `This example is not valid JSON${language === 'jsonc' ? ' once the comments are gone' : ''}. Look for a missing or extra comma.`)
   }
 }
 
@@ -391,7 +413,7 @@ function slug(text, seen) {
 }
 
 /** The word from the list that takes the fewest letter changes to reach. */
-function closest(word, options) {
+export function closest(word, options) {
   const distance = (a, b) => {
     let row = [...Array(b.length + 1).keys()]
     for (let i = 1; i <= a.length; i++) {

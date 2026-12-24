@@ -46,7 +46,8 @@ CI uses [Nx affected](https://nx.dev/docs/features/ci-features/affected) to run 
 
 | You changed | CI runs |
 | --- | --- |
-| Only documentation (`*.md`, `docs/`) | nothing |
+| A help page (`docs/help`) or `scripts/help` | help content check (`pnpm help:check`) and client build |
+| Only other documentation (`*.md`, `docs/`) | nothing |
 | `apps/client` | client lint/typecheck/build, mock, stack and visual tests |
 | `apps/backend` (not migrations) | backend checks, stack tests |
 | `apps/backend/supabase` | migrations check, backend checks, stack tests |

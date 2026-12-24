@@ -8,6 +8,7 @@ const JOB_NAME_MAP = {
   Plan: 'plan',
   'Workflow checks / Checks': 'workflows',
   'Client / Lint and build': 'client',
+  'Help pages / Check and build': 'help',
   'Backend / Checks': 'backend',
   'Backend / Integration': 'backend',
   'Database / Migrations': 'database',
