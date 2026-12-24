@@ -161,8 +161,10 @@ test.describe('policy detail redesign', () => {
     test('uses StateView for error and not-found states @regression', async ({ team, page }) => {
       await team.as('admin')
       await openPolicy(page, team, 'does-not-exist')
-      await expect(page.getByRole('status')).toBeVisible()
-      await expect(page.getByRole('heading', { level: 1, name: 'Policy not found' })).toBeVisible()
+      const notFoundHeading = page.getByRole('heading', { level: 1, name: 'Policy not found' })
+      await expect(notFoundHeading).toBeVisible()
+      // Scoped to the StateView that wraps the heading; a page-wide role query also matches the loading skeleton's status regions.
+      await expect(page.getByRole('status').filter({ has: notFoundHeading })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Back to policies' })).toBeVisible()
     })
 
