@@ -37,6 +37,11 @@ jobs:
     name: Integration
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # Each shard has its own runner and Supabase; tests/support/shards.py splits the test files.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,6 +62,7 @@ jobs:
         run: scripts/ci/fresh-supabase.sh
       - name: Run backend integration tests
         env:
+          PD_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           # Maintenance tests update settings that affect every request on this stack.
           PD_TEST_WORKERS: '0'
           # Keep the temporary migration databases outside Linux's ephemeral port range.
@@ -65,6 +71,7 @@ jobs:
           PD_SETUP_MIGRATION_PORT_BASE: '15820'
           PD_POLICY_VERSIONS_MIGRATION_PORT_BASE: '15920'
           PD_SEVERITY_MIGRATION_PORT_BASE: '16020'
+          PD_DISCONNECT_MIGRATION_PORT_BASE: '16120'
         run: |
           : "${VERIFY_SUPABASE_WORKDIR:?Fresh Supabase workdir was not exported}"
           pnpm test:backend:integration

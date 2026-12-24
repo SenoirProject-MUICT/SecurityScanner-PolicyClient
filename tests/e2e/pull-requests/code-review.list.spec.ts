@@ -127,7 +127,11 @@ test.describe('Repository list', () => {
     // Disconnecting lives in settings only.
     const disconnect = githubRegion(page).getByRole('button', { name: 'Disconnect acme-labs…' })
     await disconnect.click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toContainText('security review decisions and their history, and scanner settings are kept')
+    await expect(dialog).toContainText('Imported pull requests and their diffs are deleted')
+    await expect(dialog).toContainText('Scanner API keys keep working until you revoke them')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(disconnect).toBeFocused()
 
     await disconnect.click()

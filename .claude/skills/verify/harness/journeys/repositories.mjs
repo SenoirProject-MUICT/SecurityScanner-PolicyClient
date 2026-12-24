@@ -154,7 +154,7 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   // --- Disconnect, then connect again while the app is still installed on GitHub ---
   await page.goto(repositoriesUrl)
   await disconnect()
-  assert(read('after disconnect', `select (select count(*) from public.repositories where workspace_id = '${workspaceId}'), (select count(*) from public.merge_requests where workspace_id = '${workspaceId}')`) === '0\t0', 'disconnect should remove imported rows')
+  assert(read('after disconnect', `select (select count(*) from public.repositories where workspace_id = '${workspaceId}' and connection_id is not null), (select count(*) from public.merge_requests where workspace_id = '${workspaceId}')`) === '0\t0', 'disconnect should detach repositories and remove imported pull requests')
   await connect().click()
   await page.getByRole('heading', { name: 'Authorize Policy Desk' }).waitFor()
   await shot('already-installed-authorize')

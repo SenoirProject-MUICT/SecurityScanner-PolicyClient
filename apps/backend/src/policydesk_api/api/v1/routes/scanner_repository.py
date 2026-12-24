@@ -27,12 +27,18 @@ router = APIRouter(
         401: {"description": "Authentication required"},
         403: {"description": "Workspace membership or role does not allow this action"},
         404: {"description": "Linked repository not found"},
+        409: {"description": "The repository is disconnected from GitHub, so it is read-only"},
     },
+)
+DISCONNECTED = (
+    "This repository is disconnected from GitHub, so it is read-only. Reconnect it to make changes."
 )
 
 
 def _linked_repo(user: CurrentUser, workspace: str, repository_id: UUID) -> dict:
     repo = repositories.get_repository_row(user.supabase, str(repository_id), workspace)
+    if repo and repo["connection_id"] is None:
+        raise HTTPException(status_code=409, detail=DISCONNECTED)
     if not repo or not repo["is_linked"]:
         raise HTTPException(status_code=404, detail="Linked repository not found.")
     return repo
@@ -78,6 +84,19 @@ def _settings(user: CurrentUser, repo: dict) -> ScannerSettings:
     )
 
 
+def _save_settings(user: CurrentUser, repository_id: str, patch: dict) -> None:
+    table = user.supabase.table("repository_scanner_settings")
+    updated = table.update(patch).eq("repository_id", repository_id).execute()
+    if not updated.data:
+        try:
+            table.insert({"repository_id": repository_id, **patch}).execute()
+        except APIError as error:
+            if error.code != "23505":
+                raise
+            # Detection or a second editor created the row after the first UPDATE.
+            table.update(patch).eq("repository_id", repository_id).execute()
+
+
 @router.get("", summary="Read repository scanner status")
 def repository_scanner_status(
     repository_id: UUID, workspace_id: UUID, user: CurrentUser
@@ -113,16 +132,12 @@ def update_scanner_settings(
     repo = _linked_repo(user, workspace, repository_id)
     patch = body.model_dump(exclude_unset=True)
     if patch:
-        table = user.supabase.table("repository_scanner_settings")
-        updated = table.update(patch).eq("repository_id", repo["id"]).execute()
-        if not updated.data:
-            try:
-                table.insert({"repository_id": repo["id"], **patch}).execute()
-            except APIError as error:
-                if error.code != "23505":
-                    raise
-                # Detection or a second editor created the row after the first UPDATE.
-                table.update(patch).eq("repository_id", repo["id"]).execute()
+        try:
+            _save_settings(user, repo["id"], patch)
+        except APIError as error:
+            if error.code != "PT409":  # disconnected since the lookup above
+                raise
+            raise HTTPException(status_code=409, detail=DISCONNECTED) from error
     return _settings(user, repo)
 
 

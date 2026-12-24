@@ -539,8 +539,8 @@ def test_the_version_list_needs_a_signed_in_user(api):
     assert api.get("/api/v1/scanner/versions").status_code == 401
 
 
-def test_transfer_discards_setup_requests_and_reconciliation_claims(setup_workspace, host, db):
-    _, admin, _, outsider, workspace, repo = setup_workspace
+def test_disconnecting_discards_setup_requests_and_reconciliation_claims(setup_workspace, host, db):
+    _, admin, _, _, workspace, repo = setup_workspace
     admin.post(paths(repo)[3], workspace, json=CHOICES)
     insert(
         db,
@@ -552,17 +552,14 @@ def test_transfer_discards_setup_requests_and_reconciliation_claims(setup_worksp
             "claimed_at": "2026-12-21T00:00:00Z",
         },
     )
-    other_workspace = outsider.new_workspace()
-    destination = db.select("repositories", id=repository(db, other_workspace))[0]
-    moved = db.update(
-        "repositories",
-        {"workspace_id": other_workspace, "connection_id": destination["connection_id"]},
-        id=repo,
-    )
-    assert moved.is_success, moved.text
+    connection = db.select("repositories", id=repo)[0]["connection_id"]
+
+    removed = db.delete("repository_connections", id=connection)
+
+    assert removed.is_success, removed.text
     assert setup_rows(db, repo) == []
     assert db.select("scan_reconciliation_claims", repository_id=repo, order="head_sha") == []
-    assert db.select("repository_scanner_settings", order="repository_id", repository_id=repo) == []
+    assert db.select("repositories", id=repo)[0]["connection_id"] is None
 
 
 def test_repeated_double_stars_collapse_and_too_many_separate_ones_are_refused(

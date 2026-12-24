@@ -189,7 +189,7 @@ def test_scanner_settings_and_version_catalog_have_distinct_write_permissions(
         db.delete(catalog, version=version)
 
 
-def test_repository_transfer_discards_previous_workspace_scanner_data(db, scanner_workspace):
+def test_a_repository_never_takes_its_scanner_data_to_another_workspace(db, scanner_workspace):
     owner, _, _, outsider, workspace, other_workspace, repo, other_repo = scanner_workspace
     destination = db.select("repositories", id=other_repo)[0]
     request = insert(
@@ -231,18 +231,16 @@ def test_repository_transfer_discards_previous_workspace_scanner_data(db, scanne
         {"repository_id": repo, "trust_default_branch_only": False},
     )
 
-    updated = db.update(
+    moved = db.update(
         "repositories",
         {"workspace_id": other_workspace, "connection_id": destination["connection_id"]},
         id=repo,
     )
-    assert updated.is_success, updated.text
-    assert updated.json()[0]["workspace_id"] == other_workspace
-    assert db.select("scan_runs", repository_id=repo) == []
-    assert db.select("scan_files", scan_run_id=run["id"]) == []
-    assert db.select("repository_scanner_settings", order="repository_id", repository_id=repo) == []
-    settings = insert(outsider.rest, "repository_scanner_settings", {"repository_id": repo})
-    assert settings["trust_default_branch_only"]
+    assert not moved.is_success, moved.text
+    assert db.select("repositories", id=repo)[0]["workspace_id"] == workspace
+    assert db.select("scan_runs", repository_id=repo)[0]["id"] == run["id"]
+    assert db.select("scan_files", scan_run_id=run["id"])
+    assert db.select("repository_scanner_settings", order="repository_id", repository_id=repo)
 
 
 def test_scan_attempts_and_workspace_read_api(db, scanner_workspace):

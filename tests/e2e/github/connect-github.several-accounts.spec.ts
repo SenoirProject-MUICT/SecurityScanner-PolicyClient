@@ -57,7 +57,8 @@ test.describe('A workspace with two GitHub accounts', () => {
       const dialog = page.getByRole('alertdialog', { name: 'Disconnect GitHub?' })
       await expect(dialog).toContainText(`${target} will be disconnected.`)
       await expect(dialog).not.toContainText(kept)
-      await expect(dialog).toContainText('This permanently deletes, for its repositories, the imported pull requests')
+      await expect(dialog).toContainText('scanner settings are kept, read-only until you connect them again')
+      await expect(dialog).not.toContainText('permanently deletes')
       await dialog.getByRole('button', { name: 'Disconnect', exact: true }).click()
 
       await expect(accounts(page)).toHaveCount(1)

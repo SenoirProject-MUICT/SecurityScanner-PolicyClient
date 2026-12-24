@@ -395,13 +395,11 @@ def test_members_read_and_admins_disconnect(connected, db):
         == 204
     )
 
-    for table in (
-        "repository_connections",
-        "repositories",
-        "merge_requests",
-        "merge_request_files",
-    ):
+    for table in ("repository_connections", "merge_requests", "merge_request_files"):
         assert db.select(table, workspace_id=connected.workspace) == []
+    # The repository records stay, disconnected, for their scan and review history.
+    rows = db.select("repositories", workspace_id=connected.workspace)
+    assert [row["connection_id"] for row in rows] == [None, None]
 
 
 # --- webhooks ---

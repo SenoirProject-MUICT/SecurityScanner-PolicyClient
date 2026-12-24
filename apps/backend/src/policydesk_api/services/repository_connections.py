@@ -291,12 +291,16 @@ def set_linked_repositories(
 
 def disconnect(user: AuthenticatedUser, workspace_id: str, connection_id: str) -> None:
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
-    # Only local rows are removed; uninstalling the app stays a GitHub-side decision.
-    if not repository.delete_connection_row(get_admin_client(), connection_id, workspace_id):
+    admin = get_admin_client()
+    connection = repository.get_connection_row(admin, connection_id, workspace_id)
+    # Only the connection goes: its repositories keep their scans and reviews (the database detaches
+    # them), and uninstalling the app stays a GitHub-side decision.
+    if not connection or not repository.delete_connection_row(admin, connection_id, workspace_id):
         raise HTTPException(
             status_code=404,
             detail="This GitHub connection could not be found. Refresh the page and try again.",
         )
+    get_github_app().forget_tokens(installation_id=connection["installation_id"])
 
 
 def _configured_app():
