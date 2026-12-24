@@ -31,7 +31,7 @@ type Stored = {
 
 async function connect(team: Team) {
   const page = await team.as('admin')
-  await page.goto(`/${team.workspaceId}/repositories?view=repositories`)
+  await page.goto(`/${team.workspaceId}/repositories`)
   await page.getByRole('button', { name: 'Connect GitHub' }).click()
   await expect(repositories(page)).toBeVisible()
   return page

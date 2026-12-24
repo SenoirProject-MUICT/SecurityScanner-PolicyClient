@@ -8,7 +8,7 @@ test.describe('Repository area: all open pull requests', () => {
   test('opens on open pull requests from every linked repository, grouped by what needs attention @smoke', async ({ page, team }) => {
     await team.as('admin')
     await connectMock(page, team.workspaceId)
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=open`)
 
     await expect(page.getByRole('heading', { level: 1, name: 'Repository' })).toBeVisible()
     const list = page.getByRole('region', { name: 'Pull requests' })
@@ -26,26 +26,35 @@ test.describe('Repository area: all open pull requests', () => {
     await expect(page.getByRole('table')).toHaveCount(0)
   })
 
-  test('Repositories is the second tab and keeps the repository list @regression', async ({ page, team }) => {
+  test('opens on Repositories first and switches to Open and Merged tabs @regression', async ({ page, team }) => {
     await team.as('admin')
     await connectMock(page, team.workspaceId)
     await page.goto(`/${team.workspaceId}/repositories`)
 
     const tabs = page.getByRole('tab')
-    await expect(tabs.nth(0)).toHaveAccessibleName(/^Open\b/)
-    await expect(tabs.nth(1)).toHaveAccessibleName(/^Merged\b/)
-    await expect(tabs.nth(2)).toHaveAccessibleName(/^Repositories\b/)
-    await tabs.nth(2).click()
+    await expect(tabs.nth(0)).toHaveAccessibleName(/^Repositories\b/)
+    await expect(tabs.nth(1)).toHaveAccessibleName(/^Open\b/)
+    await expect(tabs.nth(2)).toHaveAccessibleName(/^Merged\b/)
     await expect(page.getByRole('region', { name: 'Repositories' })).toBeVisible()
-    expect(new URL(page.url()).searchParams.get('view')).toBe('repositories')
+    expect(new URL(page.url()).searchParams.get('view')).toBeNull()
+
+    await tabs.nth(1).click()
+    await expect(page.getByRole('region', { name: 'Pull requests' })).toBeVisible()
+    expect(new URL(page.url()).searchParams.get('view')).toBe('open')
+
     await page.getByRole('tab', { name: /^Merged\b/ }).click()
     await expect(page.getByRole('region', { name: 'Pull requests' }).getByRole('link')).toHaveCount(1)
+    expect(new URL(page.url()).searchParams.get('view')).toBe('merged')
+
+    await page.getByRole('tab', { name: /^Repositories\b/ }).click()
+    await expect(page.getByRole('region', { name: 'Repositories' })).toBeVisible()
+    expect(new URL(page.url()).searchParams.get('view')).toBeNull()
   })
 
   test('filters open in a side sheet, show as an applied line and clear @regression', async ({ page, team }) => {
     await team.as('admin')
     await connectMock(page, team.workspaceId)
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=open`)
     const list = page.getByRole('region', { name: 'Pull requests' })
 
     await page.getByRole('button', { name: 'Filters' }).click()
@@ -100,7 +109,7 @@ test.describe('Repository area: all open pull requests', () => {
   test('phone: grouped list, filters in a bottom sheet, no sideways scroll @mobile @a11y', async ({ page, team }) => {
     await team.as('admin')
     await connectMock(page, team.workspaceId)
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=open`)
     await expect(page.getByRole('group', { name: 'Needs attention' })).toBeVisible()
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
 
