@@ -15,7 +15,7 @@ import { createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { buildMockSeed, MOCK_KEYS, type MockScenario, type MockSeed } from '../tests/e2e/support/seed-mock.ts'
-import { stopProcessGroup } from './process-group.ts'
+import { stopGroupOnExit, stopProcessGroup } from './process-group.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const CLIENT_DIR = path.join(ROOT, 'apps/client')
@@ -221,12 +221,14 @@ async function startServer(clientDir = CLIENT_DIR, baseUrl?: string): Promise<Se
     cwd: clientDir,
     env,
     stdio: 'ignore',
-    detached: true, // its own process group, so stopProcessGroup can end vite too
+    detached: true, // its own process group; stopGroupOnExit ends it when the script is interrupted
   })
+  const stopOnExit = stopGroupOnExit(child)
   try {
     await waitForServer(url)
   } catch (error) {
     await stopProcessGroup(child)
+    stopOnExit()
     rmSync(outDir, { recursive: true, force: true })
     throw error
   }
@@ -235,6 +237,7 @@ async function startServer(clientDir = CLIENT_DIR, baseUrl?: string): Promise<Se
     url,
     stop: async () => {
       await stopProcessGroup(child)
+      stopOnExit()
       rmSync(outDir, { recursive: true, force: true })
     },
   }

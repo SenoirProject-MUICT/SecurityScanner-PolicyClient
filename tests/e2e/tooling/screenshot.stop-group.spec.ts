@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { spawn } from 'node:child_process'
-import { stopProcessGroup } from '../../../scripts/process-group.ts'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { stopGroupOnExit, stopProcessGroup } from '../../../scripts/process-group.ts'
 
 const alive = (pid: number) => {
   try { process.kill(pid, 0); return true } catch { return false }
@@ -20,5 +23,35 @@ test('@regression stopping a screenshot server also stops the vite process under
     await expect.poll(() => alive(grandchild), { timeout: 5_000 }).toBe(false)
   } finally {
     try { process.kill(grandchild, 'SIGKILL') } catch { /* already gone */ }
+  }
+})
+
+test('@regression interrupting the screenshot script also stops its server group', async () => {
+  test.skip(test.info().project.name !== 'mock', 'The screenshot tooling runs on the mock project only.')
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'zentra-stop-group-'))
+  const script = path.join(dir, 'owner.ts')
+  const groupModule = path.resolve(__dirname, '../../../scripts/process-group.ts')
+  // Stands in for the screenshot script: it starts a detached server group, then waits to be interrupted.
+  writeFileSync(script, [
+    `import { spawn } from 'node:child_process'`,
+    `import { stopGroupOnExit } from ${JSON.stringify(groupModule)}`,
+    `const child = spawn('sh', ['-c', 'sleep 120 & echo $!; wait'], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] })`,
+    `stopGroupOnExit(child)`,
+    `child.stdout.once('data', (data) => { console.log('GRANDCHILD ' + String(data).trim()); })`,
+    `setInterval(() => {}, 1000)`,
+  ].join('\n'))
+  const owner = spawn(process.execPath, ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', script], { stdio: ['ignore', 'pipe', 'ignore'] })
+  let grandchild = 0
+  let stdout = ''
+  owner.stdout!.on('data', (data: Buffer) => { stdout += data; })
+  try {
+    await expect.poll(() => { const match = stdout.match(/GRANDCHILD (\d+)/); if (match) grandchild = Number(match[1]); return grandchild }, { timeout: 15_000 }).toBeGreaterThan(0)
+    expect(alive(grandchild)).toBe(true)
+    owner.kill('SIGINT')
+    await expect.poll(() => alive(grandchild), { timeout: 5_000 }).toBe(false)
+  } finally {
+    try { owner.kill('SIGKILL') } catch { /* already gone */ }
+    try { process.kill(grandchild, 'SIGKILL') } catch { /* already gone */ }
+    rmSync(dir, { recursive: true, force: true })
   }
 })
