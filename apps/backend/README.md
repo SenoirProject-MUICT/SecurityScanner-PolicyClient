@@ -51,7 +51,7 @@ A test marked `xfail(reason="BUG: …")` describes the correct behaviour of a kn
 
 ## Local development
 
-Follow [First installation](../../README.md#first-installation); from the repository root it is one command:
+Follow [Install and run Zentra](../../docs/install.md); from the repository root it is one command:
 
 ```sh
 pnpm start

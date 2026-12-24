@@ -2,7 +2,7 @@
 
 ## Set up
 
-Install the prerequisites listed in the [README](README.md#first-installation) (Node.js 22.12+, pnpm 10, Python 3.12+, Docker), then:
+Install the prerequisites listed in the [installation guide](docs/install.md#prerequisites) (Node.js 22.12+, pnpm 10, Python 3.12+, Docker), then:
 
 ```sh
 git clone https://github.com/SenoirProject-MUICT/SecurityScanner-PolicyClient.git

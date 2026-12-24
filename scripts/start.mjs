@@ -81,7 +81,7 @@ async function startDatabase() {
   // the REST gateway and the test mailbox.
   const unused = 'realtime,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor'
   const started = await runSupabase(['start', '--exclude', unused, ...loopbackNetwork(database.projectId)], { progress: 'still starting' })
-  if (!started.ok) fail(`Local Supabase did not start:\n${started.output}\n\nSee "Troubleshooting" in README.md.`)
+  if (!started.ok) fail(`Local Supabase did not start:\n${started.output}\n\nSee docs/troubleshooting.md.`)
 
   const status = await runSupabase(['status', '--output', 'env'])
   const stack = parseEnv(status.stdout)
@@ -154,7 +154,7 @@ async function checkDatabasePorts({ projectId, ports }) {
   if (running.stdout.trim()) return
   for (const { section, port } of ports) {
     if (await isListening(port)) {
-      fail(`Port ${port} ([${section}] in apps/backend/supabase/config.toml) is already in use, often by another Supabase project.\nSee "Ports already in use" in README.md.`)
+      fail(`Port ${port} ([${section}] in apps/backend/supabase/config.toml) is already in use, often by another Supabase project.\nSee "Ports already in use" in docs/troubleshooting.md.`)
     }
   }
 }
