@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { installLoadingProbe, readLoadingProbe, readyAt, seedLoadingSession, tieLoaderAnimationsToPageClock } from '../support/loading'
+import { installLoadingProbe, readLoadingProbe, readyAt, seedLoadingSession } from '../support/loading'
 
 test.skip(({ mode }) => mode !== 'mock', 'The loading screen holds a mocked request; these run against the mock client.')
 
@@ -52,14 +52,14 @@ test.describe('Loading screen hand-over', () => {
     // while the reveal timer waits for 150ms. An installed clock that is not paused keeps running
     // with real time.
     await page.clock.install({ time: 0 })
-    await page.clock.pauseAt(1_000)
+    await page.clock.pauseAt(60_000)
     await seedLoadingSession(page, { holdMs: 0 })
-    await tieLoaderAnimationsToPageClock(page)
-    await installLoadingProbe(page, APP_HEADING)
+    await installLoadingProbe(page, APP_HEADING, { fakeClock: true })
     await page.goto('/')
     const heading = page.getByRole('heading', { name: APP_HEADING, exact: true })
-    // Small steps, so each resolved request renders before the next timer, until the app has its data.
-    const dataReady = page.locator('.workspace-loading.is-hidden')
+    // Small steps, so each resolved request renders before the next timer, until the app has its data:
+    // then it hides its loader. The setup check's loader, outside the transition, is hidden from the start.
+    const dataReady = page.locator('.workspace-transition .workspace-loading.is-hidden')
     for (let elapsed = 0; elapsed < 1_500 && !(await dataReady.count()); elapsed += 10) {
       await page.clock.runFor(10)
       await settle(page)
