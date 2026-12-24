@@ -69,8 +69,14 @@ test.describe('Creating an API key of a chosen type', () => {
 
     const reveal = page.getByRole('dialog', { name: 'Copy your new key' })
     await expect(reveal).toContainText('Deploy checks · Regular · Expires')
-    await expect(reveal.getByRole('link', { name: 'See how to call it (opens in a new tab)' })).toHaveAttribute('href', '/help/api/list')
     expect(await storedScopes(page, 'Deploy checks')).toEqual([[REGULAR_SCOPE]])
+
+    const guideLink = reveal.getByRole('link', { name: 'See how to call it (opens in a new tab)' })
+    await expect(guideLink).toHaveAttribute('href', '/help/api/list')
+    const opened = page.waitForEvent('popup')
+    await guideLink.click()
+    const guide = await opened
+    await expect(guide.getByRole('heading', { level: 1, name: 'Read policies a page at a time' })).toBeVisible()
   })
 
   test('a reviewer gets no way to create a key, only the guide @regression', async ({ team }) => {
