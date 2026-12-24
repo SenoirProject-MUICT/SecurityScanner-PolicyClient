@@ -44,7 +44,9 @@ export function needsFromJobs(jobs) {
   for (const job of jobs ?? []) {
     const result = normalizeConclusion(job?.conclusion)
     if (!result) continue
-    const key = JOB_NAME_MAP[job?.name] ?? (result === 'cancelled' && /^E2E \/ /.test(job?.name ?? '') ? 'playwright-gate' : null)
+    // A matrix job is listed once per leg, as "Name (1)".
+    const name = job?.name?.replace(/ \(\d+\)$/, '')
+    const key = JOB_NAME_MAP[name] ?? (result === 'cancelled' && /^E2E \/ /.test(job?.name ?? '') ? 'playwright-gate' : null)
     if (!key) continue
     const prev = needs[key]?.result
     if (!prev || RESULT_RANK[result] > RESULT_RANK[prev]) needs[key] = { result }

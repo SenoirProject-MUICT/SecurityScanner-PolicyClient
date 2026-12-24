@@ -16,6 +16,7 @@ from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import get_github_app
 from policydesk_api.services import feature_flags, maintenance
 from policydesk_api.services.platform_setup import get_setup_limiter
+from tests.support import shards
 
 # A developer's apps/backend/.env and POLICYDESK_* variables can point at real services, so tests
 # read neither. This has to run before anything imports policydesk_api.main.
@@ -26,11 +27,34 @@ for _name in [name for name in os.environ if name.upper().startswith("POLICYDESK
 TESTS = Path(__file__).parent
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     for item in items:
         folder = item.path.relative_to(TESTS).parts[0]
         if folder in ("unit", "integration"):
             item.add_marker(folder)
+    # CI sets PD_TEST_SHARD ("1/2") to run one part of the integration tests; unset runs them all.
+    if shard := os.environ.get("PD_TEST_SHARD"):
+        _keep_shard(config, items, shard)
+
+
+def _keep_shard(config: pytest.Config, items: list[pytest.Item], shard: str) -> None:
+    number, count = (int(part) for part in shard.split("/"))
+    if not 1 <= number <= count:
+        raise pytest.UsageError(f"PD_TEST_SHARD={shard} is not a shard")
+    split = shards.split(shards.test_files(), count)
+    assigned = {name for names in split for name in names}
+    kept: list[pytest.Item] = []
+    dropped: list[pytest.Item] = []
+    for item in items:
+        if not item.path.is_relative_to(shards.INTEGRATION):
+            kept.append(item)
+            continue
+        name = item.path.relative_to(shards.INTEGRATION).as_posix()
+        if name not in assigned:
+            raise pytest.UsageError(f"tests/integration/{name} belongs to no shard")
+        (kept if name in split[number - 1] else dropped).append(item)
+    config.hook.pytest_deselected(items=dropped)
+    items[:] = kept
 
 
 def clear_caches() -> None:
