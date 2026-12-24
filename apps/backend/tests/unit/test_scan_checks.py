@@ -189,6 +189,24 @@ def test_a_run_whose_target_changed_after_it_started_says_so(checks):
     assert "target branch changed" in summary.lower()
 
 
+def test_a_run_from_before_the_pull_request_was_opened_says_that(checks):
+    github, _, send = checks
+    github.pull["created_at"] = "2026-12-23T02:30:00Z"
+    # A re-run started after the opening: the run itself is what counts.
+    github.run_created_at = "2026-12-23T02:00:00Z"
+    send(
+        authority="advisory",
+        advisory_reason="base_changed",
+        is_current_trusted=False,
+        started_at="2026-12-23T03:00:00+00:00",
+    )
+    status, conclusion, summary = only(github)
+    assert (status, conclusion) == ("completed", "failure")
+    assert summary.endswith(
+        "This scan started before the pull request was opened. Push a new commit to scan again."
+    )
+
+
 def test_github_not_answering_passes_nothing_and_is_retried(checks):
     github, queue, send = checks
     github.tip, github.compare = "f" * 40, httpx.Response(503)

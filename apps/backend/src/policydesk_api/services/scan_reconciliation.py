@@ -2,25 +2,47 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
+import httpx
+
 from policydesk_api.core.supabase import get_admin_client
-from policydesk_api.integrations.github import GitHubNotFound
+from policydesk_api.integrations.github import (
+    GitHubAccessDenied,
+    GitHubNotFound,
+    GitHubRateLimited,
+    GitHubUnauthorized,
+    GitHubUnavailable,
+)
 from policydesk_api.repositories import repository_integrations as repository
 from policydesk_api.services import repository_sync, scan_checks, scan_import
 
 logger = logging.getLogger(__name__)
 MAX_RECENT_ATTEMPTS = 5
+# Failures the next run would meet too: GitHub refusing us, GitHub down, or the database unreachable.
+STOPS_THE_PASS = (
+    GitHubRateLimited,
+    GitHubUnauthorized,
+    GitHubAccessDenied,
+    GitHubUnavailable,
+    httpx.TransportError,
+)
 
 
 def reconcile_repository(
     connection: dict, repo: dict, head_sha: str | None = None, *, client=None
-) -> None:
+) -> int:
+    """Import the recent runs that are not stored yet. Returns how many failed; the next pass retries."""
     admin = get_admin_client()
     client = client or scan_import.github_scans(connection, repo)
     settings = scan_import.scanner_settings(admin, repo)
     since = (datetime.now(UTC) - timedelta(days=7)).date()
+    # Commits and workflows with a failed run: an older result of one must not stand in for it.
+    failed: set[tuple] = set()
     for run in client.runs(head_sha=head_sha, created=f">={since.isoformat()}"):
         run_id, latest_attempt = run.get("id"), run.get("run_attempt")
         if type(run_id) is not int or type(latest_attempt) is not int:
+            continue
+        subject = (run.get("head_sha"), run.get("path"))
+        if subject in failed:
             continue
         known = (
             admin.table("scan_runs")
@@ -45,21 +67,35 @@ def reconcile_repository(
             ):
                 continue
             try:
-                candidate = run if attempt == latest_attempt else client.run(run_id, attempt)
-            except GitHubNotFound:
-                continue
-            recognized = scan_import.import_run(
-                admin,
-                client,
-                repo,
-                settings,
-                candidate,
-                source="reconciliation",
-            )
+                try:
+                    candidate = run if attempt == latest_attempt else client.run(run_id, attempt)
+                except GitHubNotFound:
+                    continue
+                recognized = scan_import.import_run(
+                    admin,
+                    client,
+                    repo,
+                    settings,
+                    candidate,
+                    source="reconciliation",
+                )
+            except STOPS_THE_PASS:
+                raise
+            except Exception as error:
+                failed.add(subject)
+                logger.warning(
+                    "Scan run import failed repository_id=%s run_id=%s attempt=%s error_type=%s",
+                    repo["id"],
+                    run_id,
+                    attempt,
+                    type(error).__name__,
+                )
+                break
             if recognized is False:
                 break
     # Also the retry for a decision whose sender stopped part way.
     scan_checks.deliver_pending(repo["id"])
+    return len(failed)
 
 
 def _claim_head(admin, workspace_id: str, repo_id: str, head_sha: str) -> bool:
@@ -120,7 +156,7 @@ def reconcile_all() -> int:
             if not repo["is_linked"]:
                 continue
             try:
-                reconcile_repository(connection, repo)
+                failures += bool(reconcile_repository(connection, repo))
             except Exception as error:
                 failures += 1
                 logger.warning(

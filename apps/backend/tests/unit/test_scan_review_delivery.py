@@ -50,6 +50,7 @@ class FakeGitHub:
             {"id": 501, "name": "decision", "status": "completed", "conclusion": "failure"},
         ]
         self.run_status = "completed"
+        self.run_created_at = None
         self.pull = {"state": "open", "head": {"sha": HEAD}, "base": {"ref": "main"}}
         self.pulls_at_head: list[dict] = []
         self.tip = "e" * 40  # the target branch now; the scan saw the same commit
@@ -110,7 +111,8 @@ class FakeGitHub:
             named = [item for item in self.checks if item.get("name") == name]
             return httpx.Response(200, json={"check_runs": named})
         if path == "/actions/runs/99":
-            return httpx.Response(200, json={"id": 99, "status": self.run_status})
+            run = {"id": 99, "status": self.run_status, "created_at": self.run_created_at}
+            return httpx.Response(200, json=run)
         if path == f"/commits/{HEAD}/pulls":
             return httpx.Response(200, json=self.pulls_at_head)
         if path.startswith("/git/ref/heads/"):
