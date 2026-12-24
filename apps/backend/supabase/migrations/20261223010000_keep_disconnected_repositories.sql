@@ -546,3 +546,28 @@ revoke execute on function public.mirror_connection_repositories(uuid, uuid, jso
   from public, anon, authenticated;
 grant execute on function public.mirror_connection_repositories(uuid, uuid, jsonb)
   to service_role;
+
+-- A reconnect imports only the open pull requests. Recalculating the whole repository then would
+-- treat every scan without a copy as current again, rewriting kept history and queueing its checks.
+create or replace function public.attach_scans_to_pull_request()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE' and old.head_sha is not distinct from new.head_sha then
+    return new;
+  end if;
+  perform 1 from public.repositories where id = new.repository_id for update;
+  update public.scan_runs set merge_request_id = new.id
+  where repository_id = new.repository_id and workspace_id = new.workspace_id
+    and pr_number = new.number and merge_request_id is null;
+  -- Only results this pull request's scans take part in can change.
+  perform public.update_scan_current(new.repository_id, touched.head_sha, touched.workflow_path)
+  from (
+    select distinct head_sha, workflow_path from public.scan_runs
+    where repository_id = new.repository_id and merge_request_id = new.id
+  ) touched;
+  return new;
+end;
+$$;

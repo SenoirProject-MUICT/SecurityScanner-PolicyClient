@@ -664,6 +664,54 @@ def test_a_stale_sync_leaves_the_next_owner_of_the_installation_alone(world):
     assert db.select("repositories", workspace_id=theirs, order="name") == before
 
 
+def test_reconnecting_does_not_rewrite_the_history_of_a_closed_pull_request(world):
+    db = world.db
+    [row] = db.select("repositories", id=world.repo)
+    ok(
+        db.insert(
+            "merge_requests",
+            {
+                "workspace_id": world.workspace,
+                "repository_id": world.repo,
+                "provider": "github",
+                "provider_request_id": 909,
+                "number": 9,
+                "title": "Closed skill change",
+                "html_url": "https://github.com/a/b/pull/9",
+                "state": "closed",
+                "head_sha": "2" * 40,
+                "provider_created_at": "2026-12-20T00:00:00Z",
+                "provider_updated_at": "2026-12-20T00:00:00Z",
+            },
+        )
+    )
+    scan(db, row, run_id=31, head="1" * 40, pr=9)
+    scan(db, row, run_id=32, head="2" * 40, pr=9)
+
+    def recorded():
+        runs = db.select("scan_runs", repository_id=world.repo, pr_number=9)
+        reviews = db.select("scan_reviews", repository_id=world.repo, pr_number=9)
+        checks = db.select("scan_check_deliveries", order="scan_run_id", pr_number=9)
+        return (
+            sorted(
+                (run["provider_run_id"], run["superseded_at"], run["is_current_trusted"])
+                for run in runs
+            ),
+            sorted((item["id"], item["superseded_at"]) for item in reviews),
+            # A check queued again would carry a higher generation.
+            [(check["scan_run_id"], check["generation"]) for check in checks],
+        )
+
+    before = recorded()
+    assert before[0][0][1] and not before[0][0][2], "the first commit starts out superseded"
+
+    disconnect(world)
+    reconnect(world, world.team.installation)
+
+    assert db.select("merge_requests", repository_id=world.repo, state="open"), "PRs came back"
+    assert recorded() == before
+
+
 def psql_command() -> list[str]:
     import os
 
