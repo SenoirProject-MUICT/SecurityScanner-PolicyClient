@@ -13,7 +13,6 @@ import { WorkspaceAccessDeniedPage, WorkspaceSetupPage } from '@/pages/workspace
 import { WorkspacesPage } from '@/pages/workspaces/page'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
-import { parseGithubCallback } from '@/libs/repositories/callback'
 import { toast } from 'sonner'
 import { SettingsOverlay } from '@/components/settings-overlay/settings-overlay'
 import { WhatsNewHost } from '@/components/whats-new/whats-new-host'
@@ -248,14 +247,6 @@ function ProtectedLayout() {
     previousPathRef.current = location.pathname
     if (routeWorkspaceId) void refetch()
   }, [location.pathname, routeWorkspaceId, refetch])
-
-  useEffect(() => {
-    if (!user || location.pathname !== '/') return
-    const outcome = parseGithubCallback(new URLSearchParams(location.search))
-    if (outcome?.kind !== 'error') return
-    toast.error('Could not connect GitHub', { id: 'github-callback', description: outcome.message, duration: 15000 })
-    navigate('/', { replace: true })
-  }, [user, location.pathname, location.search, navigate])
 
   useEffect(() => {
     if (isWorkspaceLoading) return

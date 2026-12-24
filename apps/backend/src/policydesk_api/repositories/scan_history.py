@@ -32,7 +32,7 @@ def list_scans(
     """Newest first. with_history adds the title; with_reviews the reviews that name each scan."""
     columns = f"{_RUN_COLUMNS},merge_requests(provider_created_at,title)"
     if with_history:
-        columns += ",pr_title"
+        columns += ",pr_title,pr_opened_at"
     if with_reviews:
         join = f"{_REVIEWS}!inner" if outcome else _REVIEWS
         columns += f",{join}({_REVIEW_COLUMNS})"
@@ -71,7 +71,7 @@ def count_scans(
 
 
 def get_scan(client: Any, workspace_id: str, scan_id: str, *, with_reviews: bool) -> dict | None:
-    columns = f"{_RUN_COLUMNS},pr_title,merge_requests(provider_created_at,title)"
+    columns = f"{_RUN_COLUMNS},pr_title,pr_opened_at,merge_requests(provider_created_at,title)"
     if with_reviews:
         columns += f",{_REVIEWS}({_REVIEW_COLUMNS})"
     result = (

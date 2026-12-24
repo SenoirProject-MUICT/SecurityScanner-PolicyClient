@@ -32,6 +32,7 @@
 .wsl-page .workspace-manager-heading h1 { font-size: 32px; line-height: 1.15; font-weight: 650; letter-spacing: -.025em; }
 .wsl-page .workspace-manager-heading p:not(.section-eyebrow) { margin-top: 6px; font-size: var(--type-md); }
 .wsl-page .workspace-manager-invites { margin-bottom: 32px; border-radius: var(--radius-surface); box-shadow: none; }
+.wsl-page .wsl-github-notice { margin-bottom: 24px; }
 .wsl-header-actions { gap: 10px; }
 .wsl-header-actions [data-slot="button"] { height: 44px; padding: 0 18px; border-radius: 12px; font-size: var(--type-base); font-weight: 500; gap: 8px; }
 .wsl-header-actions [data-slot="button"] svg { width: 18px; height: 18px; }

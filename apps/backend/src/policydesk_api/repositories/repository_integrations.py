@@ -166,11 +166,16 @@ def get_repository_row(client: Any, repository_id: str, workspace_id: str) -> di
 
 
 def mirror_connection_repositories(
-    admin: Any, connection_id: str, workspace_id: str, rows: list[dict]
+    admin: Any,
+    connection_id: str,
+    workspace_id: str,
+    rows: list[dict],
+    detach_elsewhere: list[int] | None = None,
 ) -> dict:
     """Save what the installation lists and disconnect what left it, in one transaction.
 
-    Returns the saved rows and the GitHub ids that were disconnected. Nothing changes if the
+    Returns the saved rows, the GitHub ids that were disconnected, and those "held" by another
+    workspace, which are left there unless named in detach_elsewhere. Nothing changes if the
     connection is gone.
     """
     mirror = admin.rpc(
@@ -179,6 +184,7 @@ def mirror_connection_repositories(
             "p_connection_id": connection_id,
             "p_workspace_id": workspace_id,
             "p_repositories": rows,
+            "p_detach_elsewhere": detach_elsewhere or [],
         },
     )
     return _retrying_deadlocks(mirror.execute).data
