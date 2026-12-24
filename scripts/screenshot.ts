@@ -514,8 +514,12 @@ async function main() {
       if (args.gallery) await writeGallery(args.out, shots, args.scenario)
     }
   } finally {
-    await browser.close()
-    await server?.stop()
+    // Stop the server even if closing the browser throws, or its preview would outlive the script.
+    try {
+      await browser.close()
+    } finally {
+      await server?.stop()
+    }
   }
 
   console.log(`\nDone: ${args.out}`)
