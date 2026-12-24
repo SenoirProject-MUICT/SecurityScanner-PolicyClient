@@ -43,7 +43,7 @@ export function ReviewEntry({ review, to, title, repository, assigneeName, curre
       </p>
     </div>
     {!done && <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-      {!mine && onTake && <Button variant="outline" size="sm" className="max-sm:h-11" disabled={taking} onClick={onTake} aria-label={`Take ${title}`}><Check aria-hidden="true" className="size-4" />Take</Button>}
+      {!mine && onTake && <Button variant="outline" size="sm" className="max-sm:h-11" disabled={taking} onClick={onTake} aria-label={`Take ${review.pr_number != null ? `${title} #${review.pr_number}` : title}`}><Check aria-hidden="true" className="size-4" />Take</Button>}
       {actions}
     </div>}
   </article>
