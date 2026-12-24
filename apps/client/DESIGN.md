@@ -5,6 +5,13 @@ colors:
   brand: "#3e795b"
   brand-hover: "#315e48"
   brand-soft: "#edf5ed"
+  primary-button: "oklch(0.36 0.055 157)"
+  focus-ring: "#78a184"
+  dark-brand: "#d0d0d0"
+  dark-brand-hover: "#e5e5e5"
+  dark-brand-foreground: "#181818"
+  dark-brand-soft: "#2a2a2a"
+  dark-focus-ring: "#a3a3a3"
   canvas: "#f6f8f5"
   panel: "#ffffff"
   surface-hover: "#f1f6f0"
@@ -28,17 +35,31 @@ typography:
     fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
     fontSize: "14px"
     fontWeight: 400
-    lineHeight: 1.5
+    lineHeight: "20px"
+  xs:
+    fontSize: "12px"
+    lineHeight: "16px"
+  sm:
+    fontSize: "13px"
+    lineHeight: "20px"
+  md:
+    fontSize: "16px"
+    lineHeight: "24px"
+  lg:
+    fontSize: "20px"
+    lineHeight: "28px"
+  xl:
+    fontSize: "24px"
+    lineHeight: "32px"
 rounded:
-  base: "12px"
-  sm: "7.2px"
-  md: "9.6px"
-  xl: "16.8px"
+  item: "6px"
+  control: "8px"
+  surface: "12px"
 ---
 
 # Design System: Policy Desk
 
-> DRAFT generated from code (`apps/client/src/index.css`, `App.css`), the shadcn/ui components in `src/components/ui`, and the three approved design artifacts. Items marked **[DRAFT - confirm]** need the product owner. Type sizes are not recorded as tokens in the code; only the family is.
+> DRAFT generated from code (`apps/client/src/index.css`, `App.css`), the shadcn/ui components in `src/components/ui`, and the three approved design artifacts. Items marked **[DRAFT - confirm]** need the product owner. Type and radius tokens come from the `:root` block of `App.css`.
 
 ## Overview
 
@@ -60,7 +81,9 @@ Lists read as entries: a bold title, a line with status and labels, a quiet meta
 A sage-tinted neutral base with one green brand and a small set of soft label hues.
 
 ### Primary
-- **Policy Green** (#3e795b, hover #315e48): primary actions, active nav, focus. Soft tint #edf5ed for quiet emphasis.
+- **Policy Green, light theme only** (`--brand` #3e795b, hover #315e48, soft tint #edf5ed): brand accents, active nav and quiet emphasis. Focus ring `--focus-ring` #78a184.
+- **Shared Button default** uses `--primary` (`oklch(0.36 0.055 157)`, a darker green in light), not `--brand`. Use `--primary` for primary buttons.
+- **Dark theme has no green brand.** `--brand` #d0d0d0, hover #e5e5e5, foreground #181818, soft #2a2a2a, focus ring #a3a3a3 (shadow `0 0 0 3px rgb(220 220 220 / 20%)`); `--primary` is `oklch(0.86 0 0)`. Never draw green primary buttons on a dark screen.
 
 ### Neutral
 - **Sage Canvas** (#f6f8f5): page background. **Paper** (#ffffff): panels and cards.
@@ -81,7 +104,10 @@ A sage-tinted neutral base with one green brand and a small set of soft label hu
 
 **Font:** Inter with system fallbacks, antialiased. **[DRAFT - confirm no display face is wanted.]**
 
-**Character:** Plain and neutral so the policy text is the voice. Hierarchy comes from weight and size, not from a second family. Titles in entries are semibold (600), meta text is small and muted. Long titles clamp to two lines and wrap anywhere.
+**Character:** Plain and neutral so the policy text is the voice. Hierarchy comes from weight and size, not from a second family.
+
+### Scale (`--type-*` / `--leading-*`, use these, do not invent sizes)
+- **xs** 12/16, **sm** 13/20, **base** 14/20 (body), **md** 16/24, **lg** 20/28, **xl** 24/32. Titles in entries are semibold (600), meta text is small and muted. Long titles clamp to two lines and wrap anywhere.
 
 ## Layout
 
@@ -93,7 +119,7 @@ Flat by default. Depth appears only for things that float: popovers (`0 12px 30p
 
 ## Shapes
 
-Base radius 12 px with derived steps (sm 7.2, md 9.6, xl 16.8). Bottom sheets round their top corners (about 18-20 px) with a small grab handle. Avatars and status marks are circles. Illustrations sit directly on the page, with no tile.
+Use the app radius tokens in new work: `--radius-item` 6 px (small hit areas, calendar days), `--radius-control` 8 px (inputs, triggers), `--radius-surface` 12 px (dialogs, popovers, sheets top corners). The shadcn-derived radii (`--radius` 12 px with sm 7.2, md 9.6, xl 16.8) exist for the base components only; do not pick them for new work. Bottom sheets round their top corners (about 18-20 px) with a small grab handle. Avatars and status marks are circles. Illustrations sit directly on the page, with no tile.
 
 ## Components
 
