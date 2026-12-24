@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { installLoadingProbe, readLoadingProbe, readyAt, seedLoadingSession } from '../support/loading'
+import { installLoadingProbe, readLoadingProbe, readyAt, seedLoadingSession, tieLoaderAnimationsToPageClock } from '../support/loading'
 
 test.skip(({ mode }) => mode !== 'mock', 'The loading screen holds a mocked request; these run against the mock client.')
 
@@ -12,6 +12,18 @@ async function openForHandover(page: import('@playwright/test').Page, holdMs: nu
   await expect(page.getByRole('heading', { name: APP_HEADING, exact: true })).toBeVisible({ timeout: 30_000 })
   const probe = await readLoadingProbe(page)
   return { probe, ready: readyAt(probe, holdMs) }
+}
+
+/**
+ * Lets the renders the last clock step caused finish: React schedules them as message tasks, which
+ * the fake clock does not hold, and they run in the order they were posted, ahead of this one.
+ */
+async function settle(page: import('@playwright/test').Page) {
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    const channel = new MessageChannel()
+    channel.port1.onmessage = () => resolve()
+    channel.port2.postMessage(null)
+  }))
 }
 
 test.describe('Loading screen hand-over', () => {
@@ -35,19 +47,25 @@ test.describe('Loading screen hand-over', () => {
   })
 
   test('shows nothing when data is ready before 150ms @regression', async ({ page }) => {
-    // The page clock is fake, so "ready before 150ms" is decided by the test, not by CPU speed:
-    // auth (50ms) and the workspaces request (50ms) resolve at 100ms of page time, whatever the
-    // machine does in between, while the reveal timer waits for 150ms.
+    // The page clock is paused, so "ready before 150ms" is decided by the steps below, not by CPU
+    // speed: auth (50ms) and the workspaces request (50ms) resolve at about 100ms of page time,
+    // while the reveal timer waits for 150ms. An installed clock that is not paused keeps running
+    // with real time.
     await page.clock.install({ time: 0 })
+    await page.clock.pauseAt(1_000)
     await seedLoadingSession(page, { holdMs: 0 })
+    await tieLoaderAnimationsToPageClock(page)
     await installLoadingProbe(page, APP_HEADING)
     await page.goto('/')
     const heading = page.getByRole('heading', { name: APP_HEADING, exact: true })
-    // Advance page time in small steps so each resolved request can render before the next timer.
-    for (let elapsed = 0; elapsed < 1_500 && !(await heading.isVisible()); elapsed += 10) {
+    // Small steps, so each resolved request renders before the next timer, until the app has its data.
+    const dataReady = page.locator('.workspace-loading.is-hidden')
+    for (let elapsed = 0; elapsed < 1_500 && !(await dataReady.count()); elapsed += 10) {
       await page.clock.runFor(10)
-      await page.waitForTimeout(5) // real time, so promises and renders settle between steps
+      await settle(page)
     }
+    // The hand-over itself runs on normal time, so the cross-fade is not raced by the steps.
+    await page.clock.resume()
     await expect(heading).toBeVisible()
     const probe = await readLoadingProbe(page)
     expect(probe.visibleAt).toBeNull()

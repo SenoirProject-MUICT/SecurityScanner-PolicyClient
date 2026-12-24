@@ -76,6 +76,29 @@ export type LoadingProbe = {
   timers: { delay: number; at: number }[]
 }
 
+/**
+ * For tests on a fake clock: CSS animations ignore it and run in real time, so the mark could fade
+ * in while the page's own 150ms has not passed. Ties the loader's animations to page time instead.
+ * Install before the probe, so each frame is corrected before the probe reads it.
+ */
+export async function tieLoaderAnimationsToPageClock(page: Page) {
+  await page.addInitScript(() => {
+    let mountedAt: number | null = null
+    const tick = () => {
+      const mark = document.querySelector('.workspace-loading .zentra-drawn')
+      if (mark) {
+        mountedAt ??= performance.now()
+        for (const animation of mark.getAnimations({ subtree: true })) {
+          animation.pause()
+          animation.currentTime = performance.now() - mountedAt
+        }
+      }
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+}
+
 /** Records the loader's timeline in the page from the first script onwards. */
 export async function installLoadingProbe(page: Page, appHeading: string) {
   await page.addInitScript((heading) => {
