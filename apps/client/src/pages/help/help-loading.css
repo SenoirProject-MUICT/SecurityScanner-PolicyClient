@@ -1,0 +1,7 @@
+/* Loaded with help-states.tsx, so the first skeleton (the router's fallback) is styled before help.css arrives. */
+/* Sticks to the top, so it is in view wherever on the old page the link was. */
+.help-loading { position: sticky; top: 0; display: grid; gap: 14px; width: 100%; max-width: 976px; margin-inline: auto; padding: 44px 28px; }
+
+@media (max-width: 640px) {
+  .help-loading { padding: 28px 16px; }
+}

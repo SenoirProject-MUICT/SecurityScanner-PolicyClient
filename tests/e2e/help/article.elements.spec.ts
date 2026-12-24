@@ -49,6 +49,8 @@ test('choices, folds and links work from the page @smoke', async ({ page }) => {
   await body.getByRole('tab', { name: 'curl' }).focus()
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Enter')
+  // For about one frame after a switch the old panel is still shown too (Base UI unmounts it on the next frame), so wait for the settled state.
+  await expect(body.getByRole('tabpanel')).toHaveCount(1)
   await expect(body.getByRole('tabpanel')).toContainText('Make a new request')
 
   await expect(body.getByText('Only policies in effect on the date.')).toBeHidden()

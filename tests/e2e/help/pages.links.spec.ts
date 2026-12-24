@@ -90,6 +90,24 @@ test.describe('Help site: addresses', () => {
       await expect(loading(page)).toHaveCount(0)
     })
 
+    test('the first loading skeleton is styled while the help chunk is still on its way', async ({ page }) => {
+      // The app's first visit to /help lazy-loads help-shell; hold that chunk back and check the skeleton shown instead.
+      let arrive = () => {}
+      const arrived = new Promise<void>((resolve) => { arrive = resolve })
+      await page.route(/help-shell/, async (route) => { await arrived; await route.continue() })
+
+      // Not waiting for the load event: it waits for the held chunk.
+      await page.goto('/help/sample', { waitUntil: 'commit' })
+      const skeleton = loading(page)
+      await expect(skeleton).toBeVisible()
+      await expect(skeleton).toHaveCSS('display', 'grid')
+      await expect(skeleton).toHaveCSS('padding-top', '44px')
+      await expect(skeleton.locator('.h-9').first()).toHaveCSS('height', '36px')
+
+      arrive()
+      await expect(page.getByRole('heading', { level: 1, name: 'Every element, one system' })).toBeVisible()
+    })
+
     for (const theme of ['light', 'dark'] as const) {
       test(`a page that does not arrive keeps the menu and can be tried again, ${theme} @mobile @a11y`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 })

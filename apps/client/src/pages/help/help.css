@@ -23,8 +23,6 @@
 .help-contents li a { font-size: 18px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
 .help-contents li a:hover { text-decoration: underline; }
 .help-contents li p { max-width: 58ch; color: var(--text-secondary); overflow-wrap: anywhere; }
-/* Sticks to the top, so it is in view wherever on the old page the link was. */
-.help-loading { position: sticky; top: 0; display: grid; gap: 14px; width: 100%; max-width: 976px; margin-inline: auto; padding: 44px 28px; }
 
 @media (max-width: 640px) {
   .help-topics { order: 3; flex-basis: 100%; margin: 0 -10px; }
@@ -32,7 +30,6 @@
   .help-contents { padding: 28px 16px 44px; }
   .help-contents h1 { font-size: 27px; }
   .help-contents section { grid-template-columns: minmax(0, 1fr); }
-  .help-loading { padding: 28px 16px; }
   .help-header { padding: 8px 16px; }
   .help-action { min-height: 44px; }
   .help-pages { padding: 0 16px; }
