@@ -118,7 +118,9 @@ def sync_connection(connection: dict) -> None:
     )
     repository.update_connection_sync(admin, connection["id"], connection["workspace_id"], None)
     for repository_row in linked:
-        _sync_repository(admin, app, connection, repository_row)
+        # A disconnect can land during a long import: stop before fetching anything for it.
+        if _still_connected(admin, connection, repository_row):
+            _sync_repository(admin, app, connection, repository_row)
 
 
 def notify_connection_lost(connection: dict) -> None:
@@ -152,7 +154,11 @@ def sync_repositories(connection: dict, repository_ids: list[str]) -> None:
     for repository_row in repository.list_repository_rows(
         admin, connection["workspace_id"], connection["id"]
     ):
-        if repository_row["is_linked"] and repository_row["id"] in repository_ids:
+        if (
+            repository_row["is_linked"]
+            and repository_row["id"] in repository_ids
+            and _still_connected(admin, connection, repository_row)
+        ):
             _sync_repository(admin, app, connection, repository_row)
 
 
@@ -224,29 +230,33 @@ def _mirror_repositories(admin: Any, app: GitHubApp, connection: dict) -> list[d
     return saved["repositories"]
 
 
+def _still_connected(admin: Any, connection: dict, repository_row: dict) -> bool:
+    row = repository.get_repository_row(admin, repository_row["id"], connection["workspace_id"])
+    return bool(row) and row["connection_id"] == connection["id"]
+
+
 def _sync_repository(admin: Any, app: GitHubApp, connection: dict, repository_row: dict) -> None:
     _set_sync_status(admin, repository_row, "syncing")
     try:
         _sync_pull_requests(admin, app, connection, repository_row)
     except GitHubError as error:
-        _set_sync_status(admin, repository_row, "failed", str(error))
+        failure = str(error)
     except Exception:
         logger.exception("Repository sync crashed repository_id=%s", repository_row["id"])
-        _set_sync_status(
-            admin,
-            repository_row,
-            "failed",
-            "Sync stopped because of an unexpected error. Try again.",
-        )
+        failure = "Sync stopped because of an unexpected error. Try again."
     else:
         _set_sync_status(admin, repository_row, "succeeded")
         return
+    if not _still_connected(admin, connection, repository_row):
+        return
+    _set_sync_status(admin, repository_row, "failed", failure)
     day = datetime.now(UTC).date().isoformat()
+    # One notice for the connection, naming the first repository that failed that day.
     notifications.notify_workspace(
         connection["workspace_id"],
         "workspace.github_sync_failed",
         data={"repository": repository_row["full_name"]},
-        dedupe_key=f"gh-sync-failed:{repository_row['id']}:{day}",
+        dedupe_key=f"gh-sync-failed:{connection['id']}:{day}",
     )
 
 
@@ -305,5 +315,9 @@ def _set_sync_status(
     if status == "succeeded":
         values["last_synced_at"] = datetime.now(UTC).isoformat()
     repository.update_repository_row(
-        admin, repository_row["id"], repository_row["workspace_id"], values
+        admin,
+        repository_row["id"],
+        repository_row["workspace_id"],
+        values,
+        connection_id=repository_row["connection_id"],
     )

@@ -264,18 +264,24 @@ def test_failed_repository_sync_notifies_with_a_daily_dedupe_key(monkeypatch, er
     monkeypatch.setattr(repository_sync, "_set_sync_status", update_status)
     monkeypatch.setattr(repository_sync, "_sync_pull_requests", Mock(side_effect=error))
     monkeypatch.setattr(repository_sync.notifications, "notify_workspace", notify)
-    row = {"id": "repo", "full_name": "org/repo"}
     connection = {"id": "connection", "workspace_id": "workspace"}
+    monkeypatch.setattr(
+        repository_sync.repository,
+        "get_repository_row",
+        lambda *_: {"connection_id": "connection"},
+    )
 
-    for _ in range(2):
-        repository_sync._sync_repository(None, None, connection, row)
+    # Two repositories of one connection fail on the same day: one notice, not two.
+    for name in ("repo", "other"):
+        repository_sync._sync_repository(None, None, connection, connected_row(name))
 
     assert update_status.call_args.args[2] == "failed"
     assert notify.call_count == 2
-    assert notify.call_args == notify.call_args_list[0]
-    assert notify.call_args.args == ("workspace", "workspace.github_sync_failed")
-    assert notify.call_args.kwargs["data"] == {"repository": "org/repo"}
-    assert notify.call_args.kwargs["dedupe_key"].startswith("gh-sync-failed:repo:")
+    first, second = notify.call_args_list
+    assert first.args == ("workspace", "workspace.github_sync_failed")
+    assert first.kwargs["data"] == {"repository": "org/repo"}
+    assert first.kwargs["dedupe_key"] == second.kwargs["dedupe_key"]
+    assert first.kwargs["dedupe_key"].startswith("gh-sync-failed:connection:")
 
 
 @pytest.mark.parametrize(
@@ -310,3 +316,69 @@ def test_repository_sync_failure_notice_works_when_access_is_intact():
     _, body, _ = render(kind, {"repository": "org/repo", "workspace_id": "workspace"})
 
     assert body == "Check the sync status in Repositories."
+
+
+def connected_row(row_id: str, **values) -> dict:
+    return {"id": row_id, "full_name": f"org/{row_id}", "connection_id": "connection"} | values
+
+
+@pytest.mark.parametrize("entry", ["whole connection", "newly linked"])
+def test_an_import_stops_touching_repositories_that_were_disconnected(monkeypatch, entry):
+    """A disconnect during a long import: no token is fetched for what is left."""
+    rows = [connected_row(name, is_linked=True) for name in ("first", "second", "third")]
+    stored = {row["id"]: dict(row) for row in rows}
+    imported = []
+
+    def importing(_admin, _app, _connection, row):
+        imported.append(row["id"])
+        for value in stored.values():
+            value["connection_id"] = None
+
+    monkeypatch.setattr(repository_sync, "get_admin_client", object)
+    monkeypatch.setattr(repository_sync, "get_github_app", object)
+    monkeypatch.setattr(repository_sync, "_mirror_repositories", lambda *_: rows)
+    monkeypatch.setattr(repository_sync.repository, "list_repository_rows", lambda *_: rows)
+    monkeypatch.setattr(
+        repository_sync.repository, "get_repository_row", lambda _a, row_id, _w: stored[row_id]
+    )
+    monkeypatch.setattr(repository_sync.repository, "update_repository_rows", Mock())
+    monkeypatch.setattr(repository_sync.repository, "update_connection_sync", Mock())
+    monkeypatch.setattr(repository_sync, "_sync_repository", importing)
+    connection = {"id": "connection", "workspace_id": "workspace"}
+
+    if entry == "whole connection":
+        repository_sync.sync_connection(connection)
+    else:
+        repository_sync.sync_repositories(connection, [row["id"] for row in rows])
+
+    assert imported == ["first"]
+
+
+def test_a_repository_disconnected_mid_import_is_not_reported_as_failed(monkeypatch):
+    update_status = Mock()
+    notify = Mock()
+    monkeypatch.setattr(repository_sync, "_set_sync_status", update_status)
+    monkeypatch.setattr(
+        repository_sync, "_sync_pull_requests", Mock(side_effect=github.GitHubNotFound("gone"))
+    )
+    monkeypatch.setattr(
+        repository_sync.repository,
+        "get_repository_row",
+        lambda *_: {"connection_id": None},
+    )
+    monkeypatch.setattr(repository_sync.notifications, "notify_workspace", notify)
+    connection = {"id": "connection", "workspace_id": "workspace"}
+
+    repository_sync._sync_repository(None, None, connection, connected_row("repo"))
+
+    assert [call.args[2] for call in update_status.call_args_list] == ["syncing"]
+    notify.assert_not_called()
+
+
+def test_a_sync_status_is_only_written_while_the_row_is_still_connected(monkeypatch):
+    update = Mock()
+    monkeypatch.setattr(repository_sync.repository, "update_repository_row", update)
+
+    repository_sync._set_sync_status(None, connected_row("repo", workspace_id="w"), "succeeded")
+
+    assert update.call_args.kwargs == {"connection_id": "connection"}

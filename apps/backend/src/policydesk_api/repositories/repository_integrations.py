@@ -165,10 +165,24 @@ def mirror_connection_repositories(
     )
 
 
-def update_repository_row(admin: Any, repository_id: str, workspace_id: str, values: dict) -> None:
-    admin.table("repositories").update(dict(values, updated_at=_now())).eq("id", repository_id).eq(
-        "workspace_id", workspace_id
-    ).execute()
+def update_repository_row(
+    admin: Any,
+    repository_id: str,
+    workspace_id: str,
+    values: dict,
+    *,
+    connection_id: str | None = None,
+) -> None:
+    """With connection_id, write only while the row still belongs to that connection."""
+    query = (
+        admin.table("repositories")
+        .update(dict(values, updated_at=_now()))
+        .eq("id", repository_id)
+        .eq("workspace_id", workspace_id)
+    )
+    if connection_id is not None:
+        query = query.eq("connection_id", connection_id)
+    query.execute()
 
 
 def update_repository_rows(
