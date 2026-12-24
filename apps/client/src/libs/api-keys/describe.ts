@@ -1,8 +1,11 @@
 import {
   API_KEY_EXPIRING_DANGER_DAYS,
   API_KEY_EXPIRING_WARN_DAYS,
+  API_KEY_DEFAULT_SCOPE,
+  API_KEY_SCANNER_SCOPE,
   API_KEY_STALE_DAYS,
   type ApiKey,
+  type ApiKeyScope,
 } from './types.ts'
 
 const MINUTE_MS = 60_000
@@ -226,15 +229,37 @@ export function formatExpiryPreview(days: number, now: Date = new Date()): strin
   return dateFormatter.format(new Date(now.getTime() + days * DAY_MS))
 }
 
-export function getActivePoliciesUrl(baseUrl: string, workspaceId: string): string {
-  const cleanBase = baseUrl.replace(/\/$/, '')
-  return `${cleanBase}/workspaces/${encodeURIComponent(workspaceId)}/policies?status=active`
+export interface ApiKeyType {
+  scope: ApiKeyScope
+  label: string
+  /** What a key of this type can do, and when to choose it. */
+  description: string
+  /** The help page that shows how to call the API with it. */
+  guidePath: string
 }
 
-export function buildQuickStartCurl(baseUrl: string, workspaceId: string): string {
-  return [
-    'curl --request GET \\',
-    '  --header "Authorization: Bearer $POLICYDESK_ACCESS_TOKEN" \\',
-    `  "${getActivePoliciesUrl(baseUrl, workspaceId)}"`,
-  ].join('\n')
+/** The types a person can create, the server's default first. */
+export const API_KEY_TYPES: readonly ApiKeyType[] = [
+  {
+    scope: API_KEY_DEFAULT_SCOPE,
+    label: 'Regular',
+    description: 'Reads policies a page at a time, with filters. Pick it for scripts and dashboards that look some up.',
+    guidePath: '/help/api/list',
+  },
+  {
+    scope: API_KEY_SCANNER_SCOPE,
+    label: 'Scanner',
+    description: 'Reads every active and inactive policy in one call. Pick it for a scanner or CI job that checks code.',
+    guidePath: '/help/api',
+  },
+]
+
+/** `undefined` for scopes this app does not know. */
+export function findApiKeyType(scopes: readonly ApiKeyScope[]): ApiKeyType | undefined {
+  return scopes.length === 1 ? API_KEY_TYPES.find((type) => type.scope === scopes[0]) : undefined
+}
+
+/** A scope this app does not know keeps its raw name, so it is never mistaken for a type it is not. */
+export function getApiKeyTypeLabel(scopes: readonly ApiKeyScope[]): string {
+  return findApiKeyType(scopes)?.label ?? scopes.join(', ')
 }

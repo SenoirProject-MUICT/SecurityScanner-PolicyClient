@@ -22,9 +22,11 @@ const REST_FOLD = 5
 const PAGE_SIZE = 50
 
 /** `syncKey` changes whenever a repository finishes importing or its counts move, so the list reads again. */
-type Props = { state: 'open' | 'merged'; linkedRepositoryIds: string[]; isImporting: boolean; syncKey: string }
+type Props = { state: 'open' | 'merged'; linkedRepositoryIds: string[]; isImporting: boolean; syncKey: string
+  /** Repository names two accounts share, shown and filtered in full. */
+  sharedNames: ReadonlySet<string> }
 
-export function AllPullRequests({ state, linkedRepositoryIds, isImporting, syncKey }: Props) {
+export function AllPullRequests({ state, linkedRepositoryIds, isImporting, syncKey, sharedNames }: Props) {
   const workspaceId = useWorkspaceStore((store) => store.selectedWorkspaceId)
   const isMobile = useIsMobile()
   const [params, setParams] = useSearchParams()
@@ -39,9 +41,9 @@ export function AllPullRequests({ state, linkedRepositoryIds, isImporting, syncK
   useSlashFocus(searchRef)
 
   const linked = useMemo(() => all.filter((request) => linkedRepositoryIds.includes(request.repositoryId)), [all, linkedRepositoryIds])
-  const repositories = useMemo(() => [...new Set(linked.map(repositoryName))].sort((a, b) => a.localeCompare(b)), [linked])
+  const repositories = useMemo(() => [...new Set(linked.map((request) => repositoryName(request, sharedNames)))].sort((a, b) => a.localeCompare(b)), [linked, sharedNames])
   const authors = useMemo(() => [...new Set(linked.map((request) => request.author.login))].sort((a, b) => a.localeCompare(b)), [linked])
-  const visible = useMemo(() => applyFilters(linked, filters), [linked, filters])
+  const visible = useMemo(() => applyFilters(linked, filters, sharedNames), [linked, filters, sharedNames])
   const groups = useMemo(() => state === 'open' ? groupPullRequests(visible) : [], [state, visible])
   const filterCount = sheetFilterCount(filters)
   const isFiltered = filterCount > 0 || Boolean(filters.query.trim())
@@ -88,7 +90,7 @@ export function AllPullRequests({ state, linkedRepositoryIds, isImporting, syncK
               : <StateView kind="done" size="section" title={state === 'open' ? 'No open pull requests' : 'No merged pull requests'} description={state === 'open' ? 'New pull requests in your linked repositories appear here after they are opened or synced.' : 'Pull requests that are merged show up here.'} />
           : state === 'merged'
             ? <>
-                <ul>{visible.slice(0, shown).map((request) => <li key={request.id}><PullRequestEntry request={request} to={link(request)} /></li>)}</ul>
+                <ul>{visible.slice(0, shown).map((request) => <li key={request.id}><PullRequestEntry request={request} repository={repositoryName(request, sharedNames)} to={link(request)} /></li>)}</ul>
                 {visible.length > shown && <div className="flex items-center gap-3 px-3 pt-4"><Button variant="outline" className="max-sm:h-11" onClick={() => setShown((count) => count + PAGE_SIZE)}>Show 50 more</Button><span className="text-xs text-muted-foreground">{shown} of {visible.length}</span></div>}
               </>
             : groups.map((group) => {
@@ -96,7 +98,7 @@ export function AllPullRequests({ state, linkedRepositoryIds, isImporting, syncK
                 const rows = fold ? group.requests.slice(0, REST_FOLD) : group.requests
                 return <div key={group.id} role="group" aria-labelledby={`pr-group-${group.id}`} className="mb-6">
                   <h2 id={`pr-group-${group.id}`} className="mb-1 flex items-baseline gap-2 px-3 text-[length:var(--type-sm)] font-medium max-sm:px-1">{group.label}<span className="font-normal text-muted-foreground tabular-nums">{group.requests.length}</span></h2>
-                  <ul>{rows.map((request) => <li key={request.id}><PullRequestEntry request={request} to={link(request)} /></li>)}</ul>
+                  <ul>{rows.map((request) => <li key={request.id}><PullRequestEntry request={request} repository={repositoryName(request, sharedNames)} to={link(request)} /></li>)}</ul>
                   {fold && <div className="flex items-center gap-3 px-3 pt-2 max-sm:px-1"><Button variant="outline" className="max-sm:h-11" onClick={() => setExpanded(true)}>Show {group.requests.length - REST_FOLD} more</Button><span className="text-xs text-muted-foreground">Showing {REST_FOLD} of {group.requests.length}</span></div>}
                 </div>
               })}

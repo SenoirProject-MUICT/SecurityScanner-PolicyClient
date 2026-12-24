@@ -29,12 +29,21 @@ jobs:
     manual: yes
     choice: client
   backend:
-    title: Backend checks and integration tests
+    title: Backend checks (lint, typecheck, unit tests)
     pull_request: affected:backend,database
     push: yes
     schedule: yes
     manual: yes
     choice: backend
+  integration:
+    title: Backend integration tests (two shards)
+    pull_request: affected:backend,database
+    push: no
+    schedule: yes
+    manual: yes
+    choice: backend
+    needs: backend
+    why: Slow, so not on every push to main; the schedule covers it.
   database:
     title: Database migrations
     pull_request: affected:database

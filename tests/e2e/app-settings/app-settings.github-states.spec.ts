@@ -38,9 +38,10 @@ test.describe('Workspace GitHub connection states', () => {
 
     await region.getByRole('button', { name: 'Connect GitHub', exact: true }).click()
     await expect(region.getByText('Connected', { exact: true })).toBeVisible()
-    await expect(region.getByText('3 repositories linked', { exact: true })).toBeVisible()
-    await expect(region.getByRole('link', { name: 'Open Repository', exact: true })).toHaveAttribute('href', /\/repositories$/)
-    const manage = region.getByRole('link', { name: 'Manage on GitHub, opens in a new tab', exact: true })
+    await expect(region.getByRole('listitem')).toHaveCount(1)
+    await expect(region.getByRole('listitem')).toContainText(/acme-labs.*Organization.*Connected since .+ · 3 repositories/)
+    await expect(region.getByRole('button', { name: 'Disconnect acme-labs…', exact: true })).toBeVisible()
+    const manage = region.getByRole('link', { name: 'Manage acme-labs on GitHub, opens in a new tab', exact: true })
     await expect(manage).toHaveAttribute('href', /^https:\/\/github\.com\//)
     await expect(manage).toHaveAttribute('target', '_blank')
     await expect(manage).toHaveAttribute('rel', 'noopener noreferrer')

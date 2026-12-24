@@ -28,7 +28,7 @@ export function IntegrationsSection() {
       description="Connect GitHub to this workspace and review pull requests against your policies."
       headingTabIndex={-1}
     >
-      <SettingsRow rowId="workspace-github" label="Connection" wide>
+      <SettingsRow rowId="workspace-github" label="Accounts" wide>
         <GithubConnection />
       </SettingsRow>
     </SettingsSection>
@@ -36,7 +36,7 @@ export function IntegrationsSection() {
       <SettingsSection
         id="api-keys"
         title="API keys"
-        description="Let other tools read this workspace’s active policies with a read-only key."
+        description="Let tools and scanners read this workspace’s policies with a read-only key."
       >
         <SettingsRow rowId="workspace-api-keys" label="Access" wide>
           <div className="flex flex-wrap items-center justify-between gap-3">

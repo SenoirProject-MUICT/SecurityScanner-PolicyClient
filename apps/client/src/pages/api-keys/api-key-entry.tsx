@@ -21,6 +21,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import {
   describeApiKey,
   formatFullDateTime,
+  getApiKeyTypeLabel,
   resolveCreatorName,
 } from '@/libs/api-keys/describe'
 import type { ApiKey } from '@/libs/api-keys/types'
@@ -85,8 +86,8 @@ export function ApiKeyEntry({
           {info.isActive && isNew && <span className="api-key-badge is-new">New</span>}
         </p>
         <p className="api-key-id-line">
+          <span className="api-key-type">{getApiKeyTypeLabel(apiKey.scopes)}</span>
           <code className="api-key-prefix">{apiKey.prefix}</code>
-          <span>Read policies scope</span>
         </p>
       </div>
 

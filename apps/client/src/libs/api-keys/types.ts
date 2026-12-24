@@ -11,8 +11,10 @@ export const API_KEY_EXPIRING_DANGER_DAYS = 3
 export const API_KEY_SEARCH_THRESHOLD = 8
 export const API_KEY_LIST_LIMIT = 200
 export const API_KEY_DEFAULT_SCOPE = 'policies:read' as const
+/** The scanner's key reads the fetch-all endpoint and nothing else; the server refuses it beside another scope. */
+export const API_KEY_SCANNER_SCOPE = 'scanner:policies:read' as const
 
-export type ApiKeyScope = typeof API_KEY_DEFAULT_SCOPE | (string & {})
+export type ApiKeyScope = typeof API_KEY_DEFAULT_SCOPE | typeof API_KEY_SCANNER_SCOPE | (string & {})
 
 export interface ApiKey {
   id: string

@@ -16,7 +16,7 @@ const checksLine: Record<ChecksState, { label: string; status: CheckStatus }> = 
 const dot = <span aria-hidden="true">·</span>
 
 /** One pull request as a readable entry: the title, then one flowing line of status, repository, person, branch and time. */
-export function PullRequestEntry({ request, to }: { request: ReviewRequest; to: string }) {
+export function PullRequestEntry({ request, to, repository = repositoryName(request) }: { request: ReviewRequest; to: string; repository?: string }) {
   const verdict = useRepositoryVerdict(request)
   const checks = request.state === 'open' && request.checksState ? checksLine[request.checksState] : null
   const merged = request.state === 'merged'
@@ -30,7 +30,7 @@ export function PullRequestEntry({ request, to }: { request: ReviewRequest; to: 
       {verdict && <><ScannerVerdict verdict={verdict} />{dot}</>}
       {request.isDraft && request.state === 'open' && <><span>Draft</span>{dot}</>}
       {merged && <><span>Merged</span>{dot}</>}
-      <span className="font-medium text-foreground">{repositoryName(request)}</span>{dot}
+      <span className="font-medium text-foreground [overflow-wrap:anywhere]">{repository}</span>{dot}
       <span>{request.author.login}</span>{dot}
       <span className={cn('min-w-0 max-w-[24ch] truncate font-mono')} title={request.sourceBranch}>{request.sourceBranch}</span>{dot}
       <span>{formatRelative(merged && request.mergedAt ? request.mergedAt : request.updatedAt)}</span>

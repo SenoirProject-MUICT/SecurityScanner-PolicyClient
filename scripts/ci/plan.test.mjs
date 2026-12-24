@@ -10,7 +10,7 @@ const on = (jobs) => Object.keys(jobs).filter((name) => jobs[name]).sort()
 
 test('pull request: only what is affected', () => {
   assert.deepEqual(on(run({ event: 'pull_request', affected: ['client'] })), ['client', 'label', 'workflows'])
-  assert.deepEqual(on(run({ event: 'pull_request', affected: ['backend', 'database'] })), ['backend', 'database', 'label', 'workflows'])
+  assert.deepEqual(on(run({ event: 'pull_request', affected: ['backend', 'database'] })), ['backend', 'database', 'integration', 'label', 'workflows'])
 })
 
 test('pull request: e2e runs the parts that are affected, then the report follows', () => {
@@ -21,7 +21,7 @@ test('pull request: e2e runs the parts that are affected, then the report follow
 
 test('pull request: migration changes run the backend workflow and database checks', () => {
   assert.deepEqual(on(run({ event: 'pull_request', affected: ['database'] })),
-    ['backend', 'database', 'label', 'workflows'])
+    ['backend', 'database', 'integration', 'label', 'workflows'])
 })
 
 test('pull request with nothing affected runs only the workflow checks and labelling', () => {
@@ -39,7 +39,7 @@ test('visual is not scheduled in ci-rules.yml (paused)', () => {
 
 test('ci:full runs every affected-only job on a pull request, but not notify or issue', () => {
   assert.deepEqual(on(run({ event: 'pull_request', labels: ['ci:full'] })),
-    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'label', 'publish', 'report', 'workflows'])
+    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'integration', 'label', 'publish', 'report', 'workflows'])
 })
 
 test('ci:skip-e2e skips e2e, report and publish only', () => {
@@ -57,18 +57,35 @@ test('labels only matter on pull requests', () => {
   assert.equal(run({ event: 'push', labels: ['ci:skip-e2e'] }).client, true)
 })
 
+test('push to main: backend checks run, integration tests do not; no E2E, no report', () => {
+  const jobs = run({ event: 'push' })
+  assert.equal(jobs.backend, true)
+  assert.equal(jobs.integration, false)
+  assert.deepEqual(on(jobs), ['backend', 'client', 'database', 'issue', 'notify', 'workflows'])
+})
+
+test('pull request with a backend change runs the integration tests after the backend checks', () => {
+  assert.equal(run({ event: 'pull_request', affected: ['backend'] }).integration, true)
+  assert.equal(run({ event: 'pull_request', affected: ['client'] }).integration, false)
+})
+
+test('integration needs backend: a manual choice of e2e does not start it', () => {
+  assert.equal(run({ event: 'workflow_dispatch', choice: 'e2e' }).integration, false)
+  assert.equal(run({ event: 'workflow_dispatch', choice: 'backend' }).integration, true)
+})
+
 test('push to main: client, backend, database, checks, issue and notify; no tests, no report', () => {
   assert.deepEqual(on(run({ event: 'push' })), ['backend', 'client', 'database', 'issue', 'notify', 'workflows'])
 })
 
 test('schedule: the full pipeline with E2E and the report, no PR-only jobs', () => {
   assert.deepEqual(on(run({ event: 'schedule' })),
-    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'issue', 'notify', 'publish', 'report'])
+    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'integration', 'issue', 'notify', 'publish', 'report'])
 })
 
 test('manual with all', () => {
   assert.deepEqual(on(run({ event: 'workflow_dispatch', choice: 'all' })),
-    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'notify', 'publish', 'report'])
+    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'integration', 'notify', 'publish', 'report'])
 })
 
 test('manual choices', () => {

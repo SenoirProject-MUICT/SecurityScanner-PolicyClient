@@ -1,46 +1,8 @@
-import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
+import { API_KEYS_STORAGE_KEY, daysFromNow, makeKey, seedApiKeys } from '../support/api-keys'
+import { guideHeading } from '../support/help'
 
 test.skip(({ mode }) => mode !== 'mock', 'API keys UI flows run against the mock client with seeded state.')
-
-const API_KEYS_STORAGE_KEY = 'policy-desk.integration-metadata.v1'
-
-type SeedKey = {
-  id: string
-  workspaceId: string
-  name: string
-  prefix: string
-  scopes: string[]
-  createdBy: string | null
-  createdAt: string
-  lastUsedAt: string | null
-  expiresAt: string
-  revokedAt: string | null
-}
-
-function daysFromNow(days: number) {
-  return new Date(Date.now() + days * 86_400_000).toISOString()
-}
-
-function makeKey(workspaceId: string, overrides: Partial<SeedKey> & { id: string; name: string }): SeedKey {
-  return {
-    workspaceId,
-    prefix: `pdk_live_${overrides.id.slice(0, 4).padEnd(4, 'x')}`,
-    scopes: ['policies:read'],
-    createdBy: 'mock-e2e-admin',
-    createdAt: daysFromNow(-30),
-    lastUsedAt: daysFromNow(-1),
-    expiresAt: daysFromNow(90),
-    revokedAt: null,
-    ...overrides,
-  }
-}
-
-async function seedApiKeys(page: Page, keys: SeedKey[]) {
-  await page.evaluate(({ storageKey, rows }) => {
-    localStorage.setItem(storageKey, JSON.stringify(rows))
-  }, { storageKey: API_KEYS_STORAGE_KEY, rows: keys })
-}
 
 test.describe('Workspace API keys', () => {
   test('owner sees API keys in the workspace menu and Integrations settings, and lands on the empty state @smoke', async ({ team }) => {
@@ -54,6 +16,10 @@ test.describe('Workspace API keys', () => {
     await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/api-keys$`))
     await expect(page.getByRole('heading', { level: 1, name: 'API keys' })).toBeVisible()
     await expect(page.getByText('No API keys yet')).toBeVisible()
+    await expect(page.getByText('Create a key so a tool or scanner can read this workspace’s policies.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'How keys work (opens in a new tab)' })).toHaveAttribute('href', '/help/api')
+    await expect(page.getByText('Read-only keys for your tools.')).toBeVisible()
+    await expect(page.getByText(/require a user session/i)).toHaveCount(0)
     await expect(page.getByText('0 of 25 active keys')).toBeVisible()
 
     // Owner also sees the Integrations summary row.
@@ -92,6 +58,7 @@ test.describe('Workspace API keys', () => {
     await expect(page.getByText('You can’t open API keys in this workspace')).toBeVisible()
     await expect(page.getByText('Top secret scanner')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Back to policies' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Read the API guide (opens in a new tab)' })).toBeVisible()
   })
 
   test('create defaults to 90 days, validates custom expiry and name, shows secret once, guards close, and never persists plaintext @smoke @a11y', async ({ team }) => {
@@ -150,10 +117,9 @@ test.describe('Workspace API keys', () => {
     }, secretText)
     expect(leaked).toBe(false)
 
-    // Policies curl uses a session token placeholder.
-    await reveal.getByText('Fetch policies with curl').click()
-    await expect(reveal.locator('pre')).toContainText('$POLICYDESK_ACCESS_TOKEN')
-    await expect(reveal.locator('pre')).not.toContainText(secretText)
+    // The call is explained in the guide, not in the dialog, and no text there says keys cannot read.
+    await expect(reveal.getByRole('link', { name: 'See how to call it (opens in a new tab)' })).toBeVisible()
+    await expect(reveal.getByText(/cannot fetch policies|session access token/i)).toHaveCount(0)
 
     // Done and Escape trigger the in-place close guard instead of closing immediately.
     await reveal.getByRole('button', { name: 'Done' }).click()
@@ -387,36 +353,19 @@ for (const { colorScheme, width, height, tags } of [
   { colorScheme: 'light', width: 390, height: 844, tags: '@regression @mobile' },
   { colorScheme: 'dark', width: 390, height: 844, tags: '@regression @mobile' },
 ] as const) {
-  test.describe(`Policy API examples at ${width}px in ${colorScheme} mode`, () => {
+  test.describe(`Key usage guide at ${width}px in ${colorScheme} mode`, () => {
     test.use({ colorScheme })
 
-    test(`copies working curl and Postman requests ${tags}`, async ({ team }) => {
+    test(`“How to use a key” opens the public guide in a new tab ${tags}`, async ({ team }) => {
       const page = await team.as('owner')
       await page.setViewportSize({ width, height })
-      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
       await page.goto(`/${team.workspaceId}/api-keys`)
-      await page.getByRole('button', { name: 'How to use a key' }).click()
 
-      const guide = page.getByRole('dialog', { name: 'How to use a key' })
-      await expect(guide.getByText(/no API endpoint currently accepts workspace API keys/i)).toBeVisible()
-      await expect(guide.getByText(/short-lived token carries all your account permissions/i)).toBeVisible()
-      await guide.getByText('Get a session access token', { exact: true }).click()
-      await expect(guide.getByText(/session\.accessToken/)).toBeVisible()
-      const curl = guide.getByRole('tabpanel', { name: 'curl' })
-      await curl.getByRole('button', { name: 'Copy curl example' }).click()
-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
-        .toContain('Authorization: Bearer $POLICYDESK_ACCESS_TOKEN')
-
-      await guide.getByRole('tab', { name: 'Postman' }).click()
-      const postman = guide.getByRole('tabpanel', { name: 'Postman' })
-      await expect(postman.getByText('Bearer Token', { exact: true })).toBeVisible()
-      await postman.getByRole('button', { name: 'Copy Postman URL' }).click()
-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
-        .toContain(`/api/v1/workspaces/${team.workspaceId}/policies?status=active`)
-      await expect(guide.getByText('200 OK', { exact: true })).toBeVisible()
-      for (const code of ['401', '403', '404']) {
-        await expect(guide.getByText(code, { exact: true })).toBeVisible()
-      }
+      const opened = page.waitForEvent('popup')
+      await page.getByRole('link', { name: 'How to use a key (opens in a new tab)' }).click()
+      await expect(guideHeading(await opened)).toBeVisible()
+      await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/api-keys$`))
+      await expect(page.getByRole('dialog')).toHaveCount(0)
     })
   })
 }

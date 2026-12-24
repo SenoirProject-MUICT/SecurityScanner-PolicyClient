@@ -41,6 +41,7 @@ jobs:
     outputs:
       client: ${{ steps.plan.outputs.client }}
       backend: ${{ steps.plan.outputs.backend }}
+      integration: ${{ steps.plan.outputs.integration }}
       database: ${{ steps.plan.outputs.database }}
       e2e: ${{ steps.plan.outputs.e2e }}
       e2e_mock: ${{ steps.plan.outputs.e2e_mock }}
@@ -129,6 +130,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.backend == 'true'
     uses: ./.github/workflows/ci-backend.yml
+    with:
+      integration: ${{ needs.plan.outputs.integration == 'true' }}
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
