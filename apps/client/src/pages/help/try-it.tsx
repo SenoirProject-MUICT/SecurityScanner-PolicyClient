@@ -35,7 +35,7 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
   const [params, setParams] = useSearchParams()
   const endpoint: Asked['endpoint'] = params.get('endpoint') === 'list' ? 'list' : 'all'
   const about = ENDPOINTS[endpoint]
-  const blocked = sendBlocked(api, window.isSecureContext)
+  const blocked = sendBlocked(api, window.location, window.isSecureContext)
   const { reply, etag, send, reset, forgetEtag } = useTryCall()
 
   const keyInput = useRef<HTMLInputElement>(null)
@@ -67,6 +67,8 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
       clearKey()
       setWorkspace('')
       setOn('')
+      setLimit('50')
+      setOffset('0')
       dropEtag()
       reset()
     }
@@ -119,6 +121,17 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
   const ready = !blocked && !keyElsewhere && Boolean(trimmed) && !keyMistake && (endpoint === 'all' || UUID.test(workspace.trim()))
   const canSend = ready && !sending && secondsLeft === 0
 
+  /** Clear also takes a key that was pasted into the wrong field; other values stay. */
+  const clear = () => {
+    if (looksLikeKey(workspace)) setWorkspace('')
+    if (looksLikeKey(on)) setOn('')
+    if (looksLikeKey(limit)) setLimit('50')
+    if (looksLikeKey(offset)) setOffset('0')
+    clearKey()
+    dropEtag()
+    if (sending) reset()
+  }
+
   const call = (conditional = onlyIfChanged) => {
     if (!ready || sending || secondsLeft > 0) return
     void send({ url: address(), key: trimmed, etag: endpoint === 'all' && conditional ? etag : null, asked: { endpoint, enabledOnly, status } })
@@ -158,7 +171,8 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
             id="try-key"
             ref={keyInput}
             type={show ? 'text' : 'password'}
-            autoComplete="off"
+            // Browsers ignore “off” on a password field and may fill in the visitor’s sign-in password.
+            autoComplete={show ? 'off' : 'new-password'}
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
@@ -175,7 +189,7 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
             onKeyDown={onEnter}
           />
           <Button type="button" variant="outline" disabled={!key} onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</Button>
-          <Button type="button" variant="outline" disabled={!key} onClick={() => { clearKey(); dropEtag(); if (sending) reset() }}>Clear</Button>
+          <Button type="button" variant="outline" disabled={!key} onClick={clear}>Clear</Button>
         </div>
         {keyMistake && <p className="mistake">{keyMistake}</p>}
         <p className="help" id="try-key-help">Kept only on this page and never saved. Leave the page and it is gone.</p>

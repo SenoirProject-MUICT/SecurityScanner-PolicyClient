@@ -39,7 +39,8 @@ test.describe('Try it: the key stays on the page', () => {
     await openTryIt(page)
 
     await expect(keyField(page)).toHaveAttribute('type', 'password')
-    await expect(keyField(page)).toHaveAttribute('autocomplete', 'off')
+    // Browsers ignore “off” on a password field and may fill in the visitor’s sign-in password.
+    await expect(keyField(page)).toHaveAttribute('autocomplete', 'new-password')
     await expect(keyField(page)).toHaveAttribute('data-sentry-mask', 'true')
     await expect(keyField(page)).toHaveAttribute('spellcheck', 'false')
     await send(page)
@@ -50,6 +51,7 @@ test.describe('Try it: the key stays on the page', () => {
 
     await page.getByRole('button', { name: 'Show', exact: true }).click()
     await expect(keyField(page)).toHaveAttribute('type', 'text')
+    await expect(keyField(page)).toHaveAttribute('autocomplete', 'off')
     await page.getByRole('button', { name: 'Hide', exact: true }).click()
     await expect(keyField(page)).toHaveAttribute('type', 'password')
     await page.getByRole('button', { name: 'Clear', exact: true }).click()
@@ -184,6 +186,33 @@ test.describe('Try it: the key stays on the page', () => {
     await expect(keyField(page)).toHaveValue('')
     await expect(page.getByLabel('Workspace ID')).toHaveValue('')
     await expect(page.getByText(/elsewhere\.example/)).toHaveCount(0)
+  })
+
+  test('a key pasted into Limit or Offset is gone after Clear, and after Back @regression', async ({ page }) => {
+    await openTryIt(page, '?endpoint=list')
+    const limit = page.getByLabel('Limit')
+    const offset = page.getByLabel('Offset')
+    const date = page.getByLabel('On date (optional)')
+    const paste = async () => {
+      await keyField(page).fill(SAMPLE_KEY)
+      await limit.fill(SAMPLE_KEY)
+      await offset.fill(SAMPLE_KEY)
+    }
+
+    await paste()
+    await date.fill('2026-02-01')
+    await page.getByRole('button', { name: 'Clear', exact: true }).click()
+    await expect(limit).toHaveValue('50')
+    await expect(offset).toHaveValue('0')
+    // What was not a key stays.
+    await expect(date).toHaveValue('2026-02-01')
+
+    await paste()
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    await expect(keyField(page)).toHaveValue('')
+    await expect(limit).toHaveValue('50')
+    await expect(offset).toHaveValue('0')
+    expect(await everythingKept(page)).not.toContain(SAMPLE_KEY)
   })
 
   test('a key pasted into another field is left out of the copied command', async ({ page, context }) => {
