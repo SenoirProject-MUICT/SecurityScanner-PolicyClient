@@ -1,12 +1,12 @@
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-from policydesk_api.api.v1.routes import scans
+from policydesk_api.services import scan_history
 
 
 def _row(attempt, started, opened, reason="base_changed"):
     return {
-        **{name: None for name in scans.ScanRun.model_fields},
+        **{name: None for name in scan_history.ScanRun.model_fields},
         "id": str(uuid4()),
         "repository_id": str(uuid4()),
         "provider_run_id": 10,
@@ -33,8 +33,16 @@ def _history(rows):
     query.eq.return_value = query
     query.order.return_value = query
     query.range.return_value.execute.return_value.data = rows
-    shown = scans._scan_history(user, "w", "r", None, 0, 25)
-    assert "merge_requests(provider_created_at)" in user.supabase.table().select.call_args.args[0]
+    with (
+        patch.object(scan_history, "require_reviewer_or_above"),
+        patch.object(
+            scan_history.integrations,
+            "get_review_request_row",
+            return_value={"repository_id": "r", "number": 1},
+        ),
+    ):
+        shown = scan_history.pull_request_scans(user, "w", "p", offset=0, limit=25)
+    assert "merge_requests(provider_created_at," in user.supabase.table().select.call_args.args[0]
     return [run.advisory_reason for run in shown]
 
 
@@ -52,3 +60,25 @@ def test_a_changed_target_keeps_its_reason():
     early = "2026-12-23T01:00:00+00:00"
     assert _history([_row(1, "2026-12-23T02:00:00+00:00", early)]) == ["base_changed"]
     assert _history([_row(1, "2026-12-23T02:00:00+00:00", None)]) == ["base_changed"]
+
+
+def test_one_scan_takes_its_reason_from_the_first_attempts_start():
+    opened = "2026-12-23T02:30:00+00:00"
+    first = _row(1, "2026-12-23T02:00:00+00:00", opened)
+    rerun = {**_row(2, "2026-12-23T03:00:00+00:00", opened), "pr_title": None}
+    repo = {
+        "id": rerun["repository_id"],
+        "name": "n",
+        "full_name": "o/n",
+        "account_login": "o",
+        "disconnected_at": None,
+        "disconnected_reason": None,
+    }
+    with (
+        patch.object(scan_history, "require_reviewer_or_above", return_value={"role": "reviewer"}),
+        patch.object(scan_history.repository, "get_scan", return_value=rerun),
+        patch.object(scan_history.repository, "list_run_attempts", return_value=[first, rerun]),
+        patch.object(scan_history.integrations, "get_repository_row", return_value=repo),
+    ):
+        shown = scan_history.get_scan(MagicMock(), "w", rerun["id"])
+    assert shown.advisory_reason == "opened_after_scan"

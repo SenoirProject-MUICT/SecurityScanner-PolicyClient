@@ -1,0 +1,183 @@
+"""The scans and reviews a workspace can still read, whether or not their repository is connected.
+
+Every active member reads scans and findings. Reviews, and counts of them, are only for security
+admins and owners.
+"""
+
+from typing import Any
+
+from fastapi import HTTPException
+
+from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.permissions import WRITE_ROLES, require_reviewer_or_above
+from policydesk_api.repositories import repository_integrations as integrations
+from policydesk_api.repositories import scan_history as repository
+from policydesk_api.schemas.scan import (
+    DisconnectedRepository,
+    RepositoryScan,
+    RepositoryScanCounts,
+    ReviewOutcomeFilter,
+    ScanDetail,
+    ScanRun,
+)
+from policydesk_api.services.scan_import import shown_reason
+
+_REVIEW_PERMISSION = "Only security admins and owners can access security reviews."
+
+
+def _sees_reviews(user: AuthenticatedUser, workspace_id: str) -> bool:
+    """Refuses non-members; says whether this member may see reviews."""
+    return require_reviewer_or_above(user.supabase, workspace_id, user.id)["role"] in WRITE_ROLES
+
+
+def _require_repository(user: AuthenticatedUser, workspace_id: str, repository_id: str) -> None:
+    if not integrations.get_repository_row(user.supabase, repository_id, workspace_id):
+        raise HTTPException(status_code=404, detail="Repository not found.")
+
+
+def repository_scans(
+    user: AuthenticatedUser,
+    workspace_id: str,
+    repository_id: str,
+    *,
+    offset: int,
+    limit: int,
+    outcome: ReviewOutcomeFilter | None,
+) -> list[RepositoryScan]:
+    sees_reviews = _sees_reviews(user, workspace_id)
+    if outcome and not sees_reviews:
+        raise HTTPException(status_code=403, detail=_REVIEW_PERMISSION)
+    _require_repository(user, workspace_id, repository_id)
+    rows = repository.list_scans(
+        user.supabase,
+        workspace_id,
+        repository_id,
+        offset=offset,
+        limit=limit,
+        with_history=True,
+        with_reviews=sees_reviews,
+        outcome=outcome,
+    )
+    started = _first_starts(rows)
+    return [RepositoryScan.model_validate(_history_row(row, started)) for row in rows]
+
+
+def pull_request_scans(
+    user: AuthenticatedUser, workspace_id: str, request_id: str, *, offset: int, limit: int
+) -> list[ScanRun]:
+    require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    request = integrations.get_review_request_row(user.supabase, request_id, workspace_id)
+    if not request:
+        raise HTTPException(status_code=404, detail="Pull request not found.")
+    rows = repository.list_scans(
+        user.supabase,
+        workspace_id,
+        request["repository_id"],
+        offset=offset,
+        limit=limit,
+        pr_number=request["number"],
+    )
+    started = _first_starts(rows)
+    return [ScanRun.model_validate(_run_row(row, started)) for row in rows]
+
+
+def scan_counts(
+    user: AuthenticatedUser, workspace_id: str, repository_id: str
+) -> RepositoryScanCounts:
+    sees_reviews = _sees_reviews(user, workspace_id)
+    _require_repository(user, workspace_id, repository_id)
+
+    def count(outcome: ReviewOutcomeFilter | None = None) -> int:
+        return repository.count_scans(user.supabase, workspace_id, repository_id, outcome)
+
+    return RepositoryScanCounts(
+        total=count(),
+        open=count("open") if sees_reviews else None,
+        completed=count("completed") if sees_reviews else None,
+    )
+
+
+def get_scan(user: AuthenticatedUser, workspace_id: str, scan_id: str) -> ScanDetail:
+    sees_reviews = _sees_reviews(user, workspace_id)
+    row = repository.get_scan(user.supabase, workspace_id, scan_id, with_reviews=sees_reviews)
+    repo = row and integrations.get_repository_row(
+        user.supabase, row["repository_id"], workspace_id
+    )
+    if not row or not repo:
+        raise HTTPException(status_code=404, detail="Scan not found.")
+    # An earlier attempt's start decides which reason is shown, and it is another row.
+    attempts = (
+        repository.list_run_attempts(user.supabase, row["repository_id"], row["provider_run_id"])
+        if row["advisory_reason"]
+        else []
+    )
+    return ScanDetail.model_validate(
+        {**_history_row(row, _first_starts(attempts)), "repository": repo}
+    )
+
+
+def disconnected_repositories(
+    user: AuthenticatedUser, workspace_id: str
+) -> list[DisconnectedRepository]:
+    sees_reviews = _sees_reviews(user, workspace_id)
+    rows = repository.list_disconnected_repositories(user.supabase, workspace_id)
+    counts = repository.history_counts(user.supabase, workspace_id) if rows else {}
+    listed = []
+    for row in rows:
+        kept = counts.get(row["id"], {})
+        # An installation also lists repositories nobody followed. With no scan there is nothing to say.
+        if not (kept or row["relink_on_return"]):
+            continue
+        listed.append(
+            DisconnectedRepository.model_validate(
+                {
+                    **row,
+                    "scan_count": kept.get("scan_count", 0),
+                    "review_count": kept.get("review_count", 0) if sees_reviews else None,
+                    "open_review_count": kept.get("open_review_count", 0) if sees_reviews else None,
+                }
+            )
+        )
+    return listed
+
+
+def _first_starts(rows: list[dict]) -> dict[int, str]:
+    # A re-run keeps its first attempt's event, so the earliest listed start is the one that counts.
+    started: dict[int, str] = {}
+    for row in sorted(rows, key=lambda row: row["run_attempt"]):
+        if row["started_at"]:
+            started.setdefault(row["provider_run_id"], row["started_at"])
+    return started
+
+
+def _run_row(row: dict, started: dict[int, str]) -> dict[str, Any]:
+    return {
+        **row,
+        "status": "scanning" if row["status"] == "pending" else row["status"],
+        "advisory_reason": shown_reason(
+            row["advisory_reason"],
+            (row.get("merge_requests") or {}).get("provider_created_at"),
+            started.get(row["provider_run_id"]),
+        ),
+    }
+
+
+def _history_row(row: dict, started: dict[int, str]) -> dict[str, Any]:
+    # The title is saved on the scan when the pull request's copy goes; until then the copy has it.
+    title = (row.get("merge_requests") or {}).get("title") or row.get("pr_title")
+    return {
+        **_run_row(row, started),
+        "pr_title": title,
+        "review": _outcome(row.get("scan_reviews") or []),
+    }
+
+
+def _outcome(reviews: list[dict]) -> dict | None:
+    """The review that speaks for a scan: the current one, else the latest one that was decided."""
+    current = [review for review in reviews if review["superseded_at"] is None]
+    decided = sorted(
+        (review for review in reviews if review["decision"]),
+        key=lambda review: review["decided_at"],
+    )
+    review = current[0] if current else decided[-1] if decided else None
+    return {**review, "review_id": review["id"]} if review else None
