@@ -60,6 +60,10 @@ class GitHubAccessDenied(GitHubError):
     """GitHub refused access after rate limits were ruled out."""
 
 
+class GitHubUnavailable(GitHubError):
+    """GitHub could not be reached or is failing: other requests would fail too."""
+
+
 class GitHubRefused(GitHubError):
     """GitHub understood a write and refused it. The message is GitHub's own, for the person who asked."""
 
@@ -687,7 +691,9 @@ class GitHubApp:
                 continue
             if response.status_code < 500 or attempt == retries:
                 return _raise_for_status(response)
-        raise GitHubError("GitHub could not be reached. Try again in a few minutes.") from failure
+        raise GitHubUnavailable(
+            "GitHub could not be reached. Try again in a few minutes."
+        ) from failure
 
 
 def _raise_for_status(response: httpx.Response) -> httpx.Response:
@@ -735,7 +741,8 @@ def _raise_for_status(response: httpx.Response) -> httpx.Response:
         response.request.method,
         response.request.url.path,
     )
-    raise GitHubError("GitHub returned an unexpected error. Try again in a few minutes.")
+    failure = GitHubUnavailable if status >= 500 else GitHubError
+    raise failure("GitHub returned an unexpected error. Try again in a few minutes.")
 
 
 def _error_message(response: httpx.Response) -> str:
