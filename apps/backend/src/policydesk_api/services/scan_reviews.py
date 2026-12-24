@@ -143,6 +143,8 @@ def _ensure_author(user: AuthenticatedUser, workspace_id: str, review_id: str) -
             return
         repo = integrations.get_repository_row(admin, repository_id, workspace_id)
         connection = integrations.get_connection_row(admin, repo["connection_id"], workspace_id)
+        if not connection:  # disconnected: the database refuses the change
+            return
         app = get_github_app()
         token = app.scanner_installation_token(
             connection["installation_id"], repo["provider_repository_id"]

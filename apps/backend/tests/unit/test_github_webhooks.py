@@ -114,14 +114,17 @@ def test_replace_request_file_rows_uses_atomic_rpc():
 
 @pytest.mark.parametrize("action", ["deleted", "suspend", "unsuspend"])
 def test_installation_webhook_notifies_only_for_lost_connections(monkeypatch, action):
-    connection = {"id": "connection", "workspace_id": "workspace"}
-    notify = Mock()
+    connection = {"id": "connection", "workspace_id": "workspace", "installation_id": 7}
+    notify, app = Mock(), Mock()
+    monkeypatch.setattr(github_webhooks, "get_github_app", lambda: app)
     monkeypatch.setattr(github_webhooks, "_connection_for", lambda admin, payload: connection)
     monkeypatch.setattr(github_webhooks.repository, "delete_connection_row", Mock())
     monkeypatch.setattr(github_webhooks.repository, "update_connection_status", Mock())
     monkeypatch.setattr(github_webhooks.repository_sync, "notify_connection_lost", notify)
 
     assert github_webhooks._handle_installation(None, {"action": action}) == "processed"
+    # An uninstall also drops the installation's cached tokens.
+    assert app.forget_tokens.called == (action == "deleted")
     if action == "unsuspend":
         notify.assert_not_called()
     else:

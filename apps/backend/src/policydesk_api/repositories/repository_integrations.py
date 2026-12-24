@@ -6,7 +6,10 @@ from policydesk_api.repositories.pagination import fetch_all_rows_by_id
 PROVIDER = "github"
 
 
-def get_connection_row(client: Any, connection_id: str, workspace_id: str) -> dict | None:
+def get_connection_row(client: Any, connection_id: str | None, workspace_id: str) -> dict | None:
+    # A disconnected repository has no connection, so whatever asks on its behalf gets none.
+    if connection_id is None:
+        return None
     return _maybe_data(
         client.table("repository_connections")
         .select("*")
@@ -117,11 +120,13 @@ def list_repository_rows(
 
 
 def get_repository_by_provider_id(admin: Any, provider_repository_id: int) -> dict | None:
+    """The connected row for a GitHub repository. Other workspaces may hold disconnected ones."""
     return _maybe_data(
         admin.table("repositories")
         .select("*")
         .eq("provider", PROVIDER)
         .eq("provider_repository_id", provider_repository_id)
+        .not_.is_("connection_id", "null")
         .maybe_single()
         .execute()
     )
@@ -138,37 +143,46 @@ def get_repository_row(client: Any, repository_id: str, workspace_id: str) -> di
     )
 
 
-def upsert_repository_rows(admin: Any, rows: list[dict]) -> list[dict]:
-    if not rows:
-        return []
-    rows = [dict(row, provider=PROVIDER, updated_at=_now()) for row in rows]
+def mirror_connection_repositories(
+    admin: Any, connection_id: str, workspace_id: str, rows: list[dict]
+) -> dict:
+    """Save what the installation lists and disconnect what left it, in one transaction.
+
+    Returns the saved rows and the GitHub ids that were disconnected. Nothing changes if the
+    connection is gone.
+    """
     return (
-        admin.table("repositories")
-        .upsert(rows, on_conflict="provider,provider_repository_id")
+        admin.rpc(
+            "mirror_connection_repositories",
+            {
+                "p_connection_id": connection_id,
+                "p_workspace_id": workspace_id,
+                "p_repositories": rows,
+            },
+        )
         .execute()
         .data
-        or []
     )
 
 
-def delete_repositories_except(
-    admin: Any, connection_id: str, workspace_id: str, keep_provider_ids: list[int]
+def update_repository_row(
+    admin: Any,
+    repository_id: str,
+    workspace_id: str,
+    values: dict,
+    *,
+    connection_id: str | None = None,
 ) -> None:
+    """With connection_id, write only while the row still belongs to that connection."""
     query = (
         admin.table("repositories")
-        .delete()
-        .eq("connection_id", connection_id)
+        .update(dict(values, updated_at=_now()))
+        .eq("id", repository_id)
         .eq("workspace_id", workspace_id)
     )
-    if keep_provider_ids:
-        query = query.not_.in_("provider_repository_id", keep_provider_ids)
+    if connection_id is not None:
+        query = query.eq("connection_id", connection_id)
     query.execute()
-
-
-def update_repository_row(admin: Any, repository_id: str, workspace_id: str, values: dict) -> None:
-    admin.table("repositories").update(dict(values, updated_at=_now())).eq("id", repository_id).eq(
-        "workspace_id", workspace_id
-    ).execute()
 
 
 def update_repository_rows(
@@ -185,16 +199,6 @@ def delete_request_rows_for_repositories(
 ) -> None:
     if repository_ids:
         admin.table("merge_requests").delete().in_("repository_id", repository_ids).eq(
-            "workspace_id", workspace_id
-        ).execute()
-
-
-def delete_request_rows_outside_workspace(
-    admin: Any, repository_ids: list[str], workspace_id: str
-) -> None:
-    """Remove stale pull-request rows left behind when a repository moves to another workspace."""
-    if repository_ids:
-        admin.table("merge_requests").delete().in_("repository_id", repository_ids).neq(
             "workspace_id", workspace_id
         ).execute()
 

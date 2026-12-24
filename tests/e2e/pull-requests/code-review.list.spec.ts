@@ -121,7 +121,11 @@ test.describe('Repository list', () => {
     await expect(page.getByRole('menu')).toContainText('acme-labs')
     await expect(page.getByRole('menuitem', { name: 'Manage access on GitHub' })).toHaveAttribute('href', /installations/)
     await page.getByRole('menuitem', { name: 'Disconnect GitHub…' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toContainText('security review decisions and their history, and scanner settings are kept')
+    await expect(dialog).toContainText('Imported pull requests and their diffs are deleted')
+    await expect(dialog).toContainText('Scanner API keys keep working until you revoke them')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(syncMenu(page)).toBeFocused()
 
     await syncMenu(page).click()

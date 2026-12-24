@@ -26,11 +26,13 @@ def list_reviews(
     offset: int,
     limit: int,
 ) -> list[dict]:
-    query = (
-        client.table("scan_reviews")
-        .select(",".join(ScanReview.model_fields))
-        .eq("workspace_id", workspace_id)
-    )
+    columns = ",".join(ScanReview.model_fields)
+    # The open queue is live work: nothing can be decided for a disconnected repository.
+    if status == "open":
+        columns += ",repositories!inner(connection_id)"
+    query = client.table("scan_reviews").select(columns).eq("workspace_id", workspace_id)
+    if status == "open":
+        query = query.not_.is_("repositories.connection_id", "null")
     if status == "superseded":
         query = query.not_.is_("superseded_at", "null")
     elif status is not None:
