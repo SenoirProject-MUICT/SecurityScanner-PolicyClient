@@ -37,7 +37,7 @@ export function pageHeading(status: RepositoryScannerStatus): { title: string; s
   switch (status.status) {
     case 'active': return { title: 'Scanner active', sentence: 'The scanner runs on pull requests that touch your skills and knowledge.' }
     case 'detected_waiting': return { title: 'Waiting for the first scan', sentence: 'The workflow is on the default branch. This turns Active after the next pull request that changes scanned files is scanned.' }
-    case 'not_set_up': return { title: 'No scanner on this repository yet', sentence: 'Policy Desk can open a pull request with the two files the scanner needs. You check it and merge it.' }
+    case 'not_set_up': return { title: 'No scanner on this repository yet', sentence: 'Zentra can open a pull request with the two files the scanner needs. You check it and merge it.' }
     case 'needs_attention': return { title: 'Scanner needs attention', sentence: 'Scans can keep running, but some results may be missing until this is fixed.' }
   }
 }
@@ -57,7 +57,7 @@ export const stepStateLabels: Record<ScannerStepState, string> = { passed: 'Pass
 
 /** What to tell people for a problem, in the product's words rather than the server's. */
 export function problemText(problem: ScannerProblem): string {
-  if (problem.code === 'intent_key_missing') return 'The last scan says TYPESAFE_API_KEY is missing. Jev needs a TypeSafe key; it’s a paid service. Buy a key at typesafe.ai, then add it to this repository as an Actions secret named TYPESAFE_API_KEY. Policy Desk never sees or stores the key.'
+  if (problem.code === 'intent_key_missing') return 'The last scan says TYPESAFE_API_KEY is missing. Jev needs a TypeSafe key; it’s a paid service. Buy a key at typesafe.ai, then add it to this repository as an Actions secret named TYPESAFE_API_KEY. Zentra never sees or stores the key.'
   return problem.fix
 }
 

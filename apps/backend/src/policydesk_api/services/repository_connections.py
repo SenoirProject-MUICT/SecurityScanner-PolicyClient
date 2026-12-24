@@ -35,7 +35,7 @@ CHOICE_PURPOSE = "github-install-choice-owner"
 OWNER_ONLY = (
     "Only the owner of this workspace can connect GitHub or manage its repositories."
 )
-NOT_CONFIGURED = "GitHub connections are not set up on this server yet. Ask the person who runs Policy Desk to configure the GitHub App."
+NOT_CONFIGURED = "GitHub connections are not set up on this server yet. Ask the person who runs Zentra to configure the GitHub App."
 CallbackReason = Literal[
     "invalid_state",
     "expired_state",

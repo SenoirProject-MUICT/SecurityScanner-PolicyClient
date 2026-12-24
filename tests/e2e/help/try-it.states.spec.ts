@@ -18,7 +18,7 @@ test.describe('Try it: what the reply area shows', () => {
     await expect(title(page, 'Send your first call')).toBeVisible()
     await expect(reply(page).getByRole('link', { name: 'Where do I get a key?' })).toHaveAttribute('href', '/help/api#get-a-key')
     await expect(sendButton(page)).toBeDisabled()
-    await expect(page.getByText('limit of 30 a minute')).toBeVisible()
+    await expect(page.getByText('limit of 30 a minute, unless your server sets another limit.')).toBeVisible()
     await expect(page.getByText(/^GET\s*https?:\/\/\S+\/api\/v1\/scanner\/policies$/)).toBeVisible()
     await keyField(page).fill(SAMPLE_KEY)
     await expect(sendButton(page)).toBeEnabled()
@@ -30,6 +30,8 @@ test.describe('Try it: what the reply area shows', () => {
     await keyField(page).fill('pdk_live_two words')
 
     await expect(page.getByText('A key has no spaces or special characters.')).toBeVisible()
+    await expect(keyField(page)).toHaveAttribute('aria-invalid', 'true')
+    await expect(keyField(page)).toHaveAccessibleDescription(/A key has no spaces or special characters\./)
     await expect(sendButton(page)).toBeDisabled()
   })
 
@@ -218,6 +220,15 @@ test.describe('Try it: what the reply area shows', () => {
     await expect(reply(page)).toContainText('This key was refused too many times.')
   })
 
+  test('429 from a busy server does not blame the key @regression', async ({ page }) => {
+    await mockApi(page, { status: 429, headers: { 'retry-after': '1' }, body: { detail: 'The API is busy. Try again in a moment.' } })
+    await openTryIt(page)
+    await send(page)
+
+    await expect(reply(page)).toContainText('The server is busy.')
+    await expect(reply(page)).not.toContainText('used all its calls')
+  })
+
   test('503 in maintenance can be tried again', async ({ page }) => {
     const calls = await mockApi(page, { status: 503, body: { detail: 'Scheduled maintenance.' }, headers: { 'retry-after': '30' } }, { body: scannerBody() })
     await openTryIt(page)
@@ -311,6 +322,16 @@ test.describe('Try it: what the reply area shows', () => {
     await send(page)
 
     await expect(reply(page).getByRole('alert')).toContainText('This key belongs to another workspace.')
+  })
+
+  test('a workspace ID mistake is tied to its field @a11y', async ({ page }) => {
+    await openTryIt(page, '?endpoint=list')
+    const workspace = page.getByLabel('Workspace ID')
+    await expect(workspace).not.toHaveAttribute('aria-invalid')
+
+    await workspace.fill('123')
+    await expect(workspace).toHaveAttribute('aria-invalid', 'true')
+    await expect(workspace).toHaveAccessibleDescription(/^A workspace ID looks like/)
   })
 
   test('the reply is shown as text, whatever it holds @regression', async ({ page }) => {

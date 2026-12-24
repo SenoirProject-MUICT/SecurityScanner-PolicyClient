@@ -435,7 +435,7 @@ def test_a_missing_github_permission_returns_a_fix_and_changes_nothing(
     _, admin, _, _, workspace, repo = setup_workspace
     fix = {
         "code": "permission_missing",
-        "fix": "Approve the Workflows permission for the Policy Desk app.",
+        "fix": "Approve the Workflows permission for your GitHub App.",
         "missing": ["workflows"],
         "grant": ["Workflows: Read and write"],
         "fixed_by": "owner",

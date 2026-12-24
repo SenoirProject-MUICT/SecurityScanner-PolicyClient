@@ -33,7 +33,7 @@ export function ScannerPanel({ repository }: { repository: ScannerRepository }) 
   const settings = <ScannerSettingsSheet repository={repository} open={settingsOpen} onOpenChange={setSettingsOpen} canEdit={canEdit} />
   if (status.status === 'not_set_up') return <>
     <StateView kind="empty" size="section" title={pageHeading(status).title}
-      description={canEdit ? 'Policy Desk opens a pull request with the two files the scanner needs. You check it and merge it.' : 'Ask a security admin or the workspace owner to set it up. They check and merge a pull request with the two files the scanner needs.'}
+      description={canEdit ? 'Zentra opens a pull request with the two files the scanner needs. You check it and merge it.' : 'Ask a security admin or the workspace owner to set it up. They check and merge a pull request with the two files the scanner needs.'}
       action={canEdit ? { label: setup.pullRequest ? 'View setup pull request' : 'Set up scanner for me', disabled: setup.isLoading, onClick: () => void navigate(withWorkspaceId(`/repositories/${repository.id}/scanner-setup`, workspaceId)) } : undefined} />
     <div className="flex justify-center"><Button variant="ghost" className="max-sm:h-11" onClick={() => setSettingsOpen(true)}><Settings2 aria-hidden="true" />Settings</Button></div>
     {settings}

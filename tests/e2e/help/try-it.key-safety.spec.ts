@@ -1,9 +1,11 @@
 import { readFile } from 'node:fs/promises'
-import type { Page } from '@playwright/test'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import type { Page, Route } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
 import {
-  API_CALLS, holdApi, keyField, manyPolicies, mockApi, openTryIt, reply, SAMPLE_KEY, scannerBody, send, sendButton, tryHeading,
+  answer, API_CALLS, holdApi, keyField, manyPolicies, mockApi, openTryIt, reply, SAMPLE_KEY, scannerBody, send, sendButton, tryHeading,
 } from '../support/try-it'
 
 /** Everything a script or a later visitor could read back. */
@@ -90,17 +92,26 @@ test.describe('Try it: the key stays on the page', () => {
   })
 
   test('a redirect is not followed, so the key reaches no other host @regression', async ({ page }) => {
+    // A real server: route handlers are not called for the target of a redirect.
     const elsewhere: string[] = []
-    await page.route(/elsewhere\.example/, (route) => {
-      elsewhere.push(route.request().url())
-      return route.abort()
+    const other = createServer((request, response) => {
+      elsewhere.push(`${request.method} ${request.url}`)
+      response.writeHead(200, { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization' })
+      response.end('{}')
     })
-    await page.route(API_CALLS, (route) => route.fulfill({ status: 307, headers: { 'access-control-allow-origin': '*', location: 'https://elsewhere.example/api' } }))
-    await openTryIt(page)
-    await send(page)
+    await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve))
+    try {
+      const location = `http://127.0.0.1:${(other.address() as AddressInfo).port}/api`
+      await page.route(API_CALLS, (route) => route.fulfill({ status: 307, headers: { 'access-control-allow-origin': '*', location } }))
+      await openTryIt(page)
+      await send(page)
 
-    await expect(reply(page).getByRole('alert')).toContainText('No answer from the server')
-    expect(elsewhere).toEqual([])
+      await expect(reply(page).getByRole('alert')).toBeVisible()
+      expect(elsewhere).toEqual([])
+      await expect(reply(page).getByRole('alert')).toContainText('No answer from the server')
+    } finally {
+      other.close()
+    }
   })
 
   test('a reply that repeats the key does not show or save it', async ({ page }) => {
@@ -167,6 +178,32 @@ test.describe('Try it: the key stays on the page', () => {
     await topicNav(page).getByRole('link', { name: 'All policies' }).click()
     expect((await failed).url()).toContain('/scanner/policies')
   })
+
+  for (const [name, late] of [
+    ['401', { status: 401, body: { detail: 'Not authenticated' } }],
+    ['429', { status: 429, headers: { 'retry-after': '30' } }],
+    ['ETag', { body: scannerBody(), headers: { etag: 'W/"first-key"' } }],
+  ] as const) {
+    test(`a late ${name} for a key that was edited does not touch the new one @regression`, async ({ page }) => {
+      const routes: Route[] = []
+      await page.route(API_CALLS, (route) => { routes.push(route) })
+      await openTryIt(page)
+      await send(page)
+      await expect.poll(() => routes.length).toBe(1)
+
+      const second = `${SAMPLE_KEY}second`
+      await keyField(page).fill(second)
+      await answer(routes[0], late)
+
+      await expect(reply(page).getByRole('heading', { name: 'Send your first call' })).toBeVisible()
+      await expect(keyField(page)).not.toHaveAttribute('aria-invalid')
+      await expect(page.getByRole('switch', { name: /Only if changed/ })).toHaveCount(0)
+      await sendButton(page).click()
+      await expect.poll(() => routes.length).toBe(2)
+      expect(await routes[1].request().headerValue('authorization')).toBe(`Bearer ${second}`)
+      expect(await routes[1].request().headerValue('if-none-match')).toBeNull()
+    })
+  }
 
   test('switching the address cancels the call and drops the reply', async ({ page }) => {
     const calls = await holdApi(page)

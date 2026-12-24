@@ -1,4 +1,4 @@
-# Contributing to Policy Desk
+# Contributing to Zentra
 
 ## Set up
 

@@ -108,7 +108,7 @@ After the setup pull request is merged and the check has run once:
 1. In GitHub, open the repository's **Settings**, then **Rules** (or **Branches**).
 2. Turn on **Require status checks to pass**.
 3. Add `Zentra security review` and choose your Zentra GitHub App as its source (named
-   “Policy Desk …” unless you renamed it; the setup page and pull request name it). Do not leave the
+   “Zentra …”, or “Policy Desk …” if created earlier, unless you renamed it; the setup page and pull request name it). Do not leave the
    source on “any source”: then any workflow in the repository could fake this check.
    For another protected branch, require `Zentra security review (<branch>)` there.
 4. Remove `decision`, `scan` and `skillscan` from the required checks.

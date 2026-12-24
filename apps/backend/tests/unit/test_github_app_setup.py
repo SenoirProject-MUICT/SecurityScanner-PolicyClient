@@ -213,6 +213,9 @@ def test_start_builds_the_manifest_for_a_personal_account(world):
     assert manifest["callback_urls"] == ["https://api.test/api/v1/integrations/github/callback"]
     assert manifest["url"] == "https://app.test"
     assert manifest["public"] is True
+    # A new App carries the product's name, inside GitHub's 34-character limit for App names.
+    assert manifest["name"] == result["appName"]
+    assert manifest["name"].startswith("Zentra ") and len(manifest["name"]) <= 34
     assert manifest["default_permissions"]["pull_requests"] == "write"
     # An organization can only be connected by its owner, and reading who that is needs this one.
     assert manifest["default_permissions"]["members"] == "read"
