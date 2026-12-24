@@ -73,28 +73,40 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
   const importingAccount = accounts.find(isFirstImport)
   const isImporting = isSyncing || Boolean(importingAccount)
 
-  async function runSync(targets: RepositoryConnection[]) {
+  /** `skipped` are accounts left out because they are still suspended, so success is never claimed for them. */
+  async function runSync(targets: RepositoryConnection[], skipped: RepositoryConnection[] = []) {
     setIsSyncing(true)
     const results = await Promise.allSettled(targets.map((target) => sync(target.id)))
     setIsSyncing(false)
     const errors = results.flatMap((result, index) => result.status === 'rejected'
       ? [accounts.length > 1 ? `${targets[index]!.accountLogin}: ${message(result.reason)}` : message(result.reason)]
-      : [])
+      : result.value.syncError ? [result.value.syncError] : [])
     const failed = results.flatMap((result) => result.status === 'fulfilled' ? result.value.repositories : []).filter((repository) => repository.syncStatus === 'failed').length
-    if (errors.length) toast.error('Could not sync', { description: errors.join(' ') })
-    else if (failed) toast.warning('Sync finished with errors', { description: `${failed} ${failed === 1 ? 'repository' : 'repositories'} could not be synced.` })
+    const notSynced = skipped.map((account) => `${account.accountLogin} is suspended on GitHub and was not synced.`)
+    if (errors.length) toast.error('Could not sync', { description: [...errors, ...notSynced].join(' ') })
+    else if (failed) toast.warning('Sync finished with errors', { description: [`${failed} ${failed === 1 ? 'repository' : 'repositories'} could not be synced.`, ...notSynced].join(' ') })
+    else if (notSynced.length) toast.warning('Not every account was synced', { description: notSynced.join(' ') })
     else toast.success('Sync complete')
     // The notice and its button go away after a good sync; keep keyboard users where the sync controls are.
     requestAnimationFrame(() => { if (document.activeElement === document.body) syncMenuRef.current?.focus() })
   }
 
-  // A suspended account cannot be read, so it is left out unless there is nothing else to try.
-  function syncAll() {
-    const active = accounts.filter((account) => account.status === 'active')
-    void runSync(active.length ? active : accounts)
+  // The rows on screen can be old: an account unsuspended on GitHub still reads "suspended" here, so read them again first.
+  async function syncAll() {
+    setIsSyncing(true)
+    const fresh = await refetch()
+    const rows = fresh.data ?? []
+    if (fresh.isError || !rows.length) {
+      setIsSyncing(false)
+      if (fresh.isError) toast.error('Could not sync', { description: message(fresh.error) })
+      return
+    }
+    // A suspended account cannot be read, so it is left out unless there is nothing else to try.
+    const active = rows.filter((account) => account.status === 'active')
+    await runSync(active.length ? active : rows, active.length ? rows.filter((account) => account.status !== 'active') : [])
   }
 
-  const syncMenu = isConnected && <GithubSyncMenu connections={accounts} problem={problem} canManage={canConnectGitHub} isSyncing={isSyncing} triggerRef={syncMenuRef} onSync={syncAll} settingsPath={withWorkspaceId('/workspace-management?section=integrations', workspaceId)} />
+  const syncMenu = isConnected && <GithubSyncMenu connections={accounts} problem={problem} canManage={canConnectGitHub} isSyncing={isSyncing} triggerRef={syncMenuRef} onSync={() => void syncAll()} settingsPath={withWorkspaceId('/workspace-management?section=integrations', workspaceId)} />
   const notices = problems.flatMap(({ account, problem }) => problem === 'failed' || problem === 'suspended'
     ? [<GithubSyncNotice key={account.id} connection={account} problem={problem} nameAccount={accounts.length > 1} asOf={account.repositories.some((repository) => repository.isLinked) ? countsAsOf(account) : null} canManage={canConnectGitHub} isSyncing={isSyncing} onSync={() => void runSync([account])} />]
     : [])

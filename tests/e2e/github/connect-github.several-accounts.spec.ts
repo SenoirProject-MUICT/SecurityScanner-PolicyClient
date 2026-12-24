@@ -16,6 +16,14 @@ const account = (page: Page, login: string) => accounts(page).filter({ hasText: 
 const repositories = (page: Page) => page.getByRole('region', { name: 'Repositories' })
 const syncMenu = (page: Page) => page.getByRole('main').getByRole('button', { name: /^(Synced|Syncing|Not synced|GitHub|\d+ repositor)/ })
 
+const toasts = (page: Page) => page.getByRole('region', { name: /Notifications/ })
+
+/** How often each account was synced: the first, then the second. */
+const syncCounts = (page: Page, team: Team) => page.evaluate((workspaceId) => {
+  const record = JSON.parse(localStorage.getItem('policy-desk.repositories.v2')!)[workspaceId]
+  return [record.syncCount, record.others[0].syncCount] as number[]
+}, team.workspaceId)
+
 async function twoAccounts(team: Team, options: { status?: string; syncError?: string; age?: number; viewport?: { width: number; height: number } } = {}) {
   const page = await connectGithub(team, options.viewport)
   await seedSecondAccount(page, team.workspaceId, { login: second, status: options.status, syncError: options.syncError, age: options.age })
@@ -157,11 +165,46 @@ test.describe('A workspace with two GitHub accounts', () => {
     await page.getByRole('status', { name: 'Sync problem' }).getByRole('button', { name: 'Try again' }).click()
 
     await expect(page.getByRole('status', { name: 'Sync problem' })).toHaveCount(0)
-    const synced = await page.evaluate((workspaceId) => {
-      const record = JSON.parse(localStorage.getItem('policy-desk.repositories.v2')!)[workspaceId]
-      return [record.syncCount, record.others[0].syncCount]
+    expect(await syncCounts(page, team)).toEqual([0, 1])
+  })
+
+  test('syncs an account unsuspended on GitHub since the page loaded @regression', async ({ team }) => {
+    const page = await twoAccounts(team, { status: 'suspended' })
+    await expect(page.getByRole('status', { name: 'Sync problem' })).toBeVisible()
+    // What the unsuspend webhook does on the server; this page still holds "suspended".
+    await page.evaluate((workspaceId) => {
+      const store = JSON.parse(localStorage.getItem('policy-desk.repositories.v2')!)
+      store[workspaceId].others[0].connection.status = 'active'
+      localStorage.setItem('policy-desk.repositories.v2', JSON.stringify(store))
     }, team.workspaceId)
-    expect(synced).toEqual([0, 1])
+
+    await page.getByRole('main').getByRole('button', { name: 'Sync now' }).click()
+
+    await expect.poll(() => syncCounts(page, team)).toEqual([1, 1])
+  })
+
+  test('says which account was not synced while it stays suspended @regression', async ({ team }) => {
+    const page = await twoAccounts(team, { status: 'suspended' })
+
+    await page.getByRole('main').getByRole('button', { name: 'Sync now' }).click()
+
+    await expect(toasts(page)).toContainText(`${second} is suspended on GitHub and was not synced.`)
+    await expect(toasts(page)).not.toContainText('Sync complete')
+    expect(await syncCounts(page, team)).toEqual([1, 0])
+  })
+
+  test('syncs nothing and says so when the accounts cannot be read again @regression', async ({ team }) => {
+    const page = await twoAccounts(team)
+    await expect(repositories(page)).toBeVisible()
+    await page.evaluate(() => sessionStorage.setItem('mock-fail:repository-connections', '1'))
+
+    await page.getByRole('main').getByRole('button', { name: 'Sync now' }).click()
+
+    await expect(toasts(page)).toContainText('Could not sync')
+    await expect(toasts(page)).not.toContainText('Sync complete')
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('The server is not responding.')
+    await expect(page.getByRole('main').getByRole('button', { name: 'Sync now' })).toBeEnabled()
+    expect(await syncCounts(page, team)).toEqual([0, 0])
   })
 
   test('returns focus to Add repositories after the dialog opened from its menu @a11y', async ({ team }) => {
