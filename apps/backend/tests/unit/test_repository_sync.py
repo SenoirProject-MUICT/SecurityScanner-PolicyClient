@@ -39,14 +39,15 @@ def test_a_stored_pull_request_summarises_its_files():
     ) == (10, 5, "w", "repo")
 
 
-def test_reconciliation_carries_on_after_one_connection_fails(monkeypatch):
+@pytest.mark.parametrize("error", [github.GitHubError("nope"), RuntimeError("database")])
+def test_reconciliation_carries_on_after_one_connection_fails(monkeypatch, error):
     connections = [{"id": "a", "installation_id": 1}, {"id": "b", "installation_id": 2}]
     synced = []
 
     def sync(connection):
         synced.append(connection["id"])
         if connection["id"] == "a":
-            raise github.GitHubError("nope")
+            raise error
 
     monkeypatch.setattr(repository_sync, "get_admin_client", object)
     monkeypatch.setattr(
@@ -85,7 +86,7 @@ def test_request_and_file_values_strip_nul_bytes():
 
 def mirror(monkeypatch, existing: list[dict], visible: list[int]) -> dict:
     """Run the mirror step against these stored rows; returns what it asked the database to do."""
-    done: dict = {"new": [], "known": [], "forgotten": set()}
+    done: dict = {"forgotten": set()}
     repos = [github.parse_repository(data.repository(n, f"repo-{n}", "acme")) for n in visible]
 
     class FakeApp:
@@ -95,28 +96,19 @@ def mirror(monkeypatch, existing: list[dict], visible: list[int]) -> dict:
         def forget_tokens(self, *, repository_ids):
             done["forgotten"] = repository_ids
 
-    def upsert(_admin, rows):
-        for row in rows:
-            done["new" if "is_linked" in row else "known"].append(row)
-        return rows
-
-    def elsewhere(_admin, workspace_id, ids):
-        done["elsewhere"] = (workspace_id, ids)
-        return []
-
-    def except_(_admin, connection_id, workspace_id, keep):
-        done["kept"] = (connection_id, workspace_id, keep)
-        return [
-            row
+    def save(_admin, connection_id, workspace_id, rows):
+        done.update(saved_for=(connection_id, workspace_id), rows=rows)
+        disconnected = [
+            row["provider_repository_id"]
             for row in existing
-            if row["connection_id"] == connection_id and row["provider_repository_id"] not in keep
+            if row["connection_id"] == connection_id
+            and row["provider_repository_id"] not in visible
         ]
+        return {"repositories": rows, "disconnected": disconnected}
 
     repository = repository_sync.repository
     monkeypatch.setattr(repository, "list_repository_rows", lambda *_args: existing)
-    monkeypatch.setattr(repository, "upsert_repository_rows", upsert)
-    monkeypatch.setattr(repository, "detach_repositories_elsewhere", elsewhere)
-    monkeypatch.setattr(repository, "detach_repositories_except", except_)
+    monkeypatch.setattr(repository, "mirror_connection_repositories", save)
     connection = {"id": "conn", "workspace_id": "ws", "installation_id": 2}
     repository_sync._mirror_repositories(object(), FakeApp(), connection)
     return done
@@ -127,20 +119,20 @@ def test_a_first_import_follows_everything_even_beside_unrelated_history(monkeyp
 
     done = mirror(monkeypatch, [old], visible=[2, 3])
 
-    assert [row["is_linked"] for row in done["new"]] == [True, True]
-    assert done["known"] == []
-    assert done["elsewhere"] == ("ws", [2, 3])
-    assert done["kept"] == ("conn", "ws", [2, 3])
+    assert done["saved_for"] == ("conn", "ws")
+    assert [(row["provider_repository_id"], row["is_linked"]) for row in done["rows"]] == [
+        (2, True),
+        (3, True),
+    ]
 
 
-def test_a_returning_repository_keeps_its_own_link_choice_and_new_ones_wait(monkeypatch):
+def test_repositories_that_appear_on_a_return_wait_in_the_picker(monkeypatch):
     returning = {"provider_repository_id": 1, "connection_id": None}
 
     done = mirror(monkeypatch, [returning], visible=[1, 2])
 
-    # No link choice is sent for it: the database restores the remembered one.
-    assert [row["provider_repository_id"] for row in done["known"]] == [1]
-    assert [row["is_linked"] for row in done["new"]] == [False]
+    # The database ignores this for a known row and restores the remembered choice.
+    assert [row["is_linked"] for row in done["rows"]] == [False, False]
 
 
 def test_the_tokens_of_a_repository_that_left_the_installation_are_forgotten(monkeypatch):

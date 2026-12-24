@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from policydesk_api.services import repository_sync
 from tests.integration.conftest import github_returns, send_webhook
 from tests.integration.test_github_connect import connected, installation  # noqa: F401
 from tests.support import github_data as data
@@ -646,6 +647,21 @@ def test_an_open_review_is_on_hold_until_the_repository_returns(world):
 
     [back] = ok(owner.get(world.base, params={"status": "open"}))
     assert (back["id"], back["assignee_id"]) == (open_review["id"], open_review["assignee_id"])
+
+
+def test_a_stale_sync_leaves_the_next_owner_of_the_installation_alone(world):
+    """The nightly job reads every connection first; one can be gone by the time it is synced."""
+    owner, db = world.team.admin, world.db
+    [stale] = db.select("repository_connections", id=world.team.connection["id"])
+    disconnect(world)
+    theirs = owner.new_workspace("Next owner")
+    owner.connect(theirs, world.team.installation)
+    before = db.select("repositories", workspace_id=theirs, order="name")
+    assert before and all(row["connection_id"] for row in before)
+
+    repository_sync.sync_connection(stale)
+
+    assert db.select("repositories", workspace_id=theirs, order="name") == before
 
 
 def psql_command() -> list[str]:

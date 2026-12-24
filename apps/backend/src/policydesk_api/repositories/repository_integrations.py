@@ -143,50 +143,25 @@ def get_repository_row(client: Any, repository_id: str, workspace_id: str) -> di
     )
 
 
-def upsert_repository_rows(admin: Any, rows: list[dict]) -> list[dict]:
-    if not rows:
-        return []
-    rows = [dict(row, provider=PROVIDER, updated_at=_now()) for row in rows]
+def mirror_connection_repositories(
+    admin: Any, connection_id: str, workspace_id: str, rows: list[dict]
+) -> dict:
+    """Save what the installation lists and disconnect what left it, in one transaction.
+
+    Returns the saved rows and the GitHub ids that were disconnected. Nothing changes if the
+    connection is gone.
+    """
     return (
-        admin.table("repositories")
-        .upsert(rows, on_conflict="workspace_id,provider,provider_repository_id")
+        admin.rpc(
+            "mirror_connection_repositories",
+            {
+                "p_connection_id": connection_id,
+                "p_workspace_id": workspace_id,
+                "p_repositories": rows,
+            },
+        )
         .execute()
         .data
-        or []
-    )
-
-
-def detach_repositories_except(
-    admin: Any, connection_id: str, workspace_id: str, keep_provider_ids: list[int]
-) -> list[dict]:
-    """Disconnect what the installation no longer lists. The database keeps its scans and reviews."""
-    query = (
-        admin.table("repositories")
-        .update({"connection_id": None})
-        .eq("connection_id", connection_id)
-        .eq("workspace_id", workspace_id)
-    )
-    if keep_provider_ids:
-        query = query.not_.in_("provider_repository_id", keep_provider_ids)
-    return query.execute().data or []
-
-
-def detach_repositories_elsewhere(
-    admin: Any, workspace_id: str, provider_ids: list[int]
-) -> list[dict]:
-    """Disconnect other workspaces' rows for repositories this installation now lists: they moved."""
-    if not provider_ids:
-        return []
-    return (
-        admin.table("repositories")
-        .update({"connection_id": None})
-        .eq("provider", PROVIDER)
-        .in_("provider_repository_id", provider_ids)
-        .neq("workspace_id", workspace_id)
-        .not_.is_("connection_id", "null")
-        .execute()
-        .data
-        or []
     )
 
 

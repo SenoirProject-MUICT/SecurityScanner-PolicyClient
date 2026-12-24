@@ -196,6 +196,9 @@ def reconcile_all() -> dict[str, int]:
                 connection["installation_id"],
                 error,
             )
+        except Exception:
+            failed += 1
+            logger.exception("Reconciliation crashed connection_id=%s", connection["id"])
     return {"connections": len(connections), "failed": failed}
 
 
@@ -203,34 +206,22 @@ def _mirror_repositories(admin: Any, app: GitHubApp, connection: dict) -> list[d
     visible = app.list_installation_repositories(connection["installation_id"])
     visible_ids = [repo.id for repo in visible]
     workspace_id = connection["workspace_id"]
-    existing = repository.list_repository_rows(admin, workspace_id)
     # Includes disconnected rows: one that returns keeps its id, history and link choice.
-    known = {row["provider_repository_id"] for row in existing}
+    existing = repository.list_repository_rows(admin, workspace_id)
     # The repositories picked while installing are followed; ones that appear later wait in the picker.
     link_new = not any(
         row["connection_id"] == connection["id"] or row["provider_repository_id"] in visible_ids
         for row in existing
     )
-    moved = repository.detach_repositories_elsewhere(admin, workspace_id, visible_ids)
-    rows = repository.upsert_repository_rows(
-        admin, [repository_values(connection, repo) for repo in visible if repo.id in known]
-    )
-    rows += repository.upsert_repository_rows(
+    saved = repository.mirror_connection_repositories(
         admin,
-        [
-            dict(repository_values(connection, repo), is_linked=link_new)
-            for repo in visible
-            if repo.id not in known
-        ],
+        connection["id"],
+        workspace_id,
+        [dict(repository_values(connection, repo), is_linked=link_new) for repo in visible],
     )
-    removed = repository.detach_repositories_except(
-        admin, connection["id"], workspace_id, visible_ids
-    )
-    if moved or removed:
-        app.forget_tokens(
-            repository_ids={row["provider_repository_id"] for row in moved + removed}
-        )
-    return rows
+    if saved["disconnected"]:
+        app.forget_tokens(repository_ids=set(saved["disconnected"]))
+    return saved["repositories"]
 
 
 def _sync_repository(admin: Any, app: GitHubApp, connection: dict, repository_row: dict) -> None:
