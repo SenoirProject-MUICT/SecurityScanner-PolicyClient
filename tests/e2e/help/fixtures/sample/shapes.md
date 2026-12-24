@@ -33,3 +33,7 @@ Require `security review (<branch>)` on other branches.
 - `413` **Too many for one answer.** Read them [after the list](#after-a-list).
 
   The list is never cut short.
+
+## หัวข้อภาษาไทย
+
+A heading in Thai, with [a link to itself](#หัวข้อภาษาไทย).

@@ -24,14 +24,23 @@ import { SetupGate } from '@/components/setup/setup-gate'
 import { MaintenancePage } from '@/components/maintenance/maintenance-page'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
 import { markdownRoutes } from '@/pages/help/markdown-routes'
+import { helpHome } from '@/pages/help/help-menu'
+import { HelpLoading, HelpPageError } from '@/pages/help/help-states'
+import { helpTopics } from 'virtual:help-pages'
 
 const router = createBrowserRouter([
 // The public help site: before :workspaceId and outside AuthRoot, so no setup gate, sign-in guard or workspace request.
-{ path: '/help', errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, lazy: async () => ({ Component: (await import('@/pages/help/help-shell')).HelpShell }), children: [
-  { index: true, loader: () => replace('/help/api') },
-  // Pages written in docs/help. The guide at /help/api is one of them.
-  ...markdownRoutes,
-  { path: '*', lazy: async () => ({ Component: (await import('@/pages/help/not-found-page')).HelpNotFoundPage }) },
+{ path: '/help', errorElement: <RouteErrorPage />, HydrateFallback: () => <HelpLoading loading />, lazy: async () => ({ Component: (await import('@/pages/help/help-shell')).HelpShell }), children: [
+  // A page that fails stays inside the shell, so the menu is still there.
+  { errorElement: <HelpPageError />, children: [
+    { index: true, loader: () => {
+      const home = helpHome(helpTopics)
+      return home ? replace(home) : null
+    }, lazy: async () => ({ Component: (await import('@/pages/help/contents-page')).HelpContentsPage }) },
+    // Pages written in docs/help. The guide at /help/api is one of them.
+    ...markdownRoutes,
+    { path: '*', lazy: async () => ({ Component: (await import('@/pages/help/not-found-page')).HelpNotFoundPage }) },
+  ] },
 ] },
 { element: <AuthRoot />, errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, children: [
   { path: '/login', lazy: async () => ({ Component: (await import('@/pages/login/page')).LoginPage }) },

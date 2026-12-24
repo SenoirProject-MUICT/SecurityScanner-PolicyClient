@@ -46,6 +46,7 @@ export async function readHelpSite(dir, repository = path.resolve(dir, '../..'))
         file,
         title: page.title,
         menu: page.meta.menu ?? page.title,
+        intro: introOf(page.tree),
         order: first ? -Infinity : page.meta.order ?? Infinity,
         app: page.meta.app ?? false,
         tree: page.tree,
@@ -62,6 +63,14 @@ export async function readHelpSite(dir, repository = path.resolve(dir, '../..'))
   site.topics.sort((a, b) => compare(a.order, b.order) || a.name.localeCompare(b.name))
   site.pages = site.topics.flatMap((topic) => topic.pages)
   return site
+}
+
+const textOf = (node) => node.value ?? (node.children ?? []).map(textOf).join('')
+
+/** The paragraph under the title, as plain text for the contents page. */
+function introOf(tree) {
+  const intro = tree.children.find((node) => [node.properties?.className ?? []].flat().includes('intro'))
+  return intro ? textOf(intro).replace(/\s+/g, ' ').trim() : ''
 }
 
 /** Every link to a page or a heading must arrive somewhere. */

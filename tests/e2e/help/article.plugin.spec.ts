@@ -32,6 +32,13 @@ test('lists each page with a module that is only fetched when it is opened', asy
   expect(code).not.toContain('"children"')
 })
 
+test('groups the pages by topic, with the introduction of each', async () => {
+  put('docs/help/api/README.md', '---\ntopic: The API\n---\n# All policies\n\nSend **one** call to `https://policy.example.com`.')
+  const code = await load('virtual:help-pages')
+  expect(code).toContain('"slug":"api","name":"The API"')
+  expect(code).toContain('"intro":"Send one call to \uE000."')
+})
+
 test('puts the tree, the file and the pictures in a page module', async () => {
   put('docs/help/api/README.md', '# All policies\n\n![The setup](images/setup.png)')
   put('docs/help/api/images/setup.png', 'png')
@@ -49,7 +56,7 @@ test('stops at a broken page and says where', async () => {
 
 test('has no pages when there is no folder, so fixtures never arrive by themselves', async () => {
   put('tests/e2e/help/fixtures/api/README.md', '# Fixture')
-  expect(await load('virtual:help-pages')).toContain('export const helpPages = []')
+  expect(await load('virtual:help-pages')).toContain('export const helpTopics = []')
 })
 
 test('page text cannot break out of the generated code', async () => {
