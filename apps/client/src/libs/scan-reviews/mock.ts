@@ -76,6 +76,15 @@ const startSending = (review: ScanReview, code: string | null = null) => {
   Object.assign(review, { github_state: review.pr_number ? 'pending' : null, github_code: code, github_reason: null, github_url: null, github_updated_at: new Date().toISOString() })
 }
 
+/** A deleted history takes its reviews with it. Returns their ids. */
+export function removeMockReviews(workspaceId: string, repositoryId: string) {
+  const store = read()
+  const reviews = store.reviews[workspaceId] ?? []
+  store.reviews[workspaceId] = reviews.filter((review) => review.repository_id !== repositoryId)
+  write(store)
+  return reviews.filter((review) => review.repository_id === repositoryId).map((review) => review.id)
+}
+
 function find(store: Store, workspaceId: string, reviewId: string) {
   const review = store.reviews[workspaceId]?.find((item) => item.id === reviewId)
   if (!review) throw new ApiError('Review not found.', 404)

@@ -5,7 +5,8 @@ import type { DisconnectedRepository } from '@/libs/disconnected-history/types'
 import { useConnectGithub } from '@/libs/repositories/use-connect-github'
 import type { RepositoryConnection } from '@/libs/repositories'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
-import { canConnectGitHub } from '@/libs/workspaces/permissions'
+import { canConnectGitHub, isWorkspaceOwner } from '@/libs/workspaces/permissions'
+import { DeleteHistory } from './delete-history'
 import { ScanHistory } from './scan-history'
 
 /** A repository Zentra can no longer read: one notice on why, then everything it kept. */
@@ -19,7 +20,8 @@ export function DisconnectedRepositoryView({ repository, connections, onRetry }:
 
   return <div className="w-full">
     <PageHeading title={<span className="[overflow-wrap:anywhere]">{repository.name}</span>}
-      description={<span className="flex flex-wrap items-center gap-x-1.5">{repository.account_login && <><span>{repository.account_login}</span><span aria-hidden="true">·</span></>}<span>{left} {onDate(repository.disconnected_at)}</span></span>} />
+      description={<span className="flex flex-wrap items-center gap-x-1.5">{repository.account_login && <><span>{repository.account_login}</span><span aria-hidden="true">·</span></>}<span>{left} {onDate(repository.disconnected_at)}</span></span>}
+      actions={isWorkspaceOwner(role) ? <DeleteHistory repository={repository} /> : undefined} />
     {role && <div className="mb-4"><StateNotice message={notice.message} action={notice.action} className="max-sm:[&_.state-notice-action]:min-h-11" /></div>}
     <ScanHistory key={repository.id} repositoryId={repository.id} onHold emptyDescription="Nothing was scanned in this repository before it was disconnected." />
   </div>

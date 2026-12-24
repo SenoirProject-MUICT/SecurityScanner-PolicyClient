@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { PageHeading } from '@/components/page-heading'
+import { DeletedHistory } from '@/components/scan-history/deleted-history'
 import { ReviewRecord } from '@/components/scan-history/review-record'
 import { StateView } from '@/components/state-view/state-view'
 import { GithubDelivery } from '@/components/scan-reviews/github-delivery'
@@ -15,6 +16,7 @@ import { ReviewEvidence } from '@/components/scan-reviews/review-evidence'
 import { ReviewForm } from '@/components/scan-reviews/review-form'
 import { SafeBlocked } from '@/components/scan-reviews/safe-blocked'
 import { ApiError } from '@/libs/api/client'
+import { useHistoryDeletion } from '@/libs/history-deletion/hooks'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { formatRelative, shortSha } from '@/libs/repositories/format'
@@ -37,6 +39,9 @@ export function SecurityReviewPage() {
   const { nameOf } = useReviewers(open.reviews)
   const actions = useScanReviewActions()
   const review = detail.review
+  // A review that isn't there may have gone with its repository's history. A cached copy of it can
+  // still be here, so this asks on the server's answer alone.
+  const deleted = useHistoryDeletion(detail.errorStatus === 404 ? { reviewId } : null)
   const files = useReviewFiles(reviewId, review?.repository_disconnected_at ? [] : [...new Set(detail.findings.map((finding) => finding.path))])
   // Breadcrumb steps get the workspace prefix from the shell; direct links need it added here.
   const queuePath = '/security-reviews'
@@ -45,7 +50,9 @@ export function SecurityReviewPage() {
   const outdatedWorkflow = useOutdatedWorkflow(context.repositoryList.find((repo) => repo.id === review?.repository_id) ?? null)
   // A disconnected repository's review is part of that repository's history.
   const gone = review?.repository_disconnected_at ? context.disconnected.find((repo) => repo.id === review.repository_id) ?? null : null
-  usePageBreadcrumb(review?.repository_disconnected_at
+  usePageBreadcrumb(deleted.deletion
+    ? [{ label: 'Security reviews', to: queuePath }, { label: 'Review' }]
+    : review?.repository_disconnected_at
     ? [{ label: 'Repository', to: '/repositories' }, { label: gone?.name ?? 'Repository', to: `/repositories/${review.repository_id}` }, { label: review.pr_number != null ? `#${review.pr_number}` : 'Review' }]
     : [{ label: 'Security reviews', to: queuePath }, detail.isLoading ? { label: 'Review', pending: true } : { label: review ? `${title}${review.pr_number != null ? ` #${review.pr_number}` : ''}` : 'Review' }])
   // The scan this visit started on. A later one resets the form, so nothing chosen for it is saved unread.
@@ -53,8 +60,9 @@ export function SecurityReviewPage() {
   if (review && opened?.id !== review.id) setOpened({ id: review.id, scan: review.scan_run_id })
 
   // A record names its account, so it waits for that list instead of correcting itself on screen.
-  if (detail.isLoading || (review?.repository_disconnected_at && (context.disconnectedLoading || context.connectionsLoading))) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
+  if (detail.isLoading || deleted.isLoading || (review?.repository_disconnected_at && (context.disconnectedLoading || context.connectionsLoading))) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
     <LoadingStatus label="Loading review"><div className="grid gap-9 lg:grid-cols-[minmax(0,1fr)_440px]"><div><Skeleton className="h-6 w-64" /><Skeleton className="mt-4 h-40 w-full" /></div><Skeleton className="h-96 w-full" /></div></LoadingStatus></div>
+  if (deleted.deletion) return <DeletedHistory deletion={deleted.deletion} />
   if (!review) {
     const forbidden = detail.errorStatus === 403
     return <div className="w-full">{detail.errorStatus === 404 ? <StateView kind="not-found" title="This review isn’t available" description="It may belong to another workspace, or it was removed." action={{ label: 'Back to Security reviews', href: queueHref }} />
