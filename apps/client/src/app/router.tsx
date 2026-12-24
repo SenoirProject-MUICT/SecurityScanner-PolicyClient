@@ -202,7 +202,9 @@ function ProtectedLayout() {
     : !workspaces.length ? 'workspace-setup' : 'workspace-picker'
   // The loader owns the first moment: keep it until the Z finishes, but never hold the app more
   // than 800ms past the moment its data is ready (design-loading-screen.md, "Exit").
-  const loading = isLoading || isWorkspaceLoading || workspaceState === 'workspace-restoring'
+  // Losing access leaves the workspace but keeps the cached list, which reads as "restoring";
+  // the access-disabled screen must not wait behind the loader for a restore that cannot happen.
+  const loading = isLoading || isWorkspaceLoading || (!accessDenied && workspaceState === 'workspace-restoring')
   const [showLoader, setShowLoader] = useState(loading)
   const [loaderRevealed, setLoaderRevealed] = useState(false)
   const [loaderSettled, setLoaderSettled] = useState(false)
