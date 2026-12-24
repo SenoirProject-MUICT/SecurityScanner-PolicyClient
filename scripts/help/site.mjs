@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
-import { renderPage, routeOf, SERVER } from './render.mjs'
+import { closest, keyErrors, KEYS, renderPage, routeOf, SERVER } from './render.mjs'
 
 export { SERVER }
 
@@ -13,11 +13,15 @@ export async function readHelpSite(dir, repository = path.resolve(dir, '../..'))
   const site = { topics: [], pages: [], errors: [] }
   if (!existsSync(dir)) return site
   const fail = (file, message) => site.errors.push({ file: path.relative(repository, file), line: 1, message })
+  // Each page by its path inside docs/help, for checking the links between them.
+  const read = new Map()
   const entries = async (folder) => (await readdir(folder, { withFileTypes: true })).toSorted((a, b) => a.name.localeCompare(b.name))
 
   for (const folder of await entries(dir)) {
     // The README at the top is for writers on GitHub, not a page.
     if (!folder.isDirectory()) {
+      const top = path.join(dir, folder.name)
+      if (folder.name === 'README.md') site.errors.push(...keyErrors(await readFile(top, 'utf8'), path.relative(repository, top).replaceAll('\\', '/')))
       if (folder.name.endsWith('.md') && folder.name !== 'README.md') fail(path.join(dir, folder.name), 'Put this page in a topic folder.')
       continue
     }
@@ -35,6 +39,7 @@ export async function readHelpSite(dir, repository = path.resolve(dir, '../..'))
       const file = path.relative(repository, source).replaceAll('\\', '/')
       const page = await renderPage({ source: await readFile(source, 'utf8'), file, exists: (asset) => existsSync(path.join(topicDir, asset)) })
       site.errors.push(...page.errors)
+      read.set(`${folder.name}/${entry.name}`, { file, links: page.links, anchors: page.anchors })
       if (first) topic = { ...topic, name: page.meta.topic ?? topic.name, order: page.meta.order ?? topic.order }
       pages.push({
         route: routeOf(`${folder.name}/${entry.name}`),
@@ -49,9 +54,38 @@ export async function readHelpSite(dir, repository = path.resolve(dir, '../..'))
     }
     if (pages.length) site.topics.push({ ...topic, pages: pages.toSorted((a, b) => compare(a.order, b.order) || a.title.localeCompare(b.title)) })
   }
+  checkLinks(read, site.errors)
+  // Messages repeat words from the page, so they are kept to one line and never show a key.
+  site.errors = site.errors
+    .map((error) => ({ ...error, message: error.message.replace(KEYS, '(a key)').replace(/[\u0000-\u001f\u2028\u2029]+/g, ' ') }))
+    .toSorted((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
   site.topics.sort((a, b) => compare(a.order, b.order) || a.name.localeCompare(b.name))
   site.pages = site.topics.flatMap((topic) => topic.pages)
   return site
+}
+
+/** Every link to a page or a heading must arrive somewhere. */
+function checkLinks(pages, errors) {
+  for (const [name, { file, links }] of pages) {
+    for (const { line, written, target = name, anchor } of links) {
+      const fail = (message) => errors.push({ file, line, message })
+      const page = pages.get(target)
+      if (!page) fail(missingPage(pages, written, target))
+      else if (anchor && !page.anchors.includes(anchor)) {
+        const hint = page.anchors.length ? `Closest: #${closest(anchor, page.anchors)}.` : 'That page has no headings to link to.'
+        fail(`There is no heading “#${anchor}” in ${written ?? path.posix.basename(name)}. ${hint}`)
+      }
+    }
+  }
+}
+
+function missingPage(pages, written, target) {
+  // Above docs/help, or a file at its top such as the writers’ guide.
+  if (target.startsWith('..') || !target.includes('/')) return `This link goes to “${written}”, which is not a help page.`
+  const folder = path.posix.dirname(target)
+  const files = [...pages.keys()].filter((name) => path.posix.dirname(name) === folder).map((name) => path.posix.basename(name)).toSorted()
+  const here = files.length ? `Files here: ${files.join(', ')}` : `Topic folders: ${[...new Set([...pages.keys()].map((name) => path.posix.dirname(name)))].join(', ')}`
+  return `This link goes to “${written}”, which does not exist. ${here}.`
 }
 
 const compare = (a, b) => a === b ? 0 : a < b ? -1 : 1

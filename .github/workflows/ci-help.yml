@@ -1,0 +1,25 @@
+# Help pages: the content check and a client build, for a change to docs/help or scripts/help. Called
+# by ci.yml. No browser and no database, so fixing a typo stays quick.
+name: Help pages
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node
+      - run: pnpm help:check
+      # Needs Nx, which the workflow checks do not install.
+      - name: The right changes start this job
+        run: node --test scripts/help/affected.test.mjs
+      - run: pnpm build

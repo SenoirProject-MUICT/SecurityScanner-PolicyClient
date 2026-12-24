@@ -13,6 +13,10 @@ test('pull request: only what is affected', () => {
   assert.deepEqual(on(run({ event: 'pull_request', affected: ['backend', 'database'] })), ['backend', 'database', 'label', 'workflows'])
 })
 
+test('pull request: a change to only docs/help runs the help check, not the browser or database tests', () => {
+  assert.deepEqual(on(run({ event: 'pull_request', affected: ['help'] })), ['help', 'label', 'workflows'])
+})
+
 test('pull request: e2e runs the parts that are affected, then the report follows', () => {
   const jobs = run({ event: 'pull_request', affected: ['e2e-stack'] })
   assert.deepEqual(on(jobs), ['e2e', 'e2e_stack', 'label', 'publish', 'report', 'workflows'])
@@ -39,7 +43,7 @@ test('visual is not scheduled in ci-rules.yml (paused)', () => {
 
 test('ci:full runs every affected-only job on a pull request, but not notify or issue', () => {
   assert.deepEqual(on(run({ event: 'pull_request', labels: ['ci:full'] })),
-    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'label', 'publish', 'report', 'workflows'])
+    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'help', 'label', 'publish', 'report', 'workflows'])
 })
 
 test('ci:skip-e2e skips e2e, report and publish only', () => {
@@ -58,17 +62,17 @@ test('labels only matter on pull requests', () => {
 })
 
 test('push to main: client, backend, database, checks, issue and notify; no tests, no report', () => {
-  assert.deepEqual(on(run({ event: 'push' })), ['backend', 'client', 'database', 'issue', 'notify', 'workflows'])
+  assert.deepEqual(on(run({ event: 'push' })), ['backend', 'client', 'database', 'help', 'issue', 'notify', 'workflows'])
 })
 
 test('schedule: the full pipeline with E2E and the report, no PR-only jobs', () => {
   assert.deepEqual(on(run({ event: 'schedule' })),
-    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'issue', 'notify', 'publish', 'report'])
+    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'help', 'issue', 'notify', 'publish', 'report'])
 })
 
 test('manual with all', () => {
   assert.deepEqual(on(run({ event: 'workflow_dispatch', choice: 'all' })),
-    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'notify', 'publish', 'report'])
+    ['backend', 'client', 'database', 'e2e', 'e2e_mock', 'e2e_stack', 'help', 'notify', 'publish', 'report'])
 })
 
 test('manual choices', () => {

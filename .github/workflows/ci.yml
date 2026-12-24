@@ -40,6 +40,7 @@ jobs:
       actions: read
     outputs:
       client: ${{ steps.plan.outputs.client }}
+      help: ${{ steps.plan.outputs.help }}
       backend: ${{ steps.plan.outputs.backend }}
       database: ${{ steps.plan.outputs.database }}
       e2e: ${{ steps.plan.outputs.e2e }}
@@ -123,6 +124,12 @@ jobs:
     needs: plan
     if: needs.plan.outputs.client == 'true'
     uses: ./.github/workflows/ci-client.yml
+
+  help:
+    name: Help pages
+    needs: plan
+    if: needs.plan.outputs.help == 'true'
+    uses: ./.github/workflows/ci-help.yml
 
   backend:
     name: Backend
@@ -236,7 +243,7 @@ jobs:
   # Issue tracking and Discord notifications run in ci-notify.yml via workflow_run.
   result:
     name: CI result
-    needs: [plan, workflows, client, backend, database, playwright-gate]
+    needs: [plan, workflows, client, help, backend, database, playwright-gate]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

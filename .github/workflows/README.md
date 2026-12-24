@@ -5,7 +5,7 @@
 pull request's labels, and answers yes or no for every job. Every other job only asks
 `needs.plan.outputs.<job>`. To change **when** something runs, edit `ci-rules.yml` and nothing else.
 
-Files: `ci.yml` (entry) · `ci-client|backend|database|e2e|workflows.yml` (the work, called by `ci.yml`) ·
+Files: `ci.yml` (entry) · `ci-client|help|backend|database|e2e|workflows.yml` (the work, called by `ci.yml`) ·
 `ci-visual.yml` (paused, kept on disk) · `ci-notify.yml` (post-run failure issue & Discord follow-up via `workflow_run`) ·
 `scripts/ci/plan.mjs` (the decision) · `fork-follow-up.yml` (labels and reports for fork and Dependabot PRs) ·
 `codeql.yml` (own schedule; not part of the table).
@@ -17,6 +17,7 @@ Files: `ci.yml` (entry) · `ci-client|backend|database|e2e|workflows.yml` (the w
 | --- | --- | --- | --- | --- | --- | --- |
 | `workflows` | Workflow checks (actionlint, CI script tests, README table) | yes | yes | no | no | |
 | `client` | Client lint and build | if `client` changed | yes | yes | yes | |
+| `help` | Help pages (content check and client build) | if `help` changed | yes | yes | yes | |
 | `backend` | Backend checks and integration tests | if `backend` or `database` changed | yes | yes | yes | |
 | `database` | Database migrations | if `database` changed | yes | yes | yes | |
 | `e2e_mock` | E2E mock (no database) | if `e2e` changed | no | yes | yes | Slow, so not on every push to main; the schedule covers it. |

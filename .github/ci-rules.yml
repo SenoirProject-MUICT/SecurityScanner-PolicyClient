@@ -28,6 +28,12 @@ jobs:
     schedule: yes
     manual: yes
     choice: client
+  help:
+    title: Help pages (content check and client build)
+    pull_request: affected:help
+    push: yes
+    schedule: yes
+    manual: yes
   backend:
     title: Backend checks and integration tests
     pull_request: affected:backend,database
