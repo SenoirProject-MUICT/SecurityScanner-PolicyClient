@@ -170,6 +170,12 @@ def _send(admin, review: dict) -> Outcome:
             names = {name, REVIEW_CHECK_NAME}
             take_back(github, app_id, number, scan, names, problem.reason)
         return problem
+    # The reads above take a while: a disconnect during them must not be followed by a write.
+    current = integrations.get_repository_row(admin, repo["id"], review["workspace_id"])
+    if not current or not integrations.get_connection_row(
+        admin, current["connection_id"], review["workspace_id"]
+    ):
+        return NOT_CONNECTED
     _write_check(github, app_id, number, scan, safe, name)
     run_id = scan["provider_run_id"]
     outcome = (
