@@ -68,7 +68,7 @@ test.describe('Help site: layout and access', () => {
     for (const control of [
       helpHeader(page).getByRole('button', { name: /theme/i }),
       helpHeader(page).getByRole('link', { name: 'Sign in' }),
-      page.getByRole('button', { name: 'Copy the request' }),
+      page.getByRole('button', { name: 'Copy the address' }),
     ]) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     await checkBothThemes(page)
   })

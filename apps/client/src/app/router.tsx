@@ -23,12 +23,14 @@ import { useFeature, useFeatures } from '@/libs/features/hooks'
 import { SetupGate } from '@/components/setup/setup-gate'
 import { MaintenancePage } from '@/components/maintenance/maintenance-page'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
+import { markdownRoutes } from '@/pages/help/markdown-routes'
 
 const router = createBrowserRouter([
 // The public help site: before :workspaceId and outside AuthRoot, so no setup gate, sign-in guard or workspace request.
 { path: '/help', errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, lazy: async () => ({ Component: (await import('@/pages/help/help-shell')).HelpShell }), children: [
   { index: true, loader: () => replace('/help/api') },
-  { path: 'api', lazy: async () => ({ Component: (await import('@/pages/help/api-guide-page')).ApiGuidePage }) },
+  // Pages written in docs/help. The guide at /help/api is one of them.
+  ...markdownRoutes,
   { path: '*', lazy: async () => ({ Component: (await import('@/pages/help/not-found-page')).HelpNotFoundPage }) },
 ] },
 { element: <AuthRoot />, errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, children: [

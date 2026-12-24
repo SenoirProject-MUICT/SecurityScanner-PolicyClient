@@ -18,15 +18,16 @@ test.describe('Help site: open to everyone', () => {
     await expect(page).toHaveURL(/\/help\/api$/)
     await expect(helpHeader(page).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
     await expect(helpHeader(page).getByRole('link', { name: 'Open app' })).toHaveCount(0)
-    await expect(page.getByText(/\/workspaces\/\$WORKSPACE_ID\/scanner\/policies/)).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Read the full API guide' })).toHaveAttribute('href', /\/docs\/policies-api\.md$/)
+    await expect(page.getByRole('article').getByText(/^https?:\/\/\S+\/api\/v1\/scanner\/policies$/)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Edit this page on GitHub' })).toHaveAttribute('href', /\/docs\/help\/api\/README\.md$/)
     // One topic with one page: no topic menu, no page menu, nothing "coming soon".
-    await expect(page.getByRole('navigation')).toHaveCount(0)
+    await expect(page.getByRole('navigation', { name: 'Topics' })).toHaveCount(0)
+    await expect(page.getByRole('navigation', { name: 'API pages' })).toHaveCount(0)
     expect(apiRequests).toEqual([])
   })
 
   test('an unknown help address says the page was not found and stays signed out @smoke', async ({ page }) => {
-    for (const path of ['/help/nothing', '/help/api/list', '/help/api/try']) {
+    for (const path of ['/help/nothing', '/help/api/does-not-exist', '/help/api/try']) {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: 'We couldn’t find that help page' })).toBeVisible()
       await expect(page).toHaveURL(new RegExp(`${path}$`))
@@ -95,13 +96,14 @@ test.describe('Help site: open to everyone', () => {
     test('the copy button copies the call as shown', async ({ page, context }) => {
       await context.grantPermissions(['clipboard-read', 'clipboard-write'])
       await page.goto('/help/api')
-      const shown = await page.getByRole('region', { name: 'Request' }).locator('code').innerText()
+      const shown = await page.getByRole('figure').filter({ hasText: 'curl -sS' }).first().locator('code').innerText()
 
-      await page.getByRole('button', { name: 'Copy the request' }).click()
+      await page.getByRole('button', { name: 'Copy the Shell code' }).first().click()
 
       await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible()
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shown)
-      expect(shown).toContain('curl -sS -H "Authorization: Bearer $POLICYDESK_API_KEY"')
+      expect(shown).toContain('-H "Authorization: Bearer $POLICYDESK_API_KEY"')
+      expect(shown).toContain('/api/v1/scanner/policies')
     })
 
     test('a blocked copy says what to do instead', async ({ page }) => {
@@ -109,8 +111,8 @@ test.describe('Help site: open to everyone', () => {
         Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('blocked')) } })
       })
       await page.goto('/help/api')
-      await page.getByRole('button', { name: 'Copy the request' }).click()
-      await expect(page.getByRole('status').filter({ hasText: 'Select the text and copy it' })).toBeVisible()
+      await page.getByRole('button', { name: 'Copy the Shell code' }).first().click()
+      await expect(page.getByRole('status').filter({ hasText: 'Your browser blocked copying. The text is selected' })).toBeVisible()
     })
   })
 })
