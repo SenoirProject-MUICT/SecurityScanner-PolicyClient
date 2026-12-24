@@ -209,6 +209,29 @@ def test_the_nightly_job_still_counts_a_repository_with_a_failed_run(monkeypatch
     assert scan_reconciliation.reconcile_all() == 1
 
 
+def _server_error(monkeypatch) -> Exception:
+    """What a request raises when GitHub keeps answering 500."""
+    transport = httpx.MockTransport(lambda _: httpx.Response(500))
+    app = GitHubApp(Settings(), http=httpx.Client(transport=transport))
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    try:
+        app._send("GET", "https://api.github.test/x", {})
+    except GitHubError as error:
+        return error
+    raise AssertionError("no error")
+
+
+def test_a_run_github_keeps_failing_on_does_not_hold_up_the_others(monkeypatch):
+    run_once, imported, delivered = _catch_up(monkeypatch, _server_error(monkeypatch))
+
+    assert run_once() == 1
+    assert imported == [3, 1]
+    delivered.assert_called_once_with("repo")
+    # Not stored, so the next pass asks for it again.
+    assert run_once() == 1
+    assert imported == [3, 1, 3, 1]
+
+
 @pytest.mark.parametrize("answer", [500, 503, httpx.ConnectError("down")])
 def test_github_failing_or_unreachable_is_told_apart_from_one_bad_resource(monkeypatch, answer):
     def respond(request):

@@ -66,6 +66,12 @@ class ScanReview(BaseModel):
     github_reason: str | None = None
     github_url: str | None = Field(None, description="Where the missing permission is granted.")
     github_updated_at: datetime | None = None
+    pr_title: str | None = Field(
+        None, description="Kept once the pull request's copy is gone, as after a disconnect."
+    )
+    repository_disconnected_at: datetime | None = Field(
+        None, description="Since when the review's repository is disconnected and it is read-only."
+    )
 
 
 class ScanReviewEvent(BaseModel):

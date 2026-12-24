@@ -48,7 +48,7 @@ def list_reviews(
     limit: int,
 ) -> list[dict]:
     _require_reviewer(user, workspace_id)
-    return repository.list_reviews(
+    rows = repository.list_reviews(
         user.supabase,
         workspace_id,
         status=status,
@@ -57,6 +57,13 @@ def list_reviews(
         offset=offset,
         limit=limit,
     )
+    return [_with_disconnection(row) for row in rows]
+
+
+def _with_disconnection(row: dict) -> dict:
+    """Since when the review's repository is disconnected, read with it from the repository's row."""
+    repo = row.get("repositories") or {}
+    return {**row, "repository_disconnected_at": repo.get("disconnected_at")}
 
 
 def count_reviews(user: AuthenticatedUser, workspace_id: str) -> dict:
@@ -69,7 +76,7 @@ def get_review(user: AuthenticatedUser, workspace_id: str, review_id: str) -> di
     review = repository.get_review(user.supabase, workspace_id, review_id)
     if review is None:
         raise HTTPException(status_code=404, detail="Scan review not found.")
-    return review
+    return _with_disconnection(review)
 
 
 def list_events(
