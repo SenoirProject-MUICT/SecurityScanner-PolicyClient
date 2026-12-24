@@ -23,6 +23,14 @@ export function goneBecause(repository: Gone, connections: Connected[] | null) {
   return disconnected_reason === 'repository_removed' ? 'This repository was removed from the GitHub App' : `${account_login ?? 'GitHub'} is disconnected`
 }
 
+/** "not connected from Nov 4 to Dec 23, 2026". Imported scans from that time can be there, so "may". */
+export function gapSentence({ startedAt, endedAt }: { startedAt: string; endedAt: string }) {
+  const from = dayjs(startedAt)
+  const span = from.isSame(endedAt, 'day') ? `for a time on ${onDate(endedAt)}`
+    : `from ${from.format(from.isSame(endedAt, 'year') ? 'MMM D' : 'MMM D, YYYY')} to ${onDate(endedAt)}`
+  return `This repository wasn’t connected ${span}. Scans from that time may be missing.`
+}
+
 /** The kept title, or what can be said without one. */
 export function scanTitle({ pr_title, pr_number }: { pr_title?: string | null; pr_number: number | null }) {
   return pr_title ?? (pr_number != null ? `Pull request #${pr_number}` : 'Scan')

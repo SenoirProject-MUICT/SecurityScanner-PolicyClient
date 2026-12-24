@@ -25,6 +25,18 @@ export type ConnectedRepository = {
   syncError: string | null
   lastSyncedAt: string | null
   openRequestCount: number
+  /** The last time it was disconnected and came back; null or absent when it never did. */
+  lastGap?: RepositoryGap | null
+}
+
+/** When a repository was not connected, and how much from before then is back. */
+export type RepositoryGap = {
+  startedAt: string
+  endedAt: string
+  scanCount: number
+  /** Null for people who may not see reviews. */
+  reviewCount: number | null
+  openReviewCount: number | null
 }
 
 export type RepositoryConnection = {

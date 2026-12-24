@@ -19,6 +19,16 @@ export function isFirstImport(connection: RepositoryConnection) {
   return !connection.lastSyncedAt && !connection.syncError && Date.now() - Date.parse(connection.connectedAt) < IMPORT_WINDOW_MS
 }
 
+/**
+ * A just-connected account whose repositories are still having their first import. The server marks the
+ * account synced as soon as it has read the repository list, before any pull request is imported.
+ */
+export function isNewlyConnected(connection: RepositoryConnection) {
+  if (isFirstImport(connection)) return true
+  return Date.now() - Date.parse(connection.connectedAt) < IMPORT_WINDOW_MS
+    && connection.repositories.some((repository) => repository.isLinked && repository.syncStatus === 'syncing' && !repository.lastSyncedAt)
+}
+
 function isImporting(connection: RepositoryConnection) {
   return isFirstImport(connection) || connection.repositories.some((repo) => repo.syncStatus === 'syncing')
 }
