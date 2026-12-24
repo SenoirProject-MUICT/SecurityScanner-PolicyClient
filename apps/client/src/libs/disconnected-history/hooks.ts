@@ -32,7 +32,7 @@ export function useScanCounts(repositoryId: string) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const enabled = Boolean(workspaceId && repositoryId)
   const query = useQuery({ queryKey: historyKeys.counts(workspaceId, repositoryId), queryFn: () => repository.counts(workspaceId, repositoryId), enabled })
-  return { data: query.data, isLoading: enabled && query.isPending, refetch: query.refetch }
+  return { data: query.data, isLoading: enabled && query.isPending, isError: query.isError, refetch: query.refetch }
 }
 
 /** A repository's scans, a page at a time, with the totals for each filter. */

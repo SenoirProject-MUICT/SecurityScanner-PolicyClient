@@ -3,7 +3,7 @@ import { horizontalOverflow } from '../support/app'
 import { seedDisconnected } from '../support/disconnected'
 import { connectMockAccount, keptScan, sampleScans, scanList } from '../support/disconnected-history'
 import { expect, test } from '../support/fixtures'
-import { finishImport, reconnectWithHistory, seedReturnedScans } from '../support/returned-history'
+import { addOlderAccount, finishImport, reconnectWithHistory, seedReturnedScans } from '../support/returned-history'
 import type { Page } from '@playwright/test'
 
 test.skip(({ mode }) => mode !== 'mock', 'The mock stands in for the server’s reconnect and first import.')
@@ -73,6 +73,40 @@ test('a reviewer is told about scans only @regression', async ({ team }) => {
   await expect(back(page)).toContainText('Your history is back: 39 scans in 2 repositories.')
   await expect(back(page)).not.toContainText('review')
   await expect(back(page).getByRole('link')).toHaveCount(0)
+})
+
+test('a repository that comes back unticked is not counted @regression', async ({ team }) => {
+  const page = await team.as('owner')
+  await connectMockAccount(page, team)
+  await reconnectWithHistory(page, team.workspaceId, { 'payments-api': { scans: 2 }, 'infra-config': { scans: 30, reviews: 4, onHold: 4, unlinked: true } })
+
+  await expect(back(page)).toContainText('Your history is back: 2 scans in 1 repository.')
+  await expect(back(page)).not.toContainText(/review|can’t see/)
+})
+
+test('another account’s rows say nothing about what came back @regression', async ({ team }) => {
+  const page = await team.as('owner')
+  await connectMockAccount(page, team)
+  await reconnectWithHistory(page, team.workspaceId, { 'payments-api': { scans: 2 } })
+  await addOlderAccount(page, team.workspaceId, 'legacy-tools')
+  await repositoriesTab(page)
+
+  await expect(rows(page).getByRole('link', { name: /^payments-api/ })).toContainText('2 earlier scans are back')
+  await expect(rows(page).getByRole('link', { name: /^legacy-tools/ })).not.toContainText('earlier scan')
+})
+
+test('when the scan totals cannot be read, the History tab stays and offers to try again @regression', async ({ team }) => {
+  const page = await team.as('owner')
+  await connectMockAccount(page, team)
+  const repositoryId = await seedReturnedScans(page, team.workspaceId, 'payments-api', sampleScans())
+  await page.evaluate(() => sessionStorage.setItem('e2e-history-fail', '1'))
+  await page.goto(`/${team.workspaceId}/repositories/${repositoryId}?tab=history`)
+
+  await expect(page.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t load this history' })).toBeVisible()
+  await page.evaluate(() => sessionStorage.removeItem('e2e-history-fail'))
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(scanList(page).getByRole('listitem')).toHaveCount(4)
 })
 
 test('a connected repository with scans has a History tab, with the time it was not connected @smoke @regression', async ({ team }) => {

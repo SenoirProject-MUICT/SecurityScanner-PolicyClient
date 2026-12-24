@@ -7,7 +7,7 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 
 /** The sentence in the import notice that says what a reconnect brought back. `manageUrl`: null unless this person may change the App's access. */
 export function HistoryBack({ back, manageUrl, workspaceId }: { back: CameBack; manageUrl: string | null; workspaceId: string }) {
-  const returned = back.repositoryIds.size
+  const returned = back.repositories
   return <p>
     {back.missing
       ? <><strong className="text-foreground">Your history is back for {returned} of {plural(returned + back.missing, 'repository', 'repositories')}.</strong>{' '}

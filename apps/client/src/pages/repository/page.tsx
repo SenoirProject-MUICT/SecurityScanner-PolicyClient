@@ -40,7 +40,8 @@ export function RepositoryPage() {
   // The History tab is there once something was scanned; its address waits for that answer.
   const scans = useScanCounts(repository?.id ?? '')
   const asked = searchParams.get('tab')
-  const hasHistory = Boolean(scans.data?.total)
+  // Totals that can't be read keep the tab, where the history says so and offers to try again.
+  const hasHistory = Boolean(scans.data?.total) || (!scans.data && scans.isError)
   const tab = asked === 'scanner' ? 'scanner' : asked === 'history' && (hasHistory || scans.isLoading) ? 'history' : 'pull-requests'
   const name = repository?.name ?? gone?.name
 

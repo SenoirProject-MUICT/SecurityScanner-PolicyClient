@@ -201,7 +201,7 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
               <TabsContent value="repositories">
                 {showKept ? keptList(keptSwitch) : <>
                   {keptSwitch && <div className="mb-4">{keptSwitch}</div>}
-                  <RepositoryList repositories={repositories} returnedIds={cameBack?.repositoryIds} oldIds={oldIds} isSyncing={isSyncing} now={now} notice={notice} />
+                  <RepositoryList repositories={repositories} returnedScans={cameBack?.scansByRepository} oldIds={oldIds} isSyncing={isSyncing} now={now} notice={notice} />
                 </>}
               </TabsContent>
             </Tabs>

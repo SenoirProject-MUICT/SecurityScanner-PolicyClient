@@ -41,8 +41,8 @@ type RepositoryListProps = {
   repositories: ConnectedRepository[]
   /** Repositories of an account whose sync is failing, suspended or out of date: their counts are no longer current. */
   oldIds: ReadonlySet<string>
-  /** Set just after a reconnect that brought history back: each row then says how many scans returned. */
-  returnedIds?: ReadonlySet<string>
+  /** Set just after a reconnect that brought history back: how many scans returned to each of that account's repositories. */
+  returnedScans?: ReadonlyMap<string, number>
   isSyncing: boolean
   now: number
   /** Sits between the toolbar and the list for real sync failures/suspensions. */
@@ -51,7 +51,7 @@ type RepositoryListProps = {
 
 const sortKeys: RepositorySortKey[] = ['open-prs', 'needs-attention', 'last-activity', 'stars', 'name']
 
-export function RepositoryList({ repositories, oldIds, returnedIds, isSyncing, now, notice }: RepositoryListProps) {
+export function RepositoryList({ repositories, oldIds, returnedScans, isSyncing, now, notice }: RepositoryListProps) {
   const [filters, setFilters] = useState<RepositoryFilters>(DEFAULT_REPOSITORY_FILTERS)
   const filterRef = useRef<HTMLInputElement>(null)
   const details = useOpenRequestDetails(repositories)
@@ -187,7 +187,7 @@ export function RepositoryList({ repositories, oldIds, returnedIds, isSyncing, n
                 details={details.get(repository.id)}
                 scanner={scanners.get(repository.id) ?? 'checking'}
                 isConnectionOld={oldIds.has(repository.id)}
-                returned={returnedIds ? earlierScans(returnedIds.has(repository.id) ? repository.lastGap?.scanCount ?? 0 : 0) : null}
+                returned={earlierScans(returnedScans?.get(repository.id))}
                 isSyncing={isSyncing}
                 now={now}
               />
@@ -374,6 +374,9 @@ function useOpenRequestDetails(repositories: ConnectedRepository[]) {
   return summarizeRepositoryAttention(requests)
 }
 
-function earlierScans(count: number) { return count ? `${plural(count, 'earlier scan')} ${count === 1 ? 'is' : 'are'} back` : 'No earlier scans' }
+function earlierScans(count: number | undefined) {
+  if (count === undefined) return null
+  return count ? `${plural(count, 'earlier scan')} ${count === 1 ? 'is' : 'are'} back` : 'No earlier scans'
+}
 
 function plural(count: number, word: string) { return `${count} ${word}${count === 1 ? '' : 's'}` }
