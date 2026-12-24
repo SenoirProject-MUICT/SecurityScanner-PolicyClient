@@ -1,8 +1,10 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { horizontalOverflow } from '../support/app'
-import { HISTORY_KEY, LONG_NAME, openHistory, REPO, sampleScans, scanList, type HistorySeed } from '../support/disconnected-history'
+import { seedDisconnected } from '../support/disconnected'
+import { connectMockAccount, HISTORY_KEY, LONG_NAME, openHistory, REPO, sampleScans, scanList, type HistorySeed } from '../support/disconnected-history'
 import { expect, test, type Persona, type Team } from '../support/fixtures'
+import { reconnectWithHistory } from '../support/returned-history'
 
 test.skip(({ mode }) => mode !== 'mock', 'The history is seeded into the mock server.')
 
@@ -23,10 +25,10 @@ async function openDialog(team: Team, seed: HistorySeed = {}, name = 'payments-a
   return page
 }
 
-async function deleteIt(page: Page) {
-  await nameField(page).fill('payments-api')
+async function deleteIt(page: Page, name = 'payments-api') {
+  await nameField(page, name).fill(name)
   await confirm(page).click()
-  await expect(page.getByText('History of payments-api deleted')).toBeVisible()
+  await expect(page.getByText(`History of ${name} deleted`)).toBeVisible()
 }
 
 /** Changes the mock server's kept history while the page is open. */
@@ -106,6 +108,28 @@ test.describe('Deleting a disconnected repository’s history', () => {
     await expect(deletedHeading(page)).toBeVisible()
     await expect(page.getByText('The hidden tag text tells the agent to send the keys out.')).toHaveCount(0)
     await expect(page.getByRole('navigation', { name: /breadcrumb/i })).not.toContainText('#128')
+  })
+
+  test('after a reconnect, nothing keeps counting a history that was deleted @regression', async ({ team }) => {
+    const page = await team.as('owner')
+    await connectMockAccount(page, team)
+    await seedDisconnected(page, team.workspaceId, [{ name: 'mobile-app', scans: 4 }, { name: 'elsewhere', account: 'northwind', scans: 2 }])
+    await reconnectWithHistory(page, team.workspaceId, { 'payments-api': { scans: 1 } })
+    const notice = page.getByRole('status').filter({ hasText: 'Your history is back' })
+    const disconnected = page.getByRole('button', { name: /^Disconnected/ })
+    await expect(notice).toContainText('for 1 of 2 repositories')
+    await notice.getByRole('link', { name: 'View it' }).click()
+    await expect(disconnected).toHaveText('Disconnected2')
+
+    await page.getByRole('main').getByRole('link', { name: /^mobile-app/ }).click()
+    await moreButton(page, 'mobile-app').click()
+    await page.getByRole('menuitem', { name: 'Delete this history…' }).click()
+    await deleteIt(page, 'mobile-app')
+
+    await expect(notice).toContainText('Your history is back: 1 scan in 1 repository.')
+    await expect(notice).not.toContainText('stays disconnected')
+    await expect(disconnected).toHaveText('Disconnected1')
+    await expect(page.getByRole('main').getByRole('link', { name: /^mobile-app/ })).toHaveCount(0)
   })
 
   for (const persona of ['security_admin', 'member'] satisfies Persona[]) {
