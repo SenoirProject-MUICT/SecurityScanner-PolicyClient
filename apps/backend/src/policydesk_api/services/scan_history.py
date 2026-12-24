@@ -157,7 +157,8 @@ def _run_row(row: dict, started: dict[int, str]) -> dict[str, Any]:
         "status": "scanning" if row["status"] == "pending" else row["status"],
         "advisory_reason": shown_reason(
             row["advisory_reason"],
-            (row.get("merge_requests") or {}).get("provider_created_at"),
+            # Saved on the scan when the pull request's copy goes; until then the copy has it.
+            (row.get("merge_requests") or {}).get("provider_created_at") or row.get("pr_opened_at"),
             started.get(row["provider_run_id"]),
         ),
     }

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Building2, Mail, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { StateNotice } from '@/components/state-view/state-view'
+import { parseGithubCallback, withoutGithubCallback } from '@/libs/repositories/callback'
 import { useAuth } from '@/stores/auth-store'
 import { useQueryClient } from '@tanstack/react-query'
 import { displayWorkspaceName, type WorkspaceOption } from '@/libs/workspaces'
@@ -36,6 +38,9 @@ type Props = {
 
 export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, createWorkspace, joinWorkspace, leaveWorkspace, isLoading = false, isMutating }: Props) {
   const navigate = useNavigate()
+  // GitHub sends a return it cannot tie to a workspace here. One fixed sentence: nothing from the address is shown.
+  const [params, setParams] = useSearchParams()
+  const githubReturnFailed = parseGithubCallback(params)?.kind === 'error'
   const isPhone = useIsMobile()
   const { invites } = useWorkspaceInvites()
   const [query, setQuery] = useState('')
@@ -124,6 +129,7 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
         </div>
       </div>
 
+      {githubReturnFailed && <StateNotice kind="error" message="GitHub wasn’t connected. To try again, open your workspace and choose Connect GitHub on its Repositories page." action={{ label: 'Dismiss', onClick: () => setParams(withoutGithubCallback, { replace: true }) }} className="wsl-github-notice" />}
       {accessNotice && <Alert variant="destructive"><AlertDescription>{accessNotice}</AlertDescription></Alert>}
 
       {isPhone && search}

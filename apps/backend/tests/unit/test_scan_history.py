@@ -1,6 +1,8 @@
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
+import pytest
+
 from policydesk_api.services import scan_history
 
 
@@ -96,6 +98,19 @@ def test_a_changed_target_keeps_its_reason():
     early = "2026-12-23T01:00:00+00:00"
     assert _history([_row(1, "2026-12-23T02:00:00+00:00", early)]) == ["base_changed"]
     assert _history([_row(1, "2026-12-23T02:00:00+00:00", None)]) == ["base_changed"]
+
+
+@pytest.mark.parametrize(
+    ("opened", "reason"),
+    [
+        ("2026-12-23T02:30:00+00:00", "opened_after_scan"),
+        ("2026-12-23T01:00:00+00:00", "base_changed"),
+    ],
+)
+def test_without_the_pull_request_copy_the_saved_opening_time_explains(opened, reason):
+    # A disconnect deletes the copy; the scan keeps when its pull request was opened.
+    row = _row(1, "2026-12-23T02:00:00+00:00", None) | {"pr_opened_at": opened}
+    assert _history([row]) == [reason]
 
 
 def test_a_rerun_of_a_push_run_is_explained_by_its_first_attempt_outside_the_list():
