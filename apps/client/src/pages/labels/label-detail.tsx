@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { ArrowUpRight, Ellipsis, Merge, Pencil, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, ListChecks, Merge, Pencil, Trash2, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { SeverityWord } from '@/components/scan-reviews/severity'
@@ -35,10 +35,14 @@ type Props = {
   /** Missing when there is no other label. */
   onMerge?: () => void
   onShowPolicies: () => void
+  onChoose: () => void
+  onRemovePolicy: (policy: Policy) => void
+  /** The policy whose label is being removed right now. */
+  removingId: string
 }
 
 /** The open label: what it is and every policy that uses it. */
-export function LabelDetail({ entry, colorOf, canManage, narrow, policiesLoading, policiesError, onRetryPolicies, onEdit, onDelete, onMerge, onShowPolicies }: Props) {
+export function LabelDetail({ entry, colorOf, canManage, narrow, policiesLoading, policiesError, onRetryPolicies, onEdit, onDelete, onMerge, onShowPolicies, onChoose, onRemovePolicy, removingId }: Props) {
   const { name, record, policies } = entry
   const headingId = useId()
   const [showAll, setShowAll] = useState(false)
@@ -53,6 +57,7 @@ export function LabelDetail({ entry, colorOf, canManage, narrow, policiesLoading
   ].filter(Boolean)
 
   const actions = canManage && <div className={narrow ? 'labels-dock' : 'labels-pane-actions'}>
+    {narrow && <Button id="labels-choose" disabled={!countsKnown} onClick={onChoose}>Choose policies</Button>}
     <Button variant="outline" data-label-edit={name} onClick={onEdit}><Pencil data-icon="inline-start" aria-hidden="true" />Edit</Button>
     <DropdownMenu onOpenChange={(next) => { if (next) returnFocus.current = true }}>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More actions for ${name}`} data-label-more={name} />}><Ellipsis aria-hidden="true" /></DropdownMenuTrigger>
@@ -77,12 +82,17 @@ export function LabelDetail({ entry, colorOf, canManage, narrow, policiesLoading
       : policiesLoading ? <div className="labels-policies-loading" role="status" aria-label="Loading policies"><Skeleton className="h-4 w-3/5" /><Skeleton className="h-4 w-2/5" /></div>
         : policies.length === 0 ? <StateView kind="empty" size="section" headingLevel={3} title="No policies use this label"
           illustration={<LabelsIllustration />}
-          description={canManage ? 'Choose it when you edit a policy, or delete it.' : 'It shows up here once a policy uses it.'}
-          secondaryAction={canManage ? { label: 'Delete label', onClick: onDelete } : undefined} />
+          description={canManage ? 'Choose the policies it belongs to, or delete it.' : 'It shows up here once a policy uses it.'}
+          action={canManage && !narrow ? { id: 'labels-choose', label: 'Choose policies', onClick: onChoose } : undefined}
+          secondaryAction={canManage && !narrow ? { label: 'Delete label', onClick: onDelete } : undefined} />
           : <>
-            <h3 className="labels-section">Policies</h3>
+            <div className="labels-section">
+              <h3>Policies</h3>
+              {canManage && !narrow && <Button id="labels-choose" variant="ghost" size="sm" onClick={onChoose}><ListChecks data-icon="inline-start" aria-hidden="true" />Choose policies</Button>}
+            </div>
             <ul className="labels-policies" aria-label="Policies">
-              {shown.map((policy) => <LabelPolicy key={policy.id} policy={policy} labelName={name} colorOf={colorOf} narrow={narrow} />)}
+              {shown.map((policy) => <LabelPolicy key={policy.id} policy={policy} labelName={name} colorOf={colorOf} narrow={narrow}
+                onRemove={canManage ? () => onRemovePolicy(policy) : undefined} removing={removingId === policy.id} />)}
             </ul>
             {policies.length > shown.length && <Button variant="ghost" size="sm" className="labels-show-more" onClick={() => setShowAll(true)}>Show {policies.length - shown.length} more</Button>}
           </>}
@@ -90,7 +100,7 @@ export function LabelDetail({ entry, colorOf, canManage, narrow, policiesLoading
   </section>
 }
 
-function LabelPolicy({ policy, labelName, colorOf, narrow }: { policy: Policy; labelName: string; colorOf: Props['colorOf']; narrow: boolean }) {
+function LabelPolicy({ policy, labelName, colorOf, narrow, onRemove, removing }: { policy: Policy; labelName: string; colorOf: Props['colorOf']; narrow: boolean; onRemove?: () => void; removing: boolean }) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const lifecycle = getPolicyLifecycle(policy)
   const others = policy.labels.filter((label) => label !== labelName)
@@ -109,5 +119,6 @@ function LabelPolicy({ policy, labelName, colorOf, narrow }: { policy: Policy; l
         {others.length > pills && <span title={others.slice(pills).join(', ')}>+{others.length - pills}<span className="sr-only"> more labels: {others.slice(pills).join(', ')}</span></span>}
       </p>
     </div>
+    {onRemove && <button type="button" className="labels-policy-remove" title="Remove the label" aria-label={`Remove the label from ${formatPolicyDisplayName(policy.name)}`} disabled={removing} onClick={onRemove}><X aria-hidden="true" /></button>}
   </li>
 }

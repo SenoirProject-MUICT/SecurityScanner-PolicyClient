@@ -4,7 +4,7 @@ import { labelHeading, labelRow, moreActions } from '../support/labels'
 
 test.skip(({ mode }) => mode !== 'stack', 'needs the real API and database')
 
-test('merges two labels and deletes one in use, leaving policies approved @smoke', async ({ team }) => {
+test('merges, chooses policies and deletes a label in use, leaving policies approved @smoke', async ({ team }) => {
   const { people: { admin }, workspaceId } = team as StackTeam
   const query = `?workspace_id=${workspaceId}`
   for (const name of ['GDPR', 'Privacy']) await api('POST', `/labels${query}`, admin.token, { name })
@@ -20,6 +20,15 @@ test('merges two labels and deletes one in use, leaving policies approved @smoke
   await page.getByRole('button', { name: 'Merge labels' }).click()
   await expect(page.getByText('Merged into “Privacy”. 1 policy updated.')).toBeVisible()
   await expect(labelHeading(page, 'Privacy')).toBeFocused()
+  expect(row()).toBe('{Privacy}|active|1')
+
+  await page.getByRole('button', { name: 'Remove the label from Labelled' }).click()
+  await expect(page.getByText('Label removed from “Labelled”.')).toBeVisible()
+  expect(row()).toBe('{}|active|1')
+  await page.getByRole('button', { name: 'Choose policies' }).click()
+  await page.getByRole('checkbox', { name: /^Labelled/ }).check()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText('1 policy updated.')).toBeVisible()
   expect(row()).toBe('{Privacy}|active|1')
 
   await moreActions(page, 'Privacy').click()

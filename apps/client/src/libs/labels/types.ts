@@ -5,6 +5,13 @@ export type PolicyLabel = { id: string; workspaceId: string; name: string; owner
 export type LabelInput = { name: string; color?: LabelColor; description?: string }
 /** The label that stays, and how many policies the change touched. */
 export type LabelChange = { label: PolicyLabel; updatedCount: number }
+/** The policies to put a label on and to take it off. */
+export type PolicyChoice = { add: string[]; remove: string[] }
+/** `skippedPolicyIds` already had as many labels as a policy may have. */
+export type PolicyChoiceResult = LabelChange & { skippedPolicyIds: string[] }
+export const MAX_POLICY_LABELS = 50
+/** The most policies, added and removed together, that one request may name. */
+export const MAX_CHOICES_PER_REQUEST = 200
 export type LabelRepository = {
   list(workspaceId: string): Promise<PolicyLabel[]>
   create(input: LabelInput, ownerId: string, createdBy: string, workspaceId: string): Promise<PolicyLabel>
@@ -13,4 +20,5 @@ export type LabelRepository = {
   delete(id: string, workspaceId: string, removeFromPolicies?: boolean): Promise<void>
   /** Puts `targetId` in place of the label on every policy, then deletes the label. */
   merge(id: string, targetId: string, workspaceId: string): Promise<LabelChange>
+  choosePolicies(id: string, choice: PolicyChoice, workspaceId: string): Promise<PolicyChoiceResult>
 }

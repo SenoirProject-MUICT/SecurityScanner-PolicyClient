@@ -11,9 +11,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/libs/api/client'
 import { useLabels } from '@/libs/labels/hooks'
+import { ChoosePoliciesSheet } from './choose-policies-sheet'
 import { labelColor } from '@/libs/labels/tone'
 import type { LabelInput } from '@/libs/labels'
+import { MAX_POLICY_LABELS } from '@/libs/labels/types'
 import type { Policy } from '@/libs/policies'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { usePolicies } from '@/libs/policies/hooks'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
@@ -31,6 +34,8 @@ import './labels.css'
 const SORTS = { name: 'Name A–Z', used: 'Most used', newest: 'Newest' } as const
 type Sort = keyof typeof SORTS
 
+const SAVE_FAILED = 'The label wasn’t saved. Check your connection, then try again.'
+const skippedText = (count: number) => count ? `${policyCountText(count)} already ${count === 1 ? 'has' : 'have'} ${MAX_POLICY_LABELS} labels and ${count === 1 ? 'was' : 'were'} skipped.` : undefined
 // Below this width the page shows the list and the open label one at a time.
 const NARROW = 860
 
@@ -41,9 +46,9 @@ function sortEntries(entries: LabelEntry[], sort: Sort) {
   return entries
 }
 
-/** The delete or merge window of one label. */
+/** The delete or merge window, or the policy sheet, of one label. */
 type LabelWindow = {
-  kind: 'delete' | 'merge'
+  kind: 'delete' | 'merge' | 'choose'
   name: string
   from: 'row' | 'pane'
   open: boolean
@@ -63,7 +68,7 @@ const NEW_BUTTON: FocusTarget = { attribute: 'id', value: 'labels-new' }
 const findTarget = ({ attribute, value }: FocusTarget) => [...document.querySelectorAll<HTMLElement>(`[${attribute}]`)].find((element) => element.getAttribute(attribute) === value)
 
 export function LabelsPage() {
-  const { labels, labelRecords, hasLoaded, isLoading, error, refetch, refetchNames, create, update, remove, merge } = useLabels()
+  const { labels, labelRecords, hasLoaded, isLoading, error, refetch, refetchNames, create, update, remove, merge, choosePolicies } = useLabels()
   const { policies, isLoading: policiesLoading, error: policiesError, refetch: refetchPolicies } = usePolicies()
   const { role } = useWorkspaceRole()
   const navigate = useWorkspaceNavigate()
@@ -74,6 +79,7 @@ export function LabelsPage() {
   const [sort, setSort] = useState<Sort>('name')
   const [editor, setEditor] = useState<{ mode: 'create'; name?: string } | { mode: 'edit'; name: string } | null>(null)
   const [dialog, setDialog] = useState<LabelWindow | null>(null)
+  const [removingId, setRemovingId] = useState('')
   const focusTarget = useRef<FocusTarget | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   useSlashFocus(searchRef)
@@ -120,6 +126,8 @@ export function LabelsPage() {
   if (openParam !== seenParam) {
     setSeenParam(openParam)
     if (editor?.mode === 'edit' ? openParam === null : narrow && editor?.mode === 'create') setEditor(null)
+    // The same goes for the policy sheet of a label the phone has left.
+    if (narrow && openParam === null && dialog?.kind === 'choose' && !dialog.isSaving) setDialog({ ...dialog, open: false })
   }
   const creating = canManage && editor?.mode === 'create'
   // A label that goes away while it is being edited takes its form with it, so saving cannot bring it back.
@@ -255,7 +263,7 @@ export function LabelsPage() {
   }
 
   /** Sends what the window asks for. It stays open with its choices unless this succeeds or the label is gone. */
-  async function send(verb: 'deleted' | 'merged', change: () => Promise<void>) {
+  async function send(verb: 'deleted' | 'merged' | 'saved', change: () => Promise<void>) {
     changeDialog({ isSaving: true, error: '', sent: entries })
     const opened = shownParam()
     try {
@@ -265,9 +273,10 @@ export function LabelsPage() {
       changeDialog({ open: false, isSaving: false })
     } catch (cause) {
       const refused = cause instanceof ApiError && cause.status < 500 ? cause : null
-      if (refused?.status === 404) return void await leaveGone(opened)
       // A refusal means the page is out of date, so show what is there now.
-      if (refused) await refetchNames()
+      const names = refused ? await refetchNames() : []
+      // Something else may be what is missing: only a label that is gone ends the window.
+      if (refused?.status === 404 && dialog && ![dialog.name, dialog.keep || dialog.name].every((name) => names.includes(name))) return void await leaveGone(opened)
       changeDialog({ isSaving: false, sent: undefined, error: refused?.message ?? `The label wasn’t ${verb}. Check your connection, then try again.` })
     }
   }
@@ -329,6 +338,54 @@ export function LabelsPage() {
     })
   }
 
+  function confirmPolicies(add: string[], removed: string[]) {
+    if (!dialog) return
+    const { name } = dialog
+    void send('saved', async () => {
+      const id = await recordId(name)
+      const { updatedCount, skipped } = await choosePolicies(id, { add, remove: removed })
+      // The Unused list drops a label that now has policies, so show it in the full one.
+      setTab('all')
+      // On a phone, Back during the save means staying on the list.
+      if (!narrow || shownParam() !== null) {
+        setOpenParam(id)
+        focusTarget.current = { attribute: 'id', value: 'labels-choose' }
+      }
+      toast.success(`${policyCountText(updatedCount)} updated.`, { description: skippedText(skipped) })
+    })
+  }
+
+  /** Takes the label off one policy from its entry, with a way back. */
+  async function removeFromPolicy(name: string, policy: Policy) {
+    setRemovingId(policy.id)
+    try {
+      const id = await recordId(name)
+      setOpenParam(id)
+      await choosePolicies(id, { add: [], remove: [policy.id] })
+      focusTarget.current = { attribute: 'data-label-heading', value: name }
+      toast.success(`Label removed from “${formatPolicyDisplayName(policy.name)}”.`, { action: { label: 'Undo', onClick: () => void putBack(id, policy.id) } })
+    } catch (cause) {
+      await removalFailed(cause)
+    } finally {
+      setRemovingId('')
+    }
+  }
+
+  async function putBack(id: string, policyId: string) {
+    try {
+      const { skipped } = await choosePolicies(id, { add: [policyId], remove: [] })
+      if (skipped) toast.error(skippedText(skipped))
+    } catch (cause) {
+      await removalFailed(cause)
+    }
+  }
+
+  async function removalFailed(cause: unknown) {
+    const refused = cause instanceof ApiError && cause.status < 500 ? cause : null
+    if (refused) await refetchNames()
+    toast.error(refused?.status === 404 && refused.message.startsWith('This label') ? LABEL_GONE : refused?.message ?? SAVE_FAILED)
+  }
+
   /** The edit form found its name taken: close it and offer to merge into that label. */
   function mergeFromForm(name: string, taken: string) {
     setEditor(null)
@@ -339,6 +396,7 @@ export function LabelsPage() {
   function dialogFocus() {
     // After a change the label's heading or row takes focus, once it is on screen.
     if (!dialog || dialog.open || focusTarget.current) return false
+    if (dialog.kind === 'choose') return findTarget({ attribute: 'id', value: 'labels-choose' }) ?? false
     return findTarget({ attribute: dialog.from === 'row' ? 'data-label-row' : 'data-label-more', value: dialog.name }) ?? false
   }
 
@@ -368,7 +426,8 @@ export function LabelsPage() {
 
   const open = (!narrow && form) || (selected && <LabelDetail key={labelKey(selected)} entry={selected} colorOf={(name) => recordByName.get(name)?.color} canManage={canManage} narrow={narrow}
     policiesLoading={policiesLoading} policiesError={policiesError} onRetryPolicies={() => void refetchPolicies()}
-    onEdit={() => startEdit(selected)} onDelete={() => ask('delete', selected.name, 'pane')} onMerge={canMerge ? () => ask('merge', selected.name, 'pane') : undefined} onShowPolicies={() => showPolicies(selected.name)} />)
+    onEdit={() => startEdit(selected)} onDelete={() => ask('delete', selected.name, 'pane')} onMerge={canMerge ? () => ask('merge', selected.name, 'pane') : undefined} onShowPolicies={() => showPolicies(selected.name)} onChoose={() => ask('choose', selected.name, 'pane')}
+    onRemovePolicy={(policy) => void removeFromPolicy(selected.name, policy)} removingId={removingId} />)
 
   // A name the search did not find can be created, if it is one a label may have.
   const wanted = query.trim()
@@ -450,6 +509,7 @@ export function LabelsPage() {
       onMerge={canMerge ? () => changeDialog({ kind: 'merge', error: '' }) : undefined} />
     <MergeLabelDialog {...windowProps} open={canManage && dialog?.kind === 'merge' && dialog.open} entries={dialogEntries} keep={dialog?.keep ?? ''}
       onKeep={(keep) => changeDialog({ keep, error: '' })} onMerge={confirmMerge} />
+    <ChoosePoliciesSheet {...windowProps} open={canManage && dialog?.kind === 'choose' && dialog.open} sheet={narrow} policies={policies} onSave={confirmPolicies} />
   </MainPage>
 }
 

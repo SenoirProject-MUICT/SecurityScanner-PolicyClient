@@ -4,8 +4,8 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { labelMutationKeys, labelQueryKeys } from './query-keys'
 import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { listPolicies } from '@/libs/policies'
-import { createLabel, deleteLabel, listLabels, mergeLabel, updateLabel } from './index'
-import type { LabelInput, PolicyLabel } from './types'
+import { chooseLabelPolicies, createLabel, deleteLabel, listLabels, mergeLabel, updateLabel } from './index'
+import { MAX_CHOICES_PER_REQUEST, type LabelInput, type PolicyChoice, type PolicyLabel } from './types'
 import { labelColor } from './tone'
 
 /** Reads the workspace's label library alone, for places that only need to know how a label looks. */
@@ -64,6 +64,26 @@ export function useLabels() {
     onSuccess: refreshAll,
   })
 
+  const policiesMutation = useMutation({
+    mutationKey: labelMutationKeys.policies(workspaceId),
+    mutationFn: async ({ id, choice: { add, remove } }: { id: string; choice: PolicyChoice }) => {
+      if (!workspaceId) throw new Error('Choose a workspace before changing labels.')
+      const all = [...add.map((policyId) => ({ policyId, adds: true })), ...remove.map((policyId) => ({ policyId, adds: false }))]
+      let updatedCount = 0
+      let skipped = 0
+      // One request takes so many policies; a longer list goes in turns, and repeating one is safe.
+      for (let start = 0; start < all.length; start += MAX_CHOICES_PER_REQUEST) {
+        const part = all.slice(start, start + MAX_CHOICES_PER_REQUEST)
+        const result = await chooseLabelPolicies(id, { add: part.filter((item) => item.adds).map((item) => item.policyId), remove: part.filter((item) => !item.adds).map((item) => item.policyId) }, workspaceId)
+        updatedCount += result.updatedCount
+        skipped += result.skippedPolicyIds.length
+      }
+      return { updatedCount, skipped }
+    },
+    // Also after a failure: an earlier turn may have gone through.
+    onSettled: refreshAll,
+  })
+
   const labelRecords = [...(labelsQuery.data ?? [])].sort((a, b) => a.name.localeCompare(b.name))
   const labels = [...new Set([...labelRecords.map((label) => label.name), ...(policiesQuery.data ?? []).flatMap((policy) => policy.labels)])].sort((a, b) => a.localeCompare(b))
   /** Refetches the library and the policies and returns every label name that exists now. */
@@ -86,5 +106,6 @@ export function useLabels() {
     update: (id: string, input: LabelInput) => updateMutation.mutateAsync({ id, input }),
     remove: (id: string, removeFromPolicies: boolean) => removeMutation.mutateAsync({ id, removeFromPolicies }),
     merge: (id: string, targetId: string) => mergeMutation.mutateAsync({ id, targetId }),
+    choosePolicies: (id: string, choice: PolicyChoice) => policiesMutation.mutateAsync({ id, choice }),
   }
 }
