@@ -82,3 +82,11 @@
 .labels-dock > button { height: 44px; }
 .labels-dock > button:first-child { flex: 1; }
 .labels-dock > button[data-label-more] { width: 44px; flex: none; }
+
+/* The page's bottom padding would lift them off the foot of the screen and let the list show below them. */
+.main-content:has(.labels-dock) { padding-bottom: 0; }
+@media (max-width: 767px) {
+  .labels-dock { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  /* The screen less the top bar, the page's top padding and the Back button. */
+  .labels-page.is-narrow .labels-pane { min-height: calc(100dvh - 123px); }
+}

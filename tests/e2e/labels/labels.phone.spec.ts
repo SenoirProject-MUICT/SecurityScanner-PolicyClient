@@ -58,7 +58,8 @@ test.describe('Labels on a phone', () => {
     for (const button of [editButton(page), moreActions(page, 'Compliance')]) {
       const box = (await button.boundingBox())!
       expect(box.height).toBeGreaterThanOrEqual(44)
-      expect(box.y + box.height).toBeGreaterThan(844 - 100)
+      // The actions end at the foot of the screen, with no strip below them.
+      expect(box.y + box.height).toBeGreaterThan(844 - 24)
       await expect(button).toBeInViewport({ ratio: 1 })
     }
   })
