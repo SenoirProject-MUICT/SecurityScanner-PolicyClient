@@ -99,6 +99,34 @@ for (const tag of ['@regression', '@mobile @regression']) {
       })
     }
 
+    test(`the label pills on the Labels page ${tag}`, async ({ page, team }) => {
+      await team.as('admin')
+      await team.createPolicy('admin', 'Access control')
+      await page.evaluate(() => {
+        const key = 'policy-desk.policies.v2'
+        const policies = JSON.parse(localStorage.getItem(key) ?? '[]') as object[]
+        localStorage.setItem(key, JSON.stringify(policies.map((policy) => ({ ...policy, labels: ['privacy', 'security'] }))))
+      })
+      const labels = `/${team.workspaceId}/labels?label=privacy`
+      const pill = page.getByRole('region', { name: 'privacy' }).getByTitle('security', { exact: true })
+      const read = async () => {
+        await expect(pill).toBeVisible()
+        return {
+          pill: await css(pill, ['display', 'height', 'padding-left', 'border-radius', 'font-size']),
+          dot: await css(pill.locator('i'), ['width', 'height']),
+        }
+      }
+
+      await page.goto(labels)
+      const fresh = await read()
+      expect(fresh.pill.display).toBe('flex')
+      expect(fresh.dot).toEqual({ width: '7px', height: '7px' })
+
+      await visitPoliciesAndSettings(page, team.workspaceId)
+      await goInApp(page, labels)
+      await expect.poll(read).toEqual(fresh)
+    })
+
     test(`the ownership offer banner and page ${tag}`, async ({ page, team }) => {
 
       await team.as('admin')
