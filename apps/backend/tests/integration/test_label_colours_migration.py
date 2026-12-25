@@ -26,9 +26,6 @@ TARGET_MIGRATION = "20261226000000_label_colours.sql"
 WORKER = int(re.sub(r"\D", "", os.environ.get("PYTEST_XDIST_WORKER", "0")) or 0)
 PORT_BASE = int(os.environ.get("PD_LABEL_COLOUR_MIGRATION_PORT_BASE", "16220")) + 16 * WORKER
 
-# The two tones the design renames; every other tone keeps its name.
-STORED = {"sage": "green", "violet": "purple"}
-
 LIBRARY = [
     "Security",
     "security ops",
@@ -51,10 +48,11 @@ LIBRARY = [
 
 
 def client_colours(names: list[str]) -> dict[str, str]:
+    # labelColor without a stored colour is the colour the client shows for a name, under the names the server stores.
     script = (
-        f"const {{ labelTone }} = await import({json.dumps(TONE.as_uri())});"
+        f"const {{ labelColor }} = await import({json.dumps(TONE.as_uri())});"
         "const names = JSON.parse(process.argv[1]);"
-        "console.log(JSON.stringify(names.map((name) => labelTone(name))))"
+        "console.log(JSON.stringify(names.map((name) => labelColor(name))))"
     )
     ran = subprocess.run(
         ["node", "--experimental-strip-types", "--input-type=module", "-e", script]
@@ -63,10 +61,7 @@ def client_colours(names: list[str]) -> dict[str, str]:
         text=True,
     )
     assert ran.returncode == 0, ran.stderr
-    return {
-        name: STORED.get(tone, tone)
-        for name, tone in zip(names, json.loads(ran.stdout), strict=True)
-    }
+    return dict(zip(names, json.loads(ran.stdout), strict=True))
 
 
 def test_existing_labels_keep_their_colour_family_and_policy_only_labels_get_a_record():
