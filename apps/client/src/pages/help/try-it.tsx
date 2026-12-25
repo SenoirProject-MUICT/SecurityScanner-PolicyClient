@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { InputNumber } from '@/components/ui/input-number'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -222,10 +223,10 @@ export function TryItPage({ title, intro }: { title: string; intro: string }) {
         </Field>
         {endpoint === 'list' && <>
           <Field id="try-limit" label="Limit" narrow>
-            <Input id="try-limit" autoComplete="off" inputMode="numeric" value={limit} onChange={(event) => setLimit(event.target.value)} onKeyDown={onEnter} />
+            <InputNumber id="try-limit" autoComplete="off" value={limit} onValueChange={setLimit} onKeyDown={onEnter} />
           </Field>
           <Field id="try-offset" label="Offset" narrow>
-            <Input id="try-offset" autoComplete="off" inputMode="numeric" value={offset} onChange={(event) => setOffset(event.target.value)} onKeyDown={onEnter} />
+            <InputNumber id="try-offset" autoComplete="off" value={offset} onValueChange={setOffset} onKeyDown={onEnter} />
           </Field>
         </>}
         {endpoint === 'all' && etag && <Check label="Only if changed (send the last ETag)" checked={onlyIfChanged} onChange={setOnlyIfChanged} />}
