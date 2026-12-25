@@ -62,6 +62,7 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: ./.github/actions/reserve-test-ports
       - name: Start Supabase and apply all migrations
         env:
           FRESH_SUPABASE_PORT_PREFIX: '153'

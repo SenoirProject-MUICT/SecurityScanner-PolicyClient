@@ -1,0 +1,8 @@
+name: Reserve test ports
+description: Keeps the fixed ports of the throwaway Supabase stacks out of Linux's ephemeral range on this runner. Run before any stack starts.
+runs:
+  using: composite
+  steps:
+    - name: Reserve the fixed test ports
+      shell: bash
+      run: scripts/ci/reserve-ports.sh

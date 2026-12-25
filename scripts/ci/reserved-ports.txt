@@ -1,0 +1,5 @@
+# Fixed ports of the throwaway Supabase stacks that sit inside Linux's ephemeral range (32768-60999).
+# scripts/ci/fresh-supabase.sh publishes config.toml's 543NN ports with the prefix 563, which gives 56320-56324.
+# Every CI job that starts a stack reserves these before it starts (see .github/actions/reserve-test-ports).
+# scripts/ci/reserve-ports.test.mjs fails if a published port is neither below the range nor listed here.
+56320-56329
