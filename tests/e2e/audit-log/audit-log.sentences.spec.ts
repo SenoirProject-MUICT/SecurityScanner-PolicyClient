@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { describeEntry, detailRows, leftOutNote, outcomeSentence, sentenceText } from '../../../apps/client/src/libs/audit-log/describe'
+import { actorRole, describeEntry, detailRows, doneBy, outcomeBadge, leftOutNote, outcomeSentence, sentenceText } from '../../../apps/client/src/libs/audit-log/describe'
 import type { AuditEntry } from '../../../apps/client/src/libs/audit-log/types'
 import { inZone } from '../support/zone'
 
@@ -73,7 +73,7 @@ const sentences: [string, Record<string, unknown>, string][] = [
   ['review.decision_edited', { decision: 'safe' }, 'Mina changed the decision on X to safe'],
   ['risk_type.added', {}, 'Mina added the risk type X'],
   ['risk_type.removed', {}, 'Mina removed the risk type X'],
-  ['training.downloaded', { count: 214, format: 'csv' }, 'Mina downloaded 214 training samples as CSV'],
+  ['training.downloaded', { count: 214, format: 'csv' }, 'Mina started a training data download'],
   ['training.sample_excluded', {}, 'Mina excluded a sample from training'],
   ['training.sample_included', {}, 'Mina included a sample in training'],
   ['training.retention_changed', change({ days: 90 }, { days: 30 }), 'Mina changed how long file text is kept, from 90 days to 30 days'],
@@ -90,7 +90,6 @@ const sentences: [string, Record<string, unknown>, string][] = [
   ['workspace.notification_rules_changed', {}, 'Mina changed the notification rules'],
   ['audit.exported', { rows: 23, filters: { category: 'labels' } }, 'Mina downloaded 23 entries from the audit log'],
   ['member.renamed', change({ name: 'Mina S' }, { name: 'Mina Sato' }), 'Mina changed their name from Mina S to Mina Sato'],
-  ['training.downloaded', { count: 3, format: 'sharegpt' }, 'Mina downloaded 3 training samples as ShareGPT conversations'],
 ]
 
 test.describe('Audit log sentences', () => {
@@ -109,7 +108,7 @@ test.describe('Audit log sentences', () => {
     expect(say(entry('label.deleted'))).toBe('Mina deleted the label X')
     expect(say(entry('label.merged'))).toBe('Mina merged the label X into another label')
     expect(say(entry('member.role_changed'))).toBe('Mina changed X’s role')
-    expect(say(entry('training.downloaded'))).toBe('Mina downloaded training samples')
+    expect(say(entry('training.downloaded'))).toBe('Mina started a training data download')
   })
 
   test('shows the kind and name of an action it does not know @regression', () => {
@@ -140,7 +139,7 @@ test.describe('Audit log sentences', () => {
     expect(merge('pull_request.reopened', 'started')).toBe('Mina asked GitHub to reopen X')
     expect(merge('scanner.setup_pr_opened', 'started')).toBe('Mina asked GitHub to open a scanner setup pull request in X')
     expect(outcomeSentence(entry('pull_request.merged', { outcome: 'failed' }))).toBe('Failed. GitHub did not make this change.')
-    expect(outcomeSentence(entry('pull_request.merged', { outcome: 'started' }))).toBe('Outcome unknown. Zentra asked GitHub but has no record of the answer. Check the pull request.')
+    expect(outcomeSentence(entry('pull_request.merged', { outcome: 'started' }))).toBe('Result unknown. Zentra asked GitHub but has no record of the answer. Check the pull request.')
     expect(outcomeSentence(entry('policy.approved'))).toBe('Succeeded')
   })
 
@@ -199,6 +198,33 @@ test.describe('Audit log sentences', () => {
     expect(shown('America/New_York', 'policy.created', { effective_from: '2027-02-30' })).toEqual([])
     // A full time is still read in the reader's zone.
     expect(shown('America/New_York', 'api_key.created', { expires_at: '2027-01-15T00:00:00Z' })).toEqual([{ label: 'Expires', value: '14 January 2027' }])
+  })
+
+  test('never reads an unfinished change as failed or done @regression', () => {
+    for (const action of ['policy.approved', 'github.disconnected', 'training.downloaded']) {
+      const unfinished = entry(action, { outcome: 'started' })
+      expect(outcomeBadge(unfinished), action).toBe('Result unknown')
+      expect(outcomeSentence(unfinished), action).toBe('Result unknown.')
+      expect(say(unfinished), action).toContain(' change')
+    }
+    expect(outcomeBadge(entry('pull_request.merged', { outcome: 'started' }))).toBe('Result unknown')
+  })
+
+  test('says GitHub removed access to a repository, not that the person unlinked it @regression', () => {
+    const removed = entry('github.repository_unlinked', { details: { reason: 'removed_on_github' } })
+    expect(say(removed)).toBe('GitHub removed access to the repository X')
+    expect(doneBy(removed)).toBe('GitHub removed the access. Zentra noticed it during an action by Mina.')
+    expect(actorRole(removed)).toBeNull()
+    expect(detailRows(removed)).toEqual([{ label: 'Why', value: 'GitHub removed access' }])
+    expect(say(entry('github.repository_unlinked'))).toBe('Mina unlinked the repository X')
+  })
+
+  test('says when only the written reason of a decision changed @regression', () => {
+    const reworded = entry('review.decision_edited', { details: { reason_changed: true, reason: 'secret words' } })
+    expect(say(reworded)).toBe('Mina changed the reason of a decision on X')
+    expect(detailRows(reworded)).toEqual([{ label: 'Written reason', value: 'Changed' }])
+    const both = entry('review.decision_edited', { details: { ...change({ decision: 'risky' }, { decision: 'safe' }), reason_changed: true } })
+    expect(say(both)).toBe('Mina changed the decision on X to safe')
   })
 
   test('never lists a key, code, email, or text the server should not have sent @regression', () => {

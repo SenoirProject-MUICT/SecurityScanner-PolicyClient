@@ -50,7 +50,7 @@ test.describe('Audit log entry details', () => {
     // Only a person has a role to show.
     for (const [name, text, hasRole] of [
       [/tried to merge/, 'Failed. GitHub did not make this change.', true],
-      [/asked GitHub to merge/, 'Outcome unknown. Zentra asked GitHub but has no record of the answer. Check the pull request.', true],
+      [/asked GitHub to merge/, 'Result unknown. Zentra asked GitHub but has no record of the answer. Check the pull request.', true],
       [/GitHub restored/, 'GitHub, automatically. No person in Zentra did this.', false],
       [/Zentra started/, 'Zentra, automatically. No person did this.', false],
       [/Someone unknown disabled/, 'Unknown. Zentra saw the change but could not tell who made it.', false],

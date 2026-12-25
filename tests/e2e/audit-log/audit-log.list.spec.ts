@@ -15,7 +15,7 @@ test.describe('Audit log list', () => {
     await expect(row(page, /Mina Sato approved Block secrets in skills/)).toContainText('14:32')
     await expect(row(page, /Mina Sato approved Block secrets in skills/)).toContainText('Policies')
     await expect(row(page, /Mina Sato tried to merge skills-library #91/)).toContainText('Failed')
-    await expect(row(page, /Mina Sato asked GitHub to merge skills-library #88/)).toContainText('Outcome unknown')
+    await expect(row(page, /Mina Sato asked GitHub to merge skills-library #88/)).toContainText('Result unknown')
     await expect(row(page, /GitHub restored the connection to fernwood-labs/)).toBeVisible()
     await expect(row(page, /Zentra started recording changes\. Earlier changes are not in this log/)).toBeVisible()
     await expect(countLine(page)).toHaveText('8 entries')

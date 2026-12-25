@@ -60,6 +60,8 @@ const mode = (value: unknown) => { const found = text(value); return found === n
 /** The training page's names for its download formats. */
 const formatNames = new Map([['messages', 'chat messages'], ['sharegpt', 'ShareGPT conversations'], ['alpaca', 'Alpaca'], ['csv', 'CSV'], ['full', 'full records']])
 const format = (value: unknown) => { const found = text(value); return found === null ? null : formatNames.get(found) ?? found }
+const githubReasons = new Map([['removed_on_github', 'GitHub removed access'], ['disconnected_by_user', 'Disconnected in Zentra'], ['app_uninstalled', 'App uninstalled on GitHub']])
+const githubReason = (value: unknown) => { const found = text(value); return found === null ? null : githubReasons.get(found) ?? words(found) }
 const riskKey = (value: unknown) => word(text(value)?.replaceAll('-', ' '))
 
 const part = (details: Details, side: 'before' | 'after') => { const found = details[side]; return isRecord(found) ? found : {} }
@@ -72,8 +74,14 @@ const plain = (value: string): SentencePart => ({ text: value })
 /** A person who never set a name is still someone: their ID in the details says which one. */
 export const personName = (name: string) => name.trim() || 'Unnamed member'
 
+/** GitHub took the repository away. Whoever's action noticed it did not unlink it. */
+const removedByGitHub = (entry: AuditEntry) => entry.action === 'github.repository_unlinked' && entry.details.reason === 'removed_on_github'
+/** Who the entry says did it. */
+export const actingKind = (entry: AuditEntry) => removedByGitHub(entry) ? 'webhook' : entry.actor.kind
+
 export function actorName(entry: AuditEntry) {
-  const { kind, name } = entry.actor
+  const { name } = entry.actor
+  const kind = actingKind(entry)
   if (kind === 'webhook') return 'GitHub'
   if (kind === 'system') return 'Zentra'
   if (kind === 'api_key') return name || 'An API key'
@@ -174,16 +182,14 @@ const sentences = new Map<string, Sentence>([
     return found ? [plain('marked the scan of '), x, plain(` as ${found}`)] : [plain('decided on the scan of '), x]
   }],
   ['review.decision_edited', (x, details) => {
+    if (details.reason_changed === true && !details.before && !details.after) return [plain('changed the reason of a decision on '), x]
     const found = decision(details)
     return [plain('changed the decision on '), x, ...(found ? [plain(` to ${found}`)] : [])]
   }],
   ['risk_type.added', about('added the risk type ')],
   ['risk_type.removed', about('removed the risk type ')],
-  ['training.downloaded', (_, details) => {
-    const samples = number(details.count)
-    const kind = format(details.format)
-    return [plain(`downloaded ${samples === null ? 'training samples' : plural(samples, 'training sample')}${kind ? ` as ${kind}` : ''}`)]
-  }],
+  // Recorded when the download starts: whether the file arrived is not known.
+  ['training.downloaded', alone('started a training data download')],
   ['training.sample_excluded', alone('excluded a sample from training')],
   ['training.sample_included', alone('included a sample in training')],
   ['training.retention_changed', (_, details) => {
@@ -219,7 +225,9 @@ export function describeEntry(entry: AuditEntry): SentencePart[] {
   const x = strong(entry.category === 'members' ? personName(entry.target.label) : entry.target.label || '(no name)')
   const request = entry.outcome === 'succeeded' ? undefined : githubRequests.get(entry.action)
   if (request) return [actor, plain(entry.outcome === 'failed' ? ' tried to ' : ' asked GitHub to '), plain(request[0]), x]
-  const sentence = sentences.get(entry.action)
+  if (removedByGitHub(entry)) return [actor, plain(' removed access to the repository '), x]
+  // A change with no known result must not read as done, so it only says what it was about.
+  const sentence = entry.outcome === 'started' ? undefined : sentences.get(entry.action)
   if (!sentence) {
     const kind = `${categoryLabel(entry.category)} change`
     return [actor, plain(` · ${kind}`), ...(entry.target.label ? [plain(': '), x] : [])]
@@ -230,19 +238,20 @@ export function describeEntry(entry: AuditEntry): SentencePart[] {
 export const sentenceText = (parts: SentencePart[]) => parts.map((item) => item.text).join('')
 
 /** Shown beside a sentence in the list; a change that succeeded says nothing. */
-export const outcomeBadge = (entry: AuditEntry) => entry.outcome === 'failed' ? 'Failed' : entry.outcome === 'started' ? 'Outcome unknown' : null
+export const outcomeBadge = (entry: AuditEntry) => entry.outcome === 'failed' ? 'Failed' : entry.outcome === 'started' ? 'Result unknown' : null
 
 export function outcomeSentence(entry: AuditEntry) {
   const github = githubRequests.has(entry.action)
   if (entry.outcome === 'failed') return github ? 'Failed. GitHub did not make this change.' : 'Failed.'
   if (entry.outcome === 'started') {
-    if (!github) return 'Outcome unknown.'
-    return `Outcome unknown. Zentra asked GitHub but has no record of the answer. Check the ${entry.action.startsWith('scanner.') ? 'repository' : 'pull request'}.`
+    if (!github) return 'Result unknown.'
+    return `Result unknown. Zentra asked GitHub but has no record of the answer. Check the ${entry.action.startsWith('scanner.') ? 'repository' : 'pull request'}.`
   }
   return 'Succeeded'
 }
 
 export function doneBy(entry: AuditEntry) {
+  if (removedByGitHub(entry) && entry.actor.kind === 'user') return `GitHub removed the access. Zentra noticed it during an action by ${personName(entry.actor.name)}.`
   if (entry.actor.kind === 'webhook') return 'GitHub, automatically. No person in Zentra did this.'
   if (entry.actor.kind === 'system') return 'Zentra, automatically. No person did this.'
   if (entry.actor.kind === 'unknown') return 'Unknown. Zentra saw the change but could not tell who made it.'
@@ -250,7 +259,7 @@ export function doneBy(entry: AuditEntry) {
 }
 
 /** The role the person held at the time, when the server stored it. */
-export const actorRole = (entry: AuditEntry) => entry.actor.kind === 'user' ? role(entry.actor.role) : null
+export const actorRole = (entry: AuditEntry) => actingKind(entry) === 'user' ? role(entry.actor.role) : null
 
 type Field = [key: string, label: string, format: (value: unknown, total?: unknown) => string | null]
 
@@ -262,7 +271,7 @@ const onOff = yesNo('On', 'Off')
 const listOf = (one: (item: unknown) => string | null) => (value: unknown, total?: unknown) => list(value, one, total)
 const changedFields: Field = ['changed_fields', 'Changed', listOf(word)]
 
-const reviewFields: Field[] = [['assignee', 'Reviewer', text], ['decision', 'Decision', word], severity, ['risk_keys', 'Risk types', listOf(riskKey)], ['self_approval', 'Own pull request', yesNo('Yes', 'No')]]
+const reviewFields: Field[] = [['assignee', 'Reviewer', text], ['decision', 'Decision', word], severity, ['risk_keys', 'Risk types', listOf(riskKey)], ['self_approval', 'Own pull request', yesNo('Yes', 'No')], ['reason_changed', 'Written reason', yesNo('Changed', 'Unchanged')]]
 const scannerFields: Field[] = [
   ['pr_number', 'Pull request', (value) => number(value) === null ? null : `#${number(value)}`], ['mode', 'Mode', mode], version,
   ['workflow_path', 'Workflow file', text], ['check_name', 'Check name', text], ['artifact_name', 'Result file', text],
@@ -278,7 +287,7 @@ const fields = new Map<string, Field[]>([
   ['member', [['name', 'Name', text], ['role', 'Role', role], ['status', 'Status', word], ['owner', 'Owner', text], ['account_id', 'Account ID', text]]],
   ['join_code', [expires]],
   ['api_key', [['scopes', 'Access', listOf(text)], expires]],
-  ['github', [['account', 'Account', text], ['approved_by', 'Approved by', text], ['reason', 'Why', word]]],
+  ['github', [['account', 'Account', text], ['approved_by', 'Approved by', text], ['reason', 'Why', githubReason]]],
   ['scanner', scannerFields],
   ['pull_request', [['method', 'Method', method]]],
   ['review', reviewFields],
