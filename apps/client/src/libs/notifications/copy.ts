@@ -8,7 +8,7 @@ export const eventCopy: Record<string, { label: string; tip: string }> = {
   'workspace.member_role_changed': { label: 'A member’s role changes', tip: 'The Owner moves someone between Security admin and Reviewer.' },
   'workspace.github_sync_failed': { label: 'GitHub sync fails', tip: 'Zentra could not read a connected repository, so its pull requests may be out of date.' },
   'workspace.github_connection_lost': { label: 'GitHub connection is lost', tip: 'The GitHub App was disconnected or lost access. Only the Owner can reconnect it, so only the Owner can receive this.' },
-  'workspace.pr_needs_attention': { label: 'A pull request needs review', tip: 'The scanner found policy matches on a pull request that need a decision.' },
+  'workspace.pr_needs_attention': { label: 'A pull request needs review', tip: 'The scanner flagged something on a pull request, and a person needs to decide what is safe.' },
   'workspace.pr_opened': { label: 'A pull request is opened', tip: 'A new pull request appears in a connected repository. This can be busy, so it is off by default.' },
   'workspace.policy_changed': { label: 'A policy is changed', tip: 'Someone edits, publishes or deactivates a policy. This can be busy, so it is off by default.' },
 }

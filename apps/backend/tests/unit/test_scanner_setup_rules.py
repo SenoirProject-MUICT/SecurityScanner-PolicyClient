@@ -30,7 +30,7 @@ def test_the_private_scanner_only_works_inside_its_own_organization(
     )
     reason = scanner_setup.action_unavailable_reason({"owner": owner})
     assert (reason is not None) is blocked
-    assert reason is None or "SenoirProject-MUICT" in reason
+    assert reason is None or reason == "Scanner setup isn’t available for this repository yet."
 
 
 def app_with(installation: dict, app_permissions: dict) -> Mock:

@@ -13,7 +13,7 @@ const KIND_EXAMPLES: Record<StateViewKind, {
 }> = {
   empty: {
     title: 'Write your first policy',
-    description: 'A policy is a rule in plain words. Once it’s on, every pull request in this workspace is checked against it.',
+    description: 'A policy is a rule in plain words. Write it once, and your team and your tools can read it.',
     action: { label: 'New policy', icon: Plus, onClick: noop },
     secondaryAction: { label: 'Use a starter policy', onClick: noop },
   },

@@ -106,7 +106,7 @@ export const mockScannerSetup: ScannerSetupService = {
       skills: flagged('no_skills') ? [] : [suggestion('.claude/skills/**', true), suggestion('skills/**', true), suggestion('tools/agent-*', false)],
       knowledge: [suggestion('docs/knowledge/**', true)],
       action_available: !unavailable,
-      unavailable_reason: unavailable ? 'The scanner is private for now, so setup pull requests only work for repositories in SenoirProject-MUICT. It opens to other organizations when the scanner is published.' : null,
+      unavailable_reason: unavailable ? 'Scanner setup isn’t available for this repository yet.' : null,
     }
   },
   async preview(_workspaceId, repository, choices) {
