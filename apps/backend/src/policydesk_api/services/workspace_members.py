@@ -18,6 +18,7 @@ from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import ASSIGNABLE_ROLES, OWNER, REVIEWER, SECURITY_ADMIN
 from policydesk_api.core.picture_links import banner_link
 from policydesk_api.core.supabase import get_admin_client
+from policydesk_api.repositories import audit_log
 from policydesk_api.schemas.workspace import WorkspaceAction
 from policydesk_api.services import notifications
 from policydesk_api.services.avatars import add_avatar_urls, avatar_urls_by_user
@@ -180,6 +181,8 @@ def execute_workspace_member_action(
                 status_code=500,
                 detail="This join code could not be decrypted. Check the backend encryption configuration.",
             ) from error
+        # Before the code is returned: no entry, no code.
+        audit_log.record_join_code_reveal(admin, workspace_id, code_id.lower())
         return {"code": code}
     if payload.action == "create-join-code":
         if payload.expires_in_days not in (1, 7, 30):

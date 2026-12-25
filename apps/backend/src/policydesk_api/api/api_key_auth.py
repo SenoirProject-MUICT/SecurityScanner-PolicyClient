@@ -46,7 +46,7 @@ from fastapi import BackgroundTasks, Header, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from policydesk_api.core import api_keys as keys
-from policydesk_api.core.audit_actor import actor_scope
+from policydesk_api.core.audit_actor import actor_scope, record_api_key
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.rate_limit import get_api_key_limiter, get_api_key_usage_limiter
 from policydesk_api.core.supabase import get_admin_client
@@ -274,6 +274,8 @@ def require_api_key(
 
         if limit_setting is not None:
             _enforce_request_limit(limit_setting, row["id"], request)
+
+        record_api_key(row["id"])
 
         # Only a request that passed every check counts as a use, so a key probing other
         # workspaces or scopes leaves no trace in last_used_at.
