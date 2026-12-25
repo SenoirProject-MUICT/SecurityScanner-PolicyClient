@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { PageHeading } from '@/components/page-heading'
+import { MainPage, MainPageHeader } from '@/components/main-page'
 import { StateView } from '@/components/state-view/state-view'
 import { AssigneeMenu } from '@/components/scan-reviews/assignee-menu'
 import { ReviewEntry } from '@/components/scan-reviews/review-entry'
@@ -72,8 +72,8 @@ export function SecurityReviewsPage() {
   const incomplete = tab === 'done' ? done.incomplete : open.incomplete
   const retry = () => void (tab === 'done' ? done.refetch() : open.refetch())
 
-  return <div className="w-full">
-    <PageHeading title="Security reviews" description="Scans that need a person’s decision. Only trusted results arrive here; blocked and advisory ones never do."
+  return <MainPage>
+    <MainPageHeader title="Security reviews" description="Scans that need a person’s decision. Only trusted results arrive here; blocked and advisory ones never do."
       actions={<Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/security-reviews/risk-types', workspaceId)} />}>{canManageRiskTypes ? 'Manage risk types' : 'Risk types'}</Button>} />
     <Tabs value={tab} onValueChange={(value) => update({ tab: String(value) })}>
       <div className="mb-3 flex items-center justify-between gap-3 border-b">
@@ -112,7 +112,7 @@ export function SecurityReviewsPage() {
       repositories={context.repositoryList.map((repo) => ({ value: repo.id, label: repo.name }))}
       reviewers={reviewers.map((reviewer) => ({ value: reviewer.userId, label: reviewer.name }))}
       onChange={(next) => update(next)} onClear={() => update({ repo: '', reviewer: '', severity: '' })} />
-  </div>
+  </MainPage>
 
   function renderEntry(review: ScanReview) {
     const title = context.title(review)

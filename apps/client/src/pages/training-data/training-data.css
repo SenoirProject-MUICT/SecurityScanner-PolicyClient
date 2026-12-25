@@ -1,23 +1,18 @@
 .training-page {
-  width: min(100%, 1120px);
-  margin-inline: auto;
-  padding: clamp(16px, 3vw, 40px);
   color: var(--text-primary);
   font-size: var(--type-sm);
 }
-.training-page h1 {
+.training-detail {
+  width: min(100%, 1120px);
+  margin-inline: auto;
+  padding: clamp(16px, 3vw, 40px);
+}
+.training-detail h1 {
   font-size: clamp(24px, 2.1vw, 32px);
   line-height: 1.2;
   font-weight: 650;
   letter-spacing: -.025em;
   overflow-wrap: anywhere;
-}
-.training-header {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: start;
-  gap: 18px 12px;
-  margin-bottom: 14px;
 }
 .training-toolbar {
   display: flex;
@@ -27,7 +22,7 @@
 }
 .training-download-error { flex: 1 0 100%; }
 .training-summary {
-  grid-column: 1 / -1;
+  margin-bottom: 14px;
   border-block: 1px solid var(--border-subtle);
   padding: 12px 0;
   color: var(--text-secondary);
@@ -164,10 +159,7 @@
 .training-retention-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 
 @media (max-width: 767px) {
-  .training-header { grid-template-columns: 1fr; gap: 10px; }
-  .training-summary { grid-row: 2; }
   .training-summary-counts { gap: 4px 10px; }
-  .training-toolbar { justify-content: flex-start; }
   .training-detail-grid { grid-template-columns: 1fr; }
   .training-retention-choices { display: grid; grid-template-columns: repeat(4, 1fr); justify-self: stretch; }
   .training-retention-choices span { flex: 1; justify-content: center; min-height: 44px; padding: 0 2px; white-space: nowrap; }

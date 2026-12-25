@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { ArrowDownUp, Check, ListFilter, Plus, Search, X } from 'lucide-react'
+import { MainPage, MainPageHeader } from '@/components/main-page'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -257,16 +258,12 @@ export function PoliciesSection({
   const headerCount = isLoading || loadError ? '—' : filtered.length
 
   return (
-    <div className="policy-library">
-      <header className="library-header">
-        <div className="library-title">
-          <h1>Policies</h1>
-          <span className="library-total" data-testid="policy-library-count">
-            {headerCount}
-            {!isLoading && !loadError && <span className="sr-only"> {countWord}</span>}
-          </span>
-        </div>
-        {!isLoading && !loadError && canCreate && !isEmptyLibrary && (
+    <MainPage className="policy-library">
+      <MainPageHeader
+        title="Policies"
+        countTestId="policy-library-count"
+        count={<>{headerCount}{!isLoading && !loadError && <span className="sr-only"> {countWord}</span>}</>}
+        actions={!isLoading && !loadError && canCreate && !isEmptyLibrary && (
           <Button
             className="primary-action library-new"
             size={isMobile ? 'icon' : 'default'}
@@ -277,7 +274,7 @@ export function PoliciesSection({
             {!isMobile && 'New policy'}
           </Button>
         )}
-      </header>
+      />
 
       {loadError && policies.length > 0 && (
         <StateNotice
@@ -584,7 +581,7 @@ export function PoliciesSection({
         onEdit={onEdit}
         onDelete={onDelete}
       />
-    </div>
+    </MainPage>
   )
 }
 

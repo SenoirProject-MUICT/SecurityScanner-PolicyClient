@@ -15,7 +15,7 @@ import { GithubSyncMenu, GithubSyncNotice } from '@/components/github-sync'
 import { LinkRepositoriesDialog } from '@/components/link-repositories-dialog'
 import { GithubConnectState } from '@/components/github/connect-state'
 import { Avatar } from '@/components/ui/avatar'
-import { PageHeading } from '@/components/page-heading'
+import { MainPage, MainPageHeader } from '@/components/main-page'
 import { RepositoryList, RepositoryListSkeleton } from '@/components/repository-list'
 import { useDisconnectedRepositories } from '@/libs/disconnected-history/hooks'
 import { formatAsOf } from '@/libs/repositories/format'
@@ -168,8 +168,8 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
   </ToggleGroup>
   const keptList = (leading: ReactNode) => <DisconnectedRepositories repositories={kept.repositories} isLoading={kept.isLoading} isError={keptFailed} onRetry={() => void kept.refetch()} leading={leading} hasConnected={isConnected} />
 
-  return <div className="w-full">
-    <PageHeading titleRef={headingRef} title="Repository" description={description} actions={actions || connect || (isPending ? <span className="block h-9 sm:h-9" aria-hidden="true" /> : null)} />
+  return <MainPage>
+    <MainPageHeader titleRef={headingRef} title="Repository" description={description} actions={actions || connect} />
     {(isConnected || onlyKept) && children}
     {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>}
     {importing && importingAccount && <ImportNotice connection={importingAccount} count={importingAccount.repositories.filter((repository) => repository.isLinked).length} canManage={canConnectGitHub} onChoose={() => setLinkTargetId(importingAccount.id)}>
@@ -214,7 +214,7 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
             </>}
 
     <LinkRepositoriesDialog connectionId={linkTargetId} onClose={() => setLinkTargetId(null)} />
-  </div>
+  </MainPage>
 }
 
 /** Why the page is only history, and who can bring the repositories back. */

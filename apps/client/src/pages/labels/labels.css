@@ -1,8 +1,4 @@
 .labels-page { container-type: inline-size; }
-.labels-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.labels-header h1 { margin: 0; color: var(--foreground); font-size: 18px; font-weight: 600; letter-spacing: -.3px; line-height: 1.3; }
-.labels-total { color: var(--muted-foreground); font-size: 14px; }
-.labels-header-actions { display: flex; gap: 8px; margin-left: auto; }
 .labels-page .labels-pill { height: 34px; padding-inline: 14px; border-radius: 999px; }
 
 .labels-filter { position: relative; width: 280px; margin-bottom: 12px; }
@@ -72,6 +68,6 @@ button.labels-name:hover .labels-chip { border-color: var(--muted-foreground); }
 
 /* Too narrow for the title and both buttons: give the buttons their own full row. */
 @container (max-width: 420px) {
-  .labels-header-actions { width: 100%; }
-  .labels-header-actions > button { flex: 1; }
+  .labels-page .main-page-actions { width: 100%; }
+  .labels-page .main-page-actions > button { flex: 1; }
 }
