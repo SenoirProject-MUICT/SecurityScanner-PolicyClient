@@ -67,7 +67,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           affected=$(pnpm -s nx show projects --affected --json)
-          echo "affected=$(jq -c . <<<"$affected")" >> "$GITHUB_OUTPUT"
+          # Plus the projects whose tests read a file of another project (ci-rules.yml "watch:").
+          watched=$(git diff --name-only "$NX_BASE" "$NX_HEAD" | node scripts/ci/watched-projects.mjs)
+          echo "affected=$(jq -c --argjson watched "$watched" '. + $watched | unique' <<<"$affected")" >> "$GITHUB_OUTPUT"
       # The labels shown on the pull request (Client changes, ...). Not used to decide anything.
       - id: labels
         if: github.event_name == 'pull_request'

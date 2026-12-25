@@ -111,6 +111,11 @@ jobs:
     choice: "*"
     why: Runs in ci-notify.yml via workflow_run; skipped quietly when DISCORD_WEBHOOK_URL is not set.
 
+# Files a project's tests read although another project owns them. A change to one makes the project
+# affected for pull requests (scripts/ci/watched-projects.mjs), so its tests run.
+watch:
+  backend: apps/client/src/libs/labels/tone.ts
+
 # When notify posts: always, changes (only on failure and on recovery) or never.
 notify:
   push: always
