@@ -46,7 +46,7 @@ test.describe('Renaming a label', () => {
     await editButton(page).click()
     await nameField(page).fill('compliance')
     await page.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByRole('alert')).toHaveText('A label with this name already exists.')
+    await expect(page.getByRole('alert')).toContainText('“Compliance” already exists.')
     await page.getByRole('button', { name: 'Cancel' }).click()
     await expect(labelRow(page, 'Security')).toContainText('2 policies')
   })
@@ -64,7 +64,7 @@ test.describe('Renaming a label', () => {
     await editButton(page).click()
     await nameField(page).fill('retention')
     await nameField(page).press('Enter')
-    await expect(page.getByRole('alert')).toHaveText('Could not update policies that use this label. Try again.')
+    await expect(page.getByRole('alert')).toHaveText('The label wasn’t saved. Check your connection, then try again.')
     await expect(nameField(page)).toHaveValue('retention')
   })
 

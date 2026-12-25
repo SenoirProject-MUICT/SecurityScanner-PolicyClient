@@ -5,11 +5,11 @@ export const apiLabelRepository: LabelRepository = {
   list(workspaceId) {
     return apiRequest<PolicyLabel[]>(`${ApiRoute.labels.collection}?${queryString({ workspace_id: workspaceId })}`)
   },
-  create(name, _ownerId, _createdBy, workspaceId) {
-    return apiRequest<PolicyLabel>(`${ApiRoute.labels.collection}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { name } })
+  create(input, _ownerId, _createdBy, workspaceId) {
+    return apiRequest<PolicyLabel>(`${ApiRoute.labels.collection}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: input })
   },
-  update(id, name, workspaceId) {
-    return apiRequest<PolicyLabel>(`${ApiRoute.labels.item(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Patch, data: { name } })
+  update(id, input, workspaceId) {
+    return apiRequest<PolicyLabel>(`${ApiRoute.labels.item(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Patch, data: input })
   },
   async delete(id, workspaceId) {
     await apiRequest<void>(`${ApiRoute.labels.item(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Delete })

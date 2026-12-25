@@ -29,7 +29,7 @@ test.describe('Creating a label', () => {
     await page.getByRole('button', newLabel).click()
     await nameField(page).fill('security')
     await page.getByRole('button', { name: 'Create label' }).click()
-    await expect(page.getByRole('alert')).toHaveText('A label with this name already exists.')
+    await expect(page.getByRole('alert')).toContainText('“Security” already exists.')
     await expect(nameField(page)).toHaveValue('security')
   })
 
