@@ -6,7 +6,6 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import pytest
-from postgrest.exceptions import APIError
 
 from tests.integration.test_delete_history import held
 from tests.integration.test_disconnected_repositories import psql_command
@@ -323,16 +322,16 @@ def test_a_failure_halfway_changes_nothing(team, db, change):
         f"execute function public.{refuse}();"
     )
     try:
-        with pytest.raises(APIError, match="halfway"):
-            if change == "merge":
-                merge(team.admin, team, auth, soc2)
-            elif change == "delete":
-                delete(team.admin, team, auth, remove_from_policies=True)
-            else:
-                choose(team.admin, team, soc2, add=policies)
+        if change == "merge":
+            response = merge(team.admin, team, auth, soc2)
+        elif change == "delete":
+            response = delete(team.admin, team, auth, remove_from_policies=True)
+        else:
+            response = choose(team.admin, team, soc2, add=policies)
     finally:
         _sql(f"drop trigger {refuse} on public.policies;\ndrop function public.{refuse}();")
 
+    assert response.status_code == 500, response.text
     assert names(db, team) == ["auth", "soc2"]
     for policy in policies:
         assert row(db, policy)["labels"] == ["auth"]
