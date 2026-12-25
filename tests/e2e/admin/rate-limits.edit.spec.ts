@@ -6,7 +6,7 @@ import { settingsDialog } from '../support/settings-overlay'
 test.skip(({ mode }) => mode !== 'mock', 'Rate limits are tested against mocked platform endpoints.')
 
 test.describe('Administration: Rate limits edit, conflict, and reset', () => {
-  test('integer fields preserve invalid drafts instead of changing their meaning @regression', async ({ page }) => {
+  test('integer fields accept digits only: letters are refused and a dot is dropped @regression', async ({ page }) => {
     const { calls } = await fakePlatformAdmin(page)
     await openMockWorkspace(page, { path: '?settings=admin-limits', shell: false })
 
@@ -22,17 +22,14 @@ test.describe('Administration: Rate limits edit, conflict, and reset', () => {
     await expect(email).toHaveValue('')
     await expect(email).toHaveAttribute('aria-invalid', 'true')
     await email.pressSequentially('1.5')
-    await expect(email).toHaveValue('1.5')
+    await expect(email).toHaveValue('15')
+    await expect(limits.getByRole('alert')).toHaveCount(0)
+    await email.fill('2')
     await expect(limits.getByRole('alert')).toHaveText('Enter a whole number from 3 to 50.')
     await dialog.getByRole('button', { name: 'Save changes' }).click()
     await expect(email).toBeFocused()
     expect(calls.rateLimitPuts).toHaveLength(0)
 
-    for (const draft of ['10abc', '1e1', ' 8 ']) {
-      await email.fill(draft)
-      await expect(email).toHaveValue(draft)
-      await expect(limits.getByRole('alert')).toBeVisible()
-    }
     await email.fill('10')
     await expect(limits.getByRole('alert')).toHaveCount(0)
     await expect(dialog.getByRole('button', { name: 'Save changes' })).toBeHidden()

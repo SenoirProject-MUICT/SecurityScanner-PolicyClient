@@ -22,6 +22,7 @@ SECONDS = {
     "test_github_app_setup.py": 9,
     "test_github_connect.py": 39,
     "test_github_setup_state_migration.py": 24,
+    "test_label_colours_migration.py": 16,
     "test_labels.py": 13,
     "test_members.py": 36,
     "test_notification_preferences.py": 7,

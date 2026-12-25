@@ -12,6 +12,7 @@ from policydesk_api.services.avatars import add_avatar_urls
 
 MIN_LABEL_LENGTH = 2
 MAX_LABEL_LENGTH = 32
+MAX_DESCRIPTION_LENGTH = 140
 DUPLICATE_LABEL = "A label with this name already exists."
 WRITE_LABELS = "Only a security admin or the owner can manage labels."
 
@@ -24,12 +25,26 @@ def list_labels(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
     )
 
 
-def create_label(user: AuthenticatedUser, workspace_id: str, raw_name: str) -> dict:
+def create_label(
+    user: AuthenticatedUser,
+    workspace_id: str,
+    raw_name: str,
+    *,
+    color: str | None = None,
+    description: str | None = None,
+) -> dict:
     name = _clean_name(raw_name)
+    description = _clean_description(description)
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_LABELS)
     try:
         row = repository.create_label_row(
-            get_admin_client(), workspace_id, user.id, user.name, name
+            get_admin_client(),
+            workspace_id,
+            user.id,
+            user.name,
+            name,
+            color=color,
+            description=description,
         )
     except APIError as error:
         if error.code == "23505":
@@ -38,11 +53,27 @@ def create_label(user: AuthenticatedUser, workspace_id: str, raw_name: str) -> d
     return _map_label(row)
 
 
-def update_label(user: AuthenticatedUser, workspace_id: str, label_id: str, raw_name: str) -> dict:
+def update_label(
+    user: AuthenticatedUser,
+    workspace_id: str,
+    label_id: str,
+    raw_name: str,
+    *,
+    color: str | None = None,
+    description: str | None = None,
+) -> dict:
     name = _clean_name(raw_name)
+    description = _clean_description(description)
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_LABELS)
     try:
-        row = repository.rename_label_row(get_admin_client(), workspace_id, label_id, name)
+        row = repository.rename_label_row(
+            get_admin_client(),
+            workspace_id,
+            label_id,
+            name,
+            color=color,
+            description=description,
+        )
     except APIError as error:
         if error.code == "23505":
             raise HTTPException(status_code=409, detail=DUPLICATE_LABEL) from error
@@ -80,11 +111,24 @@ def _clean_name(raw_name: str) -> str:
     return name
 
 
+def _clean_description(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    description = raw.strip()
+    if len(description) > MAX_DESCRIPTION_LENGTH:
+        raise HTTPException(
+            status_code=422, detail=f"Use {MAX_DESCRIPTION_LENGTH} characters or fewer."
+        )
+    return description
+
+
 def _map_label(row: dict) -> dict:
     return {
         "id": row["id"],
         "workspaceId": row["workspace_id"],
         "name": row["name"],
+        "color": row["color"],
+        "description": row["description"],
         "ownerId": row.get("owner_id") or "",
         "createdBy": row.get("created_by") or "",
         "createdAt": row["created_at"],

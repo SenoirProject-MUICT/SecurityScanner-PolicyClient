@@ -16,23 +16,27 @@ def list_label_rows(client: Any, workspace_id: str) -> list[dict]:
 
 
 def create_label_row(
-    client: Any, workspace_id: str, owner_id: str, created_by: str, name: str
+    client: Any,
+    workspace_id: str,
+    owner_id: str,
+    created_by: str,
+    name: str,
+    *,
+    color: str | None = None,
+    description: str | None = None,
 ) -> dict:
-    return (
-        client.table("policy_labels")
-        .insert(
-            {
-                "name": name,
-                "workspace_id": workspace_id,
-                "owner_id": owner_id,
-                "created_by": created_by,
-            }
-        )
-        .select("*")
-        .single()
-        .execute()
-        .data
-    )
+    values = {
+        "name": name,
+        "workspace_id": workspace_id,
+        "owner_id": owner_id,
+        "created_by": created_by,
+    }
+    # Left out, not null: the database works out the colour and the description is empty.
+    if color is not None:
+        values["color"] = color
+    if description is not None:
+        values["description"] = description
+    return client.table("policy_labels").insert(values).select("*").single().execute().data
 
 
 def get_label_row(client: Any, label_id: str, workspace_id: str) -> dict | None:
@@ -59,14 +63,24 @@ def count_policies_with_label(client: Any, workspace_id: str, label_name: str) -
     )
 
 
-def rename_label_row(admin: Any, workspace_id: str, label_id: str, name: str) -> dict | None:
+def rename_label_row(
+    admin: Any,
+    workspace_id: str,
+    label_id: str,
+    name: str,
+    *,
+    color: str | None = None,
+    description: str | None = None,
+) -> dict | None:
     rows = (
         admin.rpc(
-            "rename_policy_label",
+            "update_policy_label",
             {
                 "p_workspace_id": workspace_id,
                 "p_label_id": label_id,
                 "p_new_name": name,
+                "p_color": color,
+                "p_description": description,
             },
         )
         .execute()
