@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request
 
+from policydesk_api.core.audit_actor import record_user
 from policydesk_api.core.supabase import create_user_client
 from supabase import Client
 
@@ -50,6 +51,7 @@ def get_current_user(
         raise HTTPException(
             status_code=401, detail="Your session is invalid or expired. Sign in again."
         )
+    record_user(str(user.id))
     metadata = user.user_metadata or {}
     name = metadata.get("full_name") or metadata.get("name") or (user.email or "").split("@")[0]
     return AuthenticatedUser(
