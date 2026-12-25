@@ -538,7 +538,7 @@ export function PoliciesSection({
           kind="empty"
           size="page"
           title="Write your first policy"
-          description="A policy is a rule in plain words. Once it’s on, every pull request in this workspace is checked against it."
+          description="A policy is a rule in plain words. Write it once, and your team and your tools can read it."
           action={{ label: 'New policy', icon: Plus, onClick: onCreate }}
           secondaryAction={
             onOpenStarters ? { label: 'Use a starter policy', onClick: onOpenStarters } : undefined

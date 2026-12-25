@@ -117,7 +117,7 @@ export function GithubConnection() {
       <strong className="app-settings-heading">Not connected</strong>
       {canConnect
         ? <>
-          <p className="app-settings-github-description">Connect your own GitHub account or organization so Zentra can review its pull requests against your policies. Your policies work without it.</p>
+          <p className="app-settings-github-description">Connect your own GitHub account or organization to see scan results for its pull requests and decide what is safe. Your policies work without it.</p>
           <div className="app-settings-github-actions">
             <Button type="button" data-github-focus className={`${buttonClass} settings-button-primary app-settings-connect`} disabled={isConnecting} onClick={() => void startConnect()}>
               {connectLabel(isConnecting, 'Connect GitHub')}

@@ -130,7 +130,7 @@ function GithubPicker({ open, onClose, onContinue, returnError = null, confirmRe
       ? 'Nothing was saved, so you can try again.'
       : confirmReplace
         ? 'Zentra will create a new GitHub app and use it instead of the current one. Repositories linked through the old app stop syncing until they are connected again.'
-        : 'Zentra can review pull requests against your policies. This is optional, and you can do it later in Settings.'
+        : 'Zentra can show scan results for your pull requests and let a person decide what is safe. This is optional, and you can do it later in Settings.'
 
   const content: ReactNode = step === 'picker'
     ? <>

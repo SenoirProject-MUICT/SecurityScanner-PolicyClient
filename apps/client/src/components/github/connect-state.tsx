@@ -69,7 +69,7 @@ function Empty({ isConnecting, takeFocus, onConnect }: Pick<Props, 'isConnecting
   const quiet = visibility !== 'private' ? 'GitHub opens in this tab and asks which account.'
     : isPlatformOwner ? <>{privateNote} <button type="button" className="pk-link" onClick={(event) => openSettings('admin-github', event.currentTarget)}>Make it public</button></>
     : `${privateNote} Ask the platform owner to make it public.`
-  return <StateView kind="empty" illustration={<ConnectIllustration />} title="Review pull requests against your policies"
+  return <StateView kind="empty" illustration={<ConnectIllustration />} title="See scan results for your pull requests"
     description="Connect the GitHub account or organization this workspace works in, and its pull requests appear here."
     action={connectAction('Connect GitHub', isConnecting, () => onConnect())} quiet={quiet} />
 }

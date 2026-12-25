@@ -17,7 +17,7 @@ function demoData(): AppNotification[] {
   })
   const acme = { id: 'demo-workspace', name: 'Acme Security' }
   return [
-    make(1, 4 * MINUTE, { category: 'workspace', type: 'workspace.pr_needs_attention', title: 'Pull request #142 in acme/payments-api needs review', body: 'Scanner verdict: 2 policy matches need a decision.', link: '/repositories', workspace: acme }),
+    make(1, 4 * MINUTE, { category: 'workspace', type: 'workspace.pr_needs_attention', title: 'Pull request #142 in acme/payments-api needs review', body: 'Scanner verdict: 2 findings need a decision.', link: '/repositories', workspace: acme }),
     make(2, HOUR, { category: 'workspace', type: 'workspace.github_sync_failed', title: 'GitHub sync failed for acme/web', body: 'The GitHub App can no longer read this repository. Reconnect it in Repositories.', link: '/repositories', workspace: acme }),
     make(3, 2 * HOUR, { category: 'workspace', type: 'workspace.invitation_received', title: 'Pim invited you to Northwind Platform as Reviewer', link: '/' }),
     make(4, 26 * HOUR, { category: 'app', type: 'app.update_available', title: 'Zentra 2.4.0 is available', body: 'Start the update from Settings > Administration > App update.', link: '/?settings=admin-update' }),
