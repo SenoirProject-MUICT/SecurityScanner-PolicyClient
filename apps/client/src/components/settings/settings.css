@@ -23,17 +23,6 @@ label.settings-row-title { cursor: pointer; }
 .settings-row-control { display: grid; min-width: 0; max-width: 400px; gap: 8px; }
 .settings-row.is-wide .settings-row-control { max-width: 520px; }
 
-/* Buttons: 36px on desktop, 44px on phone; primary is accent filled, secondary is outlined, ghost is bare. */
-.settings-button { display: inline-flex; height: 36px; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; color: var(--text-primary); background: var(--surface-panel); border: 1px solid var(--border-control); border-radius: var(--radius-control); font-size: var(--type-base); font-weight: 500; line-height: var(--leading-base); text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
-.settings-button svg { width: 16px; height: 16px; flex: 0 0 auto; }
-.settings-button-sm { padding-inline: 10px; font-size: var(--type-sm); }
-.settings-button-primary { color: var(--brand-foreground); background: var(--brand); border-color: var(--brand); }
-.settings-button-primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
-.settings-button-secondary:hover:not(:disabled) { background: var(--surface-hover); }
-.settings-button-ghost { color: var(--text-secondary); background: transparent; border-color: transparent; }
-.settings-button-ghost:hover:not(:disabled) { color: var(--text-primary); background: var(--surface-hover); }
-.settings-button:disabled, .settings-button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
-
 /* Inputs and field errors */
 .settings-input { height: 36px; padding: 0 12px; color: var(--text-primary); background: var(--surface-input); border: 1px solid var(--border-control); border-radius: var(--radius-control); font-size: var(--type-base); line-height: var(--leading-base); }
 .settings-input:disabled { color: var(--action-disabled-text); background: var(--action-disabled-surface); border-color: var(--action-disabled-border); opacity: 1; }
@@ -54,7 +43,6 @@ label.settings-row-title { cursor: pointer; }
   .settings-header h1 { font-size: var(--type-lg); line-height: var(--leading-lg); }
   .settings-row { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 0; }
   .settings-row-control, .settings-row.is-wide .settings-row-control { max-width: none; }
-  .settings-button, .settings-button-sm { height: 44px; font-size: var(--type-base); }
   .settings-input { height: 44px; font-size: 16px; }
   .settings-static-value { padding: 10px 0; }
 }

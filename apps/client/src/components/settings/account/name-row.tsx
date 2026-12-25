@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { useAuthMutations } from '@/libs/auth/hooks'
+import '@/components/settings/settings-button.css'
 
 const MAX_NAME_LENGTH = 60
 

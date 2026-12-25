@@ -22,6 +22,7 @@ import { sectionById } from '../../sections'
 import { AdminLostAccess } from './admin-lost-access'
 import { RecentChanges } from './recent-changes'
 import './admin.css'
+import '@/components/settings/settings-button.css'
 
 const POLL_MS = 1500
 

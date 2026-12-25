@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge'
 import { useLabelColor } from '@/libs/labels/hooks'
+import './policy-label-badge.css'
 
 export function PolicyLabelBadge({ label, className }: { label: string; className?: string }) {
   const color = useLabelColor(label)

@@ -13,6 +13,7 @@ import type { PreferencesInput } from '@/libs/notifications/types'
 import { useReportDirty } from '../settings-context'
 import { SectionHeader } from '../section-header'
 import { sectionById } from '../sections'
+import '@/components/settings/settings-button.css'
 
 export default function NotificationsSection() {
   const { query, save } = useNotificationPreferences()

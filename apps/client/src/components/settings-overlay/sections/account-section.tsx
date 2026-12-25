@@ -14,6 +14,7 @@ import { useReportDirty } from '../settings-context'
 import { SectionHeader } from '../section-header'
 import { sectionById } from '../sections'
 import '@/components/settings/account/account.css'
+import '@/components/settings/settings-button.css'
 
 export default function AccountSection() {
   const { user } = useAuth()

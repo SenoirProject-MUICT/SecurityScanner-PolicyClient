@@ -13,6 +13,7 @@ import type { RuleRole, WorkspaceRule } from '@/libs/notifications/types'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { SettingsPageHeader } from './settings-page-header'
 import { sectionTitles } from './sections'
+import '@/components/settings/settings-button.css'
 
 type Edit = { enabled?: boolean; roles?: RuleRole[] }
 const sameRoles = (a: RuleRole[], b: RuleRole[]) => a.length === b.length && a.every((role) => b.includes(role))

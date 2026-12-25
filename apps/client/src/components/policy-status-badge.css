@@ -1,0 +1,8 @@
+/* The status mark. Contextual sizes live with the screens that need them. */
+.policy-status-mark { width: 15px; height: 15px; flex: 0 0 auto; color: var(--text-muted); }
+.policy-status-mark.status-active { color: var(--success-text); }
+.policy-status-mark.status-scheduled { color: var(--info-text, var(--text-secondary)); }
+.policy-status-mark.status-pending { color: var(--warning-text); }
+.policy-status-mark.status-rejected { color: var(--danger-text); }
+.policy-status-mark.status-draft,
+.policy-status-mark.status-inactive { color: var(--text-muted); }

@@ -30,6 +30,7 @@ import { AdminLostAccess } from './admin-lost-access'
 import { RecentChanges } from './recent-changes'
 import { AdminSaveBar } from './save-bar'
 import './admin.css'
+import '@/components/settings/settings-button.css'
 
 type FieldConfig = {
   key: RateLimitKey
