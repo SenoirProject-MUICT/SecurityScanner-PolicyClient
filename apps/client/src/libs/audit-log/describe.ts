@@ -30,9 +30,12 @@ const words = (value: string) => {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }
 const word = (value: unknown) => { const found = text(value); return found === null ? null : words(found) }
-const list = (value: unknown, one: (item: unknown) => string | null) => {
+/** The server caps a long list and sends how many there were beside it. */
+const list = (value: unknown, one: (item: unknown) => string | null, total?: unknown) => {
   const items = Array.isArray(value) ? value.map(one).filter((item) => item !== null) : []
-  return items.length ? items.join(', ') : null
+  if (!items.length) return null
+  const rest = (number(total) ?? 0) - (value as unknown[]).length
+  return `${items.join(', ')}${rest > 0 ? ` and ${rest.toLocaleString('en-US')} more` : ''}`
 }
 const yesNo = (yes: string, no: string) => (value: unknown) => typeof value === 'boolean' ? (value ? yes : no) : null
 const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`
@@ -50,7 +53,12 @@ const role = (value: unknown) => {
   return Object.hasOwn(roleLabels, found) ? roleLabels[found as keyof typeof roleLabels] : words(found)
 }
 const method = (value: unknown) => value === 'merge' ? 'Merge commit' : word(value)
-const format = (value: unknown) => text(value)?.toUpperCase() ?? null
+const scanModes = new Map([['pr', 'Changes in a pull request'], ['full-scan', 'Full scan']])
+const mode = (value: unknown) => { const found = text(value); return found === null ? null : scanModes.get(found) ?? words(found) }
+/** The training page's names for its download formats. */
+const formatNames = new Map([['messages', 'chat messages'], ['sharegpt', 'ShareGPT conversations'], ['alpaca', 'Alpaca'], ['csv', 'CSV'], ['full', 'full records']])
+const format = (value: unknown) => { const found = text(value); return found === null ? null : formatNames.get(found) ?? found }
+const riskKey = (value: unknown) => word(text(value)?.replaceAll('-', ' '))
 
 const part = (details: Details, side: 'before' | 'after') => { const found = details[side]; return isRecord(found) ? found : {} }
 const after = (details: Details, key: string) => { const changed = part(details, 'after'); return key in changed ? changed[key] : details[key] }
@@ -93,7 +101,7 @@ function fromTo(details: Details, key: string, one: (value: unknown) => string |
   const next = one(after(details, key))
   return old === null || next === null ? [] : [plain(' from '), name(old), plain(' to '), name(next)]
 }
-const decision = (details: Details) => text(details.decision)?.toLowerCase() ?? null
+const decision = (details: Details) => text(after(details, 'decision'))?.toLowerCase() ?? null
 
 const sentences = new Map<string, Sentence>([
   ['policy.created', about('created the policy ')],
@@ -126,6 +134,7 @@ const sentences = new Map<string, Sentence>([
   ['member.invite_cancelled', alone('cancelled an invitation')],
   ['member.joined', (_, details) => [plain(details.invited === true ? 'joined the workspace by invitation' : details.invited === false ? 'joined the workspace with a join code' : 'joined the workspace')]],
   ['member.invite_declined', alone('declined an invitation')],
+  ['member.renamed', (_, details) => [plain('changed their name'), ...fromTo(details, 'name', text, strong)]],
   ['member.role_changed', (x, details) => [plain('changed '), x, plain('’s role'), ...fromTo(details, 'role', role)]],
   ['member.disabled', about('disabled ')],
   ['member.enabled', about('enabled ')],
@@ -197,7 +206,7 @@ const sentences = new Map<string, Sentence>([
   }],
   ['workspace.notification_rules_changed', alone('changed the notification rules')],
   ['audit.exported', (_, details) => {
-    const rows = number(details.row_count)
+    const rows = number(details.rows)
     return [plain(`downloaded ${rows === null ? 'entries' : plural(rows, 'entry', 'entries')} from the audit log`)]
   }],
 ])
@@ -241,37 +250,40 @@ export function doneBy(entry: AuditEntry) {
 /** The role the person held at the time, when the server stored it. */
 export const actorRole = (entry: AuditEntry) => entry.actor.kind === 'user' ? role(entry.actor.role) : null
 
-type Field = [key: string, label: string, format: (value: unknown) => string | null]
+type Field = [key: string, label: string, format: (value: unknown, total?: unknown) => string | null]
 
-const version: Field = ['version', 'Version', count]
+// A policy's version is a number; the scanner's is a name such as 1.4.0.
+const version: Field = ['version', 'Version', (value) => count(value) ?? text(value)]
 const severity: Field = ['severity', 'Severity', word]
 const expires: Field = ['expires_at', 'Expires', day]
 const onOff = yesNo('On', 'Off')
+const listOf = (one: (item: unknown) => string | null) => (value: unknown, total?: unknown) => list(value, one, total)
+const changedFields: Field = ['changed_fields', 'Changed', listOf(word)]
 
-const reviewFields: Field[] = [['assignee', 'Reviewer', text], ['decision', 'Decision', word], severity, ['risk_keys', 'Risk types', (value) => list(value, word)], ['self_approval', 'Own pull request', yesNo('Yes', 'No')]]
+const reviewFields: Field[] = [['assignee', 'Reviewer', text], ['decision', 'Decision', word], severity, ['risk_keys', 'Risk types', listOf(riskKey)], ['self_approval', 'Own pull request', yesNo('Yes', 'No')]]
 const scannerFields: Field[] = [
-  ['pr_number', 'Pull request', (value) => number(value) === null ? null : `#${number(value)}`], ['mode', 'Mode', word], version,
+  ['pr_number', 'Pull request', (value) => number(value) === null ? null : `#${number(value)}`], ['mode', 'Mode', mode], version,
   ['workflow_path', 'Workflow file', text], ['check_name', 'Check name', text], ['artifact_name', 'Result file', text],
 ]
 /** The stored fields of each kind of action, by the part of the action before the dot. */
 const fields = new Map<string, Field[]>([
   ['policy', [
-    ['changed_fields', 'Changed', (value) => list(value, word)], ['status', 'Status', word], severity,
-    ['labels', 'Labels', (value) => list(value, text)], ['effective_from', 'Effective from', day], ['effective_until', 'Effective until', day],
+    changedFields, ['name', 'Name', text], ['status', 'Status', word], severity,
+    ['labels', 'Labels', listOf(text)], ['effective_from', 'Effective from', day], ['effective_until', 'Effective until', day],
     version, ['self_approved', 'Own change', yesNo('Yes', 'No')], ['has_note', 'Note', yesNo('Written', 'None')],
   ]],
-  ['label', [['name', 'Name', text], ['color', 'Colour', word], ['into', 'Merged into', text], ['policy_count', 'Policies changed', count], ['added', 'Policies added', count], ['removed', 'Policies removed', count]]],
-  ['member', [['role', 'Role', role], ['status', 'Status', word], ['owner', 'Owner', text]]],
+  ['label', [changedFields, ['name', 'Name', text], ['color', 'Colour', word], ['into', 'Merged into', text], ['policy_count', 'Policies changed', count], ['added', 'Policies added', count], ['removed', 'Policies removed', count]]],
+  ['member', [['name', 'Name', text], ['role', 'Role', role], ['status', 'Status', word], ['owner', 'Owner', text], ['account_id', 'Account ID', text]]],
   ['join_code', [expires]],
-  ['api_key', [['scopes', 'Access', (value) => list(value, text)], expires]],
-  ['github', [['account', 'Account', text], ['reason', 'Why', word]]],
+  ['api_key', [['scopes', 'Access', listOf(text)], expires]],
+  ['github', [['account', 'Account', text], ['approved_by', 'Approved by', text], ['reason', 'Why', word]]],
   ['scanner', scannerFields],
   ['pull_request', [['method', 'Method', method]]],
   ['review', reviewFields],
-  ['training', [['format', 'Format', format], ['count', 'Samples', count], ['days', 'File text kept', days]]],
+  ['training', [['format', 'Format', (value) => { const found = format(value); return found === null ? null : found.charAt(0).toUpperCase() + found.slice(1) }], ['count', 'Samples', count], ['days', 'File text kept', days]]],
   ['repository', [['review_count', 'Reviews deleted', count]]],
   ['workspace', [['name', 'Name', text], ['returned_to_draft', 'Moved back to draft', (value) => number(value) === null ? null : plural(number(value)!, 'policy', 'policies')]]],
-  ['audit', [['row_count', 'Entries', count]]],
+  ['audit', [['rows', 'Entries', count]]],
 ])
 
 /** On/off fields whose words depend on the action. */
@@ -281,13 +293,16 @@ const switches = new Map<string, Field>([
   ['workspace.self_approval_changed', ['enabled', 'Deciding on own pull requests', yesNo('Allowed', 'Not allowed')]],
 ])
 
+/** An entry that GitHub caused may say which delivery it came with, whatever was changed. */
+const delivery: Field = ['delivery_id', 'GitHub delivery', text]
+
 /** The fields of an open entry, leaving out every empty one. */
 export function detailRows(entry: AuditEntry): DetailRow[] {
   const toggle = switches.get(entry.action)
-  const known = [...(toggle ? [toggle] : []), ...(fields.get(entry.action.split('.')[0]) ?? [])]
+  const known = [...(toggle ? [toggle] : []), ...(fields.get(entry.action.split('.')[0]) ?? []), delivery]
   return known.flatMap(([key, label, one]): DetailRow[] => {
-    const old = one(before(entry.details, key))
-    const next = one(after(entry.details, key))
+    const old = one(before(entry.details, key), before(entry.details, `${key}_total`))
+    const next = one(after(entry.details, key), after(entry.details, `${key}_total`))
     if (old !== null && next !== null && old !== next) return [{ label, before: old, after: next }]
     const value = next ?? old
     return value === null ? [] : [{ label, value }]

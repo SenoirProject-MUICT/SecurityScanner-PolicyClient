@@ -93,13 +93,15 @@ export const mockAuditRepository: AuditRepository = {
     const wait = Number(flag('mock-audit-rate-limit'))
     if (wait) throw new ApiError('Too many downloads.', 429, { retryAfterSeconds: wait })
     if (flag('mock-audit-over-limit')) throw new ApiError('Too many entries match.', 413)
+    if (flag('mock-audit-cut-short')) throw new ApiError('The audit log download was cut short. Try again.', 409)
     const rows = matching(workspaceId, query)
+    const { q, ...filters } = query
     const csv = [
-      ['UTC time', 'person', 'role', 'kind', 'action', 'outcome', 'target', 'before', 'after', 'details', 'entry ID', 'person ID', 'target ID'],
+      ['UTC time', 'person', 'person ID', 'role', 'kind', 'action', 'outcome', 'target', 'target ID', 'before', 'after', 'details', 'entry ID'],
       ...rows.map((entry) => {
         const { before, after, ...others } = entry.details
-        return [entry.occurred_at, entry.actor.name, entry.actor.role ?? '', entry.actor.kind, entry.action, entry.outcome, entry.target.label,
-          json(before), json(after), json(others), entry.id, entry.actor.id ?? '', entry.target.id ?? '']
+        return [entry.occurred_at, entry.actor.name, entry.actor.id ?? '', entry.actor.role ?? '', entry.actor.kind, entry.action, entry.outcome,
+          entry.target.label, entry.target.id ?? '', json(before), json(after), json(others), entry.id]
       }),
     ].map((row) => row.map(cell).join(',')).join('\r\n')
     const user = currentUser()
@@ -109,8 +111,9 @@ export const mockAuditRepository: AuditRepository = {
       occurred_at: new Date().toISOString(),
       actor: { kind: 'user', id: user?.id ?? null, name: user?.name ?? '', role: null },
       category: 'audit', action: 'audit.exported', outcome: 'succeeded',
-      target: { type: 'audit_log', id: null, label: '' },
-      details: { row_count: rows.length },
+      target: { type: 'workspace', id: workspaceId, label: '' },
+      // The typed search words are never kept, only that there was a search.
+      details: { rows: rows.length, filters: { ...filters, ...(q ? { name_search: true } : {}) } },
     }, ...entriesOf(workspaceId)]
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stored))
     return new Blob([csv], { type: 'text/csv' })

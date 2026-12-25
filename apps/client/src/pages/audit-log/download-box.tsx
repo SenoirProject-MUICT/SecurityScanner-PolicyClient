@@ -61,6 +61,7 @@ const failure = (error: Error) => {
     const minutes = Math.max(1, Math.ceil((error.retryAfterSeconds ?? 60) / 60))
     return `You can download again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
   }
+  if (error instanceof ApiError && error.status === 409) return 'The audit log download was cut short. Try again.'
   return 'The file couldn’t be prepared. Nothing was downloaded.'
 }
 

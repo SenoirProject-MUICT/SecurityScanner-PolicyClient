@@ -87,7 +87,9 @@ const sentences: [string, Record<string, unknown>, string][] = [
   ['workspace.self_approval_changed', { enabled: true }, 'Mina allowed people deciding on their own pull requests'],
   ['workspace.self_approval_changed', { enabled: false }, 'Mina stopped people deciding on their own pull requests'],
   ['workspace.notification_rules_changed', {}, 'Mina changed the notification rules'],
-  ['audit.exported', { row_count: 23 }, 'Mina downloaded 23 entries from the audit log'],
+  ['audit.exported', { rows: 23, filters: { category: 'labels' } }, 'Mina downloaded 23 entries from the audit log'],
+  ['member.renamed', change({ name: 'Mina S' }, { name: 'Mina Sato' }), 'Mina changed their name from Mina S to Mina Sato'],
+  ['training.downloaded', { count: 3, format: 'sharegpt' }, 'Mina downloaded 3 training samples as ShareGPT conversations'],
 ]
 
 test.describe('Audit log sentences', () => {
@@ -151,6 +153,30 @@ test.describe('Audit log sentences', () => {
     ])
     expect(leftOutNote(decided)).toBe('The written reason and the scanned text are in the review, not in the log.')
     expect(detailRows(entry('member.role_changed', { details: change({ role: 'reviewer' }, { role: 'security_admin' }) }))).toEqual([{ label: 'Role', before: 'Reviewer', after: 'Security admin' }])
+  })
+
+  test('shows the agreed server values in words @regression', () => {
+    const rows = (action: string, details: Record<string, unknown>) => detailRows(entry(action, { details }))
+    expect(rows('policy.edited', { changed_fields: ['name', 'labels'], changed_fields_total: 2, before: { name: 'Old', labels: ['a'], labels_total: 1 }, after: { name: 'New', labels: ['a', 'b'], labels_total: 23 } })).toEqual([
+      { label: 'Changed', value: 'Name, Labels' },
+      { label: 'Name', before: 'Old', after: 'New' },
+      { label: 'Labels', before: 'a', after: 'a, b and 21 more' },
+    ])
+    expect(rows('api_key.created', { scopes: ['policies:read'], scopes_total: 4 })).toEqual([{ label: 'Access', value: 'policies:read and 3 more' }])
+    expect(rows('review.decided', { risk_keys: ['prompt-injection'], risk_keys_total: 1 })).toEqual([{ label: 'Risk types', value: 'Prompt injection' }])
+    expect(rows('scanner.setup_pr_opened', { version: '1.4.0', mode: 'full-scan', pr_number: 57 })).toEqual([
+      { label: 'Pull request', value: '#57' }, { label: 'Mode', value: 'Full scan' }, { label: 'Version', value: '1.4.0' },
+    ])
+    expect(rows('scanner.setup_pr_opened', { mode: 'pr' })).toEqual([{ label: 'Mode', value: 'Changes in a pull request' }])
+    expect(rows('label.edited', { changed_fields: ['description'], changed_fields_total: 1 })).toEqual([{ label: 'Changed', value: 'Description' }])
+    expect(rows('member.account_relinked', change({ account_id: '1a2b' }, { account_id: '3c4d' }))).toEqual([{ label: 'Account ID', before: '1a2b', after: '3c4d' }])
+    expect(rows('member.renamed', change({ name: 'Mina S' }, { name: 'Mina Sato' }))).toEqual([{ label: 'Name', before: 'Mina S', after: 'Mina Sato' }])
+    expect(rows('github.connected', { account: 'fern', approved_by: 'octocat' })).toEqual([{ label: 'Account', value: 'fern' }, { label: 'Approved by', value: 'octocat' }])
+    expect(rows('audit.exported', { rows: 8, filters: {} })).toEqual([{ label: 'Entries', value: '8' }])
+    expect(say(entry('review.decision_edited', { details: change({ decision: 'risky' }, { decision: 'safe' }) }))).toBe('Mina changed the decision on X to safe')
+    // Any entry that GitHub caused may carry the delivery it came with; only the details show it.
+    expect(rows('member.disabled', { delivery_id: '72d3-11' })).toEqual([{ label: 'GitHub delivery', value: '72d3-11' }])
+    expect(say(entry('github.suspended', { details: { delivery_id: '72d3-11' } }))).not.toContain('72d3')
   })
 
   test('never lists a key, code, email, or text the server should not have sent @regression', () => {

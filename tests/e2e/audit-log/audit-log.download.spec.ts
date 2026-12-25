@@ -21,7 +21,7 @@ test.describe('Audit log download', () => {
     const [file] = await Promise.all([page.waitForEvent('download'), confirm(page).click()])
     expect(file.suggestedFilename()).toBe('zentra-audit-log-2026-12-26.csv')
     const csv = await readFile(await file.path(), 'utf8')
-    expect(csv.split('\r\n')[0]).toBe('"UTC time","person","role","kind","action","outcome","target","before","after","details","entry ID","person ID","target ID"')
+    expect(csv.split('\r\n')[0]).toBe('"UTC time","person","person ID","role","kind","action","outcome","target","target ID","before","after","details","entry ID"')
     expect(csv).toContain('skills-library #91')
     expect(csv).toContain('"actor-mina"')
     expect(csv).not.toContain('Priya Nair')
@@ -56,6 +56,16 @@ test.describe('Audit log download', () => {
     await downloadButton(page).click()
     await confirm(page).click()
     await expect(box(page).getByRole('alert')).toContainText('You can download again in 3 minutes.')
+  })
+
+  test('says when the file was cut short, and can try again @regression', async ({ page }) => {
+    await openAuditLog(page, { flags: { 'mock-audit-cut-short': '1' } })
+    await downloadButton(page).click()
+    await confirm(page).click()
+    await expect(box(page).getByRole('alert')).toHaveText('The audit log download was cut short. Try again.')
+    await setFlag(page, 'mock-audit-cut-short', null)
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Try again' }).click()])
+    expect(file.suggestedFilename()).toBe('zentra-audit-log-2026-12-26.csv')
   })
 
   test('offers no file above 50,000 entries, only narrower filters @regression', async ({ page }) => {
