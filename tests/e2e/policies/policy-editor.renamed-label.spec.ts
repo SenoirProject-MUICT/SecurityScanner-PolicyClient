@@ -5,10 +5,12 @@ import { api } from '../support/stack'
 
 /**
  * A policy that carries one label, and a way to rename that label "elsewhere" while the editor
- * is open. A rename does not raise the policy's version, in either data mode.
+ * is open. A rename does not raise the policy's version, in either data mode. `elsewhere` is a label
+ * that only another policy carries: it is not in the workspace's library.
  */
-async function labelledPolicy(page: Page, team: Team, mode: 'mock' | 'stack') {
+async function labelledPolicy(page: Page, team: Team, mode: 'mock' | 'stack', elsewhere?: string) {
   const id = await team.createPolicy('admin', 'Access control', 'draft')
+  const otherId = elsewhere ? await team.createPolicy('admin', 'Code review', 'draft') : undefined
   if (mode === 'stack') {
     const { people, workspaceId } = team as StackTeam
     const call = async (method: string, route: string, body?: unknown) => {
@@ -18,10 +20,11 @@ async function labelledPolicy(page: Page, team: Team, mode: 'mock' | 'stack') {
     }
     const label = await call('POST', '/labels', { name: 'Security' })
     await call('PUT', `/policies/${id}`, { name: 'Access control', labels: ['Security'], status: 'draft', expectedVersion: 1 })
+    if (otherId) await call('PUT', `/policies/${otherId}`, { name: 'Code review', labels: [elsewhere], status: 'draft', expectedVersion: 1 })
     return {
       id,
       rename: async () => { await call('PATCH', `/labels/${label.id}`, { name: 'Privacy' }) },
-      stored: async () => ((await call('GET', '/policies')) as { labels: string[] }[])[0].labels,
+      stored: async () => ((await call('GET', '/policies')) as { id: string; labels: string[] }[]).find((policy) => policy.id === id)?.labels,
     }
   }
   const setLabel = (name: string) => page.evaluate(([key, workspaceId, id, name]) => {
@@ -30,10 +33,14 @@ async function labelledPolicy(page: Page, team: Team, mode: 'mock' | 'stack') {
     localStorage.setItem(key, JSON.stringify(policies.map((policy) => policy.id === id ? { ...policy, labels: [name] } : policy)))
   }, [mockKeys.policies, team.workspaceId, id, name] as const)
   await setLabel('Security')
+  if (otherId) await page.evaluate(([key, otherId, label]) => {
+    const policies = JSON.parse(localStorage.getItem(key) ?? '[]') as { id: string; labels: string[] }[]
+    localStorage.setItem(key, JSON.stringify(policies.map((policy) => policy.id === otherId ? { ...policy, labels: [label] } : policy)))
+  }, [mockKeys.policies, otherId, elsewhere!] as const)
   return {
     id,
     rename: () => setLabel('Privacy'),
-    stored: () => page.evaluate((key) => (JSON.parse(localStorage.getItem(key) ?? '[]') as { labels: string[] }[])[0].labels, mockKeys.policies),
+    stored: () => page.evaluate(([key, id]) => (JSON.parse(localStorage.getItem(key) ?? '[]') as { id: string; labels: string[] }[]).find((policy) => policy.id === id)?.labels, [mockKeys.policies, id] as const),
   }
 }
 
@@ -84,5 +91,27 @@ test.describe('a label renamed while the policy is open', () => {
     await expect(editor).toBeHidden()
     await expect(page.getByRole('heading', { name: 'My local edit' })).toBeVisible()
     expect(await policy.stored()).toEqual(['Privacy'])
+  })
+
+  test('keeps a just-added label that only another policy carries @regression', async ({ team, mode }) => {
+    await team.setReview(false)
+    const page = await team.as('admin')
+    const policy = await labelledPolicy(page, team, mode, 'Legacy')
+    const editor = await openEditor(page, team, policy.id)
+    const labels = editor.getByRole('group', { name: 'Labels' })
+
+    await labels.getByRole('button', { name: 'Security' }).click()
+    const picker = page.getByRole('dialog', { name: 'Choose labels' })
+    await picker.getByRole('option', { name: 'Security' }).click()
+    await picker.getByRole('option', { name: 'Legacy' }).click()
+    await picker.getByRole('button', { name: 'Done' }).click()
+    await policy.rename()
+    await editor.getByRole('button', { name: 'Save as draft' }).click()
+
+    await expect(labels.getByRole('alert')).toContainText('was changed while you were editing')
+    await expect(labels.getByRole('button', { name: /Privacy.*Legacy/ })).toBeVisible()
+    await editor.getByRole('button', { name: 'Save as draft' }).click()
+    await expect(editor).toBeHidden()
+    expect(await policy.stored()).toEqual(['Privacy', 'Legacy'])
   })
 })

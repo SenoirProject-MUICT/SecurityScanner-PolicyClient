@@ -85,7 +85,7 @@ function HelpTip({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave, onReloadLatest }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'> & { labels?: string[] }; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number) => Promise<Policy>; onReloadLatest?: () => Promise<Policy | undefined> }) {
-  const { labels, refetch: refetchLabels } = useLabels()
+  const { labels, refetchNames } = useLabels()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const navigate = useWorkspaceNavigate()
   const [labelDialogOpen, setLabelDialogOpen] = useState(false)
@@ -234,13 +234,15 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
 
   /** Shows the policy's labels as they are now, keeping the person's additions and removals that still make sense. */
   async function loadCurrentLabels(chosen: string[], signal: AbortSignal) {
-    const [latest, library] = await Promise.all([onReloadLatest?.(), refetchLabels()])
+    // Policies first: the names are read from the refetched list.
+    const latest = await onReloadLatest?.()
+    const names = await refetchNames()
     if (!latest || signal.aborted) return
     const key = (label: string) => label.toLocaleLowerCase()
     const chosenKeys = new Set(chosen.map(key))
     const baseKeys = new Set(baseLabels.map(key))
     const removedKeys = new Set(baseLabels.map(key).filter((label) => !chosenKeys.has(label)))
-    const existingKeys = new Set([...(library.data ?? []).map((label) => label.name), ...latest.labels].map(key))
+    const existingKeys = new Set([...names, ...latest.labels].map(key))
     const kept = latest.labels.filter((label) => !removedKeys.has(key(label)))
     const keptKeys = new Set(kept.map(key))
     const added = chosen.filter((label) => !baseKeys.has(key(label)) && !keptKeys.has(key(label)) && existingKeys.has(key(label)))
