@@ -1,4 +1,4 @@
-from functools import lru_cache
+from functools import lru_cache, partial
 
 from policydesk_api.core.audit_actor import add_actor_header
 from policydesk_api.core.config import get_settings
@@ -28,7 +28,8 @@ class _ServiceClient(Client):
     @staticmethod
     def _init_postgrest_client(*args, **kwargs):
         postgrest = Client._init_postgrest_client(*args, **kwargs)
-        postgrest.session.event_hooks["request"].append(add_actor_header)
+        session = postgrest.session
+        session.event_hooks["request"].append(partial(add_actor_header, home=session.base_url))
         return postgrest
 
 

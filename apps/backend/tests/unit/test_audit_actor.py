@@ -23,6 +23,7 @@ import respx
 from fastapi import BackgroundTasks, FastAPI
 from fastapi.testclient import TestClient
 
+from policydesk_api.api import api_key_auth
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.core import audit_actor, maintenance_middleware
 from policydesk_api.core.supabase import create_user_client, get_admin_client
@@ -39,6 +40,8 @@ from policydesk_api.services import (
     github_webhooks,
     platform_setup,
     repository_connections,
+    review_requests,
+    scan_reconciliation,
 )
 
 HEADER = "x-zentra-actor"
@@ -61,6 +64,7 @@ class Sent:
     """What reached Supabase: the ``tag`` of each write and the header it carried."""
 
     requests: list[httpx.Request]
+    redirect: str | None = None  # where the next write is sent on to
 
     def actor(self, request: httpx.Request) -> dict | None:
         value = request.headers.get(HEADER)
@@ -96,10 +100,13 @@ def supabase(settings_env):
                     "created_at": "2026-01-01T00:00:00Z",
                 },
             )
+        if sent.redirect:
+            location, sent.redirect = sent.redirect, None
+            return httpx.Response(307, headers={"Location": location})
         return httpx.Response(200, json=[])
 
     with respx.mock(assert_all_called=False) as router:
-        router.route(host="db.test").mock(side_effect=answer)
+        router.route().mock(side_effect=answer)
         yield sent
 
 
@@ -296,6 +303,82 @@ def test_every_way_of_reaching_the_database_with_the_service_role_carries_it(sup
     assert [supabase.actor(request) for request in supabase.requests] == [
         {"kind": "system", "user_id": None, "request_id": "r1"}
     ] * 4
+
+
+@pytest.mark.parametrize(
+    ("location", "follows"),
+    [
+        ("https://db.test/rest/v1/moved", True),
+        ("https://elsewhere.test/rest/v1/probe", False),
+        ("http://db.test/rest/v1/probe", False),
+        ("https://db.test:8443/rest/v1/probe", False),
+    ],
+)
+def test_the_header_is_sent_only_to_the_configured_supabase(supabase, location, follows):
+    """The client follows redirects, and httpx drops only its own Authorization header on the way."""
+    supabase.redirect = location
+
+    with audit_actor.actor_scope("r1", kind="system"):
+        write("moved")
+
+    first, second = supabase.requests
+    actor = {"kind": "system", "user_id": None, "request_id": "r1"}
+    assert str(second.url) == location
+    assert supabase.actor(first) == actor
+    assert supabase.actor(second) == (actor if follows else None)
+
+
+# --- Work the server starts because someone looked ----------------------------------------------
+
+SYSTEM = {"kind": "system", "user_id": None, "request_id": None}
+
+
+def test_opening_a_review_request_reconciles_it_as_the_system(supabase, monkeypatch):
+    """It can create or reassign reviews, which the person looking did not do."""
+
+    def view(*args, **kwargs):
+        write("viewed")
+        return {"repositoryId": "repo-1", "number": 1, "headSha": "a" * 40}
+
+    def find_repository(*args):
+        write("reconciled")
+        return None
+
+    monkeypatch.setattr(review_requests, "get_review_request", view)
+    monkeypatch.setattr(scan_reconciliation.repository, "get_repository_row", find_repository)
+    monkeypatch.setattr(maintenance_middleware, "_is_allowlisted", lambda method, path: True)
+
+    response = TestClient(app).get(
+        "/api/v1/review-requests/request-1",
+        params={"workspace_id": "w-1"},
+        headers=bearer("ada"),
+    )
+
+    assert response.status_code == 200
+    assert supabase.writes() == {
+        "viewed": {
+            "kind": "user",
+            "user_id": user_id("ada"),
+            "request_id": response.headers["X-Request-ID"],
+        },
+        "reconciled": SYSTEM,
+    }
+
+
+def test_noting_that_an_api_key_was_used_is_the_systems(supabase, monkeypatch):
+    monkeypatch.setattr(
+        api_key_auth.repository, "touch_last_used", lambda client, key_id: write("touched")
+    )
+
+    with audit_actor.actor_scope("r1"):
+        audit_actor.record_user(user_id("ada"))
+        api_key_auth._record_last_used("key-1")
+        write("after")
+
+    assert supabase.writes() == {
+        "touched": SYSTEM,
+        "after": {"kind": "user", "user_id": user_id("ada"), "request_id": "r1"},
+    }
 
 
 @pytest.mark.parametrize(

@@ -62,12 +62,20 @@ def record_webhook() -> None:
         actor.kind, actor.user_id = "webhook", None
 
 
-def add_actor_header(request: httpx.Request) -> None:
-    """Request hook for the service-role client. Any value already there is replaced or removed."""
+def add_actor_header(request: httpx.Request, *, home: httpx.URL) -> None:
+    """Request hook for the service-role client. Any value already there is replaced or removed.
+
+    ``home`` is the configured Supabase. The client follows redirects and this runs on every hop, so
+    the header is added only for the same scheme, host and port.
+    """
     request.headers.pop(ACTOR_HEADER, None)
     actor = _current.get()
-    if actor and actor.kind:
+    if actor and actor.kind and _origin(request.url) == _origin(home):
         request.headers[ACTOR_HEADER] = json.dumps(
             {"kind": actor.kind, "user_id": actor.user_id, "request_id": actor.request_id},
             separators=(",", ":"),
         )
+
+
+def _origin(url: httpx.URL) -> tuple[str, str, int | None]:
+    return url.scheme, url.host, url.port
