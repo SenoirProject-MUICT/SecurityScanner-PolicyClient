@@ -29,7 +29,8 @@ export function useLabels() {
       if (!workspaceId) throw new Error('Choose a workspace before updating a label.')
       return updateLabel(id, name, workspaceId)
     },
-    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: labelQueryKeys.list(workspaceId) }), queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) })]) },
+    // A rename also adds a history line to each policy that has the label.
+    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: labelQueryKeys.list(workspaceId) }), queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), queryClient.invalidateQueries({ queryKey: policyQueryKeys.allHistory(workspaceId) })]) },
   })
   const removeMutation = useMutation({
     mutationKey: labelMutationKeys.remove(workspaceId),

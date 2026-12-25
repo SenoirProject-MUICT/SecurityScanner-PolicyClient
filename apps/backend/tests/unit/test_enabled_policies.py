@@ -404,4 +404,5 @@ def test_policy_editable_fields_is_shared_single_source_of_truth():
     assert editable <= set(
         PolicyPageResponse.model_fields["items"].annotation.__args__[0].model_fields
     )
-    assert set(policies_service.MATERIAL_FIELDS) == editable
+    # Labels sort the library; every other editable field, new ones too, needs approval again.
+    assert set(policies_service.MATERIAL_FIELDS) == editable - {"labels"}

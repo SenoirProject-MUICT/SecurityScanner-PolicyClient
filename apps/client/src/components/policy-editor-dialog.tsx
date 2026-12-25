@@ -324,8 +324,12 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   const isStarterDraft = !policy && Boolean(starter)
   const isPublished = Boolean(policy && isPolicyApproved(policy))
   const saveStatus: PolicySubmitStatus = isStarterDraft ? 'draft' : reviewEnabled ? 'pending' : 'active'
+  // An approved policy stays approved when its labels are all that changed, so saving then submits nothing.
+  const changedFields = Object.keys(form.formState.dirtyFields)
+  const onlyLabelsChanged = isPublished && changedFields.length === 1 && changedFields[0] === 'labels'
+  const submitsForApproval = reviewEnabled && !onlyLabelsChanged
   const notice = reviewEnabled
-    ? isPublished ? 'This policy is approved. Changing its name, summary, severity, labels, or dates sends it back for admin approval, and it stops applying until an admin approves it again.' : policy?.status === 'pending' ? 'This policy is waiting for approval. Saving it as a draft withdraws it from review.' : ''
+    ? isPublished ? 'This policy is approved. Changing its name, summary, severity, or dates sends it back for admin approval, and it stops applying until an admin approves it again. Changing only its labels doesn’t.' : policy?.status === 'pending' ? 'This policy is waiting for approval. Saving it as a draft withdraws it from review.' : ''
     : reviewEnabled === false && policy?.status === 'inactive' ? 'This policy is turned off. Saving keeps it off until an admin turns it on.' : ''
   const intro = reviewEnabled === undefined ? '' : reviewEnabled ? ' A workspace admin approves it before AI checks use it.' : isPublished ? ' Changes apply as soon as you save.' : ' Publish it now, or keep it as a draft.'
   // Without review, a published policy stays published; admins switch it off from its page.
@@ -334,8 +338,8 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   const unavailableMessage = `Policy review settings couldn’t be loaded right now, so ${canSaveDraft
     ? `publishing and submitting are unavailable. You can still save this as a draft.${policy?.status === 'pending' ? ' Saving it as a draft withdraws it from review.' : ''}`
     : 'changes can’t be saved right now.'}`
-  const primaryContent = reviewEnabled ? <>Submit for approval<Send size={14} /></> : isPublished ? <>Save changes<Save size={14} /></> : <>Publish policy<Check size={14} /></>
-  const primaryBusyLabel = reviewEnabled ? 'Submitting…' : isPublished ? 'Saving…' : 'Publishing…'
+  const primaryContent = submitsForApproval ? <>Submit for approval<Send size={14} /></> : isPublished ? <>Save changes<Save size={14} /></> : <>Publish policy<Check size={14} /></>
+  const primaryBusyLabel = submitsForApproval ? 'Submitting…' : isPublished ? 'Saving…' : 'Publishing…'
 
   const todayKey = toDateKey(new Date())
   const rangeDays = effectiveFrom && effectiveUntil ? daysInRange(effectiveFrom, effectiveUntil) : 0

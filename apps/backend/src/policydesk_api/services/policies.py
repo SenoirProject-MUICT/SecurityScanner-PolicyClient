@@ -20,13 +20,20 @@ from policydesk_api.services.creators import add_creator_details
 
 logger = logging.getLogger("policydesk.api.policies")
 
-# Changing any of these after review invalidates the approval decision.
-MATERIAL_FIELDS = tuple(PolicyEditableFields.model_fields)
+# Changing any of these after review invalidates the approval decision. Labels only sort the
+# library, so changing them alone keeps it. A field added later counts unless it is excluded here
+# and in the database's enforce_policy_version_bump.
+MATERIAL_FIELDS = tuple(name for name in PolicyEditableFields.model_fields if name != "labels")
 APPROVED_STATUSES = ("active", "inactive")
 REVIEW_OFF = "Policy review is turned off for this workspace."
 CONFLICT_DETAIL = (
     "This policy changed while you were working on it. Refresh to see the latest version."
 )
+BASE_LABELS_REQUIRED = (
+    "Send baseLabels, the labels you loaded, to change the labels of an approved policy."
+)
+# The database's own refusal, when review is switched on while a changed policy is being saved.
+APPROVE_AGAIN = "A changed policy has to be approved again."
 WRITE_POLICIES = "Only a security admin or the owner can change policies."
 
 
@@ -125,10 +132,20 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
         values["severity"] = existing.get("severity") or "medium"
     review_enabled = repository.get_review_enabled(user.supabase, workspace_id)
     was_approved = existing["status"] in APPROVED_STATUSES
-    material = _material_values(existing) != _material_values(values)
-    if was_approved and not material:
+    content_changed = _material_values(existing) != _material_values(values)
+    labels_changed = sorted(existing.get("labels") or []) != sorted(values["labels"])
+    if was_approved and labels_changed and base_labels is None:
+        # A label save does not move the version, so a full list could silently undo one.
+        raise HTTPException(status_code=409, detail=BASE_LABELS_REQUIRED)
+    if was_approved and not content_changed:
         # Nothing reviewed has changed, so the existing approval still stands.
-        return _map_policy(existing)
+        if not labels_changed:
+            return _map_policy(existing)
+        if requested_status != "draft":
+            return _save_labels_only(user, existing, values["labels"], expected_version)
+    # In any other save a label change is an edit like the rest: a policy that is not approved,
+    # or is being taken back to draft, gets a new version for it.
+    material = content_changed or labels_changed
 
     if review_enabled:
         status = "draft" if requested_status == "draft" else "pending"
@@ -143,9 +160,9 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
     else:
         status = "draft" if requested_status == "draft" else "active"
 
-    updates = dict(values, status=status)
-    if material:
-        updates["version"] = existing["version"] + 1
+    # A change of status alone writes no content, so it cannot undo a label change made meanwhile.
+    updates = dict(values, status=status, version=existing["version"] + 1) if material else {}
+    updates["status"] = status
     is_new_submission = status == "pending" and (existing["status"] != "pending" or material)
     if is_new_submission:
         updates.update({"submitted_by": user.id, "submitted_at": _now()})
@@ -397,11 +414,35 @@ def _transition(
             values,
             actor_id=user.id,
             actor_name=user.name,
+            # A label save does not move the version, so a full save also checks the labels.
+            expected_labels=existing.get("labels") or [],
         )
     )
     if not policy:
         raise HTTPException(status_code=409, detail=CONFLICT_DETAIL)
     return policy
+
+
+def _save_labels_only(
+    user: AuthenticatedUser, existing: dict, labels: list[str], expected_version: int
+) -> dict:
+    """The one change an approved policy keeps its approval through. The database writes the
+    "labels changed" history line with it."""
+    policy = _write(
+        lambda: repository.update_policy_labels_row(
+            get_admin_client(),
+            existing["id"],
+            existing["workspace_id"],
+            expected_version,
+            existing.get("labels") or [],
+            labels,
+            actor_id=user.id,
+            actor_name=user.name,
+        )
+    )
+    if not policy:
+        raise HTTPException(status_code=409, detail=CONFLICT_DETAIL)
+    return _map_policy(policy)
 
 
 def _resolve_status(user: AuthenticatedUser, workspace_id: str, requested: str) -> str:
@@ -418,6 +459,8 @@ def _write(operation: Callable[[], Any]) -> Any:
         # The database refuses a submission if review was switched off while it was being saved.
         if error.message == REVIEW_OFF:
             raise HTTPException(status_code=409, detail=REVIEW_OFF) from error
+        if error.message == APPROVE_AGAIN:
+            raise HTTPException(status_code=409, detail=CONFLICT_DETAIL) from error
         raise
 
 
@@ -558,12 +601,10 @@ def _utc_today() -> str:
 
 
 def _material_values(values: dict) -> tuple:
-    # Normalize empty values so "" and None, or reordered labels, don't count as edits.
+    # Normalize empty values so "" and None don't count as edits.
     # Severity never reads as null: a row or payload without one is medium.
     def normalized(field: str):
         raw = values.get(field)
-        if field == "labels":
-            return sorted(raw or [])
         if field == "severity":
             return raw or "medium"
         return raw or None

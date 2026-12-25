@@ -73,6 +73,8 @@ def update_label(
             name,
             color=color,
             description=description,
+            actor_id=user.id,
+            actor_name=user.name,
         )
     except APIError as error:
         if error.code == "23505":

@@ -54,7 +54,7 @@ export type PolicySubmitStatus = Extract<PolicyStatus, 'draft' | 'pending' | 'ac
 export type PolicyToggleStatus = Extract<PolicyStatus, 'active' | 'inactive'>
 export type PolicyActivityType = 'added' | 'removed' | 'draft' | 'scheduled'
 export type PolicyActivity = { id: string; workspaceId: string; policyId: string; policyName: string; type: PolicyActivityType; occurredAt: string }
-export type PolicyApprovalAction = 'submitted' | 'approved' | 'rejected' | 'reopened' | 'deactivated' | 'reactivated' | 'published' | 'returned_to_draft'
+export type PolicyApprovalAction = 'submitted' | 'approved' | 'rejected' | 'reopened' | 'deactivated' | 'reactivated' | 'published' | 'returned_to_draft' | 'labels_changed'
 export type PolicyApprovalEvent = {
   id: string
   workspaceId: string

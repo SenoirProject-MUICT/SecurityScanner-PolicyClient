@@ -1,5 +1,6 @@
 import type { LabelRepository, PolicyLabel } from './types'
 import { simulateMockLoading } from '@/libs/mock-delay'
+import { addMockHistory, labelChangeNote } from '@/libs/policies/mock-history'
 import { getMockWorkspaceAccess, getMockWorkspaceId } from '@/libs/workspaces/mock'
 import { BRAND } from '@/constants/brand'
 
@@ -82,8 +83,16 @@ function updateStoredPolicies(oldName: string, newName: string, workspaceId: str
         return { ...row, labels: row.labels.map((label) => label === oldName ? newName : label) }
       })
       window.localStorage.setItem(key, JSON.stringify(updated))
+      for (const [index, policy] of updated.entries()) if (policy !== policies[index]) recordRename(policy as StoredPolicy, (policies[index] as StoredPolicy).labels, workspaceId)
     } catch { throw new Error('Could not update policies that use this label. Try again.') }
   }
+}
+
+type StoredPolicy = { id: string; name: string; labels: string[]; version?: number }
+
+function recordRename(policy: StoredPolicy, before: string[], workspaceId: string) {
+  const user = getMockWorkspaceAccess(workspaceId).user
+  addMockHistory({ workspaceId, policyId: policy.id, policyName: policy.name, policyVersion: policy.version ?? 1, action: 'labels_changed', actorId: user?.id ?? '', actorName: user?.name ?? 'Unknown member', note: labelChangeNote(before, policy.labels), selfApproved: false })
 }
 
 function readLabels(): PolicyLabel[] {

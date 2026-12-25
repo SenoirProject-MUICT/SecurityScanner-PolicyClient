@@ -16,6 +16,9 @@ test.describe('existing database', () => {
     const rows = sql(`
       begin;
       alter table public.policies disable trigger enforce_policy_review_state;
+      -- Other tests share this database. History kinds added after this upgrade did not exist yet.
+      delete from public.policy_approval_events
+        where action not in ('submitted','approved','rejected','reopened','deactivated','reactivated','published','returned_to_draft');
       insert into public.workspaces (id, name) values ('${workspaceId}', 'Before upgrade');
       insert into public.policies (workspace_id, name, status)
         select '${workspaceId}', s, s from unnest(array['draft','pending','active','inactive','rejected']) s;

@@ -188,7 +188,9 @@ class PolicyUpdateInput(PolicyInput):
         max_length=200,
         description=(
             "The labels the editor loaded. When sent, only the labels added to or removed from "
-            "this list are applied to the policy's current labels. Omit to replace the labels."
+            "this list are applied to the policy's current labels. Omit to replace the labels. "
+            "Required to change the labels of an approved policy: without it that save is "
+            "refused with 409."
         ),
     )
 

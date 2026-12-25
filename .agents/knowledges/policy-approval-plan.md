@@ -7,7 +7,7 @@
 Resolved decisions:
 
 - **Self-approval:** another admin must approve a policy you submitted. If you are the only active admin, you can approve it yourself, and the history marks it as self-approved.
-- **Material fields:** name, description, labels, and effective dates. Editing any of them increases the policy version, sends an approved policy back for review, and records a `reopened` event. Renaming or deleting a label in the label library does not reopen approval.
+- **Material fields:** name, description, severity, and effective dates. Editing any of them increases the policy version, sends an approved policy back for review, and records a `reopened` event. Labels are not material: a change to labels alone (in the editor, or by renaming a label) keeps an approved policy approved at the same version and records a `labels_changed` event with the labels before and after.
 - **Rejection:** policies stay `rejected` with the reviewer's reason visible until the author edits or resubmits them.
 - **Enforcement:** the approval workflow is enforced in the API. Approval events can only be written with the service role. Policy rows still use workspace-member RLS, so a client holding the Supabase anon key and a user JWT could bypass the API. The client never receives that key.
 

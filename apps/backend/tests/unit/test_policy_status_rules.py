@@ -65,6 +65,7 @@ class FakePolicyRepository:
         *,
         actor_id=None,
         actor_name=None,
+        expected_labels=None,
     ):
         self._maybe_fail()
         row = self.rows[policy_id]
@@ -231,12 +232,12 @@ def test_saving_without_material_changes_keeps_the_approval(repo, review):
 
 
 @pytest.mark.parametrize(
-    "field", ["name", "description", "labels", "effective_from", "effective_until"]
+    "field", ["name", "description", "severity", "effective_from", "effective_until"]
 )
 def test_each_material_field_invalidates_the_approval(repo, field):
     repo.review = True
     row = repo.add(status="active")
-    change = {"labels": ["a"]}.get(field, "2027-01-01")
+    change = {"severity": "high"}.get(field, "2027-01-01")
 
     policy = policies.update_policy(
         make_user(), WORKSPACE, row["id"], update_payload(**{field: change})
