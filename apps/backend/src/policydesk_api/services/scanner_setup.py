@@ -145,10 +145,7 @@ def resolve_version(db, name: str | None) -> dict:
 def action_unavailable_reason(repo: dict) -> str | None:
     if get_settings().scanner_action_public or repo["owner"].lower() == SCANNER_OWNER:
         return None
-    return (
-        "The scanner is private for now, so setup pull requests only work for repositories in "
-        "SenoirProject-MUICT. It opens to other organizations when the scanner is published."
-    )
+    return "Scanner setup isn’t available for this repository yet."
 
 
 def missing_permissions(connection: dict, repo: dict) -> dict | None:
