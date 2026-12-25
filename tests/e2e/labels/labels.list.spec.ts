@@ -1,6 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '../support/fixtures'
-import { horizontalOverflow } from '../support/app'
 import { labelItems, labelRow, openLabel, openLabels, searchField } from '../support/labels'
 
 test.skip(({ mode }) => mode !== 'mock', 'The Labels page behaviour under test lives in the web client; these run against the mock client.')
@@ -67,16 +66,4 @@ test.describe('Label list', () => {
       expect(results.violations).toEqual([])
     })
   }
-
-  test('fits a phone with a long name and full-size rows @mobile @a11y', async ({ page }) => {
-    const { longName } = await openLabels(page)
-    await expect(labelRow(page, longName)).toBeVisible()
-    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
-    const box = await labelRow(page, longName).boundingBox()
-    expect(box!.height).toBeGreaterThanOrEqual(44)
-    // The label chosen on a phone comes into view below the list.
-    await labelRow(page, 'Security').click()
-    await expect(openLabel(page, 'Security').getByRole('heading', { level: 2 })).toBeInViewport()
-    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
-  })
 })

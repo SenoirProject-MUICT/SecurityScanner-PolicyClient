@@ -43,7 +43,8 @@ test.describe('Labels by keyboard', () => {
     await labelRow(page, 'Area 01').focus()
     await page.keyboard.press('ArrowDown')
     await expect(labelRow(page, 'Area 02')).toBeFocused()
-    await expect(openLabel(page, 'Area 02')).toBeAttached()
+    // With one step at a time, moving through the list does not leave it.
+    await expect(openLabel(page, 'Area 02')).toHaveCount(0)
     // Anything that scrolls after the key press does so within two frames.
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
     await expect(labelRow(page, 'Area 02')).toBeInViewport({ ratio: 1 })
