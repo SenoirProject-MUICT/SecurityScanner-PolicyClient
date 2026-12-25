@@ -54,6 +54,20 @@ test('exports matching samples, explains limits and logs the download @regressio
   await expect(history.getByText('Decision is Risky')).toBeVisible()
 })
 
+test('a download the server cannot build shows an error and saves no file @regression', async ({ team }) => {
+  const page = await team.as('owner')
+  await mockTraining(page, team.workspaceId)
+  await page.route('**/training-data/download?**', (route) => route.fulfill({ status: 500, json: { detail: 'Internal server error.' } }))
+  let saved = 0
+  page.on('download', () => { saved += 1 })
+  await page.goto(`/${team.workspaceId}/training-data`)
+  await page.getByRole('button', { name: 'Download', exact: true }).click()
+  await page.getByRole('menuitem', { name: /Chat messages/ }).click()
+  await expect(page.getByRole('alert')).toContainText('The download could not finish. Try again.')
+  await expect(page.getByRole('status').filter({ hasText: 'Preparing download' })).toHaveCount(0)
+  expect(saved).toBe(0)
+})
+
 test('reviewers cannot open or fetch training samples @regression', async ({ team }) => {
   const page = await team.as('reviewer')
   const apiRequests: string[] = []
