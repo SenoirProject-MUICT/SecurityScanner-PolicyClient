@@ -46,7 +46,10 @@ def test_signup_and_rename_sync_profile_display_name_and_preserve_avatar(person,
     assert renamed.status_code == 200, renamed.text
     [after_rename] = db.select("profiles", id=user.id)
     assert after_rename["display_name"] == "Updated Name"
-    assert after_rename["avatar_url"] == avatar_url
+    # The row keeps the bucket path, not the address the response links to.
+    stored = after_rename["avatar_url"]
+    assert stored.startswith(f"avatars/{user.id}/")
+    assert avatar_url.endswith(f"/storage/v1/object/public/{stored}")
     assert after_rename["checks_label"] == "pipeline"
 
     # Replacing the avatar afterwards must preserve the synced display_name.
@@ -54,7 +57,9 @@ def test_signup_and_rename_sync_profile_display_name_and_preserve_avatar(person,
     assert reuploaded.status_code == 200, reuploaded.text
     [after_avatar] = db.select("profiles", id=user.id)
     assert after_avatar["display_name"] == "Updated Name"
-    assert after_avatar["avatar_url"] == reuploaded.json()["avatarUrl"]
+    replaced = after_avatar["avatar_url"]
+    assert replaced != stored
+    assert reuploaded.json()["avatarUrl"].endswith(f"/storage/v1/object/public/{replaced}")
 
     # Clearing or whitespace-only full_name (incl. tabs/newlines) falls back to name, then email.
     _auth_admin_update(stack, user.id, {"full_name": "\t\n ", "name": "Fallback Meta"})
