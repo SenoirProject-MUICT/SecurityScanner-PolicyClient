@@ -59,7 +59,7 @@ export function AuditLogPage() {
   const entries = list.data?.pages.flatMap((page) => page.items) ?? []
   const shown = entryId ? (single.data ? [single.data] : []) : entries
   const chips = entryId
-    ? [{ key: 'entry', label: `Entry ${entryId.slice(0, 20)}`, next: noFilters }]
+    ? [{ key: 'entry', label: `Entry ${(single.data?.id ?? entryId).slice(0, 20)}`, next: noFilters }]
     : activeFilters(filters, personName, new Date()).map((item) => ({ ...item, next: withoutFilter(filters, item.key) }))
   const filtered = chips.length > 0 || filters.q.trim().length >= 2
   const loaded = entryId ? Boolean(single.data) : Boolean(list.data) && !list.isPlaceholderData

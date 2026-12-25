@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { NOW, chip, countLine, filtersButton, openAuditLog, row, setFlag } from '../support/audit-log'
+import { NOW, auditEntry, chip, countLine, filtersButton, openAuditLog, row, setFlag, story } from '../support/audit-log'
 
 test.skip(({ mode }) => mode !== 'mock', 'The server side of the audit log is tested with the backend; these run against the mock client.')
 test.use({ timezoneId: 'Asia/Bangkok' })
@@ -16,6 +16,15 @@ test.describe('Audit log links', () => {
     await page.getByRole('button', { name: 'Show the whole log' }).click()
     await expect(countLine(page)).toHaveText('8 entries')
     await expect(page).not.toHaveURL(/entry=/)
+  })
+
+  test('a link made before a change at GitHub ended shows how it ended @regression', async ({ page }) => {
+    // The server answers the "started" number with the entry that finished it.
+    const outcome = auditEntry({ id: '1790', at: '2026-12-25T08:05:58Z', action: 'pull_request.merged', label: 'skills-library #88', details: { method: 'merge' } })
+    await openAuditLog(page, { entries: [{ ...outcome, finishes: '1786' }, ...story()], query: '?entry=1786' })
+    await expect(row(page, /Mina Sato merged skills-library #88/)).toHaveAttribute('aria-expanded', 'true')
+    await expect(chip(page, 'Entry 1790')).toBeVisible()
+    await expect(countLine(page)).toHaveText('1 entry')
   })
 
   test('says when the entry is not in this log @regression', async ({ page }) => {

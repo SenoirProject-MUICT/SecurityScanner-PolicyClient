@@ -125,6 +125,11 @@ test.describe('Audit log sentences', () => {
     expect(say(entry('member.disabled', { actor: { kind: 'unknown', id: null, name: '' } }))).toBe('Someone unknown disabled X')
   })
 
+  test('names a person who set no name @regression', () => {
+    expect(say(entry('member.disabled', { actor: { kind: 'user', id: 'u1', name: ' ' } }))).toBe('Unnamed member disabled X')
+    expect(say(entry('member.disabled', { category: 'members', target: { type: 'member', id: 'u2', label: '' } }))).toBe('Mina disabled Unnamed member')
+  })
+
   test('says that GitHub did not finish a change @regression', () => {
     const merge = (action: string, outcome: AuditEntry['outcome']) => say(entry(action, { category: 'pull_requests', outcome }))
     expect(merge('pull_request.merged', 'failed')).toBe('Mina tried to merge X')

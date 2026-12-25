@@ -11,7 +11,9 @@ import type { AuditEntry, AuditQuery, AuditRepository } from './types'
 const STORAGE_KEY = 'policy-desk.audit-log.v1'
 const FILE_LIMIT = 50_000
 
-type Stored = Record<string, AuditEntry[]>
+/** `finishes` is the number of the "started" entry this one is the outcome of. */
+type MockEntry = AuditEntry & { finishes?: string }
+type Stored = Record<string, MockEntry[]>
 
 function read(): Stored {
   try { return JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}') as Stored } catch { return {} }
@@ -21,7 +23,7 @@ function currentUser() {
   try { return JSON.parse(window.localStorage.getItem('policy-desk.mock-auth.v1') ?? 'null') as { id: string; name: string } | null } catch { return null }
 }
 
-function entriesOf(workspaceId: string): AuditEntry[] {
+function entriesOf(workspaceId: string): MockEntry[] {
   const stored = read()
   if (!stored[workspaceId]) {
     stored[workspaceId] = sampleEntries(new Date())
@@ -44,7 +46,10 @@ function matching(workspaceId: string, { actor_id, category, q, from, to }: Audi
   const search = q?.toLocaleLowerCase()
   const start = from ? Date.parse(from) : -Infinity
   const end = to ? Date.parse(to) : Infinity
-  return entriesOf(workspaceId).filter((entry) => {
+  const entries = entriesOf(workspaceId)
+  // As on the server, a finished operation is shown by its outcome only.
+  const finished = new Set(entries.map((entry) => entry.finishes))
+  return entries.filter((entry) => !finished.has(entry.id)).filter((entry) => {
     const time = Date.parse(entry.occurred_at)
     return time >= start && time < end
       && (!actor_id || entry.actor.id === actor_id)
@@ -55,6 +60,8 @@ function matching(workspaceId: string, { actor_id, category, q, from, to }: Audi
 
 /** A leading apostrophe keeps a spreadsheet from reading a name as a formula. */
 const cell = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`
+
+const json = (value: unknown) => value === undefined ? '' : JSON.stringify(value)
 
 export const mockAuditRepository: AuditRepository = {
   async list(workspaceId, query, cursor) {
@@ -71,7 +78,8 @@ export const mockAuditRepository: AuditRepository = {
   },
   async entry(workspaceId, entryId) {
     await request('audit-log-entry')
-    const found = entriesOf(workspaceId).find((entry) => entry.id === entryId)
+    const entries = entriesOf(workspaceId)
+    const found = entries.find((entry) => entry.finishes === entryId) ?? entries.find((entry) => entry.id === entryId)
     if (!found) throw new ApiError('This entry isn’t in this log.', 404)
     return found
   },
@@ -87,8 +95,12 @@ export const mockAuditRepository: AuditRepository = {
     if (flag('mock-audit-over-limit')) throw new ApiError('Too many entries match.', 413)
     const rows = matching(workspaceId, query)
     const csv = [
-      ['Entry number', 'UTC time', 'Actor kind', 'Actor name', 'Actor role', 'Kind', 'Action', 'Outcome', 'Target', 'Details'],
-      ...rows.map((entry) => [entry.id, entry.occurred_at, entry.actor.kind, entry.actor.name, entry.actor.role ?? '', entry.category, entry.action, entry.outcome, entry.target.label, JSON.stringify(entry.details)]),
+      ['UTC time', 'person', 'role', 'kind', 'action', 'outcome', 'target', 'before', 'after', 'details', 'entry ID', 'person ID', 'target ID'],
+      ...rows.map((entry) => {
+        const { before, after, ...others } = entry.details
+        return [entry.occurred_at, entry.actor.name, entry.actor.role ?? '', entry.actor.kind, entry.action, entry.outcome, entry.target.label,
+          json(before), json(after), json(others), entry.id, entry.actor.id ?? '', entry.target.id ?? '']
+      }),
     ].map((row) => row.map(cell).join(',')).join('\r\n')
     const user = currentUser()
     const stored = read()

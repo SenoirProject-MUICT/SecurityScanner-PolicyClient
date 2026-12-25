@@ -59,12 +59,15 @@ const before = (details: Details, key: string) => part(details, 'before')[key]
 const strong = (value: string): SentencePart => ({ text: value, strong: true })
 const plain = (value: string): SentencePart => ({ text: value })
 
+/** A person who never set a name is still someone: their ID in the details says which one. */
+export const personName = (name: string) => name.trim() || 'Unnamed member'
+
 export function actorName(entry: AuditEntry) {
   const { kind, name } = entry.actor
   if (kind === 'webhook') return 'GitHub'
   if (kind === 'system') return 'Zentra'
   if (kind === 'api_key') return name || 'An API key'
-  if (kind === 'user' && name) return name
+  if (kind === 'user') return personName(name)
   return 'Someone unknown'
 }
 
@@ -202,7 +205,7 @@ const sentences = new Map<string, Sentence>([
 /** The sentence of a row. It starts with the actor's name; the names in it are marked. */
 export function describeEntry(entry: AuditEntry): SentencePart[] {
   const actor = strong(actorName(entry))
-  const x = strong(entry.target.label || '(no name)')
+  const x = strong(entry.category === 'members' ? personName(entry.target.label) : entry.target.label || '(no name)')
   const request = entry.outcome === 'succeeded' ? undefined : githubRequests.get(entry.action)
   if (request) return [actor, plain(entry.outcome === 'failed' ? ' tried to ' : ' asked GitHub to '), plain(request[0]), x]
   const sentence = sentences.get(entry.action)

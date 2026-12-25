@@ -35,9 +35,10 @@ export function EntryDetails({ id, entry, onSearch }: { id: string; entry: Audit
         </>}</dd>
       </div>)}
       <div><dt>Outcome</dt><dd>{outcomeSentence(entry)}</dd></div>
-      <div><dt>Done by</dt><dd>{doneBy(entry)}{role && <span className="audit-muted"> · {role} at the time</span>}</dd></div>
+      <div><dt>Done by</dt><dd>{doneBy(entry)}{role && <span className="audit-muted"> · {role} at the time</span>}
+        {entry.actor.kind === 'user' && entry.actor.id && <span className="audit-aside">Person ID {entry.actor.id}</span>}</dd></div>
       <div><dt>Exact time</dt><dd><time dateTime={entry.occurred_at}>{time.local}</time> <span className="audit-muted">{time.zone} ({time.utc})</span></dd></div>
-      <div><dt>Entry number</dt><dd>{entry.id}</dd></div>
+      <div><dt>Entry number</dt><dd>{entry.id}<span className="audit-aside">Numbers are shared by all workspaces, so gaps are normal.</span></dd></div>
     </dl>
     {note && <p className="audit-note">{note}</p>}
     <div className="audit-links">

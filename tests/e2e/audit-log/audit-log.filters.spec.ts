@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { NOW, auditEntry, chip, countLine, filterSheet, filtersButton, openAuditLog, row, searchBox } from '../support/audit-log'
+import { NOW, auditEntry, chip, countLine, filterSheet, filtersButton, openAuditLog, row, searchBox, story } from '../support/audit-log'
 
 test.skip(({ mode }) => mode !== 'mock', 'The server side of the audit log is tested with the backend; these run against the mock client.')
 test.use({ timezoneId: 'Asia/Bangkok' })
@@ -15,6 +15,16 @@ async function apply(page: Page, choose: () => Promise<void>) {
 const radio = (page: Page, name: string) => filterSheet(page).getByRole('radio', { name, exact: true })
 
 test.describe('Audit log filters', () => {
+  test('lists a person who set no name, and filters by which person it is @regression', async ({ page }) => {
+    const unnamed = auditEntry({ id: '1900', at: '2026-12-26T07:50:00Z', action: 'label.created', label: 'Draft', actor: { kind: 'user', id: 'actor-new', name: '', role: 'reviewer' } })
+    await openAuditLog(page, { entries: [unnamed, ...story()] })
+    await apply(page, () => radio(page, 'Unnamed member').check())
+    await expect(countLine(page)).toHaveText('1 entry')
+    await expect(chip(page, 'Unnamed member')).toBeVisible()
+    await expect(page).toHaveURL(/actor_id=actor-new/)
+    await expect(row(page, /Unnamed member created the label Draft/)).toBeVisible()
+  })
+
   test('one kind, one person and one time range, each removable on its own @smoke @regression', async ({ page }) => {
     await openAuditLog(page)
     await apply(page, async () => {

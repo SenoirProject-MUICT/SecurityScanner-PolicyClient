@@ -17,7 +17,7 @@ test.describe('Audit log entry details', () => {
     await expect(item.getByText('Changed from Reviewer to Security admin')).toBeAttached()
     await expect(item.getByRole('definition').filter({ hasText: 'Owner at the time' })).toContainText('Owen Hart')
     await expect(item.getByRole('definition').filter({ hasText: 'UTC' })).toContainText('Saturday 26 December 2026, 14:05:41 GMT+7 (07:05:41 UTC)')
-    await expect(item.getByRole('definition').filter({ hasText: /^1839$/ })).toBeVisible()
+    await expect(item.getByRole('definition').filter({ hasText: /^1839/ })).toBeVisible()
     await expect(item.getByText('Succeeded')).toBeVisible()
 
     // A second entry can be open beside it, to compare.
@@ -29,6 +29,17 @@ test.describe('Audit log entry details', () => {
     await row(page, roleChange).click()
     await expect(row(page, roleChange)).toHaveAttribute('aria-expanded', 'false')
     await expect(item.getByText('Entry number')).toHaveCount(0)
+  })
+
+  test('tells two people with one name apart, and says why numbers have gaps @regression', async ({ page }) => {
+    await openAuditLog(page)
+    await row(page, roleChange).click()
+    const item = entryItem(page, roleChange)
+    await expect(item.getByRole('definition').filter({ hasText: 'Owner at the time' })).toContainText('Person ID actor-owen')
+    await expect(item.getByRole('definition').filter({ hasText: '1839' })).toContainText('Numbers are shared by all workspaces, so gaps are normal.')
+    // Only a person has an ID to show.
+    await row(page, /GitHub restored/).click()
+    await expect(entryItem(page, /GitHub restored/).getByText(/Person ID/)).toHaveCount(0)
   })
 
   test('says how a change at GitHub ended, and who did what no person did @regression', async ({ page }) => {

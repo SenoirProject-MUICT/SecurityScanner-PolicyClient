@@ -1,7 +1,9 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ApiError } from '@/libs/api/client'
+import { personName } from './describe'
 import { apiQuery, type AuditFilters } from './filters'
 import { auditRepository } from './index'
+import type { AuditPerson } from './types'
 
 /** Keyed by person and workspace, so one never sees what another loaded. */
 export const auditKey = (workspaceId: string, userId: string) => ['audit-log', workspaceId, userId] as const
@@ -38,10 +40,13 @@ export function useAuditEntry({ workspaceId, userId, enabled }: Scope, entryId: 
   })
 }
 
+const named = (people: AuditPerson[]) => people.map((person) => ({ ...person, name: personName(person.name) }))
+
 export function useAuditPeople({ workspaceId, userId, enabled }: Scope) {
   return useQuery({
     queryKey: [...auditKey(workspaceId, userId), 'people'],
     queryFn: () => auditRepository.people(workspaceId),
+    select: named,
     enabled,
     retry,
   })

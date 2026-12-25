@@ -5,6 +5,7 @@
  */
 .audit-page .main-page-description { max-width: none; }
 .audit-muted { color: var(--text-muted); }
+.audit-page .audit-aside { display: block; color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
 :is(.audit-page, .audit-sheet, .audit-download) .audit-action { min-height: 34px; }
 
 .audit-page .audit-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }

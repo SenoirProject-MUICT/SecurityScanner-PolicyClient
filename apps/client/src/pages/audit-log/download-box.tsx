@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { ApiError } from '@/libs/api/client'
-import { localDayKey } from '@/libs/audit-log/dates'
 import { activeFilters, apiQuery, type AuditFilters } from '@/libs/audit-log/filters'
 import { auditKey, useAuditCount } from '@/libs/audit-log/hooks'
 import { auditRepository } from '@/libs/audit-log/index'
@@ -89,7 +88,7 @@ function DownloadContent({ workspaceId, userId, filters, personName, title, onDo
   function start() {
     download.mutate(undefined, {
       onSuccess: (blob) => {
-        const name = `audit-log-${localDayKey(new Date())}.csv`
+        const name = `zentra-audit-log-${new Date().toISOString().slice(0, 10)}.csv`
         save(blob, name)
         toast.success('Audit log downloaded', { description: name })
         onDone()
@@ -106,7 +105,7 @@ function DownloadContent({ workspaceId, userId, filters, personName, title, onDo
     <p>{chosen.length
       ? `A CSV file of every entry that matches: ${chosen.join(', ')}. Older entries that are not on screen are included.`
       : 'A CSV file of every entry in this log. Older entries that are not on screen are included.'}</p>
-    <p>The download is written to the log under your name.</p>
+    <p>Downloads made in Zentra are recorded.</p>
     {download.error && <p role="alert" className="audit-download-error">{failure(download.error)}</p>}
     <Button type="button" className="audit-action audit-wide" disabled={counting || download.isPending} focusableWhenDisabled={download.isPending} onClick={start}>
       {download.isPending ? 'Preparing…' : download.error ? 'Try again' : 'Download CSV'}
