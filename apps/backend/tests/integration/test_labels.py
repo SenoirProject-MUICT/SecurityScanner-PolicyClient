@@ -77,9 +77,14 @@ def test_each_workspace_has_its_own_labels(team):
     assert label["workspaceId"] == other
 
 
-def test_renaming_a_label_to_a_name_already_on_a_policy_deduplicates_labels(team):
+def test_renaming_a_label_to_a_name_already_on_a_policy_deduplicates_labels(team, db):
     label = create(team.admin, team.workspace, "alpha").json()
     team.admin.policy(team.workspace, labels=["alpha", "ghost"])
+    path = f"/labels/{label['id']}"
+    # Saving the policy gave "ghost" a record, so the name is taken now.
+    assert team.admin.patch(path, team.workspace, json={"name": "ghost"}).status_code == 409
+    # A policy can still hold a name the library lacks, for example one deleted directly.
+    assert db.delete("policy_labels", workspace_id=team.workspace, name="ghost").is_success
 
     renamed = team.admin.patch(f"/labels/{label['id']}", team.workspace, json={"name": "ghost"})
 
@@ -150,3 +155,81 @@ def test_a_stranger_cannot_create_a_label(team, person):
 
     assert response.status_code == 403
     assert names(team.admin, team.workspace) == []
+
+
+def listed(person, workspace) -> dict:
+    return {label["name"]: label for label in person.get("/labels", workspace).json()}
+
+
+def test_a_label_keeps_the_colour_and_description_people_give_it(team):
+    text = 'ข้อมูลส่วนบุคคล — <b>"it\'s"</b> 100%_\\ 🔒'
+    created = team.admin.post(
+        "/labels",
+        team.workspace,
+        json={"name": "Privacy", "color": "grey", "description": f"  {text}  "},
+    )
+    assert created.status_code == 201, created.text
+    assert (created.json()["color"], created.json()["description"]) == ("grey", text)
+
+    path = f"/labels/{created.json()['id']}"
+    team.admin.patch(path, team.workspace, json={"name": "Privacy", "color": "rose"})
+    stored = listed(team.member, team.workspace)["Privacy"]
+    assert (stored["color"], stored["description"]) == ("rose", text)
+
+    cleared = team.admin.patch(path, team.workspace, json={"name": "Data", "description": ""})
+    assert (cleared.status_code, cleared.json()["name"]) == (200, "Data")
+    assert (cleared.json()["color"], cleared.json()["description"]) == ("rose", "")
+
+
+def test_a_name_alone_still_works_and_a_rename_keeps_the_colour(team):
+    created = create(team.admin, team.workspace, "Security").json()
+    assert (created["color"], created["description"]) == ("rose", "")
+
+    renamed = team.admin.patch(f"/labels/{created['id']}", team.workspace, json={"name": "Safety"})
+    assert (renamed.json()["color"], renamed.json()["description"]) == ("rose", "")
+
+
+def test_colour_and_description_have_limits(team):
+    for values in [{"color": "sage"}, {"description": "x" * 141}]:
+        body = {"name": "Privacy", **values}
+        assert team.admin.post("/labels", team.workspace, json=body).status_code == 422
+    assert names(team.admin, team.workspace) == []
+    longest = {"name": "Privacy", "description": "ก" * 140}
+    assert team.admin.post("/labels", team.workspace, json=longest).status_code == 201
+
+
+def test_only_managers_change_colour_and_description_and_only_in_their_workspace(team):
+    label = create(team.admin, team.workspace).json()
+    body = {"name": "Security", "color": "grey", "description": "Changed"}
+    other = team.admin.new_workspace("Other")
+
+    assert team.member.patch(f"/labels/{label['id']}", team.workspace, json=body).status_code == 403
+    assert team.admin.patch(f"/labels/{label['id']}", other, json=body).status_code == 404
+    assert listed(team.admin, team.workspace)["Security"]["color"] == "rose"
+    assert listed(team.admin, team.workspace)["Security"]["description"] == ""
+    assert listed(team.admin, other) == {}
+
+
+def test_saving_a_policy_adds_the_labels_the_library_does_not_have(team):
+    create(team.admin, team.workspace, "GDPR")
+    other = team.admin.new_workspace("Other")
+    policy = team.admin.policy(team.workspace, labels=["gdpr", "Security"])
+
+    stored = listed(team.member, team.workspace)
+    assert sorted(stored) == ["GDPR", "Security"]
+    assert (stored["Security"]["color"], stored["Security"]["createdBy"]) == ("rose", "Admin")
+    assert policy["labels"] == ["gdpr", "Security"]
+    assert listed(team.admin, other) == {}
+
+    updated = team.admin.put(
+        f"/policies/{policy['id']}",
+        team.workspace,
+        json={
+            "name": "Passwords",
+            "status": "active",
+            "labels": ["Security", "Privacy"],
+            "expectedVersion": policy["version"],
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert sorted(listed(team.member, team.workspace)) == ["GDPR", "Privacy", "Security"]
