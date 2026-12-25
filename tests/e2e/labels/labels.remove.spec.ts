@@ -48,12 +48,4 @@ test.describe('Deleting a label', () => {
     await expect(openLabel(page, 'Security')).toBeVisible()
   })
 
-  test('explains why a label in use stays, and links to its policies @regression', async ({ page }) => {
-    await openLabels(page)
-    await chooseDelete(page, 'Security')
-    const dialog = page.getByRole('alertdialog', { name: '“Security” is used by 2 policies' })
-    await expect(dialog.getByRole('button', { name: 'Delete label' })).toHaveCount(0)
-    await dialog.getByRole('button', { name: 'View 2 policies' }).click()
-    await expect(page).toHaveURL(/\/policies\?label=Security$/)
-  })
 })

@@ -1,5 +1,5 @@
 import { apiRequest, ApiRoute, HttpMethod, queryString } from '@/libs/api/client'
-import type { LabelRepository, PolicyLabel } from './types'
+import type { LabelChange, LabelRepository, PolicyLabel } from './types'
 
 export const apiLabelRepository: LabelRepository = {
   list(workspaceId) {
@@ -11,7 +11,10 @@ export const apiLabelRepository: LabelRepository = {
   update(id, input, workspaceId) {
     return apiRequest<PolicyLabel>(`${ApiRoute.labels.item(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Patch, data: input })
   },
-  async delete(id, workspaceId) {
-    await apiRequest<void>(`${ApiRoute.labels.item(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Delete })
+  async delete(id, workspaceId, removeFromPolicies) {
+    await apiRequest<void>(`${ApiRoute.labels.item(id)}?${queryString({ workspace_id: workspaceId, ...(removeFromPolicies && { remove_from_policies: 'true' }) })}`, { method: HttpMethod.Delete })
+  },
+  merge(id, targetId, workspaceId) {
+    return apiRequest<LabelChange>(`${ApiRoute.labels.merge(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { targetId } })
   },
 }

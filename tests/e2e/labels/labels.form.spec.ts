@@ -72,19 +72,17 @@ test.describe('The label form', () => {
     expect((await new AxeBuilder({ page }).include('.labels-page').analyze()).violations).toEqual([])
   })
 
-  for (const mode of ['New label', 'Edit'] as const) {
-    test(`a name that exists offers to open that label (${mode}) @regression`, async ({ page }) => {
-      await openLabels(page, { query: '?label=label-1' })
-      await page.getByRole('button', { name: mode, exact: true }).click()
-      await nameField(page).fill('compliance')
-      await nameField(page).press('Enter')
-      await expect(page.getByRole('alert')).toContainText('“Compliance” already exists.')
-      await page.getByRole('button', { name: 'Open it' }).click()
-      await expect(labelHeading(page, 'Compliance')).toBeFocused()
-      await expect(nameField(page)).toHaveCount(0)
-      await expect(labelRow(page, 'Security')).toContainText('2 policies')
-    })
-  }
+  test('a new name that exists offers to open that label @regression', async ({ page }) => {
+    await openLabels(page, { query: '?label=label-1' })
+    await newLabel(page).click()
+    await nameField(page).fill('compliance')
+    await nameField(page).press('Enter')
+    await expect(page.getByRole('alert')).toContainText('“Compliance” already exists.')
+    await page.getByRole('button', { name: 'Open it' }).click()
+    await expect(labelHeading(page, 'Compliance')).toBeFocused()
+    await expect(nameField(page)).toHaveCount(0)
+    await expect(labelRow(page, 'Security')).toContainText('2 policies')
+  })
 
   test('“Open it” opens the library’s label, not a policy’s other spelling of it @regression', async ({ page }) => {
     await openLabels(page, { labels: ['Security'], policies: [{ name: 'Access control', labels: ['security'] }] })

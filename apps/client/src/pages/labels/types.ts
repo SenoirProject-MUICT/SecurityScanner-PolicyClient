@@ -14,6 +14,8 @@ export const labelKey = (entry: LabelEntry) => entry.record?.id ?? entry.name
 
 export const policyCountText = (count: number) => `${count} ${count === 1 ? 'policy' : 'policies'}`
 
+export const LABEL_GONE = 'This label no longer exists. Someone may have merged or deleted it.'
+
 /** Thrown when another label already has the name a form asks for. */
 export class DuplicateName extends Error {
   readonly existing: string

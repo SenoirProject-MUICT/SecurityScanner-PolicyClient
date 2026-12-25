@@ -46,22 +46,41 @@ export const mockLabelRepository: LabelRepository = {
     if (current.some((label) => label.id !== id && label.workspaceId === workspaceId && label.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new ApiError('A label with this name already exists.', 409)
     // A rename keeps the colour, also one that so far came from the old name.
     const updated = { ...existing, name, color: color ?? labelColor(existing.name, existing.color), description: description ?? existing.description }
-    if (name !== existing.name) updateStoredPolicies(existing.name, name, workspaceId)
+    if (name !== existing.name) relabelPolicies(workspaceId, existing.name, name)
     saveLabels(current.map((label) => label.id === id ? updated : label))
     return updated
   },
-  async delete(id, workspaceId) {
+  async delete(id, workspaceId, removeFromPolicies) {
     await simulateMockLoading('labels-delete')
-    const current = readLabels()
-    const existing = current.find((label) => label.id === id && label.workspaceId === workspaceId)
-    if (!existing) return
-    // Labels still assigned to policies can't be deleted; remove them from those policies first.
-    const inUse = countPoliciesUsing(existing.name, workspaceId)
-    if (inUse) throw new Error(`This label is used by ${inUse} ${inUse === 1 ? 'policy' : 'policies'}. Remove it from ${inUse === 1 ? 'that policy' : 'those policies'} first.`)
-    const rest = current.filter((label) => label.id !== id)
-    saveLabels(rest)
-    if (!rest.some((label) => label.workspaceId === workspaceId)) window.localStorage.setItem(emptiedKey, JSON.stringify([...emptiedWorkspaces(), workspaceId]))
+    failMockRequest('labels-delete')
+    const existing = findLabel(id, workspaceId)
+    const inUse = storedPolicies().policies.filter((policy) => usesLabel(policy, existing.name, workspaceId)).length
+    if (inUse && !removeFromPolicies) throw new ApiError(`This label is used by ${inUse} ${inUse === 1 ? 'policy' : 'policies'}. Remove it from ${inUse === 1 ? 'that policy' : 'those policies'} first.`, 409)
+    relabelPolicies(workspaceId, existing.name, null)
+    removeLabel(id, workspaceId)
   },
+  async merge(id, targetId, workspaceId) {
+    await simulateMockLoading('labels-merge')
+    failMockRequest('labels-merge')
+    if (id === targetId) throw new ApiError('Choose a different label to merge into.', 422)
+    const source = findLabel(id, workspaceId)
+    const label = findLabel(targetId, workspaceId)
+    const updatedCount = relabelPolicies(workspaceId, source.name, label.name)
+    removeLabel(id, workspaceId)
+    return { label, updatedCount }
+  },
+}
+
+function findLabel(id: string, workspaceId: string) {
+  const label = readLabels().find((item) => item.id === id && item.workspaceId === workspaceId)
+  if (!label) throw new ApiError('This label could not be found.', 404)
+  return label
+}
+
+function removeLabel(id: string, workspaceId: string) {
+  const rest = readLabels().filter((label) => label.id !== id)
+  saveLabels(rest)
+  if (!rest.some((label) => label.workspaceId === workspaceId)) window.localStorage.setItem(emptiedKey, JSON.stringify([...emptiedWorkspaces(), workspaceId]))
 }
 
 /** The mock library's names, for the policy mock's "does this label still exist?" check. */
@@ -69,35 +88,42 @@ export function mockLibraryLabelNames(workspaceId: string) {
   return readLabels().filter((label) => label.workspaceId === workspaceId).map((label) => label.name)
 }
 
-function countPoliciesUsing(name: string, workspaceId: string) {
+type StoredPolicy = { id: string; name: string; labels: string[]; version?: number; workspaceId?: string; ownerId?: string }
+
+/** The policies as the policy mock stores them, and where. */
+function storedPolicies(): { key: string; policies: StoredPolicy[] } {
+  const key = window.localStorage.getItem('policy-desk.policies.v2') === null ? 'policy-desk.policies.v1' : 'policy-desk.policies.v2'
   try {
-    const policies: unknown = JSON.parse(window.localStorage.getItem('policy-desk.policies.v2') ?? window.localStorage.getItem('policy-desk.policies.v1') ?? '[]')
-    if (!Array.isArray(policies)) return 0
-    return policies.filter((policy) => {
-      const row = policy as { labels?: unknown; workspaceId?: string; ownerId?: string }
-      return (row.workspaceId ?? getMockWorkspaceId(row.ownerId ?? 'mock-demo-user')) === workspaceId && Array.isArray(row.labels) && row.labels.includes(name)
-    }).length
-  } catch { return 0 }
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]')
+    return { key, policies: Array.isArray(parsed) ? parsed as StoredPolicy[] : [] }
+  } catch { return { key, policies: [] } }
 }
 
-function updateStoredPolicies(oldName: string, newName: string, workspaceId: string) {
-  for (const key of ['policy-desk.policies.v2', 'policy-desk.policies.v1']) {
-    try {
-      const stored = window.localStorage.getItem(key)
-      if (!stored) continue
-      const policies: unknown = JSON.parse(stored)
-      if (!Array.isArray(policies)) continue
-      const updated = policies.map((policy) => {
-        if (!policy || typeof policy !== 'object') return policy
-        const row = policy as { labels?: unknown; workspaceId?: string; ownerId?: string }
-        const policyWorkspaceId = row.workspaceId ?? getMockWorkspaceId(row.ownerId ?? 'mock-demo-user')
-        if (policyWorkspaceId !== workspaceId || !Array.isArray(row.labels) || !row.labels.includes(oldName)) return policy
-        return { ...row, labels: row.labels.map((label) => label === oldName ? newName : label) }
-      })
-      window.localStorage.setItem(key, JSON.stringify(updated))
-      for (const [index, policy] of updated.entries()) if (policy !== policies[index]) recordRename(policy as StoredPolicy, (policies[index] as StoredPolicy).labels, workspaceId)
-    } catch { throw new Error('Could not update policies that use this label. Try again.') }
-  }
+const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
+
+function usesLabel(policy: StoredPolicy, name: string, workspaceId: string) {
+  return (policy.workspaceId ?? getMockWorkspaceId(policy.ownerId ?? 'mock-demo-user')) === workspaceId && Array.isArray(policy.labels) && policy.labels.some((label) => sameName(label, name))
+}
+
+/**
+ * Mirrors the database: every policy of the workspace swaps the label for `next`, or drops it, without naming
+ * a label twice. Only the labels change, so an approved policy stays approved. Returns how many policies had it.
+ */
+function relabelPolicies(workspaceId: string, name: string, next: string | null) {
+  const { key, policies } = storedPolicies()
+  const changed: { policy: StoredPolicy; before: string[] }[] = []
+  const updated = policies.map((policy) => {
+    if (!usesLabel(policy, name, workspaceId)) return policy
+    const labels = policy.labels.flatMap((label) => sameName(label, name) ? next === null ? [] : [next] : [label])
+    const relabelled = { ...policy, labels: labels.filter((label, index) => labels.findIndex((other) => sameName(other, label)) === index) }
+    changed.push({ policy: relabelled, before: policy.labels })
+    return relabelled
+  })
+  if (!changed.length) return 0
+  try { window.localStorage.setItem(key, JSON.stringify(updated)) }
+  catch { throw new Error('Could not update policies that use this label. Try again.') }
+  for (const { policy, before } of changed) recordLabelChange(policy, before, workspaceId)
+  return changed.length
 }
 
 function emptiedWorkspaces(): string[] {
@@ -107,9 +133,7 @@ function emptiedWorkspaces(): string[] {
   } catch { return [] }
 }
 
-type StoredPolicy = { id: string; name: string; labels: string[]; version?: number }
-
-function recordRename(policy: StoredPolicy, before: string[], workspaceId: string) {
+function recordLabelChange(policy: StoredPolicy, before: string[], workspaceId: string) {
   const user = getMockWorkspaceAccess(workspaceId).user
   addMockHistory({ workspaceId, policyId: policy.id, policyName: policy.name, policyVersion: policy.version ?? 1, action: 'labels_changed', actorId: user?.id ?? '', actorName: user?.name ?? 'Unknown member', note: labelChangeNote(before, policy.labels), selfApproved: false })
 }

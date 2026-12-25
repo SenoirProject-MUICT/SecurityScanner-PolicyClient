@@ -91,7 +91,7 @@ test.describe('Row menu', () => {
   test('opens on right-click and closes on Escape @regression', async ({ page }) => {
     await openLabels(page)
     await labelRow(page, 'Security').click({ button: 'right' })
-    await expect(page.getByRole('menuitem')).toHaveText([/^Edit/, 'Show in Policies', /^Delete label…/])
+    await expect(page.getByRole('menuitem')).toHaveText([/^Edit/, 'Merge into another label…', 'Show in Policies', /^Delete label…/])
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
   })

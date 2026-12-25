@@ -38,3 +38,12 @@ export const editButton = (page: Page) => page.getByRole('button', { name: 'Edit
 export const nameField = (page: Page) => page.getByRole('textbox', { name: 'Name' })
 export const searchField = (page: Page) => page.getByRole('textbox', { name: 'Search labels' })
 export const backButton = (page: Page) => page.getByRole('button', { name: 'Labels', exact: true })
+
+/** The policies as the mock server keeps them. */
+export const storedPolicies = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('policy-desk.policies.v2') ?? '[]') as { name: string; labels: string[]; status: string; version: number }[])
+/** The "labels changed" lines of the policy history, as "policy: note". */
+export const labelHistory = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('policy-desk.approval-history.v1') ?? '[]') as { action: string; policyName: string; note: string }[])
+  .filter((event) => event.action === 'labels_changed').map((event) => `${event.policyName}: ${event.note}`))
+export async function openRowMenu(page: Page, name: string) {
+  await labelRow(page, name).click({ button: 'right' })
+}
