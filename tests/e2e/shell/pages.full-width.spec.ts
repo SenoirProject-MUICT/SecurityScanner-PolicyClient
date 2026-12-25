@@ -75,6 +75,14 @@ test.describe('API keys and Notifications fill the page like Policies', () => {
     })
   }
 
+  test('keeps the key limit notice readable on a very wide screen @regression', async ({ page }) => {
+    await page.setViewportSize({ width: 2560, height: 900 })
+    const workspaceId = await open(page)
+    await seedApiKeys(page, Array.from({ length: 25 }, (_, index) => makeKey(workspaceId, { id: `cap${index}`, name: `Key ${index}` })))
+    await page.goto(`/${workspaceId}/api-keys`)
+    expect((await box(page.getByRole('paragraph').filter({ hasText: 'the most active keys it can' }))).width).toBeLessThanOrEqual(READABLE)
+  })
+
   test('on a 390px phone @mobile @regression', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     const workspaceId = await open(page)
