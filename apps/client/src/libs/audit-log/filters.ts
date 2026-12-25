@@ -71,3 +71,9 @@ export function activeFilters(filters: AuditFilters, personName: string, now: Da
 
 export const withoutFilter = (filters: AuditFilters, key: FilterKey): AuditFilters =>
   key === 'range' ? { ...filters, range: 'any', from: '', to: '' } : { ...filters, [key]: '' }
+
+/**
+ * Entry numbers are whole numbers. Anything else in the address must never reach the server: the list, the
+ * count and the download live beside the entries, and asking for the download is itself recorded.
+ */
+export const isEntryId = (value: string) => /^\d+$/.test(value)

@@ -7,7 +7,7 @@ import { StateNotice, StateView } from '@/components/state-view/state-view'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/libs/api/client'
 import { zoneName } from '@/libs/audit-log/dates'
-import { activeFilters, noFilters, readFilters, withoutFilter, writeFilters, type AuditFilters } from '@/libs/audit-log/filters'
+import { activeFilters, isEntryId, noFilters, readFilters, withoutFilter, writeFilters, type AuditFilters } from '@/libs/audit-log/filters'
 import { useAuditEntries, useAuditEntry, useAuditPeople } from '@/libs/audit-log/hooks'
 import type { AuditEntry } from '@/libs/audit-log/types'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
@@ -97,7 +97,7 @@ export function AuditLogPage() {
       {shown.length > 0 && <p className="audit-zone">Times in your time zone, {zoneName(new Date(shown[0].occurred_at))}</p>}
     </div>
 
-    {entryId ? <SingleEntry query={single} onSearch={searchFor} onWholeLog={clearAll} /> : wholeLog()}
+    {entryId ? <SingleEntry query={single} valid={isEntryId(entryId)} onSearch={searchFor} onWholeLog={clearAll} /> : wholeLog()}
   </MainPage>
 
   // Plain render functions, not components: a component declared here would remount the rows on every render.
@@ -140,13 +140,13 @@ export function AuditLogPage() {
   }
 }
 
-type SingleProps = { query: ReturnType<typeof useAuditEntry>; onSearch: (q: string) => void; onWholeLog: () => void }
+type SingleProps = { query: ReturnType<typeof useAuditEntry>; valid: boolean; onSearch: (q: string) => void; onWholeLog: () => void }
 
 /** A link to one entry shows only it, already open. */
-function SingleEntry({ query, onSearch, onWholeLog }: SingleProps) {
+function SingleEntry({ query, valid, onSearch, onWholeLog }: SingleProps) {
   const entry: AuditEntry | undefined = query.data
   if (!entry) {
-    if (status(query.error) === 404 || status(query.error) === 422) {
+    if (!valid || status(query.error) === 404 || status(query.error) === 422) {
       return <StateView kind="not-found" title="This entry isn’t in this log" description="It may belong to another workspace."
         action={{ label: 'Show the whole log', onClick: onWholeLog }} />
     }

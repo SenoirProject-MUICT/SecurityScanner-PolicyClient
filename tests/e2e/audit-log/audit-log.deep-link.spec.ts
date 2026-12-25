@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { NOW, auditEntry, chip, countLine, filtersButton, openAuditLog, row, setFlag, story } from '../support/audit-log'
+import { NOW, auditEntry, chip, countLine, downloadButton, filtersButton, openAuditLog, row, setFlag, story } from '../support/audit-log'
 
 test.skip(({ mode }) => mode !== 'mock', 'The server side of the audit log is tested with the backend; these run against the mock client.')
 test.use({ timezoneId: 'Asia/Bangkok' })
@@ -26,6 +26,16 @@ test.describe('Audit log links', () => {
     await expect(chip(page, 'Entry 1790')).toBeVisible()
     await expect(countLine(page)).toHaveText('1 entry')
   })
+
+  // The server has other addresses beside the entry's, and reading /download writes to the log.
+  for (const value of ['download', 'count', 'people', '..%2F..%2Fapi-keys']) {
+    test(`never asks the server for an entry called ${value} @regression`, async ({ page }) => {
+      // A request would fail and say so; nothing is asked, so the page says the entry is not here.
+      await openAuditLog(page, { query: `?entry=${value}`, flags: { 'mock-fail:audit-log-entry': '1' } })
+      await expect(page.getByRole('heading', { name: 'This entry isn’t in this log' })).toBeVisible()
+      await expect(downloadButton(page)).toBeDisabled()
+    })
+  }
 
   test('says when the entry is not in this log @regression', async ({ page }) => {
     await openAuditLog(page, { query: '?entry=999999' })

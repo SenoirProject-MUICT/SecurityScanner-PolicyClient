@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ApiError } from '@/libs/api/client'
 import { personName } from './describe'
-import { apiQuery, type AuditFilters } from './filters'
+import { apiQuery, isEntryId, type AuditFilters } from './filters'
 import { auditRepository } from './index'
 import type { AuditPerson } from './types'
 
@@ -35,7 +35,7 @@ export function useAuditEntry({ workspaceId, userId, enabled }: Scope, entryId: 
   return useQuery({
     queryKey: [...auditKey(workspaceId, userId), 'entry', entryId],
     queryFn: () => auditRepository.entry(workspaceId, entryId),
-    enabled: enabled && Boolean(entryId),
+    enabled: enabled && isEntryId(entryId),
     retry,
   })
 }
