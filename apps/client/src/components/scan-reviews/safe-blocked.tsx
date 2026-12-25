@@ -34,7 +34,7 @@ function NobodyElse() {
   return <>
     <p>You opened this pull request, so you can’t mark it safe. Nobody else in this workspace can mark it safe yet: another security admin or owner has to link their GitHub account.</p>
     <p className="mt-1.5">{isOwner
-      ? <>Or turn on <Link className="text-foreground underline underline-offset-2" to={withWorkspaceId('/security-reviews/risk-types#self-approval', workspaceId)}>{SETTING}</Link>.</>
+      ? <>Or turn on <Link className="text-foreground underline underline-offset-2" to={withWorkspaceId('/workspace-management?section=policy-review#self-approval', workspaceId)}>{SETTING}</Link>.</>
       : `Or ask ${owner ? `${owner}, the workspace owner,` : 'the workspace owner'} to turn on “${SETTING}”.`}</p>
   </>
 }

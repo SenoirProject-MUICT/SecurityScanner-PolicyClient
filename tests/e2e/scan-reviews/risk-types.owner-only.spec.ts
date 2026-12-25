@@ -11,7 +11,8 @@ test.describe('Risk types', () => {
     await expect(list.getByRole('listitem')).toHaveCount(17)
     await expect(list).toContainText('Uses legitimate tools in unsafe or unintended ways')
 
-    const add = page.getByRole('form', { name: 'Add a risk type' })
+    await page.getByRole('button', { name: 'Add risk type', exact: true }).click()
+    const add = page.getByRole('dialog', { name: 'Add a risk type' })
     await add.getByRole('button', { name: 'Add risk type' }).click()
     await expect(add.getByRole('alert')).toContainText('name and a one-line definition')
     await add.getByLabel('Name').fill('Licence violation')
@@ -29,7 +30,7 @@ test.describe('Risk types', () => {
     const page = await team.as('security_admin')
     await page.goto(`/${team.workspaceId}/security-reviews/risk-types`)
     await expect(page.getByRole('list', { name: 'Risk types' }).getByRole('listitem')).toHaveCount(17)
-    await expect(page.getByRole('form', { name: 'Add a risk type' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Add risk type' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Remove / })).toHaveCount(0)
     await expect(page.getByText('Only the workspace owner can change it.')).toBeVisible()
   })

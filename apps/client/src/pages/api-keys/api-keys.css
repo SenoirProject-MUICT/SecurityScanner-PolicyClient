@@ -50,6 +50,7 @@
 
 .api-keys-limit-line {
   display: flex;
+  max-width: 90ch;
   align-items: flex-start;
   gap: 8px;
   margin: 16px 0 0;

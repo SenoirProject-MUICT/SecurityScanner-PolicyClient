@@ -1,4 +1,4 @@
-import { simulateMockLoading } from '@/libs/mock-delay'
+import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
 import { ApiError } from '@/libs/api/client'
 import { listRepositoryConnections, listReviewRequests } from '@/libs/repositories'
 import { listWorkspaceMembers } from '@/libs/workspaces'
@@ -196,7 +196,8 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     return { allowed: !reason, reason, eligible_reviewer_ids: others }
   },
   async settings(workspaceId) {
-    await simulateMockLoading()
+    await simulateMockLoading('scan-review-settings')
+    failMockRequest('scan-review-settings')
     return { allow_self_approval: Boolean(read().settings?.[workspaceId]) }
   },
   async saveSettings(workspaceId, settings) {
@@ -214,7 +215,8 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     return catalogue
   },
   async addRiskType(workspaceId, input) {
-    await simulateMockLoading()
+    await simulateMockLoading('scan-risk-type-add')
+    failMockRequest('scan-risk-type-add')
     const store = read()
     const catalogue = catalogueOf(store, workspaceId)
     if (catalogue.types.some((type) => type.key === input.key)) throw new ApiError('That key is already used in this workspace.', 409)

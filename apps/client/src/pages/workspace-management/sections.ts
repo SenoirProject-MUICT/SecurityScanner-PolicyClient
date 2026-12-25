@@ -15,7 +15,7 @@ export type SectionDefinition = {
 export const workspaceGroup: SectionDefinition[] = [
   { id: 'general', label: 'General', icon: Settings2, subsections: [{ id: 'details', label: 'Details' }, { id: 'banner', label: 'Banner' }, { id: 'appearance', label: 'Appearance' }] },
   { id: 'members', label: 'Members', icon: Users, subsections: [{ id: 'people', label: 'People' }, { id: 'join-codes', label: 'Join codes' }] },
-  { id: 'policy-review', label: 'Policy review', icon: ClipboardCheck },
+  { id: 'policy-review', label: 'Approvals', icon: ClipboardCheck, subsections: [{ id: 'policy-approvals', label: 'Policies' }, { id: 'pull-request-approvals', label: 'Pull requests' }] },
   { id: 'integrations', label: 'Integrations', icon: Blocks },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'training-data', label: 'Training data', icon: Database },
@@ -28,7 +28,7 @@ export const administrationGroup: SectionDefinition[] = [
 export const sectionTitles: Record<SectionId, { title: string; description: string }> = {
   general: { title: 'General', description: 'Name, banner and how this workspace looks to you.' },
   members: { title: 'Members', description: 'People who can open this workspace and what they can change.' },
-  'policy-review': { title: 'Policy review', description: 'Decide whether new and edited policies need an admin’s approval.' },
+  'policy-review': { title: 'Approvals', description: 'Decide what needs a second person’s approval.' },
   integrations: { title: 'Integrations', description: 'Connect the tools your team uses.' },
   notifications: { title: 'Notifications', description: 'Choose how your workspace keeps you informed.' },
   'training-data': { title: 'Training data', description: 'Manage how long the workspace keeps file text collected from security reviews.' },

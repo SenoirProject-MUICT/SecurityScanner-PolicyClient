@@ -18,17 +18,17 @@ test.describe('Workspace settings sections follow the URL', () => {
     const page = await team.as('owner')
     await page.goto(settingsPath(team.workspaceId, 'members'))
     await expect(page.getByRole('heading', { level: 1, name: 'Members' })).toBeVisible()
-    await sectionLink(page, 'Policy review').click()
-    await expect(page.getByRole('heading', { level: 1, name: 'Policy review' })).toBeVisible()
+    await sectionLink(page, 'Approvals').click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
 
     await page.reload()
-    await expect(page.getByRole('heading', { level: 1, name: 'Policy review' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
 
     await page.goBack()
     await expect(page).toHaveURL(/section=members$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Members' })).toBeVisible()
     await page.goForward()
-    await expect(page.getByRole('heading', { level: 1, name: 'Policy review' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
   })
 
   test('?section=nonsense falls back to General @regression', async ({ team }) => {

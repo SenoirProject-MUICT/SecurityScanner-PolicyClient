@@ -68,12 +68,12 @@ test.describe('Marking a pull request safe', () => {
 
   test('the owner can let people approve their own, and the history marks it @regression', async ({ team }) => {
     const page = await openSecurityReviews(team, 'owner', undefined, withApproval('own'))
-    await page.getByRole('link', { name: 'Risk types' }).click()
+    await page.goto(`/${team.workspaceId}/workspace-management?section=policy-review`)
     const setting = page.getByRole('switch', { name: 'Let people approve their own pull requests' })
     await expect(setting).not.toBeChecked()
     await setting.click()
     await expect(setting).toBeChecked()
-    await page.getByRole('link', { name: 'Back to reviews' }).click()
+    await page.goto(`/${team.workspaceId}/security-reviews`)
 
     const form = await openFirst(page)
     await form.getByRole('radio', { name: /^Safe/ }).check()

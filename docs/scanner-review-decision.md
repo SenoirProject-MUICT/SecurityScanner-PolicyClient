@@ -54,8 +54,8 @@ user ever linked to the author's account counts as the author, also after linkin
 - A reviewer without a linked GitHub account has to link one first. Zentra does not guess.
 - Automatic assignment skips the author. The author can still mark it risky.
 - If GitHub cannot say who opened the pull request, it cannot be marked safe yet.
-- The workspace owner can turn on **Let people approve their own pull requests** (Security reviews,
-  Risk types page; off by default). Such an approval is marked in the history, and is not reused for a
+- The workspace owner can turn on **Let people approve their own pull requests** (workspace
+  Settings → Approvals, under Pull requests; off by default). Such an approval is marked in the history, and is not reused for a
   later scan once the setting is off again.
 
 The rule covers the account that opened the pull request. It does not cover someone who pushed commits

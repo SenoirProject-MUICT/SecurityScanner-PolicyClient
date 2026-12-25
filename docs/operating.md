@@ -26,7 +26,7 @@ The Platform owner can change these limits under **Settings → Rate limits**. T
 
 ## Policy review
 
-**Policy review** is a setting of each workspace: open the workspace menu, then **Settings → Policy review**. It is off by default, including for workspaces that existed before the setting was added. Only the workspace owner can open and change it.
+**Policy review** is a setting of each workspace: open the workspace menu, then **Settings → Approvals**. It is off by default, including for workspaces that existed before the setting was added. Only the workspace owner can open and change it.
 
 | | Review off (default) | Review on |
 | --- | --- | --- |
