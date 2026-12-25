@@ -20,6 +20,7 @@ from tests.unit.conftest import make_user
 
 WORKSPACE = "workspace-1"
 OTHER_WORKSPACE = "workspace-2"
+USER = make_user()
 MIGRATION_PATH = (
     Path(__file__).parents[2] / "supabase" / "migrations" / "20261220060000_policy_versions.sql"
 )
@@ -36,6 +37,7 @@ class FakePolicyVersionsRepository:
         self.review = False
         self.admins = 1
         self.write_error: Exception | None = None
+        self.library: list[str] = []
 
     def add_policy(self, **overrides) -> dict:
         row = {
@@ -112,6 +114,17 @@ class FakePolicyVersionsRepository:
         row.update(values)
         return dict(row)
 
+    def list_policy_label_names(self, client, workspace_id):
+        return [
+            label
+            for row in self.rows.values()
+            if row["workspace_id"] == workspace_id
+            for label in row["labels"]
+        ]
+
+    def list_label_rows(self, client, workspace_id):
+        return [{"name": name} for name in self.library]
+
     def create_approval_event_row(self, admin, values):
         self.events.append(values)
 
@@ -141,6 +154,7 @@ class FakePolicyVersionsRepository:
 def repo(monkeypatch):
     fake = FakePolicyVersionsRepository()
     monkeypatch.setattr(policies, "repository", fake)
+    monkeypatch.setattr(policies, "label_repository", fake, raising=False)
     monkeypatch.setattr(policies, "get_admin_client", lambda: object())
     monkeypatch.setattr(policies, "require_reviewer_or_above", lambda *args: None)
     monkeypatch.setattr(policies, "require_security_admin_or_owner", lambda *args: None)
@@ -186,6 +200,81 @@ def test_material_edit_bumps_version_and_passes_actor_identity(repo, field, new_
     assert transition["values"]["version"] == 2
     assert transition["actor_id"] == "user-2"
     assert transition["actor_name"] == "Mali"
+
+
+def save(repo, policy, **overrides) -> dict:
+    return policies.update_policy(USER, WORKSPACE, policy["id"], update_payload(**overrides))
+
+
+@pytest.mark.parametrize(
+    ("current", "base", "sent", "expected", "version"),
+    [
+        # A rename elsewhere, then an old form is saved: the new name stays.
+        (["login"], ["auth"], ["auth"], ["login"], 1),
+        # The same with one label added.
+        (["login"], ["auth"], ["auth", "soc2"], ["login", "soc2"], 2),
+        # A merged or deleted label the person did not touch stays gone.
+        ([], ["auth"], ["auth"], [], 1),
+        # A colleague's new label survives the person's removal of another.
+        (["auth", "soc2", "pci"], ["auth", "soc2"], ["auth"], ["auth", "pci"], 2),
+        # Both added the same label.
+        (["auth", "soc2"], ["auth"], ["auth", "SOC2"], ["auth", "soc2"], 1),
+        # Capitals are ignored when comparing.
+        (["auth"], ["AUTH"], ["Auth"], ["auth"], 1),
+    ],
+)
+def test_base_labels_apply_only_the_persons_label_changes(
+    repo, current, base, sent, expected, version
+):
+    repo.library = ["login", "soc2", "pci"]
+    policy = repo.add_policy(labels=current)
+
+    saved = save(repo, policy, labels=sent, base_labels=base)
+
+    assert saved["labels"] == expected
+    assert saved["version"] == version
+    assert all("base_labels" not in change["values"] for change in repo.transitions)
+
+
+@pytest.mark.parametrize(
+    ("base", "sent"),
+    [
+        (["auth"], []),  # removes a label that was renamed
+        ([], ["auth"]),  # adds a label that was renamed
+    ],
+)
+def test_changing_a_label_that_is_gone_saves_nothing(repo, base, sent):
+    repo.library = ["login"]
+    policy = repo.add_policy(labels=["login"])
+
+    with pytest.raises(HTTPException) as caught:
+        save(repo, policy, labels=sent, base_labels=base, name="Passwords updated")
+
+    assert caught.value.status_code == 409
+    assert caught.value.detail == {
+        "reason": "label_changed",
+        "message": "The label “auth” was changed while you were editing. "
+        "Check the labels, then save again.",
+    }
+    assert repo.transitions == []
+
+
+def test_merged_labels_still_respect_the_limit(repo):
+    current = [f"label-{index}" for index in range(50)]
+    repo.library = ["extra"]
+    policy = repo.add_policy(labels=current)
+
+    with pytest.raises(HTTPException) as caught:
+        save(repo, policy, labels=["extra"], base_labels=[])
+
+    assert caught.value.status_code == 422
+    assert repo.transitions == []
+
+
+def test_a_save_without_base_labels_replaces_the_labels(repo):
+    policy = repo.add_policy(labels=["login"])
+
+    assert save(repo, policy, labels=["auth"])["labels"] == ["auth"]
 
 
 def test_review_off_error_from_versioned_update_maps_to_conflict(repo):

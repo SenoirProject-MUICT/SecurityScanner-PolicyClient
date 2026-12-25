@@ -1,6 +1,7 @@
 import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
 import { policySeverity } from './severity'
 import { ApiError, HttpStatus } from '@/libs/api/client'
+import { mockLibraryLabelNames } from '@/libs/labels/mock'
 import { simulateMockLoading } from '@/libs/mock-delay'
 import { getMockWorkspaceAccess, getMockWorkspaceId } from '@/libs/workspaces/mock'
 
@@ -39,6 +40,22 @@ function countMockCall(name: string) {
   try { const key = `mock-calls:${name}`; window.sessionStorage.setItem(key, String(Number(window.sessionStorage.getItem(key)) + 1)) } catch { /* counting is optional */ }
 }
 
+/** Mirrors the server: only the labels added or removed since `base` are applied to the current ones. */
+function applyLabelChanges(policies: Policy[], existing: Policy, base: string[], sent: string[]) {
+  const keys = (labels: string[]) => new Set(labels.map((label) => label.toLocaleLowerCase()))
+  const baseKeys = keys(base)
+  const sentKeys = keys(sent)
+  const removed = base.filter((label) => !sentKeys.has(label.toLocaleLowerCase()))
+  const added = sent.filter((label) => !baseKeys.has(label.toLocaleLowerCase()))
+  const known = keys([...mockLibraryLabelNames(existing.workspaceId), ...policies.filter((policy) => policy.workspaceId === existing.workspaceId).flatMap((policy) => policy.labels)])
+  const gone = [...removed, ...added].find((label) => !known.has(label.toLocaleLowerCase()))
+  if (gone) throw new ApiError(`The label “${gone}” was changed while you were editing. Check the labels, then save again.`, HttpStatus.Conflict, { reason: 'label_changed' })
+  const removedKeys = keys(removed)
+  const kept = existing.labels.filter((label) => !removedKeys.has(label.toLocaleLowerCase()))
+  const keptKeys = keys(kept)
+  return [...kept, ...added.filter((label) => !keptKeys.has(label.toLocaleLowerCase()))]
+}
+
 export const mockPolicyRepository: PolicyRepository = {
   async list(workspaceId) {
     countMockCall('policies')
@@ -69,7 +86,8 @@ export const mockPolicyRepository: PolicyRepository = {
     const existing = findPolicy(current, id, input.workspaceId)
     if (existing.version !== input.expectedVersion) throw new ApiError(conflictMessage, HttpStatus.Conflict)
     const severity = input.severity ?? policySeverity(existing)
-    const material = materialKey(existing) !== materialKey({ ...input, severity })
+    const labels = input.baseLabels ? applyLabelChanges(current, existing, input.baseLabels, input.labels) : input.labels
+    const material = materialKey(existing) !== materialKey({ ...input, labels, severity })
     const wasApproved = approvedStatuses.includes(existing.status)
     // Nothing reviewed has changed, so the existing approval still stands.
     if (wasApproved && !material) return existing
@@ -80,7 +98,7 @@ export const mockPolicyRepository: PolicyRepository = {
     const now = new Date().toISOString()
     const isNewSubmission = status === 'pending' && (existing.status !== 'pending' || material)
     const policy: Policy = {
-      ...existing, name: input.name, description: input.description, labels: input.labels, severity, effectiveFrom: input.effectiveFrom, effectiveUntil: input.effectiveUntil,
+      ...existing, name: input.name, description: input.description, labels, severity, effectiveFrom: input.effectiveFrom, effectiveUntil: input.effectiveUntil,
       status, version: material ? existing.version + 1 : existing.version, updatedAt: now,
       submittedBy: isNewSubmission ? input.ownerId : status === 'draft' ? null : existing.submittedBy,
       submittedAt: isNewSubmission ? now : status === 'draft' ? null : existing.submittedAt,

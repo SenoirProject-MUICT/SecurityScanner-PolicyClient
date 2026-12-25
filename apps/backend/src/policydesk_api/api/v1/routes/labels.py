@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field, field_validator
 
@@ -8,12 +10,25 @@ from policydesk_api.services import labels as service
 router = APIRouter(prefix="/labels", tags=["labels"])
 
 
+LabelColor = Literal["green", "teal", "blue", "purple", "rose", "amber", "grey"]
+
+
 class LabelInput(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+    color: LabelColor | None = Field(
+        default=None,
+        description=(
+            "Omit to keep the label's colour. A new label then gets one worked out from its name."
+        ),
+    )
+    description: str | None = Field(
+        default=None,
+        description="What the label is for, at most 140 characters. Omit to keep it.",
+    )
 
-    @field_validator("name")
+    @field_validator("name", "description")
     @classmethod
-    def _no_nul_name(cls, value: str) -> str:
+    def _no_nul_text(cls, value: str | None) -> str | None:
         reject_nul_bytes(value)
         return value
 
@@ -27,14 +42,23 @@ def list_labels(user: CurrentUser, workspace_id: str = Query(min_length=1)) -> l
 def create_label(
     payload: LabelInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
 ) -> dict:
-    return service.create_label(user, workspace_id, payload.name)
+    return service.create_label(
+        user, workspace_id, payload.name, color=payload.color, description=payload.description
+    )
 
 
 @router.patch("/{label_id}")
 def update_label(
     label_id: str, payload: LabelInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
 ) -> dict:
-    return service.update_label(user, workspace_id, label_id, payload.name)
+    return service.update_label(
+        user,
+        workspace_id,
+        label_id,
+        payload.name,
+        color=payload.color,
+        description=payload.description,
+    )
 
 
 @router.delete("/{label_id}", status_code=204)

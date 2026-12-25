@@ -167,6 +167,8 @@ def test_label_list_carries_the_creators_picture(monkeypatch):
                 "id": "l1",
                 "workspace_id": "ws",
                 "name": "pii",
+                "color": "teal",
+                "description": "",
                 "owner_id": "u1",
                 "created_by": "Ada",
                 "created_at": "2026-01-01T00:00:00Z",
