@@ -1,17 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { dayHeading, formatClock, formatExact, localDayKey, rangeBounds, rangeError, zoneName } from '../../../apps/client/src/libs/audit-log/dates'
 import { apiQuery, rangeLabel, readFilters, writeFilters } from '../../../apps/client/src/libs/audit-log/filters'
+import { inZone } from '../support/zone'
 
 // Pure checks of the time ranges; no browser. The process time zone stands for the reader's.
-
-function inZone<Result>(zone: string, run: () => Result): Result {
-  const before = process.env.TZ
-  process.env.TZ = zone
-  try { return run() } finally {
-    if (before === undefined) delete process.env.TZ
-    else process.env.TZ = before
-  }
-}
 
 test.describe('Audit log dates in Asia/Bangkok', () => {
   test('Today starts at local midnight and ends before the next one @regression', () => inZone('Asia/Bangkok', () => {

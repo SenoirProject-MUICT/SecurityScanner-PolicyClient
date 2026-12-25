@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { describeEntry, detailRows, leftOutNote, outcomeSentence, sentenceText } from '../../../apps/client/src/libs/audit-log/describe'
 import type { AuditEntry } from '../../../apps/client/src/libs/audit-log/types'
+import { inZone } from '../support/zone'
 
 // Pure checks of the words on the page; no browser.
 
@@ -188,6 +189,16 @@ test.describe('Audit log sentences', () => {
     expect(rows({ labels: [] }, { labels: null })).toEqual([])
     // A value of the wrong shape is not an empty one.
     expect(rows({ severity: 'high' }, { severity: { nested: true } })).toEqual([{ label: 'Severity', value: 'High' }])
+  })
+
+  test('reads a date with no time as that calendar day, wherever the reader is @regression', () => {
+    const shown = (zone: string, action: string, details: Record<string, unknown>) => inZone(zone, () => detailRows(entry(action, { details })))
+    for (const zone of ['America/New_York', 'Asia/Bangkok', 'Pacific/Kiritimati']) {
+      expect(shown(zone, 'policy.created', { effective_from: '2027-01-15' }), zone).toEqual([{ label: 'Effective from', value: '15 January 2027' }])
+    }
+    expect(shown('America/New_York', 'policy.created', { effective_from: '2027-02-30' })).toEqual([])
+    // A full time is still read in the reader's zone.
+    expect(shown('America/New_York', 'api_key.created', { expires_at: '2027-01-15T00:00:00Z' })).toEqual([{ label: 'Expires', value: '14 January 2027' }])
   })
 
   test('never lists a key, code, email, or text the server should not have sent @regression', () => {

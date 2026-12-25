@@ -1,4 +1,5 @@
 import { roleLabels } from '../workspaces/permissions'
+import { dayStart } from './dates'
 import type { AuditEntry } from './types'
 
 /**
@@ -44,8 +45,9 @@ const count = (value: unknown) => number(value)?.toLocaleString('en-US') ?? null
 const day = (value: unknown) => {
   const found = text(value)
   if (found === null) return null
-  const date = new Date(found)
-  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  // A date with no time is a calendar day; read as a moment it would be the day before, west of UTC.
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(found) ? dayStart(found) : new Date(found)
+  return !date || Number.isNaN(date.getTime()) ? null : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 const role = (value: unknown) => {
   const found = text(value)
