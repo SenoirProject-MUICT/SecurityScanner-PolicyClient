@@ -103,6 +103,8 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   // The labels this edit started from: the server applies only what changed since, so renames stay.
   const [baseLabels, setBaseLabels] = useState<string[]>([])
   const [labelError, setLabelError] = useState('')
+  // Names chosen in the picker of a new policy. A starter's own names are not: saving creates them.
+  const pickedLabelsRef = useRef(new Set<string>())
   const [isReloading, setIsReloading] = useState(false)
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false)
   const [discarding, setDiscarding] = useState(false)
@@ -146,6 +148,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     setBaseLabels(policy?.labels ?? [])
     setConflictMessage('')
     setLabelError('')
+    pickedLabelsRef.current.clear()
     form.reset(policy ? toFormValues(policy) : { ...emptyValues, ...starter, labels: starter?.labels ? [...starter.labels] : [] })
   }, [open, policy, starter, form])
 
@@ -211,6 +214,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
         status, effectiveFrom: values.duration === 'range' ? values.effectiveFrom : null,
         effectiveUntil: values.duration === 'range' ? values.effectiveUntil : null,
         baseLabels: policy ? baseLabels : undefined,
+        pickedLabels: policy ? undefined : values.labels.filter((label) => pickedLabelsRef.current.has(label)),
       }, controller.signal, baseVersion ?? undefined)
     } catch (error) {
       if (!controller.signal.aborted && error instanceof ApiError && error.status === HttpStatus.Conflict) {
@@ -232,13 +236,20 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     }
   }
 
-  /** Shows the policy's labels as they are now, keeping the person's additions and removals that still make sense. */
+  /** Shows the labels as they are now, keeping the person's additions and removals that still make sense. */
   async function loadCurrentLabels(chosen: string[], signal: AbortSignal) {
     // Policies first: the names are read from the refetched list.
     const latest = await onReloadLatest?.()
     const names = await refetchNames()
-    if (!latest || signal.aborted) return
+    if (signal.aborted) return
     const key = (label: string) => label.toLocaleLowerCase()
+    if (!policy) {
+      // A new policy: drop the picked names that are gone, so saving again cannot bring them back.
+      const nameKeys = new Set(names.map(key))
+      form.setValue('labels', chosen.filter((label) => !pickedLabelsRef.current.has(label) || nameKeys.has(key(label))), { shouldDirty: true })
+      return
+    }
+    if (!latest) return
     const chosenKeys = new Set(chosen.map(key))
     const baseKeys = new Set(baseLabels.map(key))
     const removedKeys = new Set(baseLabels.map(key).filter((label) => !chosenKeys.has(label)))
@@ -318,6 +329,8 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
 
   function toggleLabel(label: string) {
     const selected = currentLabels.includes(label)
+    if (selected) pickedLabelsRef.current.delete(label)
+    else pickedLabelsRef.current.add(label)
     form.setValue('labels', selected ? currentLabels.filter((item) => item !== label) : [...currentLabels, label], { shouldDirty: true, shouldValidate: true })
   }
 

@@ -40,6 +40,13 @@ function countMockCall(name: string) {
   try { const key = `mock-calls:${name}`; window.sessionStorage.setItem(key, String(Number(window.sessionStorage.getItem(key)) + 1)) } catch { /* counting is optional */ }
 }
 
+/** Mirrors the server: a label exists while it is in the library or on any policy. */
+function requireExistingLabels(policies: Policy[], workspaceId: string, labels: string[]) {
+  const known = new Set([...mockLibraryLabelNames(workspaceId), ...policies.filter((policy) => policy.workspaceId === workspaceId).flatMap((policy) => policy.labels)].map((label) => label.toLocaleLowerCase()))
+  const gone = labels.find((label) => !known.has(label.toLocaleLowerCase()))
+  if (gone) throw new ApiError(`The label “${gone}” was changed while you were editing. Check the labels, then save again.`, HttpStatus.Conflict, { reason: 'label_changed' })
+}
+
 /** Mirrors the server: only the labels added or removed since `base` are applied to the current ones. */
 function applyLabelChanges(policies: Policy[], existing: Policy, base: string[], sent: string[]) {
   const keys = (labels: string[]) => new Set(labels.map((label) => label.toLocaleLowerCase()))
@@ -47,9 +54,7 @@ function applyLabelChanges(policies: Policy[], existing: Policy, base: string[],
   const sentKeys = keys(sent)
   const removed = base.filter((label) => !sentKeys.has(label.toLocaleLowerCase()))
   const added = sent.filter((label) => !baseKeys.has(label.toLocaleLowerCase()))
-  const known = keys([...mockLibraryLabelNames(existing.workspaceId), ...policies.filter((policy) => policy.workspaceId === existing.workspaceId).flatMap((policy) => policy.labels)])
-  const gone = [...removed, ...added].find((label) => !known.has(label.toLocaleLowerCase()))
-  if (gone) throw new ApiError(`The label “${gone}” was changed while you were editing. Check the labels, then save again.`, HttpStatus.Conflict, { reason: 'label_changed' })
+  requireExistingLabels(policies, existing.workspaceId, [...removed, ...added])
   const removedKeys = keys(removed)
   const kept = existing.labels.filter((label) => !removedKeys.has(label.toLocaleLowerCase()))
   const keptKeys = keys(kept)
@@ -68,7 +73,8 @@ export const mockPolicyRepository: PolicyRepository = {
     if (!isReviewEnabled(workspaceId)) returnMockPoliciesToDraft(workspaceId, { id: '', name: 'Zentra' }, 'Policy review is now optional and is off for this workspace.')
     return readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId)
   },
-  async create(input: PolicyInput) {
+  async create({ pickedLabels = [], ...input }: PolicyInput) {
+    requireExistingLabels(readLocalPolicies(), input.workspaceId, pickedLabels)
     const now = new Date().toISOString()
     const status = input.status === 'draft' ? 'draft' : isReviewEnabled(input.workspaceId) ? 'pending' : 'active'
     const pending = status === 'pending'

@@ -15,7 +15,7 @@ from policydesk_api.api.dependencies import get_current_user
 from policydesk_api.core.permissions import NOT_A_MEMBER
 from policydesk_api.main import app
 from policydesk_api.repositories import policies as policy_repo
-from policydesk_api.schemas.policy import PolicyInput, PolicyUpdateInput
+from policydesk_api.schemas.policy import PolicyCreateInput, PolicyInput, PolicyUpdateInput
 from policydesk_api.services import policies
 from tests.unit.conftest import make_user
 
@@ -307,11 +307,9 @@ def test_changing_a_label_that_is_gone_saves_nothing(repo, base, sent):
     [
         ("active", ["auth", "soc2"], ["auth"], ["soc2"]),
         ("draft", ["auth", "SOC2"], ["auth"], ["SOC2"]),
-        # Without base labels, a name the library does not have is one typed now.
-        ("draft", ["auth", "soc2", "brand-new"], None, ["soc2"]),
-        ("draft", ["brand-new"], None, []),
+        ("draft", ["auth", "soc2"], None, ["soc2"]),
     ],
-    ids=["approved", "with-base-labels", "full-list", "only-a-new-name"],
+    ids=["approved", "with-base-labels", "full-list"],
 )
 def test_a_save_names_the_added_labels_that_must_still_exist(repo, status, labels, base, required):
     repo.library = ["auth", "soc2"]
@@ -363,6 +361,111 @@ def test_a_label_that_disappeared_during_the_write_saves_nothing(repo, monkeypat
     assert (repo.events, repo.activities) == ([], [])
 
 
+@pytest.mark.parametrize("status", ["draft", "pending", "rejected"])
+def test_a_full_list_cannot_bring_back_a_label_that_is_gone(repo, status):
+    repo.library = ["login"]
+    policy = repo.add_policy(status=status, labels=["login"])
+
+    with pytest.raises(HTTPException) as caught:
+        save(repo, policy, labels=["login", "auth"], name="Passwords updated")
+
+    assert caught.value.status_code == 409
+    assert caught.value.detail == {
+        "reason": "label_changed",
+        "message": "The label “auth” isn’t in this workspace. It may have been renamed, merged "
+        "or deleted. Create it first, or choose another label.",
+    }
+    assert (repo.transitions, repo.required) == ([], [])
+
+
+def create(labels, picked=None):
+    values = {"name": "Passwords", "labels": labels, "pickedLabels": picked}
+    return policies.create_policy(USER, WORKSPACE, PolicyCreateInput(**values))
+
+
+@pytest.mark.parametrize(
+    ("labels", "picked", "required"),
+    [
+        (["soc2"], ["soc2"], ["soc2"]),
+        # A starter template's name, or one typed now, is not picked and is created.
+        (["SOC2", "starter-only"], ["soc2"], ["SOC2"]),
+        # On a policy but not in the library still counts as existing.
+        (["legacy"], ["legacy"], []),
+        # A name that is picked but no longer selected does not matter.
+        (["starter-only"], ["gone"], []),
+    ],
+)
+def test_a_new_policy_keeps_picked_and_new_labels_apart(repo, labels, picked, required):
+    repo.library = ["soc2"]
+    repo.add_policy(labels=["legacy"])
+
+    create(labels, picked)
+
+    assert repo.required == [required]
+    assert "picked_labels" not in list(repo.rows.values())[-1]
+
+
+def test_a_new_policy_with_a_picked_label_that_is_gone_saves_nothing(repo):
+    repo.library = ["soc2"]
+
+    with pytest.raises(HTTPException) as caught:
+        create(["soc2", "auth"], picked=["AUTH"])
+
+    assert caught.value.status_code == 409
+    assert caught.value.detail == {
+        "reason": "label_changed",
+        "message": "The label “auth” was changed while you were editing. "
+        "Check the labels, then save again.",
+    }
+    assert (repo.rows, repo.events, repo.activities) == ({}, [], [])
+
+
+def test_a_create_request_may_name_the_picked_labels():
+    assert PolicyCreateInput(name="Passwords").picked_labels is None
+    for picked in (["x"] * 201, ["x" * 201]):
+        with pytest.raises(ValidationError):
+            PolicyCreateInput(name="Passwords", pickedLabels=picked)
+
+
+def _function_columns(function: str) -> tuple[list[str], str]:
+    """The insert columns and the select list of the newest definition of ``function``."""
+    migrations = sorted(MIGRATION_PATH.parent.glob("*.sql"))
+    sql = next(
+        text
+        for text in (path.read_text() for path in reversed(migrations))
+        if f"function public.{function}(" in text
+    )
+    body = sql.split(f"function public.{function}(", 1)[1].split("$$;", 1)[0]
+    columns, rest = body.split("insert into public.policies (", 1)[1].split(")", 1)
+    selected = rest.split("select", 1)[1].split("from jsonb_populate_record", 1)[0]
+    return [column.strip() for column in columns.split(",")], selected
+
+
+def test_every_field_of_a_new_policy_survives_the_database_function(repo, monkeypatch):
+    """A new policy that uses library labels is written column by column, so a field that the
+    function does not name would be lost without an error. The list comes from what the API
+    sends, so a field added later is checked without touching this test."""
+    repo.review = True
+    repo.library = ["soc2"]
+    sent: dict = {}
+    original = repo.create_policy_row
+    monkeypatch.setattr(
+        repo,
+        "create_policy_row",
+        lambda client, values, required_labels=(): (
+            sent.update(values) or original(client, values, required_labels)
+        ),
+    )
+
+    create(["soc2"], picked=["soc2"])
+
+    columns, selected = _function_columns("create_policy_with_labels")
+    assert set(PolicyInput.model_fields) - {"local_date"} <= set(sent)
+    assert set(sent) - set(columns) == set()
+    for column in sent:
+        assert re.search(rf"\bsent\.{column}\b", selected), column
+
+
 def test_merged_labels_still_respect_the_limit(repo):
     current = [f"label-{index}" for index in range(50)]
     repo.library = ["extra"]
@@ -376,6 +479,7 @@ def test_merged_labels_still_respect_the_limit(repo):
 
 
 def test_a_save_without_base_labels_replaces_the_labels(repo):
+    repo.library = ["auth"]
     policy = repo.add_policy(status="draft", labels=["login"])
 
     assert save(repo, policy, labels=["auth"])["labels"] == ["auth"]
@@ -457,6 +561,7 @@ def test_a_label_change_mixed_with_anything_else_needs_approval_again(repo, fiel
 @pytest.mark.parametrize("status", ["draft", "pending", "rejected"])
 def test_a_label_change_on_an_unapproved_policy_is_an_edit_as_before(repo, status):
     repo.review = True
+    repo.library = ["soc2"]
     policy = repo.add_policy(status=status)
 
     saved = save(repo, policy, labels=["soc2"])

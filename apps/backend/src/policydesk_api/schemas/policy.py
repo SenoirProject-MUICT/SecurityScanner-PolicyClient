@@ -179,6 +179,19 @@ class PolicyInput(PolicyEditableFields):
         return self
 
 
+class PolicyCreateInput(PolicyInput):
+    # Not stored: it only says how to read `labels`.
+    picked_labels: list[Annotated[str, Field(max_length=200)]] | None = Field(
+        default=None,
+        max_length=200,
+        description=(
+            "The names in `labels` that the person picked from the workspace's existing labels. "
+            "If one no longer exists, nothing is saved and the answer is 409 with reason "
+            "`label_changed`. Every other name that does not exist yet is created."
+        ),
+    )
+
+
 class PolicyUpdateInput(PolicyInput):
     expected_version: int = Field(ge=1)
     # Not an editable field: it only says how to read `labels`, so it is never stored. The

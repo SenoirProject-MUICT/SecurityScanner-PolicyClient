@@ -414,17 +414,102 @@ def test_a_save_that_adds_a_label_which_just_disappeared_saves_nothing(team, db,
     assert db.select("policies", workspace_id=team.workspace, name="New") == []
 
 
-def test_a_brand_new_label_name_is_still_created_by_a_save(team, db):
+def test_a_new_policy_creates_new_names_and_an_update_does_not(team, db):
     library(team, "soc2")
-    created = team.admin.policy(team.workspace, status="draft", labels=["soc2", "fresh"])
-    sent = body(created, labels=["soc2", "fresh", "newer"])
+
+    created = team.admin.post(
+        "/policies",
+        team.workspace,
+        json={"name": "New", "labels": ["soc2", "fresh"], "pickedLabels": ["soc2"]},
+    )
+
+    assert created.status_code == 201, created.text
+    assert names(db, team) == ["fresh", "soc2"]
+
+    sent = body(created.json(), labels=["soc2", "fresh", "newer"])
     del sent["baseLabels"]
     sent["status"] = "draft"
+    refused = team.admin.put(f"/policies/{created.json()['id']}", team.workspace, json=sent)
 
-    saved = team.admin.put(f"/policies/{created['id']}", team.workspace, json=sent)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"]["reason"] == "label_changed"
+    assert names(db, team) == ["fresh", "soc2"]
+    assert row(db, created.json())["labels"] == ["soc2", "fresh"]
 
-    assert saved.status_code == 200, saved.text
-    assert names(db, team) == ["fresh", "newer", "soc2"]
+
+@pytest.mark.parametrize("change", ["rename", "delete", "merge"])
+def test_a_label_picked_before_it_disappeared_does_not_come_back(team, db, change):
+    library(team, "gdpr", "privacy")
+    gdpr, privacy = label(db, team, "gdpr"), label(db, team, "privacy")
+    if change == "rename":
+        team.admin.patch(f"/labels/{gdpr['id']}", team.workspace, json={"name": "legal"})
+    elif change == "delete":
+        assert delete(team.admin, team, gdpr).status_code == 204
+    else:
+        assert merge(team.admin, team, gdpr, privacy).status_code == 200
+    before = names(db, team)
+
+    response = team.admin.post(
+        "/policies",
+        team.workspace,
+        json={"name": "New", "labels": ["gdpr"], "pickedLabels": ["gdpr"]},
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["reason"] == "label_changed"
+    assert names(db, team) == before
+    assert db.select("policies", workspace_id=team.workspace, name="New") == []
+
+
+def test_every_field_of_a_new_policy_with_a_library_label_is_stored(team, db):
+    team.admin.review(team.workspace, True)
+    library(team, "soc2")
+    sent = {
+        "name": "Every field",
+        "description": "All of them",
+        "labels": ["soc2"],
+        "pickedLabels": ["soc2"],
+        "severity": "high",
+        "status": "active",
+        "effectiveFrom": "2026-01-01",
+        "effectiveUntil": "2099-01-01",
+    }
+
+    response = team.admin.post("/policies", team.workspace, json=sent)
+
+    assert response.status_code == 201, response.text
+    stored = row(db, response.json())
+    assert {
+        key: stored[key]
+        for key in (
+            "workspace_id",
+            "owner_id",
+            "created_by",
+            "name",
+            "description",
+            "labels",
+            "severity",
+            "status",
+            "version",
+            "effective_from",
+            "effective_until",
+            "submitted_by",
+        )
+    } == {
+        "workspace_id": team.workspace,
+        "owner_id": team.admin.id,
+        "created_by": "Admin",
+        "name": "Every field",
+        "description": "All of them",
+        "labels": ["soc2"],
+        "severity": "high",
+        "status": "pending",
+        "version": 1,
+        "effective_from": "2026-01-01",
+        "effective_until": "2099-01-01",
+        "submitted_by": team.admin.id,
+    }
+    assert stored["submitted_at"]
 
 
 @pytest.mark.parametrize("option", [{}, {"remove_from_policies": True}], ids=["plain", "remove"])

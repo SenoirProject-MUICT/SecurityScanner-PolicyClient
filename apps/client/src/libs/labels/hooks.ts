@@ -4,7 +4,6 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { labelMutationKeys, labelQueryKeys } from './query-keys'
 import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { listPolicies } from '@/libs/policies'
-import type { Policy } from '@/libs/policies/types'
 import { createLabel, deleteLabel, listLabels, updateLabel } from './index'
 
 export function useLabels() {
@@ -43,12 +42,11 @@ export function useLabels() {
 
   const labelRecords = [...(labelsQuery.data ?? [])].sort((a, b) => a.name.localeCompare(b.name))
   const labels = [...new Set([...labelRecords.map((label) => label.name), ...(policiesQuery.data ?? []).flatMap((policy) => policy.labels)])].sort((a, b) => a.localeCompare(b))
-  /** Refetches the library and returns every label name that exists now: in it, or on any policy. */
+  /** Refetches the library and the policies and returns every label name that exists now. */
   async function refetchNames() {
-    const library = await labelsQuery.refetch()
-    // Read from the cache after the wait: the policy list this render captured may be out of date.
-    const policies = queryClient.getQueryData<Policy[]>(policyQueryKeys.list(workspaceId)) ?? []
-    return [...(library.data ?? []).map((label) => label.name), ...policies.flatMap((policy) => policy.labels)]
+    // Both, or a policy list loaded before a rename would still carry the old name.
+    const [library, policies] = await Promise.all([labelsQuery.refetch(), policiesQuery.refetch()])
+    return [...(library.data ?? []).map((label) => label.name), ...(policies.data ?? []).flatMap((policy) => policy.labels)]
   }
 
   return {

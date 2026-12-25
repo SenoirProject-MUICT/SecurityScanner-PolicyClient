@@ -247,7 +247,9 @@ def test_saving_a_policy_adds_the_labels_the_library_does_not_have(team):
     assert policy["labels"] == ["gdpr", "Security"]
     assert listed(team.admin, other) == {}
 
-    # Only a policy that is not approved may have its labels replaced without a base.
+    # Only a policy that is not approved may have its labels replaced without a base, and only
+    # with labels the library has.
+    create(team.admin, team.workspace, "Privacy")
     updated = team.admin.put(
         f"/policies/{draft['id']}",
         team.workspace,
