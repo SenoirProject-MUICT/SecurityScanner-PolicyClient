@@ -200,5 +200,6 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
 GET_ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "GET /integrations/github/app/callback": ("github.app_created",),
     "GET /integrations/github/callback": ("github.connected", "github.repository_linked"),
+    "GET /workspaces/{workspace_id}/audit-log/download": ("audit.exported",),
     "GET /workspaces/{workspace_id}/training-data/download": ("training.downloaded",),
 }

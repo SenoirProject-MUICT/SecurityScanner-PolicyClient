@@ -14,6 +14,7 @@ SECONDS = {
     "test_administration.py": 7,
     "test_api_keys.py": 23,
     "test_api_keys_scanner_scope.py": 8,
+    "test_audit_log.py": 25,
     "test_auth_password_change.py": 3,
     "test_bad_input.py": 8,
     "test_database_rules.py": 46,

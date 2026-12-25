@@ -9,6 +9,8 @@ from policydesk_api.core.config import Settings, get_settings
 from policydesk_api.core.rate_limit import (
     get_api_key_limiter,
     get_api_key_usage_limiter,
+    get_audit_count_limiter,
+    get_audit_export_limiter,
     get_sign_in_limiter,
     get_training_download_limiter,
 )
@@ -67,6 +69,8 @@ def clear_caches() -> None:
         get_api_key_usage_limiter,
         get_setup_limiter,
         get_training_download_limiter,
+        get_audit_export_limiter,
+        get_audit_count_limiter,
     ):
         cached.cache_clear()
     feature_flags.clear_cache()

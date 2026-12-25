@@ -7,6 +7,7 @@ without holding the whole export in memory. File text is exported exactly as cap
 import csv
 import io
 import json
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -128,44 +129,47 @@ CSV_HEADER = [
     "reason", "reviewer", "disagreement", "excluded", "complete",
 ]  # fmt: skip
 
-# A cell that starts with one of these is read as a formula by spreadsheet programs.
-_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+# The characters a spreadsheet reads as the start of a formula, with their full-width forms.
+_FORMULA_CHARS = "=+-@\uff1d\uff0b\uff0d\uff20"
+_FORMULA_STARTS = (*_FORMULA_CHARS, "\t", "\r", "\n")
+# A spreadsheet that splits on semicolons or tabs, or a line break, starts a new cell mid-value.
+_FORMULA_INSIDE = re.compile(rf"([;\t\r\n] *)(?=[{re.escape(_FORMULA_CHARS)}])")
 
 
-def _cell(value: Any) -> str:
+def csv_cell(value: Any) -> str:
     if value is None:
         return ""
     if isinstance(value, bool):
         return "true" if value else "false"
-    text = str(value)
+    text = _FORMULA_INSIDE.sub(r"\1'", str(value))
     return "'" + text if text.startswith(_FORMULA_STARTS) else text
 
 
-def _write(cells: list[str]) -> str:
+def csv_line(cells: list[str]) -> str:
     buffer = io.StringIO()
     csv.writer(buffer, lineterminator="\r\n").writerow(cells)
     return buffer.getvalue()
 
 
 def csv_header() -> str:
-    return _write(CSV_HEADER)
+    return csv_line(CSV_HEADER)
 
 
 def csv_row(sample: dict, path: str) -> str:
-    return _write(
+    return csv_line(
         [
-            _cell(str(sample["decided_at"])[:10]),
-            _cell(sample["repository_full_name"]),
-            _cell(sample.get("pr_number")),
-            _cell(path),
-            _cell(sample.get("scanner_verdict")),
-            _cell(sample["decision"]),
-            _cell(";".join(sample["risk_type_keys"])),
-            _cell(sample["severity"]),
-            _cell(sample["reason"]),
-            _cell(sample.get("reviewer_name")),
-            _cell(";".join(sample.get("disagreement") or [])),
-            _cell(sample.get("excluded", False)),
-            _cell(sample.get("complete", False)),
+            csv_cell(str(sample["decided_at"])[:10]),
+            csv_cell(sample["repository_full_name"]),
+            csv_cell(sample.get("pr_number")),
+            csv_cell(path),
+            csv_cell(sample.get("scanner_verdict")),
+            csv_cell(sample["decision"]),
+            csv_cell(";".join(sample["risk_type_keys"])),
+            csv_cell(sample["severity"]),
+            csv_cell(sample["reason"]),
+            csv_cell(sample.get("reviewer_name")),
+            csv_cell(";".join(sample.get("disagreement") or [])),
+            csv_cell(sample.get("excluded", False)),
+            csv_cell(sample.get("complete", False)),
         ]
     )
