@@ -4,6 +4,7 @@ import pytest
 from fastapi import HTTPException
 from postgrest.exceptions import APIError
 
+from policydesk_api.core.picture_links import avatar_link, banner_link
 from policydesk_api.services import workspace_members as members
 from tests.unit.conftest import make_user
 
@@ -332,9 +333,9 @@ def test_listing_invites_shows_the_workspace_and_who_sent_it():
                 "created_at": "2026-01-01T00:00:00+00:00",
             }
         ],
-        workspaces=[{"id": "w-1", "name": "Team", "banner_url": "https://img/team.png"}],
+        workspaces=[{"id": "w-1", "name": "Team", "banner_url": "workspace-banners/w-1/team.png"}],
         inviters=[{"workspace_id": "w-1", "user_id": "u-admin", "display_name": "Alex Admin"}],
-        profiles=[{"id": "u-admin", "avatar_url": "https://img/alex.png"}],
+        profiles=[{"id": "u-admin", "avatar_url": "avatars/u-admin/alex.png"}],
     )
 
     listed = members._list_invites(admin, make_user("u-1"))
@@ -344,9 +345,9 @@ def test_listing_invites_shows_the_workspace_and_who_sent_it():
             "inviteId": "m-1",
             "workspaceId": "w-1",
             "workspaceName": "Team",
-            "workspaceBannerUrl": "https://img/team.png",
+            "workspaceBannerUrl": banner_link("w-1", "workspace-banners/w-1/team.png"),
             "invitedBy": "Alex Admin",
-            "invitedByAvatarUrl": "https://img/alex.png",
+            "invitedByAvatarUrl": avatar_link("u-admin", "avatars/u-admin/alex.png"),
             "invitedAt": "2026-01-01T00:00:00+00:00",
         }
     ]

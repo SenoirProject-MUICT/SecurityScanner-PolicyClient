@@ -78,7 +78,7 @@ It prints the address to open, for example `http://192.168.1.20:5173`.
 - The phone must be on the **same Wi-Fi** as the computer. Guest networks often block devices from reaching each other.
 - **Anyone on that network can open it** and create an account, and traffic (including passwords) is unencrypted HTTP. Use a network you trust, and stop with Ctrl+C when you are done.
 - On macOS, if asked whether Python or Node may accept incoming network connections, click **Allow**. Windows asks the same through Defender Firewall (allow private networks). On Linux, open ports 5173 and 8000 if a firewall is on.
-- The database is not shared: only the web client and API listen on the network, and the API reaches Supabase on this computer. Your `.env` files are not changed.
+- The database is not shared: only the web client and API listen on the network, and the API reaches Supabase on this computer. The web client passes profile pictures and workspace banners on from it, and nothing else. Your `.env` files are not changed.
 - **Connect GitHub from the computer, running plain `pnpm start`.** The GitHub App returns to `localhost`, which on a phone means the phone.
 - Copy buttons (for example, copying a join code) do not work on a phone, because browsers only allow them over HTTPS. Reveal the code and type it.
 - The web client is built once at startup, so restart after changing client code. Restart too if the computer's address changes.

@@ -46,12 +46,21 @@ const framingHeaders = {
   'X-Frame-Options': 'DENY',
 }
 
+/**
+ * `pnpm start --lan` with the local database: Supabase answers this computer only, so the web client passes
+ * picture files on to it. The pattern is the whole request: no other bucket, path, query or "..".
+ */
+const picturesFrom = process.env.POLICYDESK_LAN_PICTURES_FROM
+const pictureProxy = picturesFrom
+  ? { '^/storage/v1/object/public/(avatars|workspace-banners)/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\\.(png|jpe?g|webp)$': { target: picturesFrom } }
+  : undefined
+
 // https://vite.dev/config/
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version), __APP_BUILD_LABEL__: JSON.stringify(buildLabel()) },
   // The dev server (pnpm dev, pnpm start) and vite preview (pnpm start --lan, the test servers) both serve the app.
   server: { headers: framingHeaders },
-  preview: { headers: framingHeaders },
+  preview: { headers: framingHeaders, proxy: pictureProxy },
   plugins: [
     react(),
     babel({ presets: [reactCompilerPreset()] }),

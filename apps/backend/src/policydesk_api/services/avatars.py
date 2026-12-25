@@ -9,6 +9,8 @@ import logging
 from collections.abc import Iterable
 from typing import Any
 
+from policydesk_api.core.picture_links import avatar_link
+
 logger = logging.getLogger("policydesk.api.avatars")
 
 
@@ -23,7 +25,8 @@ def avatar_urls_by_user(admin: Any, user_ids: Iterable[str | None]) -> dict[str,
         # A database without the profiles migration, or a brief outage, must not break the list.
         logger.warning("Avatar lookup skipped error_type=%s", type(error).__name__)
         return {}
-    return {row["id"]: row["avatar_url"] for row in rows if row.get("avatar_url")}
+    links = ((row["id"], avatar_link(row["id"], row.get("avatar_url"))) for row in rows)
+    return {user_id: link for user_id, link in links if link}
 
 
 def add_avatar_urls(admin: Any, rows: list[dict], *, id_key: str, out_key: str) -> list[dict]:

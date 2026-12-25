@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     cors_origins: list[str] = ["http://localhost:5173"]
     supabase_url: str = ""
+    # The address browsers load pictures from, when it differs from the one the API uses.
+    supabase_public_url: str = ""
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
     join_code_encryption_key: str = ""
