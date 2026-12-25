@@ -1,0 +1,164 @@
+import { expect, test } from '@playwright/test'
+import { describeEntry, detailRows, leftOutNote, outcomeSentence, sentenceText } from '../../../apps/client/src/libs/audit-log/describe'
+import type { AuditEntry } from '../../../apps/client/src/libs/audit-log/types'
+
+// Pure checks of the words on the page; no browser.
+
+type Overrides = Omit<Partial<AuditEntry>, 'actor' | 'target'> & { actor?: Partial<AuditEntry['actor']>; target?: Partial<AuditEntry['target']> }
+
+function entry(action: string, { actor, target, ...rest }: Overrides = {}): AuditEntry {
+  return {
+    id: '1', occurred_at: '2026-12-26T07:05:41Z', category: 'policies', action, outcome: 'succeeded', details: {},
+    actor: { kind: 'user', id: 'u1', name: 'Mina', role: 'owner', ...actor },
+    target: { type: 'thing', id: 't1', label: 'X', ...target },
+    ...rest,
+  }
+}
+
+const say = (value: AuditEntry) => sentenceText(describeEntry(value))
+const change = (before: unknown, after: unknown) => ({ before, after }) as Record<string, unknown>
+
+const sentences: [string, Record<string, unknown>, string][] = [
+  ['policy.created', {}, 'Mina created the policy X'],
+  ['policy.edited', {}, 'Mina edited X'],
+  ['policy.submitted', {}, 'Mina submitted X for approval'],
+  ['policy.approved', {}, 'Mina approved X'],
+  ['policy.rejected', {}, 'Mina rejected X'],
+  ['policy.published', {}, 'Mina published X'],
+  ['policy.moved_to_draft', {}, 'Mina moved X back to draft'],
+  ['policy.turned_on', {}, 'Mina turned on X'],
+  ['policy.turned_off', {}, 'Mina turned off X'],
+  ['policy.deleted', {}, 'Mina deleted the policy X'],
+  ['label.created', {}, 'Mina created the label X'],
+  ['label.edited', {}, 'Mina edited the label X'],
+  ['label.deleted', { policy_count: 3 }, 'Mina deleted the label X, changing 3 policies'],
+  ['label.merged', { into: 'Y', policy_count: 1 }, 'Mina merged the label X into Y, changing 1 policy'],
+  ['label.policies_changed', { added: 2, removed: 1 }, 'Mina added the label X to 2 policies and removed it from 1'],
+  ['member.invited', { role: 'reviewer' }, 'Mina invited someone as Reviewer'],
+  ['member.invite_cancelled', {}, 'Mina cancelled an invitation'],
+  ['member.joined', { invited: true }, 'Mina joined the workspace by invitation'],
+  ['member.joined', { invited: false }, 'Mina joined the workspace with a join code'],
+  ['member.invite_declined', {}, 'Mina declined an invitation'],
+  ['member.role_changed', change({ role: 'reviewer' }, { role: 'security_admin' }), 'Mina changed X’s role from Reviewer to Security admin'],
+  ['member.disabled', {}, 'Mina disabled X'],
+  ['member.enabled', {}, 'Mina enabled X'],
+  ['member.removed', {}, 'Mina removed X from the workspace'],
+  ['member.left', {}, 'Mina left the workspace'],
+  ['member.ownership_transferred', {}, 'Mina transferred ownership to X'],
+  ['member.account_relinked', {}, 'Mina moved X’s membership to another account with the same email'],
+  ['join_code.created', {}, 'Mina created a join code'],
+  ['join_code.revealed', {}, 'Mina revealed a join code'],
+  ['join_code.revoked', {}, 'Mina revoked a join code'],
+  ['api_key.created', {}, 'Mina created the API key X'],
+  ['api_key.revoked', {}, 'Mina revoked the API key X'],
+  ['github.connected', {}, 'Mina connected the GitHub account X'],
+  ['github.disconnected', {}, 'Mina disconnected the GitHub account X'],
+  ['github.repository_linked', {}, 'Mina linked the repository X'],
+  ['github.repository_unlinked', {}, 'Mina unlinked the repository X'],
+  ['github.app_created', {}, 'Mina created the GitHub App X'],
+  ['github.suspended', {}, 'Mina suspended the connection to X'],
+  ['github.unsuspended', {}, 'Mina restored the connection to X'],
+  ['repository.history_deleted', {}, 'Mina deleted the history of X'],
+  ['scanner.setup_pr_opened', {}, 'Mina opened a scanner setup pull request in X'],
+  ['scanner.trust_changed', change({ enabled: false }, { enabled: true }), 'Mina turned on “Trust only the main-branch workflow” for X'],
+  ['scanner.trust_changed', change({ enabled: true }, { enabled: false }), 'Mina turned off “Trust only the main-branch workflow” for X'],
+  ['scanner.settings_changed', {}, 'Mina changed the scanner settings of X'],
+  ['pull_request.merged', {}, 'Mina merged X'],
+  ['pull_request.closed', {}, 'Mina closed X'],
+  ['pull_request.reopened', {}, 'Mina reopened X'],
+  ['review.taken', {}, 'Mina took the review of X'],
+  ['review.reassigned', change({ assignee: 'Ada' }, { assignee: 'Sam' }), 'Mina reassigned the review of X from Ada to Sam'],
+  ['review.decided', { decision: 'risky' }, 'Mina marked the scan of X as risky'],
+  ['review.decision_edited', { decision: 'safe' }, 'Mina changed the decision on X to safe'],
+  ['risk_type.added', {}, 'Mina added the risk type X'],
+  ['risk_type.removed', {}, 'Mina removed the risk type X'],
+  ['training.downloaded', { count: 214, format: 'csv' }, 'Mina downloaded 214 training samples as CSV'],
+  ['training.sample_excluded', {}, 'Mina excluded a sample from training'],
+  ['training.sample_included', {}, 'Mina included a sample in training'],
+  ['training.retention_changed', change({ days: 90 }, { days: 30 }), 'Mina changed how long file text is kept, from 90 days to 30 days'],
+  ['training.retention_changed', change({ days: null }, { days: 90 }), 'Mina changed how long file text is kept, from forever to 90 days'],
+  ['workspace.audit_started', {}, 'Mina started recording changes. Earlier changes are not in this log'],
+  ['workspace.created', {}, 'Mina created the workspace'],
+  ['workspace.deleted', {}, 'Mina deleted the workspace'],
+  ['workspace.renamed', change({ name: 'Fern' }, { name: 'Fern Labs' }), 'Mina renamed the workspace from Fern to Fern Labs'],
+  ['workspace.banner_changed', {}, 'Mina changed the workspace banner'],
+  ['workspace.review_setting_changed', { enabled: true }, 'Mina turned on policy approval'],
+  ['workspace.review_setting_changed', { enabled: false, returned_to_draft: 2 }, 'Mina turned off policy approval, moving 2 policies back to draft'],
+  ['workspace.self_approval_changed', { enabled: true }, 'Mina allowed people deciding on their own pull requests'],
+  ['workspace.self_approval_changed', { enabled: false }, 'Mina stopped people deciding on their own pull requests'],
+  ['workspace.notification_rules_changed', {}, 'Mina changed the notification rules'],
+  ['audit.exported', { row_count: 23 }, 'Mina downloaded 23 entries from the audit log'],
+]
+
+test.describe('Audit log sentences', () => {
+  for (const [action, details, expected] of sentences) {
+    test(`${action}: ${expected} @regression`, () => {
+      expect(say(entry(action, { details }))).toBe(expected)
+    })
+  }
+
+  test('still reads well when the server stored no details @regression', () => {
+    for (const [action] of sentences) {
+      const text = say(entry(action))
+      expect(text, action).not.toMatch(/undefined|null|NaN|\[object| {2}|_/)
+      expect(text.startsWith('Mina '), text).toBe(true)
+    }
+    expect(say(entry('label.deleted'))).toBe('Mina deleted the label X')
+    expect(say(entry('label.merged'))).toBe('Mina merged the label X into another label')
+    expect(say(entry('member.role_changed'))).toBe('Mina changed X’s role')
+    expect(say(entry('training.downloaded'))).toBe('Mina downloaded training samples')
+  })
+
+  test('shows the kind and name of an action it does not know @regression', () => {
+    expect(say(entry('workspace.teleported', { category: 'workspace', target: { label: 'Fern' } }))).toBe('Mina · Workspace change: Fern')
+    expect(say(entry('billing.paid', { category: 'billing', target: { label: '' } }))).toBe('Mina · Workspace change')
+  })
+
+  test('treats an action named like an object property as unknown @regression', () => {
+    expect(say(entry('constructor', { category: 'constructor' }))).toBe('Mina · Workspace change: X')
+    expect(say(entry('__proto__', { category: 'labels' }))).toBe('Mina · Labels change: X')
+  })
+
+  test('says who acted when it was not a person @regression', () => {
+    expect(say(entry('github.unsuspended', { actor: { kind: 'webhook', id: null, name: '' } }))).toBe('GitHub restored the connection to X')
+    expect(say(entry('workspace.audit_started', { actor: { kind: 'system', id: null, name: '' } }))).toBe('Zentra started recording changes. Earlier changes are not in this log')
+    expect(say(entry('member.disabled', { actor: { kind: 'unknown', id: null, name: '' } }))).toBe('Someone unknown disabled X')
+  })
+
+  test('says that GitHub did not finish a change @regression', () => {
+    const merge = (action: string, outcome: AuditEntry['outcome']) => say(entry(action, { category: 'pull_requests', outcome }))
+    expect(merge('pull_request.merged', 'failed')).toBe('Mina tried to merge X')
+    expect(merge('pull_request.closed', 'failed')).toBe('Mina tried to close X')
+    expect(merge('pull_request.reopened', 'started')).toBe('Mina asked GitHub to reopen X')
+    expect(merge('scanner.setup_pr_opened', 'started')).toBe('Mina asked GitHub to open a scanner setup pull request in X')
+    expect(outcomeSentence(entry('pull_request.merged', { outcome: 'failed' }))).toBe('Failed. GitHub did not make this change.')
+    expect(outcomeSentence(entry('pull_request.merged', { outcome: 'started' }))).toBe('Outcome unknown. Zentra asked GitHub but has no record of the answer. Check the pull request.')
+    expect(outcomeSentence(entry('policy.approved'))).toBe('Succeeded')
+  })
+
+  test('lists only the stored fields, in words @regression', () => {
+    const decided = entry('review.decided', { details: { decision: 'risky', severity: 'high', risk_keys: ['prompt_injection', 'data_leak'], self_approval: false, reason: 'secret words' } })
+    expect(detailRows(decided)).toEqual([
+      { label: 'Decision', value: 'Risky' },
+      { label: 'Severity', value: 'High' },
+      { label: 'Risk types', value: 'Prompt injection, Data leak' },
+      { label: 'Own pull request', value: 'No' },
+    ])
+    expect(leftOutNote(decided)).toBe('The written reason and the scanned text are in the review, not in the log.')
+    expect(detailRows(entry('member.role_changed', { details: change({ role: 'reviewer' }, { role: 'security_admin' }) }))).toEqual([{ label: 'Role', before: 'Reviewer', after: 'Security admin' }])
+  })
+
+  test('never lists a key, code, email, or text the server should not have sent @regression', () => {
+    const hostile = { key: 'zk_live_abc', prefix: 'zk_', hash: 'deadbeef', code: 'JOIN-1234', code_id: 'c1', email: 'a@b.co', content: 'policy text', note: 'a note', reason: 'why', definition: 'def', sample_id: 's1' }
+    for (const [action] of sentences) {
+      const shown = JSON.stringify(detailRows(entry(action, { details: hostile }))) + say(entry(action, { details: hostile }))
+      expect(shown, action).not.toMatch(/zk_|deadbeef|JOIN-1234|a@b\.co|policy text|a note|"why"|"def"/)
+    }
+  })
+
+  test('leaves out empty and wrongly shaped values @regression', () => {
+    const odd = entry('policy.created', { details: { version: null, status: '', severity: { nested: true } } })
+    expect(detailRows(odd)).toEqual([])
+    expect(detailRows(entry('api_key.created', { details: { scopes: [], expires_at: 'not a date' } }))).toEqual([])
+  })
+})

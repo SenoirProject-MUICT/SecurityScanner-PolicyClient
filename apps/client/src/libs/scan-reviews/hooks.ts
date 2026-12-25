@@ -14,6 +14,8 @@ import type { ReviewFile, ReviewDecisionInput, ReviewListQuery, ReviewStatus, Ri
 
 const repository = useRuntimeModeStore.getState().isProd ? apiScanReviewRepository : mockScanReviewRepository
 
+export const getScanReview = (workspaceId: string, reviewId: string) => repository.get(workspaceId, reviewId)
+
 export const scanReviewKeys = {
   all: (workspaceId: string) => ['scan-reviews', workspaceId] as const,
   list: (workspaceId: string, status: ReviewStatus) => ['scan-reviews', workspaceId, 'list', status] as const,

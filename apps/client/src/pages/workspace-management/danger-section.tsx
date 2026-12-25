@@ -81,7 +81,7 @@ export function DangerSection({ workspace }: { workspace: WorkspaceOption }) {
 
     <AlertDialog open={deleteOpen} onOpenChange={(open) => { if (!isMutating) { setDeleteOpen(open); if (!open) { setDeleteError(''); setDeleteNameConfirmation('') } } }}>
       <AlertDialogContent className="workspace-delete-dialog">
-        <AlertDialogHeader><AlertDialogTitle>Delete workspace</AlertDialogTitle><AlertDialogDescription>This permanently deletes <strong>{workspace.name}</strong> and all of its policies, labels, join codes, and member access. This action cannot be undone.</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogHeader><AlertDialogTitle>Delete workspace</AlertDialogTitle><AlertDialogDescription>This permanently deletes <strong>{workspace.name}</strong> and all of its policies, labels, join codes, and member access. This action cannot be undone. The audit log entries are kept on the server, but nobody can open them in Zentra.</AlertDialogDescription></AlertDialogHeader>
         <Field>
           <FieldLabel htmlFor="confirm-workspace-name">Type the workspace name to confirm</FieldLabel>
           <Input id="confirm-workspace-name" autoComplete="off" value={deleteNameConfirmation} onChange={(event) => setDeleteNameConfirmation(event.target.value)} placeholder={workspace.name} />

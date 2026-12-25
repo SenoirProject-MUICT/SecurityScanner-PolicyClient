@@ -240,8 +240,9 @@
   .shell-workspace-trigger { height: 56px; }
   .shell-search { height: 44px; font-size: 15px; }
   .shell-tool-button { width: 44px; height: 44px; }
-  .app-sidebar-group + .app-sidebar-group { margin-top: var(--space-2); }
-  .app-sidebar [data-slot="sidebar-group-label"] { height: 30px; font-size: var(--type-sm); }
+  /* No extra space between sections, so every destination stays on screen at 360px; each heading still separates them. */
+  .app-sidebar-group + .app-sidebar-group { margin-top: 0; }
+  .app-sidebar [data-slot="sidebar-group-label"] { height: 30px; margin-bottom: 0; font-size: var(--type-sm); }
   .app-sidebar-content [data-slot="sidebar-menu-button"] { height: var(--sidebar-item-height-touch); gap: 12px; font-size: 15px; }
   .app-sidebar-content [data-slot="sidebar-menu-button"] > svg { width: 18px; height: 18px; }
   .shell-profile-trigger { height: 56px; }

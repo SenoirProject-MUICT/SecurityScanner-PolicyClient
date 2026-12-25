@@ -16,7 +16,7 @@ test.describe('Sidebar destinations', () => {
     await expect(group('Library')).toHaveText(['Policies', 'Labels', 'Draft with AI'])
     await expect(group('GitHub')).toHaveText(['Repository', 'Security reviews', 'Training data'])
     // Members and Settings live in Workspace settings now, reached from the workspace menu.
-    await expect(sidebarNav(page).getByRole('list', { name: 'Workspace' })).toHaveCount(0)
+    await expect(group('Workspace')).toHaveText(['Audit log'])
   })
 
   test('opens each destination and marks only that one as current @smoke @a11y', async ({ page }) => {

@@ -97,6 +97,7 @@ export const ApiRoute = {
   workspaces: {
     banner: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/banner`,
     notificationRules: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/notification-rules`,
+    auditLog: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/audit-log`,
   },
   updates: {
     collection: '/updates',

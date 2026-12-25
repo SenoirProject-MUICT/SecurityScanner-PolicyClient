@@ -52,6 +52,8 @@ const router = createBrowserRouter([
       { path: 'policies/:policyId', lazy: async () => ({ Component: (await import('@/pages/policy-detail/page')).PolicyDetailPage }) },
       { path: 'labels', lazy: async () => ({ Component: (await import('@/pages/labels/page')).LabelsPage }) },
       { path: 'api-keys', lazy: async () => ({ Component: (await import('@/pages/api-keys/page')).ApiKeysPage }) },
+      // No route guard: someone who may not read it gets a page saying who can.
+      { path: 'audit-log', lazy: async () => ({ Component: (await import('@/pages/audit-log/page')).AuditLogPage }) },
       { path: 'repositories', lazy: async () => ({ Component: (await import('@/pages/repositories/page')).RepositoriesPage }) },
       { path: 'repositories/:repositoryId', lazy: async () => ({ Component: (await import('@/pages/repository/page')).RepositoryPage }) },
       { element: <ScannerSetupRouteLayout />, children: [
