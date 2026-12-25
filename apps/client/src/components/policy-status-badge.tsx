@@ -1,6 +1,7 @@
 import { CircleCheck, CircleDashed, CircleMinus, CircleX, Clock, Contrast } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { getPolicyLifecycle, policyLifecycleLabels, type Policy } from '@/libs/policies'
+import './policy-status-badge.css'
 
 type PolicyLifecycle = ReturnType<typeof getPolicyLifecycle>
 

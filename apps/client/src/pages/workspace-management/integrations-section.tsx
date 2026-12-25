@@ -11,6 +11,7 @@ import { canManageApiKeys } from '@/libs/workspaces/permissions'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { SettingsPageHeader } from './settings-page-header'
 import { sectionTitles } from './sections'
+import '@/components/settings/settings-button.css'
 
 export function IntegrationsSection() {
   const { title, description } = sectionTitles.integrations

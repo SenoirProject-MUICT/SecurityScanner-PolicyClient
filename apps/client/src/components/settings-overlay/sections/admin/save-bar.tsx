@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import './admin.css'
+import '@/components/settings/settings-button.css'
 
 type AdminSaveBarProps = {
   dirtyCount: number

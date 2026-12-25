@@ -10,6 +10,7 @@ import { GithubReturnDialog } from '@/components/github/github-return-dialog'
 import { useOpenSettings } from '@/components/shell/open-settings'
 import { SectionHeader } from '../section-header'
 import { sectionById } from '../sections'
+import '@/components/settings/settings-button.css'
 
 function useApiHealth(enabled: boolean) {
   return useQuery({

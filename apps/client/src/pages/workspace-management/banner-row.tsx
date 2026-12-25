@@ -7,6 +7,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { getInitials, safeImageUrl } from '@/libs/utils'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import type { WorkspaceOption } from '@/libs/workspaces'
+import '@/components/settings/settings-button.css'
 
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 const MAX_BANNER_BYTES = 2 * 1024 * 1024
