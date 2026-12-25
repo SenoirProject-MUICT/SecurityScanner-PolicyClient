@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from policydesk_api.api.v1.routes.api_keys import router as api_keys_router
+from policydesk_api.api.v1.routes.audit_log import router as audit_log_router
 from policydesk_api.api.v1.routes.auth import router as auth_router
 from policydesk_api.api.v1.routes.external_policies import router as external_policies_router
 from policydesk_api.api.v1.routes.features import router as features_router
@@ -63,6 +64,7 @@ api_router.include_router(review_requests_router)
 api_router.include_router(pull_request_checks_router)
 api_router.include_router(scans_router)
 api_router.include_router(history_deletion_router)
+api_router.include_router(audit_log_router)
 api_router.include_router(scan_reviews_router)
 api_router.include_router(training_router)
 api_router.include_router(scanner_repository_router)
