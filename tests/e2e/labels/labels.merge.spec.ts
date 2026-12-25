@@ -86,6 +86,18 @@ test.describe('Merging two labels', () => {
     await expect(nameField(page)).toHaveCount(0)
   })
 
+  test('offers to open, not merge, when the taken name is another spelling of the edited label @regression', async ({ page }) => {
+    await openLabels(page, { labels: ['Security'], policies: [active('A', 'security')] })
+    await openRowMenu(page, 'security')
+    await page.getByRole('menuitem', { name: /^Edit/ }).click()
+    await nameField(page).fill('Security')
+    await nameField(page).press('Enter')
+    await expect(page.getByRole('alert')).toContainText('“Security” already exists.')
+    await expect(page.getByRole('button', { name: /^Merge into/ })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Open it' }).click()
+    await expect(labelHeading(page, 'Security')).toBeFocused()
+  })
+
   test('searches among many labels @regression', async ({ page }) => {
     const many = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India']
     await openLabels(page, { labels: many, policies: [] })

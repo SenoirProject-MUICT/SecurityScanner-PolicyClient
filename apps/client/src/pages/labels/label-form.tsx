@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiError } from '@/libs/api/client'
-import { DuplicateName, LABEL_GONE } from './types'
+import { DuplicateName, LABEL_GONE, sameName } from './types'
 
 /** The seven set colours, with the names they are spoken and shown by. */
 const COLORS = { green: 'Green', teal: 'Teal', blue: 'Blue', purple: 'Purple', rose: 'Rose', amber: 'Amber', grey: 'Grey' } as const
@@ -55,6 +55,8 @@ export function LabelForm({ title, initial, hint, submitLabel, pendingLabel, she
   const [existing, setExisting] = useState('')
   const id = useId()
   const error = errors.name?.message
+  // Another spelling of the edited label is that label, so there is nothing to merge it into.
+  const merge = onMergeInto && !sameName(existing, initial.name) ? onMergeInto : undefined
   const left = DESCRIPTION_LIMIT - length(description.trim())
 
   const focusName = () => setFocus('name', { shouldSelect: true })
@@ -83,7 +85,7 @@ export function LabelForm({ title, initial, hint, submitLabel, pendingLabel, she
       <Input id={`${id}-name`} autoComplete="off" placeholder="For example, Privacy" aria-invalid={Boolean(error)} aria-describedby={`${id}-name-note`} {...register('name')} />
       {error
         ? <p id={`${id}-name-note`} className="labels-form-error" role="alert"><CircleAlert aria-hidden="true" /><span>{error}
-          {errors.name?.type === 'duplicate' && <> <button type="button" className="labels-form-link" onClick={() => (onMergeInto ?? onOpenExisting)(existing)}>{onMergeInto ? `Merge into “${existing}”` : 'Open it'}</button></>}
+          {errors.name?.type === 'duplicate' && <> <button type="button" className="labels-form-link" onClick={() => (merge ?? onOpenExisting)(existing)}>{merge ? `Merge into “${existing}”` : 'Open it'}</button></>}
         </span></p>
         : <p id={`${id}-name-note`} className="labels-form-hint">{hint}</p>}
     </div>
