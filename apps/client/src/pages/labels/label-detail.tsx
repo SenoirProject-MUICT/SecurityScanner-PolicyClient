@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { ArrowUpRight, Ellipsis, Pencil, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, Merge, Pencil, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { SeverityWord } from '@/components/scan-reviews/severity'
@@ -32,11 +32,13 @@ type Props = {
   onRetryPolicies: () => void
   onEdit: () => void
   onDelete: () => void
+  /** Missing when there is no other label. */
+  onMerge?: () => void
   onShowPolicies: () => void
 }
 
 /** The open label: what it is and every policy that uses it. */
-export function LabelDetail({ entry, colorOf, canManage, narrow, policiesLoading, policiesError, onRetryPolicies, onEdit, onDelete, onShowPolicies }: Props) {
+export function LabelDetail({ entry, colorOf, canManage, narrow, policiesLoading, policiesError, onRetryPolicies, onEdit, onDelete, onMerge, onShowPolicies }: Props) {
   const { name, record, policies } = entry
   const headingId = useId()
   const [showAll, setShowAll] = useState(false)
@@ -55,10 +57,9 @@ export function LabelDetail({ entry, colorOf, canManage, narrow, policiesLoading
     <DropdownMenu onOpenChange={(next) => { if (next) returnFocus.current = true }}>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More actions for ${name}`} data-label-more={name} />}><Ellipsis aria-hidden="true" /></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52" finalFocus={() => returnFocus.current}>
-        {countsKnown && policies.length > 0 && <>
-          <DropdownMenuItem onClick={onShowPolicies}><ArrowUpRight aria-hidden="true" />Show in Policies</DropdownMenuItem>
-          <DropdownMenuSeparator />
-        </>}
+        {onMerge && <DropdownMenuItem disabled={!countsKnown} onClick={() => { returnFocus.current = false; onMerge() }}><Merge aria-hidden="true" />Merge into another label…</DropdownMenuItem>}
+        {countsKnown && policies.length > 0 && <DropdownMenuItem onClick={onShowPolicies}><ArrowUpRight aria-hidden="true" />Show in Policies</DropdownMenuItem>}
+        {(onMerge || (countsKnown && policies.length > 0)) && <DropdownMenuSeparator />}
         <DropdownMenuItem className="context-menu-danger" disabled={!countsKnown} onClick={() => { returnFocus.current = false; onDelete() }}><Trash2 aria-hidden="true" />Delete label…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

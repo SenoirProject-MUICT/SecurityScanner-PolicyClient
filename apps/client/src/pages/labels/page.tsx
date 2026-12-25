@@ -22,7 +22,8 @@ import { DeleteLabelDialog } from './delete-label-dialog'
 import { LabelDetail } from './label-detail'
 import { LabelForm, type LabelValues } from './label-form'
 import { LabelList, LabelListSkeleton } from './label-list'
-import { DuplicateName, labelKey, type LabelEntry } from './types'
+import { MergeLabelDialog } from './merge-label-dialog'
+import { DuplicateName, LABEL_GONE, labelKey, policyCountText, sameName, type LabelEntry } from './types'
 import { useNarrow } from './use-narrow'
 import '@/components/policies.css'
 import './labels.css'
@@ -30,7 +31,6 @@ import './labels.css'
 const SORTS = { name: 'Name A–Z', used: 'Most used', newest: 'Newest' } as const
 type Sort = keyof typeof SORTS
 
-const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
 // Below this width the page shows the list and the open label one at a time.
 const NARROW = 860
 
@@ -41,15 +41,29 @@ function sortEntries(entries: LabelEntry[], sort: Sort) {
   return entries
 }
 
+/** The delete or merge window of one label. */
+type LabelWindow = {
+  kind: 'delete' | 'merge'
+  name: string
+  from: 'row' | 'pane'
+  open: boolean
+  /** The label a merge keeps. */
+  keep: string
+  isSaving: boolean
+  error: string
+  /** What the window showed when it was sent: the change itself must not rewrite its text. */
+  sent?: LabelEntry[]
+}
+
 /** The element to focus once it is on screen. */
-type FocusTarget = { attribute: 'data-label-heading' | 'data-label-edit' | 'data-label-row' | 'id'; value: string }
+type FocusTarget = { attribute: 'data-label-heading' | 'data-label-edit' | 'data-label-row' | 'data-label-more' | 'id'; value: string }
 
 const NEW_BUTTON: FocusTarget = { attribute: 'id', value: 'labels-new' }
 
 const findTarget = ({ attribute, value }: FocusTarget) => [...document.querySelectorAll<HTMLElement>(`[${attribute}]`)].find((element) => element.getAttribute(attribute) === value)
 
 export function LabelsPage() {
-  const { labels, labelRecords, hasLoaded, isLoading, error, refetch, create, update, remove } = useLabels()
+  const { labels, labelRecords, hasLoaded, isLoading, error, refetch, refetchNames, create, update, remove, merge } = useLabels()
   const { policies, isLoading: policiesLoading, error: policiesError, refetch: refetchPolicies } = usePolicies()
   const { role } = useWorkspaceRole()
   const navigate = useWorkspaceNavigate()
@@ -59,8 +73,7 @@ export function LabelsPage() {
   const [tab, setTab] = useState<'all' | 'unused'>('all')
   const [sort, setSort] = useState<Sort>('name')
   const [editor, setEditor] = useState<{ mode: 'create'; name?: string } | { mode: 'edit'; name: string } | null>(null)
-  const [removal, setRemoval] = useState<{ name: string; from: 'row' | 'pane'; open: boolean } | null>(null)
-  const [isRemoving, setRemoving] = useState(false)
+  const [dialog, setDialog] = useState<LabelWindow | null>(null)
   const focusTarget = useRef<FocusTarget | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   useSlashFocus(searchRef)
@@ -174,9 +187,10 @@ export function LabelsPage() {
     setEditor(null)
   }
 
-  function askDelete(entry: LabelEntry, from: 'row' | 'pane') {
-    if (canManage) setRemoval({ name: entry.name, from, open: true })
+  function ask(kind: LabelWindow['kind'], name: string, from: LabelWindow['from'], keep = '') {
+    if (canManage) setDialog({ kind, name, from, keep, open: true, isSaving: false, error: '' })
   }
+  const changeDialog = (change: Partial<LabelWindow>) => setDialog((current) => current && { ...current, ...change })
 
   const showPolicies = (name: string) => navigate(`/policies?label=${encodeURIComponent(name)}`)
 
@@ -234,41 +248,110 @@ export function LabelsPage() {
     setTab('all')
   }
 
-  async function confirmDelete() {
-    if (!removal) return
-    const { name } = removal
-    const index = visible.findIndex((entry) => entry.name === name)
-    const next = visible[index + 1] ?? visible[index - 1]
-    setRemoving(true)
+  /** A label that only exists on policies joins the library first: the server changes labels by id. */
+  async function recordId(name: string) {
+    const record = recordByName.get(name) ?? labelRecords.find((label) => sameName(label.name, name))
+    return record?.id ?? (await create({ name })).id
+  }
+
+  /** Sends what the window asks for. It stays open with its choices unless this succeeds or the label is gone. */
+  async function send(verb: 'deleted' | 'merged', change: () => Promise<void>) {
+    changeDialog({ isSaving: true, error: '', sent: entries })
+    const opened = shownParam()
     try {
-      const record = recordByName.get(name) ?? await create({ name })
-      await remove(record.id)
+      // Creating a label that was removed meanwhile would bring it back.
+      if (!dialog || !labels.includes(dialog.name)) throw new ApiError(LABEL_GONE, 404)
+      await change()
+      changeDialog({ open: false, isSaving: false })
+    } catch (cause) {
+      const refused = cause instanceof ApiError && cause.status < 500 ? cause : null
+      if (refused?.status === 404) return void await leaveGone(opened)
+      // A refusal means the page is out of date, so show what is there now.
+      if (refused) await refetchNames()
+      changeDialog({ isSaving: false, sent: undefined, error: refused?.message ?? `The label wasn’t ${verb}. Check your connection, then try again.` })
+    }
+  }
+
+  /** Someone else merged or deleted a label: say so, and go back to the list. */
+  async function leaveGone(opened: string | null) {
+    toast.error(LABEL_GONE)
+    openedName.current = null
+    await refetchNames()
+    changeDialog({ open: false, isSaving: false })
+    // The phone's Back button may have left the label already; stepping back again would leave the page.
+    if (shownParam() === opened) closeLabel()
+  }
+
+  /** The label the address names right now, which the phone's Back button may have changed during a save. */
+  const shownParam = () => new URLSearchParams(window.location.search).get('label')
+
+  function confirmDelete() {
+    if (!dialog) return
+    const { name } = dialog
+    // Every spelling of the name goes with it.
+    const rest = visible.filter((entry) => entry.name === name || !sameName(entry.name, name))
+    const index = rest.findIndex((entry) => entry.name === name)
+    const next = rest[index + 1] ?? rest[index - 1]
+    const inUse = dialogEntry.policies.length > 0
+    void send('deleted', async () => {
+      const id = await recordId(name)
+      await remove(id, inUse)
       // Deleting another label from its row leaves the open one as it is.
-      const wasOpen = name === selected?.name
+      const wasOpen = selected !== undefined && sameName(name, selected.name)
       focusTarget.current = next ? { attribute: wasOpen && !narrow ? 'data-label-heading' : 'data-label-row', value: next.name } : NEW_BUTTON
       if (wasOpen && narrow) {
-        // The phone's Back button may have left the label while the delete ran.
-        const shown = new URLSearchParams(window.location.search).get('label')
-        if (shown === record.id || shown === name) {
+        if (shownParam() === id || shownParam() === selected.name) {
           openedName.current = null
           closeLabel()
         }
       } else if (wasOpen && next) setOpenParam(labelKey(next))
-      setRemoval({ ...removal, open: false })
       toast.success(`“${name}” deleted.`)
-    } catch (cause) {
-      toast.error('The label wasn’t deleted.', { description: cause instanceof Error ? cause.message : 'Please try again.' })
-    } finally {
-      setRemoving(false)
-    }
+    })
+  }
+
+  function confirmMerge() {
+    if (!dialog) return
+    const { name, keep } = dialog
+    void send('merged', async () => {
+      const id = await recordId(name)
+      const { label, updatedCount } = await merge(id, await recordId(keep))
+      setQuery('')
+      setTab('all')
+      // On a phone, leaving the merged label while this ran means staying on the list.
+      const left = narrow && linked?.name === name && shownParam() !== id && shownParam() !== name
+      focusTarget.current = { attribute: left ? 'data-label-row' : 'data-label-heading', value: label.name }
+      if (!left) {
+        // The merged label leaves the page before the address moves: that is not a step back to the list.
+        openedName.current = null
+        setOpenParam(label.id)
+      }
+      toast.success(`Merged into “${label.name}”.${updatedCount ? ` ${policyCountText(updatedCount)} updated.` : ''}`)
+    })
+  }
+
+  /** The edit form found its name taken: close it and offer to merge into that label. */
+  function mergeFromForm(name: string, taken: string) {
+    setEditor(null)
+    // A refusal from the server carries the typed spelling.
+    ask('merge', name, 'pane', labels.includes(taken) ? taken : labels.find((label) => sameName(label, taken)))
   }
 
   function dialogFocus() {
-    // After a delete the next label's heading takes focus, once it is on screen.
-    if (!removal || focusTarget.current) return false
-    const selector = removal.from === 'row' ? 'data-label-row' : 'data-label-more'
-    return [...document.querySelectorAll<HTMLElement>(`[${selector}]`)].find((element) => element.getAttribute(selector) === removal.name) ?? false
+    // After a change the label's heading or row takes focus, once it is on screen.
+    if (!dialog || dialog.open || focusTarget.current) return false
+    return findTarget({ attribute: dialog.from === 'row' ? 'data-label-row' : 'data-label-more', value: dialog.name }) ?? false
   }
+
+  const canMerge = canManage && new Set(entries.map((entry) => entry.name.toLocaleLowerCase())).size > 1
+  const dialogEntries = dialog?.sent ?? entries
+  // A change reaches every spelling of the name, so the window counts them all, each policy once.
+  const spellings = dialogEntries.filter((entry) => sameName(entry.name, dialog?.name ?? ''))
+  const dialogEntry: LabelEntry = {
+    name: dialog?.name ?? '',
+    record: spellings.find((entry) => entry.record)?.record,
+    policies: [...new Map(spellings.flatMap((entry) => entry.policies).map((policy) => [policy.id, policy])).values()].sort((a, b) => policies.indexOf(a) - policies.indexOf(b)),
+  }
+  const windowProps = { entry: dialogEntry, isSaving: dialog?.isSaving ?? false, error: dialog?.error ?? '', finalFocus: dialogFocus, onClose: () => { if (!dialog?.isSaving) changeDialog({ open: false }) } }
 
   const newLabelButton = <Button id="labels-new" className={`primary-action library-new${narrow ? ' labels-new-round' : ''}`} aria-label="New label" onClick={() => setEditor({ mode: 'create' })}><Plus aria-hidden="true" />{!narrow && 'New label'}</Button>
 
@@ -280,12 +363,12 @@ export function LabelsPage() {
     ? <LabelForm key="create" {...formProps} title="New label" initial={{ name: editor.name ?? '', color: 'blue', description: '' }} hint="2 to 32 characters." submitLabel="Create label" pendingLabel="Creating…" onSubmit={submitCreate} />
     : editedName
       ? <LabelForm key="edit" {...formProps} title="Edit label" initial={{ name: editedName, color: labelColor(editedName, editedRecord?.color), description: editedRecord?.description ?? '' }}
-        hint={renameHint(countsKnown ? policiesByLabel.get(editedName)?.length ?? 0 : 0)} submitLabel="Save changes" pendingLabel="Saving…" onSubmit={(values) => submitEdit(editedName, values)} />
+        hint={renameHint(countsKnown ? policiesByLabel.get(editedName)?.length ?? 0 : 0)} submitLabel="Save changes" pendingLabel="Saving…" onSubmit={(values) => submitEdit(editedName, values)} onMergeInto={(keep) => mergeFromForm(editedName, keep)} />
       : null
 
   const open = (!narrow && form) || (selected && <LabelDetail key={labelKey(selected)} entry={selected} colorOf={(name) => recordByName.get(name)?.color} canManage={canManage} narrow={narrow}
     policiesLoading={policiesLoading} policiesError={policiesError} onRetryPolicies={() => void refetchPolicies()}
-    onEdit={() => startEdit(selected)} onDelete={() => askDelete(selected, 'pane')} onShowPolicies={() => showPolicies(selected.name)} />)
+    onEdit={() => startEdit(selected)} onDelete={() => ask('delete', selected.name, 'pane')} onMerge={canMerge ? () => ask('merge', selected.name, 'pane') : undefined} onShowPolicies={() => showPolicies(selected.name)} />)
 
   // A name the search did not find can be created, if it is one a label may have.
   const wanted = query.trim()
@@ -343,7 +426,7 @@ export function LabelsPage() {
           : <StateView kind="done" size="section" title="Every label is in use" description="There’s nothing to clean up." action={{ label: 'Show all labels', onClick: () => setTab('all') }} />
         : <div className="labels-split">
           <LabelList entries={visible} openKey={!narrow && !creating && selected ? labelKey(selected) : undefined} countsKnown={countsKnown} canManage={canManage} narrow={narrow}
-            onSelect={select} onEdit={startEdit} onDelete={(entry) => askDelete(entry, 'row')} onShowPolicies={(entry) => showPolicies(entry.name)} />
+            onSelect={select} onEdit={startEdit} onDelete={(entry) => ask('delete', entry.name, 'row')} onMerge={canMerge ? (entry) => ask('merge', entry.name, 'row') : undefined} onShowPolicies={(entry) => showPolicies(entry.name)} />
           {!narrow && open}
         </div>}
     </>
@@ -363,16 +446,10 @@ export function LabelsPage() {
       {narrow && form}
     </div>
 
-    <DeleteLabelDialog
-      open={canManage && Boolean(removal?.open)}
-      name={removal?.name ?? ''}
-      count={removal ? policiesByLabel.get(removal.name)?.length ?? 0 : 0}
-      isDeleting={isRemoving}
-      onClose={() => setRemoval((current) => current && { ...current, open: false })}
-      onDelete={() => void confirmDelete()}
-      onShowPolicies={() => { if (removal) showPolicies(removal.name) }}
-      finalFocus={dialogFocus}
-    />
+    <DeleteLabelDialog {...windowProps} open={canManage && dialog?.kind === 'delete' && dialog.open} onDelete={confirmDelete}
+      onMerge={canMerge ? () => changeDialog({ kind: 'merge', error: '' }) : undefined} />
+    <MergeLabelDialog {...windowProps} open={canManage && dialog?.kind === 'merge' && dialog.open} entries={dialogEntries} keep={dialog?.keep ?? ''}
+      onKeep={(keep) => changeDialog({ keep, error: '' })} onMerge={confirmMerge} />
   </MainPage>
 }
 

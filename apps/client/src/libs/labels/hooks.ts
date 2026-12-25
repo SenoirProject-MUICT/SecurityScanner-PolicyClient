@@ -4,7 +4,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { labelMutationKeys, labelQueryKeys } from './query-keys'
 import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { listPolicies } from '@/libs/policies'
-import { createLabel, deleteLabel, listLabels, updateLabel } from './index'
+import { createLabel, deleteLabel, listLabels, mergeLabel, updateLabel } from './index'
 import type { LabelInput, PolicyLabel } from './types'
 import { labelColor } from './tone'
 
@@ -27,6 +27,9 @@ export function useLabels() {
   const labelsQuery = useQuery({ queryKey: labelQueryKeys.list(workspaceId), queryFn: () => listLabels(workspaceId), enabled: Boolean(workspaceId) })
   const policiesQuery = useQuery({ queryKey: policyQueryKeys.list(workspaceId), queryFn: () => listPolicies(workspaceId), enabled: Boolean(workspaceId) })
 
+  // A change to a label can reach any policy: its labels, and a history line.
+  const refreshAll = async () => { await Promise.all([labelQueryKeys.list(workspaceId), policyQueryKeys.list(workspaceId), policyQueryKeys.allHistory(workspaceId)].map((queryKey) => queryClient.invalidateQueries({ queryKey }))) }
+
   const createMutation = useMutation({
     mutationKey: labelMutationKeys.create(workspaceId),
     mutationFn: async (input: LabelInput) => {
@@ -42,16 +45,23 @@ export function useLabels() {
       if (!workspaceId) throw new Error('Choose a workspace before updating a label.')
       return updateLabel(id, input, workspaceId)
     },
-    // A rename also adds a history line to each policy that has the label.
-    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: labelQueryKeys.list(workspaceId) }), queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), queryClient.invalidateQueries({ queryKey: policyQueryKeys.allHistory(workspaceId) })]) },
+    onSuccess: refreshAll,
   })
   const removeMutation = useMutation({
     mutationKey: labelMutationKeys.remove(workspaceId),
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id, removeFromPolicies }: { id: string; removeFromPolicies: boolean }) => {
       if (!workspaceId) throw new Error('Choose a workspace before removing a label.')
-      return deleteLabel(id, workspaceId)
+      return deleteLabel(id, workspaceId, removeFromPolicies)
     },
-    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: labelQueryKeys.list(workspaceId) }), queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) })]) },
+    onSuccess: refreshAll,
+  })
+  const mergeMutation = useMutation({
+    mutationKey: labelMutationKeys.merge(workspaceId),
+    mutationFn: async ({ id, targetId }: { id: string; targetId: string }) => {
+      if (!workspaceId) throw new Error('Choose a workspace before merging labels.')
+      return mergeLabel(id, targetId, workspaceId)
+    },
+    onSuccess: refreshAll,
   })
 
   const labelRecords = [...(labelsQuery.data ?? [])].sort((a, b) => a.name.localeCompare(b.name))
@@ -74,6 +84,7 @@ export function useLabels() {
     refetch: labelsQuery.refetch,
     create: createMutation.mutateAsync,
     update: (id: string, input: LabelInput) => updateMutation.mutateAsync({ id, input }),
-    remove: removeMutation.mutateAsync,
+    remove: (id: string, removeFromPolicies: boolean) => removeMutation.mutateAsync({ id, removeFromPolicies }),
+    merge: (id: string, targetId: string) => mergeMutation.mutateAsync({ id, targetId }),
   }
 }
