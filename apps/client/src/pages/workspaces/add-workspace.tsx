@@ -20,7 +20,7 @@ type Props = {
 }
 
 const CREATE_COPY = 'Start a new shared space for your team.'
-const JOIN_COPY = 'Use a code from a workspace admin.'
+const JOIN_COPY = 'Use a code from a workspace owner.'
 
 /** One entry point for new workspaces: a menu and a dialog on desktop, one bottom sheet that swaps steps on a phone. */
 export function AddWorkspace({ onCreate, onJoin, onOpenWorkspace, isMutating, autoFocus, joinOpen, onJoinOpenChange }: Props) {
