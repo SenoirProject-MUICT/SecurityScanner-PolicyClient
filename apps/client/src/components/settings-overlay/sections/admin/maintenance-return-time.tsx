@@ -7,6 +7,8 @@ import { formatTime, parseTime, type ReturnTimeDraft } from './maintenance-retur
 import './maintenance-return-time.css'
 
 const dateLabel = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+// Digits and at most one colon while typing ("0930", "09:30", "9:"); letters never reach the field.
+const timeDraft = /^[0-9]*:?[0-9]*$/
 
 export function MaintenanceReturnTime({
   id, value, error, onChange, dateRef, timeRef,
@@ -63,7 +65,22 @@ export function MaintenanceReturnTime({
           disabled={!value.day}
           aria-invalid={Boolean(error) || undefined}
           aria-describedby={error ? `${id}-error ${id}-format` : `${id}-format`}
-          onChange={(event) => onChange({ ...value, time: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+            if (event.key.length === 1 && !/^[0-9:]$/.test(event.key)) event.preventDefault()
+          }}
+          onPaste={(event) => {
+            event.preventDefault()
+            const input = event.currentTarget
+            const pasted = event.clipboardData.getData('text').trim()
+            const start = input.selectionStart ?? input.value.length
+            const end = input.selectionEnd ?? start
+            const next = input.value.slice(0, start) + pasted + input.value.slice(end)
+            if (pasted !== '' && next.length <= 5 && timeDraft.test(next)) onChange({ ...value, time: next })
+          }}
+          onChange={(event) => {
+            if (timeDraft.test(event.target.value)) onChange({ ...value, time: event.target.value })
+          }}
           onBlur={() => {
             const parsed = parseTime(value.time)
             if (!parsed) return
