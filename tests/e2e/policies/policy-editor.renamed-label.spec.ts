@@ -60,7 +60,7 @@ async function libraryLabel(page: Page, team: Team, mode: 'mock' | 'stack') {
       expect(result.status, `${method} ${route}`).toBeLessThan(300)
       return result.body
     }
-    const label = await call('POST', '/labels', { name: 'Security' })
+    const label = await call('POST', '/labels', { name: 'Finance' })
     return {
       rename: async () => { await call('PATCH', `/labels/${label.id}`, { name: 'Privacy' }) },
       library: async () => ((await call('GET', '/labels')) as { name: string }[]).map((item) => item.name),
@@ -70,7 +70,7 @@ async function libraryLabel(page: Page, team: Team, mode: 'mock' | 'stack') {
   const setLabel = (name: string) => page.evaluate(([workspaceId, name]) => {
     localStorage.setItem('policy-desk.labels.v1', JSON.stringify([{ id: 'label-1', workspaceId, name, ownerId: 'mock-e2e-admin', createdBy: 'Alex Admin', createdAt: new Date().toISOString() }]))
   }, [team.workspaceId, name] as const)
-  await setLabel('Security')
+  await setLabel('Finance')
   return {
     rename: () => setLabel('Privacy'),
     library: () => page.evaluate(() => (JSON.parse(localStorage.getItem('policy-desk.labels.v1') ?? '[]') as { name: string }[]).map((item) => item.name)),
@@ -183,6 +183,7 @@ test.describe('a label renamed while a new policy is being written', () => {
   test('still creates the labels of a starter, and drops only a picked one @regression', async ({ team, mode }) => {
     await team.setReview(false)
     const page = await team.as('admin')
+    // A library label that no starter uses in any capitalisation: the server refuses such pairs.
     const label = await libraryLabel(page, team, mode)
     await page.goto(`/${team.workspaceId}/policies`)
     await page.getByRole('main').getByRole('button', { name: 'Use a starter policy' }).click()
@@ -191,19 +192,19 @@ test.describe('a label renamed while a new policy is being written', () => {
     const labels = editor.getByRole('group', { name: 'Labels' })
     await labels.getByRole('button', { name: /ai-skills/ }).click()
     const picker = page.getByRole('dialog', { name: 'Choose labels' })
-    await picker.getByRole('option', { name: 'Security' }).click()
+    await picker.getByRole('option', { name: 'Finance' }).click()
     await picker.getByRole('button', { name: 'Done' }).click()
 
     await label.rename()
     await editor.getByRole('button', { name: 'Save as draft' }).click()
 
-    await expect(labels.getByRole('alert')).toContainText('The label “Security” was changed while you were editing.')
+    await expect(labels.getByRole('alert')).toContainText('The label “Finance” was changed while you were editing.')
     await expect(labels.getByRole('button', { name: /ai-skills.*security.*scripts/ })).toBeVisible()
-    await expect(labels.getByRole('button', { name: /Security/ })).toHaveCount(0)
+    await expect(labels.getByRole('button', { name: /Finance/ })).toHaveCount(0)
 
     await editor.getByRole('button', { name: 'Save as draft' }).click()
     await expect(editor).toBeHidden()
     expect(await label.labelsOf('AI skills must not contain dangerous commands')).toEqual(['ai-skills', 'security', 'scripts'])
-    expect(await label.library()).not.toContain('Security')
+    expect(await label.library()).not.toContain('Finance')
   })
 })
