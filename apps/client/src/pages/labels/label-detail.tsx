@@ -3,6 +3,7 @@ import { ArrowUpRight, Ellipsis, Pencil, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { SeverityWord } from '@/components/scan-reviews/severity'
+import { LabelsIllustration } from '@/components/illustrations/labels-illustration'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -24,6 +25,8 @@ type Props = {
   /** The stored colour of another label on a policy. */
   colorOf: (name: string) => LabelColor | undefined
   canManage: boolean
+  /** A narrow page puts the main buttons at the bottom and shows less about each policy. */
+  narrow: boolean
   policiesLoading: boolean
   policiesError: string
   onRetryPolicies: () => void
@@ -33,7 +36,7 @@ type Props = {
 }
 
 /** The open label: what it is and every policy that uses it. */
-export function LabelDetail({ entry, colorOf, canManage, policiesLoading, policiesError, onRetryPolicies, onEdit, onDelete, onShowPolicies }: Props) {
+export function LabelDetail({ entry, colorOf, canManage, narrow, policiesLoading, policiesError, onRetryPolicies, onEdit, onDelete, onShowPolicies }: Props) {
   const { name, record, policies } = entry
   const headingId = useId()
   const [showAll, setShowAll] = useState(false)
@@ -47,22 +50,24 @@ export function LabelDetail({ entry, colorOf, canManage, policiesLoading, polici
     record ? createdDate.format(new Date(record.createdAt)) : '',
   ].filter(Boolean)
 
+  const actions = canManage && <div className={narrow ? 'labels-dock' : 'labels-pane-actions'}>
+    <Button variant="outline" data-label-edit={name} onClick={onEdit}><Pencil data-icon="inline-start" aria-hidden="true" />Edit</Button>
+    <DropdownMenu onOpenChange={(next) => { if (next) returnFocus.current = true }}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More actions for ${name}`} data-label-more={name} />}><Ellipsis aria-hidden="true" /></DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52" finalFocus={() => returnFocus.current}>
+        {countsKnown && policies.length > 0 && <>
+          <DropdownMenuItem onClick={onShowPolicies}><ArrowUpRight aria-hidden="true" />Show in Policies</DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>}
+        <DropdownMenuItem className="context-menu-danger" disabled={!countsKnown} onClick={() => { returnFocus.current = false; onDelete() }}><Trash2 aria-hidden="true" />Delete label…</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  </div>
+
   return <section className="labels-pane" aria-labelledby={headingId}>
     <div className="labels-pane-head">
       <h2 id={headingId} tabIndex={-1} data-label-heading={name}><LabelDot name={name} color={record?.color} />{name}</h2>
-      {canManage && <div className="labels-pane-actions">
-        <Button variant="outline" data-label-edit={name} onClick={onEdit}><Pencil data-icon="inline-start" aria-hidden="true" />Edit</Button>
-        <DropdownMenu onOpenChange={(next) => { if (next) returnFocus.current = true }}>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More actions for ${name}`} data-label-more={name} />}><Ellipsis aria-hidden="true" /></DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52" finalFocus={() => returnFocus.current}>
-            {countsKnown && policies.length > 0 && <>
-              <DropdownMenuItem onClick={onShowPolicies}><ArrowUpRight aria-hidden="true" />Show in Policies</DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>}
-            <DropdownMenuItem className="context-menu-danger" disabled={!countsKnown} onClick={() => { returnFocus.current = false; onDelete() }}><Trash2 aria-hidden="true" />Delete label…</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>}
+      {!narrow && actions}
     </div>
     {record?.description && <p className="labels-description">{record.description}</p>}
     <p className="labels-facts">{facts.map((fact) => <span key={fact}>{fact}</span>)}</p>
@@ -70,22 +75,25 @@ export function LabelDetail({ entry, colorOf, canManage, policiesLoading, polici
     {policiesError ? <StateNotice kind="error" message="Couldn’t load the policies." action={{ label: 'Try again', onClick: onRetryPolicies }} />
       : policiesLoading ? <div className="labels-policies-loading" role="status" aria-label="Loading policies"><Skeleton className="h-4 w-3/5" /><Skeleton className="h-4 w-2/5" /></div>
         : policies.length === 0 ? <StateView kind="empty" size="section" headingLevel={3} title="No policies use this label"
+          illustration={<LabelsIllustration />}
           description={canManage ? 'Choose it when you edit a policy, or delete it.' : 'It shows up here once a policy uses it.'}
           secondaryAction={canManage ? { label: 'Delete label', onClick: onDelete } : undefined} />
           : <>
             <h3 className="labels-section">Policies</h3>
             <ul className="labels-policies" aria-label="Policies">
-              {shown.map((policy) => <LabelPolicy key={policy.id} policy={policy} labelName={name} colorOf={colorOf} />)}
+              {shown.map((policy) => <LabelPolicy key={policy.id} policy={policy} labelName={name} colorOf={colorOf} narrow={narrow} />)}
             </ul>
             {policies.length > shown.length && <Button variant="ghost" size="sm" className="labels-show-more" onClick={() => setShowAll(true)}>Show {policies.length - shown.length} more</Button>}
           </>}
+    {narrow && actions}
   </section>
 }
 
-function LabelPolicy({ policy, labelName, colorOf }: { policy: Policy; labelName: string; colorOf: Props['colorOf'] }) {
+function LabelPolicy({ policy, labelName, colorOf, narrow }: { policy: Policy; labelName: string; colorOf: Props['colorOf']; narrow: boolean }) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const lifecycle = getPolicyLifecycle(policy)
   const others = policy.labels.filter((label) => label !== labelName)
+  const pills = narrow ? 1 : 2
   const edited = formatEditedDate(policy.updatedAt)
 
   return <li className="labels-policy">
@@ -95,9 +103,9 @@ function LabelPolicy({ policy, labelName, colorOf }: { policy: Policy; labelName
       <p className="labels-policy-facts">
         <span>{getLifecycleEntryLabel(policy, lifecycle)}</span>
         <SeverityWord severity={policySeverity(policy)} suffix=" severity" />
-        <span className="labels-policy-date">{edited.charAt(0).toUpperCase() + edited.slice(1)}</span>
-        {others.slice(0, 2).map((label) => <span key={label} className="library-label" title={label}><LabelDot name={label} color={colorOf(label)} /><span>{label}</span></span>)}
-        {others.length > 2 && <span title={others.slice(2).join(', ')}>+{others.length - 2}<span className="sr-only"> more labels: {others.slice(2).join(', ')}</span></span>}
+        {!narrow && <span>{edited.charAt(0).toUpperCase() + edited.slice(1)}</span>}
+        {others.slice(0, pills).map((label) => <span key={label} className="library-label" title={label}><LabelDot name={label} color={colorOf(label)} /><span>{label}</span></span>)}
+        {others.length > pills && <span title={others.slice(pills).join(', ')}>+{others.length - pills}<span className="sr-only"> more labels: {others.slice(pills).join(', ')}</span></span>}
       </p>
     </div>
   </li>

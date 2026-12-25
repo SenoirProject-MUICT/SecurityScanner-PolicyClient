@@ -55,6 +55,8 @@ export function useLabels() {
     refetchNames,
     labelRecords,
     labels,
+    /** False until the library has loaded once, so there is no last version to keep showing. */
+    hasLoaded: labelsQuery.data !== undefined,
     isLoading: Boolean(workspaceId) && labelsQuery.isPending,
     error: labelsQuery.error instanceof Error ? labelsQuery.error.message : '',
     refetch: labelsQuery.refetch,

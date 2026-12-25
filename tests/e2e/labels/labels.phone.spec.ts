@@ -64,7 +64,7 @@ test.describe('Labels on a phone', () => {
   })
 
   test('creates a label and deletes it again @mobile @regression', async ({ page }) => {
-    const { longName } = await open(page)
+    await open(page)
     await page.getByRole('button', { name: 'New label' }).tap()
     await expect(labelList(page)).toHaveCount(0)
     await nameField(page).fill('Audit')
@@ -75,10 +75,10 @@ test.describe('Labels on a phone', () => {
     await page.getByRole('menuitem', { name: 'Delete label…' }).tap()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete label' }).tap()
     await expect(labelRow(page, 'Audit')).toHaveCount(0)
-    await expect(labelRow(page, 'Compliance')).toBeVisible()
-    // The label after it in the list takes focus.
-    await expect(labelRow(page, longName)).toBeFocused()
-    await expect(openLabel(page, longName)).toHaveCount(0)
+    // The label after it in the list takes focus, and stays closed.
+    await expect(labelRow(page, 'Compliance')).toBeFocused()
+    await expect(openLabel(page, 'Compliance')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/labels$/)
   })
 
   test('60 labels with long and Thai names never scroll sideways @mobile @regression', async ({ page }) => {

@@ -1,7 +1,5 @@
 /* The Labels page: the labels on the left, the open one on the right. It shares the toolbar of the Policies page. */
-.labels-page { container-type: inline-size; }
 .labels-page svg { flex: none; }
-.labels-empty-state { border: 1px dashed var(--border); border-radius: 10px; }
 
 .labels-split { display: grid; grid-template-columns: 320px minmax(0, 1fr); align-items: start; background: linear-gradient(var(--border-subtle), var(--border-subtle)) 320px 0 / 1px 100% no-repeat; }
 
@@ -10,7 +8,9 @@
 .labels-row:hover, .labels-row[data-popup-open] { background: var(--surface-hover); }
 .labels-row[aria-current="true"] { background: var(--surface-selected); font-weight: 600; }
 .labels-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
-.labels-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.labels-row-text { display: grid; min-width: 0; }
+.labels-row-name, .labels-row-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.labels-row-description { color: var(--text-muted); font-size: 12.5px; font-weight: 400; line-height: 1.45; }
 .labels-row-count { color: var(--text-muted); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .labels-dot { display: block; width: 10px; height: 10px; flex: none; border-radius: 50%; }
 .labels-dot[data-color="green"] { background: var(--label-sage-text); }
@@ -57,10 +57,28 @@
 .labels-form-error svg { width: 14px; height: 14px; margin-top: 2px; }
 .labels-form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* Too narrow for two halves: the open label goes under the list. */
-@container (max-width: 860px) {
-  .labels-split { grid-template-columns: minmax(0, 1fr); background: none; }
-  .labels-list { padding-right: 0; }
-  .labels-pane { position: static; max-height: none; margin-top: 16px; padding: 20px 0 0; border-top: 1px solid var(--border-subtle); }
-  .labels-row { min-height: 44px; }
-}
+.labels-page > div > .state-notice { margin-bottom: 14px; }
+.labels-toolbar-skeleton { padding-block: 6px 14px; }
+
+/* Too narrow for two halves: the list and the open label take turns. */
+.labels-page.is-narrow .labels-new-round { width: 40px; height: 40px; padding: 0; }
+.labels-page.is-narrow .library-toolbar-controls { flex-basis: 100%; flex-wrap: nowrap; }
+.labels-page.is-narrow .library-toolbar-controls .library-search { height: 44px; min-width: 0; flex: 1 1 0; }
+.labels-page.is-narrow .library-search input { font-size: 16px; }
+.labels-page.is-narrow .library-sort-button { width: 44px; height: 44px; flex: none; padding: 0; }
+.labels-page.is-narrow .library-sort-button > span { display: none; }
+.labels-page.is-narrow .library-lens-tab { min-height: 40px; }
+.is-narrow .labels-split { grid-template-columns: minmax(0, 1fr); background: none; }
+.is-narrow .labels-list { padding: 4px 0 0; }
+.is-narrow .labels-list li + li { border-top: 1px solid var(--border-subtle); }
+.is-narrow .labels-row { min-height: 54px; border-radius: 0; font-size: 15px; }
+.is-narrow .labels-row-skeleton { min-height: 54px; }
+.is-narrow .labels-back { height: 44px; margin-left: -10px; }
+.is-narrow .labels-pane { position: static; display: flex; min-height: calc(100dvh - 160px); max-height: none; flex-direction: column; overflow: visible; padding: 4px 0 0; }
+.is-narrow .labels-policy-title { display: inline-block; min-height: 24px; }
+.is-narrow .labels-show-more { min-height: 44px; }
+/* The main buttons stay at the bottom, in reach of a thumb. */
+.labels-dock { position: sticky; z-index: 1; bottom: 0; display: flex; gap: 8px; margin-top: auto; padding: 12px 0; background: var(--surface-panel); border-top: 1px solid var(--border-subtle); }
+.labels-dock > button { height: 44px; }
+.labels-dock > button:first-child { flex: 1; }
+.labels-dock > button[data-label-more] { width: 44px; flex: none; }
