@@ -12,8 +12,9 @@ from policydesk_api.core.permissions import (
     require_security_admin_or_owner,
 )
 from policydesk_api.core.supabase import get_admin_client
+from policydesk_api.repositories import labels as label_repository
 from policydesk_api.repositories import policies as repository
-from policydesk_api.schemas.policy import PolicyEditableFields
+from policydesk_api.schemas.policy import MAX_POLICY_LABELS, PolicyEditableFields
 from policydesk_api.services.avatars import add_avatar_urls
 from policydesk_api.services.creators import add_creator_details
 
@@ -113,6 +114,11 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
     local_date = values.pop("local_date", None)
     expected_version = values.pop("expected_version")
     requested_status = values.pop("status")
+    base_labels = values.pop("base_labels", None)
+    if base_labels is not None:
+        values["labels"] = _apply_label_changes(
+            user, workspace_id, existing.get("labels") or [], base_labels, values["labels"]
+        )
     # Omitted severity means "unchanged": inherit the stored value so a text-only edit never
     # changes it, and the material comparison below sees the real value.
     if values.get("severity") is None:
@@ -490,6 +496,60 @@ def _record_activity(user: AuthenticatedUser, policy: dict, activity_type: str) 
             activity_type,
             policy["workspace_id"],
         )
+
+
+def _apply_label_changes(
+    user: AuthenticatedUser,
+    workspace_id: str,
+    current: list[str],
+    base: list[str],
+    sent: list[str],
+) -> list[str]:
+    """Apply what the editor changed (``base`` to ``sent``) to the labels the policy has now.
+
+    A rename, merge or delete made while the editor was open therefore stays. Changing a label
+    that no longer exists saves nothing: the person has to look at the labels again.
+    """
+    base_keys = {label.lower() for label in base}
+    sent_keys = {label.lower() for label in sent}
+    removed = [label for label in base if label.lower() not in sent_keys]
+    added = [label for label in sent if label.lower() not in base_keys]
+    _require_existing_labels(user, workspace_id, [*removed, *added])
+    removed_keys = {label.lower() for label in removed}
+    merged = [label for label in current if label.lower() not in removed_keys]
+    merged_keys = {label.lower() for label in merged}
+    merged += [label for label in added if label.lower() not in merged_keys]
+    if len(merged) > MAX_POLICY_LABELS:
+        raise HTTPException(
+            status_code=422, detail=f"A policy can have at most {MAX_POLICY_LABELS} labels."
+        )
+    return merged
+
+
+def _require_existing_labels(
+    user: AuthenticatedUser, workspace_id: str, changed: list[str]
+) -> None:
+    """A label exists while it is in the workspace's library or on any of its policies."""
+    if not changed:
+        return
+    library = label_repository.list_label_rows(user.supabase, workspace_id)
+    known = {row["name"].lower() for row in library}
+    missing = [label for label in changed if label.lower() not in known]
+    if not missing:
+        return
+    in_use = {
+        label.lower() for label in repository.list_policy_label_names(user.supabase, workspace_id)
+    }
+    for label in missing:
+        if label.lower() not in in_use:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "reason": "label_changed",
+                    "message": f"The label “{label}” was changed while you were editing. "
+                    "Check the labels, then save again.",
+                },
+            )
 
 
 def _utc_today() -> str:

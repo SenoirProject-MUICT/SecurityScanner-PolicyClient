@@ -50,6 +50,11 @@ export const mockLabelRepository: LabelRepository = {
   },
 }
 
+/** The mock library's names, for the policy mock's "does this label still exist?" check. */
+export function mockLibraryLabelNames(workspaceId: string) {
+  return readLabels().filter((label) => label.workspaceId === workspaceId).map((label) => label.name)
+}
+
 function countPoliciesUsing(name: string, workspaceId: string) {
   try {
     const policies: unknown = JSON.parse(window.localStorage.getItem('policy-desk.policies.v2') ?? window.localStorage.getItem('policy-desk.policies.v1') ?? '[]')

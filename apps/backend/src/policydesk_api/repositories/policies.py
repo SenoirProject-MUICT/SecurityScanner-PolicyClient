@@ -147,6 +147,16 @@ def list_policy_page(
     return rows, total
 
 
+def list_policy_label_names(client: Any, workspace_id: str) -> list[str]:
+    """Every label name on any of the workspace's policies, with repeats."""
+    rows = fetch_all_rows(
+        lambda: (
+            client.table("policies").select("labels").eq("workspace_id", workspace_id).order("id")
+        )
+    )
+    return [label for row in rows for label in row.get("labels") or []]
+
+
 def get_policy_row(client: Any, policy_id: str, workspace_id: str) -> dict | None:
     return _maybe_data(
         client.table("policies")

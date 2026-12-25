@@ -49,6 +49,31 @@ def test_renaming_a_label_renames_it_on_policies(team):
     assert names(team.member, team.workspace) == ["Privacy", "Safety"]
 
 
+def test_saving_an_old_form_keeps_a_renamed_label(team):
+    label = create(team.admin, team.workspace).json()
+    policy = team.admin.policy(team.workspace, labels=["Security"])
+    team.admin.patch(f"/labels/{label['id']}", team.workspace, json={"name": "Safety"})
+    stale = {
+        "name": policy["name"],
+        "description": policy["description"],
+        "labels": ["Security"],
+        "baseLabels": ["Security"],
+        "status": "draft",
+        "expectedVersion": policy["version"],
+    }
+
+    kept = team.admin.put(f"/policies/{policy['id']}", team.workspace, json=stale)
+    removed = team.admin.put(
+        f"/policies/{policy['id']}", team.workspace, json={**stale, "labels": []}
+    )
+
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["labels"] == ["Safety"]
+    assert removed.status_code == 409
+    assert removed.json()["detail"]["reason"] == "label_changed"
+    assert team.admin.get("/policies", team.workspace).json()[0]["labels"] == ["Safety"]
+
+
 def test_a_label_in_use_cannot_be_deleted(team):
     label = create(team.admin, team.workspace).json()
     policy = team.admin.policy(team.workspace, labels=["Security"])

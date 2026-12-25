@@ -73,8 +73,12 @@ export type PolicyFields = Pick<Policy, 'name' | 'description' | 'labels' | 'sev
 /** Context the server needs to record history for a change: the acting user's local date. */
 export type ChangeContext = { localDate: string }
 export type PolicyInput = PolicyFields & Pick<Policy, 'workspaceId' | 'ownerId' | 'createdBy'> & ChangeContext
-export type PolicyUpdateInput = PolicyInput & { expectedVersion: number }
-export type PolicyDraftInput = PolicyFields
+/**
+ * `baseLabels` are the labels the editor loaded. With them, the server applies only the labels added
+ * or removed since, so a rename made in the meantime stays. Without them, `labels` replaces the list.
+ */
+export type PolicyUpdateInput = PolicyInput & { expectedVersion: number; baseLabels?: string[] }
+export type PolicyDraftInput = PolicyFields & Pick<PolicyUpdateInput, 'baseLabels'>
 export type PolicyRepository = {
   list(workspaceId: string): Promise<Policy[]>
   create(input: PolicyInput): Promise<Policy>
