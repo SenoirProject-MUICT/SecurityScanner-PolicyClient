@@ -3,7 +3,7 @@
 The API runs as one process (`pnpm start` starts a single uvicorn), so process memory is the
 right store: no database table, no extra dependency. Deployed with several workers or behind a
 load balancer, each process keeps its own counters and the effective limit is the sum over the
-processes; see the "Sign-in rate limiting" section in the README files.
+processes; see the "Sign-in rate limiting" section in docs/operating.md and apps/backend/README.md.
 """
 
 from __future__ import annotations

@@ -95,7 +95,8 @@ test.describe('Help pages match the API', () => {
   test('links between the pages and their headings lead somewhere, and no real key is written', () => {
     const slug = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-')
     const anchors = (file: string) => [...read(file).matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) => slug(heading))
-    for (const page of [...pages, 'docs/api-keys.md', 'docs/policies-api.md', 'README.md', 'apps/backend/README.md']) {
+    const operations = ['install', 'updating', 'operating', 'troubleshooting', 'development', 'supabase-setup'].map((name) => `docs/${name}.md`)
+    for (const page of [...pages, ...operations, 'docs/api-keys.md', 'docs/policies-api.md', 'README.md', 'CONTRIBUTING.md', 'apps/client/README.md', 'apps/backend/README.md']) {
       const prose = read(page).replace(/^[ \t]*(`{3,})[\s\S]*?^[ \t]*\1/gm, '').replace(/`[^`\n]*`/g, '')
       for (const [, target] of prose.matchAll(/\]\(([^)\s]+)\)/g)) {
         if (/^(https?|mailto):/.test(target)) continue

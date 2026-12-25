@@ -1,6 +1,6 @@
 # Configure the backend and Supabase
 
-This page is for a **hosted** Supabase project. To run everything on your own computer instead, follow [First installation](../README.md#first-installation); nothing here is needed.
+This page is for a **hosted** Supabase project. To run everything on your own computer instead, follow [Install and run Zentra](install.md); nothing here is needed.
 
 The browser talks only to the FastAPI service. FastAPI proxies authentication and handles policy, label, and workspace-member requests; Supabase stores the data and enforces tenant access with RLS. No Supabase credentials or Edge Functions are needed in the browser.
 
