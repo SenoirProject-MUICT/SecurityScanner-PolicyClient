@@ -365,13 +365,15 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
 
   const todayKey = toDateKey(new Date())
   const rangeDays = effectiveFrom && effectiveUntil ? daysInRange(effectiveFrom, effectiveUntil) : 0
-  const daysLeft = effectiveUntil ? Math.max(0, daysInRange(todayKey, effectiveUntil)) : 0
+  const daysLeft = effectiveUntil ? daysInRange(todayKey, effectiveUntil) : 0
   const timingSummary = duration === 'permanent'
     ? 'Applies from when you publish it, with no end date.'
     : effectiveFrom && effectiveUntil
-      ? effectiveFrom > todayKey
-        ? `Scheduled: applies from ${formatDateKey(effectiveFrom)} to ${formatDateKey(effectiveUntil)} (${dayCountLabel(rangeDays)}).`
-        : `Applies until ${formatDateKey(effectiveUntil)} (${dayCountLabel(daysLeft)} left).`
+      ? effectiveUntil < todayKey
+        ? `Ended on ${formatDateKey(effectiveUntil)}.`
+        : effectiveFrom > todayKey
+          ? `Scheduled: applies from ${formatDateKey(effectiveFrom)} to ${formatDateKey(effectiveUntil)} (${dayCountLabel(rangeDays)}).`
+          : `Applies until ${formatDateKey(effectiveUntil)} (${dayCountLabel(daysLeft)} left).`
       : ''
   const summaryLimitReached = description.length >= POLICY_SUMMARY_MAX_LENGTH
   const summaryWarning = description.length >= POLICY_SUMMARY_WARNING_LENGTH
