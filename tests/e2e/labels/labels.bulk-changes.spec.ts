@@ -28,5 +28,5 @@ test('merges two labels and deletes one in use, leaving policies approved @smoke
   await expect(page.getByText('“Privacy” deleted.')).toBeVisible()
   await expect(labelRow(page, 'Privacy')).toHaveCount(0)
   expect(row()).toBe('{}|active|1')
-  expect(sql(`select count(*) from public.labels where workspace_id = '${workspaceId}'`)).toBe('0')
+  expect(sql(`select count(*) from public.policy_labels where workspace_id = '${workspaceId}'`)).toBe('0')
 })
