@@ -1,5 +1,6 @@
-import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
+import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyInput, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
 import { policySeverity } from './severity'
+import { addMockHistory, readMockHistory } from './mock-history'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { mockLibraryLabelNames } from '@/libs/labels/mock'
 import { simulateMockLoading } from '@/libs/mock-delay'
@@ -9,7 +10,6 @@ const conflictMessage = 'This policy changed while you were working on it. Refre
 
 const storageKey = 'policy-desk.policies.v2'
 const activityStorageKey = 'policy-desk.activity.v1'
-const historyStorageKey = 'policy-desk.approval-history.v1'
 const versionsStorageKey = 'policy-desk.policy-versions.v1'
 const demoUser = { id: 'mock-demo-user', name: 'Alex Morgan' }
 const approvedStatuses: PolicyStatus[] = ['active', 'inactive']
@@ -87,10 +87,21 @@ export const mockPolicyRepository: PolicyRepository = {
     if (existing.version !== input.expectedVersion) throw new ApiError(conflictMessage, HttpStatus.Conflict)
     const severity = input.severity ?? policySeverity(existing)
     const labels = input.baseLabels ? applyLabelChanges(current, existing, input.baseLabels, input.labels) : input.labels
-    const material = materialKey(existing) !== materialKey({ ...input, labels, severity })
+    const contentChanged = materialKey(existing) !== materialKey({ ...input, severity })
+    const labelsChanged = JSON.stringify([...existing.labels].sort()) !== JSON.stringify([...labels].sort())
     const wasApproved = approvedStatuses.includes(existing.status)
-    // Nothing reviewed has changed, so the existing approval still stands.
-    if (wasApproved && !material) return existing
+    if (wasApproved && !contentChanged) {
+      // Nothing reviewed has changed, so the existing approval still stands.
+      if (!labelsChanged) return existing
+      if (input.status !== 'draft') {
+        const relabelled: Policy = { ...existing, labels, updatedAt: new Date().toISOString() }
+        writeLocalPolicies(current.map((item) => item.id === id ? relabelled : item))
+        recordEvent(relabelled, 'labels_changed')
+        return relabelled
+      }
+    }
+    // In any other save a label change is an edit like the rest.
+    const material = contentChanged || labelsChanged
     const reviewEnabled = isReviewEnabled(input.workspaceId)
     // Without review an edit never turns a policy on or off; only admins do that.
     if (!reviewEnabled && wasApproved && input.status === 'draft') throw new Error('Policy review is off, so a published policy can’t go back to draft. Save your changes, or ask an admin to turn the policy off.')
@@ -172,7 +183,7 @@ export const mockPolicyRepository: PolicyRepository = {
     recordEvent(updated, 'rejected', reason)
     return updated
   },
-  async listHistory(id, workspaceId) { countMockCall('policy-history'); await simulateMockLoading('policy-history'); return readHistory().filter((event) => event.policyId === id && event.workspaceId === workspaceId) },
+  async listHistory(id, workspaceId) { countMockCall('policy-history'); await simulateMockLoading('policy-history'); return readMockHistory().filter((event) => event.policyId === id && event.workspaceId === workspaceId) },
   async listActivity(workspaceId) { return readActivity().filter((activity) => activity.workspaceId === workspaceId) },
   async listVersions(id, workspaceId) {
     return fetchMockVersions(id, workspaceId)
@@ -240,14 +251,13 @@ function requireAdmin(workspaceId: string) {
   return { ...access, user: access.user }
 }
 function currentUser() { return getMockWorkspaceAccess('').user ?? demoUser }
-function materialKey(policy: Pick<Policy, 'name' | 'description' | 'labels' | 'severity' | 'effectiveFrom' | 'effectiveUntil'>) {
-  return JSON.stringify([policy.name, policy.description, [...policy.labels].sort(), policySeverity(policy), policy.effectiveFrom || null, policy.effectiveUntil || null])
+/** What an approval covers. Labels only sort the library, so they are not part of it. */
+function materialKey(policy: Pick<Policy, 'name' | 'description' | 'severity' | 'effectiveFrom' | 'effectiveUntil'>) {
+  return JSON.stringify([policy.name, policy.description, policySeverity(policy), policy.effectiveFrom || null, policy.effectiveUntil || null])
 }
 
 function recordEvent(policy: Policy, action: PolicyApprovalAction, note = '', selfApproved = false, actor: { id: string; name: string } = currentUser()) {
-  const event: PolicyApprovalEvent = { id: crypto.randomUUID(), workspaceId: policy.workspaceId, policyId: policy.id, policyName: policy.name, policyVersion: policy.version, action, actorId: actor.id, actorName: actor.name, note: note.trim(), selfApproved, occurredAt: new Date().toISOString() }
-  try { window.localStorage.setItem(historyStorageKey, JSON.stringify([event, ...readHistory()])) }
-  catch { throw new Error('Your browser could not save approval history.') }
+  addMockHistory({ workspaceId: policy.workspaceId, policyId: policy.id, policyName: policy.name, policyVersion: policy.version, action, actorId: actor.id, actorName: actor.name, note: note.trim(), selfApproved })
 }
 
 function ensureVersionsForPolicy(policy: Policy): PolicyVersion[] {
@@ -300,13 +310,6 @@ function readVersions(): PolicyVersion[] {
 function writeVersions(versions: PolicyVersion[]) {
   try { window.localStorage.setItem(versionsStorageKey, JSON.stringify(versions)) }
   catch { throw new Error('Your browser could not save policy versions.') }
-}
-
-function readHistory(): PolicyApprovalEvent[] {
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(historyStorageKey) ?? '[]')
-    return Array.isArray(parsed) ? parsed as PolicyApprovalEvent[] : []
-  } catch { return [] }
 }
 
 function readActivity(): PolicyActivity[] {

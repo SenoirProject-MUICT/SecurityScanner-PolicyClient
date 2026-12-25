@@ -72,6 +72,7 @@ class FakePolicyRepository:
         *,
         actor_id=None,
         actor_name=None,
+        expected_labels=None,
     ):
         row = self.rows[policy_id]
         if self.conflict or row["status"] not in from_statuses or row["version"] != version:

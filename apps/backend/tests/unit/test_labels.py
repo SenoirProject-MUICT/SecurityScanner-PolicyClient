@@ -126,7 +126,12 @@ def test_a_name_only_edit_leaves_colour_and_description_alone(monkeypatch):
 
     service.update_label(_user(), "ws-1", "label-1", "Privacy")
 
-    assert rename.call_args.kwargs == {"color": None, "description": None}
+    assert rename.call_args.kwargs == {
+        "color": None,
+        "description": None,
+        "actor_id": "user-1",
+        "actor_name": "Member",
+    }
 
 
 @pytest.mark.parametrize("description", ["x" * 141, "  " + "ก" * 141])

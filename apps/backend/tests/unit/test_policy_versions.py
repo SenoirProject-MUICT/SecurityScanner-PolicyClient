@@ -1,5 +1,6 @@
 """Unit tests for policy_versions storage, read API, schema, and migration consistency."""
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -33,6 +34,7 @@ class FakePolicyVersionsRepository:
         self.events: list[dict] = []
         self.activities: list[dict] = []
         self.transitions: list[dict] = []
+        self.label_writes: list[dict] = []
         self.version_read_clients: list[object] = []
         self.review = False
         self.admins = 1
@@ -94,11 +96,14 @@ class FakePolicyVersionsRepository:
         *,
         actor_id=None,
         actor_name=None,
+        expected_labels=None,
     ):
         if self.write_error is not None:
             raise self.write_error
         row = self.rows[policy_id]
         if row["status"] not in from_statuses or row["version"] != version:
+            return None
+        if expected_labels is not None and row["labels"] != expected_labels:
             return None
         self.transitions.append(
             {
@@ -112,6 +117,31 @@ class FakePolicyVersionsRepository:
             }
         )
         row.update(values)
+        return dict(row)
+
+    def update_policy_labels_row(
+        self,
+        client,
+        policy_id,
+        workspace_id,
+        version,
+        expected_labels,
+        labels,
+        *,
+        actor_id,
+        actor_name,
+    ):
+        row = self.rows[policy_id]
+        if (
+            row["status"] not in ("active", "inactive")
+            or row["version"] != version
+            or row["labels"] != expected_labels
+        ):
+            return None
+        self.label_writes.append(
+            {"policy_id": policy_id, "labels": labels, "actor_name": actor_name}
+        )
+        row["labels"] = list(labels)
         return dict(row)
 
     def list_policy_label_names(self, client, workspace_id):
@@ -180,7 +210,7 @@ def update_payload(**overrides) -> PolicyUpdateInput:
     [
         ("name", "Passwords updated"),
         ("description", "Rotate every 60 days"),
-        ("labels", ["auth", "soc2"]),
+        ("severity", "high"),
         ("effective_from", "2026-02-01"),
         ("effective_until", "2027-06-30"),
     ],
@@ -212,11 +242,11 @@ def save(repo, policy, **overrides) -> dict:
         # A rename elsewhere, then an old form is saved: the new name stays.
         (["login"], ["auth"], ["auth"], ["login"], 1),
         # The same with one label added.
-        (["login"], ["auth"], ["auth", "soc2"], ["login", "soc2"], 2),
+        (["login"], ["auth"], ["auth", "soc2"], ["login", "soc2"], 1),
         # A merged or deleted label the person did not touch stays gone.
         ([], ["auth"], ["auth"], [], 1),
         # A colleague's new label survives the person's removal of another.
-        (["auth", "soc2", "pci"], ["auth", "soc2"], ["auth"], ["auth", "pci"], 2),
+        (["auth", "soc2", "pci"], ["auth", "soc2"], ["auth"], ["auth", "pci"], 1),
         # Both added the same label.
         (["auth", "soc2"], ["auth"], ["auth", "SOC2"], ["auth", "soc2"], 1),
         # Capitals are ignored when comparing.
@@ -275,6 +305,111 @@ def test_a_save_without_base_labels_replaces_the_labels(repo):
     policy = repo.add_policy(labels=["login"])
 
     assert save(repo, policy, labels=["auth"])["labels"] == ["auth"]
+
+
+@pytest.mark.parametrize("review", [True, False])
+@pytest.mark.parametrize("status", ["active", "inactive"])
+def test_a_label_only_save_writes_only_the_labels(repo, review, status):
+    repo.review = review
+    policy = repo.add_policy(status=status)
+
+    saved = save(repo, policy, labels=["auth", "soc2"])
+
+    assert (saved["version"], saved["status"]) == (1, status)
+    assert saved["labels"] == ["auth", "soc2"]
+    assert repo.label_writes == [
+        {"policy_id": policy["id"], "labels": ["auth", "soc2"], "actor_name": USER.name}
+    ]
+    # The database writes the history line with the change; nothing else is recorded.
+    assert (repo.transitions, repo.events, repo.activities) == ([], [], [])
+
+
+@pytest.mark.parametrize(
+    ("field", "new_value"),
+    [
+        ("name", "Passwords updated"),
+        ("description", "Rotate every 60 days"),
+        ("severity", "high"),
+        ("effective_from", "2026-02-01"),
+        ("effective_until", "2027-06-30"),
+        ("status", "draft"),
+    ],
+)
+def test_a_label_change_mixed_with_anything_else_needs_approval_again(repo, field, new_value):
+    repo.review = True
+    policy = repo.add_policy()
+
+    saved = save(repo, policy, labels=["soc2"], **{field: new_value})
+
+    assert saved["version"] == 2
+    assert saved["status"] == ("draft" if field == "status" else "pending")
+    assert repo.label_writes == []
+
+
+@pytest.mark.parametrize("status", ["draft", "pending", "rejected"])
+def test_a_label_change_on_an_unapproved_policy_is_an_edit_as_before(repo, status):
+    repo.review = True
+    policy = repo.add_policy(status=status)
+
+    saved = save(repo, policy, labels=["soc2"])
+
+    assert (saved["version"], saved["status"]) == (2, "pending")
+    assert repo.label_writes == []
+
+
+@pytest.mark.parametrize("changes", [{"labels": ["soc2"]}, {"name": "Passwords updated"}])
+def test_labels_that_changed_under_the_save_are_a_conflict(repo, monkeypatch, changes):
+    policy = repo.add_policy()
+    read_before = {**policy, "labels": list(policy["labels"])}
+    policy["labels"] = ["renamed"]
+    monkeypatch.setattr(repo, "get_policy_row", lambda *args: dict(read_before))
+
+    with pytest.raises(HTTPException) as caught:
+        save(repo, policy, **changes)
+
+    assert (caught.value.status_code, caught.value.detail) == (409, policies.CONFLICT_DETAIL)
+    assert policy["labels"] == ["renamed"]
+    assert (repo.label_writes, repo.transitions) == ([], [])
+
+
+def test_a_status_change_alone_writes_no_content(repo):
+    repo.review = True
+    policy = repo.add_policy(status="draft")
+
+    save(repo, policy)
+
+    written = repo.transitions[0]["values"]
+    assert set(written) == {"status", "submitted_by", "submitted_at"}
+
+
+def test_label_write_uses_its_own_rpc():
+    admin = MagicMock()
+    admin.rpc.return_value.execute.return_value = SimpleNamespace(data=[])
+
+    result = policy_repo.update_policy_labels_row(
+        admin,
+        "policy-1",
+        WORKSPACE,
+        3,
+        ["auth"],
+        ["soc2"],
+        actor_id="user-1",
+        actor_name="Ada",
+    )
+
+    assert result is None
+    admin.rpc.assert_called_once_with(
+        "update_policy_labels",
+        {
+            "p_policy_id": "policy-1",
+            "p_workspace_id": WORKSPACE,
+            "p_expected_version": 3,
+            "p_expected_labels": ["auth"],
+            "p_labels": ["soc2"],
+            "p_actor_id": "user-1",
+            "p_actor_name": "Ada",
+        },
+    )
 
 
 def test_review_off_error_from_versioned_update_maps_to_conflict(repo):
@@ -607,8 +742,18 @@ def test_migration_matches_material_fields_and_locks_down_writes():
         if marker in (text := path.read_text())
     ][-1]
     trigger = latest[latest.index(marker) :].split("$$;", 1)[0]
-    for field in policies.MATERIAL_FIELDS:
-        if field == "labels":
-            assert "v_new_labels is distinct from v_old_labels" in trigger
-        else:
-            assert f"new.{field}" in trigger and f"old.{field}" in trigger
+    # Whole rows are compared, so only the columns listed here change without a new version.
+    free = re.search(r"v_bookkeeping constant text\[\] := array\[(.*?)\]", trigger, re.S)[1]
+    columns = set(re.findall(r"'(\w+)'", free))
+    assert columns == {
+        "labels",
+        "status",
+        "version",
+        "updated_at",
+        "submitted_by",
+        "submitted_at",
+        "owner_id",
+    }
+    assert columns.isdisjoint(policies.MATERIAL_FIELDS)
+    assert "to_jsonb(new) - v_bookkeeping" in trigger
+    assert "label_rename" not in trigger

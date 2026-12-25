@@ -71,7 +71,10 @@ def rename_label_row(
     *,
     color: str | None = None,
     description: str | None = None,
+    actor_id: str | None = None,
+    actor_name: str | None = None,
 ) -> dict | None:
+    """``actor_id`` and ``actor_name`` go into the history of each policy that has the label."""
     rows = (
         admin.rpc(
             "update_policy_label",
@@ -81,6 +84,8 @@ def rename_label_row(
                 "p_new_name": name,
                 "p_color": color,
                 "p_description": description,
+                "p_actor_id": actor_id,
+                "p_actor_name": actor_name,
             },
         )
         .execute()
