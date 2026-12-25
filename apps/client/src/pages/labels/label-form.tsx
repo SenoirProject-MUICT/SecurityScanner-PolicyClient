@@ -3,13 +3,12 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Check, CircleAlert } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
-import { useBlocker } from 'react-router'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiError } from '@/libs/api/client'
+import { LeaveQuestion } from './leave-question'
 import { DuplicateName, LABEL_GONE, sameName } from './types'
 
 /** The seven set colours, with the names they are spoken and shown by. */
@@ -128,29 +127,4 @@ export function LabelForm({ title, initial, hint, submitLabel, pendingLabel, she
 function failureMessage(cause: unknown) {
   if (!(cause instanceof ApiError) || cause.status >= 500) return SAVE_FAILED
   return cause.status === 404 ? LABEL_GONE : cause.message
-}
-
-const openLabelIn = (location: { search: string }) => new URLSearchParams(location.search).get('label')
-
-/**
- * Asks before Back drops what was typed. It is registered with the form, not with the first keystroke: registering
- * takes two effects, and a quick Back would slip past. The router honours one blocker at a time; Settings, opening
- * over the form, registers later and takes over while it has changes.
- */
-function LeaveQuestion({ hasChanges }: { hasChanges: () => boolean }) {
-  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => historyAction === 'POP' && hasChanges()
-    && (currentLocation.pathname !== nextLocation.pathname || openLabelIn(currentLocation) !== openLabelIn(nextLocation)))
-
-  return <AlertDialog open={blocker.state === 'blocked'} onOpenChange={(open) => { if (!open) blocker.reset?.() }}>
-    <AlertDialogContent>
-      <AlertDialogHeader>
-        <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
-        <AlertDialogDescription>Your changes haven’t been saved yet and will be lost if you leave.</AlertDialogDescription>
-      </AlertDialogHeader>
-      <AlertDialogFooter>
-        <AlertDialogCancel>Keep editing</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" onClick={() => blocker.proceed?.()}>Discard changes</AlertDialogAction>
-      </AlertDialogFooter>
-    </AlertDialogContent>
-  </AlertDialog>
 }

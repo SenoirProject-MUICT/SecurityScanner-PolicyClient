@@ -8,4 +8,5 @@ export const labelMutationKeys = {
   update: (workspaceId: string) => ['labels', 'update', workspaceId] as const,
   remove: (workspaceId: string) => ['labels', 'delete', workspaceId] as const,
   merge: (workspaceId: string) => ['labels', 'merge', workspaceId] as const,
+  policies: (workspaceId: string) => ['labels', 'policies', workspaceId] as const,
 }

@@ -1,5 +1,5 @@
 import { apiRequest, ApiRoute, HttpMethod, queryString } from '@/libs/api/client'
-import type { LabelChange, LabelRepository, PolicyLabel } from './types'
+import type { LabelChange, LabelRepository, PolicyChoiceResult, PolicyLabel } from './types'
 
 export const apiLabelRepository: LabelRepository = {
   list(workspaceId) {
@@ -16,5 +16,8 @@ export const apiLabelRepository: LabelRepository = {
   },
   merge(id, targetId, workspaceId) {
     return apiRequest<LabelChange>(`${ApiRoute.labels.merge(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: { targetId } })
+  },
+  choosePolicies(id, choice, workspaceId) {
+    return apiRequest<PolicyChoiceResult>(`${ApiRoute.labels.policies(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Post, data: choice })
   },
 }

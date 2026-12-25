@@ -140,3 +140,35 @@
   .labels-window-option { min-height: 44px; }
   .labels-window-search input { height: 44px; font-size: 16px; }
 }
+
+.labels-section { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.labels-section h3 { margin: 0; font-size: inherit; font-weight: inherit; }
+.labels-policy { grid-template-columns: 16px minmax(0, 1fr) auto; }
+.labels-policy-remove { display: grid; width: 28px; height: 28px; place-items: center; padding: 0; color: var(--text-muted); background: none; border: 0; border-radius: 8px; cursor: pointer; opacity: 0; }
+.labels-policy-remove svg { width: 15px; height: 15px; }
+.labels-policy:hover .labels-policy-remove, .labels-policy-remove:focus-visible { opacity: 1; }
+.labels-policy-remove:hover { color: var(--text-primary); background: var(--surface-selected); }
+.labels-policy-remove:focus-visible { outline: 2px solid var(--focus-ring); }
+/* Without a pointer that hovers, the button is always there. */
+@media (hover: none) { .labels-policy-remove { width: 44px; height: 44px; opacity: 1; } }
+
+.labels-choose { display: flex; flex-direction: column; gap: 0; }
+.labels-choose[data-side="right"] { width: min(440px, 100%); max-width: none; }
+.labels-choose[data-side="bottom"] { height: 85dvh; border-radius: 18px 18px 0 0; }
+.labels-choose-head { display: flex; align-items: flex-start; gap: 10px; padding: 18px 20px 12px; }
+.labels-choose-head .labels-window-title { min-width: 0; flex: 1; margin: 0; }
+.labels-choose-search { margin: 0 20px 10px; }
+.labels-choose-list { min-height: 0; flex: 1; overflow-y: auto; padding: 4px 12px 12px; }
+.labels-choose-option { display: grid; min-height: 48px; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 11px; padding: 6px 8px; font-size: 14px; border-radius: 8px; cursor: pointer; }
+.labels-choose-option:hover { background: var(--surface-hover); }
+.labels-choose-option:has(:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.labels-choose-option:has(:disabled) { cursor: default; opacity: .6; }
+.labels-choose-option input { width: 16px; height: 16px; margin: 0; accent-color: var(--text-primary); }
+.labels-choose-option > span { display: grid; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.labels-choose-note { color: var(--text-muted); font-size: 12.5px; font-weight: 400; }
+.labels-choose-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; padding: 12px 20px max(14px, env(safe-area-inset-bottom)); color: var(--text-muted); font-size: 13px; border-top: 1px solid var(--border-subtle); }
+.labels-choose-foot > .labels-form-error { flex-basis: 100%; }
+@media (max-width: 767px) {
+  .labels-choose-search input { height: 44px; }
+  .labels-choose-foot > button, .labels-choose-head > button { min-width: 44px; height: 44px; }
+}

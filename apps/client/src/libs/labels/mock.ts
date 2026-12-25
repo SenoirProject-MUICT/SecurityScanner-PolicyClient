@@ -1,4 +1,4 @@
-import type { LabelRepository, PolicyLabel } from './types'
+import { MAX_CHOICES_PER_REQUEST, MAX_POLICY_LABELS, type LabelRepository, type PolicyLabel } from './types'
 import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
 import { addMockHistory, labelChangeNote } from '@/libs/policies/mock-history'
 import { getMockWorkspaceAccess, getMockWorkspaceId } from '@/libs/workspaces/mock'
@@ -69,6 +69,26 @@ export const mockLabelRepository: LabelRepository = {
     removeLabel(id, workspaceId)
     return { label, updatedCount }
   },
+  async choosePolicies(id, { add, remove }, workspaceId) {
+    await simulateMockLoading('labels-policies')
+    failMockRequest('labels-policies')
+    if (add.length + remove.length > MAX_CHOICES_PER_REQUEST) throw new ApiError(`Choose ${MAX_CHOICES_PER_REQUEST} policies at most.`, 422)
+    if (add.some((policyId) => remove.includes(policyId))) throw new ApiError('A policy cannot be both added and removed.', 422)
+    const label = findLabel(id, workspaceId)
+    const { policies } = storedPolicies()
+    const inWorkspace = new Set(policies.filter((policy) => workspaceOf(policy) === workspaceId).map((policy) => policy.id))
+    if ([...add, ...remove].some((policyId) => !inWorkspace.has(policyId))) throw new ApiError('This policy could not be found. Refresh the page and try again.', 404)
+    const skippedPolicyIds: string[] = []
+    const updatedCount = changePolicyLabels(workspaceId, (policy) => {
+      const has = usesLabel(policy, label.name, workspaceId)
+      if (remove.includes(policy.id) && has) return policy.labels.filter((name) => !sameName(name, label.name))
+      if (!add.includes(policy.id) || has) return null
+      if (policy.labels.length < MAX_POLICY_LABELS) return [...policy.labels, label.name]
+      skippedPolicyIds.push(policy.id)
+      return null
+    })
+    return { label, updatedCount, skippedPolicyIds }
+  },
 }
 
 function findLabel(id: string, workspaceId: string) {
@@ -101,21 +121,32 @@ function storedPolicies(): { key: string; policies: StoredPolicy[] } {
 
 const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
 
+const workspaceOf = (policy: StoredPolicy) => policy.workspaceId ?? getMockWorkspaceId(policy.ownerId ?? 'mock-demo-user')
+
 function usesLabel(policy: StoredPolicy, name: string, workspaceId: string) {
-  return (policy.workspaceId ?? getMockWorkspaceId(policy.ownerId ?? 'mock-demo-user')) === workspaceId && Array.isArray(policy.labels) && policy.labels.some((label) => sameName(label, name))
+  return workspaceOf(policy) === workspaceId && Array.isArray(policy.labels) && policy.labels.some((label) => sameName(label, name))
+}
+
+/** Every policy of the workspace swaps the label for `next`, or drops it, without naming a label twice. */
+function relabelPolicies(workspaceId: string, name: string, next: string | null) {
+  return changePolicyLabels(workspaceId, (policy) => {
+    if (!usesLabel(policy, name, workspaceId)) return null
+    const labels = policy.labels.flatMap((label) => sameName(label, name) ? next === null ? [] : [next] : [label])
+    return labels.filter((label, index) => labels.findIndex((other) => sameName(other, label)) === index)
+  })
 }
 
 /**
- * Mirrors the database: every policy of the workspace swaps the label for `next`, or drops it, without naming
- * a label twice. Only the labels change, so an approved policy stays approved. Returns how many policies had it.
+ * Mirrors the database: `change` gives a policy of the workspace its new labels, or null to leave it. Only the
+ * labels change, so an approved policy stays approved. Returns how many policies changed.
  */
-function relabelPolicies(workspaceId: string, name: string, next: string | null) {
+function changePolicyLabels(workspaceId: string, change: (policy: StoredPolicy) => string[] | null) {
   const { key, policies } = storedPolicies()
   const changed: { policy: StoredPolicy; before: string[] }[] = []
   const updated = policies.map((policy) => {
-    if (!usesLabel(policy, name, workspaceId)) return policy
-    const labels = policy.labels.flatMap((label) => sameName(label, name) ? next === null ? [] : [next] : [label])
-    const relabelled = { ...policy, labels: labels.filter((label, index) => labels.findIndex((other) => sameName(other, label)) === index) }
+    const labels = workspaceOf(policy) === workspaceId ? change(policy) : null
+    if (!labels) return policy
+    const relabelled = { ...policy, labels }
     changed.push({ policy: relabelled, before: policy.labels })
     return relabelled
   })
