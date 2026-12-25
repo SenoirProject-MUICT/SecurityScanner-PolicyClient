@@ -15,6 +15,11 @@ MAX_LABEL_LENGTH = 32
 MAX_DESCRIPTION_LENGTH = 140
 DUPLICATE_LABEL = "A label with this name already exists."
 WRITE_LABELS = "Only a security admin or the owner can manage labels."
+NOT_FOUND = "This label could not be found."
+SAME_LABEL = "Choose a different label to merge into."
+POLICY_NOT_FOUND = "This policy could not be found. Refresh the page and try again."
+# The database's own refusal when a policy in the request is not in the workspace.
+POLICY_GONE = "A policy in this request could not be found."
 
 
 def list_labels(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
@@ -81,24 +86,83 @@ def update_label(
             raise HTTPException(status_code=409, detail=DUPLICATE_LABEL) from error
         raise
     if not row:
-        raise HTTPException(status_code=404, detail="This label could not be found.")
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
     return _map_label(row)
 
 
-def delete_label(user: AuthenticatedUser, workspace_id: str, label_id: str) -> None:
+def delete_label(
+    user: AuthenticatedUser,
+    workspace_id: str,
+    label_id: str,
+    *,
+    remove_from_policies: bool = False,
+) -> None:
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_LABELS)
-    admin = get_admin_client()
-    existing = repository.get_label_row(admin, label_id, workspace_id)
-    if not existing:
-        raise HTTPException(status_code=404, detail="This label could not be found.")
-    # Labels still assigned to policies can't be deleted; remove them from those policies first.
-    in_use = repository.count_policies_with_label(admin, workspace_id, existing["name"])
-    if in_use:
+    result = repository.delete_label_row(
+        get_admin_client(),
+        workspace_id,
+        label_id,
+        remove_from_policies=remove_from_policies,
+        actor_id=user.id,
+        actor_name=user.name,
+    )
+    if not result:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    if not result["deleted"]:
+        in_use = result["policy_count"]
         raise HTTPException(
             status_code=409,
             detail=f"This label is used by {in_use} {'policy' if in_use == 1 else 'policies'}. Remove it from {'that policy' if in_use == 1 else 'those policies'} first.",
         )
-    repository.delete_label_row(admin, label_id, workspace_id)
+
+
+def merge_label(user: AuthenticatedUser, workspace_id: str, label_id: str, target_id: str) -> dict:
+    """``label_id`` goes into ``target_id``, which is kept."""
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_LABELS)
+    if label_id.lower() == target_id.lower():
+        raise HTTPException(status_code=422, detail=SAME_LABEL)
+    result = repository.merge_label_row(
+        get_admin_client(),
+        workspace_id,
+        label_id,
+        target_id,
+        actor_id=user.id,
+        actor_name=user.name,
+    )
+    if not result:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return {"label": _map_label(result["label_row"]), "updatedCount": result["updated_count"]}
+
+
+def set_label_policies(
+    user: AuthenticatedUser,
+    workspace_id: str,
+    label_id: str,
+    add: list[str],
+    remove: list[str],
+) -> dict:
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_LABELS)
+    try:
+        result = repository.set_label_policies_row(
+            get_admin_client(),
+            workspace_id,
+            label_id,
+            add,
+            remove,
+            actor_id=user.id,
+            actor_name=user.name,
+        )
+    except APIError as error:
+        if error.message == POLICY_GONE:
+            raise HTTPException(status_code=404, detail=POLICY_NOT_FOUND) from error
+        raise
+    if not result:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return {
+        "label": _map_label(result["label_row"]),
+        "updatedCount": result["updated_count"],
+        "skippedPolicyIds": result["skipped_policy_ids"],
+    }
 
 
 def _clean_name(raw_name: str) -> str:

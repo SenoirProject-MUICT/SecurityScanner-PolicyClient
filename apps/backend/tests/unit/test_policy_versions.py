@@ -15,7 +15,7 @@ from policydesk_api.api.dependencies import get_current_user
 from policydesk_api.core.permissions import NOT_A_MEMBER
 from policydesk_api.main import app
 from policydesk_api.repositories import policies as policy_repo
-from policydesk_api.schemas.policy import PolicyUpdateInput
+from policydesk_api.schemas.policy import PolicyInput, PolicyUpdateInput
 from policydesk_api.services import policies
 from tests.unit.conftest import make_user
 
@@ -40,6 +40,8 @@ class FakePolicyVersionsRepository:
         self.admins = 1
         self.write_error: Exception | None = None
         self.library: list[str] = []
+        # The names each write said must still be in the library when it lands.
+        self.required: list[list[str]] = []
 
     def add_policy(self, **overrides) -> dict:
         row = {
@@ -97,6 +99,7 @@ class FakePolicyVersionsRepository:
         actor_id=None,
         actor_name=None,
         expected_labels=None,
+        required_labels=(),
     ):
         if self.write_error is not None:
             raise self.write_error
@@ -116,8 +119,16 @@ class FakePolicyVersionsRepository:
                 "actor_name": actor_name,
             }
         )
+        if "version" in values:
+            self.required.append(list(required_labels))
         row.update(values)
         return dict(row)
+
+    def create_policy_row(self, client, values, required_labels=()):
+        if self.write_error is not None:
+            raise self.write_error
+        self.required.append(list(required_labels))
+        return dict(self.add_policy(**values))
 
     def update_policy_labels_row(
         self,
@@ -130,6 +141,7 @@ class FakePolicyVersionsRepository:
         *,
         actor_id,
         actor_name,
+        required_labels=(),
     ):
         row = self.rows[policy_id]
         if (
@@ -141,6 +153,7 @@ class FakePolicyVersionsRepository:
         self.label_writes.append(
             {"policy_id": policy_id, "labels": labels, "actor_name": actor_name}
         )
+        self.required.append(list(required_labels))
         row["labels"] = list(labels)
         return dict(row)
 
@@ -289,6 +302,67 @@ def test_changing_a_label_that_is_gone_saves_nothing(repo, base, sent):
     assert repo.transitions == []
 
 
+@pytest.mark.parametrize(
+    ("status", "labels", "base", "required"),
+    [
+        ("active", ["auth", "soc2"], ["auth"], ["soc2"]),
+        ("draft", ["auth", "SOC2"], ["auth"], ["SOC2"]),
+        # Without base labels, a name the library does not have is one typed now.
+        ("draft", ["auth", "soc2", "brand-new"], None, ["soc2"]),
+        ("draft", ["brand-new"], None, []),
+    ],
+    ids=["approved", "with-base-labels", "full-list", "only-a-new-name"],
+)
+def test_a_save_names_the_added_labels_that_must_still_exist(repo, status, labels, base, required):
+    repo.library = ["auth", "soc2"]
+    policy = repo.add_policy(status=status, labels=["auth"])
+
+    save(repo, policy, labels=labels, base_labels=base)
+
+    assert repo.required == [required]
+
+
+@pytest.mark.parametrize(
+    ("labels", "required"),
+    [(["SOC2", "brand-new"], ["SOC2"]), (["brand-new"], []), ([], [])],
+)
+def test_a_new_policy_names_the_labels_that_must_still_exist(repo, labels, required):
+    repo.library = ["soc2"]
+
+    policies.create_policy(USER, WORKSPACE, PolicyInput(name="Passwords", labels=labels))
+
+    assert repo.required == [required]
+
+
+@pytest.mark.parametrize("write", ["create", "edit", "label-only"])
+def test_a_label_that_disappeared_during_the_write_saves_nothing(repo, monkeypatch, write):
+    repo.library = ["auth", "soc2"]
+    policy = repo.add_policy(status="draft" if write == "edit" else "active", labels=["auth"])
+    refusal = APIError(
+        {"message": policies.LABEL_GONE, "code": "23514", "hint": None, "details": "soc2"}
+    )
+
+    def refuse(*args, **values):
+        raise refusal
+
+    for name in ("create_policy_row", "transition_policy_row", "update_policy_labels_row"):
+        monkeypatch.setattr(repo, name, refuse)
+
+    with pytest.raises(HTTPException) as caught:
+        if write == "create":
+            policies.create_policy(USER, WORKSPACE, PolicyInput(name="New", labels=["soc2"]))
+        else:
+            save(repo, policy, labels=["auth", "soc2"], base_labels=["auth"])
+
+    assert caught.value.status_code == 409
+    assert caught.value.detail == {
+        "reason": "label_changed",
+        "message": "The label “soc2” was changed while you were editing. "
+        "Check the labels, then save again.",
+    }
+    assert (repo.events, repo.activities) == ([], [])
+
+
 def test_merged_labels_still_respect_the_limit(repo):
     current = [f"label-{index}" for index in range(50)]
     repo.library = ["extra"]
@@ -430,6 +504,7 @@ def test_label_write_uses_its_own_rpc():
         ["soc2"],
         actor_id="user-1",
         actor_name="Ada",
+        required_labels=["soc2"],
     )
 
     assert result is None
@@ -443,6 +518,7 @@ def test_label_write_uses_its_own_rpc():
             "p_labels": ["soc2"],
             "p_actor_id": "user-1",
             "p_actor_name": "Ada",
+            "p_required_labels": ["soc2"],
         },
     )
 
@@ -505,6 +581,26 @@ def test_transition_policy_row_uses_atomic_rpc_when_version_bumps():
     assert params["p_submitted_at"] == "2026-12-20T05:00:00+00:00"
     assert params["p_actor_id"] == "user-2"
     assert params["p_actor_name"] == "Mali"
+
+
+@pytest.mark.parametrize("required", [["soc2"], []])
+def test_a_new_policy_with_existing_labels_is_written_under_the_label_lock(required):
+    admin = MagicMock()
+    admin.rpc.return_value.execute.return_value = SimpleNamespace(data=[{"id": "policy-1"}])
+    inserted = admin.table.return_value.insert.return_value.select.return_value.single.return_value
+    inserted.execute.return_value = SimpleNamespace(data={"id": "policy-1"})
+    values = {"name": "Passwords", "labels": ["soc2"]}
+
+    row = policy_repo.create_policy_row(admin, values, required_labels=required)
+
+    assert row == {"id": "policy-1"}
+    if required:
+        admin.rpc.assert_called_once_with(
+            "create_policy_with_labels", {"p_policy": values, "p_required_labels": ["soc2"]}
+        )
+        admin.table.assert_not_called()
+    else:
+        admin.rpc.assert_not_called()
 
 
 def test_transition_policy_row_returns_none_when_rpc_updates_nothing():

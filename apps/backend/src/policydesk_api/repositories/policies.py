@@ -168,8 +168,19 @@ def get_policy_row(client: Any, policy_id: str, workspace_id: str) -> dict | Non
     )
 
 
-def create_policy_row(client: Any, values: dict) -> dict:
-    return client.table("policies").insert(values).select("*").single().execute().data
+def create_policy_row(client: Any, values: dict, required_labels: list[str] | None = None) -> dict:
+    """``required_labels`` are the library labels the policy uses: the database refuses the insert
+    when one has gone since it was read."""
+    if not required_labels:
+        return client.table("policies").insert(values).select("*").single().execute().data
+    return (
+        client.rpc(
+            "create_policy_with_labels",
+            {"p_policy": values, "p_required_labels": required_labels},
+        )
+        .execute()
+        .data[0]
+    )
 
 
 def transition_policy_row(
@@ -183,11 +194,12 @@ def transition_policy_row(
     actor_id: str | None = None,
     actor_name: str | None = None,
     expected_labels: list[str] | None = None,
+    required_labels: list[str] | None = None,
 ) -> dict | None:
     """Apply a workflow change only if the policy is still in the reviewed state and version.
 
     A new version also replaces the content, so it is refused when the labels are no longer
-    ``expected_labels``."""
+    ``expected_labels``, or a label in ``required_labels`` has gone from the library."""
     if "version" in values:
         update_submission = "submitted_by" in values or "submitted_at" in values
         rows = (
@@ -212,6 +224,7 @@ def transition_policy_row(
                     "p_actor_id": actor_id,
                     "p_actor_name": actor_name,
                     "p_expected_labels": expected_labels,
+                    "p_required_labels": required_labels or [],
                 },
             )
             .execute()
@@ -244,6 +257,7 @@ def update_policy_labels_row(
     *,
     actor_id: str,
     actor_name: str,
+    required_labels: list[str] | None = None,
 ) -> dict | None:
     """Change only an approved policy's labels, if it still has this version and these labels."""
     rows = (
@@ -257,6 +271,7 @@ def update_policy_labels_row(
                 "p_labels": labels,
                 "p_actor_id": actor_id,
                 "p_actor_name": actor_name,
+                "p_required_labels": required_labels or [],
             },
         )
         .execute()
