@@ -239,6 +239,7 @@ def test_saving_a_policy_adds_the_labels_the_library_does_not_have(team):
     create(team.admin, team.workspace, "GDPR")
     other = team.admin.new_workspace("Other")
     policy = team.admin.policy(team.workspace, labels=["gdpr", "Security"])
+    draft = team.admin.policy(team.workspace, name="Draft", status="draft", labels=["Security"])
 
     stored = listed(team.member, team.workspace)
     assert sorted(stored) == ["GDPR", "Security"]
@@ -246,14 +247,15 @@ def test_saving_a_policy_adds_the_labels_the_library_does_not_have(team):
     assert policy["labels"] == ["gdpr", "Security"]
     assert listed(team.admin, other) == {}
 
+    # Only a policy that is not approved may have its labels replaced without a base.
     updated = team.admin.put(
-        f"/policies/{policy['id']}",
+        f"/policies/{draft['id']}",
         team.workspace,
         json={
-            "name": "Passwords",
-            "status": "active",
+            "name": "Draft",
+            "status": "draft",
             "labels": ["Security", "Privacy"],
-            "expectedVersion": policy["version"],
+            "expectedVersion": draft["version"],
         },
     )
     assert updated.status_code == 200, updated.text

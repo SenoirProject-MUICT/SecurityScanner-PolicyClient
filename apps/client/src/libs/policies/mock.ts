@@ -1,6 +1,6 @@
 import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyInput, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
 import { policySeverity } from './severity'
-import { addMockHistory, readMockHistory } from './mock-history'
+import { addMockHistory, labelChangeNote, readMockHistory } from './mock-history'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { mockLibraryLabelNames } from '@/libs/labels/mock'
 import { simulateMockLoading } from '@/libs/mock-delay'
@@ -96,7 +96,7 @@ export const mockPolicyRepository: PolicyRepository = {
       if (input.status !== 'draft') {
         const relabelled: Policy = { ...existing, labels, updatedAt: new Date().toISOString() }
         writeLocalPolicies(current.map((item) => item.id === id ? relabelled : item))
-        recordEvent(relabelled, 'labels_changed')
+        recordEvent(relabelled, 'labels_changed', labelChangeNote(existing.labels, labels))
         return relabelled
       }
     }

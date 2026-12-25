@@ -10,6 +10,11 @@ export function readMockHistory(): PolicyApprovalEvent[] {
   } catch { return [] }
 }
 
+/** The note on a "labels changed" line, worded as the database words it. */
+export function labelChangeNote(before: string[], after: string[]) {
+  return `Before: ${before.join(', ') || 'none'}. After: ${after.join(', ') || 'none'}.`
+}
+
 export function addMockHistory(event: Omit<PolicyApprovalEvent, 'id' | 'occurredAt'>) {
   const stored: PolicyApprovalEvent = { ...event, id: crypto.randomUUID(), occurredAt: new Date().toISOString() }
   try { window.localStorage.setItem(storageKey, JSON.stringify([stored, ...readMockHistory()])) }

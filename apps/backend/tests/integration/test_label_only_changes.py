@@ -117,17 +117,98 @@ def test_a_label_only_save_keeps_the_approval_and_writes_one_history_line(team, 
     )
 
 
-def test_a_new_label_sent_without_a_base_is_added_and_credited_to_the_person(team, db):
+@pytest.mark.parametrize("changes", [{}, {"description": "Mine"}], ids=["labels", "with-text"])
+def test_a_list_without_its_base_cannot_undo_someone_elses_label_save(team, db, changes):
     policy = approved(team)
-    payload = body(policy, labels=["brand-new"])
-    del payload["baseLabels"]
+    assert save(team.admin, team, policy, labels=["auth", "pci"]).status_code == 200
+    stale = body(policy, **changes)
+    del stale["baseLabels"]
 
-    response = team.admin.put(f"/policies/{policy['id']}", team.workspace, json=payload)
+    response = team.admin.put(f"/policies/{policy['id']}", team.workspace, json=stale)
 
+    assert response.status_code == 409, response.text
+    assert "baseLabels" in response.json()["detail"]
+    stored = row(db, policy)
+    assert (stored["labels"], stored["description"], stored["status"]) == (
+        ["auth", "pci"],
+        "Rule",
+        "active",
+    )
+
+
+def note_of(db, policy: dict) -> str:
+    return db.select("policy_approval_events", policy_id=policy["id"], action="labels_changed")[0][
+        "note"
+    ]
+
+
+def test_the_history_line_keeps_the_labels_before_and_after(team, db):
+    policy = approved(team)
+
+    save(team.admin, team, policy, labels=["auth", "soc2"])
+
+    assert note_of(db, policy) == "Before: auth. After: auth, soc2."
+    history = team.member.get(f"/policies/{policy['id']}/history", team.workspace).json()
+    assert history[0]["note"] == "Before: auth. After: auth, soc2."
+
+
+def test_a_very_long_label_list_still_fits_in_the_note(team):
+    policy = approved(team)
+    fifty = "array(select repeat('x', 30) || n from generate_series(10, 59) n)"
+    result = sql(
+        f"update public.policies set labels = {fifty} where id = '{policy['id']}';\n"
+        f"update public.policies set labels = '{{}}' where id = '{policy['id']}';\n"
+        "select char_length(note) <= 1000, note like 'Before: xxx%…. After: none.' "
+        f"from public.policy_approval_events where policy_id = '{policy['id']}' "
+        "and action = 'labels_changed' and note like '%After: none.';"
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "t|t"
+
+
+def test_a_rename_waits_for_a_review_setting_change_before_it_takes_any_policy(team, db):
+    """Turning review off locks the workspace, then policies. A rename has to take them in that
+    order too, or each waits for the other."""
+    team.admin.review(team.workspace, True)
+    library(team, "backend")
+    policy = team.admin.policy(team.workspace, labels=["backend"])
+    label = db.select("policy_labels", workspace_id=team.workspace, name="backend")[0]
+    session = subprocess.Popen(
+        psql_command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    )
+
+    def run(statements: str, marker: str) -> None:
+        session.stdin.write(f"{statements}\nselect '{marker}';\n")
+        session.stdin.flush()
+        assert any(line.strip() == marker for line in session.stdout), "the session failed"
+
+    with ThreadPoolExecutor(1) as pool:
+        try:
+            run(
+                "begin;\nselect 1 from public.workspaces "
+                f"where id = '{team.workspace}' for update;",
+                "workspace-held",
+            )
+            rename = pool.submit(
+                team.admin.patch,
+                f"/labels/{label['id']}",
+                team.workspace,
+                json={"name": "platform"},
+            )
+            with pytest.raises(TimeoutError):
+                rename.result(timeout=2)
+            run(
+                f"update public.policies set updated_at = now() where id = '{policy['id']}';",
+                "policy-taken",
+            )
+        finally:
+            session.communicate("commit;\n", timeout=30)
+        response = rename.result(timeout=30)
+
+    assert session.returncode == 0
     assert response.status_code == 200, response.text
-    assert (response.json()["version"], response.json()["status"]) == (1, "active")
-    stored = db.select("policy_labels", workspace_id=team.workspace, name="brand-new")[0]
-    assert stored["owner_id"] == team.admin.id
+    assert row(db, policy)["labels"] == ["platform"]
 
 
 def test_removing_every_label_and_saving_nothing(team, db):
@@ -384,6 +465,7 @@ def test_renaming_a_label_writes_one_history_line_on_each_policy_that_has_it(tea
     assert "labels_changed" not in actions(db, other)
     event = db.select("policy_approval_events", policy_id=policy["id"], action="labels_changed")[0]
     assert (event["actor_name"], event["actor_id"]) == ("Admin", team.admin.id)
+    assert event["note"] == "Before: backend. After: platform."
     history = team.member.get(f"/policies/{policy['id']}/history", team.workspace).json()
     assert history[0]["action"] == "labels_changed"
 

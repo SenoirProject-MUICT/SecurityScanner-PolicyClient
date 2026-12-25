@@ -302,18 +302,51 @@ def test_merged_labels_still_respect_the_limit(repo):
 
 
 def test_a_save_without_base_labels_replaces_the_labels(repo):
-    policy = repo.add_policy(labels=["login"])
+    policy = repo.add_policy(status="draft", labels=["login"])
 
     assert save(repo, policy, labels=["auth"])["labels"] == ["auth"]
+
+
+@pytest.mark.parametrize("status", ["active", "inactive"])
+@pytest.mark.parametrize("changes", [{}, {"name": "Passwords updated"}, {"status": "draft"}])
+def test_changing_an_approved_policys_labels_needs_the_base_labels(repo, status, changes):
+    # Someone else's label save does not move the version, so a full list could undo it.
+    repo.review = True
+    policy = repo.add_policy(status=status, labels=["auth", "theirs"])
+
+    with pytest.raises(HTTPException) as caught:
+        save(repo, policy, labels=["auth"], **changes)
+
+    assert (caught.value.status_code, caught.value.detail) == (409, policies.BASE_LABELS_REQUIRED)
+    assert policy["labels"] == ["auth", "theirs"]
+    assert (repo.label_writes, repo.transitions) == ([], [])
+
+
+def test_a_database_refusal_to_keep_the_approval_is_a_conflict(repo):
+    row = repo.add_policy(status="draft")
+    repo.write_error = APIError(
+        {
+            "message": "A changed policy has to be approved again.",
+            "code": "23514",
+            "hint": None,
+            "details": None,
+        }
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        policies.update_policy(make_user(), WORKSPACE, row["id"], update_payload(name="New name"))
+
+    assert (refused.value.status_code, refused.value.detail) == (409, policies.CONFLICT_DETAIL)
 
 
 @pytest.mark.parametrize("review", [True, False])
 @pytest.mark.parametrize("status", ["active", "inactive"])
 def test_a_label_only_save_writes_only_the_labels(repo, review, status):
     repo.review = review
+    repo.library = ["soc2"]
     policy = repo.add_policy(status=status)
 
-    saved = save(repo, policy, labels=["auth", "soc2"])
+    saved = save(repo, policy, labels=["auth", "soc2"], base_labels=["auth"])
 
     assert (saved["version"], saved["status"]) == (1, status)
     assert saved["labels"] == ["auth", "soc2"]
@@ -337,9 +370,10 @@ def test_a_label_only_save_writes_only_the_labels(repo, review, status):
 )
 def test_a_label_change_mixed_with_anything_else_needs_approval_again(repo, field, new_value):
     repo.review = True
+    repo.library = ["auth", "soc2"]
     policy = repo.add_policy()
 
-    saved = save(repo, policy, labels=["soc2"], **{field: new_value})
+    saved = save(repo, policy, labels=["soc2"], base_labels=["auth"], **{field: new_value})
 
     assert saved["version"] == 2
     assert saved["status"] == ("draft" if field == "status" else "pending")
@@ -359,13 +393,14 @@ def test_a_label_change_on_an_unapproved_policy_is_an_edit_as_before(repo, statu
 
 @pytest.mark.parametrize("changes", [{"labels": ["soc2"]}, {"name": "Passwords updated"}])
 def test_labels_that_changed_under_the_save_are_a_conflict(repo, monkeypatch, changes):
+    repo.library = ["auth", "soc2"]
     policy = repo.add_policy()
     read_before = {**policy, "labels": list(policy["labels"])}
     policy["labels"] = ["renamed"]
     monkeypatch.setattr(repo, "get_policy_row", lambda *args: dict(read_before))
 
     with pytest.raises(HTTPException) as caught:
-        save(repo, policy, **changes)
+        save(repo, policy, base_labels=["auth"], **changes)
 
     assert (caught.value.status_code, caught.value.detail) == (409, policies.CONFLICT_DETAIL)
     assert policy["labels"] == ["renamed"]

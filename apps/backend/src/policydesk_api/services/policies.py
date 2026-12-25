@@ -29,6 +29,11 @@ REVIEW_OFF = "Policy review is turned off for this workspace."
 CONFLICT_DETAIL = (
     "This policy changed while you were working on it. Refresh to see the latest version."
 )
+BASE_LABELS_REQUIRED = (
+    "Send baseLabels, the labels you loaded, to change the labels of an approved policy."
+)
+# The database's own refusal, when review is switched on while a changed policy is being saved.
+APPROVE_AGAIN = "A changed policy has to be approved again."
 WRITE_POLICIES = "Only a security admin or the owner can change policies."
 
 
@@ -129,6 +134,9 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
     was_approved = existing["status"] in APPROVED_STATUSES
     content_changed = _material_values(existing) != _material_values(values)
     labels_changed = sorted(existing.get("labels") or []) != sorted(values["labels"])
+    if was_approved and labels_changed and base_labels is None:
+        # A label save does not move the version, so a full list could silently undo one.
+        raise HTTPException(status_code=409, detail=BASE_LABELS_REQUIRED)
     if was_approved and not content_changed:
         # Nothing reviewed has changed, so the existing approval still stands.
         if not labels_changed:
@@ -451,6 +459,8 @@ def _write(operation: Callable[[], Any]) -> Any:
         # The database refuses a submission if review was switched off while it was being saved.
         if error.message == REVIEW_OFF:
             raise HTTPException(status_code=409, detail=REVIEW_OFF) from error
+        if error.message == APPROVE_AGAIN:
+            raise HTTPException(status_code=409, detail=CONFLICT_DETAIL) from error
         raise
 
 

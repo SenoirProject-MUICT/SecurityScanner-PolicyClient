@@ -4,7 +4,8 @@
 --   - A policy's content is every column but the bookkeeping ones, so a column added later is
 --     covered without naming it. Changing content needs a new version, and with review on the
 --     policy cannot stay approved.
---   - Every label change that keeps the version writes one "labels_changed" history line.
+--   - Every label change that keeps the version writes one "labels_changed" history line, with
+--     the labels before and after.
 --   - A full save and a label save refuse to overwrite labels that changed after they read them.
 --   - Labels missing from the library are added in one order, so two saves cannot deadlock.
 -- Nothing here grants a client role anything. Safe to run again.
@@ -73,11 +74,15 @@ returns trigger
 language plpgsql
 set search_path = ''
 as $$
+declare
+  v_before text := coalesce(nullif(array_to_string(old.labels, ', '), ''), 'none');
+  v_after text := coalesce(nullif(array_to_string(new.labels, ', '), ''), 'none');
 begin
   if new.workspace_id is not null and new.version = old.version
     and array(select unnest(new.labels) order by 1) is distinct from array(select unnest(old.labels) order by 1)
   then
-    insert into public.policy_approval_events (workspace_id, policy_id, policy_name, policy_version, action, actor_id, actor_name)
+    -- A note holds 1000 characters, so each list is cut to fit.
+    insert into public.policy_approval_events (workspace_id, policy_id, policy_name, policy_version, action, actor_id, actor_name, note)
     values (
       new.workspace_id,
       new.id,
@@ -85,7 +90,12 @@ begin
       new.version,
       'labels_changed',
       nullif(current_setting('policydesk.version_actor_id', true), '')::uuid,
-      coalesce(nullif(current_setting('policydesk.version_actor_name', true), ''), 'Unknown member')
+      coalesce(nullif(current_setting('policydesk.version_actor_name', true), ''), 'Unknown member'),
+      format(
+        'Before: %s. After: %s.',
+        case when char_length(v_before) > 480 then left(v_before, 479) || '…' else v_before end,
+        case when char_length(v_after) > 480 then left(v_after, 479) || '…' else v_after end
+      )
     );
   end if;
   return null;
@@ -224,6 +234,9 @@ as $$
 begin
   perform set_config('policydesk.version_actor_id', coalesce(p_actor_id::text, ''), true);
   perform set_config('policydesk.version_actor_name', coalesce(p_actor_name, ''), true);
+  -- The history line needs the workspace row. Take it before any policy, the order in which
+  -- set_workspace_policy_review takes them, or the two can deadlock.
+  perform 1 from public.workspaces where id = p_workspace_id for key share;
   perform 1 from public.rename_policy_label(p_workspace_id, p_label_id, p_new_name);
   if not found then
     return;

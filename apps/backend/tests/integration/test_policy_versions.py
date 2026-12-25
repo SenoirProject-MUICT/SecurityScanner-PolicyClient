@@ -41,6 +41,8 @@ def test_versions_capture_every_material_edit_and_track_status_per_version(team,
     )
     assert team.admin.get(f"{path}/versions/1", team.workspace).json()["status"] == "active"
 
+    assert team.admin.post("/labels", team.workspace, json={"name": "backend"}).status_code == 201
+
     # Member edits v1 -> v2 waits for approval while v1 stays active with original text.
     edited_v2 = team.member.put(
         path,
@@ -49,6 +51,7 @@ def test_versions_capture_every_material_edit_and_track_status_per_version(team,
             "name": "SQL injection",
             "description": "Use bound parameters in app code and scripts.",
             "labels": ["db", "backend"],
+            "baseLabels": ["db"],
             "status": "active",
             "expectedVersion": 1,
         },

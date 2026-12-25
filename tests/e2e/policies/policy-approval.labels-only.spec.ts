@@ -74,6 +74,7 @@ test('changing only the labels of an approved policy keeps it approved @smoke', 
   await expect(editor).toBeHidden()
   await expect(heading(page, 'Applies to AI checks')).toBeVisible()
   await expect(lifecycle(page)).toContainText('changed the labels')
+  await expect(lifecycle(page)).toContainText('Before: none. After: Security.')
   await expect.poll(() => team.policy('Labelled')).toMatchObject({ status: 'active', version: 1 })
   await expect.poll(() => team.history(id)).toEqual(['submitted', 'approved', 'labels_changed'])
 })
@@ -101,4 +102,5 @@ test('renaming a label adds a line to the history of an approved policy that has
   await openPolicy(page, team, id)
   await expect(heading(page, 'Applies to AI checks')).toBeVisible()
   await expect.poll(() => team.history(id)).toEqual(['submitted', 'approved', 'labels_changed', 'labels_changed'])
+  await expect(lifecycle(page)).toContainText('Before: Security. After: AppSec.')
 })
