@@ -1,136 +1,205 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, Plus, Search, Tag, X } from 'lucide-react'
+import { AlertCircle, ArrowUpDown, Plus, Search, Tag, X } from 'lucide-react'
+import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { MainPage, MainPageHeader } from '@/components/main-page'
+import { StateView } from '@/components/state-view/state-view'
+import { useSlashFocus } from '@/components/use-slash-focus'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useLabels } from '@/libs/labels/hooks'
+import type { Policy } from '@/libs/policies'
 import { usePolicies } from '@/libs/policies/hooks'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
-import { canWriteLabels } from '@/libs/workspaces/permissions'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
-import { LabelNameForm } from './label-name-form'
-import { LabelRow } from './label-row'
-import { RemoveLabelDialog } from './remove-label-dialog'
+import { canWriteLabels } from '@/libs/workspaces/permissions'
+import { DeleteLabelDialog } from './delete-label-dialog'
+import { LabelDetail } from './label-detail'
+import { LabelForm } from './label-form'
+import { LabelList, LabelListSkeleton } from './label-list'
+import { labelKey, type LabelEntry } from './types'
+import '@/components/policies.css'
 import './labels.css'
 
-type Editor = { mode: 'create' } | { mode: 'rename'; name: string } | null
+const SORTS = { name: 'Name A–Z', used: 'Most used', newest: 'Newest' } as const
+type Sort = keyof typeof SORTS
 
 const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
 const duplicateMessage = 'A label with this name already exists.'
 
+function sortEntries(entries: LabelEntry[], sort: Sort) {
+  // Entries arrive sorted by name, and sorting is stable, so ties stay by name.
+  if (sort === 'used') return entries.toSorted((a, b) => b.policies.length - a.policies.length)
+  if (sort === 'newest') return entries.toSorted((a, b) => (b.record?.createdAt ?? '').localeCompare(a.record?.createdAt ?? ''))
+  return entries
+}
+
+/** The element to focus once it is on screen. */
+type FocusTarget = { attribute: 'data-label-heading' | 'data-label-edit' | 'data-label-new' | 'data-label-row'; value: string }
+
+const findTarget = ({ attribute, value }: FocusTarget) => [...document.querySelectorAll<HTMLElement>(`[${attribute}]`)].find((element) => element.getAttribute(attribute) === value)
+
 export function LabelsPage() {
   const { labels, labelRecords, isLoading, error, refetch, create, update, remove } = useLabels()
-  const { policies, isLoading: policiesLoading, error: policiesError } = usePolicies()
+  const { policies, isLoading: policiesLoading, error: policiesError, refetch: refetchPolicies } = usePolicies()
   const { role } = useWorkspaceRole()
   const navigate = useWorkspaceNavigate()
   const canManage = canWriteLabels(role)
-  const [editor, setEditor] = useState<Editor>(null)
-  const [filter, setFilter] = useState('')
-  const [removal, setRemoval] = useState<{ name: string; open: boolean } | null>(null)
+  const [params, setParams] = useSearchParams()
+  const [query, setQuery] = useState('')
+  const [tab, setTab] = useState<'all' | 'unused'>('all')
+  const [sort, setSort] = useState<Sort>('name')
+  const [editor, setEditor] = useState<{ mode: 'create' } | { mode: 'edit'; name: string } | null>(null)
+  const [removal, setRemoval] = useState<{ name: string; from: 'row' | 'pane'; open: boolean } | null>(null)
   const [isRemoving, setRemoving] = useState(false)
-  // The label to focus once its row is on screen again.
-  const focusName = useRef<string | null>(null)
-  const removedRef = useRef(false)
-  const newButtonRef = useRef<HTMLButtonElement>(null)
-  const emptyButtonRef = useRef<HTMLButtonElement>(null)
+  const focusTarget = useRef<FocusTarget | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  useSlashFocus(searchRef)
 
   const countsKnown = !policiesLoading && !policiesError
-  const countFor = (name: string) => policies.filter((policy) => policy.labels.includes(name)).length
-  const recordFor = (name: string) => labelRecords.find((label) => label.name === name)
-  const query = filter.trim().toLocaleLowerCase()
-  const visible = labels.filter((name) => name.toLocaleLowerCase().includes(query))
-  const isEmpty = !isLoading && !error && labels.length === 0
-  const browse = (name: string) => navigate(`/policies?label=${encodeURIComponent(name)}`)
+  const policiesByLabel = new Map<string, Policy[]>()
+  for (const policy of policies) {
+    for (const label of policy.labels) {
+      const list = policiesByLabel.get(label)
+      if (list) list.push(policy)
+      else policiesByLabel.set(label, [policy])
+    }
+  }
+  const recordByName = new Map(labelRecords.map((record) => [record.name, record]))
+  const entries: LabelEntry[] = labels.map((name) => ({ name, record: recordByName.get(name), policies: policiesByLabel.get(name) ?? [] }))
 
-  // After the editor closes, put focus back on the label it was about, wherever it now sorts.
+  // Reviewers have no tabs, and "Unused" means nothing until the policies are known.
+  const unused = canManage && countsKnown ? entries.filter((entry) => entry.policies.length === 0) : []
+  const unusedOnly = canManage && countsKnown && tab === 'unused'
+  const search = query.trim().toLocaleLowerCase()
+  const visible = sortEntries((unusedOnly ? unused : entries).filter((entry) => entry.name.toLocaleLowerCase().includes(search)), sort)
+
+  // The address names the open label by id, or by name while it has no record.
+  const openParam = params.get('label')
+  const named = (list: LabelEntry[]) => list.find((entry) => entry.record?.id === openParam) ?? list.find((entry) => entry.name === openParam)
+  // A label being edited stays open even if the search or the tab no longer lists it.
+  const selected = editor?.mode === 'edit' ? named(entries) ?? visible[0] : named(visible) ?? visible[0]
+  const creating = canManage && editor?.mode === 'create'
+  // A label that goes away while it is being edited takes its form with it, so saving cannot bring it back.
+  const editing = canManage && editor?.mode === 'edit' && labels.includes(editor.name)
+  const isEmpty = !isLoading && !error && labels.length === 0
+
   useEffect(() => {
-    if (focusName.current === null) return
-    const target = [...document.querySelectorAll<HTMLElement>('[data-label-name]')].find((element) => element.dataset.labelName === focusName.current)
+    if (!focusTarget.current) return
+    const target = findTarget(focusTarget.current)
     if (!target) return
+    focusTarget.current = null
     target.focus()
-    focusName.current = null
   })
 
-  function cancelCreate() {
-    setEditor(null)
-    requestAnimationFrame(() => (newButtonRef.current ?? emptyButtonRef.current)?.focus())
+  function setOpenParam(key: string) {
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      next.set('label', key)
+      return next
+    }, { replace: true })
   }
 
-  function cancelRename(name: string) {
-    focusName.current = name
+  function select(entry: LabelEntry, reveal = false) {
+    setEditor(null)
+    setOpenParam(labelKey(entry))
+    // On a narrow page the open label sits under the list.
+    if (reveal) requestAnimationFrame(() => document.querySelector('.labels-pane')?.scrollIntoView({ block: 'nearest' }))
+  }
+
+  function startEdit(entry: LabelEntry) {
+    if (!canManage) return
+    setOpenParam(labelKey(entry))
+    setEditor({ mode: 'edit', name: entry.name })
+  }
+
+  function cancelEditor() {
+    focusTarget.current = editor?.mode === 'edit' ? { attribute: 'data-label-edit', value: editor.name } : { attribute: 'data-label-new', value: '' }
     setEditor(null)
   }
+
+  function askDelete(entry: LabelEntry, from: 'row' | 'pane') {
+    if (canManage) setRemoval({ name: entry.name, from, open: true })
+  }
+
+  const showPolicies = (name: string) => navigate(`/policies?label=${encodeURIComponent(name)}`)
 
   async function submitCreate(name: string) {
     // A name that only exists on policies may still be added to the library.
     if (labelRecords.some((label) => sameName(label.name, name))) throw new Error(duplicateMessage)
-    await create(name)
-    focusName.current = name
+    const record = await create(name)
+    focusTarget.current = { attribute: 'data-label-heading', value: record.name }
+    setOpenParam(record.id)
     setEditor(null)
-    setFilter('')
-    toast.success('Label created', { description: name })
+    setQuery('')
+    setTab('all')
+    toast.success(`“${record.name}” created.`)
   }
 
   async function submitRename(oldName: string, name: string) {
-    if (name === oldName) return cancelRename(oldName)
+    if (name === oldName) return cancelEditor()
     // Renaming onto another label would silently merge the two on every policy.
     if (labels.some((other) => other !== oldName && sameName(other, name))) throw new Error(duplicateMessage)
-    const record = recordFor(oldName) ?? await create(oldName)
+    const record = recordByName.get(oldName) ?? await create(oldName)
+    // Follow the label by id from here on: its name is about to change.
+    setOpenParam(record.id)
     await update(record.id, name)
-    focusName.current = name
+    focusTarget.current = { attribute: 'data-label-edit', value: name }
     setEditor(null)
-    setFilter('')
-    toast.success('Label updated', { description: name })
+    setQuery('')
+    toast.success('Label saved.')
   }
 
-  async function confirmRemove() {
+  async function confirmDelete() {
     if (!removal) return
+    const { name } = removal
+    const index = visible.findIndex((entry) => entry.name === name)
+    const next = visible[index + 1] ?? visible[index - 1]
     setRemoving(true)
     try {
-      const record = recordFor(removal.name) ?? await create(removal.name)
+      const record = recordByName.get(name) ?? await create(name)
       await remove(record.id)
-      removedRef.current = true
+      // Deleting another label from its row leaves the open one as it is.
+      const wasOpen = name === selected?.name
+      focusTarget.current = next ? { attribute: wasOpen ? 'data-label-heading' : 'data-label-row', value: next.name } : { attribute: 'data-label-new', value: '' }
+      if (wasOpen && next) setOpenParam(labelKey(next))
       setRemoval({ ...removal, open: false })
-      toast.success('Label removed', { description: removal.name })
+      toast.success(`“${name}” deleted.`)
     } catch (cause) {
-      toast.error('Could not remove label', { description: cause instanceof Error ? cause.message : 'Please try again.' })
+      toast.error('The label wasn’t deleted.', { description: cause instanceof Error ? cause.message : 'Please try again.' })
     } finally {
       setRemoving(false)
     }
   }
 
-  const newLabelButton = (ref: typeof newButtonRef) => canManage && <Button ref={ref} className="labels-pill" onClick={() => setEditor({ mode: 'create' })}><Plus data-icon="inline-start" />New label</Button>
+  function dialogFocus() {
+    // After a delete the next label's heading takes focus, once it is on screen.
+    if (!removal || focusTarget.current) return false
+    const selector = removal.from === 'row' ? 'data-label-row' : 'data-label-more'
+    return [...document.querySelectorAll<HTMLElement>(`[${selector}]`)].find((element) => element.getAttribute(selector) === removal.name) ?? false
+  }
 
-  return <MainPage className="labels-page">
-    <MainPageHeader
-      title="Labels"
-      count={isLoading || error ? '—' : labels.length}
-      actions={<>
-        <Button variant="outline" className="labels-pill" onClick={() => navigate('/policies')}>Browse policies</Button>
-        {!(isEmpty && !editor) && newLabelButton(newButtonRef)}
-      </>}
-    />
+  const newLabelButton = <Button className="primary-action library-new" data-label-new="" onClick={() => setEditor({ mode: 'create' })}><Plus aria-hidden="true" />New label</Button>
 
-    {!isLoading && !error && labels.length > 0 && <div className="labels-filter">
-      <Search aria-hidden="true" />
-      <Input type="search" aria-label="Filter labels" placeholder="Filter labels" value={filter} onChange={(event) => setFilter(event.target.value)} />
-      {filter && <button type="button" aria-label="Clear filter" onClick={() => setFilter('')}><X aria-hidden="true" /></button>}
-    </div>}
+  const form = creating
+    ? <LabelForm key="create" title="New label" hint="2 to 32 characters." submitLabel="Create label" pendingLabel="Creating…" onSubmit={submitCreate} onCancel={cancelEditor} />
+    : editing && editor?.mode === 'edit'
+      ? <LabelForm key="edit" title="Edit label" initialName={editor.name} hint={renameHint(countsKnown ? policiesByLabel.get(editor.name)?.length ?? 0 : 0)} submitLabel="Save changes" pendingLabel="Saving…" onSubmit={(name) => submitRename(editor.name, name)} onCancel={cancelEditor} />
+      : null
 
-    {!isLoading && error && labels.length > 0 && <div className="page-alert" role="alert"><span>Could not refresh labels: {error}</span><Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button></div>}
-
-    {!isLoading && error && !labels.length ? <Empty className="labels-empty-state" role="alert">
+  function body() {
+    if (isLoading) return <LabelListSkeleton />
+    if (error && !labels.length) return <Empty className="labels-empty-state" role="alert">
       <EmptyHeader>
         <EmptyMedia variant="icon"><AlertCircle /></EmptyMedia>
         <EmptyTitle>Could not load labels</EmptyTitle>
         <EmptyDescription>{error}</EmptyDescription>
       </EmptyHeader>
-      <EmptyContent><Button variant="outline" className="labels-pill" onClick={() => void refetch()}>Try again</Button></EmptyContent>
+      <EmptyContent><Button variant="outline" onClick={() => void refetch()}>Try again</Button></EmptyContent>
     </Empty>
-      : isEmpty && !editor ? <Empty className="labels-empty-state">
+    if (isEmpty) return form ?? <Empty className="labels-empty-state">
       <EmptyHeader>
         <EmptyMedia variant="icon"><Tag /></EmptyMedia>
         <EmptyTitle>No labels yet</EmptyTitle>
@@ -138,49 +207,82 @@ export function LabelsPage() {
           ? 'Labels group related policies. Create one here, then choose it when you create or edit a policy.'
           : 'Labels group related policies. A security admin or the workspace owner creates them here.'}</EmptyDescription>
       </EmptyHeader>
-      {canManage && <EmptyContent>{newLabelButton(emptyButtonRef)}</EmptyContent>}
+      {canManage && <EmptyContent>{newLabelButton}</EmptyContent>}
     </Empty>
-      : query && !visible.length && !editor ? <Empty className="labels-empty-state">
-        <EmptyHeader><EmptyTitle>No labels match “{filter.trim()}”</EmptyTitle></EmptyHeader>
-        <EmptyContent><Button variant="outline" className="labels-pill" onClick={() => setFilter('')}>Clear filter</Button></EmptyContent>
-      </Empty>
-        : <div className="labels-table" role="table" aria-label="Labels">
-          <div className="labels-row labels-head" role="row">
-            <span role="columnheader">Label</span><span role="columnheader">Policies</span><span role="columnheader">Created by</span><span role="columnheader"><span className="sr-only">Actions</span></span>
-          </div>
-          {editor?.mode === 'create' && <div className="labels-editor" role="row"><div role="cell" aria-colspan={4}>
-            <LabelNameForm hint="2–32 characters · Enter to create, Esc to cancel" submitLabel="Create label" pendingLabel="Creating…" onSubmit={submitCreate} onCancel={cancelCreate} />
-          </div></div>}
-          {isLoading ? <div role="row"><div role="cell" aria-colspan={4}><div role="status" aria-label="Loading labels">
-            {[96, 112, 84, 130].map((width) => <div className="labels-skeleton" key={width}><Skeleton style={{ width }} /></div>)}
-          </div></div></div>
-            // Keyed by name: saving a policy-only label creates its record partway through, and the open form must survive that.
-            : visible.map((name) => {
-              const record = recordFor(name)
-              const count = countsKnown ? countFor(name) : undefined
-              if (canManage && editor?.mode === 'rename' && editor.name === name) {
-                return <div className="labels-editor" role="row" key={name}><div role="cell" aria-colspan={4}>
-                  <LabelNameForm initialName={name} hint={count ? `Also renames it on ${count} ${count === 1 ? 'policy' : 'policies'}.` : 'Policies that use it are renamed too.'} submitLabel="Save" pendingLabel="Saving…" onSubmit={(next) => submitRename(name, next)} onCancel={() => cancelRename(name)} />
-                </div></div>
-              }
-              return <LabelRow key={name} name={name} createdBy={record?.createdBy} createdByAvatarUrl={record?.createdByAvatarUrl} count={count} canManage={canManage}
-                onRename={() => { if (canManage) setEditor({ mode: 'rename', name }) }}
-                onRemove={() => { if (canManage) { removedRef.current = false; setRemoval({ name, open: true }) } }}
-                onBrowse={() => browse(name)} />
-            })}
-        </div>}
 
-    <RemoveLabelDialog
+    return <>
+      <div className="library-toolbar">
+        {canManage && <nav className="library-lens-tabs" aria-label="Views">
+          <button type="button" className={`library-lens-tab${unusedOnly ? '' : ' is-active'}`} aria-pressed={!unusedOnly} onClick={() => { setEditor(null); setTab('all') }}>All labels</button>
+          <button type="button" className={`library-lens-tab${unusedOnly ? ' is-active' : ''}`} aria-pressed={unusedOnly} aria-label={unused.length ? `Unused ${unused.length}` : 'Unused'} disabled={!countsKnown} onClick={() => { setEditor(null); setTab('unused') }}>
+            Unused{unused.length > 0 && <span className="library-lens-count">{unused.length}</span>}
+          </button>
+        </nav>}
+        <div className="library-toolbar-controls">
+          <label className="library-search">
+            <Search aria-hidden="true" />
+            <span className="sr-only">Search labels</span>
+            <Input ref={searchRef} value={query} placeholder="Search labels" autoComplete="off" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setQuery('') }} />
+            {query
+              ? <button type="button" aria-label="Clear search" onClick={() => setQuery('')}><X aria-hidden="true" /></button>
+              : <kbd aria-hidden="true">/</kbd>}
+          </label>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="sm" className="library-sort-button" aria-label={`Sort: ${SORTS[sort]}`} />}>
+              <ArrowUpDown aria-hidden="true" /><span>{SORTS[sort]}</span>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuRadioGroup value={sort} onValueChange={(value) => {
+                // Keep the label that is open, wherever it moves to.
+                if (selected) setOpenParam(labelKey(selected))
+                setSort(value as Sort)
+              }}>
+                {Object.entries(SORTS).map(([value, label]) => <DropdownMenuRadioItem key={value} value={value} closeOnClick>{label}</DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+
+      {!visible.length && !form
+        ? search
+          ? <StateView kind="no-results" size="section" title={`No labels match “${query.trim()}”`} description="Try a shorter word, or check the spelling." action={{ label: 'Clear search', onClick: () => setQuery('') }} />
+          : <StateView kind="done" size="section" title="Every label is in use" description="There’s nothing to clean up." action={{ label: 'Show all labels', onClick: () => setTab('all') }} />
+        : <div className="labels-split">
+          <LabelList entries={visible} openKey={!creating && selected ? labelKey(selected) : undefined} countsKnown={countsKnown} canManage={canManage}
+            onSelect={select} onEdit={startEdit} onDelete={(entry) => askDelete(entry, 'row')} onShowPolicies={(entry) => showPolicies(entry.name)} />
+          {form ?? (selected && <LabelDetail key={labelKey(selected)} entry={selected} canManage={canManage}
+            policiesLoading={policiesLoading} policiesError={policiesError} onRetryPolicies={() => void refetchPolicies()}
+            onEdit={() => startEdit(selected)} onDelete={() => askDelete(selected, 'pane')} onShowPolicies={() => showPolicies(selected.name)} />)}
+        </div>}
+    </>
+  }
+
+  return <MainPage className="policy-library labels-page">
+    <MainPageHeader
+      title="Labels"
+      count={isLoading || error ? '—' : labels.length}
+      actions={canManage && !isLoading && !(error && !labels.length) && !isEmpty && newLabelButton}
+    />
+
+    {!isLoading && error && labels.length > 0 && <div className="page-alert" role="alert"><span>Could not refresh labels: {error}</span><Button variant="outline" size="sm" onClick={() => void refetch()}>Try again</Button></div>}
+
+    {body()}
+
+    <DeleteLabelDialog
       open={canManage && Boolean(removal?.open)}
       name={removal?.name ?? ''}
-      count={removal ? countFor(removal.name) : 0}
-      isRemoving={isRemoving}
+      count={removal ? policiesByLabel.get(removal.name)?.length ?? 0 : 0}
+      isDeleting={isRemoving}
       onClose={() => setRemoval((current) => current && { ...current, open: false })}
-      onRemove={() => void confirmRemove()}
-      onBrowse={() => { if (removal) browse(removal.name) }}
-      finalFocus={() => removedRef.current
-        ? (newButtonRef.current ?? emptyButtonRef.current)
-        : [...document.querySelectorAll<HTMLElement>('.labels-more')].find((element) => element.getAttribute('aria-label') === `Actions for ${removal?.name}`) ?? newButtonRef.current}
+      onDelete={() => void confirmDelete()}
+      onShowPolicies={() => { if (removal) showPolicies(removal.name) }}
+      finalFocus={dialogFocus}
     />
   </MainPage>
+}
+
+function renameHint(count: number) {
+  if (!count) return '2 to 32 characters.'
+  return count === 1 ? 'A new name shows on its 1 policy. Approved policies stay approved.' : `A new name shows on all ${count} policies. Approved policies stay approved.`
 }

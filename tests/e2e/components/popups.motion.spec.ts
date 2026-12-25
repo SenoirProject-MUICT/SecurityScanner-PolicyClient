@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { openLabels, rowMenu } from '../support/labels'
+import { moreActions, openLabels } from '../support/labels'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { expectSubtle, recordMotion } from '../support/motion'
 import { menuItem, navLink, sidebarToggle, workspaceMenuButton } from '../support/sidebar'
@@ -39,8 +39,8 @@ const popups: Popup[] = [
       await openLabels(page)
       return {
         async open() {
-          await rowMenu(page, 'Compliance').click()
-          await menuItem(page, /Remove/).click()
+          await moreActions(page, 'Compliance').click()
+          await menuItem(page, /Delete label/).click()
         },
         close: () => page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click(),
       }

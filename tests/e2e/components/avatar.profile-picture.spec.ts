@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { labelRow, openLabels } from '../support/labels'
+import { openLabels } from '../support/labels'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { PNG_BYTES } from '../support/settings'
 
@@ -24,11 +24,12 @@ async function seedPicture(page: Page, avatarUrl: string | null) {
   }, avatarUrl)
 }
 
-async function openLabelsWith(page: Page, avatarUrl: string | null) {
+/** The author avatar of the first policy in the library. */
+async function openPolicyAuthorWith(page: Page, avatarUrl: string | null) {
   const { workspaceId } = await openLabels(page)
   await seedPicture(page, avatarUrl)
-  await page.goto(`/${workspaceId}/labels`)
-  const avatar = labelRow(page, 'Security').locator('.ui-avatar')
+  await page.goto(`/${workspaceId}/policies`)
+  const avatar = page.locator('.policy-entry-person', { hasText: 'Alex Admin' }).first().locator('.ui-avatar')
   await expect(avatar).toBeVisible()
   return { workspaceId, avatar }
 }
@@ -39,30 +40,30 @@ test.describe('Profile pictures instead of initials', () => {
     await page.route(brokenPicture, (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'gone' }))
   })
 
-  test('a label creator with a picture shows it, not the initials @smoke', async ({ page }) => {
-    const { avatar } = await openLabelsWith(page, picture)
+  test('a policy author with a picture shows it, not the initials @smoke', async ({ page }) => {
+    const { avatar } = await openPolicyAuthorWith(page, picture)
 
     await expect(avatar.locator('img')).toHaveAttribute('src', picture)
     await expect(avatar).not.toContainText('AA')
     await expect(avatar.locator('img')).toHaveAttribute('loading', 'lazy')
   })
 
-  test('a label creator without a picture shows the initials @smoke', async ({ page }) => {
-    const { avatar } = await openLabelsWith(page, null)
+  test('a policy author without a picture shows the initials @smoke', async ({ page }) => {
+    const { avatar } = await openPolicyAuthorWith(page, null)
 
     await expect(avatar).toHaveText('AA')
     await expect(avatar.locator('img')).toHaveCount(0)
   })
 
   test('a picture that fails to load falls back to the initials @regression', async ({ page }) => {
-    const { avatar } = await openLabelsWith(page, brokenPicture)
+    const { avatar } = await openPolicyAuthorWith(page, brokenPicture)
 
     await expect(avatar).toHaveText('AA')
     await expect(avatar.locator('img')).not.toBeVisible()
   })
 
   test('the avatar keeps its size whether the picture shows or not @regression', async ({ page }) => {
-    const { avatar } = await openLabelsWith(page, picture)
+    const { avatar } = await openPolicyAuthorWith(page, picture)
     await expect(avatar.locator('img')).toBeVisible()
     const withPicture = (await avatar.boundingBox())!
 
@@ -73,23 +74,6 @@ test.describe('Profile pictures instead of initials', () => {
 
     expect(withPicture.width).toBe(withInitials.width)
     expect(withPicture.height).toBe(withInitials.height)
-  })
-
-  test('policy authors show the picture in the library @smoke', async ({ page }) => {
-    const { workspaceId } = await openLabels(page)
-    await seedPicture(page, picture)
-    await page.goto(`/${workspaceId}/policies`)
-
-    const creator = page.locator('.policy-entry-person', { hasText: 'Alex Admin' }).first()
-    await expect(creator.locator('.ui-avatar img')).toHaveAttribute('src', picture)
-  })
-
-  test('policy authors without a picture show the initials @regression', async ({ page }) => {
-    const { workspaceId } = await openLabels(page)
-    await seedPicture(page, null)
-    await page.goto(`/${workspaceId}/policies`)
-
-    await expect(page.locator('.policy-entry-person', { hasText: 'Alex Admin' }).first().locator('.ui-avatar')).toHaveText('AA')
   })
 
   test('team member rows show the picture, and the initials when a picture is broken @smoke', async ({ page }) => {

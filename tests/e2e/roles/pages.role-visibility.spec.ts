@@ -100,14 +100,14 @@ test.describe('Labels', () => {
     // Exactly one: an empty list shows it in the empty state only, not also in the header.
     await expect(page.getByRole('button', { name: 'New label' })).toHaveCount(1)
     await page.getByRole('button', { name: 'New label' }).click()
-    await page.getByLabel('Label name').fill('shipping')
+    await page.getByRole('textbox', { name: 'Name' }).fill('shipping')
     await page.keyboard.press('Enter')
-    const table = page.getByRole('table', { name: 'Labels' })
-    await expect(table.getByText('shipping')).toBeVisible()
+    const list = page.getByRole('list', { name: 'Labels' })
+    await expect(list.getByText('shipping')).toBeVisible()
 
     const reviewer = await team.as('reviewer')
     await reviewer.goto(`/${team.workspaceId}/labels`)
-    await expect(reviewer.getByRole('table', { name: 'Labels' }).getByText('shipping')).toBeVisible()
+    await expect(reviewer.getByRole('list', { name: 'Labels' }).getByText('shipping')).toBeVisible()
     await expect(reviewer.getByRole('button', { name: 'New label' })).toHaveCount(0)
   })
 })

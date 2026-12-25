@@ -64,7 +64,7 @@ test.describe('load error states', () => {
 
     await page.evaluate(() => { (window as unknown as { __failLabelsSave?: boolean }).__failLabelsSave = false })
     await retry.click()
-    await expect(page.getByRole('table', { name: 'Labels' })).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Labels' })).toBeVisible()
     await expect(page.getByRole('alert')).toHaveCount(0)
   })
 
