@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from policydesk_api.core.picture_links import avatar_link
 from policydesk_api.services import policies
 
 
@@ -292,7 +293,7 @@ def test_list_policies_enriches_avatar_role_and_name_without_changing_map_policy
             {"user_id": "u1", "workspace_id": "ws-1", "status": "active", "role": "security_admin"},
         ],
         profiles=[
-            {"id": "u1", "avatar_url": "https://img/u1.png", "display_name": "Ada Current"},
+            {"id": "u1", "avatar_url": "avatars/u1/u1.png", "display_name": "Ada Current"},
         ],
     )
     monkeypatch.setattr(policies, "require_reviewer_or_above", MagicMock())
@@ -319,7 +320,7 @@ def test_list_policies_enriches_avatar_role_and_name_without_changing_map_policy
     [policy] = policies.list_policies(user, "ws-1")
 
     assert policy["createdBy"] == "Ada Old"
-    assert policy["createdByAvatarUrl"] == "https://img/u1.png"
+    assert policy["createdByAvatarUrl"] == avatar_link("u1", "avatars/u1/u1.png")
     assert policy["createdByRole"] == "security_admin"
     assert policy["createdByName"] == "Ada Current"
     # Existing avatar helper still reads only id,avatar_url.

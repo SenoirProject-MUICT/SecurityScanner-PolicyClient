@@ -3,7 +3,11 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+from policydesk_api.core.picture_links import avatar_link
 from policydesk_api.services import avatars, labels, policies
+
+STORED = "avatars/u1/u1.png"
+LINK = avatar_link("u1", STORED)
 
 
 class Resp:
@@ -40,11 +44,9 @@ class ProfilesTable:
 
 
 def test_lookup_returns_only_the_picture_url_for_each_asked_id():
-    admin = ProfilesTable(
-        [{"id": "u1", "avatar_url": "https://img/u1.png"}, {"id": "u2", "avatar_url": None}]
-    )
+    admin = ProfilesTable([{"id": "u1", "avatar_url": STORED}, {"id": "u2", "avatar_url": None}])
 
-    assert avatars.avatar_urls_by_user(admin, ["u1", "u2", "u3"]) == {"u1": "https://img/u1.png"}
+    assert avatars.avatar_urls_by_user(admin, ["u1", "u2", "u3"]) == {"u1": LINK}
     # Only the id and the picture are read: never an email or a name from the profile.
     assert admin.selected == ["id,avatar_url"]
     assert admin.asked_ids == [["u1", "u2", "u3"]]
@@ -64,12 +66,12 @@ def test_lookup_failure_leaves_lists_working_without_pictures():
 
 
 def test_add_avatar_urls_sets_null_for_people_without_a_picture():
-    admin = ProfilesTable([{"id": "u1", "avatar_url": "https://img/u1.png"}])
+    admin = ProfilesTable([{"id": "u1", "avatar_url": STORED}])
     rows = [{"owner": "u1"}, {"owner": "u2"}, {"owner": ""}]
 
     avatars.add_avatar_urls(admin, rows, id_key="owner", out_key="pic")
 
-    assert [row["pic"] for row in rows] == ["https://img/u1.png", None, None]
+    assert [row["pic"] for row in rows] == [LINK, None, None]
 
 
 def test_policy_list_carries_the_creators_picture(monkeypatch):
@@ -96,7 +98,7 @@ def test_policy_list_carries_the_creators_picture(monkeypatch):
             return Resp(self.profiles if self.current == "profiles" else self.memberships)
 
     admin = PolicyAdmin(
-        profiles=[{"id": "u1", "avatar_url": "https://img/u1.png", "display_name": "Ada"}],
+        profiles=[{"id": "u1", "avatar_url": STORED, "display_name": "Ada"}],
         memberships=[{"user_id": "u1", "role": "owner"}],
     )
     monkeypatch.setattr(policies, "require_reviewer_or_above", MagicMock())
@@ -121,14 +123,14 @@ def test_policy_list_carries_the_creators_picture(monkeypatch):
 
     [policy] = policies.list_policies(user, "ws")
 
-    assert policy["createdByAvatarUrl"] == "https://img/u1.png"
+    assert policy["createdByAvatarUrl"] == LINK
     assert policy["createdBy"] == "Ada"
     assert policy["createdByRole"] == "owner"
     assert policy["createdByName"] == "Ada"
 
 
 def test_policy_history_carries_each_actors_picture(monkeypatch):
-    admin = ProfilesTable([{"id": "u1", "avatar_url": "https://img/u1.png"}])
+    admin = ProfilesTable([{"id": "u1", "avatar_url": STORED}])
     monkeypatch.setattr(policies, "require_reviewer_or_above", MagicMock())
     monkeypatch.setattr(policies, "get_admin_client", lambda: admin)
     monkeypatch.setattr(
@@ -152,11 +154,11 @@ def test_policy_history_carries_each_actors_picture(monkeypatch):
 
     [event] = policies.list_policy_history(user, "ws", "p1")
 
-    assert event["actorAvatarUrl"] == "https://img/u1.png"
+    assert event["actorAvatarUrl"] == LINK
 
 
 def test_label_list_carries_the_creators_picture(monkeypatch):
-    admin = ProfilesTable([{"id": "u1", "avatar_url": "https://img/u1.png"}])
+    admin = ProfilesTable([{"id": "u1", "avatar_url": STORED}])
     monkeypatch.setattr(labels, "require_reviewer_or_above", MagicMock())
     monkeypatch.setattr(labels, "get_admin_client", lambda: admin)
     monkeypatch.setattr(
@@ -179,7 +181,7 @@ def test_label_list_carries_the_creators_picture(monkeypatch):
 
     [label] = labels.list_labels(user, "ws")
 
-    assert label["createdByAvatarUrl"] == "https://img/u1.png"
+    assert label["createdByAvatarUrl"] == LINK
 
 
 class MembersAdmin:
@@ -221,7 +223,7 @@ def test_member_list_carries_each_members_picture_and_no_extra_profile_data(monk
             {"id": "m1", "user_id": "u2", "email": "b@x.test", "display_name": "Bo"},
             {"id": "m2", "user_id": None, "email": "c@x.test", "display_name": "Invited"},
         ],
-        profiles=[{"id": "u1", "avatar_url": "https://img/u1.png"}],
+        profiles=[{"id": "u1", "avatar_url": STORED}],
     )
     monkeypatch.setattr(service, "get_admin_client", lambda: admin)
     payload = WorkspaceAction(
@@ -231,7 +233,7 @@ def test_member_list_carries_each_members_picture_and_no_extra_profile_data(monk
     result = service.execute_workspace_member_action(payload, SimpleNamespace(id="u1"))
 
     assert [member["avatar_url"] for member in result["members"]] == [
-        "https://img/u1.png",
+        LINK,
         None,
         None,
     ]

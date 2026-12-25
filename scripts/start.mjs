@@ -196,6 +196,7 @@ async function runApplication() {
   let webArgs = ['--host', web.host]
   let apiHost = api.host
   let apiEnv = process.env
+  let webEnv = process.env
   if (lanIp) {
     // Overrides for this run only; the .env files are left as they are.
     const lanOrigin = `http://${lanIp}:${web.port}`
@@ -205,6 +206,12 @@ async function runApplication() {
       POLICYDESK_CORS_ORIGINS: JSON.stringify([...new Set([lanOrigin, new URL(appUrl).origin])]),
     }
     apiHost = '0.0.0.0'
+    // Pictures load straight from Supabase, and the local one answers this computer only: link to them
+    // through the web client instead. A hosted project or an address set by hand stays as it is.
+    if (!hosted && !backendValue('POLICYDESK_SUPABASE_PUBLIC_URL')) {
+      apiEnv = { ...apiEnv, POLICYDESK_SUPABASE_PUBLIC_URL: lanOrigin }
+      webEnv = { ...process.env, POLICYDESK_LAN_PICTURES_FROM: backendValue('POLICYDESK_SUPABASE_URL') }
+    }
     console.warn('  Warning: on your network the API is served over plain HTTP, so API keys are refused there (they would cross the network readable). Use a TLS proxy for external tools, or run on this computer.')
     // A built copy, not the Vite dev server, which would offer project files to everyone on the network.
     step('Building the web client for your network')
@@ -228,7 +235,7 @@ async function runApplication() {
   step('Starting the API and the web client (Ctrl+C to stop)')
   const children = [
     spawn(venvPython, ['-m', 'uvicorn', 'policydesk_api.main:app', '--app-dir', 'src', '--reload', '--reload-dir', 'src', '--no-proxy-headers', '--host', apiHost, '--port', api.port], { cwd: backend, stdio: 'inherit', env: apiEnv }),
-    spawn(process.execPath, [vite, ...webArgs, '--port', web.port, '--strictPort', '--clearScreen', 'false'], { cwd: client, stdio: 'inherit' }),
+    spawn(process.execPath, [vite, ...webArgs, '--port', web.port, '--strictPort', '--clearScreen', 'false'], { cwd: client, stdio: 'inherit', env: webEnv }),
   ]
 
   let stopping = false

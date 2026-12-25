@@ -1,5 +1,4 @@
 import logging
-import re
 from typing import Any
 from uuid import uuid4
 
@@ -7,12 +6,12 @@ from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.images import AVATAR_MAX_BYTES, extension_for, validate_image
+from policydesk_api.core.picture_links import AVATAR_BUCKET, object_name, picture_link, stored_value
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import profiles as repository
 
 logger = logging.getLogger("policydesk.api.images")
 
-AVATAR_BUCKET = "avatars"
 _LABEL = "Profile picture"
 
 
@@ -20,17 +19,18 @@ def upload_avatar(user: AuthenticatedUser, data: bytes) -> dict:
     mime_type = validate_image(data, max_bytes=AVATAR_MAX_BYTES, label=_LABEL)
     admin = get_admin_client()
     previous_url = repository.get_avatar_url(admin, user.id)
-    object_name = f"{user.id}/{uuid4()}.{extension_for(mime_type)}"
-    public_url = _upload(admin, user.id, object_name, data, mime_type)
-    repository.set_avatar_url(admin, user.id, public_url)
-    _remove_previous_object(admin, previous_url)
+    new_name = f"{user.id}/{uuid4()}.{extension_for(mime_type)}"
+    _upload(admin, user.id, new_name, data, mime_type)
+    stored = stored_value(AVATAR_BUCKET, new_name)
+    repository.set_avatar_url(admin, user.id, stored)
+    _remove_previous_object(admin, user.id, previous_url)
     logger.info(
         "Avatar uploaded user_id=%s object_name=%s replaced_previous=%s",
         user.id,
-        object_name,
+        new_name,
         bool(previous_url),
     )
-    return {"avatarUrl": public_url}
+    return {"avatarUrl": picture_link(AVATAR_BUCKET, user.id, stored)}
 
 
 def delete_avatar(user: AuthenticatedUser) -> dict:
@@ -38,12 +38,12 @@ def delete_avatar(user: AuthenticatedUser) -> dict:
     previous_url = repository.get_avatar_url(admin, user.id)
     if previous_url:
         repository.clear_avatar_url(admin, user.id)
-        _remove_previous_object(admin, previous_url)
+        _remove_previous_object(admin, user.id, previous_url)
         logger.info("Avatar deleted user_id=%s", user.id)
     return {"avatarUrl": None}
 
 
-def _upload(admin: Any, user_id: str, object_name: str, data: bytes, mime_type: str) -> str:
+def _upload(admin: Any, user_id: str, name: str, data: bytes, mime_type: str) -> None:
     # A unique object for every upload: replaced images keep a new URL, so caches never serve the old one.
     options = {
         "content-type": mime_type,
@@ -51,8 +51,7 @@ def _upload(admin: Any, user_id: str, object_name: str, data: bytes, mime_type: 
         "upsert": "false",
     }
     try:
-        admin.storage.from_(AVATAR_BUCKET).upload(object_name, data, options)
-        return admin.storage.from_(AVATAR_BUCKET).get_public_url(object_name)
+        admin.storage.from_(AVATAR_BUCKET).upload(name, data, options)
     except Exception as error:
         logger.error(
             "Avatar storage upload failed user_id=%s error_type=%s",
@@ -64,15 +63,16 @@ def _upload(admin: Any, user_id: str, object_name: str, data: bytes, mime_type: 
         ) from error
 
 
-def _remove_previous_object(admin: Any, url: str | None) -> None:
-    if not url:
+def _remove_previous_object(admin: Any, user_id: str, stored: str | None) -> None:
+    if not stored:
         return
-    match = re.search(rf"/object/public/{re.escape(AVATAR_BUCKET)}/(.+)$", url)
-    if not match:
-        logger.warning("Could not parse the previous avatar object name from its url=%s", url)
+    name = object_name(AVATAR_BUCKET, user_id, stored)
+    if name is None:
+        # The value is not logged: whoever wrote the column chose its content.
+        logger.warning("Previous avatar value names no object to remove user_id=%s", user_id)
         return
     try:
-        admin.storage.from_(AVATAR_BUCKET).remove([match.group(1)])
+        admin.storage.from_(AVATAR_BUCKET).remove([name])
     except Exception as error:
         # The row already points at the new image; an orphaned object is cleanup, not a failed upload.
         logger.warning(
