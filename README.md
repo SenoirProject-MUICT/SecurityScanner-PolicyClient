@@ -78,7 +78,6 @@ One command starts the whole app. The Platform owner can update it from inside t
 ## Know before you start
 
 - **The scanner does not check your Zentra policies.** The scanner that Zentra sets up does not read them. Your own tools can, through the API.
-- **Scanner setup is limited.** The scanner is private, so **Set up scanner for me** only works for repositories in `SenoirProject-MUICT`.
 - **The scanner needs a paid key** from [TypeSafe](https://typesafe.ai/). It stays in GitHub; Zentra never sees it.
 - **A local installation receives no webhooks.** Press **Sync now** to pick up new pull requests and scan results.
 - **No password recovery, and no invitation emails.** Invitations show inside the app.
@@ -87,7 +86,7 @@ One command starts the whole app. The Platform owner can update it from inside t
 
 ## The scanner
 
-The scanner lives in its own repository, [SecurityScanner-Scanner](https://github.com/SenoirProject-MUICT/SecurityScanner-Scanner). **It is private: only team members can open it.** It runs as a GitHub Action in your repository, and Zentra reads its results. To connect the two, follow [Add the scanner to your repository](docs/help/scanner/README.md).
+The scanner lives in its own repository, [SecurityScanner-Scanner](https://github.com/SenoirProject-MUICT/SecurityScanner-Scanner). It runs as a GitHub Action in your repository, and Zentra reads its results. To connect the two, follow [Add the scanner to your repository](docs/help/scanner/README.md).
 
 ## Get started
 
