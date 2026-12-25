@@ -4,6 +4,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { NamedLabelDot } from '@/components/label-dot'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { SeverityWord } from '@/components/scan-reviews/severity'
@@ -203,6 +204,7 @@ export function PolicyFilterSheet({
                         <span className={`policy-filter-check${checked ? ' is-checked' : ''}`} aria-hidden="true">
                           {checked && <Check aria-hidden="true" />}
                         </span>
+                        <NamedLabelDot name={label} />
                         <span className="policy-filter-label">{label}</span>
                         <span className="policy-filter-count">{facets.labels[label] ?? 0}</span>
                       </button>

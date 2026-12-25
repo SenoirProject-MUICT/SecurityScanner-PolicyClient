@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowUpRight, Pencil, Trash2 } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { LabelDot } from './label-dot'
+import { LabelDot } from '@/components/label-dot'
 import { labelKey, policyCountText, type LabelEntry } from './types'
 
 type Actions = {

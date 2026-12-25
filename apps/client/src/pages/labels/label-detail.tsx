@@ -14,7 +14,7 @@ import { formatEditedDate, getLifecycleEntryLabel } from '@/libs/policies/librar
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import type { LabelColor } from '@/libs/labels/types'
-import { LabelDot } from './label-dot'
+import { LabelDot } from '@/components/label-dot'
 import { policyCountText, type LabelEntry } from './types'
 
 const PAGE_SIZE = 8

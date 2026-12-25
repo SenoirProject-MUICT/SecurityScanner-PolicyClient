@@ -5,7 +5,20 @@ import { labelMutationKeys, labelQueryKeys } from './query-keys'
 import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { listPolicies } from '@/libs/policies'
 import { createLabel, deleteLabel, listLabels, updateLabel } from './index'
-import type { LabelInput } from './types'
+import type { LabelInput, PolicyLabel } from './types'
+import { labelColor } from './tone'
+
+/** Reads the workspace's label library alone, for places that only need to know how a label looks. */
+export function useLabelLibrary<Result = PolicyLabel[]>(select?: (records: PolicyLabel[]) => Result) {
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
+  return useQuery({ queryKey: labelQueryKeys.list(workspaceId), queryFn: () => listLabels(workspaceId), enabled: Boolean(workspaceId), select })
+}
+
+/** The colour to show a label in: the stored one, or without one the colour its name gives. */
+export function useLabelColor(name: string) {
+  // A policy may spell a label with other capitals than the library does.
+  return labelColor(name, useLabelLibrary((records) => (records.find((record) => record.name === name) ?? records.find((record) => record.name.toLocaleLowerCase() === name.toLocaleLowerCase()))?.color).data)
+}
 
 export function useLabels() {
   const queryClient = useQueryClient()
