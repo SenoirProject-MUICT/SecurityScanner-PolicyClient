@@ -60,12 +60,7 @@
 
 .library-labels { display: flex; min-width: 0; min-height: 20px; align-items: center; gap: 4px; }
 .library-label { display: inline-flex; height: 20px; min-width: 0; align-items: center; gap: 5px; padding: 0 8px; color: var(--library-text); border: 1px solid var(--library-line); border-radius: 999px; font-size: 11px; white-space: nowrap; }
-.library-label > i { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--label-sage-text); }
-.library-label[data-tone="blue"] > i { background: var(--label-blue-text); }
-.library-label[data-tone="violet"] > i { background: var(--label-violet-text); }
-.library-label[data-tone="amber"] > i { background: var(--label-amber-text); }
-.library-label[data-tone="rose"] > i { background: var(--label-rose-text); }
-.library-label[data-tone="teal"] > i { background: var(--label-teal-text); }
+.library-label > i { width: 7px; height: 7px; flex: none; border-radius: 50%; }
 .library-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .library-more { flex: none; padding-left: 2px; color: var(--library-text); font-size: 11px; }
 

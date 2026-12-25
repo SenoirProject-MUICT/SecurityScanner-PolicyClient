@@ -12,14 +12,6 @@
 .labels-row-name, .labels-row-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .labels-row-description { color: var(--text-muted); font-size: 12.5px; font-weight: 400; line-height: 1.45; }
 .labels-row-count { color: var(--text-muted); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
-.labels-dot { display: block; width: 10px; height: 10px; flex: none; border-radius: 50%; }
-.labels-dot[data-color="green"] { background: var(--label-sage-text); }
-.labels-dot[data-color="teal"] { background: var(--label-teal-text); }
-.labels-dot[data-color="blue"] { background: var(--label-blue-text); }
-.labels-dot[data-color="purple"] { background: var(--label-violet-text); }
-.labels-dot[data-color="rose"] { background: var(--label-rose-text); }
-.labels-dot[data-color="amber"] { background: var(--label-amber-text); }
-.labels-dot[data-color="grey"] { background: var(--label-neutral-text); }
 .labels-row-skeleton { display: flex; min-height: 40px; align-items: center; padding-inline: 12px; }
 .labels-row-skeleton > [data-slot="skeleton"] { height: 12px; }
 
