@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ArrowLeft, ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { PolicyReviewSettings } from '@/components/policy-review-settings'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
+import { ApprovalsSection } from './approvals-section'
 import { DangerSection } from './danger-section'
 import { GeneralSection } from './general-section'
 import { IntegrationsSection } from './integrations-section'
@@ -80,10 +80,7 @@ export function WorkspaceManagementPage() {
       {isPhone && isAdmin && <Link to={{ search: '' }} className="ws-back"><ChevronLeft aria-hidden="true" />Settings</Link>}
       {section === 'general' && <GeneralSection key={workspace.id} workspace={workspace} canEdit={isAdmin} />}
       {section === 'members' && <MembersSection inviteOpen={inviteOpen} onInviteOpenChange={setInviteOpen} />}
-      {section === 'policy-review' && <>
-        <SettingsPageHeader title={sectionTitles['policy-review'].title} description={sectionTitles['policy-review'].description} />
-        <PolicyReviewSettings />
-      </>}
+      {section === 'policy-review' && <ApprovalsSection key={workspace.id} />}
       {section === 'integrations' && <IntegrationsSection key={workspace.id} />}
       {section === 'notifications' && <NotificationsSection key={workspace.id} workspaceId={workspace.id} />}
       {section === 'training-data' && <TrainingRetentionSection key={workspace.id} workspaceId={workspace.id} canEdit={isAdmin} />}

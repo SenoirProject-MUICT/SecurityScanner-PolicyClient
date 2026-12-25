@@ -165,5 +165,5 @@ export function useReviewSettings() {
   const queryClient = useQueryClient()
   const query = useQuery({ queryKey: scanReviewKeys.settings(workspaceId), queryFn: () => repository.settings(workspaceId), enabled: Boolean(workspaceId) })
   const save = useMutation({ mutationFn: (allow_self_approval: boolean) => repository.saveSettings(workspaceId, { allow_self_approval }), onSettled: () => queryClient.invalidateQueries({ queryKey: scanReviewKeys.all(workspaceId) }) })
-  return { settings: query.data ?? null, save }
+  return { settings: query.data ?? null, failed: query.isError, refetch: query.refetch, save }
 }
