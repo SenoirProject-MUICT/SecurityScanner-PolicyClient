@@ -68,6 +68,10 @@ class GitHubServerError(GitHubUnavailable):
     """GitHub answered with a server error. It may be about this one resource only."""
 
 
+class GitHubResultUnknown(GitHubError):
+    """A write GitHub may or may not have done: no answer, a server error or an unreadable reply."""
+
+
 class GitHubRefused(GitHubError):
     """GitHub understood a write and refused it. The message is GitHub's own, for the person who asked."""
 
@@ -591,7 +595,7 @@ class GitHubApp:
                 json=body,
             )
         except httpx.TransportError as error:
-            raise GitHubError(
+            raise GitHubResultUnknown(
                 "GitHub did not answer, so the result is unknown. Check the pull request before trying again."
             ) from error
         if response.is_success:
@@ -604,7 +608,7 @@ class GitHubApp:
         ):
             raise GitHubRefused(response.status_code, _error_message(response))
         if response.status_code >= 500:
-            raise GitHubError(
+            raise GitHubResultUnknown(
                 "GitHub had an error, so the result is unknown. Check the pull request before trying again."
             )
         _raise_for_status(response)

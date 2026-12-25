@@ -6,10 +6,12 @@ pull request write to the workspace audit log, through the real routes. GitHub i
 
 import uuid
 
+import httpx
 import pytest
 
-from policydesk_api.integrations.github import GitHubRefused
-from policydesk_api.services import github_accounts, pull_requests
+from policydesk_api.integrations.github import GitHubError, GitHubRefused, get_github_app
+from policydesk_api.integrations.github_setup import UNKNOWN_RESULT
+from policydesk_api.services import github_accounts, pull_requests, training_data
 from policydesk_api.services.github_accounts import LinkedAccount
 from tests.integration.test_audit_log import TABLE, psql, sql
 from tests.integration.test_disconnected_repositories import world  # noqa: F401
@@ -122,6 +124,7 @@ def test_a_decision_and_its_edit_record_the_choices_and_never_the_reason(one_rev
         "after": {},
         "decision": "risky",
         "self_approval": False,
+        "reason_changed": True,
     }
 
     since = mark(workspace)
@@ -276,6 +279,46 @@ def test_nothing_is_downloaded_without_its_entry(capture, db):
     assert db.select("training_downloads", order="id", workspace_id=workspace) == []
 
 
+def test_the_download_entry_is_committed_before_any_data_is_read(capture, db, monkeypatch):
+    finished(capture, db)
+    owner, workspace = capture["owner"], capture["workspace"]
+    since = mark(workspace)
+    read, seen = training_data._chunks, []
+
+    def chunks(*args):
+        # Another connection sees only what is committed.
+        seen.append([row["action"] for row in added(workspace, since)])
+        yield from read(*args)
+
+    monkeypatch.setattr(training_data, "_chunks", chunks)
+    response = owner.get(
+        f"/workspaces/{workspace}/training-data/download", params={"format": "full"}
+    )
+
+    assert response.status_code == 200, response.text
+    assert seen == [["training.downloaded"]]
+
+
+def test_a_download_that_fails_while_reading_keeps_its_entry(capture, db, monkeypatch):
+    finished(capture, db)
+    owner, workspace = capture["owner"], capture["workspace"]
+    since = mark(workspace)
+
+    def broken(*args):
+        yield "{"
+        raise RuntimeError("the read broke")
+
+    monkeypatch.setattr(training_data, "_chunks", broken)
+    response = owner.get(
+        f"/workspaces/{workspace}/training-data/download", params={"format": "full"}
+    )
+    assert response.status_code >= 500, response.text
+
+    one(added(workspace, since), "training.downloaded")
+    [download] = db.select("training_downloads", order="id", workspace_id=workspace)
+    assert download["status"] == "failed"
+
+
 def test_excluding_including_and_retention_record_changes_only(capture, db):
     sample = finished(capture, db)
     owner, workspace = capture["owner"], capture["workspace"]
@@ -372,6 +415,8 @@ def outcomes(rows: list[dict]) -> list[tuple]:
 )
 def test_a_pull_request_action_is_started_then_succeeds(pull, github, action, name, extra):
     connected, row, full_name, act = pull
+    if action == "reopen":
+        github.pulls[full_name][1]["state"] = "closed"
     since = mark(connected.workspace)
 
     response = act(action)
@@ -390,10 +435,9 @@ def test_a_pull_request_action_is_started_then_succeeds(pull, github, action, na
         assert entry["actor_id"] == connected.admin.id
 
 
-def test_each_failed_attempt_is_its_own_operation(pull, github):
+def test_each_refused_attempt_is_its_own_operation(pull, github):
     connected, _, full_name, act = pull
-    del github.answers[f"/repos/{full_name}/pulls/1/merge"]
-    github.failing.add(f"/repos/{full_name}/pulls/1/merge")
+    del github.answers[f"/repos/{full_name}/pulls/1/merge"]  # GitHub answers 404: a refusal
     since = mark(connected.workspace)
 
     assert not act("merge").is_success
@@ -405,6 +449,41 @@ def test_each_failed_attempt_is_its_own_operation(pull, github):
         == [("pull_request.merged", "started"), ("pull_request.merged", "failed")] * 2
     )
     assert len({row["operation_id"] for row in rows}) == 2
+
+
+@pytest.mark.parametrize("lost", ["timeout", "server_error"])
+def test_a_merge_with_no_clear_answer_stays_started(pull, github, lost):
+    """GitHub may have merged: "failed" would stay in the log for ever."""
+    connected, _, _, act = pull
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "PUT":
+            if lost == "timeout":
+                raise httpx.ReadTimeout("no answer", request=request)
+            return httpx.Response(502)
+        return github._handle(request)
+
+    get_github_app().http = httpx.Client(transport=httpx.MockTransport(handle))
+    since = mark(connected.workspace)
+
+    response = act("merge")
+
+    assert response.status_code == 502 and "unknown" in response.json()["detail"], response.text
+    assert outcomes(added(connected.workspace, since)) == [("pull_request.merged", "started")]
+
+
+@pytest.mark.parametrize(("action", "state"), [("close", "closed"), ("reopen", "open")])
+def test_a_pull_request_already_in_that_state_writes_nothing(pull, github, action, state):
+    connected, _, full_name, act = pull
+    github.pulls[full_name][1]["state"] = state
+    github.writes.clear()
+    since = mark(connected.workspace)
+
+    response = act(action)
+
+    assert response.status_code == 200, response.text
+    assert added(connected.workspace, since) == []
+    assert github.writes == []
 
 
 def test_github_is_not_called_when_started_cannot_be_written(pull, github):
@@ -500,6 +579,23 @@ def test_a_setup_pr_github_refuses_is_recorded_as_failed(setup_workspace, host):
         ("scanner.setup_pr_opened", "started"),
         ("scanner.setup_pr_opened", "failed"),
     ]
+
+
+@pytest.mark.parametrize("answer", ["none", "unreadable"])
+def test_a_setup_pr_with_no_clear_answer_stays_started(setup_workspace, host, monkeypatch, answer):
+    owner, _, _, _, workspace, repo = setup_workspace
+
+    def open_pull(*_):
+        if answer == "none":
+            raise GitHubError(UNKNOWN_RESULT)
+        return {}  # success, but no pull request in the reply
+
+    monkeypatch.setattr(host, "open_pull", open_pull)
+    since = mark(workspace)
+
+    assert not open_setup(owner, workspace, repo).is_success
+
+    assert outcomes(added(workspace, since)) == [("scanner.setup_pr_opened", "started")]
 
 
 def test_github_is_not_touched_when_the_setup_entry_cannot_be_written(setup_workspace, host, db):

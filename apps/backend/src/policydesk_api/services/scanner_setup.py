@@ -18,6 +18,7 @@ from policydesk_api.integrations.github import (
     GitHubError,
     GitHubNotFound,
     GitHubRefused,
+    GitHubResultUnknown,
     get_github_app,
 )
 from policydesk_api.integrations.github_setup import GitHubSetup
@@ -684,8 +685,9 @@ def _open(
                 branch,
                 planned.default_branch,
             )
-            if isinstance(pull.get("number"), int):
-                outcome["pr_number"] = pull["number"]
+            if not isinstance(pull.get("number"), int):
+                raise GitHubResultUnknown("GitHub did not return the pull request it opened.")
+            outcome["pr_number"] = pull["number"]
         return _response(_record(admin, request, pull, branch), reused=False)
     except GitHubRefused as error:
         raise problem(

@@ -2,8 +2,9 @@
 
 GitHub cannot share a transaction with the database, so "started" is written before the call and
 "succeeded" or "failed" after it, under one operation ID. If "started" cannot be written, GitHub is
-not called. If the second entry is lost, the action is not reported as failed: the log keeps
-"started", which the page shows as an unknown outcome.
+not called. "failed" is written only when GitHub clearly refused. With no answer, a server error or
+a reply that cannot be read, GitHub may have done it, so the entry stays "started", as it does when
+the second entry is lost. The page shows that as an unknown outcome.
 """
 
 import logging
@@ -11,6 +12,23 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 from uuid import uuid4
+
+from policydesk_api.integrations.github import (
+    GitHubAccessDenied,
+    GitHubNotFound,
+    GitHubRateLimited,
+    GitHubRefused,
+    GitHubUnauthorized,
+)
+
+# The answers that mean GitHub did not do it.
+REFUSALS = (
+    GitHubAccessDenied,
+    GitHubNotFound,
+    GitHubRateLimited,
+    GitHubRefused,
+    GitHubUnauthorized,
+)
 
 logger = logging.getLogger("policydesk.api.audit_operations")
 
@@ -61,7 +79,7 @@ def github_operation(
     found: dict = {}
     try:
         yield found
-    except BaseException:
+    except REFUSALS:
         finish("failed", found)
         raise
     finish("succeeded", found)

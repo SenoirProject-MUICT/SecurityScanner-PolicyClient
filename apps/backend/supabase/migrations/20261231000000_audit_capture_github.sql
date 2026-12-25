@@ -23,14 +23,18 @@ exception when others then
 end;
 $$;
 
--- A GitHub entry's details, with the delivery when a webhook caused it.
+-- A GitHub entry's details, with the delivery when a webhook caused it. The ID comes from a request
+-- header, so anything that does not look like one is left out.
 create function public.audit_github(p_details jsonb)
 returns jsonb
 language sql stable
 set search_path = ''
 as $$
-  select p_details
-    || jsonb_strip_nulls(jsonb_build_object('delivery_id', public.audit_source('delivery_id')));
+  select p_details || case
+    when public.audit_source('delivery_id') ~ '^[0-9A-Za-z-]{1,64}$'
+      then jsonb_build_object('delivery_id', public.audit_source('delivery_id'))
+    else '{}'::jsonb
+  end;
 $$;
 
 create function public.audit_repository_connection()
@@ -99,6 +103,7 @@ declare
   v_actor uuid;
   v_headers text;
   v_stranger boolean;
+  v_details jsonb := '{}';
 begin
   if tg_op <> 'INSERT' then
     v_before := old.connection_id is not null and old.is_linked;
@@ -117,6 +122,12 @@ begin
   then
     return null;
   end if;
+  -- GitHub took it away. Whoever pressed Sync, if anyone, only found that out.
+  if tg_op = 'UPDATE' and old.connection_id is not null and new.connection_id is null
+    and new.disconnected_reason = 'repository_removed'
+  then
+    v_details := jsonb_build_object('reason', 'removed_on_github');
+  end if;
   -- A request for one workspace can take a repository away from another, whose log must not name
   -- someone who was never in it.
   select actor.user_id into v_actor from public.audit_actor() as actor;
@@ -132,7 +143,7 @@ begin
   perform public.audit_capture(
     v_row.workspace_id,
     case when v_after then 'github.repository_linked' else 'github.repository_unlinked' end,
-    'repository', v_row.id::text, v_row.full_name, public.audit_github('{}'));
+    'repository', v_row.id::text, v_row.full_name, public.audit_github(v_details));
   if v_stranger then
     perform set_config('request.headers', coalesce(v_headers, ''), true);
   end if;
@@ -143,6 +154,22 @@ $$;
 create trigger audit_repositories
   after insert or update of connection_id, is_linked or delete on public.repositories
   for each row execute function public.audit_repository();
+
+-- Every text value cut to 200 characters. An admin can write any length directly, and an entry that
+-- is too large would stop the change, including the one that clears it.
+create function public.audit_shorten(p_values jsonb)
+returns jsonb
+language sql immutable
+set search_path = ''
+as $$
+  select coalesce(
+    jsonb_object_agg(key, case
+      when jsonb_typeof(value) = 'string' then to_jsonb(left(value #>> '{}', 200))
+      else value
+    end),
+    '{}'::jsonb)
+  from jsonb_each(p_values);
+$$;
 
 -- Admins can write these settings with their own token, so inserts, updates and deletes all count.
 -- A missing row means the defaults. Detection results and timestamps are not settings.
@@ -192,8 +219,12 @@ begin
   v_changes := public.audit_changes(
     v_old, v_new, array['workflow_path', 'check_name', 'artifact_name', 'version']);
   if v_changes -> 'after' <> '{}'::jsonb then
+    -- Compared in full above, shortened only for the entry.
     perform public.audit_capture(
-      v_workspace, 'scanner.settings_changed', 'repository', v_repository::text, v_name, v_changes);
+      v_workspace, 'scanner.settings_changed', 'repository', v_repository::text, v_name,
+      jsonb_build_object(
+        'before', public.audit_shorten(v_changes -> 'before'),
+        'after', public.audit_shorten(v_changes -> 'after')));
   end if;
   return null;
 end;
@@ -280,6 +311,11 @@ begin
     v_details := jsonb_build_object('before', v_before, 'after', v_after, 'self_approval', v_self);
     if not v_after ? 'decision' then
       v_details := v_details || jsonb_build_object('decision', new.details -> 'decision');
+    end if;
+    -- The reason is never copied; only that it was the one thing edited.
+    if v_after = '{}'::jsonb and v_previous ->> 'reason' is distinct from new.details ->> 'reason'
+    then
+      v_details := v_details || jsonb_build_object('reason_changed', true);
     end if;
   end if;
   perform public.audit_capture(
@@ -461,6 +497,7 @@ create trigger audit_github_app_credentials
 revoke execute on function
   public.audit_source(text),
   public.audit_github(jsonb),
+  public.audit_shorten(jsonb),
   public.audit_repository_connection(),
   public.audit_repository(),
   public.audit_scanner_settings(),

@@ -13,6 +13,7 @@ import httpx
 from policydesk_api.integrations.github import (
     GitHubError,
     GitHubRefused,
+    GitHubResultUnknown,
     GitHubUnauthorized,
     _error_message,
     _raise_for_status,
@@ -103,7 +104,7 @@ class GitHubSetup(GitHubScans):
             )
         oid = ((data.get("createCommitOnBranch") or {}).get("commit") or {}).get("oid")
         if not isinstance(oid, str) or not OID.fullmatch(oid):
-            raise GitHubError(UNKNOWN_RESULT)
+            raise GitHubResultUnknown(UNKNOWN_RESULT)
         return oid
 
     def open_pull(self, title: str, body: str, head: str, base: str) -> dict:
@@ -129,9 +130,12 @@ class GitHubSetup(GitHubScans):
                 json=body,
             )
         except httpx.TransportError as error:
-            raise GitHubError(UNKNOWN_RESULT) from error
+            raise GitHubResultUnknown(UNKNOWN_RESULT) from error
         if response.is_success:
-            return response.json()
+            try:
+                return response.json()
+            except ValueError as error:
+                raise GitHubResultUnknown(UNKNOWN_RESULT) from error
         if response.status_code == 401:
             raise GitHubUnauthorized(
                 "GitHub denied access. Check that your GitHub App is still installed."
@@ -143,6 +147,6 @@ class GitHubSetup(GitHubScans):
         ):
             raise GitHubRefused(response.status_code, _error_message(response))
         if response.status_code >= 500:
-            raise GitHubError(UNKNOWN_RESULT)
+            raise GitHubResultUnknown(UNKNOWN_RESULT)
         _raise_for_status(response)
-        raise GitHubError(UNKNOWN_RESULT)  # pragma: no cover
+        raise GitHubResultUnknown(UNKNOWN_RESULT)  # pragma: no cover

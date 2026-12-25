@@ -12,6 +12,8 @@ from pathlib import Path
 import httpx
 import pytest
 
+from policydesk_api.core.supabase import get_admin_client
+from policydesk_api.repositories import github_app_credentials
 from tests.integration.conftest import github_returns, send_webhook
 from tests.integration.test_audit_log import TABLE, entries, psql, sql
 from tests.integration.test_delete_history import delete_history
@@ -23,11 +25,13 @@ from tests.integration.test_disconnected_repositories import (
 from tests.integration.test_github_app_setup import blank, land, make_platform_owner, start  # noqa: F401
 from tests.integration.test_github_connect import connected, installation  # noqa: F401
 from tests.support.audit_capture import added, brief, mark, one, refused, refusing
+from tests.support.audit_schema import capture_problems
+from tests.support.keys import app_key
 
 # --- Every workspace table is captured, or says why not ------------------------------------
 
 # Recorded by step 3 of the audit plan (policies, members, keys, settings). Remove this list once
-# that migration is merged.
+# that migration is merged, and give its tables their events below.
 STEP_3 = {
     "api_keys",
     "policies",
@@ -37,13 +41,31 @@ STEP_3 = {
     "workspace_memberships",
     "workspace_notification_rules",
 }
+# The events each table's capture triggers must fire on.
+CAPTURED = {
+    "github_app_credentials": {"insert", "update"},
+    "repositories": {"insert", "update", "delete"},
+    "repository_connections": {"insert", "update", "delete"},
+    "repository_history_deletions": {"insert"},
+    "repository_scanner_settings": {"insert", "update", "delete"},
+    "scan_review_events": {"insert"},
+    "scan_risk_types": {"insert", "update"},
+    "training_downloads": {"insert"},
+    "training_samples": {"update"},
+    "training_settings": {"insert", "update", "delete"},
+}
 EXEMPT = {
+    "github_app_setup_states": "One-time links; creating the App is what is recorded.",
     "merge_request_files": "A mirror of GitHub.",
     "merge_requests": "A mirror of GitHub. Merging, closing and reopening are recorded by the server.",
     "notifications": "Messages to one person.",
     "policy_activity": "The policy history; the change to the policy itself is what is recorded.",
     "policy_approval_events": "The review history; the change to the policy itself is what is recorded.",
     "policy_versions": "Snapshots of a policy; the change to the policy itself is what is recorded.",
+    "repository_scanner_connection_probes": "A cached connection check and its lock.",
+    "repository_scanner_trust_events": "The history of the trust switch, which is captured.",
+    "scan_check_deliveries": "A queue for publishing the check on a commit.",
+    "scan_pull_authors": "Who GitHub says opened a pull request: a mirror of GitHub.",
     "scan_reconciliation_claims": "Bookkeeping for a background read of GitHub.",
     "scan_reviews": "Recorded from scan_review_events, so only explicit actions count.",
     "scan_risk_catalogues": "A version counter; each risk type added or removed is recorded.",
@@ -53,44 +75,32 @@ EXEMPT = {
     "training_retention_changes": "The history of training_settings, which is captured.",
     "training_sample_events": "The history of training_samples, which is captured.",
     "training_sample_files": "Copies made by the background capture.",
-    "github_app_setup_states": "One-time links; creating the App is what is recorded.",
     "workspace_audit_log": "The log itself.",
 }
-# No workspace_id of their own, but their changes are a workspace's.
-ALSO_CAPTURED = {"repository_scanner_settings"}
 
 
-def capture_triggers() -> set[str]:
-    return set(
-        json.loads(
-            sql(
-                "select coalesce(json_agg(distinct t.tgrelid::regclass::text), '[]') from pg_trigger t "
-                "join pg_proc p on p.oid = t.tgfoid where not t.tgisinternal "
-                r"and p.prosrc ~ 'audit_(capture|record)\s*\(' "
-                "and t.tgrelid in (select oid from pg_class where relnamespace = 'public'::regnamespace);"
-            )
-        )
-    )
-
-
-def test_every_workspace_table_is_captured_or_has_a_written_exemption():
+def test_every_workspace_and_repository_table_is_captured_or_has_a_written_exemption():
     tables = set(
         json.loads(
             sql(
-                "select json_agg(c.table_name) from information_schema.columns c "
+                "select json_agg(distinct c.table_name) from information_schema.columns c "
                 "join information_schema.tables t using (table_schema, table_name) "
-                "where c.table_schema = 'public' and c.column_name = 'workspace_id' "
+                "where c.table_schema = 'public' and c.column_name in ('workspace_id', 'repository_id') "
                 "and t.table_type = 'BASE TABLE' and c.table_name !~ '^audit_probe';"
             )
         )
     )
-    captured = {name.removeprefix("public.") for name in capture_triggers()}
+    triggers = json.loads(
+        sql(
+            "select coalesce(json_agg(json_build_object("
+            "'table', c.relname, 'type', t.tgtype, 'enabled', t.tgenabled)), '[]') "
+            "from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid "
+            "where not t.tgisinternal and c.relnamespace = 'public'::regnamespace "
+            r"and p.prosrc ~ 'audit_(capture|record)\s*\(' and c.relname !~ '^audit_probe';"
+        )
+    )
 
-    assert sorted(tables - captured - set(EXEMPT) - STEP_3) == []
-    assert ALSO_CAPTURED <= captured
-    assert sorted(set(EXEMPT) & captured) == []
-    assert sorted((set(EXEMPT) | STEP_3) - tables) == [], "A listed table no longer exists."
-    assert "scan_review_events" in captured
+    assert capture_problems(tables, triggers, CAPTURED, set(EXEMPT), STEP_3) == []
 
 
 def test_each_workspace_that_already_exists_is_told_when_recording_began(team, person):
@@ -246,6 +256,8 @@ def test_a_repository_the_app_loses_is_unlinked_by_a_sync(connected, github):
 
     entry = one(added(connected.workspace, since), "github.repository_unlinked")
     assert (entry["target_id"], entry["actor_id"]) == (repos["api"]["id"], connected.admin.id)
+    # The person only pressed Sync: GitHub is what removed it.
+    assert entry["details"] == {"reason": "removed_on_github"}
 
 
 def test_a_repository_the_app_loses_by_webhook_names_github_and_the_delivery(connected, github):
@@ -262,7 +274,7 @@ def test_a_repository_the_app_loses_by_webhook_names_github_and_the_delivery(con
         "GitHub",
         None,
     )
-    assert entry["details"] == {"delivery_id": first}
+    assert entry["details"] == {"reason": "removed_on_github", "delivery_id": first}
 
     listed[:] = kept
     since = mark(connected.workspace)
@@ -340,12 +352,29 @@ def test_a_connection_is_not_suspended_without_its_entry(connected, db):
     assert connection["status"] == "active"
 
 
-def test_a_long_delivery_id_from_the_header_is_cut(connected):
+@pytest.mark.parametrize(
+    "extra",
+    ["d" * 33, "d" * 500, " b", "<script>", "_y", ".b"],
+    ids=["65", "long", "space", "markup", "underscore", "dot"],
+)
+def test_a_delivery_id_that_is_not_one_is_left_out(connected, extra):
+    sent = uuid.uuid4().hex + extra  # 32 characters of a real ID, then what spoils it
     since = mark(connected.workspace)
-    long = delivery() + "d" * 500
-    assert hook(connected, "suspend", delivery=long).is_success
+
+    assert hook(connected, "suspend", delivery=sent).is_success
+
     entry = one(added(connected.workspace, since), "github.suspended")
-    assert entry["details"]["delivery_id"] == long[:80]
+    assert entry["details"] == {"account": connected.installation["login"]}
+
+
+def test_a_delivery_id_of_64_characters_is_kept(connected):
+    sent = uuid.uuid4().hex + "-" + uuid.uuid4().hex[:31]
+    since = mark(connected.workspace)
+
+    assert hook(connected, "suspend", delivery=sent).is_success
+
+    entry = one(added(connected.workspace, since), "github.suspended")
+    assert entry["details"]["delivery_id"] == sent
 
 
 def test_a_reinstall_records_both_connections_and_claims_no_reason(world):
@@ -391,6 +420,7 @@ def test_a_repository_moving_to_another_workspace_does_not_name_a_stranger(
         None,
         "System",
     )
+    assert entry["details"] == {"reason": "removed_on_github"}
 
 
 def test_an_account_deletion_and_a_workspace_deletion_write_nothing_here(connected, db, stack):
@@ -524,6 +554,32 @@ def test_scanner_settings_do_not_change_without_their_entry(connected, db):
     assert all(row["trust_default_branch_only"] for row in rows)
 
 
+def test_long_settings_are_shortened_in_the_entry_and_can_still_be_cleared(connected, db):
+    repo = repositories(connected)["web-app"]["id"]
+    db.delete("repository_scanner_settings", repository_id=repo)
+    # Nothing but the API limits the length, and an admin can write the row directly.
+    long, other = "c" * 9000, "c" * 8999 + "d"
+    since = mark(connected.workspace)
+
+    response = connected.admin.rest.insert(
+        "repository_scanner_settings", {"repository_id": repo, "check_name": long}
+    )
+    assert response.status_code == 201, response.text
+    for value in (other, None):
+        response = connected.admin.rest.update(
+            "repository_scanner_settings", {"check_name": value}, repository_id=repo
+        )
+        assert response.is_success, response.text
+
+    short = "c" * 200
+    assert [row["details"] for row in added(connected.workspace, since)] == [
+        {"before": {"check_name": None}, "after": {"check_name": short}},
+        # They differ only past what is stored, and are still a change.
+        {"before": {"check_name": short}, "after": {"check_name": short}},
+        {"before": {"check_name": short}, "after": {"check_name": None}},
+    ]
+
+
 # --- History deletion ----------------------------------------------------------------------
 
 
@@ -597,3 +653,43 @@ def test_the_github_app_is_not_stored_without_its_entry(team, blank, api, db):
     assert "reason=github_error" in response.headers["location"]
     stored = db.http.get("github_app_credentials", params={"select": "app_id"}).json()
     assert stored == []
+
+
+@pytest.mark.stored_app
+@pytest.mark.xdist_group("github-app-row")
+def test_only_a_new_app_is_recorded_and_no_entry_holds_a_credential(team, blank, api, db):
+    make_platform_owner(team.admin)
+    code = f"code-{uuid.uuid4().hex}"
+    since = mark(team.workspace)
+    create_app(team, blank, api, code)
+    one(added(team.workspace, since), "github.app_created")
+    [stored] = db.http.get("github_app_credentials", params={"select": "*"}).json()
+
+    # The same App with new credentials, saved the way the server saves them.
+    rotated = {
+        **stored,
+        "client_id": "Iv1.rotated",
+        "encrypted_client_secret": "rotated-client-secret",
+        "encrypted_private_key": "rotated-private-key",
+        "encrypted_webhook_secret": "rotated-webhook-secret",
+    }
+    since = mark(team.workspace)
+    github_app_credentials.save_credentials_row(get_admin_client(), rotated)
+    assert added(team.workspace, since) == []
+
+    github_app_credentials.save_credentials_row(
+        get_admin_client(), {**rotated, "app_id": stored["app_id"] + 1}
+    )
+    one(added_any(team.workspace, since), "github.app_created")
+
+    logged = json.dumps(entries(team.workspace))
+    credentials = [
+        f"client-secret-{code}",
+        f"webhook-secret-{code}",
+        app_key()[0].splitlines()[1],
+        "PRIVATE KEY",
+        "Iv1.",
+        *[value for name, value in stored.items() if name.startswith("encrypted_")],
+        *[value for name, value in rotated.items() if name.startswith("encrypted_")],
+    ]
+    assert [value for value in credentials if value in logged] == []

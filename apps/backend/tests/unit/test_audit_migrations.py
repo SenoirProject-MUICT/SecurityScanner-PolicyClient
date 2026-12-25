@@ -18,16 +18,75 @@ def statements(path: Path) -> str:
     return re.sub(r"--[^\n]*", "", path.read_text())
 
 
+# Later migrations that may replace a function of the log, by exact file name, and why.
+ALLOWED = {
+    "20261230000000_audit_capture_workspace.sql": (
+        "Step 3: adds member.renamed to audit_category and the API key ID to audit_actor."
+    ),
+}
+
+
+# Ways to get round the lock or the capture without naming the table in one of those statements.
+BYPASSES = re.compile(
+    "|".join(
+        (
+            r"\bcreate\s+(or\s+replace\s+)?function\s+(public\.)?"
+            r"(prevent_workspace_audit_changes|audit_actor|audit_capture)\s*\(",
+            r"\b(insert|merge)\s+into\s+(public\.)?workspace_audit_log\b",
+            r"\bgrant\b[^;]*\bon\s+all\s+(tables|sequences|functions|routines)\b",
+            r"\bdrop\s+trigger\s+(if\s+exists\s+)?(audit_|workspace_audit_log_)\w*",
+            r"\b(disable|enable\s+replica)\s+trigger\s+(all\b|user\b|audit_|workspace_audit_log_)",
+            r"\bdrop\s+function\b[^;]*\baudit_\w+[^;]*\bcascade\b",
+            r"\bsession_replication_role\b",
+        )
+    ),
+    re.IGNORECASE,
+)
+
+
+def loosens(sql: str) -> bool:
+    return bool(REWRITES.search(sql) or BYPASSES.search(sql))
+
+
 def test_the_pattern_sees_a_loosened_lock():
     for loosened in (
         "grant insert on table public.workspace_audit_log to service_role;",
         "alter table public.workspace_audit_log disable trigger workspace_audit_log_no_change;",
         "drop trigger workspace_audit_log_no_truncate on public.workspace_audit_log;",
         "delete from public.workspace_audit_log;",
+        "insert into public.workspace_audit_log (action) values ('x');",
+        "merge into public.workspace_audit_log as log using x on true when matched then delete;",
+        "create or replace function public.prevent_workspace_audit_changes() returns trigger",
+        "CREATE OR REPLACE FUNCTION audit_actor(out kind text) language sql",
+        "create or replace function public.audit_capture (p uuid) returns void",
+        "grant all on all tables in schema public to service_role;",
+        "grant select, insert on all tables in schema public to authenticated;",
+        "grant usage on all sequences in schema public to anon;",
+        "grant execute on all functions in schema public to authenticated;",
+        "alter table public.repositories enable replica trigger audit_repositories;",
+        "set session_replication_role = replica;",
+        "drop trigger if exists audit_repositories on public.repositories;",
+        "alter table public.repositories disable trigger audit_repositories;",
+        "alter table public.training_settings disable trigger all;",
+        "alter table public.repositories disable trigger user;",
+        "drop function public.audit_repository() cascade;",
     ):
-        assert REWRITES.search(loosened), loosened
+        assert loosens(loosened), loosened
+    for harmless in (
+        "create trigger audit_things after insert on public.things execute function f();",
+        "create function public.audit_capture_thing() returns trigger",
+        "create or replace function public.audit_actor_name(p uuid) returns text",
+        "grant select on public.things to authenticated;",
+        "drop trigger keep_title on public.merge_requests;",
+        "alter table public.things disable trigger keep_title;",
+    ):
+        assert not loosens(harmless), harmless
 
 
 def test_later_migrations_leave_the_log_table_alone():
-    later = [path for path in sorted(MIGRATIONS.glob("*.sql")) if path.name > CREATED_BY]
-    assert [path.name for path in later if REWRITES.search(statements(path))] == []
+    later = [
+        path
+        for path in sorted(MIGRATIONS.glob("*.sql"))
+        if path.name > CREATED_BY and path.name not in ALLOWED
+    ]
+    assert [path.name for path in later if loosens(statements(path))] == []

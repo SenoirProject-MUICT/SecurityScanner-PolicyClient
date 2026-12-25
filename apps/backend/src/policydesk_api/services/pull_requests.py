@@ -107,12 +107,28 @@ def _set_state(
             account.token, target.repository_row["full_name"], target.row["number"], state
         )
 
-    return _act(user, workspace_id, request_id, action, write)
+    def already(target: Target) -> bool:
+        live = get_github_app().get_pull_request(
+            target.connection["installation_id"],
+            target.repository_row["full_name"],
+            target.row["number"],
+        )
+        return (live.state == "open") == (state == "open")
+
+    return _act(user, workspace_id, request_id, action, write, already=already)
 
 
 def _act(
-    user: AuthenticatedUser, workspace_id: str, request_id: str, action: str, write, **extra: str
+    user: AuthenticatedUser,
+    workspace_id: str,
+    request_id: str,
+    action: str,
+    write,
+    *,
+    already=None,
+    **extra: str,
 ) -> dict:
+    """Do the action on GitHub and record it. When ``already`` is true there is nothing to do."""
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, ACT_ON_PULL_REQUESTS)
     target = get_target(user, workspace_id, request_id)
     account = github_accounts.linked_account(user.id)
@@ -127,16 +143,24 @@ def _act(
         **extra,
     }
     try:
-        with github_operation(
-            get_admin_client(),
-            workspace_id,
-            AUDIT_ACTIONS[action],
-            target_type="pull_request",
-            target_id=request_id,
-            target_label=f"{target.repository_row['name']} #{target.row['number']}",
-            details=details,
-        ):
-            write(target, account)
+        unchanged = already is not None and already(target)
+    except GitHubRateLimited as error:
+        raise HTTPException(status_code=429, detail=str(error)) from error
+    except GitHubError as error:
+        # Read with the installation's token, so this says nothing about the person's authorization.
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    try:
+        if not unchanged:
+            with github_operation(
+                get_admin_client(),
+                workspace_id,
+                AUDIT_ACTIONS[action],
+                target_type="pull_request",
+                target_id=request_id,
+                target_label=f"{target.repository_row['name']} #{target.row['number']}",
+                details=details,
+            ):
+                write(target, account)
     except GitHubUnauthorized as error:
         github_accounts.unlink(user.id)
         raise HTTPException(status_code=403, detail=str(error)) from error
@@ -146,7 +170,8 @@ def _act(
         raise HTTPException(status_code=429, detail=str(error)) from error
     except GitHubError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
-    logger.info("Pull request %s by user_id=%s request_id=%s", action, user.id, request_id)
+    if not unchanged:
+        logger.info("Pull request %s by user_id=%s request_id=%s", action, user.id, request_id)
     try:
         repository_sync.refresh_pull_request(
             target.connection, target.repository_row, target.row["number"]
