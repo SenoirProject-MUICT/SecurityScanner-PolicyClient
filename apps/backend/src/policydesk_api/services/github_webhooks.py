@@ -2,6 +2,7 @@ import logging
 from collections.abc import Callable
 from typing import Any, Literal
 
+from policydesk_api.core.audit_actor import record_delivery_id
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import GitHubError, get_github_app
 from policydesk_api.integrations.github_pull_requests import get_checks_state
@@ -229,6 +230,7 @@ def record_delivery(
 
 def process_delivery(delivery: dict, payload: dict) -> None:
     admin = get_admin_client()
+    record_delivery_id(delivery["delivery_id"])
     _, handler = HANDLERS[delivery["event"]]
     try:
         outcome = handler(admin, payload)

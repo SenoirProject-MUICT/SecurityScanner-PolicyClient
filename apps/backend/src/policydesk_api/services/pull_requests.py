@@ -28,12 +28,18 @@ from policydesk_api.integrations.github_pull_requests import Overview, get_overv
 from policydesk_api.repositories import repository_integrations as repository
 from policydesk_api.schemas.repository import MergeInput
 from policydesk_api.services import github_accounts, repository_sync
+from policydesk_api.services.audit_operations import github_operation
 from policydesk_api.services.github_accounts import LinkedAccount
 from policydesk_api.services.scanner_setup_files import REVIEW_CHECK_NAME
 
 logger = logging.getLogger("policydesk.api.pull_requests")
 
 WRITE_PERMISSIONS = {"ADMIN", "MAINTAIN", "WRITE"}
+AUDIT_ACTIONS = {
+    "merge": "pull_request.merged",
+    "close": "pull_request.closed",
+    "reopen": "pull_request.reopened",
+}
 ACT_ON_PULL_REQUESTS = "Only a security admin or the owner can change pull requests."
 REQUIRED_PERMISSIONS = {
     "checks": "read",
@@ -82,7 +88,7 @@ def merge(user: AuthenticatedUser, workspace_id: str, request_id: str, payload: 
             payload.message,
         )
 
-    return _act(user, workspace_id, request_id, "merge", write)
+    return _act(user, workspace_id, request_id, "merge", write, method=payload.method)
 
 
 def close(user: AuthenticatedUser, workspace_id: str, request_id: str) -> dict:
@@ -104,7 +110,9 @@ def _set_state(
     return _act(user, workspace_id, request_id, action, write)
 
 
-def _act(user: AuthenticatedUser, workspace_id: str, request_id: str, action: str, write) -> dict:
+def _act(
+    user: AuthenticatedUser, workspace_id: str, request_id: str, action: str, write, **extra: str
+) -> dict:
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, ACT_ON_PULL_REQUESTS)
     target = get_target(user, workspace_id, request_id)
     account = github_accounts.linked_account(user.id)
@@ -113,8 +121,22 @@ def _act(user: AuthenticatedUser, workspace_id: str, request_id: str, action: st
             status_code=403,
             detail="Authorize GitHub first, so this is done under your own account.",
         )
+    details = {
+        "repository": target.repository_row["full_name"],
+        "number": target.row["number"],
+        **extra,
+    }
     try:
-        write(target, account)
+        with github_operation(
+            get_admin_client(),
+            workspace_id,
+            AUDIT_ACTIONS[action],
+            target_type="pull_request",
+            target_id=request_id,
+            target_label=f"{target.repository_row['name']} #{target.row['number']}",
+            details=details,
+        ):
+            write(target, account)
     except GitHubUnauthorized as error:
         github_accounts.unlink(user.id)
         raise HTTPException(status_code=403, detail=str(error)) from error

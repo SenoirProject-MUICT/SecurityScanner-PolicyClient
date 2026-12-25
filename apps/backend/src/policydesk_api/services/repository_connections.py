@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
-from policydesk_api.core.audit_actor import record_user
+from policydesk_api.core.audit_actor import record_approver, record_user
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import (
     is_active_owner,
@@ -197,11 +197,13 @@ def list_pending_installations(
 def link_pending_installation(
     user: AuthenticatedUser, workspace_id: str, token: str, installation_id: int
 ) -> dict:
-    if installation_id not in _verify_choice(user, workspace_id, token)["i"]:
+    choice = _verify_choice(user, workspace_id, token)
+    if installation_id not in choice["i"]:
         raise HTTPException(
             status_code=403,
             detail="That GitHub account was not part of your authorization. Click Connect GitHub again.",
         )
+    record_approver(choice.get("a") or choice.get("l"))
     try:
         return _save_connection(
             workspace_id, user.id, _configured_app().get_installation(installation_id)
@@ -333,7 +335,7 @@ def _link_installed(
         }:
             raise CallbackRejected("installation_not_accessible")
         installation = app.get_installation(int(installation_id))
-        user_id, _ = app.get_user(user_token)
+        user_id, login = app.get_user(user_token)
         if app.controlled_repository_count(user_token, user_id, installation) is None:
             raise CallbackRejected("installation_not_accessible")
     except MembersPermissionMissing:
@@ -348,10 +350,11 @@ def _link_installed(
         installation.id
     )
     if claimed_by == workspace_id:
+        record_approver(login)
         return None, _save_connection(workspace_id, install_state.user_id, installation)
     if claimed_by:
         raise CallbackRejected("already_connected")
-    token = _approval_token(install_state, [installation.id])
+    token = _approval_token(install_state, [installation.id], approver=login)
     return _callback_url(
         workspace_id, {"github": "confirm", "installation": str(installation.id), "token": token}
     ), None
@@ -414,6 +417,7 @@ def _offer_accounts(install_state: InstallState, user_token: str) -> tuple[str |
     except GitHubError as error:
         raise CallbackRejected("github_error") from error
     if reconnect:
+        record_approver(login)
         return None, _save_connection(workspace_id, install_state.user_id, reconnect)
     if offered:
         # Linking exposes the account's repositories to the workspace, so the owner picks which account.
@@ -439,6 +443,7 @@ def _approval_token(
     login: str | None = None,
     counts: dict[int, int] | None = None,
     blocked: list[str] | None = None,
+    approver: str | None = None,
 ) -> str:
     """What the signed-in app needs to finish linking. Only the user who started connecting can use it.
 
@@ -453,6 +458,8 @@ def _approval_token(
         data["n"] = {str(installation_id): count for installation_id, count in counts.items()}
     if blocked:
         data["b"] = blocked
+    if approver:
+        data["a"] = approver
     return _sign(data, get_github_app().settings.github_app_client_secret, CHOICE_PURPOSE)
 
 

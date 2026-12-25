@@ -4,7 +4,9 @@ The server writes with the service role, so the database cannot see the signed-i
 with that role carries ``x-zentra-actor`` once the actor is known: one ASCII JSON object,
 ``{"kind", "user_id", "request_id"}``. ``kind`` is ``user``, ``webhook``, ``system`` or ``api_key``;
 ``user_id`` is null unless it is a person; ``request_id`` is made by this server, never taken from the
-caller. No name is sent: the database reads it from the membership or profile.
+caller. No name is sent: the database reads it from the membership or profile. A GitHub change can also
+carry ``delivery_id`` (the webhook that caused it) and ``approved_by`` (the GitHub login that approved an
+installation).
 
 No header means unknown. The database may believe the header only when the role is ``service_role``: a
 browser can send the same header with its own token.
@@ -35,6 +37,8 @@ class Actor:
     request_id: str | None = None
     kind: ActorKind | None = None  # None until the caller is proven
     user_id: str | None = None
+    delivery_id: str | None = None
+    approved_by: str | None = None
 
 
 _current: ContextVar[Actor | None] = ContextVar("zentra_actor", default=None)
@@ -62,6 +66,18 @@ def record_webhook() -> None:
         actor.kind, actor.user_id = "webhook", None
 
 
+def record_delivery_id(delivery_id: str) -> None:
+    """Which GitHub webhook the changes that follow come from."""
+    if actor := _current.get():
+        actor.delivery_id = delivery_id
+
+
+def record_approver(login: str | None) -> None:
+    """The GitHub login that approved the installation about to be connected."""
+    if actor := _current.get():
+        actor.approved_by = login
+
+
 def add_actor_header(request: httpx.Request, *, home: httpx.URL) -> None:
     """Request hook for the service-role client. Any value already there is replaced or removed.
 
@@ -71,10 +87,12 @@ def add_actor_header(request: httpx.Request, *, home: httpx.URL) -> None:
     request.headers.pop(ACTOR_HEADER, None)
     actor = _current.get()
     if actor and actor.kind and _origin(request.url) == _origin(home):
-        request.headers[ACTOR_HEADER] = json.dumps(
-            {"kind": actor.kind, "user_id": actor.user_id, "request_id": actor.request_id},
-            separators=(",", ":"),
-        )
+        value = {"kind": actor.kind, "user_id": actor.user_id, "request_id": actor.request_id}
+        # The delivery ID comes from an unsigned header, so its length is not trusted.
+        for key, extra in (("delivery_id", actor.delivery_id), ("approved_by", actor.approved_by)):
+            if extra:
+                value[key] = extra[:80]
+        request.headers[ACTOR_HEADER] = json.dumps(value, separators=(",", ":"))
 
 
 def _origin(url: httpx.URL) -> tuple[str, str, int | None]:
