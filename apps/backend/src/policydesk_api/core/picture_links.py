@@ -14,8 +14,6 @@ AVATAR_BUCKET = "avatars"
 BANNER_BUCKET = "workspace-banners"
 
 _OWNER_AND_FILE = re.compile(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\.(?:png|jpe?g|webp)")
-# Older storage clients ended public URLs with an empty query, hence the optional "?".
-_FULL_URL = re.compile(r"https?://[^/?#\s]+[^?#\s]*?/object/public/([^?#\s]+)\??")
 
 
 def stored_value(bucket: str, object_name: str) -> str:
@@ -26,12 +24,22 @@ def object_name(bucket: str, owner_id: str, stored: str | None) -> str | None:
     """The object inside `bucket` that a stored value names, or None."""
     if not stored:
         return None
-    full_url = _FULL_URL.fullmatch(stored)
-    path = full_url.group(1) if full_url else stored
+    path = _bucket_path(stored)
     name = path.removeprefix(f"{bucket}/")
     if name == path or not _OWNER_AND_FILE.fullmatch(name):
         return None
     return name if name.split("/", 1)[0] == owner_id else None
+
+
+def _bucket_path(stored: str) -> str:
+    """A full URL's part after `/object/public/`; any other value as it is.
+
+    Plain string operations: a pattern over the whole URL takes quadratic time on a hostile value.
+    """
+    if not stored.startswith(("http://", "https://")):
+        return stored
+    # Older storage clients ended public URLs with an empty query.
+    return stored.partition("/object/public/")[2].removesuffix("?")
 
 
 def picture_link(bucket: str, owner_id: str, stored: str | None) -> str | None:

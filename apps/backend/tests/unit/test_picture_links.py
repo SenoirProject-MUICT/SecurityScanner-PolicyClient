@@ -5,6 +5,7 @@ A database value can come from anyone who can write the column, so only
 """
 
 import asyncio
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -213,3 +214,11 @@ def test_workspace_settings_build_the_banner_link(monkeypatch):
     result = workspace_settings.get_settings(make_user(USER), WORKSPACE)
 
     assert result["bannerUrl"] == f"{PUBLIC}/workspace-banners/{WORKSPACE}/b.webp"
+
+
+def test_a_long_hostile_value_is_refused_quickly():
+    started = time.perf_counter()
+
+    assert read_avatar("http://" + "!" * 40_000) is None
+
+    assert time.perf_counter() - started < 0.5
