@@ -194,6 +194,11 @@ begin
     v_workspace := new.workspace_id;
     v_user := new.user_id;
     v_before := jsonb_build_object('role', null, 'name', null);
+  elsif tg_op = 'UPDATE' and new.user_id = v_actor and old.user_id is distinct from v_actor then
+    -- The row moves to the actor (a relinked account): they held nothing through it before.
+    v_workspace := new.workspace_id;
+    v_user := new.user_id;
+    v_before := jsonb_build_object('role', null, 'name', null);
   else
     v_workspace := old.workspace_id;
     v_user := old.user_id;
@@ -219,7 +224,7 @@ create trigger audit_0_remember_actor_added
   after insert on public.workspace_memberships
   for each row execute function public.audit_remember_actor();
 create trigger audit_0_remember_actor_changed
-  before update of role, status, display_name on public.workspace_memberships
+  before update of role, status, display_name, user_id on public.workspace_memberships
   for each row execute function public.audit_remember_actor();
 create trigger audit_0_remember_actor_removed
   before delete on public.workspace_memberships
@@ -245,12 +250,21 @@ begin
 end;
 $$;
 
--- The name as it is now; it stays in the entry after the person leaves or is deleted.
+-- The person's name as it is now; it stays in the entry after they leave or are deleted. Profile and
+-- membership names both fall back to the start of the email address when the account has no name, and
+-- no part of an email is stored: only the account's own name says whether there is a real one.
 create function public.audit_actor_name(p_workspace_id uuid, p_kind text, p_user_id uuid)
 returns text
 language plpgsql stable
 set search_path = ''
 as $$
+declare
+  v_found boolean;
+  v_email text;
+  v_own text;
+  v_member_name text;
+  v_member_email text;
+  v_name text;
 begin
   if p_kind <> 'user' then
     return case p_kind
@@ -260,15 +274,34 @@ begin
       else 'Unknown'
     end;
   end if;
-  return left(coalesce(
-    nullif(btrim(public.audit_actor_before(p_workspace_id) ->> 'name'), ''),
-    (select nullif(btrim(member.display_name), '') from public.workspace_memberships as member
-      where member.workspace_id = p_workspace_id and member.user_id = p_user_id),
-    (select coalesce(nullif(account.raw_user_meta_data ->> 'full_name', ''),
-                     nullif(account.raw_user_meta_data ->> 'name', ''),
-                     nullif(split_part(account.email, '@', 1), ''))
-      from auth.users as account where account.id = p_user_id),
-    'Unknown'), 200);
+  select true, account.email,
+    coalesce(nullif(btrim(account.raw_user_meta_data ->> 'full_name'), ''),
+             nullif(btrim(account.raw_user_meta_data ->> 'name'), ''))
+  into v_found, v_email, v_own
+  from auth.users as account where account.id = p_user_id;
+  if v_found and v_own is null then
+    return 'Unnamed member';
+  end if;
+  select member.display_name, member.email into v_member_name, v_member_email
+  from public.workspace_memberships as member
+  where member.workspace_id = p_workspace_id and member.user_id = p_user_id;
+  -- The profile's name, then the one held before this action, then the workspace's. A copy that is
+  -- only the start of an email address is passed over, unless that is the name the person chose.
+  select btrim(candidate.name) into v_name
+  from (values
+    (1, (select profile.display_name from public.profiles as profile where profile.id = p_user_id)),
+    (2, public.audit_actor_before(p_workspace_id) ->> 'name'),
+    (3, v_member_name),
+    (4, v_own)
+  ) as candidate (rank, name)
+  where btrim(coalesce(candidate.name, '')) <> ''
+    and (lower(btrim(candidate.name)) = lower(v_own)
+      or lower(btrim(candidate.name)) not in (
+        lower(split_part(coalesce(v_email, ''), '@', 1)),
+        lower(split_part(coalesce(v_member_email, ''), '@', 1))))
+  order by candidate.rank
+  limit 1;
+  return left(coalesce(v_name, 'Unknown'), 200);
 end;
 $$;
 

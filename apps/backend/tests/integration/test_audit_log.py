@@ -451,6 +451,39 @@ def test_details_are_a_small_object(team, db, details):
     assert entries(team.workspace) == []
 
 
+def test_the_name_is_the_one_the_account_has_now(team, db):
+    owner = team.admin
+    renamed = owner.request("PATCH", "/auth/me", json={"name": "Renamed"})
+    assert renamed.status_code == 200, renamed.text
+
+    record(db, team.workspace, headers=actor_header(user_id=owner.id))
+
+    assert [row["actor_name"] for row in entries(team.workspace)] == ["Renamed"]
+
+
+@pytest.mark.parametrize("chosen", ["", "   "], ids=["empty", "blank"])
+def test_the_start_of_an_email_is_never_stored_as_a_name(person, db, chosen):
+    local = f"private.address.{uuid.uuid4().hex[:8]}"
+    nameless = person(chosen, f"{local}@example.com")
+    workspace = nameless.new_workspace()
+
+    record(db, workspace, headers=actor_header(user_id=nameless.id))
+
+    [entry] = entries(workspace)
+    assert entry["actor_name"] == "Unnamed member"
+    assert local not in json.dumps(entry)
+
+
+def test_a_name_someone_chose_is_kept_even_if_their_email_starts_with_it(person, db):
+    local = f"sam{uuid.uuid4().hex[:8]}"
+    sam = person(local, f"{local}@example.com")
+    workspace = sam.new_workspace()
+
+    record(db, workspace, headers=actor_header(user_id=sam.id))
+
+    assert [row["actor_name"] for row in entries(workspace)] == [local]
+
+
 # --- The actor's role ----------------------------------------------------------------------
 
 
@@ -471,7 +504,7 @@ def membership_probe(team):
         $$;
         create trigger {name}_added after insert on public.workspace_memberships for each row
           when (new.workspace_id = '{team.workspace}') execute function public.{name}();
-        create trigger {name}_changed after update of role, status on public.workspace_memberships
+        create trigger {name}_changed after update of role, status, user_id on public.workspace_memberships
           for each row when (new.workspace_id = '{team.workspace}') execute function public.{name}();
         create trigger {name}_removed after delete on public.workspace_memberships for each row
           when (old.workspace_id = '{team.workspace}') execute function public.{name}();
@@ -537,12 +570,19 @@ def test_transferring_ownership_records_the_role_held_before(team, db, membershi
     ]
 
 
-def test_leaving_keeps_the_role_and_workspace_name_held_before(team, db, membership_probe):
+@pytest.mark.parametrize(
+    ("profile_name", "expected"), [("Member", "Member"), (None, "Mem in Team")]
+)
+def test_leaving_keeps_the_role_and_name_held_before(
+    team, db, membership_probe, profile_name, expected
+):
     member = team.member
     sql(
         "update public.workspace_memberships set display_name = 'Mem in Team' "
         f"where workspace_id = '{team.workspace}' and user_id = '{member.id}';"
     )
+    if profile_name is None:
+        sql(f"update public.profiles set display_name = null where id = '{member.id}';")
 
     response = db.http.delete(
         "workspace_memberships",
@@ -551,7 +591,24 @@ def test_leaving_keeps_the_role_and_workspace_name_held_before(team, db, members
     )
     assert response.is_success, response.text
 
-    assert acted(team.workspace) == [("Mem in Team", "reviewer")]
+    assert acted(team.workspace) == [(expected, "reviewer")]
+
+
+def test_a_membership_moved_to_the_actor_records_no_earlier_role(
+    team, person, db, membership_probe
+):
+    joiner = person("Joiner")
+    membership = team.admin.membership_in(team.workspace, team.member)
+
+    response = db.http.patch(
+        "workspace_memberships",
+        params={"id": f"eq.{membership['id']}"},
+        json={"user_id": joiner.id},
+        headers=actor_header(user_id=joiner.id),
+    )
+    assert response.is_success, response.text
+
+    assert acted(team.workspace) == [("Joiner", None)]
 
 
 def test_joining_records_no_role_because_none_was_held(team, person, db, membership_probe):
@@ -807,8 +864,11 @@ def download(person, workspace: str, **params):
 
 def test_the_download_is_a_formula_safe_csv_that_records_itself(team):
     owner = team.admin
+    actor = str(uuid.uuid4())
     first = seed(
         team.workspace,
+        actor_id=actor,
+        target_id="-target",
         actor_name="=cmd()",
         actor_role=None,
         target_label="+1",
@@ -834,36 +894,50 @@ def test_the_download_is_a_formula_safe_csv_that_records_itself(team):
     assert rows[0] == [
         "UTC time",
         "person",
+        "person ID",
         "role",
         "kind",
         "action",
         "outcome",
         "target",
+        "target ID",
         "before",
         "after",
         "details",
         "entry ID",
     ]
-    by_id = {row[10]: row for row in rows[1:]}
+    by_id = {
+        row["entry ID"]: row for row in (dict(zip(rows[0], line, strict=True)) for line in rows[1:])
+    }
     assert list(by_id) == [third, second, first]
-    assert by_id[first][:7] == [
-        "2026-12-20T10:00:00Z",
-        "'=cmd()",
-        "",
-        "user",
-        "policy.created",
-        "succeeded",
-        "'+1",
-    ]
-    assert json.loads(by_id[first][7]) == {"colour": "=red"}
-    assert json.loads(by_id[first][8]) == {"colour": "blue"}
-    assert by_id[first][9] == ""
+    assert {
+        key: value for key, value in by_id[first].items() if key not in ("before", "after")
+    } == {
+        "UTC time": "2026-12-20T10:00:00Z",
+        "person": "'=cmd()",
+        "person ID": actor,
+        "role": "",
+        "kind": "user",
+        "action": "policy.created",
+        "outcome": "succeeded",
+        "target": "'+1",
+        "target ID": "'-target",
+        "details": "",
+        "entry ID": first,
+    }
+    assert json.loads(by_id[first]["before"]) == {"colour": "=red"}
+    assert json.loads(by_id[first]["after"]) == {"colour": "blue"}
     # "after" only ever means a changed value; everything else has its own column.
-    assert (by_id[second][2], by_id[second][7]) == ("reviewer", "")
-    assert json.loads(by_id[second][8]) == {"name": "kept"}
-    assert json.loads(by_id[second][9]) == {"policies": 3}
-    assert (by_id[third][1], by_id[third][7], by_id[third][8]) == ("'@me", "", "")
-    assert json.loads(by_id[third][9]) == {"version": 2}
+    assert (by_id[second]["role"], by_id[second]["before"]) == ("reviewer", "")
+    assert json.loads(by_id[second]["after"]) == {"name": "kept"}
+    assert json.loads(by_id[second]["details"]) == {"policies": 3}
+    assert [by_id[third][key] for key in ("person", "person ID", "before", "after")] == [
+        "'@me",
+        "",
+        "",
+        "",
+    ]
+    assert json.loads(by_id[third]["details"]) == {"version": 2}
 
     exported = entries(team.workspace)[-1]
     assert (exported["action"], exported["category"]) == ("audit.exported", "audit")
@@ -871,6 +945,18 @@ def test_the_download_is_a_formula_safe_csv_that_records_itself(team):
     assert exported["actor_role"] == "owner"
     assert exported["details"] == {"filters": {}, "rows": 3}
     assert exported["target_label"] == "Team"
+
+
+def test_the_download_says_how_long_it_is(team):
+    """So that a file cut off on the way can be told from a whole one."""
+    seed(team.workspace)
+    response = team.admin.api.get(
+        f"/api/v1/workspaces/{team.workspace}/audit-log/download",
+        headers={"Authorization": f"Bearer {team.admin.token}", "Accept-Encoding": "identity"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert int(response.headers["content-length"]) == len(response.content)
 
 
 def test_the_actor_header_of_a_download_stays_on_its_own_request(team):
@@ -899,7 +985,7 @@ def test_the_download_takes_the_filters_and_keeps_the_search_words_out_of_the_lo
     response, rows = download(team.admin, team.workspace, q="alp", category="policies")
 
     assert response.status_code == 200, response.text
-    assert [row[6] for row in rows[1:]] == ["alpha"]
+    assert [row[7] for row in rows[1:]] == ["alpha"]
     assert entries(team.workspace)[-1]["details"] == {
         "filters": {"category": "policies", "name_search": True},
         "rows": 1,
@@ -915,7 +1001,55 @@ def test_the_download_reads_every_page(team, monkeypatch):
 
     _, rows = download(team.admin, team.workspace)
 
-    assert [row[6] for row in rows[1:]] == ["4", "3", "2", "1", "0"]
+    assert [row[7] for row in rows[1:]] == ["4", "3", "2", "1", "0"]
+
+
+def test_a_server_that_returns_short_pages_still_sends_every_row(team, monkeypatch):
+    from policydesk_api.repositories import audit_log as repository
+    from policydesk_api.services import audit_log
+
+    real = repository.list_entries
+    monkeypatch.setattr(audit_log, "EXPORT_PAGE_SIZE", 3)
+    monkeypatch.setattr(repository, "list_entries", lambda client, params: real(client, params)[:1])
+    for index in range(4):
+        seed(team.workspace, target_label=str(index))
+
+    _, rows = download(team.admin, team.workspace)
+
+    assert [row[7] for row in rows[1:]] == ["3", "2", "1", "0"]
+
+
+def test_a_download_that_is_cut_short_fails_instead_of_looking_complete(team, monkeypatch):
+    from policydesk_api.repositories import audit_log as repository
+    from policydesk_api.services import audit_log
+
+    real = repository.list_entries
+
+    def only_the_first_page(client, params):
+        # What a reader demoted part way sees: nothing more.
+        return [] if "p_after_id" in params else real(client, params)
+
+    monkeypatch.setattr(audit_log, "EXPORT_PAGE_SIZE", 2)
+    monkeypatch.setattr(repository, "list_entries", only_the_first_page)
+    for index in range(5):
+        seed(team.workspace, target_label=str(index))
+
+    response, _ = download(team.admin, team.workspace)
+
+    # Refused as a whole: the middleware would close a half-sent file as if it were complete.
+    assert response.status_code == 409, response.text
+    assert "cut short" in response.json()["detail"]
+    assert "content-disposition" not in response.headers
+
+
+def test_counting_is_rate_limited(team, monkeypatch):
+    monkeypatch.setenv("POLICYDESK_AUDIT_COUNT_LIMIT", "2")
+    clear_caches()
+
+    statuses = [read(team.admin, team.workspace, "/count") for _ in range(3)]
+
+    assert [response.status_code for response in statuses] == [200, 200, 429]
+    assert int(statuses[-1].headers["retry-after"]) > 0
 
 
 def test_a_download_over_the_row_limit_or_the_rate_limit_is_refused(team, monkeypatch):

@@ -82,7 +82,10 @@ def list_audit_people(workspace_id: UUID, user: CurrentUser) -> AuditPeople:
     return AuditPeople.model_validate(service.list_people(user, str(workspace_id)))
 
 
-@router.get("/count")
+@router.get(
+    "/count",
+    responses={429: {"model": ErrorResponse, "description": "Too many counts. See `Retry-After`."}},
+)
 def count_audit_log(workspace_id: UUID, user: CurrentUser, filters: Filters) -> AuditCount:
     """How many entries the filters match, to show before a download."""
     return AuditCount.model_validate(service.count_entries(user, str(workspace_id), filters))
@@ -90,9 +93,10 @@ def count_audit_log(workspace_id: UUID, user: CurrentUser, filters: Filters) -> 
 
 _DOWNLOAD_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {
-        "description": "The CSV file, streamed.",
+        "description": "The CSV file.",
         "content": {"text/csv": {"schema": {"type": "string"}}},
     },
+    409: {"model": ErrorResponse, "description": "Fewer entries could be read than were counted."},
     413: {"model": ErrorResponse, "description": "Too many entries match. Narrow the filters."},
     429: {
         "model": ErrorResponse,
@@ -105,8 +109,8 @@ _DOWNLOAD_RESPONSES: dict[int | str, dict[str, Any]] = {
 def download_audit_log(
     workspace_id: UUID, request: Request, user: CurrentUser, filters: Filters
 ) -> StreamingResponse:
-    """The entries matching the filters as CSV. The download is itself recorded."""
-    stream = service.start_download(
+    """The entries matching the filters as CSV. Downloads made in Zentra are recorded."""
+    stream, size = service.start_download(
         user, str(workspace_id), filters, getattr(request.state, "request_id", None)
     )
     filename = f"zentra-audit-log-{datetime.now(UTC).date().isoformat()}.csv"
@@ -115,6 +119,7 @@ def download_audit_log(
         media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Length": str(size),
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },

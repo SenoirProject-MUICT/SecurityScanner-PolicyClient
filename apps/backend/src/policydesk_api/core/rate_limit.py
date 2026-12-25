@@ -163,6 +163,15 @@ def get_audit_export_limiter() -> BoundedRateLimiter:
     )
 
 
+@lru_cache
+def get_audit_count_limiter() -> BoundedRateLimiter:
+    """Audit log counts per person and workspace (see `services.audit_log`)."""
+    settings = get_settings()
+    return BoundedRateLimiter(
+        settings.audit_count_window_seconds, settings.rate_limit_max_tracked_keys
+    )
+
+
 def too_many_attempts(wait_seconds: int) -> HTTPException:
     """The only answer a limited client gets: 429, nothing about any account, and a wait."""
     return HTTPException(

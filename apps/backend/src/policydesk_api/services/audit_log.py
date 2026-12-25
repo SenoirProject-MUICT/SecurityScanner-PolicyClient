@@ -2,19 +2,24 @@
 
 import base64
 import binascii
-import itertools
 import json
 import logging
+import tempfile
 import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from typing import IO
 
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import require_security_admin_or_owner
-from policydesk_api.core.rate_limit import get_audit_export_limiter
+from policydesk_api.core.rate_limit import (
+    RateLimiter,
+    get_audit_count_limiter,
+    get_audit_export_limiter,
+)
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import audit_log as repository
 from policydesk_api.services.training_formats import csv_cell, csv_line
@@ -23,9 +28,10 @@ logger = logging.getLogger("policydesk.api.audit_log")
 
 _PERMISSION = "Only security admins and owners can read the audit log."
 EXPORT_PAGE_SIZE = 1000
+_SPOOL_BYTES = 5 * 1024 * 1024  # a larger file is built on disk
 CSV_HEADER = [
-    "UTC time", "person", "role", "kind", "action", "outcome", "target", "before", "after",
-    "details", "entry ID",
+    "UTC time", "person", "person ID", "role", "kind", "action", "outcome", "target", "target ID",
+    "before", "after", "details", "entry ID",
 ]  # fmt: skip
 
 _limit_lock = threading.Lock()
@@ -114,6 +120,12 @@ def _extent(user: AuthenticatedUser, params: dict) -> dict:
 
 def count_entries(user: AuthenticatedUser, workspace_id: str, filters: dict) -> dict:
     _require_reader(user, workspace_id)
+    _reserve(
+        get_audit_count_limiter(),
+        f"{workspace_id}:{user.id}",
+        get_settings().audit_count_limit,
+        "Too many audit log counts. Try again in a minute.",
+    )
     rows = _extent(user, _rpc_params(workspace_id, filters))["rows"]
     return {"count": rows, "over_limit": rows > get_settings().audit_export_max_rows}
 
@@ -123,17 +135,11 @@ def list_people(user: AuthenticatedUser, workspace_id: str) -> dict:
     return {"items": repository.list_people(user.supabase, workspace_id)}
 
 
-def _reserve_export(user: AuthenticatedUser, workspace_id: str) -> None:
-    limiter = get_audit_export_limiter()
-    key = f"{workspace_id}:{user.id}"
+def _reserve(limiter: RateLimiter, key: str, limit: int, detail: str) -> None:
     with _limit_lock:
-        wait = limiter.retry_after(key, get_settings().audit_export_limit)
+        wait = limiter.retry_after(key, limit)
         if wait is not None:
-            raise HTTPException(
-                status_code=429,
-                detail="Too many audit log downloads. Try again later.",
-                headers={"Retry-After": str(wait)},
-            )
+            raise HTTPException(status_code=429, detail=detail, headers={"Retry-After": str(wait)})
         limiter.record(key)
 
 
@@ -148,11 +154,13 @@ def _csv_row(row: dict) -> str:
     cells = [
         _timestamp(row["occurred_at"]),
         row["actor_name"],
+        row["actor_id"],
         row["actor_role"],
         row["actor_kind"],
         row["action"],
         row["outcome"],
         row["target_label"],
+        row["target_id"],
         _json_cell(details.get("before")),
         _json_cell(details.get("after")),
         _json_cell(others),
@@ -167,20 +175,63 @@ def _rows(user: AuthenticatedUser, params: dict) -> Iterator[dict]:
         page = repository.list_entries(
             user.supabase, {**params, **after, "p_limit": EXPORT_PAGE_SIZE}
         )
-        yield from page
-        if len(page) < EXPORT_PAGE_SIZE:
+        # Only an empty page proves the end: a server may return fewer rows than asked for.
+        if not page:
             return
+        yield from page
         after = {"p_after_occurred_at": page[-1]["occurred_at"], "p_after_id": page[-1]["id"]}
+
+
+def _write_file(
+    user: AuthenticatedUser, params: dict, counted: int, workspace_id: str
+) -> tuple[IO[bytes], int]:
+    """The whole CSV, and its size, before any of it is sent. A file that broke off while being
+    sent would look complete: the HTTP middleware closes the response normally after an error."""
+    file = tempfile.SpooledTemporaryFile(max_size=_SPOOL_BYTES)
+    try:
+        file.write(csv_line(CSV_HEADER).encode())
+        written = 0
+        for row in _rows(user, params):
+            file.write(_csv_row(row).encode())
+            written += 1
+        if written < counted:  # the reader lost access part way, say
+            logger.error(
+                "Audit log export cut short workspace_id=%s rows=%s counted=%s",
+                workspace_id,
+                written,
+                counted,
+            )
+            raise HTTPException(
+                status_code=409, detail="The audit log download was cut short. Try again."
+            )
+        size = file.tell()
+        file.seek(0)
+    except BaseException:
+        file.close()
+        raise
+    return file, size
+
+
+def _chunks(file: IO[bytes]) -> Iterator[bytes]:
+    with file:
+        while chunk := file.read(64 * 1024):
+            yield chunk
 
 
 def start_download(
     user: AuthenticatedUser, workspace_id: str, filters: dict, request_id: str | None
-) -> Iterator[bytes]:
-    """Check, record and open a CSV download. Without its entry, nothing is returned."""
+) -> tuple[Iterator[bytes], int]:
+    """Check, record and build a CSV download; returns it with its size. Without its entry,
+    nothing is returned."""
     _require_reader(user, workspace_id)
     # Counted before any database work and never given back, so a refused download (413) still
     # uses the allowance and a person cannot make the database count entries over and over.
-    _reserve_export(user, workspace_id)
+    _reserve(
+        get_audit_export_limiter(),
+        f"{workspace_id}:{user.id}",
+        get_settings().audit_export_limit,
+        "Too many audit log downloads. Try again later.",
+    )
     limit = get_settings().audit_export_max_rows
     params = _rpc_params(workspace_id, filters)
     extent = _extent(user, params)
@@ -202,17 +253,13 @@ def start_download(
         {"filters": recorded, "rows": extent["rows"]},
     )
     # p_max_id keeps out this export's own entry and anything written after the count.
-    lines = itertools.chain(
-        [csv_line(CSV_HEADER)],
-        (_csv_row(row) for row in _rows(user, {**params, "p_max_id": extent["max_id"]})),
+    file, size = _write_file(
+        user, {**params, "p_max_id": extent["max_id"]}, extent["rows"], workspace_id
     )
-    stream = (line.encode() for line in lines)
-    # Read the first rows now, so a failure to read is an error and not a download that breaks.
-    head = list(itertools.islice(stream, 2))
     logger.info(
         "Audit log export workspace_id=%s actor_id=%s rows=%s",
         workspace_id,
         user.id,
         extent["rows"],
     )
-    return itertools.chain(head, stream)
+    return _chunks(file), size

@@ -7,6 +7,7 @@ without holding the whole export in memory. File text is exported exactly as cap
 import csv
 import io
 import json
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -128,8 +129,11 @@ CSV_HEADER = [
     "reason", "reviewer", "disagreement", "excluded", "complete",
 ]  # fmt: skip
 
-# A cell that starts with one of these is read as a formula by spreadsheet programs.
-_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+# The characters a spreadsheet reads as the start of a formula, with their full-width forms.
+_FORMULA_CHARS = "=+-@\uff1d\uff0b\uff0d\uff20"
+_FORMULA_STARTS = (*_FORMULA_CHARS, "\t", "\r", "\n")
+# A spreadsheet that splits on semicolons or tabs, or a line break, starts a new cell mid-value.
+_FORMULA_INSIDE = re.compile(rf"([;\t\r\n] *)(?=[{re.escape(_FORMULA_CHARS)}])")
 
 
 def csv_cell(value: Any) -> str:
@@ -137,7 +141,7 @@ def csv_cell(value: Any) -> str:
         return ""
     if isinstance(value, bool):
         return "true" if value else "false"
-    text = str(value)
+    text = _FORMULA_INSIDE.sub(r"\1'", str(value))
     return "'" + text if text.startswith(_FORMULA_STARTS) else text
 
 
