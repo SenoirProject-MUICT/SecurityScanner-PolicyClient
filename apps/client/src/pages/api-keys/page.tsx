@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, Clock, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { MainPage, MainPageHeader } from '@/components/main-page'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -153,7 +154,7 @@ export function ApiKeysPage() {
   // No access (reviewer or 403 revoked access mid-session).
   if (!roleLoading && (!hasAccess || accessDenied)) {
     return (
-      <div className="api-keys-page">
+      <MainPage className="api-keys-page">
         <StateView
           kind="no-access"
           headingLevel={1}
@@ -162,7 +163,7 @@ export function ApiKeysPage() {
           action={{ label: 'Back to policies', onClick: () => navigate('/policies') }}
           secondaryAction={{ label: 'Read the API guide', href: '/help/api', newTab: true }}
         />
-      </div>
+      </MainPage>
     )
   }
 
@@ -181,18 +182,16 @@ export function ApiKeysPage() {
   )
 
   return (
-    <div className="api-keys-page">
-      <header className="api-keys-header">
-        <div className="api-keys-heading">
-          <h1>API keys</h1>
-          <p>
-            Read-only keys for your tools.{' '}
-            <a className="api-keys-link whitespace-nowrap" href="/help/api" {...newTabProps('How to use a key')}>
-              How to use a key
-            </a>
-          </p>
-        </div>
-        <div className="api-keys-header-actions">
+    <MainPage className="api-keys-page">
+      <MainPageHeader
+        title="API keys"
+        description={<p>
+          Read-only keys for your tools.{' '}
+          <a className="api-keys-link whitespace-nowrap" href="/help/api" {...newTabProps('How to use a key')}>
+            How to use a key
+          </a>
+        </p>}
+        actions={<>
           <span className={`api-keys-capacity${atCap ? ' is-full' : ''}`}>
             <strong>{hasLoaded ? counts.active : '—'}</strong> of {API_KEY_MAX_ACTIVE} active keys
           </span>
@@ -206,8 +205,8 @@ export function ApiKeysPage() {
               </Tooltip>
             ) : createButton
           )}
-        </div>
-      </header>
+        </>}
+      />
 
       {atCap && (
         <p className="api-keys-limit-line">
@@ -421,6 +420,6 @@ export function ApiKeysPage() {
         onRevoked={(key) => toast.success(`Revoked ‘${key.name}’.`)}
         onForbidden={handleForbidden}
       />
-    </div>
+    </MainPage>
   )
 }

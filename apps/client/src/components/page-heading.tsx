@@ -12,7 +12,7 @@ type PageHeadingProps = {
   className?: string
 }
 
-/** The shared page header: title (24/32, 20/28 on a phone), a muted line, and actions on the right. */
+/** The header of a detail page (sidebar pages use MainPageHeader): title (24/32, 20/28 on a phone), a muted line, and actions on the right. */
 export function PageHeading({ title, description, actions, className, titleRef }: PageHeadingProps) {
   return <header className={cn('mb-5 flex items-start justify-between gap-3 sm:mb-8', className)}>
     <div className="flex min-w-0 flex-col gap-1">

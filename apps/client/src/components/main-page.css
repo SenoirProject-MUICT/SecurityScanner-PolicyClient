@@ -1,0 +1,16 @@
+/* The title row shared by the sidebar pages. */
+.main-page { width: 100%; min-width: 0; }
+.main-page-header { --main-page-muted: var(--text-secondary); margin-bottom: 14px; }
+.dark .main-page-header { --main-page-muted: var(--text-muted); }
+.main-page-title-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; }
+.main-page-title { display: flex; min-width: 0; min-height: 34px; align-items: center; }
+.main-page-title-line { display: flex; min-width: 0; align-items: baseline; gap: 8px; }
+.main-page-title-line h1 { margin: 0; color: var(--text-primary); font-size: 18px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }
+.main-page-count { color: var(--main-page-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+/* A 44px box that takes 34px of room: buttons of either height stay centred on the title line. */
+.main-page-actions { display: flex; min-height: 44px; align-items: center; justify-content: flex-end; gap: 8px; margin-block: -5px; margin-left: auto; }
+.main-page-description { max-width: 60ch; color: var(--main-page-muted); font-size: 13px; line-height: 1.5; }
+/* Phone buttons are 44px tall and reach 5px below the title row; keep the line under it clear of them. */
+@media (max-width: 639px) {
+  .main-page-description { margin-top: 8px; }
+}

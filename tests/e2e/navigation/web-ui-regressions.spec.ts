@@ -58,7 +58,7 @@ test.describe('load error states', () => {
 
     await expect(page.getByRole('alert')).toBeVisible()
     await expect(page.getByText('No labels yet')).toHaveCount(0)
-    await expect(page.locator('.labels-total')).toHaveText('—')
+    await expect(page.locator('.main-page-count')).toHaveText('—')
     const retry = page.getByRole('button', { name: 'Try again' })
     await expect(retry).toBeVisible()
 
@@ -96,7 +96,7 @@ test.describe('load error states', () => {
     await expect(page.getByRole('alert')).toBeVisible()
     await expect(page.getByText('Your library is ready')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Create first policy' })).toHaveCount(0)
-    await expect(page.locator('.library-total')).toContainText('—')
+    await expect(page.locator('.main-page-count')).toContainText('—')
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
 
     // Check Overview while policy load is still failing.

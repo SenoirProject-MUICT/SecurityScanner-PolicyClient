@@ -27,7 +27,7 @@ export function TrainingDetailPage() {
   })
   const training = withWorkspaceId('/training-data', workspaceId)
 
-  return <div className="training-page">
+  return <div className="training-page training-detail">
     <Link to={{ pathname: training, search }} className="training-back"><ArrowLeft aria-hidden="true" />Training data</Link>
     {detail.isPending && <div className="training-detail-grid" role="status" aria-label="Loading training sample">
       <Skeleton className="h-64 w-full" /><Skeleton className="h-96 w-full" />
