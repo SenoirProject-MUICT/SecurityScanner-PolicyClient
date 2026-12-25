@@ -85,7 +85,7 @@ function HelpTip({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave, onReloadLatest }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'> & { labels?: string[] }; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number) => Promise<Policy>; onReloadLatest?: () => Promise<Policy | undefined> }) {
-  const { labels } = useLabels()
+  const { labels, refetchNames } = useLabels()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const navigate = useWorkspaceNavigate()
   const [labelDialogOpen, setLabelDialogOpen] = useState(false)
@@ -100,6 +100,9 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   const [savingAs, setSavingAs] = useState<PolicySubmitStatus | null>(null)
   const [baseVersion, setBaseVersion] = useState<number | null>(null)
   const [conflictMessage, setConflictMessage] = useState('')
+  // The labels this edit started from: the server applies only what changed since, so renames stay.
+  const [baseLabels, setBaseLabels] = useState<string[]>([])
+  const [labelError, setLabelError] = useState('')
   const [isReloading, setIsReloading] = useState(false)
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false)
   const [discarding, setDiscarding] = useState(false)
@@ -140,7 +143,9 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     if (wasOpenRef.current) return
     wasOpenRef.current = true
     setBaseVersion(policy?.version ?? null)
+    setBaseLabels(policy?.labels ?? [])
     setConflictMessage('')
+    setLabelError('')
     form.reset(policy ? toFormValues(policy) : { ...emptyValues, ...starter, labels: starter?.labels ? [...starter.labels] : [] })
   }, [open, policy, starter, form])
 
@@ -199,15 +204,25 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     submitControllerRef.current = controller
     flushSync(() => setSavingAs(status))
     setConflictMessage('')
+    setLabelError('')
     try {
       await onSave({
         name: values.name.trim(), description: values.description.trim(), labels: values.labels, severity: values.severity,
         status, effectiveFrom: values.duration === 'range' ? values.effectiveFrom : null,
         effectiveUntil: values.duration === 'range' ? values.effectiveUntil : null,
+        baseLabels: policy ? baseLabels : undefined,
       }, controller.signal, baseVersion ?? undefined)
     } catch (error) {
       if (!controller.signal.aborted && error instanceof ApiError && error.status === HttpStatus.Conflict) {
-        setConflictMessage(error.message)
+        if (error.reason === 'label_changed') {
+          await loadCurrentLabels(values.labels, controller.signal)
+          if (!controller.signal.aborted) {
+            setLabelError(error.message)
+            labelTriggerRef.current?.focus()
+          }
+        } else {
+          setConflictMessage(error.message)
+        }
       }
     } finally {
       if (submitControllerRef.current === controller) {
@@ -215,6 +230,24 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
         setSavingAs(null)
       }
     }
+  }
+
+  /** Shows the policy's labels as they are now, keeping the person's additions and removals that still make sense. */
+  async function loadCurrentLabels(chosen: string[], signal: AbortSignal) {
+    // Policies first: the names are read from the refetched list.
+    const latest = await onReloadLatest?.()
+    const names = await refetchNames()
+    if (!latest || signal.aborted) return
+    const key = (label: string) => label.toLocaleLowerCase()
+    const chosenKeys = new Set(chosen.map(key))
+    const baseKeys = new Set(baseLabels.map(key))
+    const removedKeys = new Set(baseLabels.map(key).filter((label) => !chosenKeys.has(label)))
+    const existingKeys = new Set([...names, ...latest.labels].map(key))
+    const kept = latest.labels.filter((label) => !removedKeys.has(key(label)))
+    const keptKeys = new Set(kept.map(key))
+    const added = chosen.filter((label) => !baseKeys.has(key(label)) && !keptKeys.has(key(label)) && existingKeys.has(key(label)))
+    form.setValue('labels', [...kept, ...added], { shouldDirty: true })
+    setBaseLabels(latest.labels)
   }
 
   function focusFirstInvalid() {
@@ -275,7 +308,9 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
       const latest = await onReloadLatest()
       if (latest) {
         setBaseVersion(latest.version)
+        setBaseLabels(latest.labels)
         setConflictMessage('')
+        setLabelError('')
         form.reset(toFormValues(latest))
       }
     } finally { setIsReloading(false) }
@@ -380,9 +415,9 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
               </div>
               <FieldDescription id="policy-severity-help">How serious it is if this policy is broken.</FieldDescription>
             </Field>
-            <Field>
+            <Field aria-labelledby="policy-labels-label">
               <div className="policy-field-head">
-                <span className="policy-field-label">Labels <span className="optional-label">Optional</span></span>
+                <span className="policy-field-label" id="policy-labels-label">Labels <span className="optional-label">Optional</span></span>
                 <HelpTip label="What are labels?">
                   <p><strong>Labels</strong> group related policies, like “Security” or “Privacy”, so your team can filter the policy list and find them later. They don’t change what the policy checks.</p>
                 </HelpTip>
@@ -395,6 +430,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
                 <Button type="button" variant="outline" size="icon" className="label-settings-button" aria-label="Manage labels" title="Manage labels" onClick={() => navigate('/labels')}><Settings2 /></Button>
               </div>
               <FieldDescription>Pick from labels in this workspace.</FieldDescription>
+              {labelError && <FieldError>{labelError}</FieldError>}
             </Field>
           </div>
 
