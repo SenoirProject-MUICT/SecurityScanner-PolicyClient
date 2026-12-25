@@ -12,13 +12,13 @@ from typing import IO
 _MEMORY_BYTES = 5 * 1024 * 1024  # a larger file is built on disk
 
 
-def whole_file(chunks: Iterable[str]) -> tuple[Iterator[bytes], int]:
+def whole_file(chunks: Iterable[str | bytes]) -> tuple[Iterator[bytes], int]:
     """The file made of `chunks`, ready to stream, and its size for `Content-Length`. Whatever
     `chunks` raises comes out of this call, before anything has been sent."""
     file = tempfile.SpooledTemporaryFile(max_size=_MEMORY_BYTES)
     try:
         for chunk in chunks:
-            file.write(chunk.encode())
+            file.write(chunk.encode() if isinstance(chunk, str) else chunk)
         size = file.tell()
         file.seek(0)
     except BaseException:
