@@ -296,13 +296,19 @@ const switches = new Map<string, Field>([
 /** An entry that GitHub caused may say which delivery it came with, whatever was changed. */
 const delivery: Field = ['delivery_id', 'GitHub delivery', text]
 
-/** The fields of an open entry, leaving out every empty one. */
+const isEmpty = (value: unknown) => value === null || value === '' || (Array.isArray(value) && value.length === 0)
+
+/** The fields of an open entry, leaving out every empty one. A value that was removed or first set reads "None" on that side. */
 export function detailRows(entry: AuditEntry): DetailRow[] {
   const toggle = switches.get(entry.action)
   const known = [...(toggle ? [toggle] : []), ...(fields.get(entry.action.split('.')[0]) ?? []), delivery]
   return known.flatMap(([key, label, one]): DetailRow[] => {
     const old = one(before(entry.details, key), before(entry.details, `${key}_total`))
     const next = one(after(entry.details, key), after(entry.details, `${key}_total`))
+    // Without this a cleared date would read like a date that is set.
+    const changed = key in part(entry.details, 'before') && key in part(entry.details, 'after')
+    if (changed && next === null && old !== null && isEmpty(after(entry.details, key))) return [{ label, before: old, after: 'None' }]
+    if (changed && old === null && next !== null && isEmpty(before(entry.details, key))) return [{ label, before: 'None', after: next }]
     if (old !== null && next !== null && old !== next) return [{ label, before: old, after: next }]
     const value = next ?? old
     return value === null ? [] : [{ label, value }]

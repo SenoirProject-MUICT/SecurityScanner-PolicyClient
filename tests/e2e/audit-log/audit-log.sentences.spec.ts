@@ -179,6 +179,17 @@ test.describe('Audit log sentences', () => {
     expect(say(entry('github.suspended', { details: { delivery_id: '72d3-11' } }))).not.toContain('72d3')
   })
 
+  test('says when a value was removed or first set, never showing the old one as current @regression', () => {
+    const rows = (before: Record<string, unknown>, after: Record<string, unknown>) => detailRows(entry('policy.edited', { details: change(before, after) }))
+    expect(rows({ effective_until: '2027-01-15' }, { effective_until: null })).toEqual([{ label: 'Effective until', before: '15 January 2027', after: 'None' }])
+    expect(rows({ labels: ['a'], labels_total: 1 }, { labels: [], labels_total: 0 })).toEqual([{ label: 'Labels', before: 'a', after: 'None' }])
+    expect(rows({ effective_from: null }, { effective_from: '2027-01-15' })).toEqual([{ label: 'Effective from', before: 'None', after: '15 January 2027' }])
+    expect(detailRows(entry('review.taken', { details: change({ assignee: null }, { assignee: 'Mina' }) }))).toEqual([{ label: 'Reviewer', before: 'None', after: 'Mina' }])
+    expect(rows({ labels: [] }, { labels: null })).toEqual([])
+    // A value of the wrong shape is not an empty one.
+    expect(rows({ severity: 'high' }, { severity: { nested: true } })).toEqual([{ label: 'Severity', value: 'High' }])
+  })
+
   test('never lists a key, code, email, or text the server should not have sent @regression', () => {
     const hostile = { key: 'zk_live_abc', prefix: 'zk_', hash: 'deadbeef', code: 'JOIN-1234', code_id: 'c1', email: 'a@b.co', content: 'policy text', note: 'a note', reason: 'why', definition: 'def', sample_id: 's1' }
     for (const [action] of sentences) {
