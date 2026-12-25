@@ -48,6 +48,7 @@ export const ApiRoute = {
   labels: {
     collection: '/labels',
     item: (id: string) => `/labels/${encodeURIComponent(id)}`,
+    merge: (id: string) => `/labels/${encodeURIComponent(id)}/merge`,
   },
   apiKeys: {
     collection: '/api-keys',

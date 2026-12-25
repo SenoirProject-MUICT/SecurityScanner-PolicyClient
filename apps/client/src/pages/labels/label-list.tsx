@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowUpRight, Pencil, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Merge, Pencil, Trash2 } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { LabelDot } from '@/components/label-dot'
@@ -11,6 +11,8 @@ type Actions = {
   onSelect: (entry: LabelEntry, reveal?: boolean) => void
   onEdit: (entry: LabelEntry) => void
   onDelete: (entry: LabelEntry) => void
+  /** Missing when there is no other label. */
+  onMerge?: (entry: LabelEntry) => void
   onShowPolicies: (entry: LabelEntry) => void
 }
 
@@ -54,7 +56,7 @@ type RowProps = Actions & {
   onArrow: (event: KeyboardEvent) => void
 }
 
-function LabelRow({ entry, open, tabStop, countsKnown, narrow, canManage, onSelect, onEdit, onDelete, onShowPolicies, onArrow }: RowProps) {
+function LabelRow({ entry, open, tabStop, countsKnown, narrow, canManage, onSelect, onEdit, onDelete, onMerge, onShowPolicies, onArrow }: RowProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   // Edit and Delete move focus elsewhere, so the menu must not take it back.
   const returnFocus = useRef(true)
@@ -95,6 +97,7 @@ function LabelRow({ entry, open, tabStop, countsKnown, narrow, canManage, onSele
       }
     }}>
       {canManage && <ContextMenuItem onClick={() => handOff(onEdit)}><Pencil aria-hidden="true" />Edit<ContextMenuShortcut aria-hidden="true">E</ContextMenuShortcut></ContextMenuItem>}
+      {canManage && onMerge && <ContextMenuItem disabled={count === undefined} onClick={() => handOff(onMerge)}><Merge aria-hidden="true" />Merge into another label…</ContextMenuItem>}
       {Boolean(count) && <ContextMenuItem onClick={() => onShowPolicies(entry)}><ArrowUpRight aria-hidden="true" />Show in Policies</ContextMenuItem>}
       {canManage && <>
         <ContextMenuSeparator />

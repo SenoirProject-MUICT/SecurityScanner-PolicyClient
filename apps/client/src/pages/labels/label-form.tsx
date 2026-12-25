@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiError } from '@/libs/api/client'
-import { DuplicateName } from './types'
+import { DuplicateName, LABEL_GONE, sameName } from './types'
 
 /** The seven set colours, with the names they are spoken and shown by. */
 const COLORS = { green: 'Green', teal: 'Teal', blue: 'Blue', purple: 'Purple', rose: 'Rose', amber: 'Amber', grey: 'Grey' } as const
@@ -44,15 +44,19 @@ type Props = {
   onSubmit: (values: LabelValues) => Promise<void>
   onCancel: () => void
   onOpenExisting: (name: string) => void
+  /** Given for a label being edited: the way out of a taken name is to merge into its owner. */
+  onMergeInto?: (name: string) => void
 }
 
 /** Creates or edits a label: in the right half of the page, or in a sheet on a phone. */
-export function LabelForm({ title, initial, hint, submitLabel, pendingLabel, sheet, onSubmit, onCancel, onOpenExisting }: Props) {
+export function LabelForm({ title, initial, hint, submitLabel, pendingLabel, sheet, onSubmit, onCancel, onOpenExisting, onMergeInto }: Props) {
   const { register, handleSubmit, setError, setFocus, getValues, control, formState: { errors, isSubmitting } } = useForm<LabelValues>({ resolver: zodResolver(schema), defaultValues: initial })
   const [color, description] = useWatch({ control, name: ['color', 'description'] })
   const [existing, setExisting] = useState('')
   const id = useId()
   const error = errors.name?.message
+  // Another spelling of the edited label is that label, so there is nothing to merge it into.
+  const merge = onMergeInto && !sameName(existing, initial.name) ? onMergeInto : undefined
   const left = DESCRIPTION_LIMIT - length(description.trim())
 
   const focusName = () => setFocus('name', { shouldSelect: true })
@@ -81,8 +85,7 @@ export function LabelForm({ title, initial, hint, submitLabel, pendingLabel, she
       <Input id={`${id}-name`} autoComplete="off" placeholder="For example, Privacy" aria-invalid={Boolean(error)} aria-describedby={`${id}-name-note`} {...register('name')} />
       {error
         ? <p id={`${id}-name-note`} className="labels-form-error" role="alert"><CircleAlert aria-hidden="true" /><span>{error}
-          {/* Merging has no screen yet; on an edit, its "Merge into" link belongs here in place of this one. */}
-          {errors.name?.type === 'duplicate' && <> <button type="button" className="labels-form-link" onClick={() => onOpenExisting(existing)}>Open it</button></>}
+          {errors.name?.type === 'duplicate' && <> <button type="button" className="labels-form-link" onClick={() => (merge ?? onOpenExisting)(existing)}>{merge ? `Merge into “${existing}”` : 'Open it'}</button></>}
         </span></p>
         : <p id={`${id}-name-note`} className="labels-form-hint">{hint}</p>}
     </div>
@@ -124,7 +127,7 @@ export function LabelForm({ title, initial, hint, submitLabel, pendingLabel, she
 /** A refusal from the server says why; anything else is a save that did not get through. */
 function failureMessage(cause: unknown) {
   if (!(cause instanceof ApiError) || cause.status >= 500) return SAVE_FAILED
-  return cause.status === 404 ? 'This label no longer exists. Someone may have merged or deleted it.' : cause.message
+  return cause.status === 404 ? LABEL_GONE : cause.message
 }
 
 const openLabelIn = (location: { search: string }) => new URLSearchParams(location.search).get('label')

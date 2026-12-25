@@ -1,33 +1,46 @@
+import { useRef } from 'react'
+import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { policyCountText } from './types'
+import { getPolicyLifecycle } from '@/libs/policies'
+import { formatPolicyDisplayName } from '@/libs/policies/display-name'
+import { LabelWindowError, type LabelWindowProps } from './label-window'
+import type { LabelEntry } from './types'
 
-type Props = {
-  open: boolean
-  name: string
-  count: number
-  isDeleting: boolean
-  onClose: () => void
+const NAMED = 3
+
+type Props = LabelWindowProps & {
+  entry: LabelEntry
   onDelete: () => void
-  onShowPolicies: () => void
-  /** Where focus goes once the window closes. `false` leaves it to the page. */
-  finalFocus: () => HTMLElement | false
+  /** Missing when there is nothing to merge into. */
+  onMerge?: () => void
 }
 
-export function DeleteLabelDialog({ open, name, count, isDeleting, onClose, onDelete, onShowPolicies, finalFocus }: Props) {
+export function DeleteLabelDialog({ open, entry, isSaving, error, onClose, onDelete, onMerge, finalFocus }: Props) {
+  const cancel = useRef<HTMLButtonElement>(null)
+  const { name, policies } = entry
+  const count = policies.length
+
   return <AlertDialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-    <AlertDialogContent finalFocus={finalFocus}>
+    <AlertDialogContent className="labels-window" initialFocus={cancel} finalFocus={finalFocus}>
       <AlertDialogHeader>
-        <AlertDialogTitle>{count ? `“${name}” is used by ${policyCountText(count)}` : `Delete “${name}”?`}</AlertDialogTitle>
-        <AlertDialogDescription>{count
-          ? `Take the label off ${count === 1 ? 'that policy' : 'those policies'} first. Then you can delete it here.`
-          : 'No policies use it. You can’t undo this.'}</AlertDialogDescription>
+        <AlertDialogTitle>Delete “{name}”?</AlertDialogTitle>
+        <AlertDialogDescription>{count === 0
+          ? 'No policies use it. You can’t undo this.'
+          : `${count === 1 ? 'One policy loses this label. The policy itself stays' : `${count} policies lose this label. The policies themselves stay`}, and anything approved stays approved.`}</AlertDialogDescription>
       </AlertDialogHeader>
+      {count > 0 && <>
+        <ul className="labels-window-names">
+          {policies.slice(0, NAMED).map((policy) => <li key={policy.id}><PolicyStatusMark status={getPolicyLifecycle(policy)} /><span>{formatPolicyDisplayName(policy.name)}</span></li>)}
+          {count > NAMED && <li>and {count - NAMED} more</li>}
+        </ul>
+        <p className="labels-window-text">You can’t undo this.</p>
+      </>}
+      <LabelWindowError message={error} />
       <AlertDialogFooter>
-        <AlertDialogCancel>{count ? 'Close' : 'Cancel'}</AlertDialogCancel>
-        {count
-          ? <Button onClick={onShowPolicies}>View {policyCountText(count)}</Button>
-          : <Button variant="destructive" disabled={isDeleting} onClick={onDelete}>{isDeleting ? 'Deleting…' : 'Delete label'}</Button>}
+        {count > 0 && onMerge && <button type="button" className="labels-form-link labels-window-instead" disabled={isSaving} onClick={onMerge}>Merge it instead</button>}
+        <AlertDialogCancel ref={cancel} disabled={isSaving}>Cancel</AlertDialogCancel>
+        <Button variant="destructive" disabled={isSaving} onClick={onDelete}>{isSaving ? 'Deleting…' : 'Delete label'}</Button>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>
