@@ -28,7 +28,7 @@ type Props = {
 
 /** Creates or renames a label, in the right half of the page. */
 export function LabelForm({ title, initialName = '', hint, submitLabel, pendingLabel, onSubmit, onCancel }: Props) {
-  const { register, handleSubmit, setError, setFocus, formState: { errors, isSubmitting, isDirty } } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { name: initialName } })
+  const { register, handleSubmit, setError, setFocus, getValues, formState: { errors, isSubmitting } } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { name: initialName } })
   const headingId = useId()
   const inputId = useId()
   const messageId = useId()
@@ -63,15 +63,19 @@ export function LabelForm({ title, initialName = '', hint, submitLabel, pendingL
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
-    {isDirty && !isSubmitting && <LeaveQuestion />}
+    <LeaveQuestion hasChanges={() => !isSubmitting && getValues('name') !== initialName} />
   </section>
 }
 
 const openLabelIn = (location: { search: string }) => new URLSearchParams(location.search).get('label')
 
-/** Asks before Back drops what was typed. Mounted only then: the router honours one blocker at a time. */
-function LeaveQuestion() {
-  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => historyAction === 'POP'
+/**
+ * Asks before Back drops what was typed. It is registered with the form, not with the first keystroke: registering
+ * takes two effects, and a quick Back would slip past. The router honours one blocker at a time; Settings, opening
+ * over the form, registers later and takes over while it has changes.
+ */
+function LeaveQuestion({ hasChanges }: { hasChanges: () => boolean }) {
+  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) => historyAction === 'POP' && hasChanges()
     && (currentLocation.pathname !== nextLocation.pathname || openLabelIn(currentLocation) !== openLabelIn(nextLocation)))
 
   return <AlertDialog open={blocker.state === 'blocked'} onOpenChange={(open) => { if (!open) blocker.reset?.() }}>

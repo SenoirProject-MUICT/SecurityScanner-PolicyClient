@@ -16,7 +16,7 @@ test.describe('Labels on a phone', () => {
     await expect(labelRow(page, 'Security')).toContainText(SIGN_IN)
     await expect(labelRow(page, 'Compliance')).not.toHaveAttribute('aria-current')
     await expect(openLabel(page, 'Compliance')).toHaveCount(0)
-    expect((await labelRow(page, 'Security').boundingBox())!.height).toBeGreaterThanOrEqual(54)
+    expect(Math.round((await labelRow(page, 'Security').boundingBox())!.height)).toBeGreaterThanOrEqual(54)
 
     await labelRow(page, 'Security').tap()
     await expect(labelHeading(page, 'Security')).toBeInViewport()
@@ -114,13 +114,14 @@ test.describe('Labels on a phone', () => {
   test('keeps the main buttons within reach at the bottom @mobile @a11y', async ({ page }) => {
     await open(page)
     const create = (await page.getByRole('button', { name: 'New label' }).boundingBox())!
-    expect(create.width).toBe(40)
-    expect(create.height).toBe(40)
+    // Boxes are floating point: a 40px button can measure 39.9996.
+    expect(create.width).toBeCloseTo(40, 1)
+    expect(create.height).toBeCloseTo(40, 1)
 
     await labelRow(page, 'Compliance').tap()
     for (const button of [editButton(page), moreActions(page, 'Compliance')]) {
       const box = (await button.boundingBox())!
-      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(Math.round(box.height)).toBeGreaterThanOrEqual(44)
       // The actions end at the foot of the screen, with no strip below them.
       expect(box.y + box.height).toBeGreaterThan(844 - 24)
       await expect(button).toBeInViewport({ ratio: 1 })
