@@ -24,6 +24,7 @@ export const mockLabelRepository: LabelRepository = {
     return scoped
   },
   async create(name, ownerId, createdBy, workspaceId) {
+    await simulateMockLoading('labels-create')
     const current = readLabels().filter((label) => label.workspaceId === workspaceId)
     if (current.some((label) => label.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new Error('A label with this name already exists.')
     const label: PolicyLabel = { id: crypto.randomUUID(), workspaceId, name, ownerId, createdBy, createdAt: new Date().toISOString() }

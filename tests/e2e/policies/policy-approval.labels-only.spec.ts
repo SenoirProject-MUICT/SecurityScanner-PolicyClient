@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { heading, openPolicy } from '../support/app'
 import { expect, test, type Mode, type StackTeam, type Team } from '../support/fixtures'
-import { nameField, rowMenu } from '../support/labels'
+import { editButton, labelRow, nameField } from '../support/labels'
 import { api } from '../support/stack'
 
 test.beforeEach(async ({ team }) => {
@@ -55,11 +55,11 @@ async function renameLabel(page: Page, team: Team, mode: Mode, from: string, to:
     return
   }
   await page.goto(`/${team.workspaceId}/labels`)
-  await rowMenu(page, from).click()
-  await page.getByRole('menuitem', { name: 'Rename' }).click()
+  await labelRow(page, from).click()
+  await editButton(page).click()
   await nameField(page).fill(to)
   await nameField(page).press('Enter')
-  await expect(page.getByRole('button', { name: `Rename ${to}` })).toBeVisible()
+  await expect(labelRow(page, to)).toBeVisible()
 }
 
 const lifecycle = (page: Page) => page.getByRole('complementary', { name: 'Lifecycle' })
