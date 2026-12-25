@@ -258,3 +258,25 @@ def test_saving_a_policy_adds_the_labels_the_library_does_not_have(team):
     )
     assert updated.status_code == 200, updated.text
     assert sorted(listed(team.member, team.workspace)) == ["GDPR", "Privacy", "Security"]
+
+
+def test_a_save_that_sends_only_label_changes_fills_the_library_too(team, db):
+    create(team.admin, team.workspace, "Privacy")
+    policy = team.admin.policy(team.workspace, labels=["Security"])
+    assert db.delete("policy_labels", workspace_id=team.workspace, name="Security").is_success
+
+    saved = team.admin.put(
+        f"/policies/{policy['id']}",
+        team.workspace,
+        json={
+            "name": "Passwords",
+            "status": "active",
+            "labels": ["Security", "Privacy"],
+            "baseLabels": ["Security"],
+            "expectedVersion": policy["version"],
+        },
+    )
+
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["labels"] == ["Security", "Privacy"]
+    assert sorted(listed(team.member, team.workspace)) == ["Privacy", "Security"]
