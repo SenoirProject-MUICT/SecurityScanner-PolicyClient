@@ -49,13 +49,39 @@
 .labels-show-more { margin: 12px 0 0 20px; }
 
 .labels-form { display: grid; max-width: 480px; gap: 20px; }
-.labels-field { display: grid; gap: 6px; }
-.labels-field label { color: var(--text-primary); font-size: 13px; font-weight: 500; }
+.labels-field { display: grid; min-width: 0; gap: 7px; }
+.labels-field label, .labels-field-name { margin: 0; color: var(--text-primary); font-size: 13px; font-weight: 500; }
+.labels-field-name { display: flex; justify-content: space-between; gap: 6px; }
+.labels-field-name > span { color: var(--text-muted); font-size: 12.5px; font-weight: 400; }
 .labels-field input { height: 38px; border-radius: 10px; font-size: 14px; }
+.labels-field textarea { min-height: 76px; border-radius: 10px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.labels-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.labels-swatch { position: relative; display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; cursor: pointer; }
+.labels-swatch:has(:checked) { box-shadow: inset 0 0 0 2px var(--text-primary); }
+.labels-swatch:has(:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* The radio covers its circle: it takes the taps and keys, and the circle is what shows. */
+.labels-field .labels-swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.labels-swatch .labels-dot { display: grid; width: 22px; height: 22px; place-items: center; color: var(--background); pointer-events: none; }
+.labels-swatch svg { width: 13px; height: 13px; stroke-width: 3; }
 .labels-form-hint, .labels-form-error { margin: 0; color: var(--text-muted); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .labels-form-error { display: flex; align-items: flex-start; gap: 6px; color: var(--danger-text); }
-.labels-form-error svg { width: 14px; height: 14px; margin-top: 2px; }
+.labels-form-error > span { min-width: 0; }
+.labels-form-error svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.labels-form-link { padding: 0; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; cursor: pointer; }
+.labels-form-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 .labels-form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* The sheet is rendered outside the page, so these are not scoped to it. */
+.labels-sheet[data-side="bottom"] { max-height: 85dvh; overflow-y: auto; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+.labels-sheet .labels-form { width: 100%; max-width: 480px; margin-inline: auto; }
+.labels-sheet .labels-form-title { font-size: 18px; font-weight: 600; }
+/* Below 16px a phone zooms into the field. */
+.labels-sheet .labels-field input, .labels-sheet .labels-field textarea { font-size: 16px; }
+.labels-sheet .labels-field > input { height: 44px; }
+.labels-sheet .labels-swatches { gap: 0; margin-left: -9px; }
+.labels-sheet .labels-swatch { width: 44px; height: 44px; }
+.labels-sheet .labels-swatch .labels-dot { width: 26px; height: 26px; }
+.labels-sheet .labels-form-actions > button { flex: 1; height: 44px; }
 
 .labels-page > div > .state-notice { margin-bottom: 14px; }
 .labels-toolbar-skeleton { padding-block: 6px 14px; }

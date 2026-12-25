@@ -3,6 +3,8 @@ import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
 import { addMockHistory, labelChangeNote } from '@/libs/policies/mock-history'
 import { getMockWorkspaceAccess, getMockWorkspaceId } from '@/libs/workspaces/mock'
 import { BRAND } from '@/constants/brand'
+import { ApiError } from '@/libs/api/client'
+import { labelColor } from './tone'
 
 const storageKey = 'policy-desk.labels.v1'
 // Workspaces whose last label was deleted. They stay empty instead of getting the starting labels again.
@@ -26,21 +28,25 @@ export const mockLabelRepository: LabelRepository = {
     }
     return scoped
   },
-  async create(name, ownerId, createdBy, workspaceId) {
+  async create({ name, color, description = '' }, ownerId, createdBy, workspaceId) {
     await simulateMockLoading('labels-create')
+    failMockRequest('labels-create')
     const current = readLabels().filter((label) => label.workspaceId === workspaceId)
-    if (current.some((label) => label.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new Error('A label with this name already exists.')
-    const label: PolicyLabel = { id: crypto.randomUUID(), workspaceId, name, ownerId, createdBy, createdAt: new Date().toISOString() }
+    if (current.some((label) => label.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new ApiError('A label with this name already exists.', 409)
+    const label: PolicyLabel = { id: crypto.randomUUID(), workspaceId, name, ownerId, createdBy, createdAt: new Date().toISOString(), color: labelColor(name, color), description }
     saveLabels([...readLabels(), label])
     return label
   },
-  async update(id, name, workspaceId) {
+  async update(id, { name, color, description }, workspaceId) {
+    await simulateMockLoading('labels-update')
+    failMockRequest('labels-update')
     const current = readLabels()
     const existing = current.find((label) => label.id === id && label.workspaceId === workspaceId)
-    if (!existing) throw new Error('This label no longer exists.')
-    if (current.some((label) => label.id !== id && label.workspaceId === workspaceId && label.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new Error('A label with this name already exists.')
-    const updated = { ...existing, name }
-    updateStoredPolicies(existing.name, name, workspaceId)
+    if (!existing) throw new ApiError('This label no longer exists.', 404)
+    if (current.some((label) => label.id !== id && label.workspaceId === workspaceId && label.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new ApiError('A label with this name already exists.', 409)
+    // A rename keeps the colour, also one that so far came from the old name.
+    const updated = { ...existing, name, color: color ?? labelColor(existing.name, existing.color), description: description ?? existing.description }
+    if (name !== existing.name) updateStoredPolicies(existing.name, name, workspaceId)
     saveLabels(current.map((label) => label.id === id ? updated : label))
     return updated
   },

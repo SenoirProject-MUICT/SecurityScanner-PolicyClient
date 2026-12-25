@@ -5,6 +5,7 @@ import { labelMutationKeys, labelQueryKeys } from './query-keys'
 import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { listPolicies } from '@/libs/policies'
 import { createLabel, deleteLabel, listLabels, updateLabel } from './index'
+import type { LabelInput } from './types'
 
 export function useLabels() {
   const queryClient = useQueryClient()
@@ -15,18 +16,18 @@ export function useLabels() {
 
   const createMutation = useMutation({
     mutationKey: labelMutationKeys.create(workspaceId),
-    mutationFn: async (name: string) => {
+    mutationFn: async (input: LabelInput) => {
       if (!user) throw new Error('Sign in before creating a label.')
       if (!workspaceId) throw new Error('Choose a workspace before creating a label.')
-      return createLabel(name, user.id, user.name, workspaceId)
+      return createLabel(input, user.id, user.name, workspaceId)
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: labelQueryKeys.list(workspaceId) }),
   })
   const updateMutation = useMutation({
     mutationKey: labelMutationKeys.update(workspaceId),
-    mutationFn: async ({ id, name }: { id: string; name: string }) => {
+    mutationFn: async ({ id, input }: { id: string; input: LabelInput }) => {
       if (!workspaceId) throw new Error('Choose a workspace before updating a label.')
-      return updateLabel(id, name, workspaceId)
+      return updateLabel(id, input, workspaceId)
     },
     // A rename also adds a history line to each policy that has the label.
     onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: labelQueryKeys.list(workspaceId) }), queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), queryClient.invalidateQueries({ queryKey: policyQueryKeys.allHistory(workspaceId) })]) },
@@ -59,7 +60,7 @@ export function useLabels() {
     error: labelsQuery.error instanceof Error ? labelsQuery.error.message : '',
     refetch: labelsQuery.refetch,
     create: createMutation.mutateAsync,
-    update: (id: string, name: string) => updateMutation.mutateAsync({ id, name }),
+    update: (id: string, input: LabelInput) => updateMutation.mutateAsync({ id, input }),
     remove: removeMutation.mutateAsync,
   }
 }

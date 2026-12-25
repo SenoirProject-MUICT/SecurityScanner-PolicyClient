@@ -9,7 +9,10 @@ import { useSlashFocus } from '@/components/use-slash-focus'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { ApiError } from '@/libs/api/client'
 import { useLabels } from '@/libs/labels/hooks'
+import { labelColor } from '@/libs/labels/tone'
+import type { LabelInput } from '@/libs/labels'
 import type { Policy } from '@/libs/policies'
 import { usePolicies } from '@/libs/policies/hooks'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
@@ -17,9 +20,9 @@ import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { canWriteLabels } from '@/libs/workspaces/permissions'
 import { DeleteLabelDialog } from './delete-label-dialog'
 import { LabelDetail } from './label-detail'
-import { LabelForm } from './label-form'
+import { LabelForm, type LabelValues } from './label-form'
 import { LabelList, LabelListSkeleton } from './label-list'
-import { labelKey, type LabelEntry } from './types'
+import { DuplicateName, labelKey, type LabelEntry } from './types'
 import { useNarrow } from './use-narrow'
 import '@/components/policies.css'
 import './labels.css'
@@ -28,7 +31,6 @@ const SORTS = { name: 'Name A–Z', used: 'Most used', newest: 'Newest' } as con
 type Sort = keyof typeof SORTS
 
 const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
-const duplicateMessage = 'A label with this name already exists.'
 // Below this width the page shows the list and the open label one at a time.
 const NARROW = 860
 
@@ -114,7 +116,7 @@ export function LabelsPage() {
   const selected = editor?.mode === 'edit' ? linked ?? visible[0] : narrow ? linked : named(visible) ?? visible[0]
   const failed = !isLoading && Boolean(error) && !hasLoaded
   const isEmpty = !isLoading && !failed && labels.length === 0
-  const showOne = narrow && !isLoading && !failed && (creating || editing || Boolean(linked))
+  const showOne = narrow && !isLoading && !failed && Boolean(linked)
 
   useEffect(() => {
     if (showOne && linked) {
@@ -178,10 +180,22 @@ export function LabelsPage() {
 
   const showPolicies = (name: string) => navigate(`/policies?label=${encodeURIComponent(name)}`)
 
-  async function submitCreate(name: string) {
+  /** The server has the last word on names: someone else may have taken one since the list loaded. */
+  async function saveName<T>(name: string, save: () => Promise<T>) {
+    try {
+      return await save()
+    } catch (cause) {
+      if (!(cause instanceof ApiError) || cause.status !== 409) throw cause
+      await refetch()
+      throw new DuplicateName(name)
+    }
+  }
+
+  async function submitCreate(values: LabelValues) {
     // A name that only exists on policies may still be added to the library.
-    if (labelRecords.some((label) => sameName(label.name, name))) throw new Error(duplicateMessage)
-    const record = await create(name)
+    const taken = labelRecords.find((label) => sameName(label.name, values.name))
+    if (taken) throw new DuplicateName(taken.name)
+    const record = await saveName(values.name, () => create(values))
     focusTarget.current = { attribute: 'data-label-heading', value: record.name }
     setOpenParam(record.id)
     setEditor(null)
@@ -190,18 +204,33 @@ export function LabelsPage() {
     toast.success(`“${record.name}” created.`)
   }
 
-  async function submitRename(oldName: string, name: string) {
-    if (name === oldName) return cancelEditor()
+  async function submitEdit(oldName: string, values: LabelValues) {
+    const record = recordByName.get(oldName)
+    const renamed = values.name !== oldName
+    if (!renamed && values.color === labelColor(oldName, record?.color) && values.description === (record?.description ?? '')) return cancelEditor()
     // Renaming onto another label would silently merge the two on every policy.
-    if (labels.some((other) => other !== oldName && sameName(other, name))) throw new Error(duplicateMessage)
-    const record = recordByName.get(oldName) ?? await create(oldName)
-    // Follow the label by id from here on: its name is about to change.
-    setOpenParam(record.id)
-    await update(record.id, name)
-    focusTarget.current = { attribute: 'data-label-edit', value: name }
+    const taken = renamed && labels.find((other) => other !== oldName && sameName(other, values.name))
+    if (taken) throw new DuplicateName(taken)
+    // A label that only exists on policies joins the library first, under the name the policies have.
+    const input: LabelInput = { ...values, name: oldName }
+    const target = record ?? await create(input)
+    // Follow the label by id from here on: its name may be about to change.
+    setOpenParam(target.id)
+    if (record || renamed) await saveName(values.name, () => update(target.id, values))
+    focusTarget.current = { attribute: 'data-label-edit', value: values.name }
     setEditor(null)
     setQuery('')
     toast.success('Label saved.')
+  }
+
+  function openExisting(name: string) {
+    const entry = entries.find((other) => sameName(other.name, name))
+    if (!entry) return
+    focusTarget.current = { attribute: 'data-label-heading', value: entry.name }
+    setOpenParam(labelKey(entry))
+    setEditor(null)
+    setQuery('')
+    setTab('all')
   }
 
   async function confirmDelete() {
@@ -211,7 +240,7 @@ export function LabelsPage() {
     const next = visible[index + 1] ?? visible[index - 1]
     setRemoving(true)
     try {
-      const record = recordByName.get(name) ?? await create(name)
+      const record = recordByName.get(name) ?? await create({ name })
       await remove(record.id)
       // Deleting another label from its row leaves the open one as it is.
       const wasOpen = name === selected?.name
@@ -242,13 +271,18 @@ export function LabelsPage() {
 
   const newLabelButton = <Button id="labels-new" className={`primary-action library-new${narrow ? ' labels-new-round' : ''}`} aria-label="New label" onClick={() => setEditor({ mode: 'create' })}><Plus aria-hidden="true" />{!narrow && 'New label'}</Button>
 
+  // Wide, the form takes the right half; narrow, it is a sheet over whatever is on screen.
+  const formProps = { sheet: narrow, onCancel: cancelEditor, onOpenExisting: openExisting }
+  const editedName = editing && editor?.mode === 'edit' ? editor.name : ''
+  const editedRecord = recordByName.get(editedName)
   const form = creating && editor?.mode === 'create'
-    ? <LabelForm key="create" title="New label" initialName={editor.name} hint="2 to 32 characters." submitLabel="Create label" pendingLabel="Creating…" onSubmit={submitCreate} onCancel={cancelEditor} />
-    : editing && editor?.mode === 'edit'
-      ? <LabelForm key="edit" title="Edit label" initialName={editor.name} hint={renameHint(countsKnown ? policiesByLabel.get(editor.name)?.length ?? 0 : 0)} submitLabel="Save changes" pendingLabel="Saving…" onSubmit={(name) => submitRename(editor.name, name)} onCancel={cancelEditor} />
+    ? <LabelForm key="create" {...formProps} title="New label" initial={{ name: editor.name ?? '', color: 'blue', description: '' }} hint="2 to 32 characters." submitLabel="Create label" pendingLabel="Creating…" onSubmit={submitCreate} />
+    : editedName
+      ? <LabelForm key="edit" {...formProps} title="Edit label" initial={{ name: editedName, color: labelColor(editedName, editedRecord?.color), description: editedRecord?.description ?? '' }}
+        hint={renameHint(countsKnown ? policiesByLabel.get(editedName)?.length ?? 0 : 0)} submitLabel="Save changes" pendingLabel="Saving…" onSubmit={(values) => submitEdit(editedName, values)} />
       : null
 
-  const open = form ?? (selected && <LabelDetail key={labelKey(selected)} entry={selected} colorOf={(name) => recordByName.get(name)?.color} canManage={canManage} narrow={narrow}
+  const open = (!narrow && form) || (selected && <LabelDetail key={labelKey(selected)} entry={selected} colorOf={(name) => recordByName.get(name)?.color} canManage={canManage} narrow={narrow}
     policiesLoading={policiesLoading} policiesError={policiesError} onRetryPolicies={() => void refetchPolicies()}
     onEdit={() => startEdit(selected)} onDelete={() => askDelete(selected, 'pane')} onShowPolicies={() => showPolicies(selected.name)} />)
 
@@ -259,11 +293,11 @@ export function LabelsPage() {
   function body() {
     if (isLoading) return <LabelListSkeleton narrow={narrow} />
     if (failed) return <StateView kind="error" title="Labels didn’t load" description="Check your connection, then try again." action={{ label: 'Try again', onClick: () => void refetch() }} />
-    if (isEmpty) return form ?? <StateView kind="empty" illustration={<LabelsIllustration />} title="No labels yet"
+    if (isEmpty) return (!narrow && form) || <StateView kind="empty" illustration={<LabelsIllustration />} title="No labels yet"
       description={canManage ? 'Labels group related policies, so your team can find them later.' : 'Labels group related policies. A security admin or the owner creates them.'}
       action={canManage ? { id: 'labels-new', label: 'Create a label', icon: Plus, onClick: () => setEditor({ mode: 'create' }) } : undefined} />
     if (showOne) return <>
-      <Button variant="ghost" className="labels-back" onClick={() => { if (form) cancelEditor(); else closeLabel() }}><ArrowLeft aria-hidden="true" />Labels</Button>
+      <Button variant="ghost" className="labels-back" onClick={closeLabel}><ArrowLeft aria-hidden="true" />Labels</Button>
       {open}
     </>
 
@@ -325,6 +359,7 @@ export function LabelsPage() {
       {!isLoading && error && hasLoaded && <StateNotice kind="error" message="Labels couldn’t be refreshed. You’re seeing the last version." action={{ label: 'Try again', onClick: () => void refetch() }} />}
 
       {body()}
+      {narrow && form}
     </div>
 
     <DeleteLabelDialog

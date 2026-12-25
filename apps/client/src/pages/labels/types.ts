@@ -13,3 +13,13 @@ export type LabelEntry = {
 export const labelKey = (entry: LabelEntry) => entry.record?.id ?? entry.name
 
 export const policyCountText = (count: number) => `${count} ${count === 1 ? 'policy' : 'policies'}`
+
+/** Thrown when another label already has the name a form asks for. */
+export class DuplicateName extends Error {
+  readonly existing: string
+
+  constructor(existing: string) {
+    super(`“${existing}” already exists.`)
+    this.existing = existing
+  }
+}
