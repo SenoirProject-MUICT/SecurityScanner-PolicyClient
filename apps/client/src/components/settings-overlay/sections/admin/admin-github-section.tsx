@@ -34,6 +34,7 @@ import { sectionById } from '../../sections'
 import { AdminLostAccess } from './admin-lost-access'
 import { RecentChanges } from './recent-changes'
 import './admin.css'
+import '@/components/settings/settings-button.css'
 
 export default function AdminGithubSection() {
   const section = sectionById('admin-github')

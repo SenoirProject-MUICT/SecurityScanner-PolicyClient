@@ -7,6 +7,7 @@ from urllib.parse import urlencode
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.audit_actor import record_user
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import (
     is_active_owner,
@@ -32,9 +33,7 @@ logger = logging.getLogger("policydesk.api.repository_connections")
 # The GitHub App connection belongs to the workspace's active owner; owning another workspace gives nothing.
 # Versioned with the rule for who may connect: an approval signed under an older rule proves too little.
 CHOICE_PURPOSE = "github-install-choice-owner"
-OWNER_ONLY = (
-    "Only the owner of this workspace can connect GitHub or manage its repositories."
-)
+OWNER_ONLY = "Only the owner of this workspace can connect GitHub or manage its repositories."
 NOT_CONFIGURED = "GitHub connections are not set up on this server yet. Ask the person who runs Zentra to configure the GitHub App."
 CallbackReason = Literal[
     "invalid_state",
@@ -133,6 +132,7 @@ def complete_github_installation(
             get_admin_client(), install_state.workspace_id, install_state.user_id
         ):
             raise CallbackRejected("not_admin")
+        record_user(install_state.user_id)
         if error:
             raise CallbackRejected("cancelled" if error == "access_denied" else "github_error")
         if setup_action == "request":
@@ -400,17 +400,13 @@ def _offer_accounts(install_state: InstallState, user_token: str) -> tuple[str |
 
         def count_of(candidates: list[Installation]) -> dict[int, int]:
             return {
-                item.id: count
-                for item in candidates
-                if (count := controlled(item)) is not None
+                item.id: count for item in candidates if (count := controlled(item)) is not None
             }
 
         counts = count_of([item for item in unclaimed if item.account_login.casefold() in known])
         # Refreshing takes the same proof as linking.
         reconnect = (
-            None
-            if counts
-            else next((item for item in held if controlled(item) is not None), None)
+            None if counts else next((item for item in held if controlled(item) is not None), None)
         )
         if not counts and not reconnect:
             counts = count_of(unclaimed)
@@ -421,9 +417,7 @@ def _offer_accounts(install_state: InstallState, user_token: str) -> tuple[str |
         return None, _save_connection(workspace_id, install_state.user_id, reconnect)
     if offered:
         # Linking exposes the account's repositories to the workspace, so the owner picks which account.
-        token = _approval_token(
-            install_state, offered, login=login, counts=counts, blocked=blocked
-        )
+        token = _approval_token(install_state, offered, login=login, counts=counts, blocked=blocked)
         return _callback_url(workspace_id, {"github": "choose", "token": token}), None
     if blocked:
         raise CallbackRejected("permission_missing")
@@ -495,9 +489,7 @@ def _save_connection(workspace_id: str, user_id: str, installation: Installation
 def _verify_choice(user: AuthenticatedUser, workspace_id: str, token: str) -> dict:
     require_github_connection_manager(user.supabase, workspace_id, user.id, OWNER_ONLY)
     try:
-        data = _verify(
-            token, get_github_app().settings.github_app_client_secret, CHOICE_PURPOSE
-        )
+        data = _verify(token, get_github_app().settings.github_app_client_secret, CHOICE_PURPOSE)
     except CallbackRejected as rejection:
         raise HTTPException(
             status_code=410, detail="This GitHub approval has expired. Click Connect GitHub again."

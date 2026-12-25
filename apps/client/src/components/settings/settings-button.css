@@ -1,0 +1,14 @@
+/* Buttons: 36px on desktop, 44px on phone; primary is accent filled, secondary is outlined, ghost is bare. */
+.settings-button { display: inline-flex; height: 36px; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; color: var(--text-primary); background: var(--surface-panel); border: 1px solid var(--border-control); border-radius: var(--radius-control); font-size: var(--type-base); font-weight: 500; line-height: var(--leading-base); text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
+.settings-button svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.settings-button-sm { padding-inline: 10px; font-size: var(--type-sm); }
+.settings-button-primary { color: var(--brand-foreground); background: var(--brand); border-color: var(--brand); }
+.settings-button-primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
+.settings-button-secondary:hover:not(:disabled) { background: var(--surface-hover); }
+.settings-button-ghost { color: var(--text-secondary); background: transparent; border-color: transparent; }
+.settings-button-ghost:hover:not(:disabled) { color: var(--text-primary); background: var(--surface-hover); }
+.settings-button:disabled, .settings-button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+
+@media (max-width: 767px) {
+  .settings-button, .settings-button-sm { height: 44px; font-size: var(--type-base); }
+}

@@ -1,0 +1,5 @@
+/* The quiet label pill. --library-text and --library-line exist only inside .policy-library. */
+.library-labels { display: flex; min-width: 0; min-height: 20px; align-items: center; gap: 4px; }
+.library-label { display: inline-flex; height: 20px; min-width: 0; align-items: center; gap: 5px; padding: 0 8px; color: var(--library-text); border: 1px solid var(--library-line); border-radius: 999px; font-size: 11px; white-space: nowrap; }
+.library-label > i { width: 7px; height: 7px; flex: none; border-radius: 50%; }
+.library-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

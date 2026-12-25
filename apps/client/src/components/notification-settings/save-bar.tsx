@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import '@/components/settings/settings-button.css'
 
 type SaveBarProps = {
   dirty: boolean

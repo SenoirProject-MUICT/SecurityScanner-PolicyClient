@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button'
 import { useOpenSettings } from '@/components/shell/open-settings'
 import { useOwnershipOffer, usePlatformRole } from '@/libs/platform/hooks'
 import '@/components/settings-overlay/sections/admin/admin.css'
+import '@/components/settings/settings-button.css'
 
 /** Top shell banner shown only to someone who has a pending platform ownership transfer offer. */
 export function OfferBanner() {

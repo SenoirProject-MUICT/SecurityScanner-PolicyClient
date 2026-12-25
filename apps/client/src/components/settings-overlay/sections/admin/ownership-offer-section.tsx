@@ -12,6 +12,7 @@ import {
 import type { OwnershipOffer } from '@/libs/platform/types'
 import { PlainState } from '../../plain-state'
 import './admin.css'
+import '@/components/settings/settings-button.css'
 
 export default function OwnershipOfferSection() {
   const offerQuery = useOwnershipOffer()

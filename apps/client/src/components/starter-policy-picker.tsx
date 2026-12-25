@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { PolicyLabelDot } from '@/components/policy-label-badge'
 import { POLICY_STARTERS, type PolicyStarter } from '@/constants/policy-starters'
+import './starter-policy-picker.css'
 
 export function StarterPolicyPicker({
   open,

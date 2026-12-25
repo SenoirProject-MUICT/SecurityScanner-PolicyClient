@@ -14,6 +14,7 @@ import { useConnectGithub } from '@/libs/repositories/use-connect-github'
 import { useCanConnectGithubApp } from '@/libs/workspaces/hooks'
 import type { RepositoryConnection } from '@/libs/repositories'
 import './github-connection.css'
+import '@/components/settings/settings-button.css'
 
 const buttonClass = 'settings-button settings-button-sm'
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })

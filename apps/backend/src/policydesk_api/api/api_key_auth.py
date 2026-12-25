@@ -46,6 +46,7 @@ from fastapi import BackgroundTasks, Header, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from policydesk_api.core import api_keys as keys
+from policydesk_api.core.audit_actor import actor_scope
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.rate_limit import get_api_key_limiter, get_api_key_usage_limiter
 from policydesk_api.core.supabase import get_admin_client
@@ -86,6 +87,7 @@ def _client_address(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+@actor_scope(kind="system")  # Bookkeeping after a read, not something the caller did.
 def _record_last_used(key_id: str) -> None:
     try:
         repository.touch_last_used(get_admin_client(), key_id)

@@ -4,6 +4,7 @@ from typing import cast
 
 import httpx
 
+from policydesk_api.core.audit_actor import actor_scope
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.integrations.github import (
     GitHubAccessDenied,
@@ -131,6 +132,8 @@ def _claim_head(admin, workspace_id: str, repo_id: str, head_sha: str) -> bool:
     return bool(claim.data)
 
 
+# Opening a review request starts this, and it can create or reassign reviews: not the reader's doing.
+@actor_scope(kind="system")
 def reconcile_pr(workspace_id: str, repo_id: str, number: int, mirrored_head: str) -> None:
     if not scan_import.valid_head_sha(mirrored_head):
         return

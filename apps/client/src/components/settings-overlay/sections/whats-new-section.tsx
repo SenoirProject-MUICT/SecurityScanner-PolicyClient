@@ -11,6 +11,7 @@ import { PlainState } from '../plain-state'
 import { SectionHeader } from '../section-header'
 import { sectionById } from '../sections'
 import '@/components/whats-new/whats-new.css'
+import '@/components/settings/settings-button.css'
 
 export default function WhatsNewSection() {
   const { data, unread, isLoading, isError, refetch, isFetching, markRead } = useWhatsNew()

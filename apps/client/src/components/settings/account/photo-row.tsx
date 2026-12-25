@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import type { AuthUser } from '@/libs/auth/types'
+import '@/components/settings/settings-button.css'
 
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024

@@ -12,6 +12,7 @@ import { SettingsRow } from '@/components/settings/settings-row'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
 import { isSignInRateLimited, signInRetryText } from '@/libs/auth/rate-limit'
+import '@/components/settings/settings-button.css'
 
 const passwordSchema = z.object({
   currentPassword: z.string().min(1, 'Enter your current password.'),
