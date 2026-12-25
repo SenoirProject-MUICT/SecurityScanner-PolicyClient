@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 import { horizontalOverflow } from '../support/app'
-import { backButton, editButton, labelHeading, labelList, labelRow, moreActions, nameField, openLabel, openLabels } from '../support/labels'
+import { backButton, editButton, labelHeading, labelList, labelRow, longName, moreActions, nameField, openLabel, openLabels } from '../support/labels'
 
 test.skip(({ mode }) => mode !== 'mock', 'The Labels page behaviour under test lives in the web client; these run against the mock client.')
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
@@ -45,6 +45,35 @@ test.describe('Labels on a phone', () => {
     await expect(openLabel(page, 'Security')).toBeVisible()
     await backButton(page).tap()
     await expect(labelRow(page, 'Security')).toBeFocused()
+    await expect(page).toHaveURL(/\/labels$/)
+  })
+
+  test('the phone’s back button leaves a label being edited @mobile @regression', async ({ page }) => {
+    await open(page)
+    await labelRow(page, 'Security').tap()
+    await editButton(page).tap()
+    await expect(nameField(page)).toBeVisible()
+    await page.goBack()
+    await expect(nameField(page)).toHaveCount(0)
+    await expect(labelRow(page, 'Security')).toBeFocused()
+    await page.goForward()
+    await expect(openLabel(page, 'Security')).toBeVisible()
+    await expect(nameField(page)).toHaveCount(0)
+  })
+
+  test('going back while a delete is still running stays on Labels @mobile @regression', async ({ page }) => {
+    await open(page)
+    await labelRow(page, 'Compliance').tap()
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:labels-delete', '3000'))
+    await moreActions(page, 'Compliance').tap()
+    await page.getByRole('menuitem', { name: 'Delete label…' }).tap()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete label' }).tap()
+    await page.goBack()
+    await expect(page).toHaveURL(/\/labels$/)
+    // The dialog closes when the delete ends; until then it hides the list from role queries.
+    await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    await expect(labelRow(page, 'Compliance')).toHaveCount(0)
+    await expect(labelRow(page, longName)).toBeFocused()
     await expect(page).toHaveURL(/\/labels$/)
   })
 

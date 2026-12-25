@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { openMockWorkspace } from './mock-workspace'
 
-const longName = 'legacy-regulatory-data-retention-exemption-2019-emea'
+export const longName = 'legacy-regulatory-data-retention-exemption-2019-emea'
 
 type SeedPolicy = { name: string; labels: string[]; status?: string }
 /** What the server stores for a label besides its name. */

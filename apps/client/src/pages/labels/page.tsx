@@ -99,6 +99,12 @@ export function LabelsPage() {
   const openParam = params.get('label')
   const named = (list: LabelEntry[]) => list.find((entry) => entry.record?.id === openParam) ?? list.find((entry) => entry.name === openParam)
   const linked = named(entries)
+  // The address stops naming a label when the phone's Back button leaves it, and an edit of it goes too.
+  const [seenParam, setSeenParam] = useState(openParam)
+  if (openParam !== seenParam) {
+    setSeenParam(openParam)
+    if (openParam === null && editor?.mode === 'edit') setEditor(null)
+  }
   const creating = canManage && editor?.mode === 'create'
   // A label that goes away while it is being edited takes its form with it, so saving cannot bring it back.
   const editing = canManage && editor?.mode === 'edit' && labels.includes(editor.name)
@@ -210,8 +216,12 @@ export function LabelsPage() {
       const wasOpen = name === selected?.name
       focusTarget.current = next ? { attribute: wasOpen && !narrow ? 'data-label-heading' : 'data-label-row', value: next.name } : NEW_BUTTON
       if (wasOpen && narrow) {
-        openedName.current = null
-        closeLabel()
+        // The phone's Back button may have left the label while the delete ran.
+        const shown = new URLSearchParams(window.location.search).get('label')
+        if (shown === record.id || shown === name) {
+          openedName.current = null
+          closeLabel()
+        }
       } else if (wasOpen && next) setOpenParam(labelKey(next))
       setRemoval({ ...removal, open: false })
       toast.success(`“${name}” deleted.`)
