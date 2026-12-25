@@ -19,10 +19,12 @@ type Props = Actions & {
   /** The label open beside the list, if one is. */
   openKey?: string
   countsKnown: boolean
+  /** On a narrow page a row also says what the label is for. */
+  narrow: boolean
 }
 
 /** The labels, as one Tab stop: Up and Down open the label above or below. */
-export function LabelList({ entries, openKey, countsKnown, ...actions }: Props) {
+export function LabelList({ entries, openKey, countsKnown, narrow, ...actions }: Props) {
   const list = useRef<HTMLUListElement>(null)
   const openIndex = entries.findIndex((entry) => labelKey(entry) === openKey)
 
@@ -38,7 +40,7 @@ export function LabelList({ entries, openKey, countsKnown, ...actions }: Props) 
 
   return <ul ref={list} className="labels-list" aria-label="Labels">
     {entries.map((entry, index) => <li key={entry.name}>
-      <LabelRow entry={entry} open={index === openIndex} tabStop={index === Math.max(openIndex, 0)} countsKnown={countsKnown} onArrow={(event) => move(event, index)} {...actions} />
+      <LabelRow entry={entry} open={index === openIndex} tabStop={index === Math.max(openIndex, 0)} countsKnown={countsKnown} narrow={narrow} onArrow={(event) => move(event, index)} {...actions} />
     </li>)}
   </ul>
 }
@@ -48,10 +50,11 @@ type RowProps = Actions & {
   open: boolean
   tabStop: boolean
   countsKnown: boolean
+  narrow: boolean
   onArrow: (event: KeyboardEvent) => void
 }
 
-function LabelRow({ entry, open, tabStop, countsKnown, canManage, onSelect, onEdit, onDelete, onShowPolicies, onArrow }: RowProps) {
+function LabelRow({ entry, open, tabStop, countsKnown, narrow, canManage, onSelect, onEdit, onDelete, onShowPolicies, onArrow }: RowProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   // Edit and Delete move focus elsewhere, so the menu must not take it back.
   const returnFocus = useRef(true)
@@ -73,7 +76,10 @@ function LabelRow({ entry, open, tabStop, countsKnown, canManage, onSelect, onEd
 
   const row = <button type="button" className="labels-row" data-label-row={entry.name} tabIndex={tabStop ? 0 : -1} aria-current={open ? 'true' : undefined} onClick={() => onSelect(entry, true)} onKeyDown={onKeyDown}>
     <LabelDot name={entry.name} color={entry.record?.color} />
-    <span className="labels-row-name" title={entry.name}>{entry.name}</span>
+    <span className="labels-row-text">
+      <span className="labels-row-name" title={entry.name}>{entry.name}</span>
+      {narrow && entry.record?.description && <span className="labels-row-description">{entry.record.description}</span>}
+    </span>
     <span className="labels-row-count">
       {count === undefined ? '—' : count === 0 ? 'Unused' : <><span aria-hidden="true">{count}</span><span className="sr-only">{policyCountText(count)}</span></>}
     </span>
@@ -98,11 +104,21 @@ function LabelRow({ entry, open, tabStop, countsKnown, canManage, onSelect, onEd
   </ContextMenu>
 }
 
-export function LabelListSkeleton() {
-  return <div className="labels-split" role="status" aria-label="Loading labels">
-    <div className="labels-list">
-      {[62, 48, 70, 40, 55, 66].map((width) => <div className="labels-row-skeleton" key={width}><Skeleton style={{ width: `${width}%` }} /></div>)}
+/** Grey shapes in the form of the page. */
+export function LabelListSkeleton({ narrow }: { narrow: boolean }) {
+  return <div role="status" aria-label="Loading labels">
+    <div className="library-toolbar labels-toolbar-skeleton">
+      <Skeleton className="h-4 w-36" />
+      <Skeleton className={narrow ? 'h-11 w-full rounded-full' : 'h-8 w-72 rounded-full'} />
     </div>
-    <div className="labels-pane"><Skeleton className="h-6 w-52" /><Skeleton className="mt-4 h-4 w-72 max-w-full" /></div>
+    <div className="labels-split">
+      <div className="labels-list">
+        {[62, 48, 70, 40, 55, 66, 44, 58].map((width) => <div className="labels-row-skeleton" key={width}><Skeleton style={{ width: `${width}%` }} /></div>)}
+      </div>
+      {!narrow && <div className="labels-pane">
+        <Skeleton className="h-6 w-52" /><Skeleton className="mt-4 h-4 w-3/4" /><Skeleton className="mt-3 h-3 w-2/5" />
+        <div className="labels-policies-loading">{[64, 52, 70, 48].map((width) => <Skeleton className="h-4" key={width} style={{ width: `${width}%` }} />)}</div>
+      </div>}
+    </div>
   </div>
 }

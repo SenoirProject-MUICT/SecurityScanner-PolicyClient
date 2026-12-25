@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { openMockWorkspace } from './mock-workspace'
 
-const longName = 'legacy-regulatory-data-retention-exemption-2019-emea'
+export const longName = 'legacy-regulatory-data-retention-exemption-2019-emea'
 
 type SeedPolicy = { name: string; labels: string[]; status?: string }
 /** What the server stores for a label besides its name. */
@@ -18,6 +18,8 @@ export async function openLabels(page: Page, { labels = ['Compliance', 'Security
     const now = new Date().toISOString()
     // Later labels are newer, so "Newest" has one right answer.
     localStorage.setItem('policy-desk.labels.v1', JSON.stringify(labels.map((name, index) => ({ id: `label-${index}`, workspaceId, name, ownerId: user.id, createdBy: user.name, createdAt: new Date(Date.UTC(2026, 8, 4 + index, 12)).toISOString(), ...stored[name] }))))
+    // The mock gives a workspace with no labels a few to start with, unless its library was emptied.
+    localStorage.setItem('policy-desk.labels.emptied.v1', JSON.stringify(labels.length ? [] : [workspaceId]))
     localStorage.setItem('policy-desk.policies.v2', JSON.stringify(rows.map((row, index) => ({ id: `p${index + 1}`, workspaceId, name: row.name, description: '', labels: row.labels, status: row.status ?? 'draft', effectiveFrom: null, effectiveUntil: null, ownerId: user.id, createdBy: user.name, createdAt: now, updatedAt: now, version: 1, submittedBy: null, submittedAt: null }))))
   }, { workspaceId, user, labels, rows, stored })
   await page.goto(`/${workspaceId}/labels${query}`)
@@ -35,3 +37,4 @@ export const moreActions = (page: Page, name: string) => page.getByRole('button'
 export const editButton = (page: Page) => page.getByRole('button', { name: 'Edit', exact: true })
 export const nameField = (page: Page) => page.getByRole('textbox', { name: 'Name' })
 export const searchField = (page: Page) => page.getByRole('textbox', { name: 'Search labels' })
+export const backButton = (page: Page) => page.getByRole('button', { name: 'Labels', exact: true })
