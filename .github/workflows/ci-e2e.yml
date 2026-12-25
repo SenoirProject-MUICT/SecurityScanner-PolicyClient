@@ -104,6 +104,7 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: ./.github/actions/reserve-test-ports
       # Fails the job if any migration does not apply to an empty database.
       - name: Start Supabase and apply all migrations
         run: scripts/ci/fresh-supabase.sh
