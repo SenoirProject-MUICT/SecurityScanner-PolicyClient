@@ -44,7 +44,7 @@ export function KeptScanPage() {
   // The notice waits for the connections, so it doesn't name a cause and then correct it.
   const gone = scan.repository.disconnected_at && !connections.isLoading ? goneBecause(scan.repository, connections.known) : null
   return <div className="w-full">
-    <PageHeading title={<span className="[overflow-wrap:anywhere]" title={scanTitle(scan)}><ScanHeading scan={scan} /></span>}
+    <PageHeading title={<span className="[overflow-wrap:anywhere]" title={[scanTitle(scan), scan.pr_number != null && `#${scan.pr_number}`].filter(Boolean).join(' ')}><ScanHeading scan={scan} /></span>}
       description={<span className="flex flex-wrap items-center gap-x-1.5">
         <Link to={withWorkspaceId(repositoryPath, workspaceId)} className="underline underline-offset-2 [overflow-wrap:anywhere]">{scan.repository.name}</Link>
         <span aria-hidden="true">·</span><span>commit <code className="font-mono text-xs text-foreground">{shortSha(scan.head_sha)}</code></span>

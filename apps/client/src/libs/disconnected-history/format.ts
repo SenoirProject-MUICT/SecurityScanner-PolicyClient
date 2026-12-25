@@ -31,7 +31,7 @@ export function gapSentence({ startedAt, endedAt }: { startedAt: string; endedAt
   return `This repository wasn’t connected ${span}. Scans from that time may be missing.`
 }
 
-/** The kept title, or what can be said without one. */
+/** The kept title, or what can be said without one. The number is shown by the caller, once. */
 export function scanTitle({ pr_title, pr_number }: { pr_title?: string | null; pr_number: number | null }) {
-  return pr_title ?? (pr_number != null ? `Pull request #${pr_number}` : 'Scan')
+  return pr_title ?? (pr_number != null ? 'Pull request' : 'Scan')
 }

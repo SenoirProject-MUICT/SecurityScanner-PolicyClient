@@ -58,9 +58,11 @@ async function expectTileClearOfText(page: import('@playwright/test').Page, mode
   const session = await openInvites(page, mode, { ownWorkspace: true })
   await page.goto('/')
   const row = page.getByRole('region', { name: 'Pending invitations' }).getByRole('listitem').first()
-  const tile = (await row.locator('.workspace-invite-tile').boundingBox())!
+  const avatar = row.locator('.workspace-invite-tile')
+  // The page enters at 96% scale; boxes are only comparable once the avatar is its real size.
+  await expect.poll(async () => (await avatar.boundingBox())?.width).toBe(40)
+  const tile = (await avatar.boundingBox())!
   const name = (await row.getByText(session.invite.workspaceName, { exact: true }).boundingBox())!
-  expect(tile.width).toBe(40)
   // The avatar keeps a gap before the workspace name instead of touching it.
   expect(name.x - (tile.x + tile.width)).toBeGreaterThanOrEqual(8)
 }

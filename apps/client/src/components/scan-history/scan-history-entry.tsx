@@ -8,9 +8,9 @@ import type { RiskType } from '@/libs/scan-reviews/types'
 
 const scannerSaid: Record<NonNullable<HistoryScan['verdict']>, string> = { allow: 'The scanner allowed it', review: 'The scanner asked for a review', block: 'The scanner blocked it', error: 'The scanner could not finish', nothing_to_scan: 'The scanner found nothing to scan' }
 
-/** "Title #12", or "Pull request #12" alone when no title was kept. */
+/** "Title #12", or "Pull request #12" when no title was kept. The number is shown once either way. */
 export function ScanHeading({ scan }: { scan: Pick<HistoryScan, 'pr_title' | 'pr_number'> }) {
-  return <>{scanTitle(scan)}{scan.pr_title && scan.pr_number != null && <span className="ml-1.5 font-normal text-muted-foreground">#{scan.pr_number}</span>}</>
+  return <>{scanTitle(scan)}{scan.pr_number != null && <>{' '}<span className="ml-1.5 font-normal text-muted-foreground">#{scan.pr_number}</span></>}</>
 }
 
 /** One kept scan: what it was, what came of it, and when. A review is simply its scan's outcome. */

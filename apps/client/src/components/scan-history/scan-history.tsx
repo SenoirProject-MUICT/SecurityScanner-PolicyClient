@@ -60,7 +60,7 @@ export function ScanHistory({ repositoryId, onHold, emptyDescription, gap }: { r
   if (!shown && !outcome) return <StateView kind="empty" size="section" title="No scans were kept" description={emptyDescription} action={{ label: 'Back to Repository', onClick: () => void navigate(withWorkspaceId('/repositories', workspaceId)) }} />
 
   return <>
-    {canSeeReviews && history.counts && <ToggleGroup aria-label="Show" spacing={0} value={[show && Object.hasOwn(filterParam, show) ? show : 'all']} onValueChange={(value) => { if (value[0]) setShow(value[0]) }} className="mb-2 w-full rounded-[var(--radius-control)] border border-[var(--border-default)] p-0.5 max-sm:h-12 sm:w-fit">
+    {canSeeReviews && history.counts && <ToggleGroup aria-label="Show" spacing={0} value={[show && Object.hasOwn(filterParam, show) ? show : 'all']} onValueChange={(value) => { if (value[0]) setShow(value[0]) }} className="mb-2 w-full rounded-[var(--radius-control)] border border-[var(--border-default)] p-0.5 max-sm:h-12 max-sm:gap-1.5 sm:w-fit">
       {options.map((option) => <ToggleGroupItem key={option.value} value={option.value} className="h-9 flex-1 gap-1.5 rounded-[var(--radius-item)] px-3 aria-pressed:bg-[var(--surface-selected)] max-sm:h-11 sm:h-8 sm:flex-none">
         {option.label}<span className="text-muted-foreground tabular-nums">{option.count}</span>
       </ToggleGroupItem>)}

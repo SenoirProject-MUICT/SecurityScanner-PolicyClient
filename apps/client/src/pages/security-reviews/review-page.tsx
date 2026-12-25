@@ -97,7 +97,7 @@ export function SecurityReviewPage() {
   const tallBar = outdatedWorkflow || review.github_state === 'failed' || review.github_state === 'skipped'
 
   return <div className="w-full">
-    <PageHeading title={<>{title}{review.pr_number != null && <span className="ml-2 font-normal text-muted-foreground">#{review.pr_number}</span>}</>}
+    <PageHeading title={<>{title}{review.pr_number != null && <>{' '}<span className="ml-2 font-normal text-muted-foreground">#{review.pr_number}</span></>}</>}
       description={<span className="flex flex-wrap items-center gap-x-1.5"><span>{context.repositoryName(review)}</span>{detail.scan && <><span aria-hidden="true">·</span><span>commit <code className="font-mono text-xs text-foreground">{shortSha(detail.scan.head_sha)}</code></span>{detail.scan.scanner_version && <><span aria-hidden="true">·</span><span>scanner {detail.scan.scanner_version}</span></>}</>}
         <span aria-hidden="true">·</span><span>{review.assignee_id ? `Assigned to ${review.assignee_id === me ? 'you' : nameOf(review.assignee_id)}` : 'Unassigned'}</span></span>}
       actions={request ? <Button variant="outline" className="max-sm:size-11 max-sm:px-0" nativeButton={false} render={<Link role="link" to={withWorkspaceId(`/repositories/${review.repository_id}/${request.id}`, workspaceId)} aria-label="Open the pull request" />}><span className="max-sm:hidden">Open the PR</span><ArrowUpRight aria-hidden="true" className="size-4" /></Button> : undefined} />

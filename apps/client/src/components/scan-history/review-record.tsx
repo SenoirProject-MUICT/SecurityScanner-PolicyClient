@@ -36,7 +36,7 @@ export function ReviewRecord({ review, detail, repository, connections, nameOf }
   const events = [...detail.events].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
 
   return <div className="w-full">
-    <PageHeading title={<span className="[overflow-wrap:anywhere]">{title}{review.pr_title && review.pr_number != null && <span className="ml-2 font-normal text-muted-foreground">#{review.pr_number}</span>}</span>}
+    <PageHeading title={<span className="[overflow-wrap:anywhere]">{title}{review.pr_number != null && <>{' '}<span className="ml-2 font-normal text-muted-foreground">#{review.pr_number}</span></>}</span>}
       description={<span className="flex flex-wrap items-center gap-x-1.5">
         <Link to={withWorkspaceId(`/repositories/${review.repository_id}`, workspaceId)} className="underline underline-offset-2 [overflow-wrap:anywhere]">{repository?.name ?? 'Repository'}</Link>
         {detail.scan && <><span aria-hidden="true">·</span><span>commit <code className="font-mono text-xs text-foreground">{shortSha(detail.scan.head_sha)}</code></span>{detail.scan.scanner_version && <><span aria-hidden="true">·</span><span>scanner {detail.scan.scanner_version}</span></>}</>}
