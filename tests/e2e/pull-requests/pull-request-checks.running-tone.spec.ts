@@ -11,7 +11,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
     await team.as('admin')
     await connectMock(page, team.workspaceId)
-    await page.goto(`/${team.workspaceId}/repositories`)
+    await page.goto(`/${team.workspaceId}/repositories?view=open`)
     await page.getByRole('link').filter({ hasText: 'Add per-customer rate limiting' }).click()
     await page.getByRole('tab', { name: /^Pipeline\b/ }).click()
 
@@ -26,7 +26,7 @@ for (const scheme of ['light', 'dark'] as const) {
 test('failed, successful and skipped checks keep their colours @regression', async ({ page, team }) => {
   await team.as('admin')
   await connectMock(page, team.workspaceId)
-  await page.goto(`/${team.workspaceId}/repositories`)
+  await page.goto(`/${team.workspaceId}/repositories?view=open`)
   await page.getByRole('link').filter({ hasText: 'Expire stale sessions on the client' }).click()
   await page.getByRole('tab', { name: /^Pipeline\b/ }).click()
   await expect(page.locator('[data-check-status="failure"]').first()).not.toHaveCSS('color', info.light)
