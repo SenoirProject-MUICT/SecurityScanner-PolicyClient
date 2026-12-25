@@ -107,4 +107,48 @@ test.describe('Deleting a label in use', () => {
     await expect(labelRow(page, 'Security')).toHaveCount(0)
     expect((await storedPolicies(page)).map((policy) => policy.labels.includes('Security'))).toEqual([false, false])
   })
+
+  // A policy may spell a label with other capitals, and the server changes both.
+  for (const row of ['Security', 'security']) {
+    test(`counts every spelling when the ${row} row is deleted @regression`, async ({ page }) => {
+      await openLabels(page, { policies: [{ name: 'Access control', labels: ['Security'] }, { name: 'Code review', labels: ['security'] }] })
+      await openRowMenu(page, row)
+      await page.getByRole('menuitem', { name: 'Delete label…' }).click()
+      const dialog = page.getByRole('alertdialog', { name: `Delete “${row}”?` })
+      await expect(dialog).toContainText('2 policies lose this label.')
+      await expect(dialog.getByRole('listitem')).toHaveText(['Access control', 'Code review'])
+      await dialog.getByRole('button', { name: 'Delete label' }).click()
+      await expect(page.getByText(`“${row}” deleted.`)).toBeVisible()
+      await expect(labelRow(page, 'Compliance')).toBeFocused()
+      expect((await storedPolicies(page)).map((policy) => policy.labels)).toEqual([[], []])
+    })
+  }
+
+  test('deletes a label only used under another spelling @regression', async ({ page }) => {
+    await openLabels(page, { policies: [{ name: 'Code review', labels: ['security'] }] })
+    await openRowMenu(page, 'Security')
+    await page.getByRole('menuitem', { name: 'Delete label…' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toContainText('One policy loses this label.')
+    await dialog.getByRole('button', { name: 'Delete label' }).click()
+    await expect(page.getByText('“Security” deleted.')).toBeVisible()
+    expect((await storedPolicies(page)).map((policy) => policy.labels)).toEqual([[]])
+  })
+
+  test('on a phone, Back during a delete of a label already gone stays on Labels @mobile @regression', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const { workspaceId } = await openLabels(page)
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:labels-delete', '2000'))
+    const dialog = await chooseDelete(page, 'Compliance')
+    await page.evaluate(() => {
+      const labels = JSON.parse(localStorage.getItem('policy-desk.labels.v1')!) as { name: string }[]
+      localStorage.setItem('policy-desk.labels.v1', JSON.stringify(labels.filter((label) => label.name !== 'Compliance')))
+    })
+    await dialog.getByRole('button', { name: 'Delete label' }).click()
+    await page.goBack()
+    await expect(page.getByText(gone)).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/labels$`))
+    await expect(labelRow(page, 'Security')).toBeVisible()
+  })
 })

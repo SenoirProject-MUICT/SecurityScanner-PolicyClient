@@ -40,6 +40,20 @@ test.describe('Merging two labels', () => {
     expect(await labelHistory(page)).toHaveLength(4)
   })
 
+  test('counts every spelling, and offers no merge into another spelling of itself @regression', async ({ page }) => {
+    await openLabels(page, { labels: ['GDPR', 'Privacy'], policies: [active('A', 'GDPR'), active('B', 'gdpr'), active('C', 'privacy', 'gdpr')] })
+    await openRowMenu(page, 'gdpr')
+    await page.getByRole('menuitem', { name: 'Merge into another label…' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('radio', { name: /gdpr/i })).toHaveCount(0)
+    await dialog.getByRole('radio', { name: /^Privacy/ }).click()
+    await expect(dialog).toContainText('2 policies get “Privacy”. 1 policy already has it.')
+    await dialog.getByRole('button', { name: 'Merge labels' }).click()
+    await expect(page.getByText('Merged into “Privacy”. 3 policies updated.')).toBeVisible()
+    // As on the server, a policy keeps the first spelling it already had.
+    expect((await storedPolicies(page)).map((policy) => policy.labels)).toEqual([['Privacy'], ['Privacy'], ['privacy']])
+  })
+
   test('starts from “Merge it instead” in the delete window @regression', async ({ page }) => {
     await openLabels(page, { labels, policies, query: '?label=label-0' })
     await moreActions(page, 'GDPR').click()

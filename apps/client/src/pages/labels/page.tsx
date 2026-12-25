@@ -23,7 +23,7 @@ import { LabelDetail } from './label-detail'
 import { LabelForm, type LabelValues } from './label-form'
 import { LabelList, LabelListSkeleton } from './label-list'
 import { MergeLabelDialog } from './merge-label-dialog'
-import { DuplicateName, LABEL_GONE, labelKey, policyCountText, type LabelEntry } from './types'
+import { DuplicateName, LABEL_GONE, labelKey, policyCountText, sameName, type LabelEntry } from './types'
 import { useNarrow } from './use-narrow'
 import '@/components/policies.css'
 import './labels.css'
@@ -31,7 +31,6 @@ import './labels.css'
 const SORTS = { name: 'Name A–Z', used: 'Most used', newest: 'Newest' } as const
 type Sort = keyof typeof SORTS
 
-const sameName = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
 // Below this width the page shows the list and the open label one at a time.
 const NARROW = 860
 
@@ -251,12 +250,14 @@ export function LabelsPage() {
 
   /** A label that only exists on policies joins the library first: the server changes labels by id. */
   async function recordId(name: string) {
-    return recordByName.get(name)?.id ?? (await create({ name })).id
+    const record = recordByName.get(name) ?? labelRecords.find((label) => sameName(label.name, name))
+    return record?.id ?? (await create({ name })).id
   }
 
   /** Sends what the window asks for. It stays open with its choices unless this succeeds or the label is gone. */
   async function send(verb: 'deleted' | 'merged', change: () => Promise<void>) {
     changeDialog({ isSaving: true, error: '', sent: entries })
+    const opened = shownParam()
     try {
       // Creating a label that was removed meanwhile would bring it back.
       if (!dialog || !labels.includes(dialog.name)) throw new ApiError(LABEL_GONE, 404)
@@ -264,7 +265,7 @@ export function LabelsPage() {
       changeDialog({ open: false, isSaving: false })
     } catch (cause) {
       const refused = cause instanceof ApiError && cause.status < 500 ? cause : null
-      if (refused?.status === 404) return void await leaveGone()
+      if (refused?.status === 404) return void await leaveGone(opened)
       // A refusal means the page is out of date, so show what is there now.
       if (refused) await refetchNames()
       changeDialog({ isSaving: false, sent: undefined, error: refused?.message ?? `The label wasn’t ${verb}. Check your connection, then try again.` })
@@ -272,12 +273,13 @@ export function LabelsPage() {
   }
 
   /** Someone else merged or deleted a label: say so, and go back to the list. */
-  async function leaveGone() {
+  async function leaveGone(opened: string | null) {
     toast.error(LABEL_GONE)
     openedName.current = null
     await refetchNames()
     changeDialog({ open: false, isSaving: false })
-    closeLabel()
+    // The phone's Back button may have left the label already; stepping back again would leave the page.
+    if (shownParam() === opened) closeLabel()
   }
 
   /** The label the address names right now, which the phone's Back button may have changed during a save. */
@@ -286,17 +288,19 @@ export function LabelsPage() {
   function confirmDelete() {
     if (!dialog) return
     const { name } = dialog
-    const index = visible.findIndex((entry) => entry.name === name)
-    const next = visible[index + 1] ?? visible[index - 1]
-    const inUse = Boolean(entries.find((entry) => entry.name === name)?.policies.length)
+    // Every spelling of the name goes with it.
+    const rest = visible.filter((entry) => entry.name === name || !sameName(entry.name, name))
+    const index = rest.findIndex((entry) => entry.name === name)
+    const next = rest[index + 1] ?? rest[index - 1]
+    const inUse = dialogEntry.policies.length > 0
     void send('deleted', async () => {
       const id = await recordId(name)
       await remove(id, inUse)
       // Deleting another label from its row leaves the open one as it is.
-      const wasOpen = name === selected?.name
+      const wasOpen = selected !== undefined && sameName(name, selected.name)
       focusTarget.current = next ? { attribute: wasOpen && !narrow ? 'data-label-heading' : 'data-label-row', value: next.name } : NEW_BUTTON
       if (wasOpen && narrow) {
-        if (shownParam() === id || shownParam() === name) {
+        if (shownParam() === id || shownParam() === selected.name) {
           openedName.current = null
           closeLabel()
         }
@@ -316,15 +320,20 @@ export function LabelsPage() {
       // On a phone, leaving the merged label while this ran means staying on the list.
       const left = narrow && linked?.name === name && shownParam() !== id && shownParam() !== name
       focusTarget.current = { attribute: left ? 'data-label-row' : 'data-label-heading', value: label.name }
-      if (!left) setOpenParam(label.id)
+      if (!left) {
+        // The merged label leaves the page before the address moves: that is not a step back to the list.
+        openedName.current = null
+        setOpenParam(label.id)
+      }
       toast.success(`Merged into “${label.name}”.${updatedCount ? ` ${policyCountText(updatedCount)} updated.` : ''}`)
     })
   }
 
   /** The edit form found its name taken: close it and offer to merge into that label. */
-  function mergeFromForm(name: string, keep: string) {
+  function mergeFromForm(name: string, taken: string) {
     setEditor(null)
-    ask('merge', name, 'pane', keep)
+    // A refusal from the server carries the typed spelling.
+    ask('merge', name, 'pane', labels.includes(taken) ? taken : labels.find((label) => sameName(label, taken)))
   }
 
   function dialogFocus() {
@@ -333,9 +342,15 @@ export function LabelsPage() {
     return findTarget({ attribute: dialog.from === 'row' ? 'data-label-row' : 'data-label-more', value: dialog.name }) ?? false
   }
 
-  const canMerge = canManage && entries.length > 1
+  const canMerge = canManage && new Set(entries.map((entry) => entry.name.toLocaleLowerCase())).size > 1
   const dialogEntries = dialog?.sent ?? entries
-  const dialogEntry: LabelEntry = dialogEntries.find((entry) => entry.name === dialog?.name) ?? { name: dialog?.name ?? '', policies: [] }
+  // A change reaches every spelling of the name, so the window counts them all, each policy once.
+  const spellings = dialogEntries.filter((entry) => sameName(entry.name, dialog?.name ?? ''))
+  const dialogEntry: LabelEntry = {
+    name: dialog?.name ?? '',
+    record: spellings.find((entry) => entry.record)?.record,
+    policies: [...new Map(spellings.flatMap((entry) => entry.policies).map((policy) => [policy.id, policy])).values()].sort((a, b) => policies.indexOf(a) - policies.indexOf(b)),
+  }
   const windowProps = { entry: dialogEntry, isSaving: dialog?.isSaving ?? false, error: dialog?.error ?? '', finalFocus: dialogFocus, onClose: () => { if (!dialog?.isSaving) changeDialog({ open: false }) } }
 
   const newLabelButton = <Button id="labels-new" className={`primary-action library-new${narrow ? ' labels-new-round' : ''}`} aria-label="New label" onClick={() => setEditor({ mode: 'create' })}><Plus aria-hidden="true" />{!narrow && 'New label'}</Button>

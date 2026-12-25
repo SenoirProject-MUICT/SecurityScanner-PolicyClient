@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { LabelWindowError, type LabelWindowProps } from './label-window'
-import { policyCountText, type LabelEntry } from './types'
+import { policyCountText, sameName, type LabelEntry } from './types'
 
 // With more labels than this, the list gets a search field.
 const SEARCH_FROM = 9
@@ -31,11 +31,11 @@ export function MergeLabelDialog({ open, entry, entries, keep, isSaving, error, 
 /** Mounted with the window, so each opening starts with an empty search. */
 function MergeForm({ entry, entries, keep, isSaving, error, onKeep, onClose, onMerge }: Omit<Props, 'open' | 'finalFocus'>) {
   const [query, setQuery] = useState('')
-  const others = entries.filter((other) => other.name !== entry.name)
+  const others = entries.filter((other) => !sameName(other.name, entry.name))
   const search = query.trim().toLocaleLowerCase()
   const found = others.filter((other) => other.name.toLocaleLowerCase().includes(search))
   const target = others.find((other) => other.name === keep)
-  const both = target ? entry.policies.filter((policy) => policy.labels.includes(target.name)).length : 0
+  const both = target ? entry.policies.filter((policy) => policy.labels.some((label) => sameName(label, target.name))).length : 0
   const moved = entry.policies.length - both
 
   return <form className="labels-window-form" onSubmit={(event) => { event.preventDefault(); if (target && !isSaving) onMerge() }}>
