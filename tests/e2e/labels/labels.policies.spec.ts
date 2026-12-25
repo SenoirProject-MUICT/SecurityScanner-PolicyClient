@@ -68,6 +68,18 @@ test.describe('Choosing the policies of a label', () => {
     await expect(sheet.getByRole('heading', { name: 'No policies match' })).toBeVisible()
   })
 
+  test('keeps the ticks when the page beside the sheet is clicked @regression', async ({ page }) => {
+    await openLabels(page, { labels, policies })
+    const sheet = await choose(page, 'Compliance')
+    await box(page, 'Backups').click()
+    await page.mouse.click(40, 300)
+    // A sheet on its way out is still visible while it animates, so ask whether it is closing.
+    await expect(sheet).not.toHaveAttribute('data-closed')
+    await expect(box(page, 'Backups')).toBeChecked()
+    await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+  })
+
   test('saves a hundred policies at once @regression', async ({ page }) => {
     const many = Array.from({ length: 100 }, (_, index) => ({ name: `Rule ${index + 1}`, labels: [] }))
     await openLabels(page, { labels, policies: many })
@@ -111,6 +123,23 @@ test.describe('Choosing the policies of a label', () => {
     await expect(sheet.getByRole('alert')).toHaveText('The label wasn’t saved. Check your connection, then try again.')
     await expect(box(page, 'Backups')).toBeChecked()
     await expect(save(page)).toBeEnabled()
+  })
+
+  test('stops counting a ticked policy that filled up before a retry @regression', async ({ page }) => {
+    await openLabels(page, { labels, policies })
+    await page.evaluate(() => sessionStorage.setItem('mock-fail:labels-policies', '1'))
+    const sheet = await choose(page, 'Compliance')
+    await box(page, 'Backups').click()
+    await box(page, 'Code review').click()
+    await page.evaluate(() => {
+      const stored = JSON.parse(localStorage.getItem('policy-desk.policies.v2')!) as { name: string; labels: string[] }[]
+      stored.find((policy) => policy.name === 'Backups')!.labels = Array.from({ length: 50 }, (_, index) => `Tag ${index}`)
+      localStorage.setItem('policy-desk.policies.v2', JSON.stringify(stored))
+    })
+    await save(page).click()
+    await expect(sheet.getByRole('alert')).toBeVisible()
+    await expect(box(page, 'Backups')).toBeDisabled()
+    await expect(sheet).toContainText('Add to 1')
   })
 
   test('says so when the label is already gone @regression', async ({ page }) => {

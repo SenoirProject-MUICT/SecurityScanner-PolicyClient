@@ -23,7 +23,8 @@ type Props = LabelWindowProps & {
 
 /** Ticks the policies that have the label; one Save sends what changed. */
 export function ChoosePoliciesSheet({ open, sheet, finalFocus, onClose, ...props }: Props) {
-  return <Sheet open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+  // A tap beside the sheet must not throw away the ticks; Close and Escape shut it.
+  return <Sheet open={open} disablePointerDismissal onOpenChange={(next) => { if (!next) onClose() }}>
     <SheetContent side={sheet ? 'bottom' : 'right'} showCloseButton={false} finalFocus={finalFocus} className="labels-choose">
       <Choices {...props} onClose={onClose} />
     </SheetContent>
@@ -38,7 +39,9 @@ function Choices({ entry, policies, isSaving, error, onClose, onSave }: Omit<Pro
   // The order stays as it was when the sheet opened: ticking must not move a row.
   const [labelledAtOpen] = useState(() => new Set(entry.policies.map((policy) => policy.id)))
   const has = new Set(entry.policies.map((policy) => policy.id))
-  const checked = (policy: Policy) => ticks[policy.id] ?? has.has(policy.id)
+  // A policy that filled up cannot take the label, whatever was ticked before.
+  const full = (policy: Policy) => !has.has(policy.id) && policy.labels.length >= MAX_POLICY_LABELS
+  const checked = (policy: Policy) => !full(policy) && (ticks[policy.id] ?? has.has(policy.id))
   const add = policies.filter((policy) => checked(policy) && !has.has(policy.id)).map((policy) => policy.id)
   const remove = policies.filter((policy) => !checked(policy) && has.has(policy.id)).map((policy) => policy.id)
   const changed = add.length + remove.length > 0
@@ -61,12 +64,11 @@ function Choices({ entry, policies, isSaving, error, onClose, onSave }: Omit<Pro
     </label>
     <div className="labels-choose-list">
       {shown.map((policy) => {
-        const full = !has.has(policy.id) && policy.labels.length >= MAX_POLICY_LABELS
         return <label key={policy.id} className="labels-choose-option">
-          <input type="checkbox" checked={!full && checked(policy)} disabled={full || isSaving} onChange={(event) => setTicks({ ...ticks, [policy.id]: event.target.checked })} />
+          <input type="checkbox" checked={checked(policy)} disabled={full(policy) || isSaving} onChange={(event) => setTicks({ ...ticks, [policy.id]: event.target.checked })} />
           <span>
             <span>{formatPolicyDisplayName(policy.name)}</span>
-            <span className="labels-choose-note">{full ? `Already has ${MAX_POLICY_LABELS} labels.` : getLifecycleEntryLabel(policy, getPolicyLifecycle(policy))}</span>
+            <span className="labels-choose-note">{full(policy) ? `Already has ${MAX_POLICY_LABELS} labels.` : getLifecycleEntryLabel(policy, getPolicyLifecycle(policy))}</span>
           </span>
         </label>
       })}
