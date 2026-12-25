@@ -95,6 +95,19 @@ test.describe('Labels on a phone', () => {
     await expect(page).toHaveURL(/\/labels$/)
   })
 
+  test('discarding a new label on the way Forward closes its form @mobile @regression', async ({ page }) => {
+    await open(page)
+    await labelRow(page, 'Security').tap()
+    await expect(openLabel(page, 'Security')).toBeVisible()
+    await page.goBack()
+    await page.getByRole('button', { name: 'New label' }).tap()
+    await nameField(page).fill('Audit')
+    await page.goForward()
+    await page.getByRole('alertdialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Discard changes' }).tap()
+    await expect(openLabel(page, 'Security')).toBeVisible()
+    await expect(nameField(page)).toHaveCount(0)
+  })
+
   test('going back while a delete is still running stays on Labels @mobile @regression', async ({ page }) => {
     await open(page)
     await labelRow(page, 'Compliance').tap()
