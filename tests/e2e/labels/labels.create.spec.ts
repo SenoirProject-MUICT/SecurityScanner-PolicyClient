@@ -46,6 +46,21 @@ test.describe('Creating a label', () => {
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}/policies$`))
   })
 
+  test('a save that finishes while Settings is open leaves it open @regression', async ({ page }) => {
+    await openLabels(page)
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:labels-create', '3000'))
+    await page.getByRole('button', newLabel).click()
+    await nameField(page).fill('Privacy')
+    await nameField(page).press('Enter')
+    await page.keyboard.press('ControlOrMeta+,')
+    await expect(page).toHaveURL(/[?&]settings=/)
+
+    await expect(page.getByText('“Privacy” created.')).toBeVisible()
+    await expect(page).toHaveURL(/[?&]label=/)
+    await expect(page).toHaveURL(/[?&]settings=/)
+    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+  })
+
   test('closes on Escape and returns focus to New label @a11y', async ({ page }) => {
     await openLabels(page)
     await page.getByRole('button', newLabel).click()

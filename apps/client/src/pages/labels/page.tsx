@@ -103,11 +103,10 @@ export function LabelsPage() {
 
   function setOpenParam(key: string) {
     if (!onPage.current) return
-    setParams((current) => {
-      const next = new URLSearchParams(current)
-      next.set('label', key)
-      return next
-    }, { replace: true })
+    // Settings may have opened over the page during a save, so build from the address as it is now.
+    const next = new URLSearchParams(window.location.search)
+    next.set('label', key)
+    setParams(next, { replace: true, state: window.history.state?.usr })
   }
 
   function select(entry: LabelEntry, reveal = false) {
