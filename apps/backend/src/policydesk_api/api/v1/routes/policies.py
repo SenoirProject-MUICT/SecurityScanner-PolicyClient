@@ -5,7 +5,7 @@ from fastapi import APIRouter, Path, Query
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.schemas.policy import (
     ApprovalDecisionInput,
-    PolicyInput,
+    PolicyCreateInput,
     PolicyPublishInput,
     PolicyStatusInput,
     PolicyUpdateInput,
@@ -24,7 +24,7 @@ def list_policies(user: CurrentUser, workspace_id: str = Query(min_length=1)) ->
 
 @router.post("", status_code=201)
 def create_policy(
-    payload: PolicyInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
+    payload: PolicyCreateInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
 ) -> dict:
     return service.create_policy(user, workspace_id, payload)
 

@@ -97,13 +97,20 @@ def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> d
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_POLICIES)
     values = payload.model_dump(by_alias=False)
     local_date = values.pop("local_date", None)
+    picked = {label.lower() for label in values.pop("picked_labels", None) or []}
     values["status"] = _resolve_status(user, workspace_id, values["status"])
     values.update(
         {"workspace_id": workspace_id, "owner_id": user.id, "created_by": user.name, "version": 1}
     )
     if values["status"] == "pending":
         values.update({"submitted_by": user.id, "submitted_at": _now()})
-    required = _in_library(user, workspace_id, values["labels"])
+    # A picked label that has gone is refused; any other name the library lacks is new.
+    required = _require_existing_labels(
+        user,
+        workspace_id,
+        [label for label in values["labels"] if label.lower() in picked],
+        values["labels"],
+    )
     policy = _write(
         lambda: repository.create_policy_row(get_admin_client(), values, required_labels=required)
     )
@@ -128,18 +135,17 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
     requested_status = values.pop("status")
     base_labels = values.pop("base_labels", None)
     current_labels = existing.get("labels") or []
-    # The names this save adds that the library has now. One that has gone by the time it is
-    # written was renamed, merged or deleted; any other new name was typed now.
+    # An update never creates a label: a name it adds must exist, or it was renamed, merged or
+    # deleted and saving would bring it back. ``required_labels`` are checked again on write.
     if base_labels is not None:
         values["labels"], required_labels = _apply_label_changes(
             user, workspace_id, current_labels, base_labels, values["labels"]
         )
     else:
         current_keys = {label.lower() for label in current_labels}
-        required_labels = _in_library(
-            user,
-            workspace_id,
-            [label for label in values["labels"] if label.lower() not in current_keys],
+        added = [label for label in values["labels"] if label.lower() not in current_keys]
+        required_labels = _require_existing_labels(
+            user, workspace_id, added, added, refused=_label_missing
         )
     # Omitted severity means "unchanged": inherit the stored value so a text-only edit never
     # changes it, and the material comparison below sees the real value.
@@ -590,7 +596,7 @@ def _apply_label_changes(
     sent_keys = {label.lower() for label in sent}
     removed = [label for label in base if label.lower() not in sent_keys]
     added = [label for label in sent if label.lower() not in base_keys]
-    required = _require_existing_labels(user, workspace_id, removed, added)
+    required = _require_existing_labels(user, workspace_id, [*removed, *added], added)
     removed_keys = {label.lower() for label in removed}
     merged = [label for label in current if label.lower() not in removed_keys]
     merged_keys = {label.lower() for label in merged}
@@ -603,16 +609,21 @@ def _apply_label_changes(
 
 
 def _require_existing_labels(
-    user: AuthenticatedUser, workspace_id: str, removed: list[str], added: list[str]
+    user: AuthenticatedUser,
+    workspace_id: str,
+    must_exist: list[str],
+    added: list[str],
+    refused: Callable[[str], HTTPException] | None = None,
 ) -> list[str]:
-    """A label exists while it is in the workspace's library or on any of its policies.
+    """Refuses the save when a name in ``must_exist`` is gone. A label exists while it is in the
+    workspace's library or on any of its policies.
 
-    Returns the added ones that are in the library, from the same read that accepted them."""
-    changed = [*removed, *added]
-    if not changed:
+    Returns the names in ``added`` that are in the library, from the same read that accepted them."""
+    if not must_exist and not added:
         return []
-    library = _library_keys(user, workspace_id)
-    missing = [label for label in changed if label.lower() not in library]
+    rows = label_repository.list_label_rows(user.supabase, workspace_id)
+    library = {row["name"].lower() for row in rows}
+    missing = [label for label in must_exist if label.lower() not in library]
     if missing:
         in_use = {
             label.lower()
@@ -620,20 +631,8 @@ def _require_existing_labels(
         }
         for label in missing:
             if label.lower() not in in_use:
-                raise _label_changed(label)
+                raise (refused or _label_changed)(label)
     return [label for label in added if label.lower() in library]
-
-
-def _in_library(user: AuthenticatedUser, workspace_id: str, labels: list[str]) -> list[str]:
-    if not labels:
-        return []
-    library = _library_keys(user, workspace_id)
-    return [label for label in labels if label.lower() in library]
-
-
-def _library_keys(user: AuthenticatedUser, workspace_id: str) -> set[str]:
-    rows = label_repository.list_label_rows(user.supabase, workspace_id)
-    return {row["name"].lower() for row in rows}
 
 
 def _label_changed(label: str) -> HTTPException:
@@ -643,6 +642,18 @@ def _label_changed(label: str) -> HTTPException:
             "reason": "label_changed",
             "message": f"The label “{label}” was changed while you were editing. "
             "Check the labels, then save again.",
+        },
+    )
+
+
+def _label_missing(label: str) -> HTTPException:
+    """For a full list without ``baseLabels``: the caller has no loaded labels to compare with."""
+    return HTTPException(
+        status_code=409,
+        detail={
+            "reason": "label_changed",
+            "message": f"The label “{label}” isn’t in this workspace. It may have been renamed, "
+            "merged or deleted. Create it first, or choose another label.",
         },
     )
 
