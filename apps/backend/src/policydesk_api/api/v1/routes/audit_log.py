@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import StreamingResponse
 from pydantic import AwareDatetime
 
@@ -107,12 +107,10 @@ _DOWNLOAD_RESPONSES: dict[int | str, dict[str, Any]] = {
 
 @router.get("/download", responses=_DOWNLOAD_RESPONSES, response_model=None)
 def download_audit_log(
-    workspace_id: UUID, request: Request, user: CurrentUser, filters: Filters
+    workspace_id: UUID, user: CurrentUser, filters: Filters
 ) -> StreamingResponse:
     """The entries matching the filters as CSV. Downloads made in Zentra are recorded."""
-    stream, size = service.start_download(
-        user, str(workspace_id), filters, getattr(request.state, "request_id", None)
-    )
+    stream, size = service.start_download(user, str(workspace_id), filters)
     filename = f"zentra-audit-log-{datetime.now(UTC).date().isoformat()}.csv"
     return StreamingResponse(
         stream,

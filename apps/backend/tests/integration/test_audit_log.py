@@ -17,6 +17,7 @@ import uuid
 import httpx
 import pytest
 
+from policydesk_api.core.audit_routes import ACTIONS
 from tests.conftest import clear_caches
 from tests.integration.test_disconnected_repositories import psql_command
 
@@ -425,6 +426,17 @@ def test_an_outcome_needs_its_started_entry_and_hides_it(team, db):
     assert not pull("started").is_success
     assert [item["outcome"] for item in items(owner, team.workspace)] == ["failed"]
     assert [row["outcome"] for row in entries(team.workspace)] == ["started", "failed"]
+
+
+def test_the_database_accepts_every_action_the_routes_record():
+    """The route registry and the database keep separate lists; an action the database refused
+    would stop the change that records it."""
+    actions = ", ".join(f"'{action}'" for action in sorted(ACTIONS))
+    missing = sql(
+        f"select string_agg(action, ', ') from unnest(array[{actions}]) as action "
+        "where public.audit_category(action) is null;"
+    )
+    assert missing == ""
 
 
 def test_changes_hold_only_the_named_fields_that_differ():
@@ -943,6 +955,7 @@ def test_the_download_is_a_formula_safe_csv_that_records_itself(team):
     assert (exported["action"], exported["category"]) == ("audit.exported", "audit")
     assert (exported["actor_kind"], exported["actor_id"]) == ("user", owner.id)
     assert exported["actor_role"] == "owner"
+    assert exported["request_id"] == response.headers["x-request-id"]
     assert exported["details"] == {"filters": {}, "rows": 3}
     assert exported["target_label"] == "Team"
 

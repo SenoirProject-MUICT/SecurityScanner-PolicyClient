@@ -18,9 +18,8 @@ from policydesk_api.services import workspace_members
 
 FILE = "apps/backend/src/policydesk_api/core/audit_routes.py"
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
-# Recorded by something other than a route listed here: the download is added with its endpoint, and
-# the first entry of every workspace is written by a migration.
-NOT_FROM_A_ROUTE = {"audit.exported", "workspace.audit_started"}
+# Written by a migration, not by a route: the first entry of every workspace.
+NOT_FROM_A_ROUTE = {"workspace.audit_started"}
 
 
 def routes() -> set[tuple[str, str]]:

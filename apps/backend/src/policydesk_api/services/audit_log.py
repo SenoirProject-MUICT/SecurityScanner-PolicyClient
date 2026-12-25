@@ -2,18 +2,18 @@
 
 import base64
 import binascii
+import itertools
 import json
 import logging
-import tempfile
 import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from typing import IO
 
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
+from policydesk_api.core.downloads import whole_file
 from policydesk_api.core.permissions import require_security_admin_or_owner
 from policydesk_api.core.rate_limit import (
     RateLimiter,
@@ -28,7 +28,6 @@ logger = logging.getLogger("policydesk.api.audit_log")
 
 _PERMISSION = "Only security admins and owners can read the audit log."
 EXPORT_PAGE_SIZE = 1000
-_SPOOL_BYTES = 5 * 1024 * 1024  # a larger file is built on disk
 CSV_HEADER = [
     "UTC time", "person", "person ID", "role", "kind", "action", "outcome", "target", "target ID",
     "before", "after", "details", "entry ID",
@@ -182,44 +181,27 @@ def _rows(user: AuthenticatedUser, params: dict) -> Iterator[dict]:
         after = {"p_after_occurred_at": page[-1]["occurred_at"], "p_after_id": page[-1]["id"]}
 
 
-def _write_file(
-    user: AuthenticatedUser, params: dict, counted: int, workspace_id: str
-) -> tuple[IO[bytes], int]:
-    """The whole CSV, and its size, before any of it is sent. A file that broke off while being
-    sent would look complete: the HTTP middleware closes the response normally after an error."""
-    file = tempfile.SpooledTemporaryFile(max_size=_SPOOL_BYTES)
-    try:
-        file.write(csv_line(CSV_HEADER).encode())
-        written = 0
-        for row in _rows(user, params):
-            file.write(_csv_row(row).encode())
-            written += 1
-        if written < counted:  # the reader lost access part way, say
-            logger.error(
-                "Audit log export cut short workspace_id=%s rows=%s counted=%s",
-                workspace_id,
-                written,
-                counted,
-            )
-            raise HTTPException(
-                status_code=409, detail="The audit log download was cut short. Try again."
-            )
-        size = file.tell()
-        file.seek(0)
-    except BaseException:
-        file.close()
-        raise
-    return file, size
-
-
-def _chunks(file: IO[bytes]) -> Iterator[bytes]:
-    with file:
-        while chunk := file.read(64 * 1024):
-            yield chunk
+def _all_of(rows: Iterator[dict], counted: int, workspace_id: str) -> Iterator[dict]:
+    """The rows, failing at the end if fewer came than were counted (the reader lost access part
+    way, say)."""
+    read = 0
+    for row in rows:
+        read += 1
+        yield row
+    if read < counted:
+        logger.error(
+            "Audit log export cut short workspace_id=%s rows=%s counted=%s",
+            workspace_id,
+            read,
+            counted,
+        )
+        raise HTTPException(
+            status_code=409, detail="The audit log download was cut short. Try again."
+        )
 
 
 def start_download(
-    user: AuthenticatedUser, workspace_id: str, filters: dict, request_id: str | None
+    user: AuthenticatedUser, workspace_id: str, filters: dict
 ) -> tuple[Iterator[bytes], int]:
     """Check, record and build a CSV download; returns it with its size. Without its entry,
     nothing is returned."""
@@ -246,15 +228,16 @@ def start_download(
         recorded["name_search"] = True
     repository.record_export(
         get_admin_client(),
-        user.id,
-        request_id,
         workspace_id,
         repository.workspace_name(user.supabase, workspace_id),
         {"filters": recorded, "rows": extent["rows"]},
     )
     # p_max_id keeps out this export's own entry and anything written after the count.
-    file, size = _write_file(
-        user, {**params, "p_max_id": extent["max_id"]}, extent["rows"], workspace_id
+    rows = _rows(user, {**params, "p_max_id": extent["max_id"]})
+    stream, size = whole_file(
+        itertools.chain(
+            [csv_line(CSV_HEADER)], map(_csv_row, _all_of(rows, extent["rows"], workspace_id))
+        )
     )
     logger.info(
         "Audit log export workspace_id=%s actor_id=%s rows=%s",
@@ -262,4 +245,4 @@ def start_download(
         user.id,
         extent["rows"],
     )
-    return _chunks(file), size
+    return stream, size

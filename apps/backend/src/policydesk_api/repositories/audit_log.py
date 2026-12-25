@@ -1,6 +1,5 @@
 """The workspace audit log. Reads take the caller's own client, so row level security applies."""
 
-import json
 from typing import Any
 
 from policydesk_api.repositories.pagination import fetch_all_rows
@@ -40,12 +39,8 @@ def workspace_name(client: Any, workspace_id: str) -> str:
     return (row.data if row else {}).get("name", "")
 
 
-def record_export(
-    admin: Any, user_id: str, request_id: str | None, workspace_id: str, name: str, details: dict
-) -> None:
-    """Write the "audit.exported" entry, naming the person in the actor header. The header belongs
-    to this one request, never to the shared service-role client."""
-    call = admin.rpc(
+def record_export(admin: Any, workspace_id: str, name: str, details: dict) -> None:
+    admin.rpc(
         "record_audit_event",
         {
             "p_workspace_id": workspace_id,
@@ -55,8 +50,4 @@ def record_export(
             "p_target_label": name,
             "p_details": details,
         },
-    )
-    call.request.headers["x-zentra-actor"] = json.dumps(
-        {"kind": "user", "user_id": user_id, "request_id": request_id}
-    )
-    call.execute()
+    ).execute()
