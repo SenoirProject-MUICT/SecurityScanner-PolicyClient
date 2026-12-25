@@ -16,7 +16,8 @@ export function useLabelLibrary<Result = PolicyLabel[]>(select?: (records: Polic
 
 /** The colour to show a label in: the stored one, or without one the colour its name gives. */
 export function useLabelColor(name: string) {
-  return labelColor(name, useLabelLibrary((records) => records.find((record) => record.name === name)?.color).data)
+  // A policy may spell a label with other capitals than the library does.
+  return labelColor(name, useLabelLibrary((records) => (records.find((record) => record.name === name) ?? records.find((record) => record.name.toLocaleLowerCase() === name.toLocaleLowerCase()))?.color).data)
 }
 
 export function useLabels() {

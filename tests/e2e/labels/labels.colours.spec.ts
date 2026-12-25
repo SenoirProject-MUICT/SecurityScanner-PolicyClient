@@ -105,4 +105,33 @@ test.describe('Label colours and descriptions everywhere', () => {
       expect(texts.size).toBe(COLOURS.length)
     })
   }
+
+  test('a starter’s “security” and the library’s “Security” are one label @regression', async ({ page }) => {
+    const { workspaceId } = await openLabels(page, { labels: ['Security'], policies: [], stored })
+    await page.goto(`/${workspaceId}/policies`)
+    await page.getByRole('button', { name: 'Use a starter policy' }).click()
+    await page.getByRole('dialog', { name: 'Use a starter policy' }).getByRole('button', { name: /AI skills must not contain dangerous commands/ }).click()
+
+    const editor = page.getByRole('dialog', { name: 'Create a policy' })
+    const trigger = editor.getByRole('group', { name: 'Labels' }).getByRole('button', { name: /ai-skills/ })
+    // The library's spelling and colour win.
+    await expect(trigger.getByText('Security', { exact: true })).toHaveAttribute('data-color', 'rose')
+    await expect(trigger.getByText('security', { exact: true })).toHaveCount(0)
+
+    await trigger.click()
+    const picker = page.getByRole('dialog', { name: 'Choose labels' })
+    const option = picker.getByRole('option', { name: /security/i })
+    await expect(option).toHaveCount(1)
+    await expect(option).toHaveAttribute('aria-pressed', 'true')
+    await option.click()
+    await expect(option).toHaveAttribute('aria-pressed', 'false')
+    await expect(trigger.getByText(/^security$/i)).toHaveCount(0)
+    await option.click()
+    await picker.getByRole('button', { name: 'Done' }).click()
+    await editor.getByRole('button', { name: 'Save as draft' }).click()
+    await expect(editor).toHaveCount(0)
+
+    const saved = await page.evaluate(() => (JSON.parse(localStorage.getItem('policy-desk.policies.v2')!) as { labels: string[] }[])[0].labels)
+    expect(saved.toSorted()).toEqual(['Security', 'ai-skills', 'scripts'])
+  })
 })

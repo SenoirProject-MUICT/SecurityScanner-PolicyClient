@@ -38,7 +38,8 @@ test.describe('starter policies in empty library', () => {
     await expect(editor.getByLabel(/Summary/)).toHaveValue(/An AI agent skill is a folder with a SKILL\.md file/)
     const selectedLabels = editor.locator('.label-select-value')
     await expect(selectedLabels.getByText('ai-skills', { exact: true })).toBeVisible()
-    await expect(selectedLabels.getByText('security', { exact: true })).toBeVisible()
+    // The mock library has “Security”, so the starter’s “security” is that label.
+    await expect(selectedLabels.getByText('Security', { exact: true })).toBeVisible()
     await expect(selectedLabels.getByText('scripts', { exact: true })).toBeVisible()
     await expect(editor.getByRole('radio', { name: /From publishing, no end date/ })).toBeChecked()
 

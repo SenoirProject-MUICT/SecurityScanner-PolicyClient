@@ -85,6 +85,9 @@ function HelpTip({ label, children }: { label: string; children: ReactNode }) {
   </Popover>
 }
 
+/** Label names are one label whatever their capitals. */
+const labelNameKey = (label: string) => label.toLocaleLowerCase()
+
 export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave, onReloadLatest }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'> & { labels?: string[] }; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number) => Promise<Policy>; onReloadLatest?: () => Promise<Policy | undefined> }) {
   const { labels, labelRecords, refetchNames } = useLabels()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
@@ -124,6 +127,9 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: emptyValues, mode: 'onSubmit', reValidateMode: 'onChange' })
   const { isDirty, errors } = useFormState({ control: form.control })
   const currentLabels = useWatch({ control: form.control, name: 'labels' }) ?? []
+  // A starter or an old policy may spell a label differently: show and save it once, as the library spells it.
+  const librarySpelling = new Map(labelRecords.map((record) => [labelNameKey(record.name), record.name]))
+  const oneSpelling = (names: string[]) => [...new Map(names.map((name) => [labelNameKey(name), librarySpelling.get(labelNameKey(name)) ?? name])).values()]
   const duration = useWatch({ control: form.control, name: 'duration' })
   const severity = useWatch({ control: form.control, name: 'severity' })
   const nameValue = useWatch({ control: form.control, name: 'name' }) ?? ''
@@ -211,11 +217,11 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     setLabelError('')
     try {
       await onSave({
-        name: values.name.trim(), description: values.description.trim(), labels: values.labels, severity: values.severity,
+        name: values.name.trim(), description: values.description.trim(), labels: oneSpelling(values.labels), severity: values.severity,
         status, effectiveFrom: values.duration === 'range' ? values.effectiveFrom : null,
         effectiveUntil: values.duration === 'range' ? values.effectiveUntil : null,
         baseLabels: policy ? baseLabels : undefined,
-        pickedLabels: policy ? undefined : values.labels.filter((label) => pickedLabelsRef.current.has(label)),
+        pickedLabels: policy ? undefined : oneSpelling(values.labels.filter((label) => pickedLabelsRef.current.has(label))),
       }, controller.signal, baseVersion ?? undefined)
     } catch (error) {
       if (!controller.signal.aborted && error instanceof ApiError && error.status === HttpStatus.Conflict) {
@@ -243,7 +249,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     const latest = await onReloadLatest?.()
     const names = await refetchNames()
     if (signal.aborted) return
-    const key = (label: string) => label.toLocaleLowerCase()
+    const key = labelNameKey
     if (!policy) {
       // A new policy: drop the picked names that are gone, so saving again cannot bring them back.
       const nameKeys = new Set(names.map(key))
@@ -329,10 +335,11 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   }
 
   function toggleLabel(label: string) {
-    const selected = currentLabels.includes(label)
-    if (selected) pickedLabelsRef.current.delete(label)
+    const isThis = (other: string) => labelNameKey(other) === labelNameKey(label)
+    const selected = currentLabels.some(isThis)
+    if (selected) [...pickedLabelsRef.current].filter(isThis).forEach((other) => pickedLabelsRef.current.delete(other))
     else pickedLabelsRef.current.add(label)
-    form.setValue('labels', selected ? currentLabels.filter((item) => item !== label) : [...currentLabels, label], { shouldDirty: true, shouldValidate: true })
+    form.setValue('labels', selected ? currentLabels.filter((other) => !isThis(other)) : [...currentLabels, label], { shouldDirty: true, shouldValidate: true })
   }
 
   const isStarterDraft = !policy && Boolean(starter)
@@ -442,7 +449,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
               </div>
               <div className="label-select-row">
                 <button ref={labelTriggerRef} type="button" className="label-select-trigger" aria-haspopup="dialog" aria-expanded={labelDialogOpen} onClick={() => { setLabelSearch(''); setLabelDialogOpen(true) }}>
-                  <span className="label-select-value">{currentLabels.length ? currentLabels.map((label) => <PolicyLabelBadge label={label} className="label-select-chip" key={label} />) : <span className="label-none">Choose labels</span>}</span>
+                  <span className="label-select-value">{currentLabels.length ? oneSpelling(currentLabels).map((label) => <PolicyLabelBadge label={label} className="label-select-chip" key={label} />) : <span className="label-none">Choose labels</span>}</span>
                   <ChevronDown aria-hidden="true" />
                 </button>
                 <Button type="button" variant="outline" size="icon" className="label-settings-button" aria-label="Manage labels" title="Manage labels" onClick={() => navigate('/labels')}><Settings2 /></Button>
@@ -523,5 +530,5 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>
-  <Dialog open={labelDialogOpen} onOpenChange={(nextOpen) => { setLabelDialogOpen(nextOpen); if (!nextOpen) { setLabelSearch(''); setActiveLabelOption('') } }}><DialogContent className="label-picker-dialog" finalFocus={labelTriggerRef}><DialogHeader><DialogTitle>Choose labels</DialogTitle><DialogDescription>Select one or more existing labels for this policy.</DialogDescription></DialogHeader><Command className="label-command" label="Choose policy labels" shouldFilter value={activeLabelOption} onValueChange={setActiveLabelOption}><label className="label-picker-search"><Search aria-hidden="true" /><Command.Input value={labelSearch} onValueChange={setLabelSearch} placeholder="Search labels…" aria-label="Search labels" /></label><ScrollArea className="label-picker-scroll" viewportClassName="label-picker-viewport"><Command.List className="label-picker-options"><Command.Empty className="label-picker-no-results">{labels.length ? 'No labels match your search.' : 'No labels yet. Use the settings button to create one.'}</Command.Empty><Command.Group>{labels.map((label) => { const selected = currentLabels.includes(label); const record = labelRecords.find((other) => other.name === label); return <Command.Item value={label} key={label} aria-pressed={selected} onSelect={() => toggleLabel(label)} className="label-picker-option"><span className={`label-picker-check ${selected ? 'is-selected' : ''}`}>{selected && <Check aria-hidden="true" />}</span><LabelDot name={label} color={record?.color} /><span className="label-picker-text"><span>{label}</span>{record?.description && <small>{record.description}</small>}</span></Command.Item> })}</Command.Group></Command.List></ScrollArea><div className="label-picker-keyboard"><span><kbd><ArrowUp /></kbd><kbd><ArrowDown /></kbd> navigate</span><span><kbd><CornerDownLeft /></kbd> toggle</span><kbd>ESC</kbd></div></Command><DialogFooter className="label-picker-footer"><span>{currentLabels.length} selected</span><Button type="button" onClick={() => setLabelDialogOpen(false)}>Done</Button></DialogFooter></DialogContent></Dialog></>
+  <Dialog open={labelDialogOpen} onOpenChange={(nextOpen) => { setLabelDialogOpen(nextOpen); if (!nextOpen) { setLabelSearch(''); setActiveLabelOption('') } }}><DialogContent className="label-picker-dialog" finalFocus={labelTriggerRef}><DialogHeader><DialogTitle>Choose labels</DialogTitle><DialogDescription>Select one or more existing labels for this policy.</DialogDescription></DialogHeader><Command className="label-command" label="Choose policy labels" shouldFilter value={activeLabelOption} onValueChange={setActiveLabelOption}><label className="label-picker-search"><Search aria-hidden="true" /><Command.Input value={labelSearch} onValueChange={setLabelSearch} placeholder="Search labels…" aria-label="Search labels" /></label><ScrollArea className="label-picker-scroll" viewportClassName="label-picker-viewport"><Command.List className="label-picker-options"><Command.Empty className="label-picker-no-results">{labels.length ? 'No labels match your search.' : 'No labels yet. Use the settings button to create one.'}</Command.Empty><Command.Group>{oneSpelling(labels).map((label) => { const selected = currentLabels.some((other) => labelNameKey(other) === labelNameKey(label)); const record = labelRecords.find((other) => other.name === label); return <Command.Item value={label} key={label} aria-pressed={selected} onSelect={() => toggleLabel(label)} className="label-picker-option"><span className={`label-picker-check ${selected ? 'is-selected' : ''}`}>{selected && <Check aria-hidden="true" />}</span><LabelDot name={label} color={record?.color} /><span className="label-picker-text"><span>{label}</span>{record?.description && <small>{record.description}</small>}</span></Command.Item> })}</Command.Group></Command.List></ScrollArea><div className="label-picker-keyboard"><span><kbd><ArrowUp /></kbd><kbd><ArrowDown /></kbd> navigate</span><span><kbd><CornerDownLeft /></kbd> toggle</span><kbd>ESC</kbd></div></Command><DialogFooter className="label-picker-footer"><span>{oneSpelling(currentLabels).length} selected</span><Button type="button" onClick={() => setLabelDialogOpen(false)}>Done</Button></DialogFooter></DialogContent></Dialog></>
 }
