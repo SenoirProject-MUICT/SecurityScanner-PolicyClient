@@ -10,6 +10,7 @@ from postgrest.exceptions import APIError
 
 from policydesk_api.api.api_key_auth import release_unused_quota
 from policydesk_api.api.v1.router import api_router
+from policydesk_api.core.audit_actor import actor_scope
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.maintenance_middleware import MaintenanceMiddleware
 from policydesk_api.services.workspace_members import AlreadyMemberError
@@ -65,7 +66,9 @@ async def log_request_errors(request: Request, call_next):
     request_id = uuid4().hex
     request.state.request_id = request_id
     try:
-        response = await call_next(request)
+        # Whatever this request writes, background tasks included, is recorded as its caller's.
+        with actor_scope(request_id):
+            response = await call_next(request)
     except Exception:
         logger.exception(
             "Unhandled request error request_id=%s method=%s path=%s",

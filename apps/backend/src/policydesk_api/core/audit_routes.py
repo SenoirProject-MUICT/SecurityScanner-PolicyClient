@@ -1,0 +1,204 @@
+"""What each route records in the workspace audit log.
+
+A new route that changes something needs one line in ``ROUTES``: the actions it can record, or
+``NotAudited`` with the reason. ``tests/unit/test_audit_routes.py`` fails until it has one. A GET route
+is listed in ``GET_ROUTES`` only when it changes or exports data. Paths leave out the API prefix.
+
+A line states what the route is meant to record; the entries themselves are written by the database.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class NotAudited:
+    reason: str
+
+
+ACTIONS = frozenset(
+    """
+    policy.created policy.edited policy.submitted policy.approved policy.rejected policy.published
+    policy.moved_to_draft policy.turned_on policy.turned_off policy.deleted
+    label.created label.edited label.deleted label.merged label.policies_changed
+    member.invited member.invite_cancelled member.joined member.invite_declined member.role_changed
+    member.disabled member.enabled member.removed member.left member.ownership_transferred
+    member.account_relinked
+    join_code.created join_code.revealed join_code.revoked
+    api_key.created api_key.revoked
+    github.app_created github.connected github.disconnected github.suspended github.unsuspended
+    github.repository_linked github.repository_unlinked
+    scanner.setup_pr_opened scanner.trust_changed scanner.settings_changed
+    pull_request.merged pull_request.closed pull_request.reopened
+    review.taken review.reassigned review.decided review.decision_edited
+    risk_type.added risk_type.removed
+    training.downloaded training.sample_excluded training.sample_included training.retention_changed
+    repository.history_deleted
+    workspace.created workspace.renamed workspace.deleted workspace.banner_changed
+    workspace.review_setting_changed workspace.self_approval_changed
+    workspace.notification_rules_changed workspace.audit_started
+    audit.exported
+    """.split()
+)
+
+_PLATFORM = NotAudited("Platform-wide, not one workspace's; the platform audit log covers it.")
+_PERSONAL = NotAudited("The person's own account, settings or read marks, not workspace data.")
+_SESSION = NotAudited("Signs a person in or out; no workspace data changes.")
+
+# ``POST /workspace-members`` is one route with many actions, chosen by the body's ``action``.
+MEMBER_ACTIONS: dict[str, tuple[str, ...] | NotAudited] = {
+    "list-workspaces": ("member.account_relinked",),
+    "create-workspace": ("workspace.created",),
+    "join-workspace": ("member.joined",),
+    "list-invites": NotAudited("Reads only."),
+    "accept-invite": ("member.joined",),
+    "decline-invite": ("member.invite_declined",),
+    "leave-workspace": ("member.left",),
+    "list-members": NotAudited("Reads only."),
+    "update-workspace": ("workspace.renamed",),
+    "delete-workspace": ("workspace.deleted",),
+    "list-join-codes": NotAudited("Lists codes without showing them."),
+    "reveal-join-code": ("join_code.revealed",),
+    "create-join-code": ("join_code.created",),
+    "revoke-join-code": ("join_code.revoked",),
+    "invite": ("member.invited",),
+    "transfer-ownership": ("member.ownership_transferred",),
+    "set-role": ("member.role_changed",),
+    "set-status": ("member.disabled", "member.enabled", "member.account_relinked"),
+    "remove": ("member.removed", "member.invite_cancelled"),
+}
+
+ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
+    # Accounts and sessions
+    "POST /auth/sign-in": _SESSION,
+    "POST /auth/sign-up": NotAudited("Creates an account, which is in no workspace yet."),
+    "POST /auth/refresh": _SESSION,
+    "POST /auth/sign-out": _SESSION,
+    "PATCH /auth/me": _PERSONAL,
+    "POST /auth/me/password": _PERSONAL,
+    "PUT /me/whats-new": _PERSONAL,
+    "PUT /me/preferences": _PERSONAL,
+    "POST /me/avatar": _PERSONAL,
+    "DELETE /me/avatar": _PERSONAL,
+    "POST /me/notifications/mark-read": _PERSONAL,
+    "POST /me/notifications/mark-all-read": _PERSONAL,
+    "PATCH /me/notifications/{notification_id}": _PERSONAL,
+    "PUT /me/notifications/preferences": _PERSONAL,
+    "POST /integrations/github/user": _PERSONAL,
+    "DELETE /integrations/github/user": _PERSONAL,
+    # Policies and labels
+    "POST /policies": ("policy.created",),
+    "PUT /policies/{policy_id}": (
+        "policy.edited",
+        "policy.submitted",
+        "policy.published",
+        "policy.moved_to_draft",
+    ),
+    "PATCH /policies/{policy_id}/status": ("policy.turned_on", "policy.turned_off"),
+    "POST /policies/{policy_id}/publish": ("policy.published",),
+    "POST /policies/{policy_id}/submit": ("policy.submitted",),
+    "POST /policies/{policy_id}/approve": ("policy.approved",),
+    "POST /policies/{policy_id}/reject": ("policy.rejected",),
+    "DELETE /policies/{policy_id}": ("policy.deleted",),
+    "POST /labels": ("label.created",),
+    "PATCH /labels/{label_id}": ("label.edited",),
+    "DELETE /labels/{label_id}": ("label.deleted",),
+    "POST /labels/{label_id}/merge": ("label.merged",),
+    "POST /labels/{label_id}/policies": ("label.policies_changed",),
+    # The workspace, its members and keys
+    "POST /workspace-members": tuple(
+        sorted(
+            {
+                action
+                for entry in MEMBER_ACTIONS.values()
+                if not isinstance(entry, NotAudited)
+                for action in entry
+            }
+        )
+    ),
+    "POST /api-keys": ("api_key.created",),
+    "POST /api-keys/{key_id}/revoke": ("api_key.revoked",),
+    "PUT /workspace-settings": ("workspace.review_setting_changed",),
+    "PUT /workspaces/{workspace_id}/notification-rules": ("workspace.notification_rules_changed",),
+    "POST /workspaces/{workspace_id}/banner": ("workspace.banner_changed",),
+    "DELETE /workspaces/{workspace_id}/banner": ("workspace.banner_changed",),
+    # GitHub and the scanner
+    "POST /integrations/github/app/manifest": NotAudited(
+        "Only starts creating the App; its callback records github.app_created."
+    ),
+    "POST /integrations/github/pending-installations": (
+        "github.connected",
+        "github.repository_linked",
+    ),
+    "POST /integrations/github/webhook": (
+        "github.disconnected",
+        "github.suspended",
+        "github.unsuspended",
+        "github.repository_linked",
+        "github.repository_unlinked",
+    ),
+    # A connection's first import links every repository it lists, so importing can record links.
+    "POST /repository-connections/{connection_id}/sync": (
+        "github.repository_linked",
+        "github.repository_unlinked",
+    ),
+    "PUT /repository-connections/{connection_id}/linked-repositories": (
+        "github.repository_linked",
+        "github.repository_unlinked",
+    ),
+    "DELETE /repository-connections/{connection_id}": ("github.disconnected",),
+    "PATCH /repositories/{repository_id}/scanner/settings": (
+        "scanner.trust_changed",
+        "scanner.settings_changed",
+    ),
+    "POST /repositories/{repository_id}/scanner/test-connection": NotAudited(
+        "Stores the result of a connection test; no setting changes."
+    ),
+    "POST /repositories/{repository_id}/scanner/setup/preview": NotAudited("Reads only."),
+    "POST /repositories/{repository_id}/scanner/setup/pull-request": ("scanner.setup_pr_opened",),
+    # Pull requests, reviews, training and history
+    "POST /review-requests/{request_id}/merge": ("pull_request.merged",),
+    "POST /review-requests/{request_id}/close": ("pull_request.closed",),
+    "POST /review-requests/{request_id}/reopen": ("pull_request.reopened",),
+    "POST /workspaces/{workspace_id}/scan-reviews/{review_id}/take": ("review.taken",),
+    "PUT /workspaces/{workspace_id}/scan-reviews/{review_id}/assignee": ("review.reassigned",),
+    "PUT /workspaces/{workspace_id}/scan-reviews/{review_id}/decision": (
+        "review.decided",
+        "review.decision_edited",
+    ),
+    "POST /workspaces/{workspace_id}/scan-reviews/{review_id}/github": NotAudited(
+        "Sends the stored decision to GitHub again; the decision does not change."
+    ),
+    "PUT /workspaces/{workspace_id}/scan-review-settings": ("workspace.self_approval_changed",),
+    "POST /workspaces/{workspace_id}/scan-risk-types": ("risk_type.added",),
+    "DELETE /workspaces/{workspace_id}/scan-risk-types/{key}": ("risk_type.removed",),
+    "PUT /workspaces/{workspace_id}/training-settings": ("training.retention_changed",),
+    "PUT /workspaces/{workspace_id}/training-samples/{sample_id}/exclusion": (
+        "training.sample_excluded",
+        "training.sample_included",
+    ),
+    "POST /repositories/{repository_id}/history/delete": ("repository.history_deleted",),
+    # The whole installation
+    "POST /setup/verify-code": _PLATFORM,
+    "POST /setup/claim": _PLATFORM,
+    "POST /me/ownership-offer/{transfer_id}/accept": _PLATFORM,
+    "POST /me/ownership-offer/{transfer_id}/decline": _PLATFORM,
+    "POST /updates": _PLATFORM,
+    "POST /platform/scanner-versions": _PLATFORM,
+    "PATCH /platform/scanner-versions/{version}": _PLATFORM,
+    "DELETE /platform/scanner-versions/{version}": _PLATFORM,
+    "POST /platform/github/app/manifest": _PLATFORM,
+    "POST /platform/owner/transfers": _PLATFORM,
+    "DELETE /platform/owner/transfers/{transfer_id}": _PLATFORM,
+    "PUT /platform/rate-limits": _PLATFORM,
+    "DELETE /platform/rate-limits": _PLATFORM,
+    "POST /platform/update/check": _PLATFORM,
+    "POST /platform/update": _PLATFORM,
+    "PUT /platform/flags/{key}": _PLATFORM,
+    "PUT /platform/maintenance": _PLATFORM,
+}
+
+GET_ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
+    "GET /integrations/github/app/callback": ("github.app_created",),
+    "GET /integrations/github/callback": ("github.connected", "github.repository_linked"),
+    "GET /workspaces/{workspace_id}/training-data/download": ("training.downloaded",),
+}

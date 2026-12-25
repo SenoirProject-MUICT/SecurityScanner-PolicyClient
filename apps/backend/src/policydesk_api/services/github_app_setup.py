@@ -22,6 +22,7 @@ from cryptography.hazmat.primitives import serialization
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.audit_actor import record_user
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import (
     is_active_owner,
@@ -236,6 +237,7 @@ def complete(code: str | None, state: str | None, error: str | None) -> SetupOut
         # against the workspace in the state (which is signed) and never one named in the request.
         if not is_active_owner(admin, data["w"], data["u"]):
             raise SetupRejected("not_admin", workspace_id)
+        record_user(data["u"])
         if error:
             raise SetupRejected(
                 "cancelled" if error == "access_denied" else "github_error", workspace_id
@@ -308,6 +310,7 @@ def _complete_for_platform(data: dict, code: str | None, error: str | None) -> S
                 "GitHub App setup origin=setup refused: user is no longer Platform owner"
             )
             return _setup_outcome("not_owner")
+        record_user(data["u"])
         if error:
             return _setup_outcome("cancelled" if error == "access_denied" else "github_error")
         if not code:
