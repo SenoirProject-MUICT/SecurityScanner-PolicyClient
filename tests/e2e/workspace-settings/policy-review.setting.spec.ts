@@ -2,13 +2,13 @@ import { horizontalOverflow, openSettings, reviewSwitch, turnOffDialog } from '.
 import { expect, test } from '../support/fixtures'
 
 test.describe('where it is', () => {
-  test('workspace menu Settings → Policy review @smoke', async ({ team }) => {
+  test('workspace menu Settings → Approvals @smoke', async ({ team }) => {
     const page = await team.as('admin')
     await page.goto(`/${team.workspaceId}`)
     await page.getByRole('button', { name: /^Workspace menu/ }).click()
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'General', level: 1 })).toBeVisible()
-    await page.getByRole('navigation', { name: 'Workspace settings' }).getByRole('link', { name: 'Policy review' }).click()
+    await page.getByRole('navigation', { name: 'Workspace settings' }).getByRole('link', { name: 'Approvals' }).click()
     await expect(reviewSwitch(page)).toBeVisible()
   })
 })
@@ -28,7 +28,7 @@ test.describe('who can change it', () => {
     await page.goto(`/${team.workspaceId}/workspace-management`)
     await expect(page).toHaveURL(new RegExp(`/${team.workspaceId}/?$`))
     await expect(page.getByText('Only the workspace owner can open this page')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Policy review' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Approvals' })).toHaveCount(0)
     await expect(reviewSwitch(page)).toHaveCount(0)
   })
 

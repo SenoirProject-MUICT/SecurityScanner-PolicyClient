@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { nameField, rowMenu } from '../support/labels'
+import { editButton, labelHeading, labelItems, labelRow, moreActions, nameField, openLabel, searchField } from '../support/labels'
 
 test.skip(({ mode }) => mode !== 'mock', 'The Labels page role gating lives in the web client; these run against the mock client.')
 
@@ -18,37 +18,37 @@ async function seed(page: Page, workspaceId: string) {
 }
 
 test.describe('Label permissions', () => {
-  test('a reviewer is strictly read-only: no create, rename or remove @regression', async ({ team }) => {
+  test('a reviewer reads labels and their policies, with nothing that changes them @regression', async ({ team }) => {
     const page = await team.as('member')
     await seed(page, team.workspaceId)
     await page.goto(`/${team.workspaceId}/labels`)
-    await expect(page.getByRole('table', { name: 'Labels' }).getByText('Security', { exact: true })).toBeVisible()
-    await expect(page.getByText('Compliance')).toBeVisible()
+    await expect(labelItems(page)).toHaveText([/Compliance/, /Security/])
+    await expect(searchField(page)).toBeVisible()
+    await expect(openLabel(page, 'Compliance')).toContainText('It shows up here once a policy uses it.')
 
-    // Reviewers cannot click the label name to rename it.
-    await expect(page.getByRole('button', { name: 'Rename Security' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Rename Compliance' })).toHaveCount(0)
+    for (const control of [page.getByRole('button', { name: 'New label' }), editButton(page), moreActions(page, 'Compliance'), page.getByRole('button', { name: 'Delete label' }), page.getByRole('button', { name: /^Unused/ })]) {
+      await expect(control).toHaveCount(0)
+    }
+    await labelRow(page, 'Compliance').focus()
+    await page.keyboard.press('e')
+    await expect(nameField(page)).toHaveCount(0)
 
-    // Unused label has no actions menu at all for non-writers.
-    await expect(rowMenu(page, 'Compliance')).toHaveCount(0)
-
-    // Used label menu only offers viewing policies, not Rename or Remove label.
-    await rowMenu(page, 'Security').click()
-    await expect(page.getByRole('menuitem', { name: 'View 1 policy' })).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: 'Rename' })).toHaveCount(0)
-    await expect(page.getByRole('menuitem', { name: 'Remove label…' })).toHaveCount(0)
+    await labelRow(page, 'Security').click({ button: 'right' })
+    await expect(page.getByRole('menuitem')).toHaveText(['Show in Policies'])
     await page.keyboard.press('Escape')
+    await labelRow(page, 'Security').click()
+    await expect(openLabel(page, 'Security').getByRole('link', { name: 'Access control' })).toBeVisible()
   })
 
-  test('an owner or security admin can still create labels and view policy counts @regression', async ({ team }) => {
+  test('an owner or security admin can create and edit labels @regression', async ({ team }) => {
     const page = await team.as('admin')
     await seed(page, team.workspaceId)
     await page.goto(`/${team.workspaceId}/labels`)
-    await expect(page.getByRole('table', { name: 'Labels' }).getByText('Security', { exact: true })).toBeVisible()
+    await expect(editButton(page)).toBeVisible()
 
     await page.getByRole('button', { name: 'New label' }).click()
     await nameField(page).fill('Privacy')
     await nameField(page).press('Enter')
-    await expect(page.getByRole('table', { name: 'Labels' }).getByText('Privacy')).toBeVisible()
+    await expect(labelHeading(page, 'Privacy')).toBeVisible()
   })
 })

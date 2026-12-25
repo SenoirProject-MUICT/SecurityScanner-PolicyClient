@@ -25,9 +25,9 @@ async function settledToast(page: Page) {
 async function createLabelToast(page: Page, name: string) {
   await openMockWorkspace(page, { path: '/labels' })
   await page.getByRole('button', { name: 'New label' }).click()
-  await page.getByRole('textbox', { name: 'Label name' }).fill(name)
+  await page.getByRole('textbox', { name: 'Name' }).fill(name)
   await page.getByRole('button', { name: 'Create label' }).click()
-  await expect(toast(page)).toContainText('Label created')
+  await expect(toast(page)).toContainText(`“${name}” created.`)
 }
 
 async function savePolicy(page: Page, team: { workspaceId: string }, id: string) {

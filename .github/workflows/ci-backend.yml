@@ -79,6 +79,7 @@ jobs:
           PD_POLICY_VERSIONS_MIGRATION_PORT_BASE: '15920'
           PD_SEVERITY_MIGRATION_PORT_BASE: '16020'
           PD_DISCONNECT_MIGRATION_PORT_BASE: '16120'
+          PD_LABEL_COLOUR_MIGRATION_PORT_BASE: '16220'
         run: |
           : "${VERIFY_SUPABASE_WORKDIR:?Fresh Supabase workdir was not exported}"
           pnpm test:backend:integration

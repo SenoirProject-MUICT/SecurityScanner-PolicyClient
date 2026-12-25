@@ -106,7 +106,7 @@ class FakePolicyRepository:
         row = self.rows.get(policy_id)
         return dict(row) if row and row["workspace_id"] == workspace_id else None
 
-    def create_policy_row(self, client, values):
+    def create_policy_row(self, client, values, required_labels=()):
         return dict(self.add(**values))
 
     def transition_policy_row(
@@ -120,6 +120,8 @@ class FakePolicyRepository:
         *,
         actor_id=None,
         actor_name=None,
+        expected_labels=None,
+        required_labels=(),
     ):
         row = self.rows[policy_id]
         if row["status"] not in from_statuses or row["version"] != version:

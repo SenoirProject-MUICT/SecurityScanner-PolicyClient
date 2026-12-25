@@ -54,7 +54,7 @@ export type PolicySubmitStatus = Extract<PolicyStatus, 'draft' | 'pending' | 'ac
 export type PolicyToggleStatus = Extract<PolicyStatus, 'active' | 'inactive'>
 export type PolicyActivityType = 'added' | 'removed' | 'draft' | 'scheduled'
 export type PolicyActivity = { id: string; workspaceId: string; policyId: string; policyName: string; type: PolicyActivityType; occurredAt: string }
-export type PolicyApprovalAction = 'submitted' | 'approved' | 'rejected' | 'reopened' | 'deactivated' | 'reactivated' | 'published' | 'returned_to_draft'
+export type PolicyApprovalAction = 'submitted' | 'approved' | 'rejected' | 'reopened' | 'deactivated' | 'reactivated' | 'published' | 'returned_to_draft' | 'labels_changed'
 export type PolicyApprovalEvent = {
   id: string
   workspaceId: string
@@ -72,13 +72,17 @@ export type PolicyApprovalEvent = {
 export type PolicyFields = Pick<Policy, 'name' | 'description' | 'labels' | 'severity' | 'effectiveFrom' | 'effectiveUntil'> & { status: PolicySubmitStatus }
 /** Context the server needs to record history for a change: the acting user's local date. */
 export type ChangeContext = { localDate: string }
-export type PolicyInput = PolicyFields & Pick<Policy, 'workspaceId' | 'ownerId' | 'createdBy'> & ChangeContext
+/**
+ * `pickedLabels` are the names in `labels` chosen from the workspace's existing labels, sent when a
+ * policy is created: one that is gone by then is refused. Other new names are created.
+ */
+export type PolicyInput = PolicyFields & Pick<Policy, 'workspaceId' | 'ownerId' | 'createdBy'> & ChangeContext & { pickedLabels?: string[] }
 /**
  * `baseLabels` are the labels the editor loaded. With them, the server applies only the labels added
  * or removed since, so a rename made in the meantime stays. Without them, `labels` replaces the list.
  */
 export type PolicyUpdateInput = PolicyInput & { expectedVersion: number; baseLabels?: string[] }
-export type PolicyDraftInput = PolicyFields & Pick<PolicyUpdateInput, 'baseLabels'>
+export type PolicyDraftInput = PolicyFields & Pick<PolicyUpdateInput, 'baseLabels' | 'pickedLabels'>
 export type PolicyRepository = {
   list(workspaceId: string): Promise<Policy[]>
   create(input: PolicyInput): Promise<Policy>

@@ -15,6 +15,7 @@ const verbs: Record<PolicyApprovalAction, (version: number) => string> = {
   reactivated: () => 'turned the policy on',
   published: (v) => `published version ${v} without review`,
   returned_to_draft: () => 'moved the policy back to draft',
+  labels_changed: () => 'changed the labels',
 }
 
 const PREVIEW = 5

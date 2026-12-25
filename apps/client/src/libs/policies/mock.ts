@@ -1,5 +1,6 @@
-import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
+import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyInput, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
 import { policySeverity } from './severity'
+import { addMockHistory, labelChangeNote, readMockHistory } from './mock-history'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { mockLibraryLabelNames } from '@/libs/labels/mock'
 import { simulateMockLoading } from '@/libs/mock-delay'
@@ -9,7 +10,6 @@ const conflictMessage = 'This policy changed while you were working on it. Refre
 
 const storageKey = 'policy-desk.policies.v2'
 const activityStorageKey = 'policy-desk.activity.v1'
-const historyStorageKey = 'policy-desk.approval-history.v1'
 const versionsStorageKey = 'policy-desk.policy-versions.v1'
 const demoUser = { id: 'mock-demo-user', name: 'Alex Morgan' }
 const approvedStatuses: PolicyStatus[] = ['active', 'inactive']
@@ -40,6 +40,13 @@ function countMockCall(name: string) {
   try { const key = `mock-calls:${name}`; window.sessionStorage.setItem(key, String(Number(window.sessionStorage.getItem(key)) + 1)) } catch { /* counting is optional */ }
 }
 
+/** Mirrors the server: a label exists while it is in the library or on any policy. */
+function requireExistingLabels(policies: Policy[], workspaceId: string, labels: string[]) {
+  const known = new Set([...mockLibraryLabelNames(workspaceId), ...policies.filter((policy) => policy.workspaceId === workspaceId).flatMap((policy) => policy.labels)].map((label) => label.toLocaleLowerCase()))
+  const gone = labels.find((label) => !known.has(label.toLocaleLowerCase()))
+  if (gone) throw new ApiError(`The label “${gone}” was changed while you were editing. Check the labels, then save again.`, HttpStatus.Conflict, { reason: 'label_changed' })
+}
+
 /** Mirrors the server: only the labels added or removed since `base` are applied to the current ones. */
 function applyLabelChanges(policies: Policy[], existing: Policy, base: string[], sent: string[]) {
   const keys = (labels: string[]) => new Set(labels.map((label) => label.toLocaleLowerCase()))
@@ -47,9 +54,7 @@ function applyLabelChanges(policies: Policy[], existing: Policy, base: string[],
   const sentKeys = keys(sent)
   const removed = base.filter((label) => !sentKeys.has(label.toLocaleLowerCase()))
   const added = sent.filter((label) => !baseKeys.has(label.toLocaleLowerCase()))
-  const known = keys([...mockLibraryLabelNames(existing.workspaceId), ...policies.filter((policy) => policy.workspaceId === existing.workspaceId).flatMap((policy) => policy.labels)])
-  const gone = [...removed, ...added].find((label) => !known.has(label.toLocaleLowerCase()))
-  if (gone) throw new ApiError(`The label “${gone}” was changed while you were editing. Check the labels, then save again.`, HttpStatus.Conflict, { reason: 'label_changed' })
+  requireExistingLabels(policies, existing.workspaceId, [...removed, ...added])
   const removedKeys = keys(removed)
   const kept = existing.labels.filter((label) => !removedKeys.has(label.toLocaleLowerCase()))
   const keptKeys = keys(kept)
@@ -68,7 +73,8 @@ export const mockPolicyRepository: PolicyRepository = {
     if (!isReviewEnabled(workspaceId)) returnMockPoliciesToDraft(workspaceId, { id: '', name: 'Zentra' }, 'Policy review is now optional and is off for this workspace.')
     return readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId)
   },
-  async create(input: PolicyInput) {
+  async create({ pickedLabels = [], ...input }: PolicyInput) {
+    requireExistingLabels(readLocalPolicies(), input.workspaceId, pickedLabels)
     const now = new Date().toISOString()
     const status = input.status === 'draft' ? 'draft' : isReviewEnabled(input.workspaceId) ? 'pending' : 'active'
     const pending = status === 'pending'
@@ -87,10 +93,21 @@ export const mockPolicyRepository: PolicyRepository = {
     if (existing.version !== input.expectedVersion) throw new ApiError(conflictMessage, HttpStatus.Conflict)
     const severity = input.severity ?? policySeverity(existing)
     const labels = input.baseLabels ? applyLabelChanges(current, existing, input.baseLabels, input.labels) : input.labels
-    const material = materialKey(existing) !== materialKey({ ...input, labels, severity })
+    const contentChanged = materialKey(existing) !== materialKey({ ...input, severity })
+    const labelsChanged = JSON.stringify([...existing.labels].sort()) !== JSON.stringify([...labels].sort())
     const wasApproved = approvedStatuses.includes(existing.status)
-    // Nothing reviewed has changed, so the existing approval still stands.
-    if (wasApproved && !material) return existing
+    if (wasApproved && !contentChanged) {
+      // Nothing reviewed has changed, so the existing approval still stands.
+      if (!labelsChanged) return existing
+      if (input.status !== 'draft') {
+        const relabelled: Policy = { ...existing, labels, updatedAt: new Date().toISOString() }
+        writeLocalPolicies(current.map((item) => item.id === id ? relabelled : item))
+        recordEvent(relabelled, 'labels_changed', labelChangeNote(existing.labels, labels))
+        return relabelled
+      }
+    }
+    // In any other save a label change is an edit like the rest.
+    const material = contentChanged || labelsChanged
     const reviewEnabled = isReviewEnabled(input.workspaceId)
     // Without review an edit never turns a policy on or off; only admins do that.
     if (!reviewEnabled && wasApproved && input.status === 'draft') throw new Error('Policy review is off, so a published policy can’t go back to draft. Save your changes, or ask an admin to turn the policy off.')
@@ -172,7 +189,7 @@ export const mockPolicyRepository: PolicyRepository = {
     recordEvent(updated, 'rejected', reason)
     return updated
   },
-  async listHistory(id, workspaceId) { countMockCall('policy-history'); await simulateMockLoading('policy-history'); return readHistory().filter((event) => event.policyId === id && event.workspaceId === workspaceId) },
+  async listHistory(id, workspaceId) { countMockCall('policy-history'); await simulateMockLoading('policy-history'); return readMockHistory().filter((event) => event.policyId === id && event.workspaceId === workspaceId) },
   async listActivity(workspaceId) { return readActivity().filter((activity) => activity.workspaceId === workspaceId) },
   async listVersions(id, workspaceId) {
     return fetchMockVersions(id, workspaceId)
@@ -240,14 +257,13 @@ function requireAdmin(workspaceId: string) {
   return { ...access, user: access.user }
 }
 function currentUser() { return getMockWorkspaceAccess('').user ?? demoUser }
-function materialKey(policy: Pick<Policy, 'name' | 'description' | 'labels' | 'severity' | 'effectiveFrom' | 'effectiveUntil'>) {
-  return JSON.stringify([policy.name, policy.description, [...policy.labels].sort(), policySeverity(policy), policy.effectiveFrom || null, policy.effectiveUntil || null])
+/** What an approval covers. Labels only sort the library, so they are not part of it. */
+function materialKey(policy: Pick<Policy, 'name' | 'description' | 'severity' | 'effectiveFrom' | 'effectiveUntil'>) {
+  return JSON.stringify([policy.name, policy.description, policySeverity(policy), policy.effectiveFrom || null, policy.effectiveUntil || null])
 }
 
 function recordEvent(policy: Policy, action: PolicyApprovalAction, note = '', selfApproved = false, actor: { id: string; name: string } = currentUser()) {
-  const event: PolicyApprovalEvent = { id: crypto.randomUUID(), workspaceId: policy.workspaceId, policyId: policy.id, policyName: policy.name, policyVersion: policy.version, action, actorId: actor.id, actorName: actor.name, note: note.trim(), selfApproved, occurredAt: new Date().toISOString() }
-  try { window.localStorage.setItem(historyStorageKey, JSON.stringify([event, ...readHistory()])) }
-  catch { throw new Error('Your browser could not save approval history.') }
+  addMockHistory({ workspaceId: policy.workspaceId, policyId: policy.id, policyName: policy.name, policyVersion: policy.version, action, actorId: actor.id, actorName: actor.name, note: note.trim(), selfApproved })
 }
 
 function ensureVersionsForPolicy(policy: Policy): PolicyVersion[] {
@@ -300,13 +316,6 @@ function readVersions(): PolicyVersion[] {
 function writeVersions(versions: PolicyVersion[]) {
   try { window.localStorage.setItem(versionsStorageKey, JSON.stringify(versions)) }
   catch { throw new Error('Your browser could not save policy versions.') }
-}
-
-function readHistory(): PolicyApprovalEvent[] {
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(historyStorageKey) ?? '[]')
-    return Array.isArray(parsed) ? parsed as PolicyApprovalEvent[] : []
-  } catch { return [] }
 }
 
 function readActivity(): PolicyActivity[] {

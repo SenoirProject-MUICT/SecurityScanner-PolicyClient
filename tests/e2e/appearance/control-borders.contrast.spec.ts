@@ -104,8 +104,8 @@ for (const theme of themes) {
 
     test(`an unchecked switch reaches 3:1 @a11y`, async ({ page }) => {
       await openApp(page, 'workspace-management?section=policy-review', { theme })
-      const toggle = page.locator('[data-slot="switch"]')
-      await expect(toggle).toHaveAttribute('aria-checked', 'false')
+      const toggle = page.getByRole('switch', { name: 'Require approval' })
+      await expect(toggle).not.toBeChecked()
       await expectThreeToOne(toggle, 'unchecked switch')
     })
 

@@ -70,6 +70,7 @@ const actionVerbs: Record<PolicyApprovalAction, (version: number) => string> = {
   reactivated: () => 'turned it on',
   published: (v) => `published v${v}`,
   returned_to_draft: () => 'moved it back to draft',
+  labels_changed: () => 'changed the labels',
 }
 
 function actionTone(action: PolicyApprovalAction): SpineTone {

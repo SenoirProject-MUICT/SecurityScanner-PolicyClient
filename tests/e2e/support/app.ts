@@ -15,7 +15,7 @@ export async function openPolicies(page: Page, team: Team) {
 
 export const policyCard = (page: Page, name: string) => page.getByRole('link').filter({ hasText: name })
 
-/** The workspace settings page (sidebar "Settings"), on its "Policy review" section. */
+/** The workspace settings page (sidebar "Settings"), on its "Approvals" section. */
 export async function openSettings(page: Page, team: Team) {
   await page.goto(`/${team.workspaceId}/workspace-management?section=policy-review`)
 }

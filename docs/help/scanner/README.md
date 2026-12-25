@@ -64,7 +64,7 @@ You cannot mark your own pull request **Safe**. Someone else has to.
 
 Link your GitHub account first, so Zentra can tell you apart from the author.
 
-The workspace owner can turn on **Let people approve their own pull requests** (**Security reviews**, **Risk types** page). It is off by default.
+The workspace owner can turn on **Let people approve their own pull requests** (workspace **Settings → Approvals**, under **Pull requests**). It is off by default.
 
 The rule follows the account that opened the pull request. It does not cover someone who pushed commits to another person’s pull request, or a second GitHub account.
 
