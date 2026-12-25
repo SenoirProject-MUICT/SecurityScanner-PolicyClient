@@ -125,14 +125,22 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /integrations/github/app/manifest": NotAudited(
         "Only starts creating the App; its callback records github.app_created."
     ),
-    "POST /integrations/github/pending-installations": ("github.connected",),
+    "POST /integrations/github/pending-installations": (
+        "github.connected",
+        "github.repository_linked",
+    ),
     "POST /integrations/github/webhook": (
         "github.disconnected",
         "github.suspended",
         "github.unsuspended",
+        "github.repository_linked",
         "github.repository_unlinked",
     ),
-    "POST /repository-connections/{connection_id}/sync": ("github.repository_unlinked",),
+    # A connection's first import links every repository it lists, so importing can record links.
+    "POST /repository-connections/{connection_id}/sync": (
+        "github.repository_linked",
+        "github.repository_unlinked",
+    ),
     "PUT /repository-connections/{connection_id}/linked-repositories": (
         "github.repository_linked",
         "github.repository_unlinked",
@@ -191,6 +199,6 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
 
 GET_ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "GET /integrations/github/app/callback": ("github.app_created",),
-    "GET /integrations/github/callback": ("github.connected",),
+    "GET /integrations/github/callback": ("github.connected", "github.repository_linked"),
     "GET /workspaces/{workspace_id}/training-data/download": ("training.downloaded",),
 }
