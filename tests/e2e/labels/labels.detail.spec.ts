@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { labelRow, moreActions, openLabel, openLabels } from '../support/labels'
+import { labelHeading, labelItems, labelRow, moreActions, openLabel, openLabels, searchField } from '../support/labels'
 
 test.skip(({ mode }) => mode !== 'mock', 'The Labels page behaviour under test lives in the web client; these run against the mock client.')
 
@@ -24,6 +24,16 @@ test.describe('The open label', () => {
 
     await review.getByRole('link', { name: 'Code review' }).click()
     await expect(page).toHaveURL(new RegExp(`/${workspaceId}/policies/p2$`))
+  })
+
+  test('shows the stored colour and description, and search finds the description @regression', async ({ page }) => {
+    const description = 'Who may sign in, and what they can reach.'
+    await openLabels(page, { stored: { Security: { color: 'rose', description } } })
+    await searchField(page).fill('sign in')
+    await expect(labelItems(page)).toHaveText([/Security/])
+    await expect(openLabel(page, 'Security')).toContainText(description)
+    await expect(labelHeading(page, 'Security').locator('[data-color]')).toHaveAttribute('data-color', 'rose')
+    await expect(labelRow(page, 'Security').locator('[data-color]')).toHaveAttribute('data-color', 'rose')
   })
 
   test('opens the label named in the link @regression', async ({ page }) => {

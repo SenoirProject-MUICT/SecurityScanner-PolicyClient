@@ -72,7 +72,7 @@ function LabelRow({ entry, open, tabStop, countsKnown, canManage, onSelect, onEd
   }
 
   const row = <button type="button" className="labels-row" data-label-row={entry.name} tabIndex={tabStop ? 0 : -1} aria-current={open ? 'true' : undefined} onClick={() => onSelect(entry, true)} onKeyDown={onKeyDown}>
-    <LabelDot name={entry.name} />
+    <LabelDot name={entry.name} color={entry.record?.color} />
     <span className="labels-row-name" title={entry.name}>{entry.name}</span>
     <span className="labels-row-count">
       {count === undefined ? '—' : count === 0 ? 'Unused' : <><span aria-hidden="true">{count}</span><span className="sr-only">{policyCountText(count)}</span></>}

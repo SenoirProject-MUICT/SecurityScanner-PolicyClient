@@ -1,7 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { ArrowUpRight, Ellipsis, Pencil, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
-import { PolicyLabelDot } from '@/components/policy-label-badge'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { SeverityWord } from '@/components/scan-reviews/severity'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
@@ -13,6 +12,7 @@ import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { formatEditedDate, getLifecycleEntryLabel } from '@/libs/policies/library'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import type { LabelColor } from '@/libs/labels/types'
 import { LabelDot } from './label-dot'
 import { policyCountText, type LabelEntry } from './types'
 
@@ -21,6 +21,8 @@ const createdDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 
 
 type Props = {
   entry: LabelEntry
+  /** The stored colour of another label on a policy. */
+  colorOf: (name: string) => LabelColor | undefined
   canManage: boolean
   policiesLoading: boolean
   policiesError: string
@@ -31,7 +33,7 @@ type Props = {
 }
 
 /** The open label: what it is and every policy that uses it. */
-export function LabelDetail({ entry, canManage, policiesLoading, policiesError, onRetryPolicies, onEdit, onDelete, onShowPolicies }: Props) {
+export function LabelDetail({ entry, colorOf, canManage, policiesLoading, policiesError, onRetryPolicies, onEdit, onDelete, onShowPolicies }: Props) {
   const { name, record, policies } = entry
   const headingId = useId()
   const [showAll, setShowAll] = useState(false)
@@ -47,7 +49,7 @@ export function LabelDetail({ entry, canManage, policiesLoading, policiesError, 
 
   return <section className="labels-pane" aria-labelledby={headingId}>
     <div className="labels-pane-head">
-      <h2 id={headingId} tabIndex={-1} data-label-heading={name}><LabelDot name={name} />{name}</h2>
+      <h2 id={headingId} tabIndex={-1} data-label-heading={name}><LabelDot name={name} color={record?.color} />{name}</h2>
       {canManage && <div className="labels-pane-actions">
         <Button variant="outline" data-label-edit={name} onClick={onEdit}><Pencil data-icon="inline-start" aria-hidden="true" />Edit</Button>
         <DropdownMenu onOpenChange={(next) => { if (next) returnFocus.current = true }}>
@@ -62,6 +64,7 @@ export function LabelDetail({ entry, canManage, policiesLoading, policiesError, 
         </DropdownMenu>
       </div>}
     </div>
+    {record?.description && <p className="labels-description">{record.description}</p>}
     <p className="labels-facts">{facts.map((fact) => <span key={fact}>{fact}</span>)}</p>
 
     {policiesError ? <StateNotice kind="error" message="Couldn’t load the policies." action={{ label: 'Try again', onClick: onRetryPolicies }} />
@@ -72,14 +75,14 @@ export function LabelDetail({ entry, canManage, policiesLoading, policiesError, 
           : <>
             <h3 className="labels-section">Policies</h3>
             <ul className="labels-policies" aria-label="Policies">
-              {shown.map((policy) => <LabelPolicy key={policy.id} policy={policy} labelName={name} />)}
+              {shown.map((policy) => <LabelPolicy key={policy.id} policy={policy} labelName={name} colorOf={colorOf} />)}
             </ul>
             {policies.length > shown.length && <Button variant="ghost" size="sm" className="labels-show-more" onClick={() => setShowAll(true)}>Show {policies.length - shown.length} more</Button>}
           </>}
   </section>
 }
 
-function LabelPolicy({ policy, labelName }: { policy: Policy; labelName: string }) {
+function LabelPolicy({ policy, labelName, colorOf }: { policy: Policy; labelName: string; colorOf: Props['colorOf'] }) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const lifecycle = getPolicyLifecycle(policy)
   const others = policy.labels.filter((label) => label !== labelName)
@@ -93,7 +96,7 @@ function LabelPolicy({ policy, labelName }: { policy: Policy; labelName: string 
         <span>{getLifecycleEntryLabel(policy, lifecycle)}</span>
         <SeverityWord severity={policySeverity(policy)} suffix=" severity" />
         <span className="labels-policy-date">{edited.charAt(0).toUpperCase() + edited.slice(1)}</span>
-        {others.slice(0, 2).map((label) => <PolicyLabelDot key={label} label={label} />)}
+        {others.slice(0, 2).map((label) => <span key={label} className="library-label" title={label}><LabelDot name={label} color={colorOf(label)} /><span>{label}</span></span>)}
         {others.length > 2 && <span title={others.slice(2).join(', ')}>+{others.length - 2}<span className="sr-only"> more labels: {others.slice(2).join(', ')}</span></span>}
       </p>
     </div>

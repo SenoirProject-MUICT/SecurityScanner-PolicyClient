@@ -74,7 +74,8 @@ export function LabelsPage() {
   const unused = canManage && countsKnown ? entries.filter((entry) => entry.policies.length === 0) : []
   const unusedOnly = canManage && countsKnown && tab === 'unused'
   const search = query.trim().toLocaleLowerCase()
-  const visible = sortEntries((unusedOnly ? unused : entries).filter((entry) => entry.name.toLocaleLowerCase().includes(search)), sort)
+  const matches = (entry: LabelEntry) => [entry.name, entry.record?.description ?? ''].some((text) => text.toLocaleLowerCase().includes(search))
+  const visible = sortEntries((unusedOnly ? unused : entries).filter(matches), sort)
 
   // The address names the open label by id, or by name while it has no record.
   const openParam = params.get('label')
@@ -251,7 +252,7 @@ export function LabelsPage() {
         : <div className="labels-split">
           <LabelList entries={visible} openKey={!creating && selected ? labelKey(selected) : undefined} countsKnown={countsKnown} canManage={canManage}
             onSelect={select} onEdit={startEdit} onDelete={(entry) => askDelete(entry, 'row')} onShowPolicies={(entry) => showPolicies(entry.name)} />
-          {form ?? (selected && <LabelDetail key={labelKey(selected)} entry={selected} canManage={canManage}
+          {form ?? (selected && <LabelDetail key={labelKey(selected)} entry={selected} colorOf={(name) => recordByName.get(name)?.color} canManage={canManage}
             policiesLoading={policiesLoading} policiesError={policiesError} onRetryPolicies={() => void refetchPolicies()}
             onEdit={() => startEdit(selected)} onDelete={() => askDelete(selected, 'pane')} onShowPolicies={() => showPolicies(selected.name)} />)}
         </div>}
