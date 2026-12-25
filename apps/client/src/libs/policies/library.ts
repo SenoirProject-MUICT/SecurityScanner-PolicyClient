@@ -190,6 +190,14 @@ export function parsePolicySort(value: string | null): PolicySortKey {
   return POLICY_SORT_OPTIONS.some((option) => option.value === value) ? (value as PolicySortKey) : 'updated-desc'
 }
 
+/** Upcoming end dates soonest first, then no end date, then ended policies most recent first. */
+function compareEndingSoon(a: Policy, b: Policy, todayKey: string): number {
+  const rank = (policy: Policy) => (!policy.effectiveUntil ? 1 : policy.effectiveUntil < todayKey ? 2 : 0)
+  const group = rank(a)
+  const byEnd = (a.effectiveUntil ?? '').localeCompare(b.effectiveUntil ?? '')
+  return group - rank(b) || (group === 2 ? -byEnd : byEnd) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+}
+
 export function filterAndSortPolicies(
   policies: Policy[],
   options: {
@@ -234,12 +242,8 @@ export function filterAndSortPolicies(
         return Date.parse(a.updatedAt) - Date.parse(b.updatedAt) || a.name.localeCompare(b.name)
       case 'name-asc':
         return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
-      case 'ending-soon': {
-        const aEnd = a.effectiveUntil ?? '9999-12-31'
-        const bEnd = b.effectiveUntil ?? '9999-12-31'
-        if (aEnd !== bEnd) return aEnd.localeCompare(bEnd)
-        return Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
-      }
+      case 'ending-soon':
+        return compareEndingSoon(a, b, toDateKey(now))
       case 'severity-desc':
         return severityRank[policySeverity(b)] - severityRank[policySeverity(a)] || Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
       case 'updated-desc':
