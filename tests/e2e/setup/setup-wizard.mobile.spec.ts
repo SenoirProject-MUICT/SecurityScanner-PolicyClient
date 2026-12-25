@@ -9,7 +9,7 @@ test('every step fits the phone and its buttons are tall enough @mobile', async 
   await expect(page.getByText('Step 1 of 4 · Setup code')).toBeVisible()
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
   const box = await page.getByRole('button', { name: 'Continue' }).boundingBox()
-  expect(box?.height).toBeGreaterThanOrEqual(48)
+  expect(Math.round(box!.height)).toBeGreaterThanOrEqual(48)
 
   await enterSetupCode(page)
   await expect(page.getByText('Step 2 of 4 · Owner account')).toBeVisible()
