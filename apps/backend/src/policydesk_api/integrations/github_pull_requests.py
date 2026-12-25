@@ -259,7 +259,7 @@ def _read(app: GitHubApp, token: str, query: str, variables: dict) -> tuple[dict
             "GitHub could not find this pull request, or this account cannot see it."
         )
     raise GitHubError(
-        "GitHub would not return this pull request. Check the Policy Desk app's permissions."
+        "GitHub would not return this pull request. Check your GitHub App's permissions."
     )
 
 

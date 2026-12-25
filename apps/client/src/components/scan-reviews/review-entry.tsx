@@ -29,7 +29,7 @@ export function ReviewEntry({ review, to, title, repository, assigneeName, curre
   return <article className="grid grid-cols-[minmax(0,1fr)] gap-2 border-b border-border py-3.5 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4">
     <div className="min-w-0">
       <h3 className="text-[length:var(--type-base)] font-medium [overflow-wrap:anywhere]">
-        <Link to={to} className="rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{title}{review.pr_number != null && <span className="ml-1.5 font-normal text-muted-foreground">#{review.pr_number}</span>}</Link>
+        <Link to={to} className="rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{title}{review.pr_number != null && <>{' '}<span className="ml-1.5 font-normal text-muted-foreground">#{review.pr_number}</span></>}</Link>
       </h3>
       <p className="mt-0.5 text-[length:var(--type-sm)] text-muted-foreground [overflow-wrap:anywhere]">
         {done
@@ -43,7 +43,7 @@ export function ReviewEntry({ review, to, title, repository, assigneeName, curre
       </p>
     </div>
     {!done && <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-      {!mine && onTake && <Button variant="outline" size="sm" className="max-sm:h-11" disabled={taking} onClick={onTake} aria-label={`Take ${title}`}><Check aria-hidden="true" className="size-4" />Take</Button>}
+      {!mine && onTake && <Button variant="outline" size="sm" className="max-sm:h-11" disabled={taking} onClick={onTake} aria-label={`Take ${review.pr_number != null ? `${title} #${review.pr_number}` : title}`}><Check aria-hidden="true" className="size-4" />Take</Button>}
       {actions}
     </div>}
   </article>

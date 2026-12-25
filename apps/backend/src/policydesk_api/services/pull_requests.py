@@ -143,7 +143,7 @@ def _refusal(action: str, login: str, refused: GitHubRefused) -> HTTPException:
     if "not accessible by integration" in message.lower():
         return HTTPException(
             status_code=403,
-            detail=f"GitHub refused: the Policy Desk app is not allowed to do this here. GitHub said: {message}",
+            detail=f"GitHub refused: your GitHub App is not allowed to do this here. GitHub said: {message}",
         )
     if refused.status in (403, 404):
         return HTTPException(
@@ -294,9 +294,7 @@ def action_availability(
         reason = f"Your GitHub account @{account.login} does not have access to this repository."
         return {name: _blocked(reason) for name in ("merge", "close", "reopen")}
     if "pull_requests" in missing:
-        change = _blocked(
-            "The Policy Desk app does not have permission to change pull requests yet."
-        )
+        change = _blocked("Your GitHub App does not have permission to change pull requests yet.")
     elif not overview.viewer_can_update:
         change = _blocked(
             f"@{account.login} needs write access to this repository, or to be the author."
@@ -322,7 +320,7 @@ def _merge_availability(overview: Overview, account: LinkedAccount, missing: lis
         if check.required and check.status in ("queued", "in_progress")
     ]
     if "contents" in missing or "pull_requests" in missing:
-        return _blocked("The Policy Desk app does not have permission to merge yet.")
+        return _blocked("Your GitHub App does not have permission to merge yet.")
     if overview.viewer_permission not in WRITE_PERMISSIONS:
         return _blocked(f"@{account.login} does not have write access to this repository.")
     if overview.is_draft:

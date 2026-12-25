@@ -1,11 +1,13 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { AlertCircle, ArrowLeft, ArrowRight, LogOut } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { StateNotice } from '@/components/state-view/state-view'
+import { parseGithubCallback, withoutGithubCallback } from '@/libs/repositories/callback'
 import { useAuth } from '@/stores/auth-store'
 import type { useWorkspaces } from '@/libs/workspaces/hooks'
 import { useAuthMutations } from '@/libs/auth/hooks'
@@ -26,6 +28,9 @@ type WorkspaceSetupProps = Pick<ReturnType<typeof useWorkspaces>, 'createWorkspa
 export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspace, joinWorkspace, onRetry, isMutating }: WorkspaceSetupProps) {
   const { user } = useAuth()
   const navigate = useNavigate()
+  // As on the Workspaces page: a GitHub return that names no workspace, with fixed words only.
+  const [params, setParams] = useSearchParams()
+  const githubReturnFailed = parseGithubCallback(params)?.kind === 'error'
   const { signOut, isPending: isSigningOut } = useAuthMutations()
   const inputRef = useRef<HTMLInputElement>(null)
   // React state updates on the next render; Enter plus a click, or a quick double-click, would slip past `disabled`.
@@ -61,6 +66,7 @@ export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspa
     <section className="workspace-setup-content">
       <h1>{loadError ? 'We couldn’t load your workspaces' : 'Set up your workspace'}</h1>
       <p className="workspace-setup-lede">{loadError ? 'Your account is fine. Try again in a moment.' : 'A workspace is where your team keeps its policies. Start one, or join your team’s with a code.'}</p>
+      {!loadError && githubReturnFailed && <StateNotice kind="error" message="GitHub wasn’t connected. Create or join a workspace first; its owner can then choose Connect GitHub on the Repositories page." action={{ label: 'Dismiss', onClick: () => setParams(withoutGithubCallback, { replace: true }) }} className="workspace-setup-github-notice" />}
       {!loadError && accessNotice && <Alert variant="destructive" className="workspace-setup-alert"><AlertCircle aria-hidden="true" /><AlertDescription>{accessNotice}</AlertDescription></Alert>}
 
       {loadError ? <Card className="workspace-setup-error"><CardContent><Alert variant="destructive"><AlertDescription>{loadError}</AlertDescription></Alert><Button variant="outline" disabled={isMutating} onClick={() => void onRetry()}>Try again</Button></CardContent></Card> : mode ? <Card className="workspace-setup-form-card"><CardContent>

@@ -9,7 +9,7 @@ export const apiPolicyRepository: PolicyRepository = {
     return apiRequest<Policy>(`${ApiRoute.policies.collection}?${queryString({ workspace_id: input.workspaceId })}`, { method: HttpMethod.Post, data: toPolicyPayload(input) })
   },
   update(id, input) {
-    return apiRequest<Policy>(`${ApiRoute.policies.item(id)}?${queryString({ workspace_id: input.workspaceId })}`, { method: HttpMethod.Put, data: { ...toPolicyPayload(input), expectedVersion: input.expectedVersion } })
+    return apiRequest<Policy>(`${ApiRoute.policies.item(id)}?${queryString({ workspace_id: input.workspaceId })}`, { method: HttpMethod.Put, data: { ...toPolicyPayload(input), expectedVersion: input.expectedVersion, baseLabels: input.baseLabels } })
   },
   async delete(id, workspaceId) {
     await apiRequest<void>(`${ApiRoute.policies.item(id)}?${queryString({ workspace_id: workspaceId })}`, { method: HttpMethod.Delete })

@@ -1,4 +1,4 @@
-# Policy Desk backend
+# Zentra backend
 
 The backend workspace contains two services with distinct responsibilities:
 
@@ -51,7 +51,7 @@ A test marked `xfail(reason="BUG: …")` describes the correct behaviour of a kn
 
 ## Local development
 
-Follow [First installation](../../README.md#first-installation); from the repository root it is one command:
+Follow [Install and run Zentra](../../docs/install.md); from the repository root it is one command:
 
 ```sh
 pnpm start
@@ -102,7 +102,7 @@ The API decides a saved policy's status from the review setting and is the only 
 - `GET /api/v1/integrations/github/callback` — GitHub App Callback URL. Redirects to `{POLICYDESK_APP_BASE_URL}/{workspaceId}/repositories` with `?github=confirm&installation=…&token=…` after an install (the web app then finishes with `POST pending-installations`), `?github=choose&token=…` when the owner still has to pick an account, `?github=connected` when the workspace already had that installation (it is refreshed), or `?github=error&reason=<code>`. It never links a new account itself.
 - `POST /api/v1/integrations/github/webhook` — signed GitHub webhooks. Deliveries are deduplicated by `X-GitHub-Delivery` and processed after the response.
 - `GET /api/v1/integrations/github/user/authorize-url`, `POST` and `DELETE /api/v1/integrations/github/user` — link or unlink the signed-in person's own GitHub account.
-- `/api/v1/repository-connections` — list connections with every repository the installation can see and whether each is linked (any active member), `POST /{id}/sync` to sync now, `PUT /{id}/linked-repositories` with `{"repositoryIds": [...]}` to choose which repositories the workspace follows, and `DELETE /{id}` to disconnect (owners, as above). Unlinking a repository deletes its imported pull requests. Disconnecting removes Policy Desk's copy only; uninstall the app on GitHub to revoke its access.
+- `/api/v1/repository-connections` — list connections with every repository the installation can see and whether each is linked (any active member), `POST /{id}/sync` to sync now, `PUT /{id}/linked-repositories` with `{"repositoryIds": [...]}` to choose which repositories the workspace follows, and `DELETE /{id}` to disconnect (owners, as above). Unlinking a repository deletes its imported pull requests. Disconnecting removes Zentra's copy only; uninstall the app on GitHub to revoke its access.
 - `/api/v1/review-requests` and `/api/v1/review-requests/{id}` — imported pull requests and their changed files. `state` defaults to `open`; pass `all` for every state.
 - `GET /api/v1/review-requests/{id}/status` — read live from GitHub: checks, mergeability, review decision, and what the caller may do (any active member). `POST /{id}/merge` (`{"method", "headSha", "title", "message"}`), `/close`, and `/reopen` act with the caller's GitHub account; security admins and the owner only.
 
@@ -118,7 +118,7 @@ Apply `20261022000000_repository_integrations.sql`, `20261023000000_repository_l
 
 ### Quick start: connect GitHub from the app (once per installation)
 
-Policy Desk has no shared GitHub App. Each installation creates its own, so your repository data and credentials stay with you. An owner does it in the app, using GitHub's App-manifest flow:
+Zentra has no shared GitHub App. Each installation creates its own, so your repository data and credentials stay with you. An owner does it in the app, using GitHub's App-manifest flow:
 
 1. Set `POLICYDESK_API_BASE_URL` (where GitHub and browsers reach this API, default `http://localhost:8000`) and `POLICYDESK_APP_BASE_URL`, and apply `20261215000000_in_app_github_app.sql`.
 2. The platform owner (first-run wizard or **Settings > GitHub App**) clicks **Connect GitHub**. The App is registered under the GitHub account they are signed in to, or under an organization they name (which needs permission to create GitHub Apps there). The App is always **public**, so any account can install it; registering it does not decide which account a workspace uses.
@@ -160,15 +160,15 @@ That check needs the App's organization permission **Members: read**. An App reg
 - If the app is already installed somewhere, GitHub asks the owner to authorize instead (its install page would not return), then the owner picks the account.
 - An account can be connected to only one workspace at a time.
 
-Repositories picked while installing are linked; ones the app gains access to later wait until an owner adds them from **Add repositories**. Open pull requests, changed files, and patches are imported for linked repositories only. Disconnecting removes Policy Desk's copy; uninstall the app on GitHub to revoke its access.
+Repositories picked while installing are linked; ones the app gains access to later wait until an owner adds them from **Add repositories**. Open pull requests, changed files, and patches are imported for linked repositories only. Disconnecting removes Zentra's copy; uninstall the app on GitHub to revoke its access.
 
 ### Checks and pull request actions
 
 A pull request page lists every check run and commit status on the latest commit, with its workflow or app, state, duration, and a link to the job, and marks the required ones. While anything is running the page refreshes every few seconds. The one-word CI result in the review queue is as of the last sync, check webhook, or visit to the pull request. It also shows conflicts, the review decision, and the branches.
 
-Security admins and the owner can merge (with the methods the repository allows, and an editable commit title and message), close, and reopen; reviewers are read-only. **Policy Desk never does this as the App.** The first time, a person clicks **Authorize GitHub**; every change is then made with their own GitHub authorization, so GitHub applies their permissions and branch protection and records them as the author. A merge names the commit they were looking at, so newer commits are never merged unseen. Unavailable actions say why; GitHub's own refusals are shown as they are.
+Security admins and the owner can merge (with the methods the repository allows, and an editable commit title and message), close, and reopen; reviewers are read-only. **Zentra never does this as the App.** The first time, a person clicks **Authorize GitHub**; every change is then made with their own GitHub authorization, so GitHub applies their permissions and branch protection and records them as the author. A merge names the commit they were looking at, so newer commits are never merged unseen. Unavailable actions say why; GitHub's own refusals are shown as they are.
 
-Each person's GitHub token is stored encrypted (with `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY`, or the service role key if unset) in a table only the API can read. Changing that key makes everyone authorize again. **Stop using this account** deletes the token from Policy Desk; people revoke the App's access under **GitHub > Settings > Applications**.
+Each person's GitHub token is stored encrypted (with `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY`, or the service role key if unset) in a table only the API can read. Changing that key makes everyone authorize again. **Stop using this account** deletes the token from Zentra; people revoke the App's access under **GitHub > Settings > Applications**.
 
 #### App permissions
 
@@ -177,13 +177,13 @@ Each person's GitHub token is stored encrypted (with `POLICYDESK_JOIN_CODE_ENCRY
 | Metadata | Read-only | Listing repositories |
 | Pull requests | Read and write | Importing, closing, reopening |
 | Contents | Read and write | Merging |
-| Checks | Read and write | Reading check runs. Write is for a planned app-owned "Policy Desk review" check run; nothing writes one yet |
+| Checks | Read and write | Reading check runs. Write is for a planned app-owned "Zentra review" check run; nothing writes one yet |
 | Commit statuses | Read-only | Commit statuses |
 | Actions | Read-only | Workflow names beside checks; planned reading of scanner job logs and artifacts |
 
-The write level on **Checks** and the **Actions** permission are asked for now so that account owners approve new permissions once. Pages work with **Checks: Read-only**, and Policy Desk does not report it as missing.
+The write level on **Checks** and the **Actions** permission are asked for now so that account owners approve new permissions once. Pages work with **Checks: Read-only**, and Zentra does not report it as missing.
 
-GitHub may still refuse to merge a pull request that changes files under `.github/workflows` without the **Workflows** permission, which Policy Desk does not ask for. Merge those on GitHub.
+GitHub may still refuse to merge a pull request that changes files under `.github/workflows` without the **Workflows** permission, which Zentra does not ask for. Merge those on GitHub.
 
 #### An App created before pull request actions
 
@@ -204,7 +204,7 @@ Webhooks deliver changes as they happen. GitHub cannot reach a local API, so wit
 
 ### Going to production
 
-**Recommended: a separate production app**, so development never shares credentials or callback addresses with production. Set `POLICYDESK_API_BASE_URL` and `POLICYDESK_APP_BASE_URL` to the production https addresses, then connect GitHub from the app as above: the manifest then includes the webhook. Choose an organization as the target to have it own the App. Manually created apps must be made public under **GitHub > Settings > Developer settings > GitHub Apps > the app > Advanced**. Apps created from Policy Desk are public already.
+**Recommended: a separate production app**, so development never shares credentials or callback addresses with production. Set `POLICYDESK_API_BASE_URL` and `POLICYDESK_APP_BASE_URL` to the production https addresses, then connect GitHub from the app as above: the manifest then includes the webhook. Choose an organization as the target to have it own the App. Manually created apps must be made public under **GitHub > Settings > Developer settings > GitHub Apps > the app > Advanced**. Apps created from Zentra are public already.
 
 **Alternative: edit the existing app** in **GitHub > Settings > Developer settings > GitHub Apps** (under the organization if it owns the app). Change **Homepage URL** and **Callback URL**, activate the webhook with `{API}/api/v1/integrations/github/webhook` and the secret from `POLICYDESK_GITHUB_WEBHOOK_SECRET`, subscribe to **Pull request**, **Check run**, **Check suite**, and **Status**, and under **Advanced** make the app public if other accounts will install it. Local development can no longer use that app.
 
@@ -214,6 +214,7 @@ Webhooks deliver changes as they happen. GitHub cannot reach a local API, so wit
 - `POLICYDESK_APP_BASE_URL` and `POLICYDESK_CORS_ORIGINS` with the production web address.
 - `POLICYDESK_SUPABASE_URL`, `POLICYDESK_SUPABASE_ANON_KEY`, `POLICYDESK_SUPABASE_SERVICE_ROLE_KEY`, and `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY`.
 - The client build needs `VITE_API_BASE_URL` only. Never give it any of the secrets above.
+- The web client sends `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` from the Vite dev server and `vite preview`. This repository does not serve the built `dist/` folder, so if you host it yourself, send those two headers from your web server or CDN, so other websites cannot show Zentra in a frame.
 
 **Database:** apply every file in `supabase/migrations/` in filename order. A database that predates repository integration needs `20261022000000_repository_integrations.sql`, `20261023000000_repository_linking.sql`, `20261024000000_repository_connection_sync.sql`, and `20261025120000_pull_request_actions.sql`.
 

@@ -6,6 +6,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useAuth } from '@/stores/auth-store'
 import { useRepositoryConnections, useReviewRequests } from '@/libs/repositories/hooks'
 import { useWorkspaceMembers } from '@/libs/workspaces/hooks'
+import { useDisconnectedRepositories } from '@/libs/disconnected-history/hooks'
 import { apiScanReviewRepository } from './api'
 import { mockScanReviewRepository } from './mock'
 import { highestSeverity } from './format'
@@ -56,18 +57,26 @@ export function useReviewers(openReviews: ScanReview[]) {
 
 /** Repository names and pull request titles for the reviews on screen. */
 export function useReviewContext() {
-  const { connections } = useRepositoryConnections()
+  const { connections, known: knownConnections, isLoading: connectionsLoading } = useRepositoryConnections()
   const { requests } = useReviewRequests({ repositoryId: null, state: 'all' })
+  const { repositories: disconnected, isLoading: disconnectedLoading } = useDisconnectedRepositories()
   return useMemo(() => {
     const repos = new Map(connections.flatMap((connection) => connection.repositories).map((repo) => [repo.id, repo]))
     const titles = new Map(requests.map((request) => [`${request.repositoryId}#${request.number}`, request]))
     return {
-      repositoryName: (review: ScanReview) => repos.get(review.repository_id)?.name ?? 'Repository',
+      disconnected,
+      disconnectedLoading,
+      knownConnections,
+      connectionsLoading,
+      repositoryName: (review: ScanReview) => {
+        const gone = disconnected.find((repo) => repo.id === review.repository_id)
+        return gone ? `${gone.name}, disconnected` : repos.get(review.repository_id)?.name ?? 'Repository'
+      },
       repositoryList: [...repos.values()].filter((repo) => repo.isLinked).map((repo) => ({ id: repo.id, name: repo.name })),
-      title: (review: ScanReview) => titles.get(`${review.repository_id}#${review.pr_number}`)?.title ?? (review.pr_number ? `Pull request #${review.pr_number}` : 'Scan'),
+      title: (review: ScanReview) => titles.get(`${review.repository_id}#${review.pr_number}`)?.title ?? review.pr_title ?? (review.pr_number ? 'Pull request' : 'Scan'),
       requestOf: (review: ScanReview) => titles.get(`${review.repository_id}#${review.pr_number}`) ?? null,
     }
-  }, [connections, requests])
+  }, [connections, requests, disconnected, disconnectedLoading, knownConnections, connectionsLoading])
 }
 
 export function useScanReview(reviewId: string) {
@@ -93,10 +102,10 @@ export function useScanReview(reviewId: string) {
   }
 }
 
-export function useRiskTypes() {
+export function useRiskTypes({ enabled = true }: { enabled?: boolean } = {}) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
-  const query = useQuery({ queryKey: scanReviewKeys.riskTypes(workspaceId), queryFn: () => repository.riskTypes(workspaceId), enabled: Boolean(workspaceId) })
-  return { catalogue: query.data ?? null, types: query.data?.types ?? [], isLoading: Boolean(workspaceId) && query.isPending, error: message(query.error), refetch: query.refetch }
+  const query = useQuery({ queryKey: scanReviewKeys.riskTypes(workspaceId), queryFn: () => repository.riskTypes(workspaceId), enabled: Boolean(workspaceId) && enabled })
+  return { catalogue: query.data ?? null, types: query.data?.types ?? [], isLoading: Boolean(workspaceId) && enabled && query.isPending, error: message(query.error), refetch: query.refetch }
 }
 
 export function useScanReviewActions() {

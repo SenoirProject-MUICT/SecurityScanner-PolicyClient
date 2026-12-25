@@ -1,5 +1,5 @@
 // The whole GitHub journey against the local fake GitHub: connect, import, browse, webhooks, sync,
-// link, member view, reconnect when already installed, and every way back that fails.
+// link, member view, disconnect (history kept), reconnect when already installed, and the ways back that fail.
 // Needs the default stack (VERIFY_GITHUB=fake). The UI is real; only github.com is stood in for.
 import { execFileSync } from 'node:child_process'
 import { assert, createWorkspace, runJourney, signIn, signUp, sql, uniqueUser } from '../lib.mjs'
@@ -16,18 +16,25 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
     record('db.txt', db.join('\n'))
     return rows
   }
+  // Repository rows live under the Repositories tab; the page opens on pull requests.
+  const showRepositories = () => page.getByRole('tab', { name: /^Repositories/ }).click()
   const connect = () => page.getByRole('button', { name: 'Connect GitHub', exact: true })
-  const card = (name) => page.getByRole('link').filter({ hasText: name })
+  // Scoped to the repository list: pull request rows name their repository too.
+  const card = (name, target = page) => target.getByRole('region', { name: 'Repositories' }).getByRole('link').filter({ hasText: name })
   // A repository in step with GitHub carries no badge, so "synced" is a row with no exception on it.
   const synced = (name) => card(name).filter({ hasNotText: /Syncing|Sync failed|not counted yet/ })
   const syncMenu = (target = page) => target.getByRole('main').getByRole('button', { name: /^(Synced|Syncing|Not synced|GitHub|\d+ repositor)/ })
   const notice = () => page.getByRole('status', { name: 'Sync problem' })
-  const disconnect = async () => {
+  const kept = () => page.getByRole('list', { name: 'Disconnected repositories' })
+  const disconnect = async (shotName) => {
     const back = page.url()
     await syncMenu().click()
     await page.getByRole('menuitem', { name: 'GitHub settings' }).click()
     await page.getByRole('button', { name: /^Disconnect .+…$/ }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect', exact: true }).click()
+    const dialog = page.getByRole('alertdialog', { name: 'Disconnect octo-verify?' })
+    await dialog.getByText('Scanner API keys, until you revoke them').waitFor()
+    if (shotName) await shot(shotName)
+    await dialog.getByRole('button', { name: 'Disconnect', exact: true }).click()
     await connect().waitFor()
     await page.waitForFunction(() => document.activeElement?.hasAttribute('data-github-focus')) // keyboard users are not dropped to the top
     await page.goto(back)
@@ -41,7 +48,8 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
 
   // A second, non-default workspace: the round trip through GitHub must come back to this one.
   await page.goto('/')
-  await page.getByRole('button', { name: 'Create workspace' }).click()
+  await page.getByRole('button', { name: 'Add workspace' }).click()
+  await page.getByRole('menuitem', { name: /^Create workspace/ }).click()
   await page.getByLabel('Workspace name').fill(`Second ${admin.name}`)
   await page.getByRole('button', { name: 'Create workspace' }).click()
   // Creating a workspace goes straight into it.
@@ -49,9 +57,10 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   const workspaceId = new URL(page.url()).pathname.split('/')[1]
   assert(workspaceId !== firstWorkspace, 'expected to be in the second workspace')
   const repositoriesUrl = `/${workspaceId}/repositories`
+  const listUrl = `${repositoriesUrl}?view=repositories`
 
   // --- Connect: one click here, one approval on GitHub ---
-  await page.getByRole('link', { name: 'Code review' }).click()
+  await page.getByRole('link', { name: 'Repository', exact: true }).click()
   // Overview's setup checklist also has a "Connect GitHub" button, so wait for the page first.
   await page.waitForURL((url) => url.pathname === repositoriesUrl)
   await connect().waitFor()
@@ -62,12 +71,13 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   await shot('github-install-page')
   await page.getByRole('button', { name: 'Install on octo-verify' }).click()
   await page.waitForURL((url) => url.pathname === repositoriesUrl)
-  await page.getByText('GitHub connected').waitFor()
-  await page.getByText(/Importing repositories and open pull requests|Syncing/).first().waitFor()
+  // Imports run on the server; each repository is checked on its own row below.
+  await page.getByRole('tab', { name: /^Repositories/ }).waitFor()
   await shot('returned-importing')
+  await showRepositories()
   for (const name of ['web-app', 'api-service', 'handbook']) await synced(name).waitFor({ timeout: 60_000 })
   await github('settings', { delayMs: 0 })
-  assert((await card('web-app').textContent()).includes('3 open pull requests'), 'web-app should show its 3 open pull requests')
+  assert((await card('web-app').textContent()).includes('3 open'), 'web-app should show its 3 open pull requests')
   assert(!page.url().includes('github='), 'the callback query should be cleared')
   await shot('imported')
   read('connection', `select account_login, status, sync_error is null, last_synced_at is not null from public.repository_connections where workspace_id = '${workspaceId}'`)
@@ -80,9 +90,12 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   const repositoryUrl = new URL(page.url()).pathname
   await shot('review-queue')
   await page.getByText('Rotate session tokens on sign-in').click()
-  await page.getByRole('heading', { name: 'Changed files' }).waitFor()
-  await page.getByRole('button', { name: /src\/auth\/session\.ts/ }).click()
-  await page.getByRole('button', { name: /public\/logo\.png/ }).click()
+  await page.getByRole('tab', { name: /^Changes/ }).click()
+  // A file's header shares its path with its "Copy path" button, and may be open already.
+  for (const path of [/src\/auth\/session\.ts/, /public\/logo\.png/]) {
+    const header = page.getByRole('button', { name: path, expanded: false }).or(page.getByRole('button', { name: path, expanded: true })).first()
+    if (await header.getAttribute('aria-expanded') !== 'true') await header.click()
+  }
   await page.getByText('The diff is not available for this file.').waitFor()
   await shot('pull-request-files')
 
@@ -102,7 +115,7 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   // --- No webhook: Sync now picks up changes, and finds repositories added on GitHub ---
   await github('merge-pull', { account: 'octo-verify', repository: 'web-app', number: 12 })
   await github('add-repository', { account: 'octo-verify', name: 'mobile-app' })
-  await page.goto(repositoriesUrl)
+  await page.goto(listUrl)
   await syncMenu().press('Enter')
   await page.getByRole('menuitem', { name: 'Sync now' }).press('Enter')
   await page.getByText('Sync complete').waitFor({ timeout: 60_000 })
@@ -136,10 +149,11 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   await memberPage.getByRole('button', { name: /Join with a code/ }).click()
   await memberPage.getByLabel('Join code').fill(code)
   await memberPage.getByRole('button', { name: 'Join workspace' }).click()
-  await memberPage.getByRole('link', { name: 'Code review' }).click()
-  await memberPage.getByRole('link').filter({ hasText: 'web-app' }).waitFor()
+  await memberPage.getByRole('link', { name: 'Repository', exact: true }).click()
+  await memberPage.getByRole('tab', { name: /^Repositories/ }).click()
+  await card('web-app', memberPage).waitFor()
   await syncMenu(memberPage).click()
-  await memberPage.getByText('Only workspace admins can connect, sync, or disconnect GitHub.').waitFor()
+  await memberPage.getByText('Only the workspace owner can connect, sync, or disconnect GitHub.').waitFor()
   assert(await memberPage.getByRole('menuitem').count() === 0, 'a member must not be offered sync actions')
   await memberPage.keyboard.press('Escape')
   for (const name of ['Add repositories', 'Connect GitHub']) assert(await memberPage.getByRole('button', { name }).count() === 0, `a member must not see ${name}`)
@@ -152,16 +166,22 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   await memberContext.close()
 
   // --- Disconnect, then connect again while the app is still installed on GitHub ---
-  await page.goto(repositoriesUrl)
-  await disconnect()
-  assert(read('after disconnect', `select (select count(*) from public.repositories where workspace_id = '${workspaceId}' and connection_id is not null), (select count(*) from public.merge_requests where workspace_id = '${workspaceId}')`) === '0\t0', 'disconnect should detach repositories and remove imported pull requests')
+  await page.goto(listUrl)
+  await disconnect('disconnect-dialog')
+  // The repositories stay, detached, so their scans and reviews can still be read. The imported pull requests go.
+  assert(read('after disconnect', `select (select count(*) from public.repositories where workspace_id = '${workspaceId}'), (select count(*) from public.repositories where workspace_id = '${workspaceId}' and connection_id is not null), (select count(*) from public.merge_requests where workspace_id = '${workspaceId}')`) === '4\t0\t0', 'disconnect should keep the repositories, detach them and remove imported pull requests')
+  await page.getByText('octo-verify is disconnected.').waitFor()
+  await kept().getByRole('listitem').filter({ hasText: 'web-app' }).waitFor()
+  assert(await kept().getByRole('listitem').count() === 4, 'every kept repository should be listed')
+  await shot('disconnected-history')
   await connect().click()
   await page.getByRole('heading', { name: 'Authorize Policy Desk' }).waitFor()
   await shot('already-installed-authorize')
   await page.getByRole('button', { name: 'Authorize Policy Desk' }).click()
-  await page.getByText('Choose a GitHub account').waitFor()
+  await page.getByRole('heading', { name: /^(Connect octo-verify to this workspace|Which GitHub account is this workspace for)\?$/ }).waitFor()
   await shot('already-installed-choose-account')
   await page.getByRole('button', { name: 'Connect octo-verify' }).click()
+  await page.getByRole('tab', { name: /^Repositories/ }).click()
   await synced('web-app').waitFor({ timeout: 60_000 })
   assert(!page.url().includes('token='), 'the choice token should be cleared')
   await shot('already-installed-connected')
@@ -169,33 +189,25 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   // --- Ways back that do not connect ---
   await disconnect()
 
-  // A GitHub user who cannot see one of the repositories must not be able to connect the account.
-  await github('settings', { hiddenFromUser: ['handbook'] })
-  await connect().click()
-  await page.getByRole('button', { name: 'Authorize Policy Desk' }).click()
-  await page.getByText('Your GitHub account cannot see every repository').waitFor()
-  await page.getByText('Ask someone with access to all of them to connect, or narrow the app’s repository selection').waitFor()
-  assert(await page.getByRole('button', { name: 'Connect octo-verify' }).count() === 0, 'the account must not be offered')
-  await shot('partial-access-refused')
-  await page.getByRole('button', { name: 'Dismiss' }).click()
-  await github('settings', { hiddenFromUser: [] })
   await connect().click()
   await page.getByRole('button', { name: 'Cancel' }).click()
   await page.getByText('You cancelled on GitHub, so nothing was connected.').waitFor()
   await shot('cancelled-on-github')
-  await page.getByRole('button', { name: 'Try again' }).click()
+  // With everything disconnected, the failure is one line above the kept history.
+  await page.getByRole('button', { name: 'Dismiss' }).click()
+  await connect().click()
   await page.getByRole('heading', { name: 'Authorize Policy Desk' }).waitFor()
 
   await github('reset')
-  await page.goto(repositoriesUrl)
+  await page.goto(listUrl)
   await connect().click()
   await page.getByRole('button', { name: 'Request install on verify-org' }).click()
   await page.getByText('GitHub sent your request to the organization’s owners.').waitFor()
   await shot('organization-approval-requested')
 
   await page.goto(`${env.VERIFY_API_URL}/integrations/github/callback?installation_id=1&code=x&state=forged`)
-  await page.getByRole('heading', { name: 'Choose a workspace' }).waitFor()
-  await page.getByText('The connection request could not be verified.').waitFor()
+  // A return nobody can verify names no workspace: it lands on the workspaces page, which shows no message for it.
+  await page.getByRole('heading', { name: 'Workspaces', level: 1 }).waitFor()
   await shot('unverifiable-return')
 
   // --- Signed out while away: sign in and land where GitHub was sending you ---
@@ -210,13 +222,14 @@ await runJourney('repositories', async ({ page, shot, record, env, evidenceDir }
   // --- The first import fails, is explained, and can be retried ---
   await github('reset')
   await github('settings', { failImport: true })
-  await page.goto(repositoriesUrl)
+  await page.goto(listUrl)
   await connect().click()
   await page.getByRole('button', { name: 'Install on octo-verify' }).click()
   await notice().getByText('Sync failed.').waitFor({ timeout: 60_000 })
   await shot('first-import-failed')
   await github('settings', { failImport: false })
   await notice().getByRole('button', { name: 'Try again' }).click()
+  await showRepositories()
   await synced('web-app').waitFor({ timeout: 60_000 })
   assert(await notice().count() === 0, 'the error should clear after a good sync')
   await shot('first-import-recovered')

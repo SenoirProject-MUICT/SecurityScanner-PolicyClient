@@ -117,6 +117,8 @@ def test_create_label_requires_a_writer_but_list_stays_readable(monkeypatch):
         "id": "label-1",
         "workspace_id": WORKSPACE,
         "name": "Security",
+        "color": "rose",
+        "description": "",
         "owner_id": "user-1",
         "created_by": "User",
         "created_at": "2026-01-01T00:00:00Z",

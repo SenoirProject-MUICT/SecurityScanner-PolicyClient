@@ -1,4 +1,7 @@
-.ntf-page { max-width: 780px; }
+/* The page is as wide as the others; the text in it is not. */
+.ntf-page .ntf-title, .ntf-page .ntf-body { max-width: 90ch; }
+/* Row menus end where the header buttons end. */
+.ntf-page .ntf-row { padding-right: 0; }
 .ntf-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
 .ntf-filters label { display: flex; align-items: center; gap: var(--space-2); color: var(--text-muted); font-size: var(--type-sm); }
 .ntf-filters select { height: 32px; padding: 0 var(--space-2); color: var(--text-primary); background: var(--surface-input); border: 1px solid var(--border-default); border-radius: var(--radius-control); font-size: var(--type-sm); }
@@ -11,7 +14,7 @@
 .ntf-bar-count { margin-right: auto; color: var(--text-secondary); font-size: var(--type-sm); }
 .ntf-page-list { position: relative; }
 .ntf-page .ntf-pill { top: 0; }
-.ntf-page .ntf-group { padding-inline: var(--space-3); }
+.ntf-page .ntf-group { padding-inline: var(--space-3) 0; }
 .ntf-more-row { padding: var(--space-4) var(--space-3); color: var(--text-muted); font-size: var(--type-sm); }
 .ntf-more-row p { margin: 0; }
 @media (max-width: 767px) {

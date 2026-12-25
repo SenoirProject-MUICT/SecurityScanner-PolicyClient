@@ -21,7 +21,7 @@ const fileProblem: Record<Exclude<ReviewFileStatus, 'verified'>, string> = {
  * `files` holds each file's full text as the server read it from GitHub. A verified file is shown as a
  * document with the flagged lines marked; in every other state the findings keep their own snippets.
  */
-export function ReviewEvidence({ scan, findings, loading, error, onRetry, scanLookupIncomplete = false, pullRequestUrl = null, scanRunId = null, files: fileViews = {} }: { scan: ScanRun | null; findings: ScanFinding[]; loading: boolean; error: string; onRetry: () => void; scanLookupIncomplete?: boolean; pullRequestUrl?: string | null; scanRunId?: string | null; files?: Record<string, FileView> }) {
+export function ReviewEvidence({ scan, findings, loading, error, onRetry, scanLookupIncomplete = false, pullRequestUrl = null, scanRunId = null, files: fileViews = {}, noPullRequest = false }: { scan: ScanRun | null; findings: ScanFinding[]; loading: boolean; error: string; onRetry: () => void; scanLookupIncomplete?: boolean; pullRequestUrl?: string | null; scanRunId?: string | null; files?: Record<string, FileView>; noPullRequest?: boolean }) {
   const files = groupByFile(findings)
   const counts = Object.entries(scan?.severity_counts ?? {}).filter(([, count]) => count > 0)
   const total = scan?.finding_count_total ?? findings.length
@@ -68,7 +68,7 @@ export function ReviewEvidence({ scan, findings, loading, error, onRetry, scanLo
             </li>)}
           </ol>
         </section> })}
-        {(scan?.findings_truncated || total > findings.length) && <p className="text-[length:var(--type-sm)] text-muted-foreground">Showing the first {findings.length} of {total} findings. Open the pull request’s scan for the rest.</p>}
+        {(scan?.findings_truncated || total > findings.length) && <p className="text-[length:var(--type-sm)] text-muted-foreground">Showing the first {findings.length} of {total} findings.{!noPullRequest && ' Open the pull request’s scan for the rest.'}</p>}
       </>}
   </section>
 }

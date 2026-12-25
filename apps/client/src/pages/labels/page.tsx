@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Plus, Search, Tag, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { MainPage, MainPageHeader } from '@/components/main-page'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
@@ -103,15 +104,15 @@ export function LabelsPage() {
 
   const newLabelButton = (ref: typeof newButtonRef) => canManage && <Button ref={ref} className="labels-pill" onClick={() => setEditor({ mode: 'create' })}><Plus data-icon="inline-start" />New label</Button>
 
-  return <div className="labels-page">
-    <header className="labels-header">
-      <h1>Labels</h1>
-      <span className="labels-total">{isLoading || error ? '—' : labels.length}</span>
-      <div className="labels-header-actions">
+  return <MainPage className="labels-page">
+    <MainPageHeader
+      title="Labels"
+      count={isLoading || error ? '—' : labels.length}
+      actions={<>
         <Button variant="outline" className="labels-pill" onClick={() => navigate('/policies')}>Browse policies</Button>
         {!(isEmpty && !editor) && newLabelButton(newButtonRef)}
-      </div>
-    </header>
+      </>}
+    />
 
     {!isLoading && !error && labels.length > 0 && <div className="labels-filter">
       <Search aria-hidden="true" />
@@ -181,5 +182,5 @@ export function LabelsPage() {
         ? (newButtonRef.current ?? emptyButtonRef.current)
         : [...document.querySelectorAll<HTMLElement>('.labels-more')].find((element) => element.getAttribute('aria-label') === `Actions for ${removal?.name}`) ?? newButtonRef.current}
     />
-  </div>
+  </MainPage>
 }

@@ -322,7 +322,7 @@ def _blocked(request: Request, tag: str) -> tuple[str | None, list[str]]:
         return (
             "This installation uses a hosted Supabase, so it is updated by hand.",
             [
-                "Stop Policy Desk with Ctrl+C.",
+                "Stop Zentra with Ctrl+C.",
                 f"git fetch origin tag {tag} && git checkout {tag}",
                 "pnpm install:all",
                 "Apply any new migrations to your Supabase project (docs/supabase-setup.md).",
@@ -331,9 +331,9 @@ def _blocked(request: Request, tag: str) -> tuple[str | None, list[str]]:
         )
     if settings.update_blocked == "lan" or not _is_local(request):
         return (
-            "Updates can only be started on the computer that runs Policy Desk, without network access.",
+            "Updates can only be started on the computer that runs Zentra, without network access.",
             [
-                'On that computer, stop Policy Desk with Ctrl+C and run "pnpm update-app".',
+                'On that computer, stop Zentra with Ctrl+C and run "pnpm update-app".',
                 'Then run "pnpm start" again.',
             ],
         )

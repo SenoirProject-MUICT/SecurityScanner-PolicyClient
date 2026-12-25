@@ -12,7 +12,7 @@ test.describe('A workspace without GitHub', () => {
     await openMockWorkspace(page, { path: '/repositories' })
     const main = page.getByRole('main')
 
-    await expect(heading(page, 'Review pull requests against your policies')).toBeVisible()
+    await expect(heading(page, 'See scan results for your pull requests')).toBeVisible()
     await expect(main.getByText('Connect the GitHub account or organization this workspace works in, and its pull requests appear here.')).toBeVisible()
     await expect(main.getByRole('button')).toHaveText(['Connect GitHub'])
     await expect(main.getByText('GitHub opens in this tab and asks which account.')).toBeVisible()

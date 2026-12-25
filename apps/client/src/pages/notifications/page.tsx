@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { PageHeading } from '@/components/page-heading'
+import { MainPage, MainPageHeader } from '@/components/main-page'
 import { NotificationList } from '@/components/notifications/notification-list'
 import { filterLabel } from '@/libs/notifications/format'
 import { useFeedSnapshot, useMarkAllRead, useMarkRead, useMinuteClock, useNotificationFeed, useUnreadCount } from '@/libs/notifications/hooks'
@@ -63,8 +63,8 @@ export function NotificationsPage() {
   const markAllButton = <Button type="button" variant="outline" size="sm" disabled={!hasUnreadShown} onClick={() => void markAllRead()}>Mark all read</Button>
   const failed = query.isError
 
-  return <div className="ntf-page">
-    <PageHeading title="Notifications" description="The last 90 days." actions={!selecting && items.length > 0 && <>
+  return <MainPage className="ntf-page">
+    <MainPageHeader title="Notifications" description="The last 90 days." actions={!selecting && items.length > 0 && <>
       <Button type="button" variant="outline" size="sm" onClick={() => setSelecting(true)}>Select</Button>
       {!phone && markAllButton}
     </>} />
@@ -117,5 +117,5 @@ export function NotificationsPage() {
               </div>
             </>}
     </div>
-  </div>
+  </MainPage>
 }

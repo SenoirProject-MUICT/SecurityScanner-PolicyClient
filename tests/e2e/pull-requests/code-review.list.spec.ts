@@ -128,9 +128,10 @@ test.describe('Repository list', () => {
     const disconnect = githubRegion(page).getByRole('button', { name: 'Disconnect acme-labs…' })
     await disconnect.click()
     const dialog = page.getByRole('alertdialog')
-    await expect(dialog).toContainText('security review decisions and their history, and scanner settings are kept')
-    await expect(dialog).toContainText('Imported pull requests and their diffs are deleted')
-    await expect(dialog).toContainText('Scanner API keys keep working until you revoke them')
+    await expect(dialog).toContainText('Scans, reviews, decisions and their history.')
+    await expect(dialog).toContainText('Scanner settings, your policies and collected training samples are kept too.')
+    await expect(dialog).toContainText('Zentra’s copies of pull requests and their diffs.')
+    await expect(dialog).toContainText('Scanner API keys, until you revoke them')
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(disconnect).toBeFocused()
 

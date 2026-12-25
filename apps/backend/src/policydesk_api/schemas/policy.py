@@ -181,6 +181,25 @@ class PolicyInput(PolicyEditableFields):
 
 class PolicyUpdateInput(PolicyInput):
     expected_version: int = Field(ge=1)
+    # Not an editable field: it only says how to read `labels`, so it is never stored. The
+    # size caps are generous so a policy saved under older label rules can still be sent back.
+    base_labels: list[Annotated[str, Field(max_length=200)]] | None = Field(
+        default=None,
+        max_length=200,
+        description=(
+            "The labels the editor loaded. When sent, only the labels added to or removed from "
+            "this list are applied to the policy's current labels. Omit to replace the labels."
+        ),
+    )
+
+    @field_validator("base_labels")
+    @classmethod
+    def _validate_base_labels(cls, values: list[str] | None) -> list[str] | None:
+        if values is None:
+            return None
+        for raw in values:
+            reject_nul_bytes(raw)
+        return [raw.strip() for raw in values]
 
     # Omitted severity means "unchanged". Defaults are not validated, so `None` only ever means
     # omitted: a sent `null` is refused, and the published schema offers neither null nor a default.

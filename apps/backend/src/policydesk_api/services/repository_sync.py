@@ -221,15 +221,37 @@ def _mirror_repositories(admin: Any, app: GitHubApp, connection: dict) -> list[d
         row["connection_id"] == connection["id"] or row["provider_repository_id"] in visible_ids
         for row in existing
     )
-    saved = repository.mirror_connection_repositories(
-        admin,
-        connection["id"],
-        workspace_id,
-        [dict(repository_values(connection, repo), is_linked=link_new) for repo in visible],
-    )
-    if saved["disconnected"]:
-        app.forget_tokens(repository_ids=set(saved["disconnected"]))
-    return saved["repositories"]
+
+    def save(listed: list, detach_elsewhere: list[int]) -> dict:
+        saved = repository.mirror_connection_repositories(
+            admin,
+            connection["id"],
+            workspace_id,
+            [dict(repository_values(connection, repo), is_linked=link_new) for repo in listed],
+            detach_elsewhere,
+        )
+        if saved["disconnected"]:
+            app.forget_tokens(repository_ids=set(saved["disconnected"]))
+        return saved
+
+    saved = save(visible, [])
+    if not saved["held"]:
+        return saved["repositories"]
+    # Another workspace has these. The listing may be older than their move there, so GitHub is
+    # asked again, after the save above committed: no database lock waits on this request.
+    try:
+        visible = app.list_installation_repositories(connection["installation_id"])
+    except GitHubError as error:
+        logger.warning(
+            "Left repositories with their workspace connection_id=%s error=%s",
+            connection["id"],
+            error,
+        )
+        return saved["repositories"]  # the next sync decides
+    still_here = [repo.id for repo in visible if repo.id in saved["held"]]
+    if not still_here:
+        return saved["repositories"]
+    return save(visible, still_here)["repositories"]
 
 
 def _still_connected(admin: Any, connection: dict, repository_row: dict) -> bool:

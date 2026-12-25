@@ -319,7 +319,7 @@ class GitHubApp:
             return jwt.encode(payload, self.settings.github_app_private_key, algorithm="RS256")
         except (ValueError, jwt.InvalidKeyError) as error:
             raise GitHubError(
-                "The GitHub App private key on this server is not valid. Ask the person who runs Policy Desk to set it up again."
+                "The GitHub App private key on this server is not valid. Ask the person who runs Zentra to set it up again."
             ) from error
 
     def get_installation(self, installation_id: int) -> Installation:
@@ -379,7 +379,7 @@ class GitHubApp:
             ).json()
         except GitHubNotFound as error:
             raise GitHubNotFound(
-                "The Policy Desk app is no longer installed on this GitHub account. Disconnect, then connect GitHub again."
+                "Your GitHub App is no longer installed on this GitHub account. Disconnect, then connect GitHub again."
             ) from error
         return data["token"]
 
@@ -447,7 +447,7 @@ class GitHubApp:
                     ).json()
             except GitHubNotFound as error:
                 raise GitHubNotFound(
-                    "The Policy Desk app is no longer installed on this GitHub account. Disconnect, then connect GitHub again."
+                    "Your GitHub App is no longer installed on this GitHub account. Disconnect, then connect GitHub again."
                 ) from error
             expires_at = datetime.fromisoformat(
                 data["expires_at"].replace("Z", "+00:00")
@@ -733,11 +733,11 @@ def _raise_for_status(response: httpx.Response) -> httpx.Response:
         )
     if status == 401:
         raise GitHubUnauthorized(
-            "GitHub denied access. Check that the Policy Desk app is still installed."
+            "GitHub denied access. Check that your GitHub App is still installed."
         )
     if status == 403:
         raise GitHubAccessDenied(
-            "GitHub denied access. Check that the Policy Desk app is still installed and has the permissions it asks for."
+            "GitHub denied access. Check that your GitHub App is still installed and has the permissions it asks for."
         )
     logger.warning(
         "GitHub request failed status=%s method=%s path=%s",

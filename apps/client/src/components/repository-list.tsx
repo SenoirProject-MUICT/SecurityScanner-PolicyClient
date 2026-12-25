@@ -41,6 +41,8 @@ type RepositoryListProps = {
   repositories: ConnectedRepository[]
   /** Repositories of an account whose sync is failing, suspended or out of date: their counts are no longer current. */
   oldIds: ReadonlySet<string>
+  /** Set just after a reconnect that brought history back: how many scans returned to each of that account's repositories. */
+  returnedScans?: ReadonlyMap<string, number>
   isSyncing: boolean
   now: number
   /** Sits between the toolbar and the list for real sync failures/suspensions. */
@@ -49,7 +51,7 @@ type RepositoryListProps = {
 
 const sortKeys: RepositorySortKey[] = ['open-prs', 'needs-attention', 'last-activity', 'stars', 'name']
 
-export function RepositoryList({ repositories, oldIds, isSyncing, now, notice }: RepositoryListProps) {
+export function RepositoryList({ repositories, oldIds, returnedScans, isSyncing, now, notice }: RepositoryListProps) {
   const [filters, setFilters] = useState<RepositoryFilters>(DEFAULT_REPOSITORY_FILTERS)
   const filterRef = useRef<HTMLInputElement>(null)
   const details = useOpenRequestDetails(repositories)
@@ -185,6 +187,7 @@ export function RepositoryList({ repositories, oldIds, isSyncing, now, notice }:
                 details={details.get(repository.id)}
                 scanner={scanners.get(repository.id) ?? 'checking'}
                 isConnectionOld={oldIds.has(repository.id)}
+                returned={earlierScans(returnedScans?.get(repository.id))}
                 isSyncing={isSyncing}
                 now={now}
               />
@@ -238,11 +241,13 @@ type RowProps = {
   details: RepositoryAttentionSummary | undefined
   scanner: ScannerRowState
   isConnectionOld: boolean
+  /** What came back to this repository after a reconnect, while that is being said. */
+  returned: string | null
   isSyncing: boolean
   now: number
 }
 
-function RepositoryRow({ repository, name, details, scanner, isConnectionOld, isSyncing, now }: RowProps) {
+function RepositoryRow({ repository, name, details, scanner, isConnectionOld, returned, isSyncing, now }: RowProps) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const failed = repository.syncStatus === 'failed'
   const outOfDate = isOutOfDate(repository.lastSyncedAt, now)
@@ -267,6 +272,7 @@ function RepositoryRow({ repository, name, details, scanner, isConnectionOld, is
     isUnknown ? 'pull requests not counted yet' : `${count} open pull ${count === 1 ? 'request' : 'requests'}${isOld && repository.lastSyncedAt ? `, as of ${formatAsOf(repository.lastSyncedAt)}` : ''}`,
     hasDetails && details!.failing > 0 && `${details!.failing} with failing checks`,
     hasDetails && details!.drafts > 0 && plural(details!.drafts, 'draft'),
+    returned,
     failed ? 'sync failed' : syncing ? 'syncing' : updatedDate && `updated ${formatRelative(updatedDate)}`,
     repository.language,
     `${starsCount} stars`,
@@ -308,6 +314,7 @@ function RepositoryRow({ repository, name, details, scanner, isConnectionOld, is
       ) : outOfDate && !isConnectionOld ? (
         <p className="text-xs text-[var(--warning-text)]">Last synced {formatRelative(repository.lastSyncedAt!)}</p>
       ) : null}
+      {returned && <p className="text-xs text-muted-foreground">{returned}</p>}
       <ScannerRowStatus status={scanner} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         {repository.language && dotColor && (
@@ -365,6 +372,11 @@ function useOpenRequestDetails(repositories: ConnectedRepository[]) {
   const version = repositories.map((repository) => `${repository.lastSyncedAt}:${repository.openRequestCount}`).join()
   useEffect(() => { void refetch() }, [version, refetch])
   return summarizeRepositoryAttention(requests)
+}
+
+function earlierScans(count: number | undefined) {
+  if (count === undefined) return null
+  return count ? `${plural(count, 'earlier scan')} ${count === 1 ? 'is' : 'are'} back` : 'No earlier scans'
 }
 
 function plural(count: number, word: string) { return `${count} ${word}${count === 1 ? '' : 's'}` }

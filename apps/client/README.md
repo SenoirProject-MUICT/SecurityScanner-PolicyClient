@@ -1,10 +1,10 @@
-# Policy Desk
+# Zentra
 
 A React client for managing policies and reusable labels. Production requests go to the FastAPI backend; the client does not connect to Supabase directly. It also supports local mock data.
 
 ## Run locally
 
-To run the whole application (database, API, and client), use `pnpm start` as described in [First installation](../../README.md#first-installation). To run only the client:
+To run the whole application (database, API, and client), use `pnpm start` as described in [Install and run Zentra](../../docs/install.md). To run only the client:
 
 ```sh
 pnpm install

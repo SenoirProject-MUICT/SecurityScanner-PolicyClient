@@ -7,24 +7,29 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { DisconnectedRepositories } from '@/components/disconnected-repositories'
 import { AllPullRequests } from '@/components/all-pull-requests'
+import { HistoryBack } from '@/components/history-back'
 import { GithubSyncMenu, GithubSyncNotice } from '@/components/github-sync'
 import { LinkRepositoriesDialog } from '@/components/link-repositories-dialog'
 import { GithubConnectState } from '@/components/github/connect-state'
 import { Avatar } from '@/components/ui/avatar'
-import { PageHeading } from '@/components/page-heading'
+import { MainPage, MainPageHeader } from '@/components/main-page'
 import { RepositoryList, RepositoryListSkeleton } from '@/components/repository-list'
+import { useDisconnectedRepositories } from '@/libs/disconnected-history/hooks'
 import { formatAsOf } from '@/libs/repositories/format'
 import { useMergedCount } from '@/libs/repositories/merged-count'
-import { isFirstImport, useGithubStatus, useRepositoryConnectionActions, useRepositoryConnections } from '@/libs/repositories/hooks'
+import { isNewlyConnected, useGithubStatus, useRepositoryConnectionActions, useRepositoryConnections } from '@/libs/repositories/hooks'
 import { sharedRepositoryNames } from '@/libs/repositories/pull-request-groups'
 import { connectionProblem, countsAsOf } from '@/libs/repositories/sync-health'
 import type { GithubCallbackReason } from '@/libs/repositories/callback'
 import { useConnectGithub } from '@/libs/repositories/use-connect-github'
-import { useWorkspacePermissions } from '@/libs/workspaces/hooks'
+import { useWorkspaceMembers, useWorkspacePermissions } from '@/libs/workspaces/hooks'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import type { RepositoryConnection } from '@/libs/repositories'
+import { whatCameBack } from '@/libs/disconnected-history/came-back'
 
 type AreaView = 'repositories' | 'open' | 'merged'
 
@@ -43,7 +48,7 @@ type RepositoryConnectionsProps = {
 export function RepositoryConnections({ focusOn, failure, onDismissFailure, linkingStep, children }: RepositoryConnectionsProps) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const { canConnectGitHub, isLoading: isAccessLoading } = useWorkspacePermissions()
-  const { connections, isLoading, error, refetch } = useRepositoryConnections()
+  const { connections, known, isLoading, error, refetch } = useRepositoryConnections()
   const { configured, isLoading: isStatusLoading } = useGithubStatus()
   const { sync } = useRepositoryConnectionActions()
   const { startConnect, isConnecting } = useConnectGithub()
@@ -56,12 +61,18 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const [params, setParams] = useSearchParams()
   const paramView = params.get('view')
+  const kept = useDisconnectedRepositories()
+  const hasKept = kept.repositories.length > 0
+  // A failed refresh keeps the list on screen, so this is only for having nothing to show.
+  const keptFailed = Boolean(kept.error) && !hasKept
+  // With nothing disconnected, the same address shows the live list.
+  const showKept = params.get('show') === 'disconnected' && (hasKept || kept.isLoading || keptFailed)
   const hasPullRequestFilter = ['repo', 'checks', 'author', 'drafts', 'q'].some((key) => params.has(key))
   const view: AreaView = paramView === 'open' || paramView === 'merged' || paramView === 'repositories'
     ? paramView
-    : hasPullRequestFilter
-      ? 'open'
-      : 'repositories'
+    : showKept || !hasPullRequestFilter
+      ? 'repositories'
+      : 'open'
 
   const repositories = accounts.flatMap((account) => account.repositories).filter((repository) => repository.isLinked)
   const problems = accounts.map((account) => ({ account, problem: connectionProblem(account, now) }))
@@ -75,7 +86,8 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
   const syncKey = repositories.map((repository) => `${repository.id}:${repository.syncStatus}:${repository.lastSyncedAt}:${repository.openRequestCount}`).join('|')
   const withOpen = repositories.filter((repository) => repository.openRequestCount > 0).length
   const mergedCount = useMergedCount(accounts.map((account) => account.id), syncKey, repositories.length > 0)
-  const importingAccount = accounts.find(isFirstImport)
+  const importingAccount = accounts.find(isNewlyConnected)
+  const cameBack = whatCameBack(importingAccount, kept.repositories)
   const isImporting = isSyncing || Boolean(importingAccount)
 
   /** `skipped` are accounts left out because they are still suspended, so success is never claimed for them. */
@@ -117,13 +129,19 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
     : [])
   const notice = notices.length ? <>{notices}</> : null
 
-  const isPending = isLoading || isAccessLoading || (!isConnected && isStatusLoading)
+  const isPending = isLoading || isAccessLoading || (!isConnected && (isStatusLoading || kept.isLoading))
   // While an account is being chosen or linked, that step is the page: also for a workspace that already has one.
   const importing = !linkingStep && Boolean(importingAccount)
   const hasHeadingFocus = focusOn === 'heading' && isConnected
   useEffect(() => { if (hasHeadingFocus) headingRef.current?.focus() }, [hasHeadingFocus])
+  // With nothing connected, what was kept is the page.
+  const onlyKept = !isPending && !linkingStep && !isConnected && (hasKept || keptFailed)
+  const connectButtonRef = useRef<HTMLButtonElement>(null)
+  const hasConnectFocus = focusOn === 'connect' && onlyKept
+  useEffect(() => { if (hasConnectFocus) connectButtonRef.current?.focus() }, [hasConnectFocus])
   const description = linkingStep ? null : isPending
     ? <Skeleton aria-hidden="true" className="h-5 w-60" />
+    : onlyKept && hasKept && known ? <DisconnectedSummary login={kept.repositories[0]!.account_login} canConnect={canConnectGitHub} isConfigured={configured} />
     : !isConnected || importing || repositories.length === 0 ? null
           : total === 0 ? 'No open pull requests.'
             : countsFrom ? `${plural(total, 'open pull request')} as of ${formatAsOf(countsFrom)}.`
@@ -135,15 +153,37 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
       <Plus aria-hidden="true" data-icon="inline-start" /><span>Add<span className="max-sm:sr-only"> repositories</span></span>
     </AddRepositories>}
   </>
+  const connect = onlyKept && known && canConnectGitHub && configured && <Button ref={connectButtonRef} className="shrink-0 rounded-[var(--radius-control)] px-3.5 max-sm:h-11" disabled={isConnecting} onClick={() => { if (failure) onDismissFailure?.(); void startConnect() }}>
+    {isConnecting ? <><LoaderCircle aria-hidden="true" data-icon="inline-start" className="animate-spin" />Opening GitHub…</> : 'Connect GitHub'}
+  </Button>
 
-  return <div className="w-full">
-    <PageHeading titleRef={headingRef} title="Repository" description={description} actions={actions || (isPending ? <span className="block h-9 sm:h-9" aria-hidden="true" /> : null)} />
-    {isConnected && children}
+  function showRepositories(show: string) {
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      next.set('view', 'repositories')
+      if (show === 'disconnected') next.set('show', show); else next.delete('show')
+      return next
+    })
+  }
+  const keptSwitch = (hasKept || showKept) && <ToggleGroup aria-label="Which repositories" spacing={0} value={[showKept ? 'disconnected' : 'connected']} onValueChange={(next) => { if (next[0]) showRepositories(String(next[0])) }} className="w-full rounded-[var(--radius-control)] border border-[var(--border-default)] p-0.5 sm:w-fit">
+    {[{ value: 'connected', label: 'Connected', count: repositories.length }, { value: 'disconnected', label: 'Disconnected', count: hasKept ? kept.repositories.length : null }].map((option) => <ToggleGroupItem key={option.value} value={option.value} className="h-11 flex-1 rounded-[var(--radius-item)] px-3 aria-pressed:bg-[var(--surface-selected)] sm:h-8 sm:flex-none">
+      {option.label}{option.count !== null && <span className="ml-1.5 text-muted-foreground tabular-nums">{option.count}</span>}
+    </ToggleGroupItem>)}
+  </ToggleGroup>
+  const keptList = (leading: ReactNode) => <DisconnectedRepositories repositories={kept.repositories} isLoading={kept.isLoading} isError={keptFailed} onRetry={() => void kept.refetch()} leading={leading} hasConnected={isConnected} />
+
+  return <MainPage>
+    <MainPageHeader titleRef={headingRef} title="Repository" description={description} actions={actions || connect} />
+    {(isConnected || onlyKept) && children}
     {error && <Alert variant="destructive" className="mb-4"><AlertCircle /><AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">{error}<Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => void refetch()}>Try again</Button></AlertDescription></Alert>}
-    {importing && importingAccount && <ImportNotice connection={importingAccount} count={importingAccount.repositories.filter((repository) => repository.isLinked).length} canManage={canConnectGitHub} onChoose={() => setLinkTargetId(importingAccount.id)} />}
+    {importing && importingAccount && <ImportNotice connection={importingAccount} count={importingAccount.repositories.filter((repository) => repository.isLinked).length} canManage={canConnectGitHub} onChoose={() => setLinkTargetId(importingAccount.id)}>
+      {cameBack && <HistoryBack back={cameBack} manageUrl={canConnectGitHub ? importingAccount.manageUrl : null} workspaceId={workspaceId} />}
+    </ImportNotice>}
     {isPending
       ? <RepositoryListSkeleton />
       : linkingStep ? linkingStep
+      : onlyKept
+        ? keptList(<h2 className="text-[length:var(--type-md)] font-medium">Kept history {hasKept && <span className="ml-1 font-normal text-muted-foreground tabular-nums">{kept.repositories.length}</span>}</h2>)
       : !isConnected
         ? <GithubConnectState canManage={canConnectGitHub} isConfigured={configured} isConnecting={isConnecting} failure={failure} takeFocus={focusOn === 'connect'}
             onConnect={(options) => { if (failure) onDismissFailure?.(); void startConnect(options) }} />
@@ -151,7 +191,7 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
           ? <Tabs value={view} onValueChange={(next) => setParams((current) => {
               const nextParams = new URLSearchParams(current)
               // Filters belong to the pull request list; the address of the other views stays clean.
-              for (const key of ['repo', 'checks', 'author', 'drafts', 'q']) nextParams.delete(key)
+              for (const key of ['repo', 'checks', 'author', 'drafts', 'q', 'show']) nextParams.delete(key)
               if (next === 'repositories') nextParams.delete('view'); else nextParams.set('view', String(next))
               return nextParams
             })}>
@@ -160,18 +200,35 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
                 <TabsTrigger value="open">Open <span className="ml-1 text-muted-foreground tabular-nums">{total}<span className="sr-only"> pull requests</span></span></TabsTrigger>
                 <TabsTrigger value="merged">Merged{mergedCount !== null && <> <span className="ml-1 text-muted-foreground tabular-nums">{mergedCount}<span className="sr-only"> pull {mergedCount === 1 ? 'request' : 'requests'}</span></span></>}</TabsTrigger>
               </TabsList>
-              <TabsContent value="repositories"><RepositoryList repositories={repositories} oldIds={oldIds} isSyncing={isSyncing} now={now} notice={notice} /></TabsContent>
+              <TabsContent value="repositories">
+                {showKept ? keptList(keptSwitch) : <>
+                  {keptSwitch && <div className="mb-4">{keptSwitch}</div>}
+                  <RepositoryList repositories={repositories} returnedScans={cameBack?.scansByRepository} oldIds={oldIds} isSyncing={isSyncing} now={now} notice={notice} />
+                </>}
+              </TabsContent>
               <TabsContent value="open">{notice}<AllPullRequests state="open" linkedRepositoryIds={linkedIds} isImporting={isImporting} syncKey={syncKey} sharedNames={sharedNames} /></TabsContent>
               <TabsContent value="merged">{notice}<AllPullRequests state="merged" linkedRepositoryIds={linkedIds} isImporting={isImporting} syncKey={syncKey} sharedNames={sharedNames} /></TabsContent>
             </Tabs>
           : importing ? <RepositoryListSkeleton />
+          : showKept ? keptList(keptSwitch)
           : <>
+              {keptSwitch && <div className="mb-4">{keptSwitch}</div>}
               {notice}
               <NoRepositories accounts={accounts} canManage={canConnectGitHub} isSyncing={isSyncing} onChoose={setLinkTargetId} />
             </>}
 
     <LinkRepositoriesDialog connectionId={linkTargetId} onClose={() => setLinkTargetId(null)} />
-  </div>
+  </MainPage>
+}
+
+/** Why the page is only history, and who can bring the repositories back. */
+function DisconnectedSummary({ login, canConnect, isConfigured }: { login: string | null; canConnect: boolean; isConfigured: boolean }) {
+  const { members } = useWorkspaceMembers()
+  const owner = members.find((member) => member.role === 'owner')?.name
+  const next = !canConnect
+    ? `Ask ${owner ? `${owner}, the workspace owner,` : 'the workspace owner'} to connect it again.`
+    : isConfigured ? 'Connect it again and its repositories come back with this history.' : 'GitHub isn’t set up on this server, so it can’t be connected again yet.'
+  return <>{login ?? 'GitHub'} is disconnected. {next}</>
 }
 
 type AddRepositoriesProps = { accounts: RepositoryConnection[]; disabled?: boolean; variant?: 'default' | 'outline'; className?: string; children: ReactNode; onChoose: (connectionId: string) => void }
@@ -209,7 +266,7 @@ function NoRepositories({ accounts, canManage, isSyncing, onChoose }: NoReposito
 }
 
 /** The account that was just connected, and how far its first import has got. */
-function ImportNotice({ connection, count, canManage, onChoose }: { connection: RepositoryConnection; count: number; canManage: boolean; onChoose: () => void }) {
+function ImportNotice({ connection, count, canManage, onChoose, children }: { connection: RepositoryConnection; count: number; canManage: boolean; onChoose: () => void; children: ReactNode }) {
   const isOrganization = connection.accountType === 'Organization'
   return <div className="mb-4 flex flex-col gap-3">
     <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
@@ -217,10 +274,14 @@ function ImportNotice({ connection, count, canManage, onChoose }: { connection: 
       <span className="font-medium [overflow-wrap:anywhere]">{connection.accountLogin}</span>
       <span className="text-muted-foreground">{isOrganization ? 'Organization' : 'Personal account'} · connected just now</span>
     </p>
-    <p role="status" className="text-sm text-muted-foreground">
-      Importing pull requests from {count ? plural(count, 'repository', 'repositories') : 'your repositories'}. Each one appears here when it’s ready.
-      {canManage && count > 0 && <>{' '}<button type="button" className="-my-3 py-3 text-foreground underline underline-offset-2 sm:my-0 sm:py-0" onClick={onChoose}>Choose repositories</button></>}
-    </p>
+    {/* One polite region that is there from the start, so what came back is read when it arrives. */}
+    <div role="status" className="max-w-[72ch] text-sm text-muted-foreground">
+      {children}
+      <p>
+        Importing pull requests from {count ? plural(count, 'repository', 'repositories') : 'your repositories'}. Each one appears here when it’s ready.
+        {canManage && count > 0 && <>{' '}<button type="button" className="-my-3 py-3 text-foreground underline underline-offset-2 sm:my-0 sm:py-0" onClick={onChoose}>Choose repositories</button></>}
+      </p>
+    </div>
   </div>
 }
 

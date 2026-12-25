@@ -1,4 +1,5 @@
 import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
+import { keepMockDisconnected, restoreMockDisconnected } from '@/libs/disconnected-history/mock-disconnect'
 import { getMockWorkspaceAccess } from '@/libs/workspaces/mock'
 import { buildMockRepositories, buildMockRequests, mockAccount, repositoryId } from './mock-fixtures'
 import { buildMockStatus } from './mock-status'
@@ -73,6 +74,7 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     // A real first import takes a while: this one finishes a few seconds later.
     record.connection.lastSyncedAt = null
     writeStore({ ...readStore(), [workspaceId]: record })
+    restoreMockDisconnected(workspaceId, record.connection.accountLogin)
     return withOpenCounts(record)
   },
   async getAppVisibility() {
@@ -87,6 +89,7 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
     const record = buildRecord(workspaceId, mockAccount)
     if (!readApp()) writeApp(defaultApp(workspaceId))
     writeStore({ ...store, [workspaceId]: record })
+    restoreMockDisconnected(workspaceId, record.connection.accountLogin)
     return { kind: 'connected', connection: withOpenCounts(record) }
   },
   async sync(connectionId, workspaceId) {
@@ -133,9 +136,15 @@ export const mockRepositoryIntegration: RepositoryIntegrationRepository = {
   },
   async disconnect(connectionId, workspaceId) {
     await simulateMockLoading()
+    failMockRequest('disconnect')
     requireAdmin(workspaceId)
     const { [workspaceId]: record, ...rest } = readStore()
-    findAccount(record, connectionId)
+    const gone = findAccount(record, connectionId)
+    const now = new Date().toISOString()
+    keepMockDisconnected(workspaceId, gone.connection.repositories.filter((repository) => repository.isLinked).map((repository) => {
+      const scans = gone.requests.filter((request) => request.repositoryId === repository.id).length
+      return { id: repository.id, name: repository.name, full_name: repository.fullName, account_login: gone.connection.accountLogin, disconnected_at: now, disconnected_reason: 'account_disconnected', scan_count: scans, review_count: 0, open_review_count: 0 }
+    }))
     const [primary, ...others] = accountsOf(record).filter((account) => account.connection.id !== connectionId)
     writeStore(primary ? { ...rest, [workspaceId]: { ...primary, others } } : rest)
   },

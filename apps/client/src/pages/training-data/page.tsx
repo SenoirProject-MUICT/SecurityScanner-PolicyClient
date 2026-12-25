@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ArrowRight, ChevronRight, X } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { MainPage, MainPageHeader } from '@/components/main-page'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
@@ -48,16 +49,16 @@ function TrainingLibrary({ workspaceId, userId }: { workspaceId: string; userId:
     if (filtersKey && filtered.isError) void filtered.refetch()
   }
 
-  return <div className="training-page">
-    <div className="training-header">
-      <h1>Training data</h1>
-      <div className="training-toolbar">
+  return <MainPage className="training-page">
+    <MainPageHeader
+      title="Training data"
+      actions={<div className="training-toolbar">
         <TrainingFiltersSheet filters={filters} names={names} optionsFailed={optionsFailed} onApply={(next) => setParams(filterParams(next))} />
         <TrainingDownloads workspaceId={workspaceId} userId={userId} filters={filters} summary={matching.data} names={names} />
-      </div>
-      {overall.data && <Summary summary={overall.data} />}
-      {overall.isPending && <Skeleton className="h-16 w-full training-summary" aria-label="Loading training summary" role="status" />}
-    </div>
+      </div>}
+    />
+    {overall.data && <Summary summary={overall.data} />}
+    {overall.isPending && <Skeleton className="h-16 w-full training-summary" aria-label="Loading training summary" role="status" />}
     <div className="training-applied">
       {samples.data && matching.data && <span role="status">Showing {items.length.toLocaleString()} of {matching.data.total.toLocaleString()}</span>}
       {labels.map(([key, label]) => <button className="training-chip" type="button" key={key} aria-label={`Remove ${label}`} onClick={() => setParams(filterParams({ ...filters, [key]: undefined }))}>{label}<X aria-hidden="true" /></button>)}
@@ -81,7 +82,7 @@ function TrainingLibrary({ workspaceId, userId }: { workspaceId: string; userId:
     {samples.hasNextPage && !samples.isFetchNextPageError && <div className="training-more">
       <Button variant="outline" disabled={samples.isFetchingNextPage} onClick={() => void samples.fetchNextPage()}>{samples.isFetchingNextPage ? 'Loading…' : 'Show more'}</Button>
     </div>}
-  </div>
+  </MainPage>
 }
 
 function Summary({ summary }: { summary: TrainingSummary }) {

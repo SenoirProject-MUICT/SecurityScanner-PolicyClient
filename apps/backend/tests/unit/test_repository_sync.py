@@ -96,7 +96,7 @@ def mirror(monkeypatch, existing: list[dict], visible: list[int]) -> dict:
         def forget_tokens(self, *, repository_ids):
             done["forgotten"] = repository_ids
 
-    def save(_admin, connection_id, workspace_id, rows):
+    def save(_admin, connection_id, workspace_id, rows, detach=()):
         done.update(saved_for=(connection_id, workspace_id), rows=rows)
         disconnected = [
             row["provider_repository_id"]
@@ -104,7 +104,7 @@ def mirror(monkeypatch, existing: list[dict], visible: list[int]) -> dict:
             if row["connection_id"] == connection_id
             and row["provider_repository_id"] not in visible
         ]
-        return {"repositories": rows, "disconnected": disconnected}
+        return {"repositories": rows, "disconnected": disconnected, "held": []}
 
     repository = repository_sync.repository
     monkeypatch.setattr(repository, "list_repository_rows", lambda *_args: existing)

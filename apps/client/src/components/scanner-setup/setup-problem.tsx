@@ -5,13 +5,13 @@ import type { SetupFile } from '@/libs/scanner-setup'
 
 type Copy = { heading: string; fallback: boolean }
 const PROBLEMS: Record<string, Copy> = {
-  permission_missing: { heading: 'Policy Desk needs one more permission on GitHub', fallback: true },
-  workflow_search_limited: { heading: 'Policy Desk can’t tell whether the scanner is already set up', fallback: true },
-  github_refused: { heading: 'GitHub didn’t let Policy Desk open the pull request', fallback: true },
+  permission_missing: { heading: 'Zentra needs one more permission on GitHub', fallback: true },
+  workflow_search_limited: { heading: 'Zentra can’t tell whether the scanner is already set up', fallback: true },
+  github_refused: { heading: 'GitHub didn’t let Zentra open the pull request', fallback: true },
   workflow_name_taken: { heading: 'The scanner workflow’s file name is taken', fallback: true },
   setup_in_progress: { heading: 'A setup pull request is being opened', fallback: false },
   nothing_to_change: { heading: 'The scanner files already match', fallback: false },
-  app_access_lost: { heading: 'Policy Desk lost access to this repository', fallback: false },
+  app_access_lost: { heading: 'Zentra lost access to this repository', fallback: false },
   no_scanner_version: { heading: 'No scanner version is published yet', fallback: false },
 }
 
@@ -37,7 +37,7 @@ export function SetupProblem({ error, files, onRetry }: { error: unknown; files:
     {grant.length > 0 && <>
       <p className="mt-3 font-medium">Ask a GitHub owner of this account to approve:</p>
       <ul className="mt-1 list-disc pl-5">{grant.map((line) => <li key={line}>{line}</li>)}</ul>
-      <p className="mt-2 text-[length:var(--type-sm)] text-muted-foreground">On GitHub: Settings → Installations → Policy Desk → review the request. Then come back and open the pull request again.</p>
+      <p className="mt-2 text-[length:var(--type-sm)] text-muted-foreground">On GitHub: Settings → Installations → your GitHub App → review the request. Then come back and open the pull request again.</p>
     </>}
     {onRetry && <Button type="button" variant="outline" className="mt-4 max-sm:h-11" onClick={onRetry}>Check again</Button>}
     {copy.fallback && files.length > 0 && <div className="mt-4"><p className="font-medium">Or add the files yourself</p>

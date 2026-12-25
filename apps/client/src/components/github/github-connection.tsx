@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
 import { ExternalLink, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { DisconnectDialog } from '@/components/github/disconnect-dialog'
 import { GithubReturnDialog } from '@/components/github/github-return-dialog'
 import { useOpenSettings } from '@/components/shell/open-settings'
 import { usePlatformRole } from '@/libs/platform/hooks'
@@ -31,17 +31,31 @@ export function GithubConnection() {
   const openSettings = useOpenSettings()
   const { connections } = connectionQuery
   const { disconnect, isDisconnecting } = useRepositoryConnectionActions()
+  // The account stays after closing, so the dialog keeps its words while it fades out.
   const [disconnectTarget, setDisconnectTarget] = useState<RepositoryConnection | null>(null)
+  const [isConfirming, setIsConfirming] = useState(false)
+  const [hasFailed, setHasFailed] = useState(false)
   const hasDisconnected = useRef(false)
+
+  function askToDisconnect(connection: RepositoryConnection) {
+    hasDisconnected.current = false
+    setHasFailed(false)
+    setDisconnectTarget(connection)
+    setIsConfirming(true)
+  }
 
   async function confirmDisconnect() {
     if (!disconnectTarget) return
+    setHasFailed(false)
     try {
       await disconnect(disconnectTarget.id)
-      hasDisconnected.current = true
-      toast.success('GitHub disconnected')
-    } catch (cause) { toast.error('Could not disconnect', { description: cause instanceof Error ? cause.message : 'Please try again.' }) }
-    setDisconnectTarget(null)
+    } catch {
+      setHasFailed(true)
+      return
+    }
+    hasDisconnected.current = true
+    setIsConfirming(false)
+    toast.success('GitHub disconnected')
   }
 
   const unreadable = <>
@@ -80,7 +94,7 @@ export function GithubConnection() {
           connection={connection}
           manageUrl={safeHttpsUrl(connection.manageUrl) ?? safeHttpsUrl(status?.appUrl)}
           canManage={canConnect}
-          onDisconnect={() => { hasDisconnected.current = false; setDisconnectTarget(connection) }}
+          onDisconnect={() => askToDisconnect(connection)}
         />)}
       </ul>
       {connections.length > 1 && <p className="gh-note">New workspaces use one account. You can keep {connections.length === 2 ? 'both' : 'all'} of these, but once one is disconnected it can’t come back while {connections.length === 2 ? 'the other' : 'another'} is connected.</p>}
@@ -103,7 +117,7 @@ export function GithubConnection() {
       <strong className="app-settings-heading">Not connected</strong>
       {canConnect
         ? <>
-          <p className="app-settings-github-description">Connect your own GitHub account or organization so Zentra can review its pull requests against your policies. Your policies work without it.</p>
+          <p className="app-settings-github-description">Connect your own GitHub account or organization to see scan results for its pull requests and decide what is safe. Your policies work without it.</p>
           <div className="app-settings-github-actions">
             <Button type="button" data-github-focus className={`${buttonClass} settings-button-primary app-settings-connect`} disabled={isConnecting} onClick={() => void startConnect()}>
               {connectLabel(isConnecting, 'Connect GitHub')}
@@ -117,19 +131,17 @@ export function GithubConnection() {
   return <>
     {body}
     <GithubReturnDialog headingId="github" canRetry={false} />
-    <AlertDialog open={Boolean(disconnectTarget)} onOpenChange={(open) => { if (!open && !isDisconnecting) setDisconnectTarget(null) }}>
-      {/* The button that opened this is gone once disconnected, so hand focus to the next account, or to Connect. */}
-      <AlertDialogContent finalFocus={() => hasDisconnected.current ? document.querySelector<HTMLElement>('[data-github-focus]') ?? true : true}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Disconnect GitHub?</AlertDialogTitle>
-          <AlertDialogDescription>{disconnectTarget?.accountLogin} will be disconnected. For its repositories, scan results and findings, security review decisions and their history, and scanner settings are kept, read-only until you connect them again. Imported pull requests and their diffs are deleted; open ones are imported again when you reconnect. Scanner API keys keep working until you revoke them. Your policies and the training samples already collected are kept too. The app stays installed on GitHub until you remove it there.</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isDisconnecting}>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" focusableWhenDisabled className="aria-disabled:opacity-50" disabled={isDisconnecting} onClick={() => void confirmDisconnect()}>{isDisconnecting ? 'Disconnecting…' : 'Disconnect'}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    {disconnectTarget && <DisconnectDialog
+      open={isConfirming}
+      connection={disconnectTarget}
+      otherLogins={connections.filter((connection) => connection.id !== disconnectTarget.id).map((connection) => connection.accountLogin)}
+      isDisconnecting={isDisconnecting}
+      hasFailed={hasFailed}
+      onClose={() => setIsConfirming(false)}
+      onConfirm={() => void confirmDisconnect()}
+      // The button that opened this is gone once disconnected, so hand focus to the next account, or to Connect.
+      finalFocus={() => hasDisconnected.current ? document.querySelector<HTMLElement>('[data-github-focus]') ?? true : true}
+    />}
   </>
 }
 

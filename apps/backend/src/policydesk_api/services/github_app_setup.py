@@ -197,7 +197,7 @@ def _start_response(state: str, login: str | None, target: Target) -> dict:
     registration = (
         f"{web}/organizations/{login}/settings/apps/new" if login else f"{web}/settings/apps/new"
     )
-    name = f"Policy Desk {secrets.token_hex(3)}"
+    name = f"Zentra {secrets.token_hex(3)}"
     return {
         "postUrl": f"{registration}?{urlencode({'state': state})}",
         "manifest": _manifest(name, settings.app_base_url, settings.api_base_url),

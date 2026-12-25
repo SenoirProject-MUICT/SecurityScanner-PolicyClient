@@ -30,7 +30,7 @@ def test_the_private_scanner_only_works_inside_its_own_organization(
     )
     reason = scanner_setup.action_unavailable_reason({"owner": owner})
     assert (reason is not None) is blocked
-    assert reason is None or "SenoirProject-MUICT" in reason
+    assert reason is None or reason == "Scanner setup isn’t available for this repository yet."
 
 
 def app_with(installation: dict, app_permissions: dict) -> Mock:
@@ -61,6 +61,8 @@ def test_an_owner_must_approve_when_the_app_already_asks_for_workflows(monkeypat
     assert fix["missing"] == ["workflows"] and fix["grant"] == ["Workflows: Read and write"]
     assert fix["fixed_by"] == "owner" and fix["url"].endswith("/installations/5")
     assert fix["fallback"] == "copy_files"
+    # The App already exists, under whatever name GitHub has for it.
+    assert "for your GitHub App" in fix["fix"] and "Policy Desk" not in fix["fix"]
 
 
 def test_the_platform_owner_must_add_it_first_when_the_app_does_not_ask(monkeypatch):
@@ -68,6 +70,18 @@ def test_the_platform_owner_must_add_it_first_when_the_app_does_not_ask(monkeypa
     monkeypatch.setattr(scanner_setup, "get_github_app", lambda: app_with(installed, installed))
     fix = scanner_setup.missing_permissions(CONNECTION, REPO)
     assert fix["fixed_by"] == "operator" and fix["url"].endswith("/settings/apps/policy-desk")
+
+
+def test_the_platform_owner_is_named_after_the_product(monkeypatch):
+    installed = {"contents": "write", "pull_requests": "write"}
+    monkeypatch.setattr(scanner_setup, "get_github_app", lambda: app_with(installed, installed))
+    fix = scanner_setup.missing_permissions(CONNECTION, REPO)
+    assert fix["fix"].startswith("Ask the Zentra platform owner")
+
+
+def test_the_setup_pull_request_and_its_commit_say_zentra():
+    assert scanner_setup.PR_TITLE == "Set up Zentra skill scanning"
+    assert scanner_setup.COMMIT_MESSAGE == "Set up Zentra skill scanning"
 
 
 def test_a_read_only_permission_counts_as_missing(monkeypatch):

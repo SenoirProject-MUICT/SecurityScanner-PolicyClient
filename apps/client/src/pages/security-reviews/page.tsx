@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { PageHeading } from '@/components/page-heading'
+import { MainPage, MainPageHeader } from '@/components/main-page'
 import { StateView } from '@/components/state-view/state-view'
 import { AssigneeMenu } from '@/components/scan-reviews/assignee-menu'
 import { ReviewEntry } from '@/components/scan-reviews/review-entry'
@@ -46,6 +46,9 @@ export function SecurityReviewsPage() {
     const matches = list.filter((review) => (!filters.repo || review.repository_id === filters.repo) && (!filters.reviewer || (tab === 'done' ? review.decided_by : review.assignee_id) === filters.reviewer) && (!filters.severity || review.suggested_severity === filters.severity))
     return [...matches].sort((a, b) => tab === 'done' ? (b.decided_at ?? '').localeCompare(a.decided_at ?? '') : a.created_at.localeCompare(b.created_at))
   }, [tab, open.reviews, source.reviews, me, filters.repo, filters.reviewer, filters.severity])
+  // Reviews of a disconnected repository wait outside these lists; one line says where.
+  const holding = context.disconnected.filter((repo) => repo.open_review_count)
+  const held = holding.reduce((sum, repo) => sum + (repo.open_review_count ?? 0), 0)
   const mineCount = open.reviews.filter((review) => review.assignee_id === me).length
 
   function update(next: Record<string, string>) {
@@ -69,8 +72,8 @@ export function SecurityReviewsPage() {
   const incomplete = tab === 'done' ? done.incomplete : open.incomplete
   const retry = () => void (tab === 'done' ? done.refetch() : open.refetch())
 
-  return <div className="w-full">
-    <PageHeading title="Security reviews" description="Scans that need a person’s decision. Only trusted results arrive here; blocked and advisory ones never do."
+  return <MainPage>
+    <MainPageHeader title="Security reviews" description="Scans that need a person’s decision. Only trusted results arrive here; blocked and advisory ones never do."
       actions={<Button variant="outline" className="max-sm:h-11" nativeButton={false} render={<Link role="link" to={withWorkspaceId('/security-reviews/risk-types', workspaceId)} />}>{canManageRiskTypes ? 'Manage risk types' : 'Risk types'}</Button>} />
     <Tabs value={tab} onValueChange={(value) => update({ tab: String(value) })}>
       <div className="mb-3 flex items-center justify-between gap-3 border-b">
@@ -86,6 +89,7 @@ export function SecurityReviewsPage() {
       </div>
     </Tabs>
 
+    {tab !== 'done' && held > 0 && <p className="mb-2 text-[length:var(--type-sm)] text-muted-foreground">{held} more {held === 1 ? 'is on hold because its repository is' : holding.length === 1 ? 'are on hold because their repository is' : 'are on hold because their repositories are'} disconnected. <Link to={withWorkspaceId(holding.length === 1 ? `/repositories/${holding[0]!.id}?show=on-hold` : '/repositories?view=repositories&show=disconnected', workspaceId)} className="text-foreground underline underline-offset-2">View {held === 1 ? 'it' : 'them'}</Link></p>}
     {tab === 'open' && reviewers.length > 0 && <div role="group" className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[length:var(--type-sm)] text-muted-foreground" aria-label="Open per reviewer">
       <span>Open per reviewer</span>
       {reviewers.map((reviewer) => <button key={reviewer.userId} type="button" aria-pressed={filters.reviewer === reviewer.userId} className="rounded-sm text-foreground underline-offset-2 hover:underline aria-pressed:font-semibold aria-pressed:underline max-sm:min-h-11" onClick={() => update({ reviewer: filters.reviewer === reviewer.userId ? '' : reviewer.userId })}>{reviewer.name}{reviewer.userId === me ? ' (you)' : ''} {reviewer.open}</button>)}
@@ -108,14 +112,16 @@ export function SecurityReviewsPage() {
       repositories={context.repositoryList.map((repo) => ({ value: repo.id, label: repo.name }))}
       reviewers={reviewers.map((reviewer) => ({ value: reviewer.userId, label: reviewer.name }))}
       onChange={(next) => update(next)} onClear={() => update({ repo: '', reviewer: '', severity: '' })} />
-  </div>
+  </MainPage>
 
   function renderEntry(review: ScanReview) {
     const title = context.title(review)
+    // The list shows the number after the title; the actions name the review in full.
+    const named = review.pr_number != null ? `${title} #${review.pr_number}` : title
     return <ReviewEntry review={review} to={withWorkspaceId(`/security-reviews/${review.id}`, workspaceId)} title={title} repository={context.repositoryName(review)}
       assigneeName={(tab === 'done' ? review.decided_by : review.assignee_id) ? nameOf(tab === 'done' ? review.decided_by : review.assignee_id) : null} currentUserId={me} types={types}
-      taking={actions.take.isPending} onTake={() => run(actions.take.mutateAsync(review.id), `You took ${title}`)}
-      actions={<AssigneeMenu reviewers={reviewers} fewest={fewest} currentUserId={me} assigneeId={review.assignee_id} label={title} disabled={actions.assign.isPending}
+      taking={actions.take.isPending} onTake={() => run(actions.take.mutateAsync(review.id), `You took ${named}`)}
+      actions={<AssigneeMenu reviewers={reviewers} fewest={fewest} currentUserId={me} assigneeId={review.assignee_id} label={named} disabled={actions.assign.isPending}
         onAssign={(userId) => run(actions.assign.mutateAsync({ reviewId: review.id, userId }), `Reassigned to ${nameOf(userId)}`)} />} />
   }
 }

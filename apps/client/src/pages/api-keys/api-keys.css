@@ -1,46 +1,11 @@
 /* Workspace API keys page — direction A (key ledger) using existing App.css tokens. */
 .api-keys-page {
-  width: 100%;
-  max-width: 980px;
-  padding: 40px 48px 72px;
   color: var(--text-primary);
 }
 
-.api-keys-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-}
-
-.api-keys-heading {
-  min-width: 0;
-}
-
-.api-keys-heading h1 {
-  margin: 0 0 6px;
-  color: var(--text-primary);
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-}
-
-.api-keys-heading p {
-  max-width: 68ch;
+.api-keys-page .main-page-description p {
   margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--type-base);
-  line-height: 1.5;
   text-wrap: pretty;
-}
-
-.api-keys-header-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 14px;
-  padding-top: 4px;
 }
 
 .api-keys-capacity {
@@ -254,6 +219,7 @@
   gap: 8px 10px;
   margin: 0;
   color: var(--text-primary);
+  max-width: 72ch;
   font-size: 15.5px;
   font-weight: 600;
   line-height: 1.4;
@@ -320,6 +286,7 @@
 
 .api-key-nudge {
   grid-column: 1 / 2;
+  max-width: 90ch;
   display: flex;
   align-items: flex-start;
   gap: 7px;
@@ -681,25 +648,6 @@
 }
 
 @media (max-width: 767px) {
-  .api-keys-page {
-    padding: 20px 16px 48px;
-  }
-
-  .api-keys-header {
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .api-keys-heading h1 {
-    font-size: 22px;
-  }
-
-  .api-keys-header-actions {
-    width: 100%;
-    justify-content: space-between;
-    padding-top: 0;
-  }
-
   .api-keys-bar {
     margin-top: 20px;
     border-bottom: 0;

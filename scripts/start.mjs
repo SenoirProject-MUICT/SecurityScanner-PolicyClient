@@ -81,7 +81,7 @@ async function startDatabase() {
   // the REST gateway and the test mailbox.
   const unused = 'realtime,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor'
   const started = await runSupabase(['start', '--exclude', unused, ...loopbackNetwork(database.projectId)], { progress: 'still starting' })
-  if (!started.ok) fail(`Local Supabase did not start:\n${started.output}\n\nSee "Troubleshooting" in README.md.`)
+  if (!started.ok) fail(`Local Supabase did not start:\n${started.output}\n\nSee docs/troubleshooting.md.`)
 
   const status = await runSupabase(['status', '--output', 'env'])
   const stack = parseEnv(status.stdout)
@@ -154,7 +154,7 @@ async function checkDatabasePorts({ projectId, ports }) {
   if (running.stdout.trim()) return
   for (const { section, port } of ports) {
     if (await isListening(port)) {
-      fail(`Port ${port} ([${section}] in apps/backend/supabase/config.toml) is already in use, often by another Supabase project.\nSee "Ports already in use" in README.md.`)
+      fail(`Port ${port} ([${section}] in apps/backend/supabase/config.toml) is already in use, often by another Supabase project.\nSee "Ports already in use" in docs/troubleshooting.md.`)
     }
   }
 }
@@ -261,7 +261,7 @@ async function runApplication() {
     if (stopping) clearInterval(watcher)
     else if (!lanIp && !hosted && existsSync(requestFile)) {
       clearInterval(watcher)
-      step('Updating Policy Desk')
+      step('Updating Zentra')
       updating = true
       setTimeout(() => stop(0), 1000)
     }
@@ -273,7 +273,7 @@ async function runApplication() {
     if (await responds(`http://127.0.0.1:${api.port}/openapi.json`) && await isListening(web.port)) {
       finishRestart()
       const open = lanIp ? `http://${lanIp}:${web.port}` : appUrl
-      console.log(`\n  Policy Desk is ready:  ${open}\n  API documentation:     ${new URL('/docs', lanIp ? `http://${lanIp}:${api.port}` : apiBaseUrl)}${mailUrl ? `\n  Local test mailbox:    ${mailUrl}` : ''}\n`)
+      console.log(`\n  Zentra is ready:  ${open}\n  API documentation:     ${new URL('/docs', lanIp ? `http://${lanIp}:${api.port}` : apiBaseUrl)}${mailUrl ? `\n  Local test mailbox:    ${mailUrl}` : ''}\n`)
       if (lanIp) {
         const others = addresses.filter((address) => address !== lanIp)
         console.log(`  Open ${open} on a phone or computer on the same Wi-Fi.

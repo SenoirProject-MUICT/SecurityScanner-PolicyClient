@@ -31,7 +31,7 @@ _POSTGREST_ERROR_MAP: dict[str, tuple[int, str]] = {
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
-    description="Application API for Policy Desk workflows.",
+    description="Application API for Zentra workflows.",
 )
 
 

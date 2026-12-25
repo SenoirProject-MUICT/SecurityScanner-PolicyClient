@@ -19,13 +19,13 @@ export function SetupResult({ pullRequest, repositoryUrl, backTo, alreadyOpen }:
   const keyUrl = safeUrl(pullRequest.key_url)
   const steps = [
     { title: 'Buy a TypeSafe key', text: 'A paid service for Jev intent analysis.', action: <External href={keyUrl} label="Buy a key at typesafe.ai" >typesafe.ai</External> },
-    { title: 'Add it as the TYPESAFE_API_KEY secret', text: 'In this repository’s Actions secrets. Policy Desk never sees the key.', action: <External href={`${repositoryUrl}/settings/secrets/actions`} label="Open Actions secrets on GitHub">Secrets</External> },
+    { title: 'Add it as the TYPESAFE_API_KEY secret', text: 'In this repository’s Actions secrets. Zentra never sees the key.', action: <External href={`${repositoryUrl}/settings/secrets/actions`} label="Open Actions secrets on GitHub">Secrets</External> },
     { title: `Merge #${pullRequest.number}`, text: 'The Scanner tab then waits for the first scan.', action: <External href={prUrl} label={`Open pull request #${pullRequest.number} on GitHub`}>{`#${pullRequest.number}`}</External> },
   ]
   return <section aria-labelledby="setup-result-heading" className="max-w-[44rem]">
     <h2 id="setup-result-heading" className="text-[length:var(--type-lg)] font-semibold">Pull request #{pullRequest.number} is {alreadyOpen ? 'already open' : 'open'}</h2>
     <p className="mt-1 text-muted-foreground">{alreadyOpen
-      ? `${pullRequest.opened_by_name ?? 'Someone on your team'} opened it for version ${pullRequest.version}. Policy Desk opens only one setup pull request per repository.`
+      ? `${pullRequest.opened_by_name ?? 'Someone on your team'} opened it for version ${pullRequest.version}. Zentra opens only one setup pull request per repository.`
       : 'Nothing changes until someone merges it. Three things left, in this order:'}</p>
     <ol className="m-0 mt-4 flex list-none flex-col p-0">
       {steps.map((step, index) => <li key={step.title} className="grid grid-cols-[1.5rem_1fr_auto] items-center gap-3 border-t border-border py-3 first:border-t-0">

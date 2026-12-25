@@ -435,7 +435,7 @@ def test_a_missing_github_permission_returns_a_fix_and_changes_nothing(
     _, admin, _, _, workspace, repo = setup_workspace
     fix = {
         "code": "permission_missing",
-        "fix": "Approve the Workflows permission for the Policy Desk app.",
+        "fix": "Approve the Workflows permission for your GitHub App.",
         "missing": ["workflows"],
         "grant": ["Workflows: Read and write"],
         "fixed_by": "owner",
@@ -487,7 +487,9 @@ def test_the_scanner_action_may_be_unavailable_for_other_organizations(
 ):
     _, admin, _, _, workspace, repo = setup_workspace
     monkeypatch.setattr(
-        scanner_setup, "action_unavailable_reason", lambda *_: "The scanner is private for now."
+        scanner_setup,
+        "action_unavailable_reason",
+        lambda *_: "Scanner setup isn’t available for this repository yet.",
     )
     assert admin.get(paths(repo)[1], workspace).json()["action_available"] is False
     response = admin.post(paths(repo)[3], workspace, json=CHOICES)

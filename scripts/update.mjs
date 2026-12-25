@@ -203,7 +203,7 @@ async function preflight(tag, { fromApp }) {
     refuse('not-git', 'This folder is not a git clone (or git is not installed), so it cannot update itself.', [
       `git clone --branch ${tag} ${redact(gitUrl)} policydesk-${tag}`,
       'Copy apps/backend/.env and apps/client/.env from this folder into the new one.',
-      'Stop Policy Desk here, then run "pnpm start" in the new folder.',
+      'Stop Zentra here, then run "pnpm start" in the new folder.',
     ])
   }
   if (fromApp && hostedDatabase) refuse('hosted', 'apps/backend/.env points at a hosted Supabase. The Update button only works with the local database.')
@@ -254,7 +254,7 @@ async function preflight(tag, { fromApp }) {
 
 function manualSteps(tag) {
   return [
-    'Stop Policy Desk with Ctrl+C.',
+    'Stop Zentra with Ctrl+C.',
     `git fetch ${redact(gitUrl)} tag ${tag}`,
     `git checkout ${tag}`,
     'pnpm install:all',
@@ -358,7 +358,7 @@ async function requireStoppedApp() {
   const port = (url, fallback) => (isLocalUrl(url) && new URL(url).port) || fallback
   const ports = [port(clientValue('VITE_API_BASE_URL'), '8000'), port(backendValue('POLICYDESK_APP_BASE_URL'), '5173')]
   for (const item of ports) {
-    if (await isListening(item)) throw new Error(`Port ${item} is in use. Stop Policy Desk with Ctrl+C first, or use the Update button in the app.`)
+    if (await isListening(item)) throw new Error(`Port ${item} is in use. Stop Zentra with Ctrl+C first, or use the Update button in the app.`)
   }
 }
 
@@ -582,7 +582,7 @@ async function serveProgress() {
       const { state, from, to, steps, message, log: lines, rolledBack } = status
       return send(200, { state, from, to, steps, message, log: lines, rolledBack })
     }
-    send(503, { detail: 'Policy Desk is updating.' })
+    send(503, { detail: 'Zentra is updating.' })
   })
   // The API that was just stopped may still be letting go of the port.
   for (let attempt = 0; attempt < 40; attempt += 1) {

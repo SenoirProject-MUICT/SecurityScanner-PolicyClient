@@ -126,7 +126,7 @@ test.describe('New-version card', () => {
 
     test('says the page reconnects by itself while it restarts @regression', async ({ page }) => {
       await open(page, { releases, job: { token: 'e2e', to: '99.0.0', state: 'restarting' }, steps })
-      await expect(updateCard(page).getByRole('heading', { name: 'Restarting Policy Desk' })).toBeVisible()
+      await expect(updateCard(page).getByRole('heading', { name: 'Restarting Zentra' })).toBeVisible()
       await expect(updateCard(page).getByText('This page reconnects by itself.')).toBeVisible()
     })
 
@@ -180,7 +180,7 @@ test.describe('New-version card', () => {
 
     test('the restarting label follows the polled state @regression', async ({ page }) => {
       await open(page, { releases, job: { token: 'e2e', to: '99.0.0', state: 'running' }, steps, progressState: 'restarting' })
-      await expect(updateCard(page).getByRole('heading', { name: 'Restarting Policy Desk' })).toBeVisible()
+      await expect(updateCard(page).getByRole('heading', { name: 'Restarting Zentra' })).toBeVisible()
     })
   })
 })

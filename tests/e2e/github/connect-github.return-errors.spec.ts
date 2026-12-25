@@ -24,7 +24,7 @@ test.describe('Coming back from GitHub without a connection', () => {
 
       await expect(heading(page, title)).toBeFocused()
       await expect(page.getByRole('main').getByRole('button')).toHaveText([action])
-      await expect(heading(page, 'Review pull requests against your policies')).toHaveCount(0)
+      await expect(heading(page, 'See scan results for your pull requests')).toHaveCount(0)
       await expect(page.getByRole('main').getByRole('alert')).toHaveCount(title === 'GitHub didn’t finish the connection' ? 1 : 0)
     })
   }

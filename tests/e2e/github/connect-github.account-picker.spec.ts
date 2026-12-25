@@ -65,7 +65,7 @@ test.describe('Choosing the account for a workspace', () => {
     await expect(page.getByText('For an organization, you need to be its owner.', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Install Zentra on an account' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
-    await expect(heading(page, 'Review pull requests against your policies')).toBeVisible()
+    await expect(heading(page, 'See scan results for your pull requests')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Connect GitHub' })).toBeFocused()
   })
 

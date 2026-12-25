@@ -13,7 +13,6 @@ import { WorkspaceAccessDeniedPage, WorkspaceSetupPage } from '@/pages/workspace
 import { WorkspacesPage } from '@/pages/workspaces/page'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
-import { parseGithubCallback } from '@/libs/repositories/callback'
 import { toast } from 'sonner'
 import { SettingsOverlay } from '@/components/settings-overlay/settings-overlay'
 import { WhatsNewHost } from '@/components/whats-new/whats-new-host'
@@ -58,6 +57,7 @@ const router = createBrowserRouter([
       { element: <ScannerSetupRouteLayout />, children: [
         { path: 'repositories/:repositoryId/scanner-setup', lazy: async () => ({ Component: (await import('@/pages/scanner-setup/page')).ScannerSetupPage }) },
       ] },
+      { path: 'repositories/:repositoryId/scans/:scanId', lazy: async () => ({ Component: (await import('@/pages/kept-scan/page')).KeptScanPage }) },
       { path: 'repositories/:repositoryId/:requestId', lazy: async () => ({ Component: (await import('@/pages/review-detail/page')).ReviewDetailPage }) },
       { element: <RoleRouteLayout allow={canAccessTrainingData} notice="Only a security admin or the workspace owner can open Training data" toastId="training-route-guard" />, children: [
         { path: 'training-data', lazy: async () => ({ Component: (await import('@/pages/training-data/page')).TrainingDataPage }) },
@@ -202,7 +202,9 @@ function ProtectedLayout() {
     : !workspaces.length ? 'workspace-setup' : 'workspace-picker'
   // The loader owns the first moment: keep it until the Z finishes, but never hold the app more
   // than 800ms past the moment its data is ready (design-loading-screen.md, "Exit").
-  const loading = isLoading || isWorkspaceLoading || workspaceState === 'workspace-restoring'
+  // Losing access leaves the workspace but keeps the cached list, which reads as "restoring";
+  // the access-disabled screen must not wait behind the loader for a restore that cannot happen.
+  const loading = isLoading || isWorkspaceLoading || (!accessDenied && workspaceState === 'workspace-restoring')
   const [showLoader, setShowLoader] = useState(loading)
   const [loaderRevealed, setLoaderRevealed] = useState(false)
   const [loaderSettled, setLoaderSettled] = useState(false)
@@ -247,14 +249,6 @@ function ProtectedLayout() {
     previousPathRef.current = location.pathname
     if (routeWorkspaceId) void refetch()
   }, [location.pathname, routeWorkspaceId, refetch])
-
-  useEffect(() => {
-    if (!user || location.pathname !== '/') return
-    const outcome = parseGithubCallback(new URLSearchParams(location.search))
-    if (outcome?.kind !== 'error') return
-    toast.error('Could not connect GitHub', { id: 'github-callback', description: outcome.message, duration: 15000 })
-    navigate('/', { replace: true })
-  }, [user, location.pathname, location.search, navigate])
 
   useEffect(() => {
     if (isWorkspaceLoading) return

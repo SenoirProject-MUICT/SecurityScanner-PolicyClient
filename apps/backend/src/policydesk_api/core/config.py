@@ -7,7 +7,7 @@ from policydesk_api.core.version import APP_VERSION
 
 
 class Settings(BaseSettings):
-    app_name: str = "Policy Desk API"
+    app_name: str = "Zentra API"
     app_version: str = APP_VERSION
     api_prefix: str = "/api/v1"
     cors_origins: list[str] = ["http://localhost:5173"]
@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     github_api_url: str = "https://api.github.com"
     # Sign-in brute-force protection: failed attempts inside one window are limited per
     # email, per client address and per signed-in account (password changes). See the
-    # "Sign-in rate limiting" section in README.md and apps/backend/README.md.
+    # "Sign-in rate limiting" section in docs/operating.md and apps/backend/README.md.
     sign_in_failures_per_email: int = 10
     sign_in_failures_per_address: int = 30
     password_change_failures_per_user: int = 10
@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     scanner_action_public: bool = False
     rate_limit_window_seconds: int = 15 * 60
     rate_limit_max_tracked_keys: int = 10_000
-    # In-app updates. See README.md "Update".
+    # In-app updates. See docs/updating.md.
     update_check: bool = True
     update_repository: str = "SenoirProject-MUICT/SecurityScanner-PolicyClient"
     update_api_url: str = "https://api.github.com"

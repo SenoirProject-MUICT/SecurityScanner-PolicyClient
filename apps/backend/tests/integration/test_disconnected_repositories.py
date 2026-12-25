@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from policydesk_api.integrations.github import GitHubUnavailable, parse_repository
 from policydesk_api.services import repository_sync, scan_import
 from policydesk_api.services.scanner_setup_files import render_workflow
 from tests.integration.conftest import github_returns, send_webhook
@@ -170,8 +171,16 @@ def world(connected, github, db):  # noqa: F811
     [review] = db.select("scan_reviews", repository_id=repo)
     [run] = db.select("scan_runs", repository_id=repo)
     result = World(
-        connected, github, db, workspace, repo, repos["api"], row["provider_repository_id"],
-        review, run, run["id"],
+        connected,
+        github,
+        db,
+        workspace,
+        repo,
+        repos["api"],
+        row["provider_repository_id"],
+        review,
+        run,
+        run["id"],
     )
     result.review = ok(connected.admin.rest.rpc("save_scan_review_decision", decision(result)))
     return result
@@ -182,9 +191,12 @@ def history(world: World, repo: str) -> dict:
     db = world.db
     runs = db.select("scan_runs", repository_id=repo)
     reviews = db.select("scan_reviews", repository_id=repo)
-    # The title is saved when the pull request copy goes, so it is checked on its own.
+    # The title and opening time are saved when the pull request copy goes, so checked on their own.
     return {
-        "runs": [{**run, "merge_request_id": None, "pr_title": None} for run in runs],
+        "runs": [
+            {**run, "merge_request_id": None, "pr_title": None, "pr_opened_at": None}
+            for run in runs
+        ],
         "files": [row for run in runs for row in db.select("scan_files", scan_run_id=run["id"])],
         "findings": [
             row for run in runs for row in db.select("scan_findings", scan_run_id=run["id"])
@@ -292,13 +304,9 @@ def test_losing_access_keeps_the_history_and_stops_the_work(world, leave, reason
     assert check["state"] == "failed"
     claim = "11111111-1111-1111-1111-111111111111"
     assert not ok(
-        db.rpc(
-            "claim_scan_review_delivery", {"p_review_id": world.review["id"], "p_claim": claim}
-        )
+        db.rpc("claim_scan_review_delivery", {"p_review_id": world.review["id"], "p_claim": claim})
     )
-    assert not ok(
-        db.rpc("claim_scan_check", {"p_scan_run_id": world.scan["id"], "p_claim": claim})
-    )
+    assert not ok(db.rpc("claim_scan_check", {"p_scan_run_id": world.scan["id"], "p_claim": claim}))
     # Still readable by the people who could read it.
     owner = world.team.admin
     assert ok(owner.get(f"{world.base}/{world.review['id']}"))["decision"] == "risky"
@@ -432,7 +440,9 @@ def install_for(world: World, *github_ids: int, login: str) -> dict:
 def assert_sees_nothing_of(world: World, person, workspace: str) -> None:
     listed = ok(person.get(f"/workspaces/{workspace}/scan-reviews"))
     assert world.review["id"] not in [item["id"] for item in listed]
-    assert person.get(f"/workspaces/{workspace}/scan-reviews/{world.review['id']}").status_code == 404
+    assert (
+        person.get(f"/workspaces/{workspace}/scan-reviews/{world.review['id']}").status_code == 404
+    )
     assert person.get(f"/repositories/{world.repo}/scans", workspace).status_code == 404
     assert person.get(f"/scans/{world.scan['id']}/findings", workspace).status_code == 404
     assert person.get(f"{world.base}/{world.review['id']}").status_code == 403
@@ -545,7 +555,10 @@ def test_nothing_new_is_accepted_for_a_disconnected_repository(world):
     assign = {"p_workspace_id": world.workspace, "p_review_id": world.review["id"]}
     refused(owner.rest.rpc("assign_scan_review", {**assign, "p_assignee_id": owner.id}))
     refused(owner.rest.rpc("request_scan_review_delivery", assign))
-    assert db.select("scan_reviews", id=world.review["id"])[0]["reason"] == "It overrides instructions."
+    assert (
+        db.select("scan_reviews", id=world.review["id"])[0]["reason"]
+        == "It overrides instructions."
+    )
 
     settings = f"/repositories/{world.repo}/scanner/settings"
     refused(owner.patch(settings, world.workspace, json={"check_name": "other"}))
@@ -621,9 +634,7 @@ def test_the_deploy_gap_loses_nothing_and_the_next_sync_recovers(world):
 
     world.github.failing.clear()
     synced = ok(
-        world.team.admin.post(
-            f"/repository-connections/{connection['id']}/sync", world.workspace
-        )
+        world.team.admin.post(f"/repository-connections/{connection['id']}/sync", world.workspace)
     )
 
     assert_back(world, synced, before)
@@ -665,6 +676,39 @@ def test_a_stale_sync_leaves_the_next_owner_of_the_installation_alone(world):
     repository_sync.sync_connection(stale)
 
     assert db.select("repositories", workspace_id=theirs, order="name") == before
+
+
+@pytest.mark.parametrize("github_answers", [True, False])
+def test_a_sync_that_listed_a_repository_before_it_moved_asks_again(
+    world, person, monkeypatch, github_answers
+):
+    """Finding C: the listing is old by the time it is saved, and another workspace has the repository."""
+    [mine] = world.db.select("repository_connections", id=world.team.connection["id"])
+    moved = remove_from_installation(world)
+    other = person("Other")
+    workspace = other.new_workspace()
+    theirs = install_for(world, world.github_id, login="new-owner")
+    [their_repo] = other.connect(workspace, theirs)["repositories"]
+
+    app = repository_sync.get_github_app()
+    listing, asked = app.list_installation_repositories, []
+
+    def stale_first(installation_id):
+        asked.append(installation_id)
+        if len(asked) == 1:
+            return [*listing(installation_id), parse_repository(moved)]
+        if not github_answers:
+            raise GitHubUnavailable("GitHub could not be reached.")
+        return listing(installation_id)
+
+    monkeypatch.setattr(app, "list_installation_repositories", stale_first)
+
+    repository_sync.sync_connection(mine)
+
+    assert len(asked) == 2
+    [row] = world.db.select("repositories", id=their_repo["id"])
+    assert row["connection_id"] and row["disconnected_at"] is None
+    assert_detached(world, world.repo)
 
 
 def test_reconnecting_does_not_rewrite_the_history_of_a_closed_pull_request(world):
