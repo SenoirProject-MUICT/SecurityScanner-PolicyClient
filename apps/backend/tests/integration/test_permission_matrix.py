@@ -24,9 +24,7 @@ WRITE_DECISIONS = (
 )
 MANAGE_MEMBERS = "Only the workspace owner can manage members."
 OWNER_SETTINGS = "Only the workspace owner can change policy review."
-OWNER_GITHUB = (
-    "Only the owner of this workspace can connect GitHub or manage its repositories."
-)
+OWNER_GITHUB = "Only the owner of this workspace can connect GitHub or manage its repositories."
 MANAGE_KEYS = "Only a security admin or the owner can manage API keys."
 OWNER_REQUIRED = "The workspace owner cannot be removed or demoted. Transfer ownership first."
 
@@ -220,6 +218,36 @@ def _rows():
         (
             "DELETE /labels/{unused_label}",
             ("delete", "/labels/{unused_label}"),
+            {
+                OWNER: 204,
+                SECURITY_ADMIN: 204,
+                REVIEWER: (403, WRITE_LABELS),
+                STRANGER: (403, NOT_A_MEMBER),
+            },
+        ),
+        (
+            "POST /labels/{label}/policies",
+            ("post", "/labels/{label}/policies", {"add": [], "remove": []}),
+            {
+                OWNER: 200,
+                SECURITY_ADMIN: 200,
+                REVIEWER: (403, WRITE_LABELS),
+                STRANGER: (403, NOT_A_MEMBER),
+            },
+        ),
+        (
+            "POST /labels/{merged_label}/merge",
+            ("post", "/labels/{merged_label}/merge", {"targetId": "{label}"}),
+            {
+                OWNER: 200,
+                SECURITY_ADMIN: 200,
+                REVIEWER: (403, WRITE_LABELS),
+                STRANGER: (403, NOT_A_MEMBER),
+            },
+        ),
+        (
+            "DELETE /labels/{deleted_label}?remove_from_policies",
+            ("delete", "/labels/{deleted_label}", None, {"remove_from_policies": "true"}),
             {
                 OWNER: 204,
                 SECURITY_ADMIN: 204,
@@ -572,7 +600,7 @@ def _call(actor, row, world):
     if method == "members":
         body = _substitute(rest[0], world)
         return actor.members(body.pop("action"), world["workspace"], **body)
-    body = rest[0] if rest else None
+    body = _substitute(rest[0], world) if rest and rest[0] else None
     params = rest[1] if len(rest) > 1 else None
     resolved = path.format(**{key: world[key] for key in _placeholders(path)})
     kwargs = {"json": body} if body else {}
@@ -627,6 +655,8 @@ def world(person, github):
 
     label = owner.post("/labels", workspace, json={"name": "Alpha"}).json()
     unused_label = owner.post("/labels", workspace, json={"name": "Beta"}).json()
+    merged_label = owner.post("/labels", workspace, json={"name": "Gamma"}).json()
+    deleted_label = owner.post("/labels", workspace, json={"name": "Delta"}).json()
 
     installation = github.install("matrix-repo", owned=True)
     github.open_pull(installation, "matrix-repo", 1, title="Matrix pull")
@@ -652,6 +682,8 @@ def world(person, github):
         "delete": delete_me["id"],
         "label": label["id"],
         "unused_label": unused_label["id"],
+        "merged_label": merged_label["id"],
+        "deleted_label": deleted_label["id"],
         "request": request["id"],
         "connection": connection["id"],
         "code": join_code["id"],

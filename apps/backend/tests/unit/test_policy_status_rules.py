@@ -50,7 +50,10 @@ class FakePolicyRepository:
         row = self.rows.get(policy_id)
         return dict(row) if row and row["workspace_id"] == workspace_id else None
 
-    def create_policy_row(self, client, values):
+    def list_label_rows(self, client, workspace_id):
+        return []
+
+    def create_policy_row(self, client, values, required_labels=()):
         self._maybe_fail()
         return dict(self.add(**values))
 
@@ -66,6 +69,7 @@ class FakePolicyRepository:
         actor_id=None,
         actor_name=None,
         expected_labels=None,
+        required_labels=(),
     ):
         self._maybe_fail()
         row = self.rows[policy_id]
@@ -106,6 +110,7 @@ class FakePolicyRepository:
 def repo(monkeypatch):
     fake = FakePolicyRepository()
     monkeypatch.setattr(policies, "repository", fake)
+    monkeypatch.setattr(policies, "label_repository", fake)
     monkeypatch.setattr(policies, "get_admin_client", object)
     monkeypatch.setattr(policies, "require_reviewer_or_above", lambda *args: None)
     monkeypatch.setattr(policies, "require_security_admin_or_owner", lambda *args: None)

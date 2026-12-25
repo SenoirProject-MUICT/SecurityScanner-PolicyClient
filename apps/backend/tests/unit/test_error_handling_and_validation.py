@@ -114,7 +114,9 @@ def test_update_and_delete_missing_label_returns_404(monkeypatch):
     monkeypatch.setattr(
         labels_service.repository, "rename_label_row", lambda *_args, **_values: None
     )
-    monkeypatch.setattr(labels_service.repository, "get_label_row", lambda *_args: None)
+    monkeypatch.setattr(
+        labels_service.repository, "delete_label_row", lambda *_args, **_values: None
+    )
     user = make_user()
 
     with pytest.raises(HTTPException) as update_exc:

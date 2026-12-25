@@ -34,6 +34,8 @@ BASE_LABELS_REQUIRED = (
 )
 # The database's own refusal, when review is switched on while a changed policy is being saved.
 APPROVE_AGAIN = "A changed policy has to be approved again."
+# And when a label the save adds was renamed, merged or deleted while it was being written.
+LABEL_GONE = "A label was changed while this policy was being saved."
 WRITE_POLICIES = "Only a security admin or the owner can change policies."
 
 
@@ -101,7 +103,10 @@ def create_policy(user: AuthenticatedUser, workspace_id: str, payload: Any) -> d
     )
     if values["status"] == "pending":
         values.update({"submitted_by": user.id, "submitted_at": _now()})
-    policy = _write(lambda: repository.create_policy_row(get_admin_client(), values))
+    required = _in_library(user, workspace_id, values["labels"])
+    policy = _write(
+        lambda: repository.create_policy_row(get_admin_client(), values, required_labels=required)
+    )
     _record_activity(user, policy, "added")
     for activity_type in _activity_entries(policy, local_date):
         _record_activity(user, policy, activity_type)
@@ -122,9 +127,19 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
     expected_version = values.pop("expected_version")
     requested_status = values.pop("status")
     base_labels = values.pop("base_labels", None)
+    current_labels = existing.get("labels") or []
+    # The names this save adds that the library has now. One that has gone by the time it is
+    # written was renamed, merged or deleted; any other new name was typed now.
     if base_labels is not None:
-        values["labels"] = _apply_label_changes(
-            user, workspace_id, existing.get("labels") or [], base_labels, values["labels"]
+        values["labels"], required_labels = _apply_label_changes(
+            user, workspace_id, current_labels, base_labels, values["labels"]
+        )
+    else:
+        current_keys = {label.lower() for label in current_labels}
+        required_labels = _in_library(
+            user,
+            workspace_id,
+            [label for label in values["labels"] if label.lower() not in current_keys],
         )
     # Omitted severity means "unchanged": inherit the stored value so a text-only edit never
     # changes it, and the material comparison below sees the real value.
@@ -142,7 +157,9 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
         if not labels_changed:
             return _map_policy(existing)
         if requested_status != "draft":
-            return _save_labels_only(user, existing, values["labels"], expected_version)
+            return _save_labels_only(
+                user, existing, values["labels"], expected_version, required_labels
+            )
     # In any other save a label change is an edit like the rest: a policy that is not approved,
     # or is being taken back to draft, gets a new version for it.
     material = content_changed or labels_changed
@@ -169,7 +186,12 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
     elif status == "draft":
         updates.update({"submitted_by": None, "submitted_at": None})
     policy = _transition(
-        user, existing, [existing["status"]], updates, expected_version=expected_version
+        user,
+        existing,
+        [existing["status"]],
+        updates,
+        expected_version=expected_version,
+        required_labels=required_labels,
     )
 
     for activity_type in _activity_entries(policy, local_date):
@@ -402,6 +424,7 @@ def _transition(
     from_statuses: list[str],
     values: dict,
     expected_version: int | None = None,
+    required_labels: list[str] | None = None,
 ) -> dict:
     version = existing["version"] if expected_version is None else expected_version
     policy = _write(
@@ -416,6 +439,7 @@ def _transition(
             actor_name=user.name,
             # A label save does not move the version, so a full save also checks the labels.
             expected_labels=existing.get("labels") or [],
+            required_labels=required_labels,
         )
     )
     if not policy:
@@ -424,7 +448,11 @@ def _transition(
 
 
 def _save_labels_only(
-    user: AuthenticatedUser, existing: dict, labels: list[str], expected_version: int
+    user: AuthenticatedUser,
+    existing: dict,
+    labels: list[str],
+    expected_version: int,
+    required_labels: list[str],
 ) -> dict:
     """The one change an approved policy keeps its approval through. The database writes the
     "labels changed" history line with it."""
@@ -438,6 +466,7 @@ def _save_labels_only(
             labels,
             actor_id=user.id,
             actor_name=user.name,
+            required_labels=required_labels,
         )
     )
     if not policy:
@@ -461,6 +490,8 @@ def _write(operation: Callable[[], Any]) -> Any:
             raise HTTPException(status_code=409, detail=REVIEW_OFF) from error
         if error.message == APPROVE_AGAIN:
             raise HTTPException(status_code=409, detail=CONFLICT_DETAIL) from error
+        if error.message == LABEL_GONE:
+            raise _label_changed(error.details) from error
         raise
 
 
@@ -547,17 +578,19 @@ def _apply_label_changes(
     current: list[str],
     base: list[str],
     sent: list[str],
-) -> list[str]:
+) -> tuple[list[str], list[str]]:
     """Apply what the editor changed (``base`` to ``sent``) to the labels the policy has now.
 
     A rename, merge or delete made while the editor was open therefore stays. Changing a label
     that no longer exists saves nothing: the person has to look at the labels again.
+
+    Returns the labels to save, and the added ones the library has now.
     """
     base_keys = {label.lower() for label in base}
     sent_keys = {label.lower() for label in sent}
     removed = [label for label in base if label.lower() not in sent_keys]
     added = [label for label in sent if label.lower() not in base_keys]
-    _require_existing_labels(user, workspace_id, [*removed, *added])
+    required = _require_existing_labels(user, workspace_id, removed, added)
     removed_keys = {label.lower() for label in removed}
     merged = [label for label in current if label.lower() not in removed_keys]
     merged_keys = {label.lower() for label in merged}
@@ -566,33 +599,52 @@ def _apply_label_changes(
         raise HTTPException(
             status_code=422, detail=f"A policy can have at most {MAX_POLICY_LABELS} labels."
         )
-    return merged
+    return merged, required
 
 
 def _require_existing_labels(
-    user: AuthenticatedUser, workspace_id: str, changed: list[str]
-) -> None:
-    """A label exists while it is in the workspace's library or on any of its policies."""
+    user: AuthenticatedUser, workspace_id: str, removed: list[str], added: list[str]
+) -> list[str]:
+    """A label exists while it is in the workspace's library or on any of its policies.
+
+    Returns the added ones that are in the library, from the same read that accepted them."""
+    changed = [*removed, *added]
     if not changed:
-        return
-    library = label_repository.list_label_rows(user.supabase, workspace_id)
-    known = {row["name"].lower() for row in library}
-    missing = [label for label in changed if label.lower() not in known]
-    if not missing:
-        return
-    in_use = {
-        label.lower() for label in repository.list_policy_label_names(user.supabase, workspace_id)
-    }
-    for label in missing:
-        if label.lower() not in in_use:
-            raise HTTPException(
-                status_code=409,
-                detail={
-                    "reason": "label_changed",
-                    "message": f"The label “{label}” was changed while you were editing. "
-                    "Check the labels, then save again.",
-                },
-            )
+        return []
+    library = _library_keys(user, workspace_id)
+    missing = [label for label in changed if label.lower() not in library]
+    if missing:
+        in_use = {
+            label.lower()
+            for label in repository.list_policy_label_names(user.supabase, workspace_id)
+        }
+        for label in missing:
+            if label.lower() not in in_use:
+                raise _label_changed(label)
+    return [label for label in added if label.lower() in library]
+
+
+def _in_library(user: AuthenticatedUser, workspace_id: str, labels: list[str]) -> list[str]:
+    if not labels:
+        return []
+    library = _library_keys(user, workspace_id)
+    return [label for label in labels if label.lower() in library]
+
+
+def _library_keys(user: AuthenticatedUser, workspace_id: str) -> set[str]:
+    rows = label_repository.list_label_rows(user.supabase, workspace_id)
+    return {row["name"].lower() for row in rows}
+
+
+def _label_changed(label: str) -> HTTPException:
+    return HTTPException(
+        status_code=409,
+        detail={
+            "reason": "label_changed",
+            "message": f"The label “{label}” was changed while you were editing. "
+            "Check the labels, then save again.",
+        },
+    )
 
 
 def _utc_today() -> str:
