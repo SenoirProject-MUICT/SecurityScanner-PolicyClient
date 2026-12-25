@@ -224,7 +224,8 @@ export function LabelsPage() {
   }
 
   function openExisting(name: string) {
-    const entry = entries.find((other) => sameName(other.name, name))
+    // Two entries can differ only in capitals, so the exact name comes first.
+    const entry = entries.find((other) => other.name === name) ?? entries.find((other) => sameName(other.name, name))
     if (!entry) return
     focusTarget.current = { attribute: 'data-label-heading', value: entry.name }
     setOpenParam(labelKey(entry))

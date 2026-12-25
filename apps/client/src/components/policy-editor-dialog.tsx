@@ -127,7 +127,8 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: emptyValues, mode: 'onSubmit', reValidateMode: 'onChange' })
   const { isDirty, errors } = useFormState({ control: form.control })
   const currentLabels = useWatch({ control: form.control, name: 'labels' }) ?? []
-  // A starter or an old policy may spell a label differently: show and save it once, as the library spells it.
+  // A starter or an old policy may spell a label differently: show it once, as the library spells it. A new policy
+  // saves that spelling; on an edit the server compares ignoring capitals and keeps the policy's own.
   const librarySpelling = new Map(labelRecords.map((record) => [labelNameKey(record.name), record.name]))
   const oneSpelling = (names: string[]) => [...new Map(names.map((name) => [labelNameKey(name), librarySpelling.get(labelNameKey(name)) ?? name])).values()]
   const duration = useWatch({ control: form.control, name: 'duration' })

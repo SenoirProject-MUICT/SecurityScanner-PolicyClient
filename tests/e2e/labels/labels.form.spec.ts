@@ -60,6 +60,8 @@ test.describe('The label form', () => {
   test('Left and Right choose a colour, and the chosen one is named @a11y', async ({ page }) => {
     await openLabels(page)
     await newLabel(page).click()
+    // The form focuses Name as it opens; moving before that would be undone.
+    await expect(nameField(page)).toBeFocused()
     await colour(page, 'Blue').focus()
     await page.keyboard.press('ArrowRight')
     await expect(colour(page, 'Purple')).toBeChecked()
@@ -83,6 +85,16 @@ test.describe('The label form', () => {
       await expect(labelRow(page, 'Security')).toContainText('2 policies')
     })
   }
+
+  test('“Open it” opens the library’s label, not a policy’s other spelling of it @regression', async ({ page }) => {
+    await openLabels(page, { labels: ['Security'], policies: [{ name: 'Access control', labels: ['security'] }] })
+    await newLabel(page).click()
+    await nameField(page).fill('SECURITY')
+    await nameField(page).press('Enter')
+    await expect(page.getByRole('alert')).toContainText('“Security” already exists.')
+    await page.getByRole('button', { name: 'Open it' }).click()
+    await expect(labelHeading(page, 'Security')).toBeFocused()
+  })
 
   test('says when a name is too short or too long @regression', async ({ page }) => {
     await openLabels(page)
