@@ -1517,12 +1517,13 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .workspace-setup-submit { width: 100%; justify-content: center; }
 .workspace-setup-submit svg { width: 16px; height: 16px; }
 .workspace-setup-alert { text-align: left; }
+.workspace-setup-content > .workspace-setup-alert { margin-bottom: 12px; }
 .workspace-setup-content .workspace-setup-github-notice { margin-bottom: 20px; text-align: left; }
 .workspace-setup-error { width: 100%; text-align: left; }
 .workspace-setup-error button { width: fit-content; }
 .workspace-access-denied { max-width: 520px; gap: 0; }
 .workspace-access-denied .workspace-setup-lede { margin: 14px 0 0; }
-.workspace-access-denied .workspace-setup-alert { margin-top: 18px; }
+.workspace-access-denied .workspace-setup-alert { margin-top: 18px; margin-bottom: 0; }
 .workspace-access-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 26px; }
 .workspace-access-actions button { min-height: 42px; padding-inline: 18px; }
 .workspace-access-actions .workspace-check-access { border-color: #a9b9ad; background-color: var(--surface-hover); color: var(--text-primary); font-weight: 500; }
