@@ -61,6 +61,40 @@ test.describe('Labels on a phone', () => {
     await expect(nameField(page)).toHaveCount(0)
   })
 
+  test('the phone’s back button asks before it drops a typed rename @mobile @regression', async ({ page }) => {
+    await open(page)
+    await labelRow(page, 'Security').tap()
+    await editButton(page).tap()
+    await nameField(page).fill('Securit')
+    const ask = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' })
+
+    await page.goBack()
+    await ask.getByRole('button', { name: 'Keep editing' }).tap()
+    await expect(nameField(page)).toHaveValue('Securit')
+    await expect(page).toHaveURL(/\?label=label-1$/)
+
+    await page.goBack()
+    await ask.getByRole('button', { name: 'Discard changes' }).tap()
+    await expect(nameField(page)).toHaveCount(0)
+    await expect(labelRow(page, 'Security')).toBeFocused()
+    await expect(page).toHaveURL(/\/labels$/)
+  })
+
+  test('the phone’s back button asks before it drops a typed new label @mobile @regression', async ({ page }) => {
+    await open(page)
+    // Reach Labels from inside the app, so that Back has somewhere to go without reloading.
+    for (const name of ['Overview', 'Labels']) {
+      await page.getByRole('button', { name: 'Toggle sidebar' }).tap()
+      await page.getByRole('link', { name, exact: true }).tap()
+    }
+    await page.getByRole('button', { name: 'New label' }).tap()
+    await nameField(page).fill('Audit')
+    await page.goBack()
+    await page.getByRole('alertdialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Keep editing' }).tap()
+    await expect(nameField(page)).toHaveValue('Audit')
+    await expect(page).toHaveURL(/\/labels$/)
+  })
+
   test('going back while a delete is still running stays on Labels @mobile @regression', async ({ page }) => {
     await open(page)
     await labelRow(page, 'Compliance').tap()
