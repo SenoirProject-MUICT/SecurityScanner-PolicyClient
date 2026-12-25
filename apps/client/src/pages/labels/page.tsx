@@ -57,6 +57,12 @@ export function LabelsPage() {
   const focusTarget = useRef<FocusTarget | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   useSlashFocus(searchRef)
+  // A save can finish after the user has left, and must not rewrite the next page's address.
+  const onPage = useRef(true)
+  useEffect(() => {
+    onPage.current = true
+    return () => { onPage.current = false }
+  }, [])
 
   const countsKnown = !policiesLoading && !policiesError
   const policiesByLabel = new Map<string, Policy[]>()
@@ -96,6 +102,7 @@ export function LabelsPage() {
   })
 
   function setOpenParam(key: string) {
+    if (!onPage.current) return
     setParams((current) => {
       const next = new URLSearchParams(current)
       next.set('label', key)
@@ -117,7 +124,10 @@ export function LabelsPage() {
   }
 
   function cancelEditor() {
-    focusTarget.current = editor?.mode === 'edit' ? { attribute: 'data-label-edit', value: editor.name } : { attribute: 'data-label-new', value: '' }
+    if (editor?.mode !== 'edit') focusTarget.current = { attribute: 'data-label-new', value: '' }
+    // The search may have hidden the edited label, and its Edit button with it.
+    else if (visible.some((entry) => entry.name === editor.name)) focusTarget.current = { attribute: 'data-label-edit', value: editor.name }
+    else searchRef.current?.focus()
     setEditor(null)
   }
 

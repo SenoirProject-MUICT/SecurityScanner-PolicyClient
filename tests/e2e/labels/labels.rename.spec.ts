@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { editButton, labelHeading, labelRow, nameField, openLabel, openLabels } from '../support/labels'
+import { editButton, labelHeading, labelRow, nameField, openLabel, openLabels, searchField } from '../support/labels'
 
 test.skip(({ mode }) => mode !== 'mock', 'The Labels page behaviour under test lives in the web client; these run against the mock client.')
 
@@ -27,6 +27,18 @@ test.describe('Renaming a label', () => {
     await expect(editButton(page)).toBeFocused()
     await editButton(page).click()
     await expect(nameField(page)).toHaveValue('Security')
+  })
+
+  test('cancelling while the search hides the label leaves focus in the search @a11y', async ({ page }) => {
+    await openLabels(page, { query: '?label=label-1' })
+    await editButton(page).click()
+    await searchField(page).fill('comp')
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(searchField(page)).toBeFocused()
+
+    await searchField(page).fill('')
+    await expect(openLabel(page, 'Security')).toBeVisible()
+    await expect(searchField(page)).toBeFocused()
   })
 
   test('refuses another label’s name instead of merging the two @regression', async ({ page }) => {

@@ -33,6 +33,19 @@ test.describe('Creating a label', () => {
     await expect(nameField(page)).toHaveValue('security')
   })
 
+  test('a save that finishes after leaving the page leaves the next page’s address alone @regression', async ({ page }) => {
+    const { workspaceId } = await openLabels(page)
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:labels-create', '3000'))
+    await page.getByRole('button', newLabel).click()
+    await nameField(page).fill('Privacy')
+    await nameField(page).press('Enter')
+    await page.getByRole('link', { name: 'Policies', exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/policies$`))
+
+    await expect(page.getByText('“Privacy” created.')).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/policies$`))
+  })
+
   test('closes on Escape and returns focus to New label @a11y', async ({ page }) => {
     await openLabels(page)
     await page.getByRole('button', newLabel).click()
