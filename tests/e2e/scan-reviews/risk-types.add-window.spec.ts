@@ -66,6 +66,23 @@ test.describe('Adding a risk type in a window', () => {
     await expect(dialog.getByRole('alert')).toContainText('at least one letter or number')
   })
 
+  test('takes names that start with a number or have no English letters @regression', async ({ team }) => {
+    const page = await openRiskTypes(team)
+    const submit = async (name: string) => {
+      const dialog = await openWindow(page)
+      await dialog.getByLabel('Name').fill(name)
+      await dialog.getByLabel('One-line definition').fill(DEFINITION)
+      await dialog.getByRole('button', { name: 'Add risk type' }).click()
+      return dialog
+    }
+    for (const [added, name] of ['2FA bypass', 'ข้อมูลรั่วไหล', 'ข้อมูล PII', 'PII'].entries()) {
+      await expect(await submit(name)).toBeHidden()
+      await expect(items(page)).toHaveCount(18 + added)
+    }
+
+    await expect((await submit('ข้อมูลรั่วไหล')).getByRole('alert')).toContainText('already exists')
+  })
+
   test('closes on Escape, Cancel and outside click when nothing was typed @regression @a11y', async ({ team }) => {
     const page = await openRiskTypes(team)
     const ways = [
