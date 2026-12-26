@@ -5,8 +5,6 @@
 .settings-photo-avatar .ui-avatar { animation: settings-avatar-fade var(--motion-fast) var(--ease-out); }
 @keyframes settings-avatar-fade { from { opacity: 0; } to { opacity: 1; } }
 .settings-photo-avatar.is-dragging { outline: 2px dashed var(--focus-ring); outline-offset: 4px; }
-.settings-photo-busy { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgb(0 0 0 / 35%); border-radius: var(--radius-full); }
-.settings-photo-busy svg { width: 20px; height: 20px; animation: settings-spin 1s linear infinite; }
 @keyframes settings-spin { to { transform: rotate(360deg); } }
 .settings-photo-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .settings-drop-hint { position: absolute; top: calc(100% + 10px); left: 50%; z-index: 2; padding: 5px 8px; color: var(--text-primary); background: var(--surface-raised); border: 1px solid var(--border-default); border-radius: var(--radius-item); box-shadow: var(--shadow-popover); font-size: var(--type-xs); line-height: var(--leading-xs); white-space: nowrap; transform: translateX(-50%); }
@@ -47,7 +45,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .settings-photo-avatar .ui-avatar { animation: none; }
-  .settings-photo-busy svg { animation-duration: 2.4s; }
   .settings-password-panel { transition-duration: 0ms !important; }
 }
 

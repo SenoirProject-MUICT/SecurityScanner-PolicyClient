@@ -45,9 +45,3 @@ export async function setMockDelay(page: Page, name: string, ms: number) {
 export async function settleLayout(page: Page) {
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'))
 }
-
-export async function pickPhoto(page: Page, file: { name: string; mimeType: string; buffer: Buffer }) {
-  const chooser = page.waitForEvent('filechooser')
-  await page.getByRole('button', { name: 'Upload photo', exact: true }).click()
-  await (await chooser).setFiles(file)
-}

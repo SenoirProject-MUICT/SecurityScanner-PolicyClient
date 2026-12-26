@@ -14,6 +14,21 @@ export function simulateMockLoading(name?: string) {
   return new Promise<void>((resolve) => window.setTimeout(resolve, MOCK_LOADING_DELAY_MS + requestedDelay(name)))
 }
 
+/** An upload: the same wait as any request, reporting on the way how much has been "sent" (0 to 1). */
+export function simulateMockUpload(name: string, onProgress?: (sent: number) => void) {
+  const steps = 20
+  return new Promise<void>((resolve) => {
+    let step = 0
+    const timer = window.setInterval(() => {
+      step += 1
+      onProgress?.(step / steps)
+      if (step < steps) return
+      window.clearInterval(timer)
+      resolve()
+    }, (MOCK_LOADING_DELAY_MS + requestedDelay(name)) / steps)
+  })
+}
+
 /** A test can make a named mock request fail in this tab only (sessionStorage `mock-fail:<name>`), to see an outage. */
 export function failMockRequest(name: string) {
   let failing = false

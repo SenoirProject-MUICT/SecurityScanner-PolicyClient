@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { authMutationKeys, authQueryKeys } from './query-keys'
 import { authService, type AuthUser } from './index'
+import type { AvatarUploadOptions } from './types'
 import { useAuthStore } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
@@ -13,7 +14,7 @@ export function useAuthMutations() {
   const signIn = useMutation({ mutationKey: authMutationKeys.signIn(), mutationFn: ({ email, password }: { email: string; password: string }) => authService.signIn(email, password) })
   const signUp = useMutation({ mutationKey: authMutationKeys.signUp(), mutationFn: ({ email, password, name }: { email: string; password: string; name: string }) => authService.signUp(email, password, name) })
   const updateProfile = useMutation({ mutationKey: authMutationKeys.updateProfile(), mutationFn: authService.updateProfile, onSuccess: applyUser })
-  const uploadAvatar = useMutation({ mutationKey: authMutationKeys.uploadAvatar(), mutationFn: (file: File) => authService.uploadAvatar(file), onSuccess: applyUser })
+  const uploadAvatar = useMutation({ mutationKey: authMutationKeys.uploadAvatar(), mutationFn: ({ file, options }: { file: File; options?: AvatarUploadOptions }) => authService.uploadAvatar(file, options), onSuccess: applyUser })
   const deleteAvatar = useMutation({ mutationKey: authMutationKeys.deleteAvatar(), mutationFn: () => authService.deleteAvatar(), onSuccess: applyUser })
   const changePassword = useMutation({
     mutationKey: authMutationKeys.changePassword(),
@@ -28,7 +29,7 @@ export function useAuthMutations() {
     signIn: (email: string, password: string) => signIn.mutateAsync({ email, password }),
     signUp: (email: string, password: string, name: string) => signUp.mutateAsync({ email, password, name }),
     updateProfile: updateProfile.mutateAsync,
-    uploadAvatar: (file: File) => uploadAvatar.mutateAsync(file),
+    uploadAvatar: (file: File, options?: AvatarUploadOptions) => uploadAvatar.mutateAsync({ file, options }),
     deleteAvatar: () => deleteAvatar.mutateAsync(),
     changePassword: (currentPassword: string, newPassword: string) => changePassword.mutateAsync({ currentPassword, newPassword }),
     signOut: signOut.mutateAsync,

@@ -1,5 +1,5 @@
 import type { AuthService, AuthUser } from './types'
-import { simulateMockLoading } from '@/libs/mock-delay'
+import { simulateMockLoading, simulateMockUpload } from '@/libs/mock-delay'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from './password'
 import { ApiError } from '@/libs/api/client'
 import { DEFAULT_MAINTENANCE_MESSAGE, useMaintenanceStore } from '@/stores/maintenance-store'
@@ -20,7 +20,7 @@ function rateLimitError(): Error {
   return new ApiError('Too many sign-in attempts. Try again in a few minutes.', 429, { retryAfterSeconds: MOCK_RATE_LIMIT_SECONDS })
 }
 
-const avatarLimits = { maxBytes: 2 * 1024 * 1024 }
+const avatarLimits = { maxBytes: 10 * 1024 * 1024 }
 
 export const mockAuthService: AuthService = {
   hasStoredSession: () => readSession() !== null,
@@ -74,10 +74,14 @@ export const mockAuthService: AuthService = {
     notify(updated)
     return updated
   },
-  async uploadAvatar(file) {
+  async uploadAvatar(file, { signal, onProgress } = {}) {
     const current = readSession()
     if (!current) throw new Error('Sign in before updating your profile.')
-    await simulateMockLoading('avatar-upload')
+    await simulateMockUpload('avatar-upload', onProgress)
+    failMockUpload('avatar-upload')
+    // What the server does after the bytes arrive: it makes its own copy.
+    await simulateMockLoading('avatar-processing')
+    signal?.throwIfAborted()
     // The server reads the bytes too, never the filename or the browser's content type.
     const bytes = new Uint8Array(await file.arrayBuffer())
     checkImage(bytes)
@@ -130,6 +134,14 @@ export const mockAuthService: AuthService = {
   },
 }
 
+/** A test can make an upload fail the ways a real one does (sessionStorage `mock-fail:<name>`). */
+function failMockUpload(name: string) {
+  const failure = window.sessionStorage.getItem(`mock-fail:${name}`)
+  if (failure === 'offline') throw new ApiError('Could not reach Zentra. Check your connection and try again.', 0)
+  if (failure === 'busy') throw new ApiError('Zentra is busy with other pictures. Try again in a moment.', 503)
+  if (failure === 'too-soon') throw new ApiError('Another picture of yours is still being saved. Try again in a moment.', 429, { retryAfterSeconds: 5 })
+}
+
 /** The same rules the server enforces, so the mock project behaves like the real one. */
 function checkImage(bytes: Uint8Array) {
   const isPng = bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
@@ -137,7 +149,7 @@ function checkImage(bytes: Uint8Array) {
   const isWebp = bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
   if (bytes.length === 0) throw new Error('The selected file is empty.')
   if (!isPng && !isJpeg && !isWebp) throw new Error('Profile picture must be a PNG, JPEG, or WebP image.')
-  if (bytes.length > avatarLimits.maxBytes) throw new Error('Profile picture must be 2 MB or smaller.')
+  if (bytes.length > avatarLimits.maxBytes) throw new Error('Pictures must be 10 MB or smaller.')
 }
 
 function readFileAsDataUrl(file: File) {
