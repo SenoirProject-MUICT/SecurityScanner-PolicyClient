@@ -58,6 +58,7 @@ test.describe('Saving a profile picture', () => {
   const failures = [
     { title: 'a lost connection', value: 'offline', message: 'Couldn’t save your picture. Check your connection and try again.' },
     { title: 'a busy server', value: 'busy', message: 'Zentra is busy with other pictures. Try again in a moment.' },
+    { title: 'a second change too soon', value: 'too-soon', message: 'Another picture of yours is still being saved. Try again in a moment.' },
   ]
   for (const { title, value, message } of failures) {
     test(`keeps the crop after ${title} and saves on Try again @regression`, async ({ page }) => {

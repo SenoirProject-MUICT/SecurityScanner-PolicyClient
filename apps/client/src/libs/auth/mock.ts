@@ -20,7 +20,7 @@ function rateLimitError(): Error {
   return new ApiError('Too many sign-in attempts. Try again in a few minutes.', 429, { retryAfterSeconds: MOCK_RATE_LIMIT_SECONDS })
 }
 
-const avatarLimits = { maxBytes: 2 * 1024 * 1024 }
+const avatarLimits = { maxBytes: 10 * 1024 * 1024 }
 
 export const mockAuthService: AuthService = {
   hasStoredSession: () => readSession() !== null,
@@ -139,6 +139,7 @@ function failMockUpload(name: string) {
   const failure = window.sessionStorage.getItem(`mock-fail:${name}`)
   if (failure === 'offline') throw new ApiError('Could not reach Zentra. Check your connection and try again.', 0)
   if (failure === 'busy') throw new ApiError('Zentra is busy with other pictures. Try again in a moment.', 503)
+  if (failure === 'too-soon') throw new ApiError('Another picture of yours is still being saved. Try again in a moment.', 429, { retryAfterSeconds: 5 })
 }
 
 /** The same rules the server enforces, so the mock project behaves like the real one. */
@@ -148,7 +149,7 @@ function checkImage(bytes: Uint8Array) {
   const isWebp = bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
   if (bytes.length === 0) throw new Error('The selected file is empty.')
   if (!isPng && !isJpeg && !isWebp) throw new Error('Profile picture must be a PNG, JPEG, or WebP image.')
-  if (bytes.length > avatarLimits.maxBytes) throw new Error('Profile picture must be 2 MB or smaller.')
+  if (bytes.length > avatarLimits.maxBytes) throw new Error('Pictures must be 10 MB or smaller.')
 }
 
 function readFileAsDataUrl(file: File) {

@@ -13,8 +13,8 @@ import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { clampPosition, cropToFile, drawCrop, framedArea, frameSize, placement, type Area, type Point, type Rotation } from '@/libs/picture-upload/crop'
 import { readPicture, type Picture, type Size } from '@/libs/picture-upload/read-picture'
 
-/** What the server takes today. The crop keeps what is sent below it. */
-const MAX_SENT_BYTES = 2 * 1024 * 1024
+/** The most the server takes. A crop is normally far smaller. */
+const MAX_SENT_BYTES = 10 * 1024 * 1024
 const SLOW_AFTER_MS = 8000
 /** Room left around the frame, so people see what is cut off. */
 const MARGIN = 26
