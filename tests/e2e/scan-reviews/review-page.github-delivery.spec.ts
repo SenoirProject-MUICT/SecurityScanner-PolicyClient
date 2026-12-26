@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
-import { openSecurityReviews, reviewList, withGithubDelivery, withOldWorkflow, withReusedDecision } from '../support/scan-reviews'
+import { openSecurityReviews, reviewList, withGithubDelivery, withOldWorkflow, withReusedDecision, withTickingClock } from '../support/scan-reviews'
 
 test.skip(({ mode }) => mode !== 'mock', 'Uses the mock client’s sample reviews.')
 
@@ -73,7 +73,11 @@ test.describe('A decision reaching GitHub', () => {
   })
 
   test('says the files are the same only for a reused approval @regression', async ({ team }) => {
-    const page = await openSecurityReviews(team, 'owner', undefined, withReusedDecision)
+    // The Done list is ordered by decision time, which must not depend on how fast the samples were made.
+    const page = await openSecurityReviews(team, 'owner', undefined, async (target) => {
+      await withTickingClock(target)
+      await withReusedDecision(target)
+    })
     await page.getByRole('tab', { name: /Done/ }).click()
     await reviewList(page).getByRole('link').nth(1).click()
     const decision = page.getByRole('complementary', { name: 'Your decision' })

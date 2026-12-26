@@ -38,6 +38,13 @@ export const withOldWorkflow = (page: Page) => page.addInitScript(() => sessionS
 /** Makes the mock's decided reviews ones whose decision was reused for an identical scan. */
 export const withReusedDecision = (page: Page) => page.addInitScript(() => sessionStorage.setItem('e2e-scan-reused', '1'))
 
+/** Every read of the clock is later than the one before, as on a slow machine, so no two sample times are equal. */
+export const withTickingClock = (page: Page) => page.addInitScript(() => {
+  const real = Date.now
+  let last = 0
+  Date.now = () => (last = Math.max(real(), last + 1))
+})
+
 /** A push while the page is open: the mock's reviews move to a newer scan, as the database would. */
 export async function moveToNewerScan(page: Page, reviewTitleNumber: number) {
   await page.evaluate((number) => {
@@ -46,6 +53,25 @@ export async function moveToNewerScan(page: Page, reviewTitleNumber: number) {
     for (const review of Object.values(store.reviews).flat()) if (review.pr_number === number) review.scan_run_id = `${review.scan_run_id}-newer`
     window.localStorage.setItem(key, JSON.stringify(store))
   }, reviewTitleNumber)
+}
+
+/** Another reviewer saves "Risky" on a review while this page holds it open. */
+export async function decideElsewhere(page: Page, reviewTitleNumber: number) {
+  await page.evaluate((number) => {
+    const key = 'policy-desk.scan-reviews.v1'
+    const store = JSON.parse(window.localStorage.getItem(key)!) as { reviews: Record<string, Array<Record<string, unknown>>> }
+    for (const reviews of Object.values(store.reviews)) for (const review of reviews.filter((item) => item.pr_number === number)) {
+      Object.assign(review, { decision: 'risky', risk_type_keys: ['data-exfiltration'], severity: 'high', reason: 'Reads the credentials file.', risk_type_version: 1, revision: Number(review.revision) + 1, decided_by: reviews[1]!.assignee_id, decided_at: new Date().toISOString(), decision_scan_run_id: review.scan_run_id })
+    }
+    window.localStorage.setItem(key, JSON.stringify(store))
+  }, reviewTitleNumber)
+}
+
+/** The network drops and returns after the loaded data has gone stale, so the page reads it again. Needs `page.clock`. */
+export async function reconnect(page: Page) {
+  await page.clock.fastForward('00:31')
+  await page.context().setOffline(true)
+  await page.context().setOffline(false)
 }
 
 /** Makes the mock say the signed-in person opened the pull request ('own'), the same with nobody else able to decide ('own-alone'), or has no linked GitHub account ('link'). */

@@ -10,7 +10,7 @@ import { cn } from '@/libs/utils'
 type Errors = { decision?: string; types?: string; reason?: string }
 
 /** The decision form. Safe takes no risk types; Risky needs at least one; the reason is always required. */
-export function ReviewForm({ review, types, suggestedSeverity, saving, error, onSave, onReload, safeBlocked }: {
+export function ReviewForm({ review, types, suggestedSeverity, saving, error, onSave, onReload, onTouched, safeBlocked }: {
   review: ScanReview
   types: RiskType[]
   suggestedSeverity: ReviewSeverity | null
@@ -18,6 +18,8 @@ export function ReviewForm({ review, types, suggestedSeverity, saving, error, on
   error: { message: string; conflict: boolean } | null
   onSave: (input: ReviewDecisionInput) => void
   onReload: () => void
+  /** This person has changed something in the form. */
+  onTouched: () => void
   /** Why "Safe" is not this person's to choose. */
   safeBlocked?: React.ReactNode
 }) {
@@ -45,7 +47,7 @@ export function ReviewForm({ review, types, suggestedSeverity, saving, error, on
   }
   const toggle = (key: string) => setKeys((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key])
 
-  return <form onSubmit={submit} noValidate aria-label={edit ? 'Edit your decision' : 'Your decision'} className="flex flex-col gap-5">
+  return <form onSubmit={submit} onChange={onTouched} noValidate aria-label={edit ? 'Edit your decision' : 'Your decision'} className="flex flex-col gap-5">
     <fieldset className="m-0 border-0 p-0">
       <legend className="mb-2 text-[length:var(--type-sm)] font-medium">Decision</legend>
       <div role="radiogroup" aria-label="Decision" aria-describedby={errors.decision ? 'decision-error' : undefined} className="grid grid-cols-2 gap-2">
