@@ -46,6 +46,36 @@ def entries(workspace: str) -> list[dict]:
     )
 
 
+def empty(workspace: str) -> str:
+    """Removes what arranging a workspace wrote, so a test sees only its own entries. Only the
+    database owner can, by switching the lock off and on again in one transaction."""
+    sql(f"""
+        begin;
+        alter table {TABLE} disable trigger workspace_audit_log_no_change;
+        delete from {TABLE} where workspace_id = '{uuid.UUID(workspace)}';
+        alter table {TABLE} enable always trigger workspace_audit_log_no_change;
+        commit;
+    """)
+    return workspace
+
+
+@pytest.fixture
+def team(team):
+    empty(team.workspace)
+    return team
+
+
+def written_here(workspace: str) -> list[dict]:
+    """The entries a test wrote through "record" or the membership probe, without those captured for
+    the changes it made to arrange them."""
+    return [
+        row
+        for row in entries(workspace)
+        if row["target_id"] == "code-1"
+        or row["target_label"].endswith((" insert", " update", " delete"))
+    ]
+
+
 def seed(workspace: str, **values) -> str:
     """One entry written by the database owner, for tests that only read. Returns its id."""
     row = {
@@ -203,8 +233,9 @@ def test_entries_outlive_the_workspace_and_the_person_and_nobody_reads_them(team
     assert removed.is_success, removed.text
     assert owner.members("delete-workspace", team.workspace).status_code == 200
 
-    [kept] = entries(team.workspace)
+    kept, *cascaded = entries(team.workspace)
     assert (kept["actor_id"], kept["actor_name"]) == (owner.id, "Admin")
+    assert [row["action"] for row in cascaded] == ["member.removed", "workspace.deleted"]
     assert read(owner, team.workspace).status_code == 403
     assert owner.rest.select("workspace_audit_log", workspace_id=team.workspace) == []
 
@@ -320,7 +351,8 @@ def test_rows_removed_with_their_workspace_are_not_captured_one_by_one(team, db,
 
     assert team.admin.members("delete-workspace", team.workspace).status_code == 200
 
-    assert [row["action"] for row in entries(team.workspace)] == ["policy.created"]
+    deleted = ["policy.created", "workspace.deleted"]
+    assert [row["action"] for row in entries(team.workspace)] == deleted
     # The workspace's own deletion is the one entry that may be written once it is gone.
     sql(
         f"select public.audit_capture('{team.workspace}', 'workspace.deleted', 'workspace', "
@@ -329,10 +361,7 @@ def test_rows_removed_with_their_workspace_are_not_captured_one_by_one(team, db,
     sql(
         f"select public.audit_capture('{team.workspace}', 'member.removed', 'member', 'm', 'Member');"
     )
-    assert [row["action"] for row in entries(team.workspace)] == [
-        "policy.created",
-        "workspace.deleted",
-    ]
+    assert [row["action"] for row in entries(team.workspace)] == [*deleted, "workspace.deleted"]
 
 
 def test_an_entry_that_cannot_be_written_stops_the_action(team, db, probe):
@@ -470,14 +499,14 @@ def test_the_name_is_the_one_the_account_has_now(team, db):
 
     record(db, team.workspace, headers=actor_header(user_id=owner.id))
 
-    assert [row["actor_name"] for row in entries(team.workspace)] == ["Renamed"]
+    assert [row["actor_name"] for row in written_here(team.workspace)] == ["Renamed"]
 
 
 @pytest.mark.parametrize("chosen", ["", "   "], ids=["empty", "blank"])
 def test_the_start_of_an_email_is_never_stored_as_a_name(person, db, chosen):
     local = f"private.address.{uuid.uuid4().hex[:8]}"
     nameless = person(chosen, f"{local}@example.com")
-    workspace = nameless.new_workspace()
+    workspace = empty(nameless.new_workspace())
 
     record(db, workspace, headers=actor_header(user_id=nameless.id))
 
@@ -489,7 +518,7 @@ def test_the_start_of_an_email_is_never_stored_as_a_name(person, db, chosen):
 def test_a_name_someone_chose_is_kept_even_if_their_email_starts_with_it(person, db):
     local = f"sam{uuid.uuid4().hex[:8]}"
     sam = person(local, f"{local}@example.com")
-    workspace = sam.new_workspace()
+    workspace = empty(sam.new_workspace())
 
     record(db, workspace, headers=actor_header(user_id=sam.id))
 
@@ -531,7 +560,7 @@ def membership_probe(team):
 
 
 def acted(workspace: str) -> list[tuple]:
-    return [(row["actor_name"], row["actor_role"]) for row in entries(workspace)]
+    return [(row["actor_name"], row["actor_role"]) for row in written_here(workspace)]
 
 
 def test_the_role_is_the_one_held_when_acting(team, db):
@@ -549,7 +578,7 @@ def test_the_role_is_the_one_held_when_acting(team, db):
     owner.members("set-status", team.workspace, memberId=membership["id"], status="disabled")
     as_(member)
 
-    assert [row["actor_role"] for row in entries(team.workspace)] == [
+    assert [row["actor_role"] for row in written_here(team.workspace)] == [
         "owner",
         "reviewer",
         "security_admin",
@@ -566,7 +595,7 @@ def test_transferring_ownership_records_the_role_held_before(team, db, membershi
         "p_actor_id": owner.id,
         "p_target_member_id": target["id"],
     }
-    before = len(entries(team.workspace))
+    before = len(acted(team.workspace))
 
     response = db.http.post(
         "rpc/transfer_workspace_ownership", json=body, headers=actor_header(user_id=owner.id)
@@ -671,7 +700,9 @@ def test_only_active_owners_and_security_admins_read(team, person, api):
     refused(outsider)
 
     set_role(team, team.member, "security_admin")
-    assert len(items(team.member, team.workspace)) == 1 and table(team.member) == 1
+    # The seeded entry, and the one for the role change: all of them.
+    everything = len(entries(team.workspace))
+    assert len(items(team.member, team.workspace)) == table(team.member) == everything == 2
 
     membership = team.admin.membership_in(team.workspace, team.member)
     disabled = team.admin.members(

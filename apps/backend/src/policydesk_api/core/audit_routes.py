@@ -22,7 +22,7 @@ ACTIONS = frozenset(
     label.created label.edited label.deleted label.merged label.policies_changed
     member.invited member.invite_cancelled member.joined member.invite_declined member.role_changed
     member.disabled member.enabled member.removed member.left member.ownership_transferred
-    member.account_relinked
+    member.account_relinked member.renamed
     join_code.created join_code.revealed join_code.revoked
     api_key.created api_key.revoked
     github.app_created github.connected github.disconnected github.suspended github.unsuspended
@@ -73,7 +73,8 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /auth/sign-up": NotAudited("Creates an account, which is in no workspace yet."),
     "POST /auth/refresh": _SESSION,
     "POST /auth/sign-out": _SESSION,
-    "PATCH /auth/me": _PERSONAL,
+    # A new name is recorded in each workspace the person is active in.
+    "PATCH /auth/me": ("member.renamed",),
     "POST /auth/me/password": _PERSONAL,
     "PUT /me/whats-new": _PERSONAL,
     "PUT /me/preferences": _PERSONAL,
@@ -86,7 +87,8 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /integrations/github/user": _PERSONAL,
     "DELETE /integrations/github/user": _PERSONAL,
     # Policies and labels
-    "POST /policies": ("policy.created",),
+    # A new policy adds its new label names to the library; an update never creates one.
+    "POST /policies": ("policy.created", "label.created"),
     "PUT /policies/{policy_id}": (
         "policy.edited",
         "policy.submitted",

@@ -166,8 +166,12 @@ def put_workspace_rules(
                 "updated_by": user.id,
             }
         )
-    if rows:
-        repo.upsert_rules(get_admin_client(), rows)
+    # A save that changes nothing writes nothing, so the audit log records no change.
+    current = _workspace_rules(user, workspace_id, can_manage=True)
+    effective = {rule["type"]: (rule["enabled"], rule["roles"]) for rule in current["rules"]}
+    if not any((row["enabled"], row["roles"]) != effective[row["event_type"]] for row in rows):
+        return current
+    repo.upsert_rules(get_admin_client(), rows)
     return _workspace_rules(user, workspace_id, can_manage=True)
 
 
