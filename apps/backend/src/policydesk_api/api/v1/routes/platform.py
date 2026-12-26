@@ -2,17 +2,18 @@
 everyone else); /platform/me is the one any signed-in user may read, so the client knows its role."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from policydesk_api.api.dependencies import CurrentUser, PlatformOwner
 from policydesk_api.api.v1.routes.auth import CREDENTIAL_REJECTIONS, discard_session, verify_sign_in
+from policydesk_api.core.validation import reject_nul_bytes
 from policydesk_api.repositories import platform_setup as repository
 from policydesk_api.schemas.repository import StartPlatformGithubAppInput
 from policydesk_api.schemas.update import StartUpdateInput
@@ -54,9 +55,18 @@ class TransferInput(BaseModel):
 
 
 class RateLimitsInput(BaseModel):
-    values: dict
+    values: dict[str, Any]
     version: int = Field(strict=True, ge=1, le=2**31 - 1)
     note: str | None = Field(default=None, max_length=280)
+
+    @field_validator("values")
+    @classmethod
+    def _no_invalid_entries(cls, value: dict[str, Any]) -> dict[str, Any]:
+        for key, item in value.items():
+            reject_nul_bytes(key)
+            if isinstance(item, str):
+                reject_nul_bytes(item)
+        return value
 
 
 class FlagInput(BaseModel):

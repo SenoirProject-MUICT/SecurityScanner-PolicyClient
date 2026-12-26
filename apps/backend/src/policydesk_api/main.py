@@ -1,7 +1,11 @@
 import logging
+from collections.abc import Sequence
+from typing import Any
 from uuid import uuid4
 
 from fastapi import FastAPI
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.requests import Request
@@ -49,6 +53,46 @@ async def handle_postgrest_error(request: Request, exc: APIError):
 async def handle_already_member(request: Request, exc: AlreadyMemberError):
     return JSONResponse(
         status_code=409, content={"detail": exc.detail, "workspaceId": exc.workspace_id}
+    )
+
+
+def _sanitize_validation_value(value: object) -> object:
+    """Replace lone UTF-16 surrogates so JSONResponse can encode validation details as UTF-8."""
+    if isinstance(value, str):
+        return value.encode("utf-8", errors="replace").decode("utf-8")
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    if isinstance(value, list):
+        return [_sanitize_validation_value(item) for item in value]
+    if isinstance(value, tuple):
+        return [_sanitize_validation_value(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            _sanitize_validation_value(key): _sanitize_validation_value(item)
+            for key, item in value.items()
+        }
+    return value
+
+
+def _format_validation_errors(errors: Sequence[Any]) -> list[dict[str, Any]]:
+    encoded = jsonable_encoder(
+        errors,
+        custom_encoder={bytes: lambda value: value.decode("utf-8", errors="replace")},
+    )
+    sanitized = _sanitize_validation_value(encoded)
+    if not isinstance(sanitized, list):
+        return []
+    for item in sanitized:
+        if isinstance(item, dict) and item.get("type") == "string_unicode":
+            item["msg"] = "Input contains an unsupported character."
+    return sanitized
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_validation_error(request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=422,
+        content={"detail": _format_validation_errors(exc.errors())},
     )
 
 

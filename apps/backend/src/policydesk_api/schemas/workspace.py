@@ -23,7 +23,18 @@ class WorkspaceAction(BaseModel):
     invite_id: str | None = None
     expires_in_days: int | None = None
 
-    @field_validator("action", "name", "code", "email", "role", "status")
+    @field_validator(
+        "action",
+        "workspace_id",
+        "name",
+        "code",
+        "email",
+        "role",
+        "status",
+        "member_id",
+        "code_id",
+        "invite_id",
+    )
     @classmethod
     def _no_nul_fields(cls, value: str | None) -> str | None:
         return reject_nul_bytes(value)
