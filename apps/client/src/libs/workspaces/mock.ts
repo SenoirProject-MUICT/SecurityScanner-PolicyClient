@@ -32,7 +32,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     return data.members
       .filter((member) => member.userId === user.id && member.status === 'invited')
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-      .map((member): WorkspaceInvite => ({ inviteId: member.id, workspaceId: member.workspaceId, workspaceName: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', workspaceBannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, workspaceBannerIconUrl: mockBannerCopies(data, member.workspaceId).bannerIconUrl, invitedBy: member.invitedBy ?? '', invitedAt: member.createdAt }))
+      .map((member): WorkspaceInvite => ({ inviteId: member.id, workspaceId: member.workspaceId, workspaceName: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', workspaceBannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, workspaceBannerIconUrl: mockBannerCopies(data, member.workspaceId).bannerIconUrl, workspaceBannerPlaceholder: mockBannerCopies(data, member.workspaceId).bannerPlaceholder, invitedBy: member.invitedBy ?? '', invitedAt: member.createdAt }))
   },
   async acceptInvite(inviteId) {
     await simulateMockLoading()
@@ -350,8 +350,9 @@ export function getMockWorkspaceAccess(workspaceId: string) {
   return { user, role: caller?.role ?? null, activeAdminCount: members.filter((member) => ['owner', 'security_admin'].includes(member.role) && member.status === 'active').length, policyReviewEnabled }
 }
 
-export function getMockWorkspaceBannerUrl(workspaceId: string) {
-  return readData().workspaces.find((workspace) => workspace.id === workspaceId)?.bannerUrl ?? null
+export function getMockWorkspaceBanner(workspaceId: string) {
+  const data = readData()
+  return { bannerUrl: data.workspaces.find((workspace) => workspace.id === workspaceId)?.bannerUrl ?? null, ...mockBannerCopies(data, workspaceId) }
 }
 
 export function setMockPolicyReview(workspaceId: string, enabled: boolean) {

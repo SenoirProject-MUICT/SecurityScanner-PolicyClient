@@ -7,6 +7,8 @@ export type WorkspaceSettings = {
   rejectedCount: number
   /** The workspace's banner image, or null when it has none. */
   bannerUrl: string | null
+  bannerIconUrl?: string | null
+  bannerPlaceholder?: string | null
 }
 
 export type PolicyReviewUpdate = { policyReviewEnabled: boolean; returnedToDraftCount: number }

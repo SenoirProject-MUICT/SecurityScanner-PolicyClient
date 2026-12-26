@@ -56,6 +56,7 @@ export type WorkspaceInvite = {
   /** The workspace's banner, shown as its avatar. */
   workspaceBannerUrl?: string | null
   workspaceBannerIconUrl?: string | null
+  workspaceBannerPlaceholder?: string | null
   invitedAt: string
 }
 
