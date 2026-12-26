@@ -262,9 +262,9 @@ def test_the_invited_person_lists_and_accepts_their_invitation(team, person, db)
 
     assert accepted.json() == {"success": True, "workspaceId": team.workspace}
     assert friend.members("list-invites").json()["invites"] == []
-    membership = db.select(
-        "workspace_memberships", workspace_id=team.workspace, user_id=friend.id
-    )[0]
+    membership = db.select("workspace_memberships", workspace_id=team.workspace, user_id=friend.id)[
+        0
+    ]
     assert friend.members("list-workspaces").json()["workspaces"] == [
         {
             "workspaceId": team.workspace,
