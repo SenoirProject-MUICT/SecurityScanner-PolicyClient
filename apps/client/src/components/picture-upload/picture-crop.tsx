@@ -2,7 +2,7 @@
  * The crop area and its controls, adapted from the image cropper of UploadCN
  * (https://uploadcn.dev/docs/components/image-cropper), MIT License, Copyright (c) 2026 UploadCN contributors.
  */
-import { useRef, type KeyboardEvent, type Ref } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { Minus, Plus, RotateCw } from 'lucide-react'
 import Cropper from 'react-easy-crop'
 import 'react-easy-crop/react-easy-crop.css'
@@ -47,6 +47,17 @@ export function PictureCrop({ boxRef, areaRef, url, behind, name, shape, followi
   onSay: (message: string) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
+  // The library says the picture loaded before React has drawn the crop area, so the focus waits for
+  // the render that follows; then one frame more, after the dialog has had its say about focus.
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    if (!loaded) return
+    const next = requestAnimationFrame(() => {
+      areaRef.current = box.current?.querySelector<HTMLElement>('[role="application"]') ?? null
+      areaRef.current?.focus()
+    })
+    return () => cancelAnimationFrame(next)
+  }, [loaded, areaRef])
   /** The person has dragged, pinched, scrolled or arrowed the picture here. Turning and Reset give it back. */
   const touched = useRef(false)
   const touch = () => { touched.current = true }
@@ -88,10 +99,7 @@ export function PictureCrop({ boxRef, areaRef, url, behind, name, shape, followi
           disableAutomaticStylesInjection
           onCropChange={(next) => { if (!following || touched.current) onPosition(next) }}
           onZoomChange={(next) => { if (!following || touched.current) onZoom(next / base) }}
-          onMediaLoaded={() => requestAnimationFrame(() => {
-            areaRef.current = box.current?.querySelector<HTMLElement>('[role="application"]') ?? null
-            areaRef.current?.focus()
-          })}
+          onMediaLoaded={() => setLoaded(true)}
           cropperProps={{ role: 'application', 'aria-label': `${name}. Arrow keys move, plus and minus zoom, R turns, 0 resets.` }}
           mediaProps={{ draggable: false }}
         />}

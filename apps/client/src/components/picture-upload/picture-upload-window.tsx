@@ -345,8 +345,9 @@ export function PictureUploadWindow({ kind, open, initialFiles, onOpenChange, re
             </ToggleGroup>
             {frame.shownOn && <p>{frame.shownOn}</p>}
           </div>}
+          {/* One per picture and frame: what the hand did to an earlier picture must not count for the next. */}
           <PictureCrop
-            key={frame.key}
+            key={`${picture.url} ${frame.key}`}
             boxRef={boxRef}
             areaRef={areaRef}
             url={picture.url}

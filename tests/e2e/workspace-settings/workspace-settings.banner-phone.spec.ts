@@ -1,6 +1,7 @@
 import { expect, test } from '../support/fixtures'
 import { horizontalOverflow } from '../support/app'
-import { bannerWindow, frameSwitch, openGeneral, pickBanner, picture, preview, saveBanner, savedBanner, smallFrame, wideFrame, zoom } from '../support/banner-picture'
+import { bannerButton, bannerWindow, frameSwitch, nudge, openGeneral, pickBanner, picture, preview, previewColour, saveBanner, savedBanner, smallFrame, wideFrame, zoom } from '../support/banner-picture'
+import { chooseThrough } from '../support/profile-picture'
 import { settleLayout, toast } from '../support/settings'
 
 test.skip(({ mode }) => mode !== 'mock', 'Uploads stay in the mock client; no API is involved.')
@@ -49,5 +50,34 @@ test.describe('Cropping a workspace banner on a phone', () => {
     const saved = await savedBanner(page, workspaceId)
     expect(saved.wide.width / saved.wide.height).toBeCloseTo(16 / 7, 1)
     expect([saved.icon.width, saved.icon.height]).toEqual([384, 384])
+  })
+
+  test('after Choose another, Small follows the new wide frame and closing does not ask @mobile', async ({ page }) => {
+    await openGeneral(page)
+    await settleLayout(page)
+    await pickBanner(page, await picture(page), { phone: true })
+    await expect(wideFrame(page)).toBeVisible()
+    await frameSwitch(page, 'Small').tap()
+    await expect(smallFrame(page)).toBeFocused()
+    await nudge(page, 'ArrowRight', 80)
+    await expect.poll(() => previewColour(page, 'In your workspace list', 0.75)).toBe('red')
+
+    await chooseThrough(page, bannerWindow(page).getByRole('button', { name: 'Choose another' }), await picture(page, 2400, 700, 'second.png'))
+    await expect.poll(() => previewColour(page, 'In your workspace list', 0.75)).toBe('blue')
+    await expect(smallFrame(page)).toBeFocused()
+    await frameSwitch(page, 'Wide').tap()
+    await expect(wideFrame(page)).toBeFocused()
+    await nudge(page, 'ArrowRight', 20)
+    await frameSwitch(page, 'Small').tap()
+    await expect.poll(() => previewColour(page, 'In your workspace list', 0.75)).toBe('red')
+    await frameSwitch(page, 'Wide').tap()
+    await expect(wideFrame(page)).toBeFocused()
+
+    // A second, untouched replacement: nothing to discard.
+    await chooseThrough(page, bannerWindow(page).getByRole('button', { name: 'Choose another' }), await picture(page, 2400, 700, 'third.png'))
+    await expect.poll(() => previewColour(page, 'On All workspaces', 0.75)).toBe('blue')
+    await bannerWindow(page).getByRole('button', { name: 'Close' }).tap()
+    await expect(bannerButton(page)).toBeFocused()
+    await expect(page.getByRole('alertdialog')).toHaveCount(0)
   })
 })

@@ -1,5 +1,5 @@
 import { expect, test } from '../support/fixtures'
-import { dragFiles, makePicture } from '../support/profile-picture'
+import { chooseThrough, dragFiles, makePicture } from '../support/profile-picture'
 import {
   bannerButton, bannerPreview, bannerSquare, bannerWindow, frameSwitch, nudge, openGeneral, pickBanner, picture, preview, previewColour,
   removeButton, saveBanner, savedBanner, seedBanner, smallFrame, storedBanner, wideFrame, WORKSPACE, zoom,
@@ -232,4 +232,55 @@ test.describe('Choosing and cropping a workspace banner', () => {
     await page.keyboard.press('Escape')
     await expect(bannerWindow(page)).toBeHidden()
   })
+})
+
+test.describe('Replacing the picture while the Small frame is open', () => {
+  for (const by of ['dropping another on the window', 'Choose another'] as const) {
+    test(`after ${by}, Small follows the new wide frame and closing does not ask @regression`, async ({ page }) => {
+      await openGeneral(page)
+      await pickBanner(page, await picture(page))
+      await expect(wideFrame(page)).toBeFocused()
+      await frameSwitch(page, 'Small').click()
+      await expect(smallFrame(page)).toBeFocused()
+      // Moved by hand to the red side.
+      await nudge(page, 'ArrowRight', 80)
+      await expect.poll(() => previewColour(page, 'In the sidebar', 0.75)).toBe('red')
+
+      const next = await picture(page, 2400, 700, 'second.png')
+      if (by === 'Choose another') {
+        await bannerWindow(page).getByRole('button', { name: 'Choose another' }).click()
+        await chooseThrough(page, bannerWindow(page).getByRole('button', { name: 'Browse files' }), next)
+      } else await dragFiles(page, bannerWindow(page), 'drop', [next])
+      // The new picture starts in the middle again, and the crop has the focus.
+      await expect.poll(() => previewColour(page, 'In the sidebar', 0.75)).toBe('blue')
+      await expect(smallFrame(page)).toBeFocused()
+
+      await frameSwitch(page, 'Wide').click()
+      await expect(wideFrame(page)).toBeFocused()
+      await nudge(page, 'ArrowRight', 20)
+      await expect.poll(() => previewColour(page, 'In the sidebar', 0.75)).toBe('red')
+    })
+
+    test(`an untouched replacement after ${by} closes without asking @regression`, async ({ page }) => {
+      await openGeneral(page)
+      await pickBanner(page, await picture(page))
+      await expect(wideFrame(page)).toBeFocused()
+      await frameSwitch(page, 'Small').click()
+      await expect(smallFrame(page)).toBeFocused()
+      await nudge(page, 'ArrowRight', 80)
+      await expect.poll(() => previewColour(page, 'In the sidebar', 0.75)).toBe('red')
+      const next = await picture(page, 2400, 700, 'second.png')
+      if (by === 'Choose another') {
+        await bannerWindow(page).getByRole('button', { name: 'Choose another' }).click()
+        await chooseThrough(page, bannerWindow(page).getByRole('button', { name: 'Browse files' }), next)
+      } else await dragFiles(page, bannerWindow(page), 'drop', [next])
+      await expect.poll(() => previewColour(page, 'In the sidebar', 0.75)).toBe('blue')
+      await expect(smallFrame(page)).toBeFocused()
+
+      await page.keyboard.press('Escape')
+      // With nothing asked, the focus is back on the button that opened the window.
+      await expect(bannerButton(page)).toBeFocused()
+      await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    })
+  }
 })

@@ -99,6 +99,23 @@ test.describe('Account profile photo', () => {
     await expect(cropFrame(page)).toHaveCount(0)
   })
 
+  test('replacing the picture keeps the focus on the crop @regression', async ({ page }) => {
+    await openAccount(page)
+    await pickInWindow(page, await png(page))
+    await expect(cropFrame(page)).toBeFocused()
+    const zoom = pictureWindow(page).getByRole('slider', { name: 'Zoom' })
+    // Focus is on the slider when the next picture arrives; its zoom starting over says it has.
+    await zoom.fill('1.5')
+    await zoom.focus()
+    await dragFiles(page, pictureWindow(page), 'drop', [await png(page, 900, 900, 'second.png')])
+    await expect(zoom).toHaveValue('1')
+    await expect(cropFrame(page)).toBeFocused()
+
+    await pictureWindow(page).getByRole('button', { name: 'Choose another' }).click()
+    await chooseThrough(page, pictureWindow(page).getByRole('button', { name: 'Browse files' }), await png(page, 700, 700, 'third.png'))
+    await expect(cropFrame(page)).toBeFocused()
+  })
+
   test('takes a picture dropped or pasted in the window, one at a time @regression', async ({ page }) => {
     await photoButton(page).click()
     const window = pictureWindow(page)
