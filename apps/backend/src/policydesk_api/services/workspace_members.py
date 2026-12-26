@@ -16,7 +16,7 @@ from postgrest.exceptions import APIError
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import ASSIGNABLE_ROLES, OWNER, REVIEWER, SECURITY_ADMIN
-from policydesk_api.core.picture_links import banner_link
+from policydesk_api.core.picture_links import banner_fields
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import audit_log
 from policydesk_api.schemas.workspace import WorkspaceAction
@@ -111,7 +111,7 @@ def execute_workspace_member_action(
             admin.table("workspaces")
             .update({"name": name, "updated_at": datetime.now(UTC).isoformat()})
             .eq("id", workspace_id)
-            .select("id,name,banner_url")
+            .select("id,name,banner_url,banner_placeholder")
             .maybe_single()
             .execute()
         )
@@ -121,7 +121,9 @@ def execute_workspace_member_action(
             "workspace": {
                 "workspaceId": result["id"],
                 "name": result["name"],
-                "bannerUrl": banner_link(result["id"], result.get("banner_url")),
+                **banner_fields(
+                    result["id"], result.get("banner_url"), result.get("banner_placeholder")
+                ),
             }
         }
 
@@ -757,7 +759,7 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
         first["is_default"] = True
     names = (
         admin.table("workspaces")
-        .select("id,name,banner_url")
+        .select("id,name,banner_url,banner_placeholder")
         .in_("id", [row["workspace_id"] for row in rows])
         .execute()
         .data
@@ -769,9 +771,7 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
         {
             "workspaceId": row["workspace_id"],
             "name": (by_id.get(row["workspace_id"]) or {}).get("name", "Workspace"),
-            "bannerUrl": banner_link(
-                row["workspace_id"], (by_id.get(row["workspace_id"]) or {}).get("banner_url")
-            ),
+            **_banner_of(row["workspace_id"], by_id),
             "role": row["role"],
             "isDefault": row["is_default"],
             "canLeave": row["role"] != OWNER,
@@ -779,6 +779,21 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
         }
         for row in rows
     ]
+
+
+def _banner_of(workspace_id: str, rows: dict[str, dict]) -> dict:
+    row = rows.get(workspace_id) or {}
+    return banner_fields(workspace_id, row.get("banner_url"), row.get("banner_placeholder"))
+
+
+def _invite_banner(workspace_id: str, rows: dict[str, dict]) -> dict:
+    """The same three fields under the names an invite uses for its workspace."""
+    banner = _banner_of(workspace_id, rows)
+    return {
+        "workspaceBannerUrl": banner["bannerUrl"],
+        "workspaceBannerIconUrl": banner["bannerIconUrl"],
+        "workspaceBannerPlaceholder": banner["bannerPlaceholder"],
+    }
 
 
 def _workspace_stats(admin: Any, workspace_ids: list[str]) -> dict[str, dict[str, Any]]:
@@ -957,7 +972,7 @@ def _list_invites(admin: Any, user: AuthenticatedUser) -> list[dict]:
         row["id"]: row
         for row in (
             admin.table("workspaces")
-            .select("id,name,banner_url")
+            .select("id,name,banner_url,banner_placeholder")
             .in_("id", [row["workspace_id"] for row in rows])
             .execute()
             .data
@@ -985,10 +1000,7 @@ def _list_invites(admin: Any, user: AuthenticatedUser) -> list[dict]:
             "inviteId": row["id"],
             "workspaceId": row["workspace_id"],
             "workspaceName": workspace_rows.get(row["workspace_id"], {}).get("name", "Workspace"),
-            "workspaceBannerUrl": banner_link(
-                row["workspace_id"],
-                workspace_rows.get(row["workspace_id"], {}).get("banner_url"),
-            ),
+            **_invite_banner(row["workspace_id"], workspace_rows),
             "invitedBy": inviters.get((row.get("invited_by"), row["workspace_id"]), ""),
             "invitedByAvatarUrl": inviter_avatars.get(row.get("invited_by") or ""),
             "invitedAt": row["created_at"],

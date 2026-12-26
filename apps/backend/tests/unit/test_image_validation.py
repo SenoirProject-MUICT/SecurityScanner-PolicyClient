@@ -60,7 +60,7 @@ def test_an_oversized_avatar_is_rejected_before_it_is_stored():
         images.validate_image(oversized, max_bytes=images.AVATAR_MAX_BYTES, label="Profile picture")
 
     assert refused.value.status_code == 422
-    assert "2 MB" in refused.value.detail
+    assert "10 MB" in refused.value.detail
 
 
 def test_an_oversized_banner_is_rejected_before_it_is_stored():
@@ -71,7 +71,7 @@ def test_an_oversized_banner_is_rejected_before_it_is_stored():
         )
 
     assert refused.value.status_code == 422
-    assert "4 MB" in refused.value.detail
+    assert "10 MB" in refused.value.detail
 
 
 def test_an_image_exactly_at_the_size_limit_is_accepted():

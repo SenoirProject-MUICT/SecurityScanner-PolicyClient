@@ -15,9 +15,25 @@ def get_banner_url(client: Any, workspace_id: str) -> str | None:
     return response.data.get("banner_url")
 
 
-def set_banner_url(client: Any, workspace_id: str, banner_url: str) -> None:
-    client.table("workspaces").update({"banner_url": banner_url}).eq("id", workspace_id).execute()
+def get_banner(client: Any, workspace_id: str) -> dict:
+    response = (
+        client.table("workspaces")
+        .select("banner_url,banner_placeholder")
+        .eq("id", workspace_id)
+        .maybe_single()
+        .execute()
+    )
+    return (response.data if response is not None else None) or {}
+
+
+def set_banner_url(
+    client: Any, workspace_id: str, banner_url: str, placeholder: str | None
+) -> None:
+    # One update: the audit log gets one entry, and the two never disagree.
+    values = {"banner_url": banner_url, "banner_placeholder": placeholder}
+    client.table("workspaces").update(values).eq("id", workspace_id).execute()
 
 
 def clear_banner_url(client: Any, workspace_id: str) -> None:
-    client.table("workspaces").update({"banner_url": None}).eq("id", workspace_id).execute()
+    values = {"banner_url": None, "banner_placeholder": None}
+    client.table("workspaces").update(values).eq("id", workspace_id).execute()

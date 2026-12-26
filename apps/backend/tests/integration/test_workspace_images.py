@@ -4,6 +4,8 @@ import base64
 
 import httpx
 
+from tests.support import pictures
+
 API = "/api/v1"
 
 PNG_1PX = base64.b64decode(
@@ -51,7 +53,7 @@ def test_an_admin_uploads_replaces_and_deletes_the_banner(team, db):
 
     deleted = team.admin.delete(banner_route(workspace_id))
     assert deleted.status_code == 200
-    assert deleted.json() == {"bannerUrl": None}
+    assert deleted.json() == {"bannerUrl": None, "bannerIconUrl": None, "bannerPlaceholder": None}
     listed = team.admin.members("list-workspaces").json()["workspaces"]
     assert next(row for row in listed if row["workspaceId"] == workspace_id)["bannerUrl"] is None
     assert not public_loads(second_url)
@@ -59,7 +61,7 @@ def test_an_admin_uploads_replaces_and_deletes_the_banner(team, db):
     assert rows[0]["banner_url"] is None
 
 
-JPEG = b"\xff\xd8\xff\xe0" + b"0" * 32
+JPEG = pictures.jpeg()
 
 
 def test_a_row_saved_with_a_full_address_still_loads_and_is_removed(team, db):
@@ -99,12 +101,12 @@ def test_an_outsider_and_an_unknown_workspace_are_refused(team, person):
 
 
 def test_banner_validation_is_enforced_on_the_server(team):
-    too_large = PNG_1PX + b"0" * (4 * 1024 * 1024 - len(PNG_1PX) + 1)
+    too_large = PNG_1PX + b"0" * (10 * 1024 * 1024 - len(PNG_1PX) + 1)
     for content, expected in [
         (b"just text", "Workspace banner must be a PNG, JPEG, or WebP image."),
         (GIF, "Workspace banner must be a PNG, JPEG, or WebP image."),
         (b"", "The selected file is empty."),
-        (too_large, "Workspace banner must be 4 MB or smaller."),
+        (too_large, "Workspace banner must be 10 MB or smaller."),
     ]:
         refused = upload(team.admin, team.workspace, content)
         assert refused.status_code == 422, refused.text
@@ -119,3 +121,33 @@ def test_banner_endpoints_need_a_signed_in_user(api, team):
         == 401
     )
     assert api.delete(f"{API}{banner_route(team.workspace)}").status_code == 401
+
+
+def test_only_converted_copies_are_stored_and_listed(team, db):
+    workspace_id = team.workspace
+
+    uploaded = upload(team.admin, workspace_id, pictures.phone_photo(), "phone.jpg").json()
+
+    wide, icon = uploaded["bannerUrl"], uploaded["bannerIconUrl"]
+    assert wide.endswith("-wide.webp") and icon == wide.replace("-wide.webp", "-icon.webp")
+    for url in (wide, icon):
+        served = httpx.get(url, timeout=20)
+        assert served.headers["content-type"] == "image/webp"
+        assert b"Exif" not in served.content and b"Secret" not in served.content
+    row = db.select("workspaces", id=workspace_id)[0]
+    assert row["banner_placeholder"] == uploaded["bannerPlaceholder"]
+    listed = team.admin.members("list-workspaces").json()["workspaces"]
+    entry = next(item for item in listed if item["workspaceId"] == workspace_id)
+    for key in ("bannerUrl", "bannerIconUrl", "bannerPlaceholder"):
+        assert entry[key] == uploaded[key]
+        assert team.admin.get("/workspace-settings", workspace_id).json()[key] == uploaded[key]
+
+    # A picture that cannot be converted changes nothing.
+    broken = upload(team.admin, workspace_id, b"\x89PNG\r\n\x1a\n" + b"0" * 64)
+    assert broken.status_code == 422, broken.text
+    assert db.select("workspaces", id=workspace_id)[0] == row
+    assert public_loads(wide) and public_loads(icon)
+
+    assert team.admin.delete(banner_route(workspace_id)).status_code == 200
+    assert not public_loads(wide) and not public_loads(icon)
+    assert db.select("workspaces", id=workspace_id)[0]["banner_placeholder"] is None

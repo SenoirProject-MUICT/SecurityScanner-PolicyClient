@@ -3,17 +3,25 @@ from typing import Annotated
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from policydesk_api.api.dependencies import CurrentUser
+from policydesk_api.api.upload_limit import PictureUploadRoute
 from policydesk_api.core.images import BANNER_MAX_BYTES
 from policydesk_api.services import workspace_images as service
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
 
 
-@router.post("/{workspace_id}/banner")
 def upload_banner(
     workspace_id: str, file: Annotated[UploadFile, File()], user: CurrentUser
 ) -> dict:
     return service.upload_banner(user, workspace_id, _read_upload(file))
+
+
+router.add_api_route(
+    "/{workspace_id}/banner",
+    upload_banner,
+    methods=["POST"],
+    route_class_override=PictureUploadRoute,
+)
 
 
 @router.delete("/{workspace_id}/banner")
@@ -27,5 +35,5 @@ def _read_upload(file: UploadFile) -> bytes:
     data = file.file.read(BANNER_MAX_BYTES + 1)
     file.file.close()
     if len(data) > BANNER_MAX_BYTES:
-        raise HTTPException(status_code=422, detail="Workspace banner must be 4 MB or smaller.")
+        raise HTTPException(status_code=422, detail="Workspace banner must be 10 MB or smaller.")
     return data
