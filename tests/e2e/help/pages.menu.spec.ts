@@ -52,7 +52,7 @@ test.describe('Help site: menu from the files', () => {
   test('the menu lists topics and pages in the order the files give @smoke', async ({ page }) => {
     await openArticle(page, '/help/sample', 'Every element, one system')
 
-    await expect(topics(page).getByRole('link')).toHaveText(['Scanner', 'API', 'Sample'])
+    await expect(topics(page).getByRole('link')).toHaveText(['Scanner', 'API', 'Audit log', 'Sample'])
     await expect(pageMenu(page).getByRole('link')).toHaveText(['Every element', 'Hostile text', 'Shapes'])
     await expect(topics(page).getByRole('link', { name: 'Sample' })).toHaveAttribute('aria-current', 'page')
     await expect(pageMenu(page).getByRole('link', { name: 'Every element' })).toHaveAttribute('aria-current', 'page')
@@ -84,7 +84,7 @@ test.describe('Help site: menu from the files', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible()
     await expect(page).toHaveURL(/\/help$/)
     const main = page.getByRole('main')
-    await expect(main.getByRole('heading', { level: 2 })).toHaveText(['Scanner', 'API', 'Sample'])
+    await expect(main.getByRole('heading', { level: 2 })).toHaveText(['Scanner', 'API', 'Audit log', 'Sample'])
     await expect(main.getByRole('listitem').filter({ hasText: 'Read policies a page at a time' })).toContainText('Use a regular key and your workspace ID.')
     await helpHeader(page).getByRole('link', { name: 'Zentra Help' }).click()
     await main.getByRole('link', { name: 'Shapes that real pages use' }).click()
