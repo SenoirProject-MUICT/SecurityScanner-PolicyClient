@@ -20,15 +20,21 @@ const openScanned = (page: Page, workspaceId: string, storage?: Record<string, s
 
 /** Opens the pull request with no scan yet and the clock paused, so each read happens only when asked. */
 async function openScannedPaused(page: Page, workspaceId: string, storage: Record<string, string> = {}) {
+  // Hold the first scan read while navigating on real time so lazy routes load normally without a quick poll slipping ahead.
   await connectMock(page, workspaceId)
-  await setMockStorage(page, { 'mock-scenario:scans': 'none', ...storage })
-  await page.clock.pauseAt(Date.now() + 60_000)
+  await setMockStorage(page, { 'mock-scenario:scans': 'none', 'mock-delay:pull-request-scans': '600000', ...storage })
   await page.getByRole('link', { name: /policydesk-web/ }).click()
-  await page.clock.runFor(500)
   await page.getByRole('link').filter({ hasText: title }).click()
-  await page.clock.runFor(500)
+  await expect(page.getByRole('tab', { name: /^Pipeline\b/ })).toBeVisible()
+  const mountedAt = await page.evaluate(() => Date.now())
   await openPullTab(page, 'Pipeline')
-  await page.clock.runFor(500)
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5_000)
+  await setMockStorage(page, { 'mock-delay:pull-request-scans': '' })
+  const pausedAt = await page.evaluate(() => Date.now())
+  // Jump to 1 s before the held first read finishes (any 3 s poll tick there is a no-op while it is in flight),
+  // then step across it so the first read settles and TanStack Query's setTimeout(0) notification flushes to React.
+  await page.clock.fastForward(mountedAt + 599_000 - pausedAt)
+  await page.clock.runFor(1_200)
 }
 
 /** Lets the next quick reads happen, one every three seconds. */

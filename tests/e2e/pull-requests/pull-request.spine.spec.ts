@@ -6,7 +6,7 @@ test.skip(({ mode }) => mode !== 'mock', 'mock data only')
 
 async function openFailing(page: import('@playwright/test').Page, workspaceId: string) {
   await connectMock(page, workspaceId)
-  await page.goto(`/${workspaceId}/repositories`)
+  await page.goto(`/${workspaceId}/repositories?view=open`)
   await page.getByRole('link').filter({ hasText: 'Expire stale sessions on the client' }).click()
   await expect(page.getByRole('region', { name: 'Merge status' })).toBeVisible()
 }

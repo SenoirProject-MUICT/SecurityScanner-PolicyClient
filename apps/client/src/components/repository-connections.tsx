@@ -31,7 +31,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import type { RepositoryConnection } from '@/libs/repositories'
 import { whatCameBack } from '@/libs/disconnected-history/came-back'
 
-type AreaView = 'open' | 'merged' | 'repositories'
+type AreaView = 'repositories' | 'open' | 'merged'
 
 type RepositoryConnectionsProps = {
   /** Where focus goes once a picker or finishing step has gone. */
@@ -67,8 +67,12 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
   const keptFailed = Boolean(kept.error) && !hasKept
   // With nothing disconnected, the same address shows the live list.
   const showKept = params.get('show') === 'disconnected' && (hasKept || kept.isLoading || keptFailed)
-  // The disconnected list's address opens its tab with or without ?view.
-  const view: AreaView = paramView === 'merged' || paramView === 'repositories' ? paramView : showKept ? 'repositories' : 'open'
+  const hasPullRequestFilter = ['repo', 'checks', 'author', 'drafts', 'q'].some((key) => params.has(key))
+  const view: AreaView = paramView === 'open' || paramView === 'merged' || paramView === 'repositories'
+    ? paramView
+    : showKept || !hasPullRequestFilter
+      ? 'repositories'
+      : 'open'
 
   const repositories = accounts.flatMap((account) => account.repositories).filter((repository) => repository.isLinked)
   const problems = accounts.map((account) => ({ account, problem: connectionProblem(account, now) }))
@@ -188,22 +192,22 @@ export function RepositoryConnections({ focusOn, failure, onDismissFailure, link
               const nextParams = new URLSearchParams(current)
               // Filters belong to the pull request list; the address of the other views stays clean.
               for (const key of ['repo', 'checks', 'author', 'drafts', 'q', 'show']) nextParams.delete(key)
-              if (next === 'open') nextParams.delete('view'); else nextParams.set('view', String(next))
+              if (next === 'repositories') nextParams.delete('view'); else nextParams.set('view', String(next))
               return nextParams
             })}>
               <TabsList variant="line" className="mb-4 w-full justify-start border-b">
+                <TabsTrigger value="repositories">Repositories <span className="ml-1 text-muted-foreground tabular-nums">{repositories.length}</span></TabsTrigger>
                 <TabsTrigger value="open">Open <span className="ml-1 text-muted-foreground tabular-nums">{total}<span className="sr-only"> pull requests</span></span></TabsTrigger>
                 <TabsTrigger value="merged">Merged{mergedCount !== null && <> <span className="ml-1 text-muted-foreground tabular-nums">{mergedCount}<span className="sr-only"> pull {mergedCount === 1 ? 'request' : 'requests'}</span></span></>}</TabsTrigger>
-                <TabsTrigger value="repositories">Repositories <span className="ml-1 text-muted-foreground tabular-nums">{repositories.length}</span></TabsTrigger>
               </TabsList>
-              <TabsContent value="open">{notice}<AllPullRequests state="open" linkedRepositoryIds={linkedIds} isImporting={isImporting} syncKey={syncKey} sharedNames={sharedNames} /></TabsContent>
-              <TabsContent value="merged">{notice}<AllPullRequests state="merged" linkedRepositoryIds={linkedIds} isImporting={isImporting} syncKey={syncKey} sharedNames={sharedNames} /></TabsContent>
               <TabsContent value="repositories">
                 {showKept ? keptList(keptSwitch) : <>
                   {keptSwitch && <div className="mb-4">{keptSwitch}</div>}
                   <RepositoryList repositories={repositories} returnedScans={cameBack?.scansByRepository} oldIds={oldIds} isSyncing={isSyncing} now={now} notice={notice} />
                 </>}
               </TabsContent>
+              <TabsContent value="open">{notice}<AllPullRequests state="open" linkedRepositoryIds={linkedIds} isImporting={isImporting} syncKey={syncKey} sharedNames={sharedNames} /></TabsContent>
+              <TabsContent value="merged">{notice}<AllPullRequests state="merged" linkedRepositoryIds={linkedIds} isImporting={isImporting} syncKey={syncKey} sharedNames={sharedNames} /></TabsContent>
             </Tabs>
           : importing ? <RepositoryListSkeleton />
           : showKept ? keptList(keptSwitch)
