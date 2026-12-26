@@ -71,9 +71,12 @@ test.describe('Both cards in the sidebar', () => {
 
   test('are 224 px wide inside the sidebar, and the folded row is 36 px @regression', async ({ page }) => {
     await bothCards(page)
-    const box = await setupCard(page).boundingBox()
-    const sidebar = await page.locator('[data-slot="sidebar-inner"]').boundingBox()
-    expect(Math.round(box!.width)).toBe(Math.round(sidebar!.width - 16))
+    // Read both widths in one layout pass. Separate boundingBox() calls are separate round trips,
+    // and the sidebar animates its width for about 200 ms after the workspace opens, so the two
+    // reads can land on different frames and disagree by a pixel.
+    const [cardEl, sidebarEl] = await Promise.all([setupCard(page).elementHandle(), page.locator('[data-slot="sidebar-inner"]').elementHandle()])
+    const [cardWidth, sidebarWidth] = await page.evaluate(([card, sidebar]: Element[]) => [card, sidebar].map((el) => el.getBoundingClientRect().width), [cardEl!, sidebarEl!])
+    expect(Math.round(cardWidth)).toBe(Math.round(sidebarWidth - 16))
   })
 
   test('fold to markers in the collapsed rail, and a marker opens its card beside it @regression', async ({ page }) => {
