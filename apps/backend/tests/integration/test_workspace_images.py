@@ -4,6 +4,7 @@ import base64
 
 import httpx
 
+from tests.integration.test_audit_log import TABLE, sql
 from tests.support import pictures
 
 API = "/api/v1"
@@ -151,3 +152,45 @@ def test_only_converted_copies_are_stored_and_listed(team, db):
     assert team.admin.delete(banner_route(workspace_id)).status_code == 200
     assert not public_loads(wide) and not public_loads(icon)
     assert db.select("workspaces", id=workspace_id)[0]["banner_placeholder"] is None
+
+
+def test_a_second_file_gives_the_square_copy(team, db):
+    workspace_id = team.workspace
+    wide_file = pictures.png((600, 200), pictures.BLUE)
+
+    def both(icon: bytes):
+        return team.admin.post(
+            banner_route(workspace_id),
+            files={
+                "file": ("wide.png", wide_file, "image/png"),
+                "icon": ("small.png", icon, "image/png"),
+            },
+        )
+
+    def colour(url: str):
+        image = pictures.opened(httpx.get(url, timeout=20).content).convert("RGB")
+        return image.getpixel((image.width // 2, image.height // 2))
+
+    def entries() -> int:
+        return int(
+            sql(
+                f"select count(*) from {TABLE} "
+                f"where workspace_id = '{workspace_id}' and action = 'workspace.banner_changed'"
+            )
+        )
+
+    before = entries()
+    uploaded = both(pictures.png((300, 300), pictures.RED))
+    assert uploaded.status_code == 200, uploaded.text
+    urls = uploaded.json()
+    assert pictures.close_to(colour(urls["bannerUrl"]), pictures.BLUE)
+    assert pictures.close_to(colour(urls["bannerIconUrl"]), pictures.RED)
+    assert entries() == before + 1
+
+    row = db.select("workspaces", id=workspace_id)[0]
+    refused = both(b"just text")
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"] == "Small workspace banner must be a PNG, JPEG, or WebP image."
+    assert db.select("workspaces", id=workspace_id)[0] == row
+    assert public_loads(urls["bannerUrl"]) and public_loads(urls["bannerIconUrl"])
+    assert entries() == before + 1
