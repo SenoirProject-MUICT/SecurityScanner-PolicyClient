@@ -96,7 +96,7 @@ export function WorkspaceInviteList({ className = '' }: Props) {
         ? <div className="workspace-invite-list" aria-hidden="true">{[0, 1].map((row) => <div className="workspace-invite is-loading" key={row}><Skeleton className="workspace-invite-tile" /><div className="workspace-invite-copy"><Skeleton className="workspace-invite-title-line" /><Skeleton className="workspace-invite-meta-line" /></div></div>)}</div>
         : invites.length > 0 && <ul className="workspace-invite-list">
           {invites.map((invite) => <li className="workspace-invite" key={invite.inviteId}>
-            <Avatar name={displayWorkspaceName(invite.workspaceName)} src={invite.workspaceBannerUrl} shape="workspace" size={40} className="workspace-invite-tile" />
+            <Avatar name={displayWorkspaceName(invite.workspaceName)} src={invite.workspaceBannerIconUrl || invite.workspaceBannerUrl} shape="workspace" size={40} className="workspace-invite-tile" />
             <div className="workspace-invite-copy">
               <strong className="workspace-invite-workspace">{displayWorkspaceName(invite.workspaceName)}</strong>
               <p className="workspace-invite-meta">

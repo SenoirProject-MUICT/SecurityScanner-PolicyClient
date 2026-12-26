@@ -46,6 +46,8 @@ test('@regression the LAN web client passes on picture files and nothing else of
     const pictures = [
       '/storage/v1/object/public/avatars/0f8a-1/9b2c-3.png',
       '/storage/v1/object/public/workspace-banners/0f8a-1/9b2c-3.webp',
+      // Converted pictures sit one folder deeper: <owner>/<upload>/<size>.webp
+      '/storage/v1/object/public/workspace-banners/0f8a-1/9b2c-3/wide.webp',
     ]
     for (const picture of pictures) expect(await rawGet(port, picture)).toBe('from-storage')
     expect(reached).toEqual(pictures)
@@ -60,6 +62,8 @@ test('@regression the LAN web client passes on picture files and nothing else of
       '/storage/v1/object/public/avatars/0f8a-1/9b2c-3.png/../../../../../rest/v1/profiles',
       '/storage/v1/object/public/avatars/0f8a-1/9b2c-3.png?download=../x',
       '/x/storage/v1/object/public/avatars/0f8a-1/9b2c-3.png',
+      '/storage/v1/object/public/avatars/0f8a-1/a/b/c.png',
+      '/storage/v1/object/public/avatars/0f8a-1/../wide.webp',
     ]
     for (const other of others) await rawGet(port, other)
     expect(reached).toEqual(pictures)

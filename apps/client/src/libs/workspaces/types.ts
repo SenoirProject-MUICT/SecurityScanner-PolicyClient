@@ -6,6 +6,10 @@ export type WorkspaceOption = {
   name: string
   /** The workspace's banner image, or null when it has none. */
   bannerUrl: string | null
+  /** The banner as a small square, for menus. Missing for pictures saved before there was one. */
+  bannerIconUrl?: string | null
+  /** A tiny blurred copy of the banner as a data: URL; null for transparent and older pictures. */
+  bannerPlaceholder?: string | null
   role: WorkspaceRole
   isDefault: boolean
   /** Active members, or null when the server did not say. */
@@ -51,6 +55,7 @@ export type WorkspaceInvite = {
   invitedByAvatarUrl?: string | null
   /** The workspace's banner, shown as its avatar. */
   workspaceBannerUrl?: string | null
+  workspaceBannerIconUrl?: string | null
   invitedAt: string
 }
 
