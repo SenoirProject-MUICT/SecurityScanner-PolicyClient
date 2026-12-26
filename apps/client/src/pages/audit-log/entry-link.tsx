@@ -73,7 +73,8 @@ function ReviewLink({ id }: { id: string }) {
 
 function RepositoryLink({ id, name }: { id: string; name: string }) {
   const { connections } = useRepositoryConnections()
-  const found = connections.flatMap((connection) => connection.repositories).find((repository) => repository.id === id || repository.fullName === name)
+  // An unlinked repository has no page: it says the repository is not available.
+  const found = connections.flatMap((connection) => connection.repositories).find((repository) => repository.isLinked && (repository.id === id || repository.fullName === name))
   return found ? <Open to={`/repositories/${encodeURIComponent(found.id)}`}>Open repository</Open> : null
 }
 

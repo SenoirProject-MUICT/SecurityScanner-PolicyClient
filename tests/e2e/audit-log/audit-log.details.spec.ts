@@ -9,6 +9,25 @@ const roleChange = /Owen Hart changed Priya Nair’s role/
 const decision = /Mina Sato marked the scan of payments-api #214 as risky/
 
 test.describe('Audit log entry details', () => {
+  test('offers to open a repository only while it is linked @regression', async ({ page }) => {
+    const change = (id: string, name: string) => auditEntry({ id, at: `2026-12-26T07:0${id}:00Z`, action: 'scanner.trust_changed', label: `acme/${name}`, targetId: `repo-${name}`, details: { before: { enabled: true }, after: { enabled: false } } })
+    const { workspaceId } = await openAuditLog(page, { entries: [change('2', 'linked'), change('1', 'unlinked')] })
+    await page.evaluate((workspaceId) => {
+      const repository = (name: string, isLinked: boolean) => ({ id: `repo-${name}`, connectionId: 'c1', name, owner: 'acme', fullName: `acme/${name}`, isLinked })
+      const connection = { id: 'c1', workspaceId, provider: 'github', installationId: 1, accountLogin: 'acme', status: 'active', connectedAt: '2026-12-01T00:00:00Z', lastSyncedAt: '2026-12-01T00:00:00Z', repositories: [repository('linked', true), repository('unlinked', false)] }
+      localStorage.setItem('policy-desk.repositories.v2', JSON.stringify({ [workspaceId]: { connection, requests: [] } }))
+    }, workspaceId)
+    await page.reload()
+
+    const linked = /for acme\/linked/
+    const unlinked = /for acme\/unlinked/
+    await row(page, linked).click()
+    await row(page, unlinked).click()
+    await expect(entryItem(page, linked).getByRole('link', { name: 'Open repository' })).toBeVisible()
+    await expect(entryItem(page, unlinked).getByRole('button', { name: /All entries about/ })).toBeVisible()
+    await expect(entryItem(page, unlinked).getByRole('link', { name: 'Open repository' })).toHaveCount(0)
+  })
+
   test('says in plain words that submitting took a policy out of force @regression', async ({ page }) => {
     const details = { version: 2, before: { status: 'active' }, after: { status: 'pending' } }
     await openAuditLog(page, { entries: [auditEntry({ id: '1900', at: '2026-12-26T07:00:00Z', action: 'policy.submitted', label: 'No secrets', details })] })
