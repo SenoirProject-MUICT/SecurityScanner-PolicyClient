@@ -7,7 +7,7 @@ Zentra updates from [GitHub releases](https://github.com/SenoirProject-MUICT/Sec
 
 ## What the updater does
 
-It downloads that release's tag, runs `pnpm install:all` and a build, and, if the release adds migrations, backs up the local database before applying them. If any step fails, or the new version does not start, it puts the previous version and database back and says what happened. Your `.env` files are not touched. The log is in `.update/update.log`, and the last three database backups are in `.update/backups/` (they contain your data).
+It downloads that release's tag, runs `pnpm install:all` and a build, and, if the release adds migrations, backs up the local database before applying them. If any step fails, or the new version does not start, it puts the previous version and database back and says what happened. When the database backup is restored, anything saved after it was made, audit log entries included, is lost. Your `.env` files are not touched. The log is in `.update/update.log`, and the last three database backups are in `.update/backups/` (they contain your data).
 
 It refuses, and shows the steps to do by hand, when:
 
