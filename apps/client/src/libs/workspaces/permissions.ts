@@ -139,3 +139,8 @@ export function canSetUpScanner(role: WorkspaceRole | null | undefined): boolean
 export function canAccessTrainingData(role: WorkspaceRole | null | undefined): boolean {
   return isWriter(role)
 }
+
+/** Reading and downloading the audit log: security admins and the owner, as the server allows. */
+export function canReadAuditLog(role: WorkspaceRole | null | undefined): boolean {
+  return isWriter(role)
+}

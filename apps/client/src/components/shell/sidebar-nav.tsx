@@ -14,7 +14,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { navigationGroups, type NavigationGroup } from '@/constants/navigation'
 import { useFeatures } from '@/libs/features/hooks'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
-import { canAccessTrainingData, canDraftWithAI, canReviewScans } from '@/libs/workspaces/permissions'
+import { canAccessTrainingData, canDraftWithAI, canReadAuditLog, canReviewScans } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 
 const closedSectionsKey = 'zentra-sidebar-closed'
@@ -32,8 +32,11 @@ export function SidebarNav({ workspaceId }: { workspaceId: string }) {
       items: group.items.filter(({ to }) =>
         (to !== '/assistant' || canDraftWithAI(role)) &&
         (to !== '/security-reviews' || canReviewScans(role)) &&
-        (to !== '/training-data' || canAccessTrainingData(role))),
+        (to !== '/training-data' || canAccessTrainingData(role)) &&
+        (to !== '/audit-log' || canReadAuditLog(role))),
     }))
+    // A heading with nothing under it would name a place this person does not have.
+    .filter((group) => group.items.length)
 
   function toggleSection(id: string, open: boolean) {
     const next = open ? closed.filter((item) => item !== id) : [...closed, id]

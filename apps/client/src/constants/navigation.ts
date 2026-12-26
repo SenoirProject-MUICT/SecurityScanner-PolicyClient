@@ -1,4 +1,4 @@
-import { Database, FileText, GitPullRequest, ShieldCheck, LayoutDashboard, Sparkles, Tags, type LucideIcon } from 'lucide-react'
+import { Database, FileText, GitPullRequest, ShieldCheck, LayoutDashboard, ScrollText, Sparkles, Tags, type LucideIcon } from 'lucide-react'
 import type { FeatureKey } from '@/libs/platform/types'
 
 export type NavigationItem = { to: string; label: string; end: boolean; icon: LucideIcon; flag?: FeatureKey }
@@ -17,4 +17,5 @@ export const navigationGroups: NavigationGroup[] = [
     { to: '/security-reviews', label: 'Security reviews', end: false, icon: ShieldCheck },
     { to: '/training-data', label: 'Training data', end: false, icon: Database },
   ] },
+  { id: 'workspace', label: 'Workspace', items: [{ to: '/audit-log', label: 'Audit log', end: true, icon: ScrollText }] },
 ]

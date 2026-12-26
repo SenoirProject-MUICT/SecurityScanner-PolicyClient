@@ -1,0 +1,141 @@
+/*
+ * The audit log page. Every rule starts with one of this page's own classes, and every component of the page
+ * imports this file, so nothing here depends on, or changes, another screen. The filter sheet and the download
+ * box are drawn outside the page, so they start with their own classes.
+ */
+.audit-page .main-page-description { max-width: none; }
+.audit-muted { color: var(--text-muted); }
+.audit-page .audit-aside { display: block; color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+:is(.audit-page, .audit-sheet, .audit-download) .audit-action { min-height: 34px; }
+
+.audit-page .audit-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border-subtle); }
+.audit-search { display: flex; height: 32px; flex: 0 1 320px; min-width: 200px; align-items: center; gap: 8px; padding: 0 12px; color: var(--text-secondary); border: 1px solid color-mix(in srgb, var(--text-primary) 45%, transparent); border-radius: 999px; }
+.audit-search > svg { width: 14px; height: 14px; flex: none; }
+.audit-search input { width: 100%; height: 100%; min-width: 0; padding: 0; color: var(--text-primary); background: transparent; border: 0; box-shadow: none; font-size: 13px; }
+.audit-search input::placeholder { color: var(--text-secondary); }
+.audit-search input:focus-visible { outline: none !important; }
+.audit-search:has(input:focus-visible) { outline: 2px solid var(--keyboard-ring); outline-offset: 2px; }
+.audit-page .audit-count { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.audit-page .audit-count:empty { display: none; }
+.audit-page .audit-chip { display: inline-flex; max-width: 100%; min-height: 30px; align-items: center; gap: 8px; padding: 0 10px; color: var(--text-primary); background: transparent; border: 1px solid var(--border-default); border-radius: var(--radius-control); font-size: 13px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.audit-page .audit-chip:hover { background: var(--surface-subtle); }
+.audit-page .audit-chip > svg { width: 13px; height: 13px; flex: none; color: var(--text-muted); }
+.audit-page .audit-clear { min-height: 30px; padding: 0 4px; color: var(--text-secondary); background: transparent; border: 0; font-size: 13px; cursor: pointer; }
+.audit-page .audit-zone { margin-left: auto; font-size: 12.5px; color: var(--text-muted); }
+.audit-page .audit-notice { margin: 10px 0; }
+
+/* The logbook: the day in the margin, one sentence per change. Hairlines only between days. */
+.audit-page .audit-days { container: audit-days / inline-size; }
+.audit-page .audit-day { display: grid; grid-template-columns: 152px minmax(0, 1fr); padding-block: 10px; border-bottom: 1px solid var(--border-subtle); }
+.audit-page .audit-day > h2 { display: flex; flex-direction: column; align-self: start; margin: 0; padding-top: 9px; color: var(--text-primary); font-size: 14px; font-weight: 600; line-height: 24px; }
+.audit-page .audit-day-date { color: var(--text-muted); font-size: 13px; font-weight: 400; line-height: 18px; }
+.audit-page .audit-day ol { margin: 0; padding: 0; list-style: none; }
+
+.audit-page .audit-row { display: grid; width: 100%; grid-template-columns: 44px 24px minmax(0, 1fr) 150px 16px; grid-template-areas: "time mark sentence kind chevron"; align-items: start; column-gap: 12px; min-height: 42px; padding: 9px 10px; color: var(--text-secondary); background: transparent; border: 0; border-radius: var(--radius-control); text-align: left; }
+.audit-page button.audit-row { cursor: pointer; }
+.audit-page button.audit-row:hover { background: var(--surface-subtle); }
+.audit-page button.audit-row:focus-visible { outline: 2px solid var(--keyboard-ring); outline-offset: -2px; }
+.audit-page .audit-time { grid-area: time; font-size: 13px; line-height: 24px; font-variant-numeric: tabular-nums; }
+.audit-page .audit-mark { grid-area: mark; width: 24px; height: 24px; }
+.audit-page .audit-mark-system { display: grid; place-items: center; color: var(--text-primary); }
+.audit-page .audit-mark-system > svg { width: 18px; height: 18px; }
+.audit-page .audit-brand { width: 16px; height: 16px; }
+.audit-page .audit-sentence { grid-area: sentence; min-width: 0; font-size: 14px; line-height: 24px; overflow-wrap: anywhere; }
+.audit-page .audit-sentence strong { color: var(--text-primary); font-weight: 600; }
+.audit-page .audit-outcome { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; white-space: nowrap; vertical-align: top; }
+.audit-page .audit-outcome > svg { width: 14px; height: 14px; }
+.audit-page .audit-outcome.is-failed { color: var(--danger-text); }
+.audit-page .audit-outcome.is-started { color: var(--warning-text); }
+.audit-page .audit-kind { grid-area: kind; color: var(--text-muted); font-size: 12.5px; line-height: 24px; text-align: right; }
+.audit-page .audit-chevron { grid-area: chevron; width: 16px; height: 16px; margin-top: 4px; color: var(--text-muted); transition: rotate 150ms; }
+.audit-page .audit-row[aria-expanded="true"] .audit-chevron { rotate: 180deg; }
+
+/* Details start under the sentence, with no box around them. */
+.audit-page .audit-details { padding: 4px 10px 20px 102px; font-size: 13.5px; overflow-wrap: anywhere; }
+.audit-page .audit-details dl { display: grid; gap: 9px; margin: 0; }
+.audit-page .audit-details dl > div { display: grid; grid-template-columns: 116px minmax(0, 1fr); column-gap: 12px; }
+.audit-page .audit-details dt { color: var(--text-muted); }
+.audit-page .audit-details dd { margin: 0; color: var(--text-primary); }
+.audit-page .audit-details dd strong { font-weight: 600; }
+.audit-page .audit-details .audit-muted { color: var(--text-muted); }
+.audit-page .audit-arrow { display: inline; width: 14px; height: 14px; margin-inline: 8px; color: var(--text-muted); vertical-align: -2px; }
+.audit-page .audit-note { margin: 14px 0 0; color: var(--text-muted); }
+.audit-page .audit-links { display: flex; flex-wrap: wrap; align-items: center; column-gap: 22px; row-gap: 4px; margin-top: 14px; }
+.audit-page .audit-link { display: inline-flex; min-height: 28px; max-width: 100%; align-items: center; padding: 0; color: var(--text-primary); background: transparent; border: 0; font-size: 13.5px; font-weight: 500; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+.audit-page .audit-more { display: flex; justify-content: center; padding-block: 16px; }
+.audit-page .audit-end { margin: 0; padding: 16px 0; color: var(--text-muted); font-size: 13px; }
+
+.audit-page .audit-day-skeleton { display: grid; align-content: start; gap: 8px; padding-top: 14px; }
+.audit-page .audit-row-skeleton { align-items: center; }
+.audit-page .audit-row-skeleton .audit-mark { border-radius: var(--radius-full); }
+@media (prefers-reduced-motion: reduce) {
+  .audit-page .animate-pulse { animation: none; }
+  .audit-page .audit-chevron { transition: none; }
+}
+
+/* Narrow page: the day moves above its entries and stays at the top. */
+@container audit-days (max-width: 859px) {
+  .audit-page .audit-day { display: block; }
+  .audit-page .audit-day > h2 { position: sticky; top: 0; z-index: 1; flex-direction: row; align-items: baseline; gap: 10px; padding: 6px 10px; background: var(--surface-panel); }
+  .audit-page .audit-row { grid-template-columns: 44px 24px minmax(0, 1fr) 110px 16px; }
+  .audit-page .audit-day-skeleton { display: flex; padding: 8px 10px; }
+}
+
+@media (max-width: 767px) {
+  :is(.audit-page, .audit-sheet, .audit-download) .audit-action { min-height: 44px; }
+  .audit-page .audit-search { height: 44px; flex-basis: 100%; }
+  .audit-search input { font-size: 16px; }
+  .audit-page .audit-chip, .audit-page .audit-clear { min-height: 44px; }
+  .audit-page .audit-zone { display: none; }
+  .audit-page .audit-day > h2 { padding-inline: 0; }
+  .audit-page .audit-row { grid-template-columns: 28px auto minmax(0, 1fr) 16px; grid-template-areas: "mark sentence sentence chevron" "mark time kind chevron"; grid-template-rows: auto auto; column-gap: 12px; row-gap: 2px; min-height: 60px; padding-inline: 0; }
+  .audit-page .audit-time { column-gap: 0; line-height: 18px; }
+  .audit-page .audit-kind { margin-left: -6px; line-height: 18px; text-align: left; }
+  .audit-page .audit-kind::before { content: "·"; margin-right: 6px; }
+  .audit-page .audit-mark { width: 28px; height: 28px; }
+  .audit-page .audit-sentence { font-size: 15px; line-height: 21px; }
+  .audit-page .audit-outcome { margin-left: 0; margin-right: 8px; }
+  .audit-page .audit-details { padding: 4px 0 20px 40px; }
+  .audit-page .audit-details dl > div { grid-template-columns: minmax(0, 1fr); row-gap: 1px; }
+  .audit-page .audit-link { min-height: 44px; }
+  .audit-page .audit-row-skeleton { grid-template-areas: "mark sentence sentence chevron" "mark time kind chevron"; }
+}
+
+/* The filter sheet. */
+.audit-sheet[data-side="right"] { max-width: min(440px, 90vw); }
+.audit-sheet[data-side="bottom"] { max-height: min(88dvh, 760px); border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+.audit-sheet { min-height: 0; gap: 0; }
+.audit-sheet [data-slot="sheet-header"] { padding-right: 48px; border-bottom: 1px solid var(--border-subtle); }
+.audit-sheet-form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.audit-sheet-body { display: grid; gap: 22px; min-height: 0; overflow: auto; padding: 16px; overscroll-behavior: contain; }
+.audit-sheet-body fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.audit-sheet-body legend { margin-bottom: 8px; padding: 0; color: var(--text-primary); font-size: 14px; font-weight: 600; }
+.audit-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+.audit-choice { display: flex; min-height: 34px; align-items: center; gap: 10px; overflow-wrap: anywhere; cursor: pointer; }
+.audit-choice input { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--primary); }
+.audit-people { display: grid; margin-top: 8px; }
+.audit-find.audit-search { display: flex; flex: none; width: 100%; }
+.audit-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+.audit-dates label { display: grid; min-width: 0; gap: 4px; font-size: 13px; }
+.audit-dates input { width: 100%; min-width: 0; height: 36px; padding: 0 10px; color: var(--text-primary); background: transparent; border: 1px solid var(--border-default); border-radius: var(--radius-control); font: inherit; }
+.audit-dates input[aria-invalid="true"] { border-color: var(--danger-text); }
+.audit-hint { margin: 8px 0 0; color: var(--text-muted); font-size: 12.5px; }
+.audit-date-error { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 0; color: var(--danger-text); font-size: 12.5px; }
+.audit-date-error > svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.audit-sheet-actions { flex: none; flex-direction: row; justify-content: space-between; border-top: 1px solid var(--border-subtle); }
+
+/* The download box: a popover, or a sheet from the bottom on phones. */
+.audit-download[data-slot="popover-content"] { width: min(340px, calc(100vw - 32px)); gap: 10px; padding: 16px; }
+.audit-download.audit-sheet { gap: 10px; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); }
+.audit-download p { margin: 0; color: var(--text-secondary); font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.audit-download .audit-download-title { margin: 0; color: var(--text-primary); font-size: 15px; font-weight: 600; }
+.audit-download.audit-sheet .audit-download-title { padding-right: 40px; }
+.audit-download .audit-download-error { color: var(--danger-text); }
+.audit-download .audit-wide { width: 100%; margin-top: 4px; }
+
+@media (max-width: 767px) {
+  .audit-choice { min-height: 44px; }
+  .audit-dates input { height: 44px; font-size: 16px; }
+  .audit-sheet-actions .audit-apply { flex: 1; }
+}
