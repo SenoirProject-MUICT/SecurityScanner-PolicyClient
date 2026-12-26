@@ -2,7 +2,7 @@
 
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from fastapi import HTTPException
@@ -84,5 +84,41 @@ def remove(admin: Any, bucket: str, names: list[str]) -> None:
         logger.warning(
             "Picture objects could not be removed bucket=%s error_type=%s",
             bucket,
+            type(error).__name__,
+        )
+
+
+def walk(admin: Any, bucket: str, folder: str, page_size: int) -> Iterator[tuple[str, int]]:
+    """Every file in `folder` and the folders inside it, as (name, size), page by page."""
+    offset = 0
+    while True:
+        options = {"limit": page_size, "offset": offset}
+        entries = admin.storage.from_(bucket).list(folder, options)
+        if not entries:
+            return
+        offset += len(entries)
+        for entry in entries:
+            name = f"{folder}/{entry['name']}" if folder else entry["name"]
+            if entry.get("id") is None:  # a folder
+                yield from walk(admin, bucket, name, page_size)
+            else:
+                yield name, (entry.get("metadata") or {}).get("size", 0)
+
+
+def remove_folder(admin: Any, bucket: str, folder: str, page_size: int) -> None:
+    """Remove every file of the owner whose folder this is. Never raises: what it was called for
+    has already happened."""
+    if not folder:  # The empty name is the whole bucket.
+        return
+    try:
+        # Listed in full first: removing while paging would skip files.
+        names = [name for name, _size in walk(admin, bucket, folder, page_size)]
+        for start in range(0, len(names), page_size):
+            admin.storage.from_(bucket).remove(names[start : start + page_size])
+    except Exception as error:
+        logger.warning(
+            "Picture folder could not be emptied bucket=%s folder=%s error_type=%s",
+            bucket,
+            folder,
             type(error).__name__,
         )

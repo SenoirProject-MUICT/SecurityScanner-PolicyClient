@@ -20,7 +20,7 @@ from policydesk_api.core.picture_links import banner_fields
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import audit_log
 from policydesk_api.schemas.workspace import WorkspaceAction
-from policydesk_api.services import notifications
+from policydesk_api.services import notifications, workspace_images
 from policydesk_api.services.avatars import add_avatar_urls, avatar_urls_by_user
 
 logger = logging.getLogger("policydesk.api.workspace")
@@ -139,6 +139,8 @@ def execute_workspace_member_action(
         if not result:
             raise HTTPException(status_code=404, detail="This workspace could not be found.")
         logger.info("Workspace deleted workspace_id=%s actor_id=%s", workspace_id, user.id)
+        # Only now that the workspace is gone, and by the ID the database answered with.
+        workspace_images.remove_all_files(admin, result["id"])
         return {"success": True}
 
     if payload.action == "list-join-codes":

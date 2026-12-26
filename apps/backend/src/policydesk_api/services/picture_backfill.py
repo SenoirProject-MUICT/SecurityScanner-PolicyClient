@@ -127,19 +127,7 @@ def scan(admin: Any) -> Scan:
 
 
 def _walk(admin: Any, bucket: str, folder: str) -> Iterator[tuple[str, int]]:
-    offset = 0
-    while True:
-        options = {"limit": PAGE_SIZE, "offset": offset}
-        entries = admin.storage.from_(bucket).list(folder, options)
-        if not entries:
-            return
-        offset += len(entries)
-        for entry in entries:
-            name = f"{folder}/{entry['name']}" if folder else entry["name"]
-            if entry.get("id") is None:  # a folder
-                yield from _walk(admin, bucket, name)
-            else:
-                yield name, (entry.get("metadata") or {}).get("size", 0)
+    return picture_storage.walk(admin, bucket, folder, PAGE_SIZE)
 
 
 def plan(admin: Any, found: Scan) -> Plan:

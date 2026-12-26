@@ -23,6 +23,8 @@ logger = logging.getLogger("policydesk.api.images")
 
 BANNER_LABEL = "Workspace banner"
 ICON_LABEL = "Small workspace banner"
+# Files listed, and then removed, per storage request.
+FOLDER_PAGE_SIZE = 100
 
 
 def upload_banner(
@@ -88,6 +90,11 @@ def delete_banner(user: AuthenticatedUser, workspace_id: str) -> dict:
         _remove_previous_objects(admin, workspace_id, previous_url)
         logger.info("Workspace banner deleted workspace_id=%s actor_id=%s", workspace_id, user.id)
     return banner_fields(workspace_id, None, None)
+
+
+def remove_all_files(admin: Any, workspace_id: str) -> None:
+    """Remove every banner file of a deleted workspace, so none stays reachable by its link."""
+    pictures.remove_folder(admin, BANNER_BUCKET, workspace_id, FOLDER_PAGE_SIZE)
 
 
 def _remove_previous_objects(admin: Any, workspace_id: str, stored: str | None) -> None:

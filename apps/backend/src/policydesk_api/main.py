@@ -11,6 +11,7 @@ from postgrest.exceptions import APIError
 from policydesk_api.api.api_key_auth import release_unused_quota
 from policydesk_api.api.v1.router import api_router
 from policydesk_api.core.audit_actor import actor_scope
+from policydesk_api.core.body_limit import BodyLimitMiddleware
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.maintenance_middleware import MaintenanceMiddleware
 from policydesk_api.services.workspace_members import AlreadyMemberError
@@ -52,8 +53,12 @@ async def handle_already_member(request: Request, exc: AlreadyMemberError):
     )
 
 
+# Every request body has a size limit. It is added first, so it is the innermost layer and the
+# layers around it give its 413 the same headers and logging as any other answer.
+app.add_middleware(BodyLimitMiddleware)
+
 # Responses of 1 KiB or more are gzip-compressed for clients that ask (the scanner's fetch-all can
-# be large). It is added first, so it is the innermost layer: the two middlewares below are
+# be large). It is inside the two middlewares below, which are
 # BaseHTTPMiddleware, which hands the body on as a stream, and Starlette's gzip only applies its
 # minimum size to a body it sees whole. CORS stays outermost, and a 304 has no body to compress.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
