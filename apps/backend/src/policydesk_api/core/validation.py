@@ -5,9 +5,17 @@ from uuid import UUID
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+def _has_surrogate(value: str) -> bool:
+    return any(0xD800 <= ord(char) <= 0xDFFF for char in value)
+
+
 def reject_nul_bytes(value: str | None) -> str | None:
-    if value is not None and "\x00" in value:
+    if value is None:
+        return None
+    if "\x00" in value:
         raise ValueError("Input cannot contain NUL characters.")
+    if _has_surrogate(value):
+        raise ValueError("Input contains an unsupported character.")
     return value
 
 

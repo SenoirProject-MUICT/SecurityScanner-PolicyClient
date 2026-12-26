@@ -32,6 +32,22 @@ def test_nul_character_is_rejected(team):
     assert response.status_code == 422
 
 
+def test_broken_emoji_surrogate_is_rejected(team):
+    headers = {
+        "Authorization": f"Bearer {team.member.token}",
+        "Content-Type": "application/json",
+    }
+    for path in ("/api/v1/policies", "/api/v1/labels"):
+        response = team.member.api.request(
+            "POST",
+            path,
+            params={"workspace_id": team.workspace},
+            content=b'{"name":"Bad \\ud83d","status":"draft"}',
+            headers=headers,
+        )
+        assert response.status_code == 422, response.text
+
+
 def test_a_malformed_identifier(team):
     assert team.admin.get("/policies", "not-a-uuid").status_code in (400, 404, 422)
     assert team.admin.get("/policies/not-a-uuid/history", team.workspace).status_code in (

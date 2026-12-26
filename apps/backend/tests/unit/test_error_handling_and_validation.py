@@ -9,8 +9,11 @@ from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 from pydantic import ValidationError
 
+from policydesk_api.api.dependencies import get_current_user, require_platform_owner
+from policydesk_api.api.v1.routes.auth import ProfileInput, SignUpInput
 from policydesk_api.api.v1.routes.labels import LabelInput
 from policydesk_api.main import app
+from policydesk_api.schemas.api_key import ApiKeyInput
 from policydesk_api.schemas.policy import ApprovalDecisionInput, PolicyInput
 from policydesk_api.schemas.workspace import WorkspaceAction
 from policydesk_api.services import labels as labels_service
@@ -200,3 +203,106 @@ def test_concurrent_duplicate_invite_returns_409(monkeypatch):
             admin, "00000000-0000-0000-0000-000000000001", make_user(), "dup@example.com"
         )
     assert exc.value.status_code == 409
+
+
+@pytest.mark.parametrize("surrogate", [r"\ud83d", r"\ude00", r"\ude00\ud83d"])
+@pytest.mark.parametrize(
+    ("method", "path", "payload_template"),
+    [
+        (
+            "POST",
+            "/api/v1/auth/sign-up",
+            '{{"email":"a@example.com","password":"ValidPass123","name":"Alex {s}"}}',
+        ),
+        ("PATCH", "/api/v1/auth/me", '{{"name":"Alex {s}"}}'),
+        (
+            "POST",
+            "/api/v1/workspace-members",
+            '{{"action":"create-workspace","name":"Team {s}"}}',
+        ),
+        (
+            "POST",
+            "/api/v1/labels?workspace_id=00000000-0000-0000-0000-000000000001",
+            '{{"name":"Bug {s}"}}',
+        ),
+        (
+            "POST",
+            "/api/v1/labels?workspace_id=00000000-0000-0000-0000-000000000001",
+            '{{"name":"Bug","description":"desc {s}"}}',
+        ),
+        (
+            "POST",
+            "/api/v1/policies?workspace_id=00000000-0000-0000-0000-000000000001",
+            '{{"name":"Policy {s}","status":"draft"}}',
+        ),
+        (
+            "POST",
+            "/api/v1/api-keys?workspace_id=00000000-0000-0000-0000-000000000001",
+            '{{"name":"Key {s}"}}',
+        ),
+    ],
+)
+def test_broken_emoji_surrogates_return_422_not_500(method, path, payload_template, surrogate):
+    user = make_user()
+    app.dependency_overrides[get_current_user] = lambda: user
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        response = client.request(
+            method,
+            path,
+            content=payload_template.format(s=surrogate).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Origin": ORIGIN},
+        )
+        assert response.status_code == 422, response.text
+        assert response.headers.get("access-control-allow-origin") == ORIGIN
+        assert response.headers.get("x-request-id")
+        detail = response.json()["detail"]
+        assert isinstance(detail, list)
+        assert any(
+            "Input contains an unsupported character." in item.get("msg", "") for item in detail
+        )
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_platform_rate_limits_rejects_surrogate_key_and_note_without_echoing_input():
+    user = make_user()
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[require_platform_owner] = lambda: user
+    try:
+        client = TestClient(app, raise_server_exceptions=False)
+        for body in (
+            b'{"values":{"bad\\ud83d":5},"version":1}',
+            b'{"values":{"bad\\ud83d":5},"version":1,"note":"oops\\ude00"}',
+        ):
+            response = client.put(
+                "/api/v1/platform/rate-limits",
+                content=body,
+                headers={"Content-Type": "application/json", "Origin": ORIGIN},
+            )
+            assert response.status_code == 422, response.text
+            assert response.headers.get("access-control-allow-origin") == ORIGIN
+            assert response.headers.get("x-request-id")
+            detail = response.json()["detail"]
+            assert isinstance(detail, list)
+            assert all("input" not in item for item in detail)
+            assert any(
+                "Input contains an unsupported character." in item.get("msg", "") for item in detail
+            )
+    finally:
+        app.dependency_overrides.pop(require_platform_owner, None)
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.mark.parametrize("emoji", ["😀", r"\ud83d\ude00"])
+def test_valid_emojis_are_still_accepted(emoji):
+    assert ProfileInput.model_validate_json(f'{{"name":"Alex {emoji}"}}').name.startswith("Alex ")
+    assert SignUpInput.model_validate_json(
+        f'{{"email":"a@example.com","password":"ValidPass123","name":"Alex {emoji}"}}'
+    ).name.startswith("Alex ")
+    assert WorkspaceAction.model_validate_json(
+        f'{{"action":"create-workspace","name":"Team {emoji}"}}'
+    ).name
+    assert LabelInput.model_validate_json(f'{{"name":"Bug {emoji}"}}').name
+    assert PolicyInput.model_validate_json(f'{{"name":"Policy {emoji}","status":"draft"}}').name
+    assert ApiKeyInput.model_validate_json(f'{{"name":"Key {emoji}"}}').name
