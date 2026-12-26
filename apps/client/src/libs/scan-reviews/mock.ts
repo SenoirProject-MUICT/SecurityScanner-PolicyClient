@@ -49,7 +49,9 @@ async function seed(store: Store, workspaceId: string) {
       scan_run_id: `scan-${index + 1}`, decision_scan_run_id: done ? `scan-${index + 1}` : null, assignee_id: step.assignee,
       suggested_severity: step.severity, decision: done ?? null, risk_type_keys: done === 'risky' ? ['hidden-instructions', 'data-exfiltration'] : [],
       severity: done ? step.severity : null, reason: done === 'risky' ? 'The hidden tag text tells the agent to read credentials and send them.' : done ? 'Only a documented example address.' : null,
-      risk_type_version: done ? 1 : null, revision: done ? 1 : 0, decided_by: done ? step.assignee : null, decided_at: done ? minutesAgo(90) : null,
+      risk_type_version: done ? 1 : null, revision: done ? 1 : 0, decided_by: done ? step.assignee : null,
+      // Apart, so the Done list's order is the same however long this takes: risky first, then safe.
+      decided_at: done ? minutesAgo(done === 'risky' ? 90 : 95) : null,
       superseded_at: null, created_at: minutesAgo(40 + index * 55),
     }
   })

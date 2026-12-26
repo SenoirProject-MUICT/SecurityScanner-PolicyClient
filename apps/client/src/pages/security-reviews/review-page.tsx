@@ -59,6 +59,13 @@ export function SecurityReviewPage() {
   const [opened, setOpened] = useState<{ id: string; scan: string } | null>(null)
   if (review && opened?.id !== review.id) setOpened({ id: review.id, scan: review.scan_run_id })
 
+  // The saved decision the form was filled from. It follows the review until this person changes something:
+  // someone else's save must not replace what they chose.
+  const [filled, setFilled] = useState({ visit: '', revision: 0, touched: false })
+  const visit = review ? `${review.id}-${review.scan_run_id}` : ''
+  if (review && (filled.visit !== visit || (filled.revision !== review.revision && (!filled.touched || review.decided_by === actions.currentUserId)))) setFilled({ visit, revision: review.revision, touched: false })
+  const setTouched = (touched: boolean) => setFilled((current) => current.touched === touched ? current : { ...current, touched })
+
   // A record names its account, so it waits for that list instead of correcting itself on screen.
   if (detail.isLoading || deleted.isLoading || (review?.repository_disconnected_at && (context.disconnectedLoading || context.connectionsLoading))) return <div className="w-full"><PageHeading title={<Skeleton aria-hidden="true" className="h-7 w-72 max-w-full" />} description={<Skeleton aria-hidden="true" className="h-4 w-80 max-w-full" />} />
     <LoadingStatus label="Loading review"><div className="grid gap-9 lg:grid-cols-[minmax(0,1fr)_440px]"><div><Skeleton className="h-6 w-64" /><Skeleton className="mt-4 h-40 w-full" /></div><Skeleton className="h-96 w-full" /></div></LoadingStatus></div>
@@ -78,14 +85,16 @@ export function SecurityReviewPage() {
   const done = Boolean(review.decided_at)
   const me = actions.currentUserId
   const movedOn = opened?.id === review.id && opened.scan !== review.scan_run_id
+  const othersSaved = filled.visit === visit && filled.revision !== review.revision
   // An error about an older scan is answered by the notice above the fresh form.
   const saveError = actions.save.error && actions.save.variables?.input.scan_run_id === review.scan_run_id ? { message: actions.save.error instanceof Error ? actions.save.error.message : 'Couldn’t save the review.', conflict: actions.save.error instanceof ApiError && actions.save.error.status === 409 } : null
   const safeBlocked = approval.data?.reason ? <SafeBlocked approval={approval.data} requestId={request?.id ?? null} nameOf={nameOf} /> : null
-  const form = <ReviewForm safeBlocked={safeBlocked} key={`${review.id}-${review.revision}-${review.scan_run_id}`} review={review} types={types} suggestedSeverity={detail.suggestedSeverity} saving={actions.save.isPending} error={saveError}
-    onReload={() => { actions.save.reset(); detail.refetch() }}
+  const form = <ReviewForm safeBlocked={safeBlocked} key={`${review.id}-${filled.revision}-${review.scan_run_id}`} onTouched={() => setTouched(true)} review={review} types={types} suggestedSeverity={detail.suggestedSeverity} saving={actions.save.isPending} error={saveError}
+    onReload={() => { actions.save.reset(); setTouched(false); detail.refetch() }}
     onSave={(input) => actions.save.mutate({ reviewId: review.id, input }, { onSuccess: () => { toast.success(done ? 'Review updated' : 'Review saved'); setSheetOpen(false) } })} />
   const notices = <>
     {movedOn && <p role="alert" className="mb-4 text-[length:var(--type-sm)] text-[var(--danger-text)]">A newer scan arrived while you were here. Check it, then decide again.</p>}
+    {othersSaved && <p role="alert" className="mb-4 text-[length:var(--type-sm)] text-[var(--danger-text)]">{nameOf(review.decided_by)} saved a decision while you were here. Yours is still below, and saving replaces theirs. <button type="button" className="underline max-sm:min-h-11" onClick={() => setTouched(false)}>Show theirs</button></p>}
     {carried && done && <p className="mb-4 text-[length:var(--type-sm)] text-muted-foreground">{review.decision === 'safe' ? 'Same files as before, so the earlier decision was reused.' : 'An earlier decision was carried over to this scan. Check the findings before changing it.'}</p>}
     {done && review.decided_by && <p className="mb-4 text-[length:var(--type-sm)] text-muted-foreground">Decided by {nameOf(review.decided_by)} {review.decided_at ? formatRelative(review.decided_at) : ''}{review.revision > 1 ? ` · edited ${review.revision - 1} ${review.revision === 2 ? 'time' : 'times'}` : ''}.</p>}
   </>
@@ -110,7 +119,8 @@ export function SecurityReviewPage() {
           {createPortal(<div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{delivery('mb-2')}<Button className="h-11 w-full" onClick={() => setSheetOpen(true)}>{done ? 'Edit your decision' : 'Your decision'}</Button></div>, document.body)}
           {/* Room for the bar, which is taller while it explains why GitHub was not updated. */}
           <div className={tallBar ? 'h-48' : 'h-24'} aria-hidden="true" />
-          <Sheet open={sheetOpen} onOpenChange={setSheetOpen}><SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-2xl p-4" aria-label="Your decision">
+          {/* Closing the sheet drops the form, so there is nothing left to protect. */}
+          <Sheet open={sheetOpen} onOpenChange={(next) => { setSheetOpen(next); if (!next) setTouched(false) }}><SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-2xl p-4" aria-label="Your decision">
             <SheetHeader className="p-0"><SheetTitle>{done ? 'Edit your decision' : 'Your decision'}</SheetTitle><SheetDescription className="sr-only">Decide whether this scan result is safe or risky.</SheetDescription></SheetHeader>
             <div className="pt-3">{notices}{form}<History events={detail.events} nameOf={nameOf} /></div>
           </SheetContent></Sheet>
