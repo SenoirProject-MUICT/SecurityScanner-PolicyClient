@@ -86,15 +86,19 @@ export function SecurityReviewPage() {
   const me = actions.currentUserId
   const movedOn = opened?.id === review.id && opened.scan !== review.scan_run_id
   const othersSaved = filled.visit === visit && filled.revision !== review.revision
-  // An error about an older scan is answered by the notice above the fresh form.
-  const saveError = actions.save.error && actions.save.variables?.input.scan_run_id === review.scan_run_id ? { message: actions.save.error instanceof Error ? actions.save.error.message : 'Couldn’t save the review.', conflict: actions.save.error instanceof ApiError && actions.save.error.status === 409 } : null
+  // An error about an older scan is answered by the notice above the fresh form, and a save refused over
+  // someone else's decision by the notice about it.
+  const conflict = actions.save.error instanceof ApiError && actions.save.error.status === 409
+  const saveError = actions.save.error && actions.save.variables?.input.scan_run_id === review.scan_run_id && !(conflict && othersSaved) ? { message: actions.save.error instanceof Error ? actions.save.error.message : 'Couldn’t save the review.', conflict } : null
+  // What was typed gives way to the saved decision, and with it any refusal of what was typed.
+  const showSaved = () => { if (actions.save.isError) actions.save.reset(); setTouched(false) }
   const safeBlocked = approval.data?.reason ? <SafeBlocked approval={approval.data} requestId={request?.id ?? null} nameOf={nameOf} /> : null
   const form = <ReviewForm safeBlocked={safeBlocked} key={`${review.id}-${filled.revision}-${review.scan_run_id}`} onTouched={() => setTouched(true)} review={review} types={types} suggestedSeverity={detail.suggestedSeverity} saving={actions.save.isPending} error={saveError}
-    onReload={() => { actions.save.reset(); setTouched(false); detail.refetch() }}
+    onReload={() => { showSaved(); detail.refetch() }}
     onSave={(input) => actions.save.mutate({ reviewId: review.id, input }, { onSuccess: () => { toast.success(done ? 'Review updated' : 'Review saved'); setSheetOpen(false) } })} />
   const notices = <>
     {movedOn && <p role="alert" className="mb-4 text-[length:var(--type-sm)] text-[var(--danger-text)]">A newer scan arrived while you were here. Check it, then decide again.</p>}
-    {othersSaved && <p role="alert" className="mb-4 text-[length:var(--type-sm)] text-[var(--danger-text)]">{nameOf(review.decided_by)} saved a decision while you were here. Yours is still below, and saving replaces theirs. <button type="button" className="underline max-sm:min-h-11" onClick={() => setTouched(false)}>Show theirs</button></p>}
+    {othersSaved && <p role="alert" className="mb-4 text-[length:var(--type-sm)] text-[var(--danger-text)]">{nameOf(review.decided_by)} saved a decision while you were here. Yours is still below, and saving replaces theirs. <button type="button" className="underline max-sm:min-h-11" onClick={showSaved}>Show theirs</button></p>}
     {carried && done && <p className="mb-4 text-[length:var(--type-sm)] text-muted-foreground">{review.decision === 'safe' ? 'Same files as before, so the earlier decision was reused.' : 'An earlier decision was carried over to this scan. Check the findings before changing it.'}</p>}
     {done && review.decided_by && <p className="mb-4 text-[length:var(--type-sm)] text-muted-foreground">Decided by {nameOf(review.decided_by)} {review.decided_at ? formatRelative(review.decided_at) : ''}{review.revision > 1 ? ` · edited ${review.revision - 1} ${review.revision === 2 ? 'time' : 'times'}` : ''}.</p>}
   </>
@@ -120,7 +124,7 @@ export function SecurityReviewPage() {
           {/* Room for the bar, which is taller while it explains why GitHub was not updated. */}
           <div className={tallBar ? 'h-48' : 'h-24'} aria-hidden="true" />
           {/* Closing the sheet drops the form, so there is nothing left to protect. */}
-          <Sheet open={sheetOpen} onOpenChange={(next) => { setSheetOpen(next); if (!next) setTouched(false) }}><SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-2xl p-4" aria-label="Your decision">
+          <Sheet open={sheetOpen} onOpenChange={(next) => { setSheetOpen(next); if (!next) showSaved() }}><SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-2xl p-4" aria-label="Your decision">
             <SheetHeader className="p-0"><SheetTitle>{done ? 'Edit your decision' : 'Your decision'}</SheetTitle><SheetDescription className="sr-only">Decide whether this scan result is safe or risky.</SheetDescription></SheetHeader>
             <div className="pt-3">{notices}{form}<History events={detail.events} nameOf={nameOf} /></div>
           </SheetContent></Sheet>

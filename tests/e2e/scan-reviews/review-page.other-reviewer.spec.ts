@@ -55,7 +55,7 @@ test.describe('Another reviewer deciding while a review is open', () => {
     await expect(decision.getByRole('alert')).toBeHidden()
   })
 
-  test('shows their decision after a refused save is reloaded @regression', async ({ team }) => {
+  test('says it once after a refused save, and showing theirs clears it @regression', async ({ team }) => {
     const { page, number } = await openFirst(team)
     const decision = page.getByRole('complementary', { name: 'Your decision' })
     await decision.getByRole('radio', { name: /^Safe/ }).check()
@@ -63,10 +63,33 @@ test.describe('Another reviewer deciding while a review is open', () => {
     await decideElsewhere(page, number)
 
     await decision.getByRole('button', { name: 'Save review' }).click()
-    await decision.getByRole('button', { name: 'Reload the review' }).click()
+
+    await expect(decision.getByRole('alert')).toHaveText(NOTICE)
+    await expect(decision.getByRole('button', { name: 'Reload the review' })).toBeHidden()
+    await expect(decision.getByRole('radio', { name: /^Safe/ })).toBeChecked()
+
+    await decision.getByRole('button', { name: 'Show theirs' }).click()
 
     await expect(decision.getByRole('radio', { name: /^Risky/ })).toBeChecked()
     await expect(decision.getByRole('alert')).toBeHidden()
+  })
+
+  test('drops a refused save with the sheet on a phone @mobile', async ({ team }) => {
+    const { page, number } = await openFirst(team, { width: 390, height: 800 })
+    await page.getByRole('button', { name: 'Your decision' }).click()
+    const sheet = page.getByRole('dialog')
+    await sheet.getByRole('radio', { name: /^Safe/ }).check()
+    await sheet.getByRole('textbox', { name: /^Reason/ }).fill('Checked the files.')
+    await decideElsewhere(page, number)
+    await sheet.getByRole('button', { name: 'Save review' }).click()
+    await expect(sheet.getByRole('alert')).toHaveText(NOTICE)
+
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+    await page.getByRole('button', { name: 'Edit your decision' }).click()
+
+    await expect(sheet.getByRole('radio', { name: /^Risky/ })).toBeChecked()
+    await expect(sheet.getByRole('alert')).toBeHidden()
   })
 
   test('keeps what I chose in the sheet on a phone @mobile @a11y', async ({ team }) => {
