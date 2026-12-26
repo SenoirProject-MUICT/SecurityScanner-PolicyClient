@@ -26,6 +26,23 @@ def get_banner(client: Any, workspace_id: str) -> dict:
     return (response.data if response is not None else None) or {}
 
 
+def list_banners(client: Any, after: str | None, limit: int) -> list[dict]:
+    """One page of workspaces with a banner, by id, starting behind `after`."""
+    query = client.table("workspaces").select("id,banner_url").not_.is_("banner_url", "null")
+    if after:
+        query = query.gt("id", after)
+    return query.order("id").limit(limit).execute().data or []
+
+
+def replace_banner_url(
+    client: Any, workspace_id: str, old: str, new: str, placeholder: str | None
+) -> bool:
+    """Change the banner only if it is still `old`. False when it has changed meanwhile."""
+    values = {"banner_url": new, "banner_placeholder": placeholder}
+    query = client.table("workspaces").update(values)
+    return bool(query.eq("id", workspace_id).eq("banner_url", old).execute().data)
+
+
 def set_banner_url(
     client: Any, workspace_id: str, banner_url: str, placeholder: str | None
 ) -> None:

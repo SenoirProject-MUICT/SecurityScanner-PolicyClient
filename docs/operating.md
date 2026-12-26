@@ -18,6 +18,24 @@ While an installation has no Platform owner (a new install, or an existing one u
 
 If the Platform owner account is lost, run `pnpm reset-platform-owner` on the server. It needs the service-role key in `apps/backend/.env`. It removes the Platform owner, keeps every workspace and its data, and prints a new setup code. Any account, including an existing one, can then claim the installation with that code.
 
+## Convert pictures uploaded earlier
+
+New profile pictures and workspace banners are converted when they are uploaded: smaller, and without the hidden details a camera adds, such as the place a photo was taken. Pictures uploaded before that are still stored as they were sent. Run this on the server to convert them. It needs `apps/backend/.env`, the latest database migrations, and Supabase running; Zentra can stay open. Nothing runs it by itself, also not an update.
+
+1. **Look first.** `pnpm convert-pictures` changes nothing. It lists what would be converted, what is left alone (GitHub pictures, addresses and files it does not know), missing files, and their sizes.
+2. **Convert.** `pnpm convert-pictures --convert` makes the new copies, reads them back to check them, and then switches each picture over. The original file stays. A picture that fails keeps its original and is listed; one that somebody changes during the run is left as they set it. You can stop the command and run it again. A converted banner shows in the workspace's audit log as changed by **System**.
+3. **Back up the storage.** Take the backup before you delete anything. Use a full path to a private folder outside this one, because the originals still hold the hidden details:
+
+   ```bash
+   pnpm supabase storage cp --experimental --recursive ss:///avatars /full/path/backup/avatars
+   pnpm supabase storage cp --experimental --recursive ss:///workspace-banners /full/path/backup/workspace-banners
+   ```
+
+   For a hosted Supabase, run `pnpm supabase link` first and add `--remote` to both commands. Check that the files are there.
+4. **Delete the originals, when you are sure.** `pnpm convert-pictures --delete-originals` lists the originals that no picture uses any more and whose copies still check out, then asks you to type how many there are. **This cannot be undone.** Without a terminal to type in, add `--confirm-count <number>`; a different number deletes nothing.
+
+When somebody replaces or removes a converted picture in the app, its original is removed with it. Files listed as left alone are never changed; look at them yourself if you want them gone.
+
 ## Sign-in rate limiting
 
 Too many failed sign-ins from one place are paused for a few minutes, so passwords cannot be tried over and over. By default, after 10 failed sign-ins for one email address, or 30 from one machine, in 15 minutes, the next attempt is told to wait; a wrong current password on the password form under **Settings → Account** is limited the same way, per account. There is nothing to unlock — just wait, and signing in correctly clears the counter for that email.
