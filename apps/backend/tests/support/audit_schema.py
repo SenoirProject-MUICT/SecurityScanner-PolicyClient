@@ -10,10 +10,9 @@ def capture_problems(
     triggers: list[dict],
     expected: dict[str, set[str]],
     exempt: set[str],
-    pending: set[str],
 ) -> list[str]:
     """``tables`` are those that belong to a workspace or a repository; ``triggers`` the capturing
-    ones, as ``table``, ``type`` and ``enabled``; ``pending`` will be captured by another change."""
+    ones, as ``table``, ``type`` and ``enabled``."""
     problems = []
     found: dict[str, set[str]] = {}
     for trigger in triggers:
@@ -27,9 +26,9 @@ def capture_problems(
         if found.get(table, set()) != events:
             got = sorted(found.get(table, set()))
             problems.append(f"{table}: captures {got}, expected {sorted(events)}")
-    for table in sorted(found.keys() - expected.keys() - pending):
+    for table in sorted(found.keys() - expected.keys()):
         problems.append(f"{table}: captured, but its events are not listed")
-    listed = expected.keys() | exempt | pending
+    listed = expected.keys() | exempt
     problems += [
         f"{table}: no capture and no written exemption" for table in sorted(tables - listed)
     ]

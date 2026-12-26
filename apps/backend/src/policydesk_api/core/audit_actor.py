@@ -8,6 +8,9 @@ caller. No name is sent: the database reads it from the membership or profile. A
 carry ``delivery_id`` (the webhook that caused it) and ``approved_by`` (the GitHub login that approved an
 installation).
 
+Two keys are added only when there is something to say: ``api_key_id`` when the caller is an API key,
+and ``has_note`` when a policy step came with, or without, a note (the note itself is not sent).
+
 No header means unknown. The database may believe the header only when the role is ``service_role``: a
 browser can send the same header with its own token.
 
@@ -39,6 +42,8 @@ class Actor:
     user_id: str | None = None
     delivery_id: str | None = None
     approved_by: str | None = None
+    api_key_id: str | None = None
+    has_note: bool | None = None
 
 
 _current: ContextVar[Actor | None] = ContextVar("zentra_actor", default=None)
@@ -78,6 +83,18 @@ def record_approver(login: str | None) -> None:
         actor.approved_by = login
 
 
+def record_api_key(key_id: str) -> None:
+    """Call only once the key is proven and allowed to do what it asked."""
+    if actor := _current.get():
+        actor.kind, actor.user_id, actor.api_key_id = "api_key", None, key_id
+
+
+def record_note(note: str | None) -> None:
+    """Whether the person wrote a note with the policy step this request takes."""
+    if actor := _current.get():
+        actor.has_note = bool((note or "").strip())
+
+
 def add_actor_header(request: httpx.Request, *, home: httpx.URL) -> None:
     """Request hook for the service-role client. Any value already there is replaced or removed.
 
@@ -88,6 +105,10 @@ def add_actor_header(request: httpx.Request, *, home: httpx.URL) -> None:
     actor = _current.get()
     if actor and actor.kind and _origin(request.url) == _origin(home):
         value = {"kind": actor.kind, "user_id": actor.user_id, "request_id": actor.request_id}
+        if actor.api_key_id is not None:
+            value["api_key_id"] = actor.api_key_id
+        if actor.has_note is not None:
+            value["has_note"] = actor.has_note
         # The delivery ID comes from an unsigned header, so its length is not trusted.
         for key, extra in (("delivery_id", actor.delivery_id), ("approved_by", actor.approved_by)):
             if extra:

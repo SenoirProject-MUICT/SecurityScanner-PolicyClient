@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.audit_actor import record_note
 from policydesk_api.core.permissions import (
     require_reviewer_or_above,
     require_security_admin_or_owner,
@@ -251,6 +252,7 @@ def submit_policy(
         )
     if expected_version is not None and existing["version"] != expected_version:
         raise HTTPException(status_code=409, detail=CONFLICT_DETAIL)
+    record_note(note)
     policy = _transition(
         user,
         existing,
@@ -287,6 +289,7 @@ def approve_policy(
             status_code=403,
             detail="Another security admin or the owner must approve a policy you submitted.",
         )
+    record_note(note)
     policy = _transition(
         user, existing, ["pending"], {"status": "active"}, expected_version=expected_version
     )
@@ -313,6 +316,7 @@ def reject_policy(
         )
     if existing["version"] != expected_version:
         raise HTTPException(status_code=409, detail=CONFLICT_DETAIL)
+    record_note(reason)
     policy = _transition(
         user, existing, ["pending"], {"status": "rejected"}, expected_version=expected_version
     )

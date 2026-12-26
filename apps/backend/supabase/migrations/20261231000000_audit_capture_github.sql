@@ -133,7 +133,11 @@ begin
   select actor.user_id into v_actor from public.audit_actor() as actor;
   v_stranger := v_actor is not null and not exists (
     select 1 from public.workspace_memberships
-    where workspace_id = v_row.workspace_id and user_id = v_actor);
+    where workspace_id = v_row.workspace_id and user_id = v_actor)
+    -- An API key's ID stands where a person's would, and acts for the workspace that owns it.
+    and not exists (
+      select 1 from public.api_keys
+      where workspace_id = v_row.workspace_id and id = v_actor);
   if v_stranger then
     v_headers := current_setting('request.headers', true);
     perform set_config(

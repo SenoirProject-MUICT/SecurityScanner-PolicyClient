@@ -18,10 +18,17 @@ def statements(path: Path) -> str:
     return re.sub(r"--[^\n]*", "", path.read_text())
 
 
-# Later migrations that may replace a function of the log, by exact file name, and why.
+# The functions that decide what the log holds, and the later migrations that may replace some of
+# them: by exact file name, which ones, and why. Such a file is otherwise checked like any other.
+REPLACES = re.compile(
+    r"\bcreate\s+(?:or\s+replace\s+)?function\s+(?:public\.)?"
+    r"(prevent_workspace_audit_changes|audit_actor_name|audit_actor|audit_capture)\s*\(",
+    re.IGNORECASE,
+)
 ALLOWED = {
     "20261230000000_audit_capture_workspace.sql": (
-        "Step 3: adds member.renamed to audit_category and the API key ID to audit_actor."
+        {"audit_actor", "audit_actor_name"},
+        "Step 3: adds the API key ID to the actor, and member.renamed's earlier name.",
     ),
 }
 
@@ -30,8 +37,6 @@ ALLOWED = {
 BYPASSES = re.compile(
     "|".join(
         (
-            r"\bcreate\s+(or\s+replace\s+)?function\s+(public\.)?"
-            r"(prevent_workspace_audit_changes|audit_actor|audit_capture)\s*\(",
             r"\b(insert|merge)\s+into\s+(public\.)?workspace_audit_log\b",
             r"\bgrant\b[^;]*\bon\s+all\s+(tables|sequences|functions|routines)\b",
             r"\bdrop\s+trigger\s+(if\s+exists\s+)?(audit_|workspace_audit_log_)\w*",
@@ -44,8 +49,9 @@ BYPASSES = re.compile(
 )
 
 
-def loosens(sql: str) -> bool:
-    return bool(REWRITES.search(sql) or BYPASSES.search(sql))
+def loosens(sql: str, may_replace: frozenset[str] | set[str] = frozenset()) -> bool:
+    replaced = {name.lower() for name in REPLACES.findall(sql)}
+    return bool(replaced - may_replace or REWRITES.search(sql) or BYPASSES.search(sql))
 
 
 def test_the_pattern_sees_a_loosened_lock():
@@ -75,7 +81,7 @@ def test_the_pattern_sees_a_loosened_lock():
     for harmless in (
         "create trigger audit_things after insert on public.things execute function f();",
         "create function public.audit_capture_thing() returns trigger",
-        "create or replace function public.audit_actor_name(p uuid) returns text",
+        "create or replace function public.audit_actor_label(p uuid) returns text",
         "grant select on public.things to authenticated;",
         "drop trigger keep_title on public.merge_requests;",
         "alter table public.things disable trigger keep_title;",
@@ -83,10 +89,25 @@ def test_the_pattern_sees_a_loosened_lock():
         assert not loosens(harmless), harmless
 
 
+def test_an_allowed_file_may_only_replace_the_functions_named_for_it():
+    replaced = "create or replace function public.audit_actor(out kind text) language sql;"
+    allowed = {"audit_actor"}
+    assert not loosens(replaced, allowed)
+    for beyond in (
+        "create or replace function public.audit_capture(p uuid) returns void",
+        "create or replace function public.audit_actor_name(p uuid) returns text",
+        "grant insert on table public.workspace_audit_log to service_role;",
+        "drop trigger workspace_audit_log_no_change on public.workspace_audit_log;",
+        "insert into public.workspace_audit_log (action) values ('x');",
+    ):
+        assert loosens(f"{replaced}\n{beyond}", allowed), beyond
+
+
 def test_later_migrations_leave_the_log_table_alone():
-    later = [
-        path
-        for path in sorted(MIGRATIONS.glob("*.sql"))
-        if path.name > CREATED_BY and path.name not in ALLOWED
-    ]
-    assert [path.name for path in later if loosens(statements(path))] == []
+    later = [path for path in sorted(MIGRATIONS.glob("*.sql")) if path.name > CREATED_BY]
+    assert set(ALLOWED) <= {path.name for path in later}
+    assert [
+        path.name
+        for path in later
+        if loosens(statements(path), ALLOWED.get(path.name, (set(), ""))[0])
+    ] == []

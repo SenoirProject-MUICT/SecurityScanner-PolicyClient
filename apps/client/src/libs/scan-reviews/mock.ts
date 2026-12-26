@@ -201,7 +201,8 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     return { allow_self_approval: Boolean(read().settings?.[workspaceId]) }
   },
   async saveSettings(workspaceId, settings) {
-    await simulateMockLoading()
+    await simulateMockLoading('scan-review-settings-save')
+    failMockRequest('scan-review-settings-save')
     const store = read()
     store.settings = { ...store.settings, [workspaceId]: settings.allow_self_approval }
     write(store)

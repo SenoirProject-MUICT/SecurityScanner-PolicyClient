@@ -16,11 +16,13 @@ import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Annotated
 
 import httpx
 import pytest
 import respx
-from fastapi import BackgroundTasks, FastAPI
+from fastapi import BackgroundTasks, Depends, FastAPI
 from fastapi.testclient import TestClient
 
 from policydesk_api.api import api_key_auth
@@ -381,6 +383,56 @@ def test_noting_that_an_api_key_was_used_is_the_systems(supabase, monkeypatch):
     }
 
 
+def test_a_request_made_with_an_api_key_names_the_key(supabase, monkeypatch):
+    """The entry's actor is the key, so two keys of one workspace can be told apart."""
+    key_id = user_id("key")
+
+    async def lookup(presented, key_hash):
+        return {
+            "id": key_id,
+            "workspace_id": "w",
+            "name": "CI",
+            "scopes": ["policies:read"],
+            "last_used_at": datetime.now(UTC).isoformat(),
+        }
+
+    monkeypatch.setattr(api_key_auth, "_lookup", lookup)
+    probe = FastAPI()
+    probe.middleware("http")(log_request_errors)
+    authenticate = api_key_auth.require_api_key("policies:read")
+
+    @probe.post("/keyed")
+    def keyed(principal: Annotated[object, Depends(authenticate)]) -> None:
+        write("keyed")
+
+    client = TestClient(probe, base_url="https://testserver")
+    key = "pdk_live_" + "a" * 43
+    response = client.post("/keyed", headers={"Authorization": f"Bearer {key}"})
+
+    assert response.status_code == 200, response.text
+    assert supabase.writes()["keyed"] == {
+        "kind": "api_key",
+        "user_id": None,
+        "request_id": response.headers["X-Request-ID"],
+        "api_key_id": key_id,
+    }
+
+
+@pytest.mark.parametrize(("note", "has_note"), [("please look", True), ("  ", False)])
+def test_the_database_learns_only_whether_a_note_was_written(supabase, note, has_note):
+    with audit_actor.actor_scope("r1"):
+        audit_actor.record_user(user_id("ada"))
+        audit_actor.record_note(note)
+        write("noted")
+
+    assert supabase.writes()["noted"] == {
+        "kind": "user",
+        "user_id": user_id("ada"),
+        "request_id": "r1",
+        "has_note": has_note,
+    }
+
+
 @pytest.mark.parametrize(
     ("job", "target"),
     [
@@ -535,3 +587,23 @@ def test_the_first_run_app_callback_acts_as_the_platform_owner(supabase, monkeyp
 
     written = {tag: (actor["kind"], actor["user_id"]) for tag, actor in supabase.writes().items()}
     assert written == ({"saved": ("user", user_id("ada"))} if owner else {})
+
+
+def test_the_header_carries_all_four_extras_together(supabase):
+    """Each is read by its own part of the database. One left out would just vanish from the log."""
+    with audit_actor.actor_scope("request-1"):
+        audit_actor.record_api_key("key-1")
+        audit_actor.record_note("a reason that is not sent")
+        audit_actor.record_delivery_id("delivery-1")
+        audit_actor.record_approver("octocat")
+        write("all")
+
+    assert supabase.writes()["all"] == {
+        "kind": "api_key",
+        "user_id": None,
+        "request_id": "request-1",
+        "api_key_id": "key-1",
+        "has_note": True,
+        "delivery_id": "delivery-1",
+        "approved_by": "octocat",
+    }

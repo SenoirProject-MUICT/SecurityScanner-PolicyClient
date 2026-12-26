@@ -39,6 +39,19 @@ def workspace_name(client: Any, workspace_id: str) -> str:
     return (row.data if row else {}).get("name", "")
 
 
+def record_join_code_reveal(admin: Any, workspace_id: str, code_id: str) -> None:
+    """Raises if the entry cannot be written, so the code is not shown without it."""
+    admin.rpc(
+        "record_audit_event",
+        {
+            "p_workspace_id": workspace_id,
+            "p_action": "join_code.revealed",
+            "p_target_type": "join_code",
+            "p_target_id": code_id,
+        },
+    ).execute()
+
+
 def record_export(admin: Any, workspace_id: str, name: str, details: dict) -> None:
     admin.rpc(
         "record_audit_event",

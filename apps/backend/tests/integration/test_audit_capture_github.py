@@ -12,6 +12,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from policydesk_api.core import audit_actor
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import github_app_credentials
 from tests.integration.conftest import github_returns, send_webhook
@@ -30,29 +31,27 @@ from tests.support.keys import app_key
 
 # --- Every workspace table is captured, or says why not ------------------------------------
 
-# Recorded by step 3 of the audit plan (policies, members, keys, settings). Remove this list once
-# that migration is merged, and give its tables their events below.
-STEP_3 = {
-    "api_keys",
-    "policies",
-    "policy_labels",
-    "scan_review_settings",
-    "workspace_join_codes",
-    "workspace_memberships",
-    "workspace_notification_rules",
-}
 # The events each table's capture triggers must fire on.
 CAPTURED = {
+    "api_keys": {"insert", "update", "delete"},
     "github_app_credentials": {"insert", "update"},
+    "policies": {"insert", "update", "delete"},
+    "policy_labels": {"insert", "update", "delete"},
     "repositories": {"insert", "update", "delete"},
     "repository_connections": {"insert", "update", "delete"},
     "repository_history_deletions": {"insert"},
     "repository_scanner_settings": {"insert", "update", "delete"},
     "scan_review_events": {"insert"},
+    "scan_review_settings": {"insert", "update", "delete"},
     "scan_risk_types": {"insert", "update"},
     "training_downloads": {"insert"},
     "training_samples": {"update"},
     "training_settings": {"insert", "update", "delete"},
+    "users": {"update"},  # auth.users: a member renaming themselves
+    "workspace_join_codes": {"insert", "update", "delete"},
+    "workspace_memberships": {"insert", "update", "delete"},
+    "workspace_notification_rules": {"insert", "update", "delete"},
+    "workspaces": {"insert", "update", "delete"},
 }
 EXEMPT = {
     "github_app_setup_states": "One-time links; creating the App is what is recorded.",
@@ -85,7 +84,8 @@ def test_every_workspace_and_repository_table_is_captured_or_has_a_written_exemp
             sql(
                 "select json_agg(distinct c.table_name) from information_schema.columns c "
                 "join information_schema.tables t using (table_schema, table_name) "
-                "where c.table_schema = 'public' and c.column_name in ('workspace_id', 'repository_id') "
+                "where (c.table_schema = 'public' and (c.column_name in ('workspace_id', 'repository_id') "
+                "or c.table_name = 'workspaces') or (c.table_schema, c.table_name) = ('auth', 'users')) "
                 "and t.table_type = 'BASE TABLE' and c.table_name !~ '^audit_probe';"
             )
         )
@@ -95,12 +95,13 @@ def test_every_workspace_and_repository_table_is_captured_or_has_a_written_exemp
             "select coalesce(json_agg(json_build_object("
             "'table', c.relname, 'type', t.tgtype, 'enabled', t.tgenabled)), '[]') "
             "from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid "
-            "where not t.tgisinternal and c.relnamespace = 'public'::regnamespace "
+            "where not t.tgisinternal and (c.relnamespace = 'public'::regnamespace "
+            "or t.tgrelid = 'auth.users'::regclass) "
             r"and p.prosrc ~ 'audit_(capture|record)\s*\(' and c.relname !~ '^audit_probe';"
         )
     )
 
-    assert capture_problems(tables, triggers, CAPTURED, set(EXEMPT), STEP_3) == []
+    assert capture_problems(tables, triggers, CAPTURED, set(EXEMPT)) == []
 
 
 def test_each_workspace_that_already_exists_is_told_when_recording_began(team, person):
@@ -394,6 +395,29 @@ def test_a_reinstall_records_both_connections_and_claims_no_reason(world):
     assert "reason" not in changes[1]["details"]
     # The repositories come back under the new connection; losing the old one is not one entry each.
     assert "github.repository_unlinked" not in [row["action"] for row in rows]
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["its-own-key", "another-workspaces-key"])
+def test_an_api_key_is_named_only_in_its_own_workspace(connected, person, db, own):
+    owner, workspace = connected.admin, connected.workspace
+    if not own:
+        owner = person("Stranger")
+        workspace = owner.new_workspace("Elsewhere")
+    response = owner.post("/api-keys", workspace, json={"name": "CI"})
+    assert response.is_success, response.text
+    [key] = db.select("api_keys", workspace_id=workspace)
+    repo = repositories(connected)["api"]["id"]
+    since = mark(connected.workspace)
+
+    # As a request made with the key would write.
+    with audit_actor.actor_scope():
+        audit_actor.record_api_key(key["id"])
+        repository = get_admin_client().table("repositories")
+        repository.update({"is_linked": False}).eq("id", repo).execute()
+
+    entry = one(added(connected.workspace, since), "github.repository_unlinked")
+    expected = ("api_key", key["id"], "API key") if own else ("system", None, "System")
+    assert (entry["actor_kind"], entry["actor_id"], entry["actor_name"]) == expected
 
 
 def test_a_repository_moving_to_another_workspace_does_not_name_a_stranger(

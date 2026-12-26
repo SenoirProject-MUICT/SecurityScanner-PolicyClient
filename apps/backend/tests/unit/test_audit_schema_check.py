@@ -10,9 +10,9 @@ def trigger(table: str, kind: int, enabled: str = "O") -> dict:
     return {"table": table, "type": kind, "enabled": enabled}
 
 
-def problems(triggers: list[dict], tables=("things",), expected=None, exempt=(), pending=()):
+def problems(triggers: list[dict], tables=("things",), expected=None, exempt=()):
     expected = {"things": {"insert", "delete"}} if expected is None else expected
-    return capture_problems(set(tables), triggers, expected, set(exempt), set(pending))
+    return capture_problems(set(tables), triggers, expected, set(exempt))
 
 
 def test_the_expected_events_on_an_enabled_trigger_pass():
@@ -35,4 +35,4 @@ def test_an_unlisted_table_and_a_stale_listing_are_reported():
     assert problems([], tables=("things", "new"), expected={}, exempt=("things",))
     assert problems([], tables=(), expected={}, exempt=("gone",))
     assert problems([trigger("things", INSERT)], expected={}, exempt=("things",))
-    assert problems([], expected={}, pending=("things",)) == []
+    assert problems([], expected={}, exempt=("things",)) == []
