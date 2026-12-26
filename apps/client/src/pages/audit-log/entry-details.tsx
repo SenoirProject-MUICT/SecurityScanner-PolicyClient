@@ -1,7 +1,7 @@
 import { ArrowRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatExact } from '@/libs/audit-log/dates'
-import { aboutLink, actorRole, detailRows, doneBy, leftOutNote, outcomeSentence } from '@/libs/audit-log/describe'
+import { aboutLink, actorRole, detailRows, doneBy, effectNote, leftOutNote, outcomeSentence } from '@/libs/audit-log/describe'
 import type { AuditEntry } from '@/libs/audit-log/types'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -12,6 +12,7 @@ export function EntryDetails({ id, entry, onSearch }: { id: string; entry: Audit
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const role = actorRole(entry)
   const time = formatExact(entry.occurred_at)
+  const effect = effectNote(entry)
   const note = leftOutNote(entry)
   const about = aboutLink(entry)
 
@@ -40,6 +41,7 @@ export function EntryDetails({ id, entry, onSearch }: { id: string; entry: Audit
       <div><dt>Exact time</dt><dd><time dateTime={entry.occurred_at}>{time.local}</time> <span className="audit-muted">{time.zone} ({time.utc})</span></dd></div>
       <div><dt>Entry number</dt><dd>{entry.id}<span className="audit-aside">Numbers are shared by all workspaces, so gaps are normal.</span></dd></div>
     </dl>
+    {effect && <p className="audit-note">{effect}</p>}
     {note && <p className="audit-note">{note}</p>}
     <div className="audit-links">
       <EntryLink entry={entry} />

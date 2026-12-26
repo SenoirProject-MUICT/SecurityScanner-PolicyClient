@@ -67,7 +67,6 @@ test.describe('Marking a pull request safe', () => {
   })
 
   test('the owner can let people approve their own, and the history marks it @regression', async ({ team }) => {
-    test.fixme(true, '#273: the switch looks on before the setting is stored, so leaving the page can lose it')
     const page = await openSecurityReviews(team, 'owner', undefined, withApproval('own'))
     await page.goto(`/${team.workspaceId}/workspace-management?section=policy-review`)
     const setting = page.getByRole('switch', { name: 'Let people approve their own pull requests' })

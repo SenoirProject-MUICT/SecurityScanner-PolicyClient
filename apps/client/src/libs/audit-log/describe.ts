@@ -1,3 +1,5 @@
+import { findApiKeyType } from '../api-keys/describe'
+import type { ApiKeyScope } from '../api-keys/types'
 import { roleLabels } from '../workspaces/permissions'
 import { dayStart } from './dates'
 import type { AuditEntry } from './types'
@@ -103,7 +105,7 @@ const about = (lead: string, tail = ''): Sentence => (x) => [plain(lead), x, ...
 const alone = (value: string): Sentence => () => [plain(value)]
 const changing = (details: Details) => {
   const policies = number(details.policy_count)
-  return policies === null ? [] : [plain(`, changing ${plural(policies, 'policy', 'policies')}`)]
+  return policies ? [plain(`, changing ${plural(policies, 'policy', 'policies')}`)] : []
 }
 /** `lead from A to B`, or only the lead when either side is missing. */
 function fromTo(details: Details, key: string, one: (value: unknown) => string | null, name: (value: string) => SentencePart = plain) {
@@ -134,8 +136,10 @@ const sentences = new Map<string, Sentence>([
   ['label.policies_changed', (x, details) => {
     const added = number(details.added)
     const removed = number(details.removed)
-    if (added === null || removed === null) return [plain('changed the policies of the label '), x]
-    return [plain('added the label '), x, plain(` to ${plural(added, 'policy', 'policies')} and removed it from ${removed.toLocaleString('en-US')}`)]
+    if (added === null || removed === null || !(added || removed)) return [plain('changed the policies of the label '), x]
+    if (!added) return [plain('removed the label '), x, plain(` from ${plural(removed, 'policy', 'policies')}`)]
+    const also = removed ? ` and removed it from ${removed.toLocaleString('en-US')}` : ''
+    return [plain('added the label '), x, plain(` to ${plural(added, 'policy', 'policies')}${also}`)]
   }],
   ['member.invited', (_, details) => {
     const invited = role(after(details, 'role'))
@@ -269,7 +273,11 @@ const severity: Field = ['severity', 'Severity', word]
 const expires: Field = ['expires_at', 'Expires', day]
 const onOff = yesNo('On', 'Off')
 const listOf = (one: (item: unknown) => string | null) => (value: unknown, total?: unknown) => list(value, one, total)
-const changedFields: Field = ['changed_fields', 'Changed', listOf(word)]
+/** Stored field names are the server's; a colour is spelled as the labels page spells it. */
+const fieldName = (value: unknown) => value === 'color' ? 'Colour' : word(value)
+const changedFields: Field = ['changed_fields', 'Changed', listOf(fieldName)]
+/** What the API keys page calls a key with this access. */
+const keyType = (value: unknown) => { const scope = text(value); return scope === null ? null : findApiKeyType([scope as ApiKeyScope])?.label ?? scope }
 
 const reviewFields: Field[] = [['assignee', 'Reviewer', text], ['decision', 'Decision', word], severity, ['risk_keys', 'Risk types', listOf(riskKey)], ['self_approval', 'Own pull request', yesNo('Yes', 'No')], ['reason_changed', 'Written reason', yesNo('Changed', 'Unchanged')]]
 const scannerFields: Field[] = [
@@ -286,7 +294,7 @@ const fields = new Map<string, Field[]>([
   ['label', [changedFields, ['name', 'Name', text], ['color', 'Colour', word], ['into', 'Merged into', text], ['policy_count', 'Policies changed', count], ['added', 'Policies added', count], ['removed', 'Policies removed', count]]],
   ['member', [['name', 'Name', text], ['role', 'Role', role], ['status', 'Status', word], ['owner', 'Owner', text], ['account_id', 'Account ID', text]]],
   ['join_code', [expires]],
-  ['api_key', [['scopes', 'Access', listOf(text)], expires]],
+  ['api_key', [['scopes', 'Key type', listOf(keyType)], expires]],
   ['github', [['account', 'Account', text], ['approved_by', 'Approved by', text], ['reason', 'Why', githubReason]]],
   ['scanner', scannerFields],
   ['pull_request', [['method', 'Method', method]]],
@@ -313,18 +321,26 @@ const isEmpty = (value: unknown) => value === null || value === '' || (Array.isA
 export function detailRows(entry: AuditEntry): DetailRow[] {
   const toggle = switches.get(entry.action)
   const known = [...(toggle ? [toggle] : []), ...(fields.get(entry.action.split('.')[0]) ?? []), delivery]
+  // A scanner setting that is not set is not missing: the scanner's own value applies.
+  const unset = entry.action === 'scanner.settings_changed' ? 'Default' : 'None'
   return known.flatMap(([key, label, one]): DetailRow[] => {
     const old = one(before(entry.details, key), before(entry.details, `${key}_total`))
     const next = one(after(entry.details, key), after(entry.details, `${key}_total`))
     // Without this a cleared date would read like a date that is set.
     const changed = key in part(entry.details, 'before') && key in part(entry.details, 'after')
-    if (changed && next === null && old !== null && isEmpty(after(entry.details, key))) return [{ label, before: old, after: 'None' }]
-    if (changed && old === null && next !== null && isEmpty(before(entry.details, key))) return [{ label, before: 'None', after: next }]
+    if (changed && next === null && old !== null && isEmpty(after(entry.details, key))) return [{ label, before: old, after: unset }]
+    if (changed && old === null && next !== null && isEmpty(before(entry.details, key))) return [{ label, before: unset, after: next }]
     if (old !== null && next !== null && old !== next) return [{ label, before: old, after: next }]
     const value = next ?? old
     return value === null ? [] : [{ label, value }]
   })
 }
+
+/** What else a change did, when that matters more than the field it moved. */
+export const effectNote = (entry: AuditEntry) =>
+  entry.action === 'policy.submitted' && entry.outcome === 'succeeded' && before(entry.details, 'status') === 'active' && after(entry.details, 'status') !== 'active'
+    ? 'Submitting it took this policy out of force.'
+    : null
 
 const leftOut: [actions: RegExp, note: string][] = [
   [/^review\.(decided|decision_edited)$/, 'The written reason and the scanned text are in the review, not in the log.'],
@@ -340,15 +356,20 @@ const leftOut: [actions: RegExp, note: string][] = [
 export const leftOutNote = (entry: AuditEntry) => leftOut.find(([actions]) => actions.test(entry.action))?.[1] ?? null
 
 const aboutNouns = new Map([
-  ['policy', 'this policy'], ['label', 'this label'], ['github', 'this repository'], ['scanner', 'this repository'],
+  ['policy', 'this policy'], ['label', 'this label'], ['scanner', 'this repository'],
   ['repository', 'this repository'], ['api_key', 'this key'], ['pull_request', 'this pull request'], ['review', 'this pull request'],
   ['risk_type', 'this risk type'],
 ])
+/** A GitHub entry is about a repository, the connected account, or the App itself. */
+const githubNoun = (action: string) => {
+  if (action.startsWith('github.repository_')) return 'this repository'
+  return action === 'github.app_created' ? 'this GitHub App' : 'this GitHub account'
+}
 /** The link that searches for this entry's thing; null when the search could not find it by name. */
 export function aboutLink(entry: AuditEntry) {
   const name = entry.target.label.trim()
   if (name.length < 2) return null
   const family = entry.action.split('.')[0]
-  const noun = family === 'member' ? name : aboutNouns.get(family)
+  const noun = family === 'member' ? name : family === 'github' ? githubNoun(entry.action) : aboutNouns.get(family)
   return noun ? { label: `All entries about ${noun}`, q: name.slice(0, 100) } : null
 }

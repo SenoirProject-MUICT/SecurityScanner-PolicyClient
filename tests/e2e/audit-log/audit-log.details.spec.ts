@@ -9,6 +9,16 @@ const roleChange = /Owen Hart changed Priya Nair’s role/
 const decision = /Mina Sato marked the scan of payments-api #214 as risky/
 
 test.describe('Audit log entry details', () => {
+  test('says in plain words that submitting took a policy out of force @regression', async ({ page }) => {
+    const details = { version: 2, before: { status: 'active' }, after: { status: 'pending' } }
+    await openAuditLog(page, { entries: [auditEntry({ id: '1900', at: '2026-12-26T07:00:00Z', action: 'policy.submitted', label: 'No secrets', details })] })
+    const sentence = /submitted No secrets for approval/
+    await row(page, sentence).click()
+    const item = entryItem(page, sentence)
+    await expect(item.getByText('Submitting it took this policy out of force.')).toBeVisible()
+    await expect(item.getByText('Changed from Active to Pending')).toBeAttached()
+  })
+
   test('opens under its sentence with the values, who, when and the number @smoke @regression', async ({ page }) => {
     await openAuditLog(page)
     await row(page, roleChange).click()

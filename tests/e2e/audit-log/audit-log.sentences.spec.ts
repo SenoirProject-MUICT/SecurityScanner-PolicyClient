@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { actorRole, describeEntry, detailRows, doneBy, outcomeBadge, leftOutNote, outcomeSentence, sentenceText } from '../../../apps/client/src/libs/audit-log/describe'
+import { aboutLink, actorRole, describeEntry, detailRows, doneBy, effectNote, outcomeBadge, leftOutNote, outcomeSentence, sentenceText } from '../../../apps/client/src/libs/audit-log/describe'
 import type { AuditEntry } from '../../../apps/client/src/libs/audit-log/types'
 import { inZone } from '../support/zone'
 
@@ -162,7 +162,7 @@ test.describe('Audit log sentences', () => {
       { label: 'Name', before: 'Old', after: 'New' },
       { label: 'Labels', before: 'a', after: 'a, b and 21 more' },
     ])
-    expect(rows('api_key.created', { scopes: ['policies:read'], scopes_total: 4 })).toEqual([{ label: 'Access', value: 'policies:read and 3 more' }])
+    expect(rows('api_key.created', { scopes: ['policies:read'], scopes_total: 4 })).toEqual([{ label: 'Key type', value: 'Regular and 3 more' }])
     expect(rows('review.decided', { risk_keys: ['prompt-injection'], risk_keys_total: 1 })).toEqual([{ label: 'Risk types', value: 'Prompt injection' }])
     expect(rows('scanner.setup_pr_opened', { version: '1.4.0', mode: 'full-scan', pr_number: 57 })).toEqual([
       { label: 'Pull request', value: '#57' }, { label: 'Mode', value: 'Full scan' }, { label: 'Version', value: '1.4.0' },
@@ -233,6 +233,43 @@ test.describe('Audit log sentences', () => {
       const shown = JSON.stringify(detailRows(entry(action, { details: hostile }))) + say(entry(action, { details: hostile }))
       expect(shown, action).not.toMatch(/zk_|deadbeef|JOIN-1234|a@b\.co|policy text|a note|"why"|"def"/)
     }
+  })
+
+  test('reads an unset scanner setting as the default, not as nothing @regression', () => {
+    const settings = change({ workflow_path: null, version: '1.4.0' }, { workflow_path: '.github/workflows/scan.yml', version: null })
+    expect(detailRows(entry('scanner.settings_changed', { details: settings }))).toEqual([
+      { label: 'Version', before: '1.4.0', after: 'Default' },
+      { label: 'Workflow file', before: 'Default', after: '.github/workflows/scan.yml' },
+    ])
+  })
+
+  test('says when submitting took a policy out of force @regression', () => {
+    const submitted = (before: string, after: string, outcome: AuditEntry['outcome'] = 'succeeded') =>
+      effectNote(entry('policy.submitted', { outcome, details: { version: 2, ...change({ status: before }, { status: after }) } }))
+    expect(submitted('active', 'pending')).toBe('Submitting it took this policy out of force.')
+    expect(submitted('draft', 'pending')).toBeNull()
+    expect(submitted('active', 'pending', 'failed')).toBeNull()
+    expect(effectNote(entry('policy.turned_off', { details: change({ status: 'active' }, { status: 'inactive' }) }))).toBeNull()
+  })
+
+  test('calls the thing behind a GitHub entry what it is @regression', () => {
+    const about = (action: string) => aboutLink(entry(action, { target: { label: 'fernwood' } }))?.label
+    expect(about('github.connected')).toBe('All entries about this GitHub account')
+    expect(about('github.suspended')).toBe('All entries about this GitHub account')
+    expect(about('github.app_created')).toBe('All entries about this GitHub App')
+    expect(about('github.repository_linked')).toBe('All entries about this repository')
+  })
+
+  test('uses the words of the rest of the app, never a stored key @regression', () => {
+    expect(detailRows(entry('api_key.revoked', { details: { scopes: ['scanner:policies:read'] } }))).toEqual([{ label: 'Key type', value: 'Scanner' }])
+    expect(detailRows(entry('label.edited', { details: { changed_fields: ['name', 'color'] } }))).toEqual([{ label: 'Changed', value: 'Name, Colour' }])
+  })
+
+  test('does not count policies that were not changed @regression', () => {
+    expect(say(entry('label.deleted', { details: { policy_count: 0 } }))).toBe('Mina deleted the label X')
+    expect(say(entry('label.merged', { details: { into: 'Y', policy_count: 0 } }))).toBe('Mina merged the label X into Y')
+    expect(say(entry('label.policies_changed', { details: { added: 2, removed: 0 } }))).toBe('Mina added the label X to 2 policies')
+    expect(say(entry('label.policies_changed', { details: { added: 0, removed: 1 } }))).toBe('Mina removed the label X from 1 policy')
   })
 
   test('leaves out empty and wrongly shaped values @regression', () => {

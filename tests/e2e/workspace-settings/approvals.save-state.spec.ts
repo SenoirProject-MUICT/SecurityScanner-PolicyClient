@@ -70,6 +70,8 @@ test.describe('Saving the pull request approval switch', () => {
       if (where !== 'on the page') await section(page, 'Approvals')
       await expect(selfSwitch(page)).not.toBeChecked()
       await expect(saving(page)).toBeHidden()
+      // Nothing is being saved any more, so leaving must not ask.
+      expect(await leavesQuietly(page)).toBe(true)
     })
   }
 })
