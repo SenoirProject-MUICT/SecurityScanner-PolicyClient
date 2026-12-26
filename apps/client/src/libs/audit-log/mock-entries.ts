@@ -69,7 +69,7 @@ const samples: Sample[] = [
   [mina, 'pull_request.reopened', 'payments-api #198', { repository: 'fernwood-labs/payments-api', number: 198 }],
   [tomas, 'review.taken', 'payments-api #214', changed({ assignee: null }, { assignee: 'Tomás Rivera' })],
   [owen, 'review.reassigned', 'payments-api #209', changed({ assignee: 'Mina Sato' }, { assignee: 'Tomás Rivera' })],
-  [tomas, 'review.decision_edited', 'payments-api #209', { decision: 'safe', severity: 'low' }],
+  [tomas, 'review.decision_edited', 'payments-api #209', { ...changed({ decision: 'risky', severity: 'high' }, { decision: 'safe', severity: 'low' }), self_approval: false }],
   [owen, 'risk_type.added', 'Data leak', { key: 'data-leak' }],
   [owen, 'risk_type.removed', 'Old rule', { key: 'old-rule' }],
   [mina, 'training.sample_excluded', '', {}],

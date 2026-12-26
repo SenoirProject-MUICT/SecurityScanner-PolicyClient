@@ -70,7 +70,7 @@ const sentences: [string, Record<string, unknown>, string][] = [
   ['review.taken', {}, 'Mina took the review of X'],
   ['review.reassigned', change({ assignee: 'Ada' }, { assignee: 'Sam' }), 'Mina reassigned the review of X from Ada to Sam'],
   ['review.decided', { decision: 'risky' }, 'Mina marked the scan of X as risky'],
-  ['review.decision_edited', { decision: 'safe' }, 'Mina changed the decision on X to safe'],
+  ['review.decision_edited', { before: { decision: 'risky' }, after: { decision: 'safe' }, self_approval: false }, 'Mina changed the decision on X to safe'],
   ['risk_type.added', {}, 'Mina added the risk type X'],
   ['risk_type.removed', {}, 'Mina removed the risk type X'],
   ['training.downloaded', { count: 214, format: 'csv' }, 'Mina started a training data download'],
@@ -108,6 +108,7 @@ test.describe('Audit log sentences', () => {
     expect(say(entry('label.deleted'))).toBe('Mina deleted the label X')
     expect(say(entry('label.merged'))).toBe('Mina merged the label X into another label')
     expect(say(entry('member.role_changed'))).toBe('Mina changed X’s role')
+    expect(say(entry('review.decision_edited'))).toBe('Mina changed a decision on X')
     expect(say(entry('training.downloaded'))).toBe('Mina started a training data download')
   })
 
@@ -219,12 +220,29 @@ test.describe('Audit log sentences', () => {
     expect(say(entry('github.repository_unlinked'))).toBe('Mina unlinked the repository X')
   })
 
+  // The server's shapes for an edited decision: `before` and `after` are always there, even empty, and the
+  // decision is repeated beside them when it did not change.
+  const edited = (before: Record<string, unknown>, after: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    entry('review.decision_edited', { details: { before, after, self_approval: false, ...extra } })
+  const risks = (...keys: string[]) => ({ risk_keys: keys, risk_keys_total: keys.length })
+
   test('says when only the written reason of a decision changed @regression', () => {
-    const reworded = entry('review.decision_edited', { details: { reason_changed: true, reason: 'secret words' } })
+    const reworded = edited({}, {}, { decision: 'risky', reason_changed: true })
     expect(say(reworded)).toBe('Mina changed the reason of a decision on X')
-    expect(detailRows(reworded)).toEqual([{ label: 'Written reason', value: 'Changed' }])
-    const both = entry('review.decision_edited', { details: { ...change({ decision: 'risky' }, { decision: 'safe' }), reason_changed: true } })
-    expect(say(both)).toBe('Mina changed the decision on X to safe')
+    expect(detailRows(reworded)).toEqual([
+      { label: 'Decision', value: 'Risky' },
+      { label: 'Own pull request', value: 'No' },
+      { label: 'Written reason', value: 'Changed' },
+    ])
+  })
+
+  test('names the new decision only when the decision changed @regression', () => {
+    expect(say(edited({ decision: 'safe', severity: 'info', ...risks() }, { decision: 'risky', severity: 'high', ...risks('secret-leak') }))).toBe('Mina changed the decision on X to risky')
+    expect(say(edited({ severity: 'high' }, { severity: 'medium' }, { decision: 'risky' }))).toBe('Mina changed the severity of a decision on X')
+    expect(say(edited(risks('secret-leak'), risks('secret-leak', 'data-leak'), { decision: 'risky' }))).toBe('Mina changed the risk types of a decision on X')
+    expect(say(edited({ severity: 'high', ...risks('secret-leak') }, { severity: 'low', ...risks() }, { decision: 'risky' }))).toBe('Mina changed the severity and risk types of a decision on X')
+    // The same decision saved for a newer scan.
+    expect(say(edited({}, {}, { decision: 'risky' }))).toBe('Mina saved the same decision on X again')
   })
 
   test('never lists a key, code, email, or text the server should not have sent @regression', () => {

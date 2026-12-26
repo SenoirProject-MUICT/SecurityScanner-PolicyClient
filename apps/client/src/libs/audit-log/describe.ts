@@ -186,9 +186,15 @@ const sentences = new Map<string, Sentence>([
     return found ? [plain('marked the scan of '), x, plain(` as ${found}`)] : [plain('decided on the scan of '), x]
   }],
   ['review.decision_edited', (x, details) => {
-    if (details.reason_changed === true && !details.before && !details.after) return [plain('changed the reason of a decision on '), x]
-    const found = decision(details)
-    return [plain('changed the decision on '), x, ...(found ? [plain(` to ${found}`)] : [])]
+    // `after` holds only what changed and may be empty; an unchanged decision is sent beside it.
+    const changed = details.after
+    if (!isRecord(changed)) return [plain('changed a decision on '), x]
+    const found = text(changed.decision)?.toLowerCase()
+    if (found) return [plain('changed the decision on '), x, plain(` to ${found}`)]
+    const what = [...('severity' in changed ? ['severity'] : []), ...('risk_keys' in changed ? ['risk types'] : [])]
+    if (what.length) return [plain(`changed the ${what.join(' and ')} of a decision on `), x]
+    if (details.reason_changed === true) return [plain('changed the reason of a decision on '), x]
+    return [plain('saved the same decision on '), x, plain(' again')]
   }],
   ['risk_type.added', about('added the risk type ')],
   ['risk_type.removed', about('removed the risk type ')],
