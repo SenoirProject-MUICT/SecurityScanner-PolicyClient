@@ -332,7 +332,7 @@ def test_the_review_workflow(team):
                 "after": {"version": 2},
             },
         ),
-        ("policy.submitted", {"version": 2, "has_note": False}),
+        ("policy.submitted", {"version": 2, "has_note": False, **status("active", "pending")}),
     ]
 
     succeeded(decide("approve", expectedVersion=2))
@@ -402,7 +402,18 @@ def test_an_over_long_stored_name_does_not_block_an_edit(team):
         "update public.policies set name = repeat('x', 20000), version = 2 "
         f"where id = '{policy['id']}';"
     )
-    change = {"name": "Short", "status": "draft", "expectedVersion": 2}
+    mark = last_id()
+    # Both names are cut to the same 200 characters; they differ, so both are still stored.
+    sql(
+        "update public.policies set name = repeat('x', 300), version = 3 "
+        f"where id = '{policy['id']}';"
+    )
+    [shortened] = written(ws, mark)
+    assert shortened["details"]["changed_fields"] == ["name"]
+    assert shortened["details"]["before"]["name"] == "x" * 200
+    assert shortened["details"]["after"]["name"] == "x" * 200
+
+    change = {"name": "Short", "status": "draft", "expectedVersion": 3}
     mark = last_id()
 
     succeeded(lambda: owner.put(f"/policies/{policy['id']}", ws, json=change))
@@ -481,6 +492,19 @@ def test_labels_are_recorded_once_for_each_action(team):
     ]
     assert_absent(new, "SECRET LABEL TEXT")
     unrecorded(ws, lambda: owner.patch(f"/labels/{label}", ws, json=change))
+
+    # Only text that is not stored: the entry still says what changed.
+    described = {**change, "description": "MORE SECRET LABEL TEXT"}
+    _, new = recorded(ws, lambda: owner.patch(f"/labels/{label}", ws, json=described), state)
+    assert brief(new) == [
+        (
+            "label.edited",
+            "label",
+            label,
+            "Identity",
+            {"changed_fields": ["description"], "changed_fields_total": 1},
+        )
+    ]
 
     mark = last_id()
     response = owner.delete(f"/labels/{label}", ws)
@@ -656,6 +680,25 @@ def test_transferring_ownership(team):
         )
     ]
     assert (new[0]["actor_id"], new[0]["actor_role"]) == (owner.id, "owner")
+
+
+def test_a_transfer_never_gives_the_new_owner_the_actors_name(team):
+    """A new owner whose profile holds only the start of their email is still named as themselves."""
+    ws, owner, sam = team.workspace, team.admin, team.member
+    member = owner.membership_in(ws, sam)["id"]
+    succeeded(lambda: owner.members("set-role", ws, memberId=member, role="security_admin"))
+    sql(
+        "update public.profiles set display_name = split_part("
+        f"(select email from auth.users where id = '{sam.id}'), '@', 1) where id = '{sam.id}';"
+    )
+
+    mark = last_id()
+    succeeded(lambda: owner.members("transfer-ownership", ws, memberId=member))
+
+    [entry] = written(ws, mark)
+    assert entry["actor_name"] == "Admin"
+    assert entry["target_label"] == "Member"
+    assert entry["details"] == {"before": {"owner": "Admin"}, "after": {"owner": "Member"}}
 
 
 def move_to(account: str, member: str) -> None:
@@ -841,6 +884,20 @@ def test_api_keys(team):
     assert brief(revoked) == [("api_key.revoked", "api_key", row["id"], "CI", details)]
     unrecorded(ws, revoke)
     assert_absent(new + revoked, secret, row["prefix"], row["key_hash"])
+
+
+def test_keys_and_codes_are_only_watched_for_the_columns_that_matter():
+    """Stamping "last used" on a key, or the like, does not reach the capture functions."""
+    watched = sql(
+        "select string_agg(found.tgname || ':' || found.columns, ',' order by found.tgname) from ("
+        "select trigger.tgname, coalesce((select string_agg(attribute.attname, '+') "
+        "from pg_catalog.pg_attribute as attribute where attribute.attrelid = trigger.tgrelid "
+        "and attribute.attnum = any(trigger.tgattr::int2[])), 'every column') as columns "
+        "from pg_catalog.pg_trigger as trigger where trigger.tgname in "
+        "('audit_capture_api_keys', 'audit_capture_join_codes')) as found;"
+    )
+
+    assert watched == "audit_capture_api_keys:revoked_at,audit_capture_join_codes:revoked_at"
 
 
 def _strings(value):

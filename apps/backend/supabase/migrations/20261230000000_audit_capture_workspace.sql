@@ -136,6 +136,61 @@ as $$
   where sized.size <= 1600;
 $$;
 
+-- The name held before this action belongs to the person acting: it names nobody else, such as a
+-- new owner. Otherwise unchanged.
+create or replace function public.audit_actor_name(p_workspace_id uuid, p_kind text, p_user_id uuid)
+returns text
+language plpgsql stable
+set search_path = ''
+as $$
+declare
+  v_found boolean;
+  v_email text;
+  v_own text;
+  v_member_name text;
+  v_member_email text;
+  v_name text;
+begin
+  if p_kind <> 'user' then
+    return case p_kind
+      when 'webhook' then 'GitHub'
+      when 'system' then 'System'
+      when 'api_key' then 'API key'
+      else 'Unknown'
+    end;
+  end if;
+  select true, account.email,
+    coalesce(nullif(btrim(account.raw_user_meta_data ->> 'full_name'), ''),
+             nullif(btrim(account.raw_user_meta_data ->> 'name'), ''))
+  into v_found, v_email, v_own
+  from auth.users as account where account.id = p_user_id;
+  if v_found and v_own is null then
+    return 'Unnamed member';
+  end if;
+  select member.display_name, member.email into v_member_name, v_member_email
+  from public.workspace_memberships as member
+  where member.workspace_id = p_workspace_id and member.user_id = p_user_id;
+  -- The profile's name, then the one held before this action, then the workspace's. A copy that is
+  -- only the start of an email address is passed over, unless that is the name the person chose.
+  select btrim(candidate.name) into v_name
+  from (values
+    (1, (select profile.display_name from public.profiles as profile where profile.id = p_user_id)),
+    (2, case when p_user_id = (select actor.user_id from public.audit_actor() as actor)
+      then public.audit_actor_before(p_workspace_id) ->> 'name' end),
+    (3, v_member_name),
+    (4, v_own)
+  ) as candidate (rank, name)
+  where btrim(coalesce(candidate.name, '')) <> ''
+    and (lower(btrim(candidate.name)) = lower(v_own)
+      or lower(btrim(candidate.name)) not in (
+        lower(split_part(coalesce(v_email, ''), '@', 1)),
+        lower(split_part(coalesce(v_member_email, ''), '@', 1))))
+  order by candidate.rank
+  limit 1;
+  return left(coalesce(v_name, 'Unknown'), 200);
+end;
+$$;
+
 -- Policies ---------------------------------------------------------------------------------------
 
 create function public.audit_policy()
@@ -150,6 +205,8 @@ declare
   v_new jsonb;
   v_changed text[];
   v_details jsonb;
+  v_before jsonb;
+  v_after jsonb;
   v_action text;
 begin
   if tg_op = 'DELETE' then
@@ -181,22 +238,29 @@ begin
   where (v_old -> content.field) is distinct from (v_new -> content.field);
 
   if cardinality(v_changed) > 0 then
-    -- The description is named as changed and never copied. A policy name has no length limit in the
-    -- database, so it is cut: an over-long one must not make the change fail.
     v_details := public.audit_changes(
-      v_old || jsonb_build_object('name', left(old.name, 200)),
-      v_new || jsonb_build_object('name', left(new.name, 200)),
-      array_remove(array_remove(v_changed, 'description'), 'labels') || 'version'::text);
+      v_old, v_new,
+      array_remove(array_remove(array_remove(v_changed, 'name'), 'description'), 'labels')
+        || 'version'::text);
+    v_before := v_details -> 'before';
+    v_after := v_details -> 'after';
+    -- Compared in full above, stored cut: the database sets no length on a policy name. The
+    -- description is named as changed and never copied.
+    if 'name' = any(v_changed) then
+      v_before := v_before || jsonb_build_object('name', left(old.name, 200));
+      v_after := v_after || jsonb_build_object('name', left(new.name, 200));
+    end if;
     if 'labels' = any(v_changed) then
-      v_details := jsonb_build_object(
-        'before', (v_details -> 'before') || jsonb_build_object(
-          'labels', public.audit_names(old.labels), 'labels_total', cardinality(old.labels)),
-        'after', (v_details -> 'after') || jsonb_build_object(
-          'labels', public.audit_names(new.labels), 'labels_total', cardinality(new.labels)));
+      v_before := v_before || jsonb_build_object(
+        'labels', public.audit_names(old.labels), 'labels_total', cardinality(old.labels));
+      v_after := v_after || jsonb_build_object(
+        'labels', public.audit_names(new.labels), 'labels_total', cardinality(new.labels));
     end if;
     perform public.audit_record(
       new.workspace_id, 'policy.edited', 'policy', new.id::text, new.name,
-      v_details || jsonb_build_object(
+      case when v_before = '{}' and v_after = '{}' then '{}'::jsonb
+        else jsonb_build_object('before', v_before, 'after', v_after) end
+      || jsonb_build_object(
         'changed_fields', to_jsonb(v_changed), 'changed_fields_total', cardinality(v_changed)));
   end if;
 
@@ -207,6 +271,10 @@ begin
     v_action := 'policy.submitted';
     v_details := jsonb_build_object(
       'version', new.version, 'has_note', public.audit_request_has_note());
+    -- Submitting an active policy takes it out of force.
+    if old.status = 'active' then
+      v_details := v_details || public.audit_changes(v_old, v_new, '{status}');
+    end if;
   elsif new.status <> old.status then
     if new.status = 'rejected'
       or (new.status = 'active' and old.status = 'pending' and exists (
@@ -249,7 +317,12 @@ language sql immutable
 set search_path = ''
 as $$
   select case when count(*) > 0 then
-    public.audit_changes(to_jsonb(p_old), to_jsonb(p_new), '{name,color}')
+    -- A change to the description alone has nothing to show before and after.
+    coalesce(
+      nullif(
+        public.audit_changes(to_jsonb(p_old), to_jsonb(p_new), '{name,color}'),
+        '{"before": {}, "after": {}}'),
+      '{}')
     || jsonb_build_object(
       'changed_fields', jsonb_agg(content.field order by content.position),
       'changed_fields_total', count(*))
@@ -812,7 +885,7 @@ end;
 $$;
 
 create trigger audit_capture_join_codes
-  after insert or update or delete on public.workspace_join_codes
+  after insert or delete or update of revoked_at on public.workspace_join_codes
   for each row execute function public.audit_join_code();
 
 -- Never the key, its hash or its prefix.
@@ -851,7 +924,7 @@ end;
 $$;
 
 create trigger audit_capture_api_keys
-  after insert or update or delete on public.api_keys
+  after insert or delete or update of revoked_at on public.api_keys
   for each row execute function public.audit_api_key();
 
 -- Workspace settings -----------------------------------------------------------------------------

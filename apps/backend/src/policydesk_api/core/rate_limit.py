@@ -172,6 +172,15 @@ def get_audit_count_limiter() -> BoundedRateLimiter:
     )
 
 
+@lru_cache
+def get_profile_change_limiter() -> BoundedRateLimiter:
+    """Changes to one's own profile per person (see `PATCH /auth/me`)."""
+    settings = get_settings()
+    return BoundedRateLimiter(
+        settings.profile_change_window_seconds, settings.rate_limit_max_tracked_keys
+    )
+
+
 def too_many_attempts(wait_seconds: int) -> HTTPException:
     """The only answer a limited client gets: 429, nothing about any account, and a wait."""
     return HTTPException(
