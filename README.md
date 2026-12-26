@@ -54,6 +54,15 @@ A review that needs a person goes to an owner or security admin, who marks it **
 
 Each workspace has its own policies, repositories and members, with three roles: Owner, Security admin and Reviewer. New people join with a code.
 
+### Look back in the audit log
+
+The **Audit log** page, under **Workspace** in the sidebar, shows who changed what in a workspace and when, from policies and members to GitHub connections and security reviews. Only the workspace owner and security admins can read it or download it as a CSV file, and downloads made in Zentra are recorded too.
+
+- Each entry says what happened, when, and who did it: a person, GitHub or Zentra itself, or **Unknown** when Zentra could not tell.
+- Zentra and its API cannot edit or delete an entry, and the database refuses such changes, even from Zentra’s own server. If Zentra cannot log a change, the change does not happen.
+- Secrets, join codes, notes, review reasons and policy text are not copied into it.
+- It does not record everything. Page views, sign-ins, scan results and automatic clean-up are left out, and so is anything from before recording began. Merging, closing or reopening a pull request is listed only when done through Zentra, not directly on GitHub, and some GitHub results stay unknown.
+
 ### Read your policies from your tools
 
 A scanner key lets your own tools fetch all your published policies in one call, including ones you have turned off. The key is read-only, and you can [try the call in your browser](docs/help/api/try.md).
@@ -82,6 +91,7 @@ One command starts the whole app. The Platform owner can update it from inside t
 - **A local installation receives no webhooks.** Press **Sync now** to pick up new pull requests and scan results.
 - **No password recovery, and no invitation emails.** Invitations show inside the app.
 - **GitHub only.**
+- **The audit log’s lock has limits.** A database administrator can remove it. If a failed update is undone by restoring the database backup, entries made after that backup are lost.
 - Training samples get their file text from a [job you schedule](apps/backend/README.md#training-data-capture).
 
 ## The scanner
