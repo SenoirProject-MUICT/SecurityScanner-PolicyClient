@@ -98,7 +98,7 @@ export function SecurityReviewPage() {
     onSave={(input) => actions.save.mutate({ reviewId: review.id, input }, { onSuccess: () => { toast.success(done ? 'Review updated' : 'Review saved'); setSheetOpen(false) } })} />
   const notices = <>
     {movedOn && <p role="alert" className="mb-4 text-[length:var(--type-sm)] text-[var(--danger-text)]">A newer scan arrived while you were here. Check it, then decide again.</p>}
-    {othersSaved && <p role="alert" className="mb-4 text-[length:var(--type-sm)] text-[var(--danger-text)]">{nameOf(review.decided_by)} saved a decision while you were here. Yours is still below, and saving replaces theirs. <button type="button" className="underline max-sm:min-h-11" onClick={showSaved}>Show theirs</button></p>}
+    {othersSaved && <p role="alert" className="mb-4 text-[length:var(--type-sm)] text-[var(--danger-text)]">{nameOf(review.decided_by)} saved a decision while you were here. Yours is still below, and saving replaces theirs. <button type="button" className="underline max-sm:-my-3.5 max-sm:inline-block max-sm:py-3.5" onClick={showSaved}>Show theirs</button></p>}
     {carried && done && <p className="mb-4 text-[length:var(--type-sm)] text-muted-foreground">{review.decision === 'safe' ? 'Same files as before, so the earlier decision was reused.' : 'An earlier decision was carried over to this scan. Check the findings before changing it.'}</p>}
     {done && review.decided_by && <p className="mb-4 text-[length:var(--type-sm)] text-muted-foreground">Decided by {nameOf(review.decided_by)} {review.decided_at ? formatRelative(review.decided_at) : ''}{review.revision > 1 ? ` · edited ${review.revision - 1} ${review.revision === 2 ? 'time' : 'times'}` : ''}.</p>}
   </>

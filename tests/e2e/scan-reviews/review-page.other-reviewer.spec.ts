@@ -106,5 +106,8 @@ test.describe('Another reviewer deciding while a review is open', () => {
     await expect(sheet.getByRole('alert')).toBeInViewport()
     await expect(sheet.getByRole('radio', { name: /^Safe/ })).toBeChecked()
     expect((await sheet.getByRole('button', { name: 'Show theirs' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    // The tall tap target must not open a gap in the sentence: the notice stays a whole number of text lines.
+    const lines = await sheet.getByRole('alert').evaluate((notice) => notice.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(notice).lineHeight))
+    expect(Math.abs(lines - Math.round(lines))).toBeLessThan(0.1)
   })
 })
