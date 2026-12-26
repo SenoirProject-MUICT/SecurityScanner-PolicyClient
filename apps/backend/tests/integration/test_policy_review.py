@@ -19,6 +19,8 @@ def test_review_is_off_for_a_new_workspace(team):
         "pendingCount": 0,
         "rejectedCount": 0,
         "bannerUrl": None,
+        "bannerIconUrl": None,
+        "bannerPlaceholder": None,
     }
     assert team.admin.get("/workspace-settings", team.workspace).json()["canManage"] is True
 
