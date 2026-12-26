@@ -1,6 +1,8 @@
 """Converting an upload: what comes out, what is refused, and the limits around the work."""
 
 import base64
+import json
+import signal
 import subprocess
 import sys
 import threading
@@ -232,6 +234,42 @@ def test_the_memory_limit_stops_a_conversion_that_needs_more(monkeypatch):
     assert opened(avatar(pictures.png())).format == "WEBP"  # a small picture still fits
 
 
+def _large_webp() -> bytes:
+    return pictures.webp((4000, 4000), (*RED, 128), "RGBA")
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="only Linux enforces the limit")
+@pytest.mark.parametrize(
+    "picture,limit_mb",
+    [
+        pytest.param(
+            lambda: pictures.jpeg((8660, 5773), progressive=True, subsampling=0),
+            200,
+            id="progressive-jpeg",
+        ),
+        pytest.param(_large_webp, 96, id="webp-decoder"),
+        pytest.param(_large_webp, 176, id="webp-frame"),
+    ],
+)
+def test_a_decoder_that_runs_out_of_memory_says_too_large(monkeypatch, picture, limit_mb):
+    # Pillow reports these failed allocations as OSError, the same as a damaged file.
+    data = picture()
+    monkeypatch.setattr(conversion, "MEMORY_LIMIT_BYTES", limit_mb << 20)
+    error = refused(data, banner)
+    assert error.detail == "Workspace banner is too large to process. Try a smaller picture."
+
+
+@pytest.mark.parametrize(
+    "picture",
+    [
+        pytest.param(lambda: pictures.jpeg((4032, 3024)), id="phone-jpeg"),
+        pytest.param(_large_webp, id="webp"),
+    ],
+)
+def test_a_large_picture_that_is_cut_off_is_still_called_damaged(picture):
+    assert "may be damaged" in refused(_cut(picture())).detail
+
+
 def test_a_converter_that_crashes_refuses_the_picture(monkeypatch, tmp_path):
     crash = tmp_path / "crash.py"
     crash.write_text("import os, signal\nos.kill(os.getpid(), signal.SIGABRT)\n")
@@ -304,3 +342,113 @@ def test_a_16_bit_png_keeps_its_transparent_colour(colour):
     assert out.getpixel((2, out.height // 2))[3] == 0
     assert out.getpixel((out.width - 2, out.height // 2))[3] == 255
     assert close_to(out.getpixel((out.width - 2, out.height // 2)), (128, 128, 128), 4)
+
+
+def _noise_banner() -> bytes:
+    bands = [Image.effect_noise((1200, 525), 120) for _ in range(4)]
+    return pictures.save(Image.merge("RGBA", bands), "PNG")
+
+
+def test_the_hardest_picture_to_compress_stays_inside_the_copy_limits():
+    assert opened(banner(_noise_banner()).wide).size == (1200, 525)
+
+
+def _child(code: str) -> subprocess.CompletedProcess:
+    """Run `code` in a fresh process that can import the converter as `w`."""
+    core = str(conversion.WORKER.parent)
+    setup = f"import sys; sys.path.insert(0, {core!r}); import picture_worker as w\n"
+    return subprocess.run(
+        [sys.executable, "-I", "-B", "-c", setup + code],
+        input=b"",
+        capture_output=True,
+        timeout=60,
+    )
+
+
+posix = pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such limits")
+
+
+@posix
+def test_the_child_cannot_leave_a_dump_write_files_or_open_many():
+    done = _child(
+        "import resource, json\n"
+        "w.limit_resources(512 << 20, 10)\n"
+        "names = ['RLIMIT_CORE', 'RLIMIT_FSIZE', 'RLIMIT_NOFILE', 'RLIMIT_CPU']\n"
+        "print(json.dumps([resource.getrlimit(getattr(resource, n))[0] for n in names]))\n"
+    )
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == [0, 0, 32, 10]
+
+
+@posix
+def test_a_child_left_behind_by_the_server_stops_itself():
+    # main() with a conversion that never ends and nobody waiting to kill it.
+    done = _child(
+        "def spin(data, kind):\n"
+        "    while True: pass\n"
+        "w.convert = spin\n"
+        "sys.argv = ['w', 'avatar', str(512 << 20), '1']\n"
+        "w.main()\n"
+    )
+    assert done.returncode in (-signal.SIGXCPU, -signal.SIGKILL)
+
+
+@posix
+def test_the_child_is_told_the_processor_time_it_may_use(monkeypatch):
+    seen = []
+    real = subprocess.run
+
+    def run(command, **options):
+        seen.extend(command)
+        return real(command, **options)
+
+    monkeypatch.setattr(conversion.subprocess, "run", run)
+    avatar(pictures.png())
+    assert seen[-1] == "10" and "-B" in seen
+
+
+def _answering(monkeypatch, tmp_path, answer: str):
+    script = tmp_path / "answer.py"
+    script.write_text(f"import sys\nsys.stdin.buffer.read()\nsys.stdout.write({answer!r})\n")
+    monkeypatch.setattr(conversion, "WORKER", script)
+
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode()
+
+
+GOOD = _b64(pictures.webp((8, 8)))
+PLACEHOLDER = "data:image/webp;base64," + GOOD
+
+
+def _files(wide=GOOD, icon=GOOD, placeholder=PLACEHOLDER) -> str:
+    return json.dumps({"files": {"wide": wide, "icon": icon}, "placeholder": placeholder})
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        pytest.param("not json", id="not-json"),
+        pytest.param("[]", id="not-an-object"),
+        pytest.param('{"error": "made-up"}', id="unknown-error"),
+        pytest.param('{"files": {}}', id="missing-copies"),
+        pytest.param(_files(wide=_b64(b"<script>alert(1)</script>")), id="not-webp"),
+        pytest.param(_files(wide="not base64!"), id="not-base64"),
+        pytest.param(_files(icon=_b64(b"RIFF0000WEBP" + b"0" * 600_000)), id="icon-too-big"),
+        pytest.param(_files(wide=_b64(b"RIFF0000WEBP" + b"0" * 3_200_000)), id="wide-too-big"),
+        pytest.param(_files(placeholder="javascript:alert(1)"), id="placeholder-scheme"),
+        pytest.param(_files(placeholder=PLACEHOLDER + '" onload="x'), id="placeholder-characters"),
+        pytest.param(_files(placeholder=PLACEHOLDER + "A" * 2000), id="placeholder-too-long"),
+        pytest.param(_files(placeholder=42), id="placeholder-not-text"),
+    ],
+)
+def test_an_answer_that_is_not_what_was_asked_for_is_refused(monkeypatch, tmp_path, answer):
+    _answering(monkeypatch, tmp_path, answer)
+    error = refused(pictures.png(), banner)
+    assert error.status_code == 422
+    assert error.detail == "Workspace banner could not be processed. Try another picture."
+
+
+def test_a_good_answer_passes_the_checks(monkeypatch, tmp_path):
+    _answering(monkeypatch, tmp_path, _files())
+    assert banner(pictures.png()).placeholder == PLACEHOLDER

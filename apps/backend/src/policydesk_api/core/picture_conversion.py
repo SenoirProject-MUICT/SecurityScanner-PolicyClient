@@ -1,14 +1,16 @@
 """Uploaded pictures are converted to WebP in a child process; only those copies are ever saved.
 
 One conversion runs at a time, so their memory does not add up. The child (picture_worker) has a
-memory limit on Linux and is killed after TIMEOUT_SECONDS. Every failure raises before anything
-has been stored.
+memory limit on Linux, a processor time limit and is killed after TIMEOUT_SECONDS. Its answer is
+checked before anything is used. Every failure raises before anything has been stored.
 """
 
 import base64
 import json
 import logging
 import os
+import re
+import signal
 import subprocess
 import sys
 import threading
@@ -36,6 +38,13 @@ _REFUSALS = {
     "timeout": "{label} took too long to process. Try a smaller picture.",
     "crash": "{label} could not be processed. Try another picture.",
 }
+_COPIES = {"avatar": ("avatar",), "banner": ("wide", "icon")}
+# The most a copy can weigh: pure noise with transparency at full size stays well under these.
+_MOST_BYTES = {"wide": 3 * 1024 * 1024, "icon": 512 * 1024, "avatar": 512 * 1024}
+_MOST_ANSWER_BYTES = 6 * 1024 * 1024
+_MOST_PLACEHOLDER_CHARACTERS = 2000  # the database column's limit
+_PLACEHOLDER = re.compile(r"data:image/webp;base64,[A-Za-z0-9+/]+={0,2}")
+_CHILD_REFUSALS = ("pixels", "memory", "damaged")
 # What the child needs to start, and nothing else: the server's secrets stay out of it.
 _PASSED_ON = ("PATH", "LD_LIBRARY_PATH", "SYSTEMROOT")
 
@@ -67,7 +76,15 @@ def _convert(kind: str, data: bytes, label: str) -> tuple[dict[str, bytes], str 
     try:
         with _turn:
             done = subprocess.run(
-                [sys.executable, "-I", str(WORKER), kind, str(MEMORY_LIMIT_BYTES)],
+                [
+                    sys.executable,
+                    "-I",
+                    "-B",
+                    str(WORKER),
+                    kind,
+                    str(MEMORY_LIMIT_BYTES),
+                    str(TIMEOUT_SECONDS),  # of processor time
+                ],
                 input=data,
                 capture_output=True,
                 timeout=TIMEOUT_SECONDS,
@@ -79,12 +96,46 @@ def _convert(kind: str, data: bytes, label: str) -> tuple[dict[str, bytes], str 
         _places.release()
     if done.returncode != 0:
         logger.error("Picture converter stopped kind=%s returncode=%s", kind, done.returncode)
-        raise _refused("crash", kind, label)
-    result = json.loads(done.stdout)
-    if "error" in result:
-        raise _refused(result["error"], kind, label)
-    files = {name: base64.b64decode(value) for name, value in result["files"].items()}
-    return files, result["placeholder"]
+        out_of_time = done.returncode == -getattr(signal, "SIGXCPU", 0)
+        raise _refused("timeout" if out_of_time else "crash", kind, label)
+    try:
+        answer = _checked(kind, done.stdout)
+    except (KeyError, TypeError, ValueError, RecursionError) as error:
+        logger.error(
+            "Picture converter answered wrongly kind=%s error_type=%s", kind, type(error).__name__
+        )
+        raise _refused("crash", kind, label) from None
+    if isinstance(answer, str):
+        raise _refused(answer, kind, label)
+    return answer
+
+
+def _checked(kind: str, stdout: bytes) -> tuple[dict[str, bytes], str | None] | str:
+    """The child's copies and placeholder, or the reason it refused.
+
+    It has just read an untrusted file, so nothing it says is taken on trust: anything that is not
+    what was asked for raises.
+    """
+    if len(stdout) > _MOST_ANSWER_BYTES:
+        raise ValueError("answer too large")
+    answer = json.loads(stdout)
+    if "error" in answer:
+        if answer["error"] not in _CHILD_REFUSALS:
+            raise ValueError("unknown refusal")
+        return answer["error"]
+    files = {}
+    for name in _COPIES[kind]:
+        data = base64.b64decode(answer["files"][name], validate=True)
+        is_webp = data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+        if not is_webp or len(data) > _MOST_BYTES[name]:
+            raise ValueError("not the copy asked for")
+        files[name] = data
+    placeholder = answer["placeholder"]
+    if placeholder is not None and (
+        len(placeholder) > _MOST_PLACEHOLDER_CHARACTERS or not _PLACEHOLDER.fullmatch(placeholder)
+    ):
+        raise ValueError("not a placeholder")
+    return files, placeholder
 
 
 def _refused(reason: str, kind: str, label: str) -> HTTPException:

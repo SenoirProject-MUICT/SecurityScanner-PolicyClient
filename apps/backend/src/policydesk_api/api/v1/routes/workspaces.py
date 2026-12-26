@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from policydesk_api.api.dependencies import CurrentUser
-from policydesk_api.api.upload_limit import PictureUploadRoute
+from policydesk_api.api.picture_route import PictureRoute
 from policydesk_api.core.images import BANNER_MAX_BYTES
 from policydesk_api.services import workspace_images as service
 
@@ -20,13 +20,20 @@ router.add_api_route(
     "/{workspace_id}/banner",
     upload_banner,
     methods=["POST"],
-    route_class_override=PictureUploadRoute,
+    route_class_override=PictureRoute,
 )
 
 
-@router.delete("/{workspace_id}/banner")
 def delete_banner(workspace_id: str, user: CurrentUser) -> dict:
     return service.delete_banner(user, workspace_id)
+
+
+router.add_api_route(
+    "/{workspace_id}/banner",
+    delete_banner,
+    methods=["DELETE"],
+    route_class_override=PictureRoute,
+)
 
 
 def _read_upload(file: UploadFile) -> bytes:

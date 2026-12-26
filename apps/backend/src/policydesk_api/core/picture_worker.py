@@ -1,16 +1,21 @@
 """Converts one uploaded picture to WebP. picture_conversion runs this as a separate process.
 
-It opens untrusted files, so it holds no settings or secrets, has a memory limit on Linux and is
-killed by its parent when it takes too long. Only the standard library and Pillow are imported.
+It opens untrusted files. The separate process keeps a crash or a runaway conversion away from the
+API and lets it be limited, but it is not a sandbox: it runs as the server's user, with the same
+access to files and the network. It is given none of the server's environment variables, limits its
+own memory (Linux), processor time, open files and file writes, and its parent kills it when it
+takes too long. Only the standard library and Pillow are imported.
 
-Arguments: "avatar" or "banner", then the memory limit in bytes. The file arrives on stdin and one
-JSON object leaves on stdout: the WebP copies, or {"error": "pixels" | "memory" | "damaged"}.
+Arguments: "avatar" or "banner", the memory limit in bytes, then the processor time in seconds. The
+file arrives on stdin and one JSON object leaves on stdout: the WebP copies, or {"error": "pixels" | "memory" | "damaged"}.
 """
 
 import base64
+import errno
 import io
 import json
 import math
+import mmap
 import sys
 
 from PIL import Image, ImageCms
@@ -23,6 +28,10 @@ SQUARE = 192
 WIDE = 1200
 NARROWEST, WIDEST = 16 / 7, 3
 PLACEHOLDER_WIDTH = 16
+
+# Room a decoder needs per pixel, from measurements on Linux: a progressive JPEG keeps two bytes
+# for each channel of every pixel, and PNG and WebP keep whole canvases.
+_DECODING_BYTES_PER_PIXEL = {"JPEG": 8, "PNG": 20, "WEBP": 20}
 
 _EXIF_ORIENTATION = 274
 _UPRIGHT = {
@@ -40,17 +49,32 @@ class TooManyPixels(Exception):
     pass
 
 
-def limit_memory(limit: int) -> None:
-    # Only Linux enforces this. macOS refuses to set it and Windows has no such call, so there
-    # (development machines) the pixel limits and the time limit are what bound a conversion.
-    if not sys.platform.startswith("linux"):
+def limit_resources(memory: int, cpu_seconds: int) -> None:
+    """Bound what this process may use, so that it ends even when nobody is left to stop it."""
+    try:
+        import resource
+    except ImportError:  # Windows: the pixel limits and the parent's time limit remain.
         return
-    import resource
+    # Only Linux enforces a memory limit (macOS refuses to set it), and there it is required.
+    if sys.platform.startswith("linux"):
+        _lower(resource, resource.RLIMIT_AS, memory, memory)
+    for kind, soft, hard in (
+        (resource.RLIMIT_CPU, cpu_seconds, cpu_seconds + 1),  # a signal, then a kill
+        (resource.RLIMIT_CORE, 0, 0),
+        (resource.RLIMIT_FSIZE, 0, 0),
+        (resource.RLIMIT_NOFILE, 32, 32),
+    ):
+        try:
+            _lower(resource, kind, soft, hard)
+        except (OSError, ValueError):  # A system that does not allow it keeps its own limit.
+            pass
 
-    _, hard = resource.getrlimit(resource.RLIMIT_AS)
-    if hard != resource.RLIM_INFINITY:
-        limit = min(limit, hard)
-    resource.setrlimit(resource.RLIMIT_AS, (limit, hard))
+
+def _lower(resource, kind: int, soft: int, hard: int) -> None:
+    _, current = resource.getrlimit(kind)
+    if current != resource.RLIM_INFINITY:
+        soft, hard = min(soft, current), min(hard, current)
+    resource.setrlimit(kind, (soft, hard))
 
 
 def convert(data: bytes, kind: str) -> dict:
@@ -69,14 +93,17 @@ def convert(data: bytes, kind: str) -> dict:
 _FILTER = Image.Resampling.LANCZOS
 
 
+def _format(data: bytes) -> str:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "PNG"
+    return "JPEG" if data.startswith(b"\xff\xd8\xff") else "WEBP"
+
+
 def _read(data: bytes, kind: str) -> Image.Image:
     """The first frame, upright, in sRGB, as RGB or (where something shows through) RGBA."""
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        format_, limit = "PNG", OTHER_MAX_PIXELS
-    elif data.startswith(b"\xff\xd8\xff"):
-        format_, limit = "JPEG", JPEG_MAX_PIXELS
-    else:
-        format_, limit = "WEBP", OTHER_MAX_PIXELS
+    format_ = _format(data)
+    limit = JPEG_MAX_PIXELS if format_ == "JPEG" else OTHER_MAX_PIXELS
+    if format_ == "WEBP":
         # Opening a WebP already allocates its canvas, so its header is checked first.
         _check_pixels(_webp_size(data), limit)
     image = Image.open(io.BytesIO(data), formats=[format_])
@@ -95,6 +122,29 @@ def _read(data: bytes, kind: str) -> Image.Image:
         image = image.transpose(_UPRIGHT[orientation])
     image.info = {}
     return image
+
+
+def _why_unreadable(data: bytes) -> str:
+    """Why a picture could not be decoded: "memory" or "damaged".
+
+    Pillow often reports a failed allocation as a damaged file. Where there is no longer room for
+    what a picture of this size needs, its size is the reason.
+    """
+    try:
+        format_ = _format(data)
+        if format_ == "WEBP":
+            width, height = _webp_size(data)
+        else:
+            width, height = Image.open(io.BytesIO(data), formats=[format_]).size
+        # Reserves address space, which the limit counts, without touching any memory.
+        mmap.mmap(-1, width * height * _DECODING_BYTES_PER_PIXEL[format_]).close()
+    except MemoryError:
+        return "memory"
+    except OSError as error:
+        return "memory" if error.errno == errno.ENOMEM else "damaged"
+    except Exception:  # Not even the size can be read.
+        return "damaged"
+    return "damaged"
 
 
 def _check_pixels(size: tuple[int, int], limit: int) -> None:
@@ -222,16 +272,19 @@ def _text(data: bytes) -> str:
 
 
 def main() -> None:
-    kind, limit = sys.argv[1], int(sys.argv[2])
-    limit_memory(limit)
+    kind, memory, cpu_seconds = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    limit_resources(memory, cpu_seconds)
+    data = sys.stdin.buffer.read()
     try:
-        result = convert(sys.stdin.buffer.read(), kind)
+        result = convert(data, kind)
     except (TooManyPixels, Image.DecompressionBombError):
         result = {"error": "pixels"}
     except MemoryError:
         result = {"error": "memory"}
     except Exception:
-        result = {"error": "damaged"}
+        result = None
+    if result is None:  # Out here, what the failed decode was holding has been let go.
+        result = {"error": _why_unreadable(data)}
     sys.stdout.write(json.dumps(result))
 
 

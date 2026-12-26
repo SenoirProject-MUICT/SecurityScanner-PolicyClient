@@ -5,7 +5,7 @@ from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from policydesk_api.api.dependencies import CurrentUser
-from policydesk_api.api.upload_limit import PictureUploadRoute
+from policydesk_api.api.picture_route import PictureRoute
 from policydesk_api.core.images import AVATAR_MAX_BYTES
 from policydesk_api.services import administration, preferences, whats_new
 from policydesk_api.services import profile_images as service
@@ -45,14 +45,16 @@ def upload_avatar(file: Annotated[UploadFile, File()], user: CurrentUser) -> dic
     return service.upload_avatar(user, _read_upload(file))
 
 
-router.add_api_route(
-    "/avatar", upload_avatar, methods=["POST"], route_class_override=PictureUploadRoute
-)
+router.add_api_route("/avatar", upload_avatar, methods=["POST"], route_class_override=PictureRoute)
 
 
-@router.delete("/avatar")
 def delete_avatar(user: CurrentUser) -> dict:
     return service.delete_avatar(user)
+
+
+router.add_api_route(
+    "/avatar", delete_avatar, methods=["DELETE"], route_class_override=PictureRoute
+)
 
 
 def _read_upload(file: UploadFile) -> bytes:

@@ -181,6 +181,15 @@ def get_profile_change_limiter() -> BoundedRateLimiter:
     )
 
 
+@lru_cache
+def get_picture_change_limiter() -> BoundedRateLimiter:
+    """Picture uploads and removals per person (see `api.picture_route`)."""
+    settings = get_settings()
+    return BoundedRateLimiter(
+        settings.picture_change_window_seconds, settings.rate_limit_max_tracked_keys
+    )
+
+
 def too_many_attempts(wait_seconds: int) -> HTTPException:
     """The only answer a limited client gets: 429, nothing about any account, and a wait."""
     return HTTPException(
