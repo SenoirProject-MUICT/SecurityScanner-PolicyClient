@@ -1,0 +1,68 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e7]:
+    - banner [ref=e8]:
+      - generic [ref=e9]:
+        - button "Toggle sidebar" [ref=e10]:
+          - img
+          - generic [ref=e11]: Toggle Sidebar
+        - navigation "breadcrumb" [ref=e12]:
+          - list [ref=e13]:
+            - listitem [ref=e14]:
+              - link "E2E workspace" [ref=e15] [cursor=pointer]:
+                - /url: /mock-workspace-30278091
+            - listitem [ref=e16]:
+              - img [ref=e17]
+            - listitem [ref=e19]:
+              - link "Labels" [disabled] [ref=e20]
+      - button "Notifications" [ref=e22] [cursor=pointer]:
+        - img [ref=e23]
+      - button "Search policies" [ref=e26]:
+        - img [ref=e27]
+    - main [ref=e31]:
+      - generic [ref=e34]:
+        - button "Labels" [ref=e35]:
+          - img
+          - text: Labels
+        - region "Security" [ref=e36]:
+          - heading "Security" [level=2] [ref=e38]: Security
+          - paragraph [ref=e40]: Who may sign in.
+          - paragraph [ref=e41]:
+            - generic [ref=e42]: 2 policies
+            - generic [ref=e43]: Created by Alex Admin
+            - generic [ref=e44]: Sep 5, 2026
+          - heading "Policies" [level=3] [ref=e46]
+          - list "Policies" [ref=e47]:
+            - listitem [ref=e48]:
+              - img [ref=e49]
+              - generic [ref=e58]:
+                - link "Access control" [ref=e59] [cursor=pointer]:
+                  - /url: /mock-workspace-30278091/policies/p1
+                - paragraph [ref=e60]:
+                  - generic [ref=e61]: Draft
+                  - generic [ref=e62]: Medium severity
+              - button "Remove the label from Access control" [ref=e63] [cursor=pointer]:
+                - img [ref=e64]
+            - listitem [ref=e67]:
+              - img [ref=e68]
+              - generic [ref=e77]:
+                - link "Code review" [ref=e78] [cursor=pointer]:
+                  - /url: /mock-workspace-30278091/policies/p2
+                - paragraph [ref=e79]:
+                  - generic [ref=e80]: Draft
+                  - generic [ref=e81]: Medium severity
+                  - generic "legacy-regulatory-data-retention-exemption-2019-emea" [ref=e82]:
+                    - generic [ref=e84]: legacy-regulatory-data-retention-exemption-2019-emea
+              - button "Remove the label from Code review" [ref=e85] [cursor=pointer]:
+                - img [ref=e86]
+          - generic [ref=e89]:
+            - button "Choose policies" [ref=e90]
+            - button "Edit" [active] [ref=e91]:
+              - img
+              - text: Edit
+            - button "More actions for Security" [ref=e92]:
+              - img
+  - region "Notifications alt+T"
+```

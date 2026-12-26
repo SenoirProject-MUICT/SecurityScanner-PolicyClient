@@ -1,0 +1,272 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e5]:
+      - generic [ref=e8]:
+        - generic [ref=e9]:
+          - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+            - /url: /mock-workspace-efcb78c2
+            - img "Zentra" [ref=e12]:
+              - img [ref=e13]
+          - button "Workspace menu, currently E2E workspace" [ref=e14] [cursor=pointer]:
+            - generic [ref=e16]: EW
+            - generic [ref=e17]:
+              - strong [ref=e18]: E2E workspace
+              - generic [ref=e19]: Owner · 1 member
+            - img [ref=e20]
+          - generic [ref=e23]:
+            - button "Search policies" [ref=e24] [cursor=pointer]:
+              - img [ref=e25]
+              - generic [ref=e28]: Search
+              - generic [ref=e29]: Ctrl K
+            - button "New policy" [ref=e30]:
+              - img
+        - navigation "Main" [ref=e32]:
+          - list [ref=e35]:
+            - listitem [ref=e36]:
+              - link "Overview" [ref=e37] [cursor=pointer]:
+                - /url: /mock-workspace-efcb78c2
+                - img [ref=e38]
+                - generic [ref=e43]: Overview
+          - generic [ref=e44]:
+            - button "Library" [expanded] [ref=e45] [cursor=pointer]:
+              - text: Library
+              - img [ref=e46]
+            - list "Library" [ref=e50]:
+              - listitem [ref=e51]:
+                - link "Policies" [ref=e52] [cursor=pointer]:
+                  - /url: /mock-workspace-efcb78c2/policies
+                  - img [ref=e53]
+                  - generic [ref=e56]: Policies
+              - listitem [ref=e57]:
+                - link "Labels" [ref=e58] [cursor=pointer]:
+                  - /url: /mock-workspace-efcb78c2/labels
+                  - img [ref=e59]
+                  - generic [ref=e63]: Labels
+              - listitem [ref=e64]:
+                - link "Draft with AI" [ref=e65] [cursor=pointer]:
+                  - /url: /mock-workspace-efcb78c2/assistant
+                  - img [ref=e66]
+                  - generic [ref=e69]: Draft with AI
+          - generic [ref=e70]:
+            - button "GitHub" [expanded] [ref=e71] [cursor=pointer]:
+              - text: GitHub
+              - img [ref=e72]
+            - list "GitHub" [ref=e76]:
+              - listitem [ref=e77]:
+                - link "Repository" [ref=e78] [cursor=pointer]:
+                  - /url: /mock-workspace-efcb78c2/repositories
+                  - img [ref=e79]
+                  - generic [ref=e83]: Repository
+              - listitem [ref=e84]:
+                - link "Security reviews" [ref=e85] [cursor=pointer]:
+                  - /url: /mock-workspace-efcb78c2/security-reviews
+                  - img [ref=e86]
+                  - generic [ref=e89]: Security reviews
+              - listitem [ref=e90]:
+                - link "Training data" [ref=e91] [cursor=pointer]:
+                  - /url: /mock-workspace-efcb78c2/training-data
+                  - img [ref=e92]
+                  - generic [ref=e96]: Training data
+        - generic [ref=e97]:
+          - 'button "Setup guide: Write your first policy, 1 of 3" [ref=e99] [cursor=pointer]':
+            - img [ref=e100]
+            - generic [ref=e104]: Write your first policy
+            - generic [ref=e105]: 1 of 3
+            - img [ref=e106]
+          - status [ref=e108]
+          - list [ref=e109]:
+            - listitem [ref=e110]:
+              - link "Help (opens in a new tab)" [ref=e111] [cursor=pointer]:
+                - /url: /help/api
+                - img [ref=e112]
+                - generic [ref=e115]: Help
+                - img [ref=e116]
+          - generic [ref=e119]:
+            - button "Account menu, Alex Admin" [ref=e120] [cursor=pointer]:
+              - generic [ref=e122]: AA
+              - generic [ref=e123]:
+                - strong [ref=e124]: Alex Admin
+                - generic "alex@example.com" [ref=e125]
+              - img [ref=e126]
+            - generic [ref=e129]:
+              - button "Notifications" [ref=e130] [cursor=pointer]:
+                - img [ref=e131]
+              - button "Quick settings" [ref=e134] [cursor=pointer]:
+                - img [ref=e135]
+      - generic [ref=e139]:
+        - banner [ref=e140]:
+          - generic [ref=e141]:
+            - button "Toggle sidebar" [ref=e142]:
+              - img
+              - generic [ref=e143]: Toggle Sidebar
+            - navigation "breadcrumb" [ref=e144]:
+              - list [ref=e145]:
+                - listitem [ref=e146]:
+                  - link "E2E workspace" [ref=e147] [cursor=pointer]:
+                    - /url: /mock-workspace-efcb78c2
+                - listitem [ref=e148]:
+                  - img [ref=e149]
+                - listitem [ref=e151]:
+                  - link "Overview" [disabled] [ref=e152]
+        - main [ref=e154]:
+          - region "Getting started" [ref=e156]:
+            - heading "Set up E2E workspace" [level=1] [ref=e159]
+            - generic [ref=e165]: 1 of 3 done
+            - list [ref=e166]:
+              - listitem [ref=e167]:
+                - generic [ref=e168]:
+                  - img [ref=e170]
+                  - strong [ref=e172]:
+                    - text: Workspace created
+                    - generic [ref=e173]: ", done"
+              - listitem [ref=e174]:
+                - generic [ref=e175]:
+                  - heading "Add your first policy" [level=2] [ref=e177]
+                  - paragraph [ref=e178]: A rule your team agrees to follow.
+                  - button "Create policy" [ref=e179]:
+                    - img
+                    - text: Create policy
+                  - group [ref=e180]:
+                    - generic "Start from an example" [ref=e181] [cursor=pointer]:
+                      - generic [ref=e182]: Start from an example
+                      - img [ref=e183]
+              - listitem [ref=e185]:
+                - button "Invite your team" [ref=e186] [cursor=pointer]:
+                  - generic [ref=e188]:
+                    - strong [ref=e189]: Invite your team
+                    - generic [ref=e190]: Only you so far
+                  - img [ref=e191]
+              - listitem [ref=e193]:
+                - button "Connect GitHub" [ref=e194] [cursor=pointer]:
+                  - generic [ref=e196]:
+                    - strong [ref=e197]: Connect GitHub
+                    - generic [ref=e198]: Optional · for code review
+                  - img [ref=e199]
+    - region "Notifications alt+T"
+  - generic:
+    - dialog "Settings" [ref=e204]:
+      - heading [level=2] [ref=e205]: Settings
+      - generic [ref=e206]:
+        - generic [ref=e207]:
+          - generic [ref=e208]:
+            - button [ref=e209] [cursor=pointer]:
+              - generic [ref=e211]: AA
+              - generic [ref=e212]:
+                - strong [ref=e213]: Alex Admin
+                - generic [ref=e214]: alex@example.com
+            - generic [ref=e215]:
+              - img [ref=e216]
+              - combobox [ref=e219]
+            - status [ref=e220]
+          - tablist [ref=e223]:
+            - generic [ref=e224]: You
+            - tab [selected] [ref=e225] [cursor=pointer]:
+              - img [ref=e226]
+              - text: Account
+            - tab [ref=e229] [cursor=pointer]:
+              - img [ref=e230]
+              - text: Appearance
+            - tab [ref=e231] [cursor=pointer]:
+              - img [ref=e232]
+              - text: Notifications
+            - generic [ref=e235]: Zentra
+            - tab [ref=e236] [cursor=pointer]:
+              - img [ref=e237]
+              - text: What’s new
+            - tab [ref=e241] [cursor=pointer]:
+              - img [ref=e242]
+              - text: About
+        - generic [ref=e244]:
+          - button [ref=e245] [cursor=pointer]:
+            - img [ref=e246]
+          - generic [ref=e249]: esc
+          - tabpanel [ref=e250]:
+            - generic [ref=e252]:
+              - banner [ref=e253]:
+                - heading [level=2] [ref=e254]: Account
+                - paragraph [ref=e255]: Your profile and how you sign in. Changes apply in every workspace.
+              - region [ref=e256]:
+                - heading [level=3] [ref=e257]: Profile
+                - paragraph [ref=e258]: How teammates see you next to policies and reviews.
+                - generic [ref=e259]:
+                  - generic [ref=e260]:
+                    - generic [ref=e261]:
+                      - generic [ref=e262]: Photo
+                      - generic [ref=e263]: PNG, JPEG or WebP, up to 10 MB.
+                    - generic [ref=e265]:
+                      - generic [ref=e268]: AA
+                      - generic [ref=e269]:
+                        - button [ref=e270] [cursor=pointer]:
+                          - img
+                          - text: Upload photo
+                        - button [ref=e271]
+                  - generic [ref=e272]:
+                    - generic [ref=e273]:
+                      - generic [ref=e274] [cursor=pointer]: Name
+                      - generic [ref=e275]: Shown beside policies you create.
+                    - generic [ref=e277]:
+                      - textbox [ref=e279]: Alex Admin
+                      - button [disabled]: Save
+              - region [ref=e280]:
+                - heading [level=3] [ref=e281]: Sign-in
+                - paragraph [ref=e282]: The details you use to get into Zentra.
+                - generic [ref=e283]:
+                  - generic [ref=e284]:
+                    - generic [ref=e285]:
+                      - generic [ref=e286]: Email
+                      - generic [ref=e287]: Managed by your sign-in provider.
+                    - paragraph [ref=e289]: alex@example.com
+                  - generic [ref=e290]:
+                    - generic [ref=e291]:
+                      - generic [ref=e292]: Password
+                      - generic [ref=e293]: Use at least 8 characters.
+                    - generic [ref=e296]:
+                      - generic [ref=e297]: ••••••••
+                      - button [ref=e298] [cursor=pointer]: Change password
+              - region [ref=e299]:
+                - heading [level=3] [ref=e300]: Session
+                - paragraph [ref=e301]: You are signed in on this device.
+                - generic [ref=e303]:
+                  - generic [ref=e304]:
+                    - generic [ref=e305]: Sign out
+                    - generic [ref=e306]: Ends your session in this browser.
+                  - button [ref=e309] [cursor=pointer]: Sign out
+    - dialog "Profile picture" [active] [ref=e314]:
+      - generic [ref=e315]:
+        - generic [ref=e316]:
+          - heading "Profile picture" [level=2] [ref=e317]
+          - paragraph [ref=e318]: Drag the picture to place it. Scroll or use the slider to zoom.
+        - button "Close" [ref=e319]:
+          - img
+      - generic [ref=e320]:
+        - generic [ref=e322]:
+          - application "Photo frame. Arrow keys move, plus and minus zoom, R turns, 0 resets." [ref=e326]
+          - generic [ref=e327]:
+            - button "Zoom out" [disabled]:
+              - img
+            - slider "Zoom" [ref=e328] [cursor=pointer]: "1"
+            - button "Zoom in" [ref=e329]:
+              - img
+            - button "Turn a quarter" [ref=e331]:
+              - img
+            - button "Reset" [ref=e332]
+        - generic [ref=e333]:
+          - generic [ref=e334]:
+            - paragraph [ref=e335]: In Members
+            - generic [ref=e339]:
+              - strong [ref=e340]: Alex Admin
+              - generic [ref=e341]: alex@example.com
+          - generic [ref=e342]:
+            - paragraph [ref=e343]: On a policy
+            - generic [ref=e347]: by Alex Admin · 2 days ago
+          - paragraph [ref=e349]: In your settings
+      - generic [ref=e353]:
+        - button "Choose another" [ref=e354]
+        - button "Cancel" [ref=e355]
+        - button "Save photo" [ref=e356]
+      - status [ref=e357]
+      - button [ref=e358]
+```
