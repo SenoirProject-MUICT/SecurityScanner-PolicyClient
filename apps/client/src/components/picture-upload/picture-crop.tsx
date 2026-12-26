@@ -2,7 +2,7 @@
  * The crop area and its controls, adapted from the image cropper of UploadCN
  * (https://uploadcn.dev/docs/components/image-cropper), MIT License, Copyright (c) 2026 UploadCN contributors.
  */
-import { useRef, type KeyboardEvent, type Ref } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { Minus, Plus, RotateCw } from 'lucide-react'
 import Cropper from 'react-easy-crop'
 import 'react-easy-crop/react-easy-crop.css'
@@ -16,7 +16,7 @@ const MOVES: Record<string, string> = { ArrowUp: 'Moved up', ArrowDown: 'Moved d
 
 const percent = (zoom: number) => `${Math.round(zoom * 100)}%`
 
-export function PictureCrop({ boxRef, areaRef, url, behind, name, shape, frame, position, rotation, zoom, base, maxZoom, phone, disabled, onPosition, onZoom, onZoomTo, onTurn, onReset, onSay }: {
+export function PictureCrop({ boxRef, areaRef, url, behind, name, shape, following, frame, position, rotation, zoom, base, maxZoom, phone, disabled, onPosition, onZoom, onZoomTo, onTurn, onReset, onSay }: {
   /** Measures the box the picture is moved in. */
   boxRef: Ref<HTMLDivElement>
   /** The focusable frame, once the picture is on screen. */
@@ -25,7 +25,9 @@ export function PictureCrop({ boxRef, areaRef, url, behind, name, shape, frame, 
   /** For a see-through picture: what shows through it, so a dark one stays visible. */
   behind?: 'checks' | 'white'
   name: string
-  shape: 'round' | 'rect'
+  shape: 'round' | 'rect' | 'square'
+  /** Placed by another frame: only the person's own hand moves it, not the library keeping it in bounds. */
+  following: boolean
   frame: { width: number; height: number } | null
   position: Point
   rotation: Rotation
@@ -45,6 +47,22 @@ export function PictureCrop({ boxRef, areaRef, url, behind, name, shape, frame, 
   onSay: (message: string) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
+  // The library says the picture loaded before React has drawn the crop area, so the focus waits for
+  // the render that follows; then one frame more, after the dialog has had its say about focus.
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    if (!loaded) return
+    const next = requestAnimationFrame(() => {
+      areaRef.current = box.current?.querySelector<HTMLElement>('[role="application"]') ?? null
+      areaRef.current?.focus()
+    })
+    return () => cancelAnimationFrame(next)
+  }, [loaded, areaRef])
+  /** The person has dragged, pinched, scrolled or arrowed the picture here. Turning and Reset give it back. */
+  const touched = useRef(false)
+  const touch = () => { touched.current = true }
+  const turn = () => { touched.current = false; onTurn() }
+  const reset = () => { touched.current = false; onReset() }
   const zoomTo = (next: number) => {
     const clamped = Math.round(Math.min(maxZoom, Math.max(1, next)) * 100) / 100
     onZoomTo(clamped)
@@ -54,8 +72,8 @@ export function PictureCrop({ boxRef, areaRef, url, behind, name, shape, frame, 
     if (event.ctrlKey || event.metaKey || event.altKey) return
     if (event.key === '+' || event.key === '=') zoomTo(zoom + ZOOM_STEP)
     else if (event.key === '-' || event.key === '_') zoomTo(zoom - ZOOM_STEP)
-    else if (event.key === 'r' || event.key === 'R') onTurn()
-    else if (event.key === '0') onReset()
+    else if (event.key === 'r' || event.key === 'R') turn()
+    else if (event.key === '0') reset()
     else if (MOVES[event.key]) return onSay(MOVES[event.key])
     else return
     event.preventDefault()
@@ -63,7 +81,7 @@ export function PictureCrop({ boxRef, areaRef, url, behind, name, shape, frame, 
   const control = phone ? 'size-11' : undefined
 
   return <div className="pic-crop">
-    <div ref={boxRef} className="pic-box" data-behind={behind} onKeyDown={onKeyDown} inert={disabled || undefined}>
+    <div ref={boxRef} className="pic-box" data-behind={behind} data-shape={shape} onPointerDownCapture={touch} onWheelCapture={touch} onKeyDownCapture={(event) => { if (MOVES[event.key]) touch() }} onKeyDown={onKeyDown} inert={disabled || undefined}>
       <div ref={box} className="pic-box-inner">
         {frame && <Cropper
           image={url}
@@ -72,19 +90,16 @@ export function PictureCrop({ boxRef, areaRef, url, behind, name, shape, frame, 
           rotation={rotation}
           aspect={frame.width / frame.height}
           cropSize={frame}
-          cropShape={shape}
+          cropShape={shape === 'round' ? 'round' : 'rect'}
           minZoom={base}
           maxZoom={base * maxZoom}
           objectFit="cover"
           showGrid={false}
           keyboardStep={MOVE_STEP}
           disableAutomaticStylesInjection
-          onCropChange={onPosition}
-          onZoomChange={(next) => onZoom(next / base)}
-          onMediaLoaded={() => requestAnimationFrame(() => {
-            areaRef.current = box.current?.querySelector<HTMLElement>('[role="application"]') ?? null
-            areaRef.current?.focus()
-          })}
+          onCropChange={(next) => { if (!following || touched.current) onPosition(next) }}
+          onZoomChange={(next) => { if (!following || touched.current) onZoom(next / base) }}
+          onMediaLoaded={() => setLoaded(true)}
           cropperProps={{ role: 'application', 'aria-label': `${name}. Arrow keys move, plus and minus zoom, R turns, 0 resets.` }}
           mediaProps={{ draggable: false }}
         />}
@@ -107,8 +122,8 @@ export function PictureCrop({ boxRef, areaRef, url, behind, name, shape, frame, 
       />
       <Button type="button" variant="ghost" size="icon" className={control} aria-label="Zoom in" disabled={disabled || zoom >= maxZoom} onClick={() => zoomTo(zoom + ZOOM_STEP)}><Plus aria-hidden="true" /></Button>
       <span className="pic-divider" aria-hidden="true" />
-      <Button type="button" variant="ghost" size="icon" className={control} aria-label="Turn a quarter" disabled={disabled} onClick={onTurn}><RotateCw aria-hidden="true" /></Button>
-      {!phone && <Button type="button" variant="ghost" disabled={disabled} onClick={onReset}>Reset</Button>}
+      <Button type="button" variant="ghost" size="icon" className={control} aria-label="Turn a quarter" disabled={disabled} onClick={turn}><RotateCw aria-hidden="true" /></Button>
+      {!phone && <Button type="button" variant="ghost" disabled={disabled} onClick={reset}>Reset</Button>}
     </div>
   </div>
 }

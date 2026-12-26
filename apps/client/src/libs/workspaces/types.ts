@@ -1,3 +1,9 @@
+/** The two pictures a banner is made from: the wide one, and the square shown in small places. */
+export type BannerFiles = { wide: File; icon: File }
+export type BannerUploadOptions = { signal?: AbortSignal; onProgress?: (sent: number) => void }
+/** What the server says about a workspace's banner: every address is null without one. */
+export type WorkspaceBanner = { bannerUrl: string | null; bannerIconUrl: string | null; bannerPlaceholder: string | null }
+
 export type WorkspaceRole = 'owner' | 'security_admin' | 'reviewer'
 export type WorkspaceMemberStatus = 'active' | 'invited' | 'disabled'
 
@@ -76,7 +82,7 @@ export type WorkspaceMemberService = {
   deleteWorkspace(workspaceId: string): Promise<void>
   /** Remove only the signed-in member's own membership. The owner is refused. */
   leaveWorkspace(workspaceId: string): Promise<void>
-  uploadBanner(workspaceId: string, file: File): Promise<string>
+  uploadBanner(workspaceId: string, files: BannerFiles, options?: BannerUploadOptions): Promise<WorkspaceBanner>
   deleteBanner(workspaceId: string): Promise<void>
   listMembers(workspaceId: string): Promise<{ members: WorkspaceMember[]; canManage: boolean }>
   invite(workspaceId: string, email: string): Promise<void>

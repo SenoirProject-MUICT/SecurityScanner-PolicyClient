@@ -1,3 +1,5 @@
+import { ApiError } from '@/libs/api/client'
+
 // The end-to-end tests shorten this; loading states still appear, without half a second per call.
 const MOCK_LOADING_DELAY_MS = Number(import.meta.env.VITE_MOCK_DELAY_MS || 500)
 
@@ -34,4 +36,12 @@ export function failMockRequest(name: string) {
   let failing = false
   try { failing = Boolean(window.sessionStorage.getItem(`mock-fail:${name}`)) } catch { /* no storage: nothing to fail */ }
   if (failing) throw new Error('The server is not responding. Try again in a moment.')
+}
+
+/** A test can make an upload fail the ways a real one does (sessionStorage `mock-fail:<name>`). */
+export function failMockUpload(name: string) {
+  const failure = window.sessionStorage.getItem(`mock-fail:${name}`)
+  if (failure === 'offline') throw new ApiError('Could not reach Zentra. Check your connection and try again.', 0)
+  if (failure === 'busy') throw new ApiError('Zentra is busy with other pictures. Try again in a moment.', 503)
+  if (failure === 'too-soon') throw new ApiError('Another picture of yours is still being saved. Try again in a moment.', 429, { retryAfterSeconds: 5 })
 }

@@ -39,6 +39,16 @@ export function clampPosition(position: Point, frame: Size, { scale, base, turne
   return { x: clamp(position.x, limit(turned.width, frame.width)), y: clamp(position.y, limit(turned.height, frame.height)) }
 }
 
+/**
+ * The framing that puts the middle of `lead` in the middle of the frame, at its height where the
+ * picture is sharp enough: how a small square follows a wide frame. `clampPosition` still applies.
+ */
+export function centredOn(lead: Area, frame: Size, { scale, base, maxZoom, turned }: ReturnType<typeof placement>) {
+  const zoom = Math.min(maxZoom, Math.max(1, frame.height / lead.height / (scale * base)))
+  const factor = scale * base * zoom
+  return { zoom, position: { x: (turned.width / 2 - lead.x - lead.width / 2) * factor, y: (turned.height / 2 - lead.y - lead.height / 2) * factor } }
+}
+
 /** The part of the picture the frame shows. */
 export function framedArea(position: Point, frame: Size, { scale, base, turned }: ReturnType<typeof placement>, zoom: number): Area {
   const factor = scale * base * zoom

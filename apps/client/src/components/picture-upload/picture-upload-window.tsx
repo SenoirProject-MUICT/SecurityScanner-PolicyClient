@@ -10,8 +10,9 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
-import { clampPosition, cropToFile, drawCrop, framedArea, frameSize, placement, type Area, type Point, type Rotation } from '@/libs/picture-upload/crop'
+import { centredOn, clampPosition, cropToFile, drawCrop, framedArea, frameSize, placement, type Area, type Point, type Rotation } from '@/libs/picture-upload/crop'
 import { readPicture, type Picture, type Size } from '@/libs/picture-upload/read-picture'
+import { cn } from '@/libs/utils'
 
 /** The most the server takes. A crop is normally far smaller. */
 const MAX_SENT_BYTES = 10 * 1024 * 1024
@@ -28,7 +29,12 @@ export type PictureFrame = {
   label: string
   /** One line beside the switch, saying where this version is shown. */
   shownOn?: string
-  shape: 'round' | 'rect'
+  /** 'square' has the rounded corners of a workspace picture. */
+  shape: 'round' | 'rect' | 'square'
+  /** Room around the frame in the crop box, where the usual room does not fit. */
+  margin?: { desktop: number; phone: number }
+  /** The key of an earlier frame. Until the person moves this one, it stays in the middle of that one. */
+  follows?: string
   /** The file made from this frame: at most twice the size Zentra saves. */
   output: Size
   /** Zoom stops where the frame would hold fewer pixels of the picture than this. */
@@ -39,6 +45,8 @@ export type PictureKind = {
   title: string
   saveLabel: string
   minimum: Size
+  /** Styles the window for this kind of picture. */
+  className?: string
   frames: [PictureFrame, ...PictureFrame[]]
 }
 
@@ -48,6 +56,8 @@ export type PreviewContext = {
   /** The chosen part as it will look, drawn at this CSS size. */
   draw: (width: number, height?: number, frameKey?: string) => ReactNode
   phone: boolean
+  /** The key of the frame being placed. */
+  frame: string
   /** Some of the picture can be seen through. */
   transparent: boolean
 }
@@ -113,11 +123,12 @@ export function PictureUploadWindow({ kind, open, initialFiles, onOpenChange, re
   const step = reading && !picture ? 'reading' : choosing || !picture ? 'choose' : 'crop'
   const frame = kind.frames.find((item) => item.key === frameKey) ?? kind.frames[0]
 
-  function view(item: PictureFrame) {
+  function view(item: PictureFrame): { size: Size; place: ReturnType<typeof placement>; zoom: number; position: Point; area: Area } | null {
     if (!picture || !box.width || !box.height) return null
-    const size = frameSize(box, item.output.width / item.output.height, MARGIN)
+    const size = frameSize(box, item.output.width / item.output.height, item.margin?.[phone ? 'phone' : 'desktop'] ?? MARGIN)
     const place = placement(picture, box, size, rotation, item.sharp)
-    const framing = framings[item.key] ?? START
+    const lead = kind.frames.find((other) => other.key === item.follows)
+    const framing = framings[item.key] ?? (lead ? centredOn(view(lead)!.area, size, place) : START)
     const zoom = Math.min(framing.zoom, place.maxZoom)
     const position = clampPosition(framing.position, size, place, zoom)
     return { size, place, zoom, position, area: framedArea(position, size, place, zoom) }
@@ -126,7 +137,12 @@ export function PictureUploadWindow({ kind, open, initialFiles, onOpenChange, re
 
   const update = (change: (framing: Framing) => Partial<Framing>) => {
     setSaveError('')
-    setFramings((all) => ({ ...all, [frame.key]: { ...(all[frame.key] ?? START), ...change(all[frame.key] ?? START) } }))
+    // A frame that was following starts from where it is now.
+    const current: Framing = shown ? { position: shown.position, zoom: shown.zoom } : START
+    setFramings((all) => {
+      const from = all[frame.key] ?? current
+      return { ...all, [frame.key]: { ...from, ...change(from) } }
+    })
   }
 
   const take = useCallback(async (files: File[]) => {
@@ -184,11 +200,15 @@ export function PictureUploadWindow({ kind, open, initialFiles, onOpenChange, re
   }, [open, take])
 
   // "Choose another" and a refused file both land on Browse.
+  // A frame later: when the focused button is taken away, the dialog puts focus on itself on the next frame.
   useEffect(() => {
-    if (step === 'choose') browseRef.current?.focus()
+    if (step !== 'choose') return
+    const next = requestAnimationFrame(() => browseRef.current?.focus())
+    return () => cancelAnimationFrame(next)
   }, [step, error])
 
-  const dirty = picture !== null && (rotation !== 0 || Object.values(framings).some(moved))
+  // A following frame has a framing of its own only once it was moved.
+  const dirty = picture !== null && (rotation !== 0 || kind.frames.some(({ key, follows }) => framings[key] && (follows || moved(framings[key]))))
 
   function requestClose() {
     if (saving) return
@@ -325,14 +345,16 @@ export function PictureUploadWindow({ kind, open, initialFiles, onOpenChange, re
             </ToggleGroup>
             {frame.shownOn && <p>{frame.shownOn}</p>}
           </div>}
+          {/* One per picture and frame: what the hand did to an earlier picture must not count for the next. */}
           <PictureCrop
-            key={frame.key}
+            key={`${picture.url} ${frame.key}`}
             boxRef={boxRef}
             areaRef={areaRef}
             url={picture.url}
             behind={picture.transparent ? white ? 'white' : 'checks' : undefined}
             name={frame.name}
             shape={frame.shape}
+            following={Boolean(frame.follows) && !framings[frame.key]}
             frame={shown?.size ?? null}
             position={shown?.position ?? START.position}
             zoom={shown?.zoom ?? 1}
@@ -354,7 +376,7 @@ export function PictureUploadWindow({ kind, open, initialFiles, onOpenChange, re
             <ToggleGroupItem value="clear" disabled={Boolean(saving)}>See-through</ToggleGroupItem>
             <ToggleGroupItem value="white" disabled={Boolean(saving)}>White</ToggleGroupItem>
           </ToggleGroup>}
-          {previews({ draw, phone, transparent: picture.transparent })}
+          {previews({ draw, phone, frame: frame.key, transparent: picture.transparent })}
         </div>
       </>}
     </div>
@@ -391,14 +413,14 @@ export function PictureUploadWindow({ kind, open, initialFiles, onOpenChange, re
   return <>
     {phone
       ? <Sheet open={open} onOpenChange={change}>
-        <SheetContent side="bottom" layer="dialog" showCloseButton={false} initialFocus={initialFocus} finalFocus={returnFocus} className="pic-window pic-sheet motion-reduce:transition-none" {...drag}>
+        <SheetContent side="bottom" layer="dialog" showCloseButton={false} initialFocus={initialFocus} finalFocus={returnFocus} className={cn('pic-window pic-sheet motion-reduce:transition-none', kind.className)} {...drag}>
           <SheetGrab onDismiss={requestClose} />
           <div className="pic-header"><SheetTitle>{kind.title}</SheetTitle><SheetDescription className="sr-only">{description}</SheetDescription>{close}</div>
           {body}
         </SheetContent>
       </Sheet>
       : <Dialog open={open} onOpenChange={change}>
-        <DialogContent layer="nested" showCloseButton={false} initialFocus={initialFocus} finalFocus={returnFocus} className="pic-window pic-dialog motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none" data-dragging={dragging || undefined} {...drag}>
+        <DialogContent layer="nested" showCloseButton={false} initialFocus={initialFocus} finalFocus={returnFocus} className={cn('pic-window pic-dialog motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none', kind.className)} data-dragging={dragging || undefined} {...drag}>
           <div className="pic-header"><div><DialogTitle>{kind.title}</DialogTitle><DialogDescription className={step === 'crop' ? undefined : 'sr-only'}>{description}</DialogDescription></div>{close}</div>
           {body}
         </DialogContent>
