@@ -59,3 +59,7 @@ blob-report/
 
 # Nx cache
 .nx/
+
+# Impeccable: per-developer config and hook cache (shared config.json is committed)
+.impeccable/config.local.json
+.impeccable/hook.cache.json
