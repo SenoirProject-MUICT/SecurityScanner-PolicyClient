@@ -4,6 +4,7 @@ import base64
 
 import httpx
 
+from policydesk_api.core.supabase import get_admin_client
 from tests.integration.test_audit_log import TABLE, sql
 from tests.support import pictures
 
@@ -194,3 +195,22 @@ def test_a_second_file_gives_the_square_copy(team, db):
     assert db.select("workspaces", id=workspace_id)[0] == row
     assert public_loads(urls["bannerUrl"]) and public_loads(urls["bannerIconUrl"])
     assert entries() == before + 1
+
+
+def test_deleting_a_workspace_removes_its_banner_files_and_no_others(team, person):
+    other = person("Neighbour")
+    theirs = other.members("create-workspace", name="Next door").json()["workspace"]["workspaceId"]
+    kept_url = upload(other, theirs).json()["bannerUrl"]
+    uploaded = upload(team.admin, team.workspace).json()
+    gone = [uploaded["bannerUrl"], uploaded["bannerIconUrl"]]
+    # What `pnpm convert-pictures` leaves beside the copies: the original upload.
+    bucket = get_admin_client().storage.from_("workspace-banners")
+    bucket.upload(f"{team.workspace}/banner.png", PNG_1PX, {"content-type": "image/png"})
+    gone.append(gone[0].rsplit("/", 1)[0] + "/banner.png")
+    assert all(public_loads(url) for url in [*gone, kept_url])
+
+    assert team.admin.members("delete-workspace", team.workspace).json() == {"success": True}
+
+    assert bucket.list(team.workspace) == []
+    assert not any(public_loads(url) for url in gone)
+    assert public_loads(kept_url)
