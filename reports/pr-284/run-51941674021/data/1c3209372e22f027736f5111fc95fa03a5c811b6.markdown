@@ -1,0 +1,110 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e7]:
+      - banner [ref=e8]:
+        - generic [ref=e9]:
+          - button "Toggle sidebar" [ref=e10]:
+            - img
+            - generic [ref=e11]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e12]:
+            - list [ref=e13]:
+              - listitem [ref=e14]:
+                - link "E2E workspace" [ref=e15] [cursor=pointer]:
+                  - /url: /mock-workspace-ae5fc31a
+              - listitem [ref=e16]:
+                - img [ref=e17]
+              - listitem [ref=e19]:
+                - link "Overview" [disabled] [ref=e20]
+        - button "Notifications" [ref=e22] [cursor=pointer]:
+          - img [ref=e23]
+        - button "Search policies" [ref=e26]:
+          - img [ref=e27]
+      - main [ref=e31]:
+        - region "Getting started" [ref=e33]:
+          - heading "Set up E2E workspace" [level=1] [ref=e36]
+          - generic [ref=e42]: 1 of 3 done
+          - list [ref=e43]:
+            - listitem [ref=e44]:
+              - generic [ref=e45]:
+                - img [ref=e47]
+                - strong [ref=e49]:
+                  - text: Workspace created
+                  - generic [ref=e50]: ", done"
+            - listitem [ref=e51]:
+              - generic [ref=e52]:
+                - heading "Add your first policy" [level=2] [ref=e54]
+                - paragraph [ref=e55]: A rule your team agrees to follow.
+                - button "Create policy" [ref=e56]:
+                  - img
+                  - text: Create policy
+                - group [ref=e57]:
+                  - generic "Start from an example" [ref=e58] [cursor=pointer]:
+                    - generic [ref=e59]: Start from an example
+                    - img [ref=e60]
+            - listitem [ref=e62]:
+              - button "Invite your team" [ref=e63] [cursor=pointer]:
+                - generic [ref=e65]:
+                  - strong [ref=e66]: Invite your team
+                  - generic [ref=e67]: Only you so far
+                - img [ref=e68]
+            - listitem [ref=e70]:
+              - button "Connect GitHub" [ref=e71] [cursor=pointer]:
+                - generic [ref=e73]:
+                  - strong [ref=e74]: Connect GitHub
+                  - generic [ref=e75]: Optional · for code review
+                - img [ref=e76]
+    - region "Notifications alt+T"
+  - dialog "Settings" [ref=e80]:
+    - heading "Settings" [level=2] [ref=e81]
+    - button "Back to settings" [ref=e83] [cursor=pointer]:
+      - img [ref=e84]
+    - region "Notifications" [ref=e87]:
+      - generic [ref=e88]:
+        - heading "Notifications" [level=2] [ref=e89]
+        - paragraph [ref=e90]: What Zentra tells you about.
+      - generic [ref=e91]:
+        - region "What reaches you" [ref=e92]:
+          - heading "What reaches you" [level=3] [ref=e93]
+          - paragraph [ref=e94]: Applies to you in every workspace. Notifications you already have stay in your history.
+          - generic [ref=e95]:
+            - generic [ref=e96]:
+              - generic [ref=e97]:
+                - generic [ref=e98] [cursor=pointer]: App notifications
+                - generic [ref=e99]: Zentra updates, maintenance and new releases.
+              - generic [ref=e101]:
+                - switch "App notifications" [checked] [ref=e102]
+                - checkbox [checked] [ref=e103]
+                - generic [ref=e104]: "On"
+                - button "About App notifications" [active] [ref=e105]:
+                  - img [ref=e106]
+                - generic [ref=e108]: "Zentra itself: a new version is available, maintenance is scheduled, or release notes are published."
+            - generic [ref=e109]:
+              - generic [ref=e110]:
+                - generic [ref=e111] [cursor=pointer]: Workspace notifications
+                - generic [ref=e112]: Invitations, role changes and what happens in your workspaces.
+              - generic [ref=e114]:
+                - switch "Workspace notifications" [checked] [ref=e115]
+                - checkbox [checked] [ref=e116]
+                - generic [ref=e117]: "On"
+                - button "About Workspace notifications" [ref=e118]:
+                  - img [ref=e119]
+                - generic [ref=e121]: "Everything about your workspaces: invitations, role changes, members joining or leaving, and the events your Owner chose to send you. Turning this off also stops those workspace events."
+            - generic [ref=e122]:
+              - generic [ref=e123]:
+                - generic [ref=e124]: Account & security
+                - generic [ref=e125]: Password and sign-in changes.
+              - generic [ref=e127]:
+                - generic [ref=e128]:
+                  - img [ref=e129]
+                  - text: Always on
+                - button "About Account & security" [ref=e132]:
+                  - img [ref=e133]
+                - generic [ref=e135]: Security notices about your account. They stay on so you never miss a password or sign-in change.
+        - generic [ref=e137]:
+          - button "Save changes" [disabled] [ref=e138]
+          - button "Cancel" [disabled] [ref=e139]
+          - status
+```
