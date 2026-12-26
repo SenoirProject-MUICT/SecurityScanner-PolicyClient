@@ -1,4 +1,4 @@
-import { simulateMockLoading } from '@/libs/mock-delay'
+import { failMockUpload, simulateMockLoading, simulateMockUpload } from '@/libs/mock-delay'
 import type { CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceRole } from './types'
 import { WorkspaceAccessDeniedError } from './errors'
 import { ApiError } from '@/libs/api/client'
@@ -136,21 +136,26 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     removeWorkspaceRows('policy-desk.labels.v1', workspaceId)
     removeWorkspaceRows('policy-desk.approval-history.v1', workspaceId)
   },
-  async uploadBanner(workspaceId, file) {
-    await simulateMockLoading()
+  async uploadBanner(workspaceId, files, { signal, onProgress } = {}) {
+    requireAdmin(readData(), workspaceId)
+    await simulateMockUpload('banner-upload', onProgress)
+    failMockUpload('banner-upload')
+    // What the server does after the bytes arrive: it makes its own copies.
+    await simulateMockLoading('banner-processing')
+    signal?.throwIfAborted()
+    const [bannerUrl, bannerIconUrl] = await Promise.all([files.wide, files.icon].map(async (file) => {
+      // The server reads the bytes too, never the filename or the browser's content type.
+      checkBannerImage(new Uint8Array(await file.arrayBuffer()))
+      return readFileAsDataUrl(file)
+    }))
+    const bannerPlaceholder = await mockPlaceholder(files.wide)
+    // Read again: other changes may have been saved while the pictures were on their way.
     const data = readData()
-    requireAdmin(data, workspaceId)
     const workspace = data.workspaces.find((item) => item.id === workspaceId)
     if (!workspace) throw new Error('This workspace could not be found.')
-    // The server reads the bytes too, never the filename or the browser's content type.
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    checkBannerImage(bytes)
-    const dataUrl = await readFileAsDataUrl(file)
-    workspace.bannerUrl = dataUrl
-    delete workspace.bannerIconUrl
-    delete workspace.bannerPlaceholder
+    Object.assign(workspace, { bannerUrl, bannerIconUrl, bannerPlaceholder: bannerPlaceholder ?? undefined })
     writeData(data)
-    return dataUrl
+    return { bannerUrl, bannerIconUrl, bannerPlaceholder }
   },
   async deleteBanner(workspaceId) {
     await simulateMockLoading()
@@ -325,7 +330,19 @@ function checkBannerImage(bytes: Uint8Array) {
   const isWebp = bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
   if (bytes.length === 0) throw new Error('The selected file is empty.')
   if (!isPng && !isJpeg && !isWebp) throw new Error('Workspace banner must be a PNG, JPEG, or WebP image.')
-  if (bytes.length > 4 * 1024 * 1024) throw new Error('Workspace banner must be 4 MB or smaller.')
+  if (bytes.length > 10 * 1024 * 1024) throw new Error('Workspace banner must be 10 MB or smaller.')
+}
+
+/** Like the server: a few dozen bytes to show blurred, and none for a picture that can be see-through. */
+async function mockPlaceholder(wide: File) {
+  if (wide.type !== 'image/jpeg') return null
+  const bitmap = await createImageBitmap(wide)
+  const canvas = document.createElement('canvas')
+  canvas.width = 16
+  canvas.height = Math.max(1, Math.round(bitmap.height * 16 / bitmap.width))
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  return canvas.toDataURL('image/webp', 0.4)
 }
 
 function readFileAsDataUrl(file: File) {

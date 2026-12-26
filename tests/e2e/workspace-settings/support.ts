@@ -16,6 +16,3 @@ export const sections = [
   { id: 'training-data', link: 'Training data', title: 'Training data' },
   { id: 'danger', link: 'Danger zone', title: 'Danger zone' },
 ] as const
-
-/** A 1x1 PNG: valid magic bytes, tiny. */
-export const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')

@@ -41,18 +41,14 @@
 .ws-name-counter:empty { display: none; }
 .ws-banner { display: grid; gap: 12px; }
 .ws-banner-previews { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-.ws-banner-wide { position: relative; display: grid; width: 400px; max-width: 100%; aspect-ratio: 3 / 1; place-items: center; overflow: hidden; background: var(--surface-subtle); border-radius: var(--radius-control); box-shadow: 0 0 0 1px var(--avatar-ring); }
+.ws-banner-wide { position: relative; display: grid; width: 400px; max-width: 100%; aspect-ratio: 16 / 7; place-items: center; overflow: hidden; background: var(--surface-subtle); border-radius: var(--radius-control); box-shadow: 0 0 0 1px var(--avatar-ring); }
 .ws-banner-wide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.ws-banner-wide.is-busy img { opacity: .6; }
 .ws-banner-wide.is-dragging { outline: 2px dashed var(--focus-ring); outline-offset: 2px; }
 .ws-banner-initials { color: var(--avatar-fallback-text); font-size: var(--type-md); font-weight: 600; }
-.ws-banner-busy { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-primary); }
-.ws-banner-busy svg { width: 16px; height: 16px; animation: ws-spin 1s linear infinite; }
-.ws-banner-drop { position: absolute; inset: 0; display: grid; place-items: center; background: var(--surface-panel); color: var(--text-primary); font-size: var(--type-sm); font-weight: 500; }
 .ws-banner-square { display: grid; justify-items: center; gap: 4px; }
 .ws-banner-square small { color: var(--text-muted); font-size: var(--type-xs); }
 .ws-banner-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
-@keyframes ws-spin { to { transform: rotate(360deg); } }
+.ws-banner-drop-hint { color: var(--text-muted); font-size: var(--type-sm); }
 
 .ws-segmented { display: inline-flex; width: fit-content; max-width: 100%; padding: 2px; gap: 2px; background: var(--surface-subtle); border: 1px solid var(--border-control); border-radius: var(--radius-control); }
 .ws-segment { position: relative; display: block; cursor: pointer; }

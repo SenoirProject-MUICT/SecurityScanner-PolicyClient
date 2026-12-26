@@ -1,5 +1,5 @@
 import type { AuthService, AuthUser } from './types'
-import { simulateMockLoading, simulateMockUpload } from '@/libs/mock-delay'
+import { failMockUpload, simulateMockLoading, simulateMockUpload } from '@/libs/mock-delay'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from './password'
 import { ApiError } from '@/libs/api/client'
 import { DEFAULT_MAINTENANCE_MESSAGE, useMaintenanceStore } from '@/stores/maintenance-store'
@@ -132,14 +132,6 @@ export const mockAuthService: AuthService = {
       },
     }
   },
-}
-
-/** A test can make an upload fail the ways a real one does (sessionStorage `mock-fail:<name>`). */
-function failMockUpload(name: string) {
-  const failure = window.sessionStorage.getItem(`mock-fail:${name}`)
-  if (failure === 'offline') throw new ApiError('Could not reach Zentra. Check your connection and try again.', 0)
-  if (failure === 'busy') throw new ApiError('Zentra is busy with other pictures. Try again in a moment.', 503)
-  if (failure === 'too-soon') throw new ApiError('Another picture of yours is still being saved. Try again in a moment.', 429, { retryAfterSeconds: 5 })
 }
 
 /** The same rules the server enforces, so the mock project behaves like the real one. */

@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { BannerImage } from '@/components/banner-image'
 import { bannerIcon } from '@/libs/picture'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
-import { canViewWorkspaceSettings, displayWorkspaceName, roleLabels, type WorkspaceOption } from '@/libs/workspaces'
+import { canViewWorkspaceSettings, countLabel, displayWorkspaceName, roleLabels, type WorkspaceOption } from '@/libs/workspaces'
 import './workspaces.css'
 
 type Props = {
@@ -272,12 +272,6 @@ function WorkspaceListSkeleton({ isPhone, grid }: { isPhone: boolean; grid: bool
 
 function metaLine(workspace: WorkspaceOption) {
   return [roleLabels[workspace.role], countLabel(workspace.memberCount, 'member', 'members'), countLabel(workspace.policyCount, 'policy', 'policies')].join(' · ')
-}
-
-function countLabel(count: number | null, one: string, many: string) {
-  if (count === null) return `${many} unavailable`
-  if (count === 0) return many === 'policies' ? 'No policies' : `0 ${many}`
-  return `${count} ${count === 1 ? one : many}`
 }
 
 function activityTime(workspace: WorkspaceOption) {

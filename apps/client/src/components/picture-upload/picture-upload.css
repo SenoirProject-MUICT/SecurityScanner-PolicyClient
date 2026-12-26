@@ -21,6 +21,8 @@
 .pic-box[data-behind="checks"] { background: conic-gradient(#dfe3e0 25%, #fff 0 50%, #dfe3e0 0 75%, #fff 0) 0 0 / 20px 20px; }
 .pic-box[data-behind="white"] { background: #fff; }
 .pic-box:has(.reactEasyCrop_CropArea:focus-visible) { outline: 2px solid var(--keyboard-ring); outline-offset: 3px; }
+.pic-box[data-shape="rect"] .reactEasyCrop_CropArea { border-radius: 6px; }
+.pic-box[data-shape="square"] .reactEasyCrop_CropArea { border-radius: 20%; }
 .pic-box-inner { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
 .pic-box .reactEasyCrop_CropArea { border: 2px solid #fff; color: rgb(0 0 0 / 45%); outline: none; }
 

@@ -174,6 +174,7 @@ test.describe('How workspace banners appear', () => {
     await page.goto(`/${ids.Payments}/workspace-management?section=general`)
 
     await page.getByRole('button', { name: 'Remove', exact: true }).click()
+    await page.getByRole('alertdialog', { name: 'Remove the banner?' }).getByRole('button', { name: 'Remove banner' }).click()
 
     await expect(page.locator('.ws-banner-square .ui-avatar')).toHaveText('P')
     await expect(page.locator('.ws-banner-square img')).toHaveCount(0)
