@@ -45,10 +45,17 @@ function hasSeeThrough(bitmap: ImageBitmap) {
 
 /** The picture ready to crop, or the sentence that says why it cannot be used. */
 export async function readPicture(file: File, minimum: Size): Promise<{ picture: Picture } | { error: string }> {
-  const kind = sniff(new Uint8Array(await file.slice(0, 16).arrayBuffer()))
+  const damaged = { error: `We couldn’t open “${file.name}”. The file may be damaged. Try another picture.` }
+  let head: ArrayBuffer
+  try {
+    head = await file.slice(0, 16).arrayBuffer()
+  } catch {
+    // A dropped folder, or a file moved or deleted since it was picked.
+    return damaged
+  }
+  const kind = sniff(new Uint8Array(head))
   if (kind === 'heic' || /\.(heic|heif)$/i.test(file.name)) return { error: `“${file.name}” is a HEIC picture. Zentra takes PNG, JPEG or WebP.` }
   if (file.size > MAX_SOURCE_BYTES) return { error: `That file is ${(file.size / (1024 * 1024)).toFixed(1)} MB. Choose one up to 10 MB.` }
-  const damaged = { error: `We couldn’t open “${file.name}”. The file may be damaged. Try another picture.` }
   if (!kind) {
     const claimsPicture = /^image\/(png|jpeg|webp)$/.test(file.type) || /\.(png|jpe?g|webp)$/i.test(file.name)
     return claimsPicture ? damaged : { error: `“${file.name}” is not a picture Zentra can take. Choose a PNG, JPEG or WebP picture.` }

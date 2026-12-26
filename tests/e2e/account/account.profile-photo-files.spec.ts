@@ -1,5 +1,6 @@
+import { mkdirSync } from 'node:fs'
 import { expect, test } from '../support/fixtures'
-import { chooseThrough, cropFrame, makePicture, openAccount, pickInWindow, pictureWindow, png, rowAvatar, type PickedFile } from '../support/profile-picture'
+import { chooseThrough, cropFrame, makePicture, openAccount, pickInWindow, pictureWindow, png, profileRegion, rowAvatar, type PickedFile } from '../support/profile-picture'
 
 test.skip(({ mode }) => mode !== 'mock', 'Uploads stay in the mock client; no API is involved.')
 
@@ -30,6 +31,23 @@ test.describe('Choosing a file that cannot be used', () => {
       await expect(window.getByRole('alert')).toHaveCount(0)
     })
   }
+
+  // A folder, like a file moved or deleted after it was picked, has a name but no bytes to read.
+  test('says so when what was dropped cannot be read @regression', async ({ page }, testInfo) => {
+    const folder = testInfo.outputPath('holiday-photos')
+    mkdirSync(folder, { recursive: true })
+    const box = (await profileRegion(page).locator('.settings-photo-avatar').boundingBox())!
+    // Only the browser's own drag can carry a real folder; a made-up DataTransfer cannot.
+    const browser = await page.context().newCDPSession(page)
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+      await browser.send('Input.dispatchDragEvent', { type, x: box.x + box.width / 2, y: box.y + box.height / 2, data: { items: [], files: [folder], dragOperationsMask: 1 } })
+    }
+
+    const window = pictureWindow(page)
+    await expect(window.getByRole('alert')).toHaveText('We couldn’t open “holiday-photos”. The file may be damaged. Try another picture.')
+    await chooseThrough(page, window.getByRole('button', { name: 'Browse files' }), await png(page))
+    await expect(cropFrame(page)).toBeVisible()
+  })
 
   test('keeps the first crop after a refused file and forgets the message @regression', async ({ page }) => {
     await pickInWindow(page, await png(page))
