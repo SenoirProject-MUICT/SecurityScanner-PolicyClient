@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getInitials } from '@/libs/utils'
+import { BannerImage } from '@/components/banner-image'
+import { bannerIcon } from '@/libs/picture'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { canViewWorkspaceSettings, displayWorkspaceName, roleLabels, type WorkspaceOption } from '@/libs/workspaces'
 import './workspaces.css'
@@ -58,6 +59,7 @@ export function WorkspaceList({ workspaces, query, onClearQuery, isLoading = fal
     const grouped = scope === 'all' && owned.length > 0 && owned.length < sorted.length
     return { rows: sorted, groups: grouped ? [{ id: 'owned', title: 'Owned by you', items: owned }, { id: 'shared', title: 'Shared with you', items: sorted.filter((workspace) => workspace.role !== 'owner') }] : null }
   }, [workspaces, query, sort, scope])
+  const firstBanner = (groups ? groups.flatMap((group) => group.items) : rows).find((workspace) => workspace.bannerUrl)?.id
 
   function changeSort(next: SortKey) {
     setSort(next)
@@ -114,7 +116,7 @@ export function WorkspaceList({ workspaces, query, onClearQuery, isLoading = fal
     </div>
     {rows.length === 0 ? <EmptyView query={query.trim()} scope={scope} onClearSearch={onClearQuery} onClearFilters={() => { onClearQuery(); setScope('all') }} onCreate={onCreate} onJoin={onJoin} />
       : isPhone ? <div role="group" aria-label="Your workspaces">{(groups ?? [{ id: 'all', title: '', items: rows }]).map((group) => <Group key={group.id} group={groups ? group : null}><ul className="wsl-panel wsl-phone-list" {...listName(group.id, groups)}>{group.items.map((workspace) => <PhoneRow key={workspace.id} workspace={workspace} onOpen={onOpen} onMore={() => setPhoneMenu(workspace)} />)}</ul></Group>)}</div>
-      : view === 'grid' ? <div role="group" aria-label="Your workspaces">{(groups ?? [{ id: 'all', title: '', items: rows }]).map((group) => <Group key={group.id} group={groups ? group : null}><ul className="wsl-grid" {...listName(group.id, groups)}>{group.items.map((workspace) => <WorkspaceCard key={workspace.id} workspace={workspace} level={groups ? 3 : 2} {...actions} />)}</ul></Group>)}</div>
+      : view === 'grid' ? <div role="group" aria-label="Your workspaces">{(groups ?? [{ id: 'all', title: '', items: rows }]).map((group) => <Group key={group.id} group={groups ? group : null}><ul className="wsl-grid" {...listName(group.id, groups)}>{group.items.map((workspace) => <WorkspaceCard key={workspace.id} workspace={workspace} level={groups ? 3 : 2} priority={workspace.id === firstBanner} {...actions} />)}</ul></Group>)}</div>
       : <div className="wsl-panel"><table className="wsl-table">
         <caption className="sr-only">Your workspaces</caption>
         <thead><tr><th scope="col">Workspace</th><th scope="col">Your role</th><th scope="col" className="wsl-num">Members</th><th scope="col" className="wsl-num wsl-col-policies">Policies</th><th scope="col">Last activity</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
@@ -159,7 +161,7 @@ function TableRow({ workspace, onOpen, onOpenSettings, askToLeave }: { workspace
   const policies = countLabel(workspace.policyCount, 'policy', 'policies')
   return <tr className="wsl-row" onClick={(event) => { if (!(event.target as HTMLElement).closest('button, a, [role="menu"]')) onOpen(workspace.id) }}>
     <td><div className="wsl-name-cell">
-      <Avatar name={workspace.name} src={workspace.bannerUrl} shape="workspace" size={32} />
+      <Avatar name={workspace.name} src={bannerIcon(workspace)} shape="workspace" size={32} />
       <span className="wsl-name-block">
         <span className="wsl-name-line"><button type="button" className="wsl-name" title={name} onClick={() => onOpen(workspace.id)}>{name}</button>{workspace.isDefault && <span className="wsl-default">Default</span>}</span>
         <span className="wsl-sub-policies">{policies}</span>
@@ -191,12 +193,12 @@ function RowMenu({ workspace, onOpen, onOpenSettings, askToLeave }: { workspace:
 }
 
 /** A grid card: the banner (or initials), then name, ownership and counts. The name button covers the card so the whole card opens it. */
-function WorkspaceCard({ workspace, level, onOpen, onOpenSettings, askToLeave }: { workspace: WorkspaceOption; level: 2 | 3 } & RowActions) {
+function WorkspaceCard({ workspace, level, priority, onOpen, onOpenSettings, askToLeave }: { workspace: WorkspaceOption; level: 2 | 3; priority: boolean } & RowActions) {
   const name = displayWorkspaceName(workspace.name)
   const Title = level === 2 ? 'h2' : 'h3'
   return <li className="wsl-card">
     <div className="wsl-card-cover">
-      {workspace.bannerUrl ? <img src={workspace.bannerUrl} alt="" /> : <span aria-hidden="true">{getInitials(workspace.name)}</span>}
+      <BannerImage name={workspace.name} src={workspace.bannerUrl} placeholder={workspace.bannerPlaceholder} priority={priority} />
       <div className="wsl-card-more"><RowMenu workspace={workspace} onOpen={onOpen} onOpenSettings={onOpenSettings} askToLeave={askToLeave} /></div>
     </div>
     <div className="wsl-card-body">
@@ -233,7 +235,7 @@ function PhoneRow({ workspace, onOpen, onMore }: { workspace: WorkspaceOption; o
   const name = displayWorkspaceName(workspace.name)
   return <li className="wsl-phone-row" aria-label={name}>
     <button type="button" className="wsl-phone-main" onClick={() => onOpen(workspace.id)}>
-      <Avatar name={workspace.name} src={workspace.bannerUrl} shape="workspace" size={40} />
+      <Avatar name={workspace.name} src={bannerIcon(workspace)} shape="workspace" size={40} />
       <span className="wsl-phone-text">
         <span className="wsl-phone-name"><span className="wsl-phone-title">{name}</span>{workspace.isDefault && <span className="wsl-default">Default</span>}</span>
         <span className="wsl-phone-meta"><span className="wsl-ownership" data-owner={workspace.role === 'owner' || undefined}>{workspace.role === 'owner' ? 'Owner' : `Shared · ${roleLabels[workspace.role]}`}</span> · {countLabel(workspace.memberCount, 'member', 'members')} · {countLabel(workspace.policyCount, 'policy', 'policies')}</span>

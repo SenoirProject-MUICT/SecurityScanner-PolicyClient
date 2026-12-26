@@ -52,7 +52,7 @@ const framingHeaders = {
  */
 const picturesFrom = process.env.POLICYDESK_LAN_PICTURES_FROM
 const pictureProxy = picturesFrom
-  ? { '^/storage/v1/object/public/(avatars|workspace-banners)/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\\.(png|jpe?g|webp)$': { target: picturesFrom } }
+  ? { '^/storage/v1/object/public/(avatars|workspace-banners)/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+){1,2}\\.(png|jpe?g|webp)$': { target: picturesFrom } }
   : undefined
 
 // https://vite.dev/config/

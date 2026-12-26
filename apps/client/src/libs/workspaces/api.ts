@@ -7,8 +7,8 @@ type FunctionMember = { id: string; workspace_id: string; user_id: string | null
 export const apiWorkspaceMemberService: WorkspaceMemberService = {
   async listWorkspaces() {
     try {
-      const data = await invoke<{ workspaces: Array<{ workspaceId: string; name: string; bannerUrl: string | null; role: WorkspaceRole; isDefault: boolean; memberCount?: number; policyCount?: number; lastActivityAt?: string | null; canLeave?: boolean }> }>({ action: 'list-workspaces' })
-      return data.workspaces.map((workspace): WorkspaceOption => ({ id: workspace.workspaceId, name: workspace.name, bannerUrl: workspace.bannerUrl, role: workspace.role, isDefault: workspace.isDefault, memberCount: workspace.memberCount ?? null, policyCount: workspace.policyCount ?? null, lastActivityAt: workspace.lastActivityAt ?? null, canLeave: workspace.canLeave ?? workspace.role !== 'owner' }))
+      const data = await invoke<{ workspaces: Array<{ workspaceId: string; name: string; bannerUrl: string | null; bannerIconUrl?: string | null; bannerPlaceholder?: string | null; role: WorkspaceRole; isDefault: boolean; memberCount?: number; policyCount?: number; lastActivityAt?: string | null; canLeave?: boolean }> }>({ action: 'list-workspaces' })
+      return data.workspaces.map((workspace): WorkspaceOption => ({ id: workspace.workspaceId, name: workspace.name, bannerUrl: workspace.bannerUrl, bannerIconUrl: workspace.bannerIconUrl ?? null, bannerPlaceholder: workspace.bannerPlaceholder ?? null, role: workspace.role, isDefault: workspace.isDefault, memberCount: workspace.memberCount ?? null, policyCount: workspace.policyCount ?? null, lastActivityAt: workspace.lastActivityAt ?? null, canLeave: workspace.canLeave ?? workspace.role !== 'owner' }))
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) throw new WorkspaceAccessDeniedError(error.message)
       throw error
