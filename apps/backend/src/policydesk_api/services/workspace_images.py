@@ -2,6 +2,8 @@ import logging
 from typing import Any
 from uuid import uuid4
 
+from fastapi import HTTPException
+
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.images import BANNER_MAX_BYTES, validate_image
 from policydesk_api.core.permissions import require_owner
@@ -19,26 +21,37 @@ from policydesk_api.services import picture_storage as pictures
 
 logger = logging.getLogger("policydesk.api.images")
 
-_LABEL = "Workspace banner"
+BANNER_LABEL = "Workspace banner"
+ICON_LABEL = "Small workspace banner"
 
 
-def upload_banner(user: AuthenticatedUser, workspace_id: str, data: bytes) -> dict:
+def upload_banner(
+    user: AuthenticatedUser, workspace_id: str, data: bytes, icon: bytes | None = None
+) -> dict:
+    """Save the banner's copies. `icon`, when given, is the picture its square copy is made from."""
+
     def only_the_owner() -> None:
         require_owner(
             user.supabase,
             workspace_id,
             user.id,
-            f"Only the workspace owner can change the {_LABEL.lower()}.",
+            f"Only the workspace owner can change the {BANNER_LABEL.lower()}.",
         )
 
     only_the_owner()
-    validate_image(data, max_bytes=BANNER_MAX_BYTES, label=_LABEL)
-    converted = convert_banner(data, label=_LABEL)
+    sent = [(data, BANNER_LABEL)] + ([] if icon is None else [(icon, ICON_LABEL)])
+    for picture, label in sent:
+        if icon is not None and not picture:  # With two files, say which one is empty.
+            raise HTTPException(
+                status_code=422, detail=f"The selected file for the {label.lower()} is empty."
+            )
+        validate_image(picture, max_bytes=BANNER_MAX_BYTES, label=label)
+    converted = convert_banner(data, label=BANNER_LABEL, icon=icon, icon_label=ICON_LABEL)
     admin = get_admin_client()
     new_name = f"{workspace_id}/{uuid4()}-wide.webp"
     files = dict(zip(files_of(new_name), (converted.wide, converted.icon), strict=True))
     stored = stored_value(BANNER_BUCKET, new_name)
-    pictures.store(admin, BANNER_BUCKET, files, label=_LABEL)
+    pictures.store(admin, BANNER_BUCKET, files, label=BANNER_LABEL)
     previous_url = pictures.switch(
         admin,
         BANNER_BUCKET,
@@ -64,7 +77,7 @@ def delete_banner(user: AuthenticatedUser, workspace_id: str) -> dict:
         user.supabase,
         workspace_id,
         user.id,
-        f"Only the workspace owner can change the {_LABEL.lower()}.",
+        f"Only the workspace owner can change the {BANNER_LABEL.lower()}.",
     )
     admin = get_admin_client()
     with pictures.switching:

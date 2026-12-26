@@ -452,3 +452,80 @@ def test_an_answer_that_is_not_what_was_asked_for_is_refused(monkeypatch, tmp_pa
 def test_a_good_answer_passes_the_checks(monkeypatch, tmp_path):
     _answering(monkeypatch, tmp_path, _files())
     assert banner(pictures.png()).placeholder == PLACEHOLDER
+
+
+# A banner with a picture of its own for the square: two files, one turn, one set of limits.
+
+
+def banner_with_icon():
+    return conversion.convert_banner(
+        pictures.png((600, 200), BLUE),
+        label="Workspace banner",
+        icon=pictures.png((300, 300), RED),
+        icon_label="Small workspace banner",
+    )
+
+
+def test_two_files_take_one_turn_and_each_runs_alone_under_the_same_limits(monkeypatch):
+    monkeypatch.setattr(conversion, "_places", threading.BoundedSemaphore(1))
+    running, calls = [0], []
+    real = subprocess.run
+
+    def run(command, **options):
+        running[0] += 1
+        assert running[0] == 1 and conversion._turn.locked()
+        calls.append((command[-2], options["timeout"]))
+        time.sleep(0.2)
+        try:
+            return real(command, **options)
+        finally:
+            running[0] -= 1
+
+    monkeypatch.setattr(conversion.subprocess, "run", run)
+    banner_with_icon()
+    banner_with_icon()  # the one place was given back, and only one was taken per upload
+
+    assert [memory for memory, _ in calls] == [str(conversion.MEMORY_LIMIT_BYTES)] * 4
+    first, second = calls[0][1], calls[1][1]
+    # The time limit is for the upload, not for each file.
+    assert first <= conversion.TIMEOUT_SECONDS
+    assert second <= first - 0.2
+
+
+@pytest.mark.parametrize("slow,named", [(1, "Small workspace banner"), (2, "Workspace banner")])
+def test_the_picture_that_runs_out_of_time_is_named(monkeypatch, slow, named):
+    calls = []
+    real = subprocess.run
+
+    def run(command, **options):
+        calls.append(1)
+        if len(calls) == slow:
+            raise subprocess.TimeoutExpired(command, options["timeout"])
+        return real(command, **options)
+
+    monkeypatch.setattr(conversion.subprocess, "run", run)
+
+    with pytest.raises(HTTPException) as error:
+        banner_with_icon()
+
+    assert error.value.detail.startswith(f"{named} took too long")
+
+
+def test_no_second_converter_starts_once_the_time_is_used_up(monkeypatch):
+    calls = []
+    real = subprocess.run
+    monkeypatch.setattr(conversion, "TIMEOUT_SECONDS", 2)
+
+    def run(command, **options):
+        calls.append(1)
+        done = real(command, **options)
+        time.sleep(2.1)
+        return done
+
+    monkeypatch.setattr(conversion.subprocess, "run", run)
+
+    with pytest.raises(HTTPException) as error:
+        banner_with_icon()
+
+    assert len(calls) == 1
+    assert error.value.detail.startswith("Workspace banner took too long")

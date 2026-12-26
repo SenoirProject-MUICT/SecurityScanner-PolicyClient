@@ -38,8 +38,10 @@ def signed_in(monkeypatch):
     monkeypatch.setattr(maintenance, "current_state", lambda: SimpleNamespace(enabled=False))
     received: list[int] = []
 
-    def save(*args):
+    def save(*args, icon=None):
         received.append(len(args[-1]))
+        if icon is not None:
+            received.append(len(icon))
         return {}
 
     monkeypatch.setattr(profile_images, "upload_avatar", save)
@@ -252,3 +254,49 @@ def test_a_person_is_limited_in_how_often_they_change_pictures(monkeypatch, sign
     assert int(response.headers["retry-after"]) > 60
     assert response.json() == {"detail": "Too many picture changes. Try again in a few minutes."}
     assert len(signed_in) == limit
+
+
+# The banner route also takes a second, optional file.
+
+BANNER = ROUTES[1]
+
+
+def two_files(file_bytes: int, icon_bytes: int) -> dict:
+    return {
+        "file": ("a.png", b"0" * file_bytes, "image/png"),
+        "icon": ("b.png", b"0" * icon_bytes, "image/png"),
+    }
+
+
+def test_both_files_reach_the_upload(signed_in):
+    assert client().post(BANNER, files=two_files(100, 50)).status_code == 200
+    assert signed_in == [100, 50]
+
+
+def test_a_client_that_sends_one_file_sends_no_small_picture(signed_in):
+    files = {**FILE, "extra": ("c.png", b"0" * 10, "image/png")}
+
+    assert client().post(BANNER, files=files).status_code == 200
+    assert signed_in == [100]
+
+
+def test_a_small_picture_just_over_10_mb_is_refused_by_name(signed_in):
+    response = client().post(BANNER, files=two_files(100, 10 * MB + 1))
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Small workspace banner must be 10 MB or smaller."}
+    assert signed_in == []
+
+
+def test_two_files_too_large_together_are_refused(signed_in):
+    response = client().post(BANNER, files=two_files(6 * MB, 6 * MB))
+
+    assert (response.status_code, response.json()) == (413, TOO_LARGE)
+    assert signed_in == []
+
+
+def test_an_upload_with_two_files_counts_as_one_picture_change(monkeypatch, signed_in):
+    monkeypatch.setattr(get_settings(), "picture_change_limit", 1)
+
+    assert client().post(BANNER, files=two_files(100, 100)).status_code == 200
+    assert client().post(BANNER, files=two_files(100, 100)).status_code == 429

@@ -3,17 +3,25 @@
 One conversion runs at a time, so their memory does not add up. The child (picture_worker) has a
 memory limit on Linux, a processor time limit and is killed after TIMEOUT_SECONDS. Its answer is
 checked before anything is used. Every failure raises before anything has been stored.
+
+A banner may come with a second file for its square copy. The two are one upload: one turn, and one
+time limit for both. Each runs in its own child, one after the other, so their memory does not add
+up and a failure names the picture that caused it.
 """
 
 import base64
 import json
 import logging
+import math
 import os
 import re
 import signal
 import subprocess
 import sys
 import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -57,16 +65,27 @@ class Banner:
 
 
 def convert_avatar(data: bytes, *, label: str) -> bytes:
-    files, _ = _convert("avatar", data, label)
+    with _conversion_turn() as deadline:
+        files, _ = _convert("avatar", data, label, deadline)
     return files["avatar"]
 
 
-def convert_banner(data: bytes, *, label: str) -> Banner:
-    files, placeholder = _convert("banner", data, label)
-    return Banner(files["wide"], files["icon"], placeholder)
+def convert_banner(
+    data: bytes, *, label: str, icon: bytes | None = None, icon_label: str = ""
+) -> Banner:
+    """The banner's copies. The square one is made from `icon` when given, else from `data`."""
+    with _conversion_turn() as deadline:
+        square = None
+        if icon is not None:  # First, so that running out of time is put down to the larger file.
+            # A profile picture is the same copy: a square of the same size.
+            square = _convert("avatar", icon, icon_label, deadline)[0]["avatar"]
+        files, placeholder = _convert("banner", data, label, deadline)
+    return Banner(files["wide"], files["icon"] if square is None else square, placeholder)
 
 
-def _convert(kind: str, data: bytes, label: str) -> tuple[dict[str, bytes], str | None]:
+@contextmanager
+def _conversion_turn() -> Iterator[float]:
+    """Wait for one upload's turn; yields the time (monotonic) by which it must be converted."""
     if not _places.acquire(blocking=False):
         raise HTTPException(
             status_code=503,
@@ -75,25 +94,35 @@ def _convert(kind: str, data: bytes, label: str) -> tuple[dict[str, bytes], str 
         )
     try:
         with _turn:
-            done = subprocess.run(
-                [
-                    sys.executable,
-                    "-I",
-                    "-B",
-                    str(WORKER),
-                    kind,
-                    str(MEMORY_LIMIT_BYTES),
-                    str(TIMEOUT_SECONDS),  # of processor time
-                ],
-                input=data,
-                capture_output=True,
-                timeout=TIMEOUT_SECONDS,
-                env={name: os.environ[name] for name in _PASSED_ON if name in os.environ},
-            )
-    except subprocess.TimeoutExpired:
-        raise _refused("timeout", kind, label) from None
+            yield time.monotonic() + TIMEOUT_SECONDS
     finally:
         _places.release()
+
+
+def _convert(
+    kind: str, data: bytes, label: str, deadline: float
+) -> tuple[dict[str, bytes], str | None]:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise _refused("timeout", kind, label)
+    try:
+        done = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                str(WORKER),
+                kind,
+                str(MEMORY_LIMIT_BYTES),
+                str(math.ceil(remaining)),  # of processor time
+            ],
+            input=data,
+            capture_output=True,
+            timeout=remaining,
+            env={name: os.environ[name] for name in _PASSED_ON if name in os.environ},
+        )
+    except subprocess.TimeoutExpired:
+        raise _refused("timeout", kind, label) from None
     if done.returncode != 0:
         logger.error("Picture converter stopped kind=%s returncode=%s", kind, done.returncode)
         out_of_time = done.returncode == -getattr(signal, "SIGXCPU", 0)
