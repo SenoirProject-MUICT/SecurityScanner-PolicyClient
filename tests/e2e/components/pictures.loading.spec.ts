@@ -88,19 +88,23 @@ test.describe('How workspace banners appear', () => {
   })
 
   test('a banner seen before is there at once, without blur or fade @regression', async ({ page }) => {
-    await page.route(WIDE, (route) => route.fulfill({ contentType: 'image/png', body: PNG_BYTES }))
+    const release = await hold(page, WIDE)
     await openWorkspaces(page, { Payments: { bannerUrl: WIDE, bannerPlaceholder: PLACEHOLDER } })
-    await expect(blurred(page, 'Payments')).toHaveCount(0)
-    const before = await fades(page)
+    await expect(blurred(page, 'Payments')).toBeVisible()
+    release()
+    // "No blurred copy" alone is also true before the card has rendered, so wait for the sharp one.
+    await expect(sharp(page, 'Payments')).toHaveAttribute('data-picture', 'shown')
 
+    // From here the picture is never answered, so only knowing the address can show it.
+    await page.route(WIDE, () => {})
     await page.getByRole('button', { name: 'List view' }).click()
     await expect(page.getByRole('table', { name: 'Your workspaces' })).toBeVisible()
     await page.getByRole('button', { name: 'Grid view' }).click()
 
-    await expect(sharp(page, 'Payments')).toHaveCSS('opacity', '1')
+    await expect(sharp(page, 'Payments')).toHaveAttribute('data-picture', 'shown')
     await expect(sharp(page, 'Payments')).toHaveCSS('animation-name', 'none')
     await expect(blurred(page, 'Payments')).toHaveCount(0)
-    expect(await fades(page)).toEqual(before)
+    expect(await fades(page)).toEqual([`${WIDE} 0.3s`])
   })
 
   test('a banner without a blurred copy (old or transparent) only fades in @regression', async ({ page }) => {
