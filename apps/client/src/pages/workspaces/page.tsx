@@ -130,7 +130,7 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
       </div>
 
       {githubReturnFailed && <StateNotice kind="error" message="GitHub wasn’t connected. To try again, open your workspace and choose Connect GitHub on its Repositories page." action={{ label: 'Dismiss', onClick: () => setParams(withoutGithubCallback, { replace: true }) }} className="wsl-github-notice" />}
-      {accessNotice && <Alert variant="destructive"><AlertDescription>{accessNotice}</AlertDescription></Alert>}
+      {accessNotice && <Alert variant="destructive" className="wsl-access-notice"><AlertDescription>{accessNotice}</AlertDescription></Alert>}
 
       {isPhone && search}
       <div id="wsl-invitations"><WorkspaceInviteList className="workspace-manager-invites" /></div>
