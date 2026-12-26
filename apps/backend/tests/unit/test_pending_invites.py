@@ -346,6 +346,8 @@ def test_listing_invites_shows_the_workspace_and_who_sent_it():
             "workspaceId": "w-1",
             "workspaceName": "Team",
             "workspaceBannerUrl": banner_link("w-1", "workspace-banners/w-1/team.png"),
+            "workspaceBannerIconUrl": None,
+            "workspaceBannerPlaceholder": None,
             "invitedBy": "Alex Admin",
             "invitedByAvatarUrl": avatar_link("u-admin", "avatars/u-admin/alex.png"),
             "invitedAt": "2026-01-01T00:00:00+00:00",

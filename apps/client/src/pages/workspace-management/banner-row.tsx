@@ -14,6 +14,13 @@ import '@/components/settings/settings-button.css'
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 const MAX_BANNER_BYTES = 2 * 1024 * 1024
 
+function uploadError(cause: unknown) {
+  const message = cause instanceof Error ? cause.message : ''
+  // A transport failure gets the connection copy; a server rejection says what is wrong with the file.
+  if (!message || /could not reach|network|failed to fetch/i.test(message)) return 'Couldn’t upload the banner. Check your connection and try again.'
+  return message
+}
+
 function validationError(file: File) {
   if (!ACCEPTED_TYPES.includes(file.type)) return 'Use a PNG, JPEG or WebP image.'
   if (file.size > MAX_BANNER_BYTES) return `That image is ${(file.size / (1024 * 1024)).toFixed(1)} MB. Choose one up to 2 MB.`
@@ -45,8 +52,8 @@ export function BannerRow({ workspace, canEdit }: { workspace: WorkspaceOption; 
     try {
       await uploadBanner(workspace.id, file)
       toast.success('Banner updated')
-    } catch {
-      setError('Couldn’t upload the banner. Try again.')
+    } catch (cause) {
+      setError(uploadError(cause))
     } finally {
       setUploading(false)
       setLocalPreview('')

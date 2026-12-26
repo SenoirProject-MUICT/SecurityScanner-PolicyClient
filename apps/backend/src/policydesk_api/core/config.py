@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     audit_count_window_seconds: int = 60
     profile_change_limit: int = 10
     profile_change_window_seconds: int = 10 * 60
+    # Picture uploads and removals per person: each upload costs a conversion.
+    picture_change_limit: int = 20
+    picture_change_window_seconds: int = 10 * 60
     # The scanner action repository is private until the scanner team publishes it. Until then the setup
     # pull request only works for repositories in its own organization.
     scanner_action_public: bool = False

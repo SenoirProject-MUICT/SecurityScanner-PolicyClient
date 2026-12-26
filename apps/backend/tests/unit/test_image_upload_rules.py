@@ -2,6 +2,7 @@
 
 import re
 from types import SimpleNamespace
+from typing import NamedTuple
 from uuid import UUID
 
 import pytest
@@ -10,9 +11,10 @@ from fastapi import HTTPException
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core import images
 from policydesk_api.services import profile_images, workspace_images
+from tests.support import pictures
 
 WORKSPACE = "11111111-2222-4333-8444-555555555555"
-PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 16
+PNG = pictures.png()
 
 
 def make_user(user_id: str = "user-1") -> AuthenticatedUser:
@@ -74,23 +76,34 @@ def profile_rows(monkeypatch):
     return rows
 
 
+class BannerRow(NamedTuple):
+    url: str | None
+    placeholder: str | None = None
+
+
 @pytest.fixture
 def banner_rows(monkeypatch):
-    rows: dict[str, str | None] = {}
+    rows: dict[str, BannerRow] = {}
+
+    def url_of(workspace_id: str) -> str | None:
+        return rows[workspace_id].url if workspace_id in rows else None
+
     monkeypatch.setattr(
         workspace_images.repository,
         "get_banner_url",
-        lambda _client, workspace_id: rows.get(workspace_id),
+        lambda _client, workspace_id: url_of(workspace_id),
     )
     monkeypatch.setattr(
         workspace_images.repository,
         "set_banner_url",
-        lambda _client, workspace_id, url: rows.__setitem__(workspace_id, url),
+        lambda _client, workspace_id, url, placeholder: rows.__setitem__(
+            workspace_id, BannerRow(url, placeholder)
+        ),
     )
     monkeypatch.setattr(
         workspace_images.repository,
         "clear_banner_url",
-        lambda _client, workspace_id: rows.__setitem__(workspace_id, None),
+        lambda _client, workspace_id: rows.__setitem__(workspace_id, BannerRow(None)),
     )
     return rows
 
@@ -103,10 +116,10 @@ def test_upload_avatar_uses_an_unguessable_object_name_and_returns_the_public_ur
     bucket, path, data, options = storage.uploads[0]
     assert bucket == "avatars"
     assert path.startswith("user-9/")
-    object_id = path.removeprefix("user-9/").removesuffix(".png")
+    object_id = path.removeprefix("user-9/").removesuffix(".webp")
     UUID(object_id)  # a uuid, not a guessable name
-    assert data == PNG
-    assert options["content-type"] == "image/png"
+    assert data != PNG  # only the converted copy is saved
+    assert options["content-type"] == "image/webp"
     assert result["avatarUrl"].endswith(f"/storage/v1/object/public/avatars/{path}")
     assert profile_rows["user-9"] == f"avatars/{path}"
 
@@ -187,12 +200,13 @@ def test_banner_upload_uses_the_workspace_folder_and_replaces_the_previous_objec
     bucket, path, _, _ = storage.uploads[0]
     assert bucket == "workspace-banners"
     assert path.startswith(f"{WORKSPACE}/")
-    UUID(path.removeprefix(f"{WORKSPACE}/").removesuffix(".png"))
+    UUID(path.removeprefix(f"{WORKSPACE}/").removesuffix("-wide.webp"))
     assert first["bannerUrl"] != second["bannerUrl"]
     assert storage.removed == [
-        ("workspace-banners", _object_path(first["bannerUrl"], "workspace-banners"))
+        ("workspace-banners", _object_path(first["bannerUrl"], "workspace-banners")),
+        ("workspace-banners", _object_path(first["bannerIconUrl"], "workspace-banners")),
     ]
-    assert banner_rows[WORKSPACE] == f"workspace-banners/{storage.uploads[1][1]}"
+    assert banner_rows[WORKSPACE].url == f"workspace-banners/{storage.uploads[2][1]}"
 
 
 def test_banner_delete_clears_the_row_and_removes_the_object(monkeypatch, storage, banner_rows):
@@ -202,12 +216,12 @@ def test_banner_delete_clears_the_row_and_removes_the_object(monkeypatch, storag
 
     result = workspace_images.delete_banner(user, WORKSPACE)
 
-    assert result == {"bannerUrl": None}
-    assert banner_rows[WORKSPACE] is None
-    assert storage.removed[-1] == (
-        "workspace-banners",
-        _object_path(uploaded["bannerUrl"], "workspace-banners"),
-    )
+    assert result == {"bannerUrl": None, "bannerIconUrl": None, "bannerPlaceholder": None}
+    assert banner_rows[WORKSPACE] == (None, None)
+    assert storage.removed == [
+        ("workspace-banners", _object_path(uploaded[key], "workspace-banners"))
+        for key in ("bannerUrl", "bannerIconUrl")
+    ]
 
 
 def test_a_previous_url_from_another_host_is_still_removed(storage, profile_rows):
@@ -222,8 +236,8 @@ def test_a_previous_url_from_another_host_is_still_removed(storage, profile_rows
 
 
 def test_avatar_and_banner_limits_match_the_product_rules():
-    assert images.AVATAR_MAX_BYTES == 2 * 1024 * 1024
-    assert images.BANNER_MAX_BYTES == 4 * 1024 * 1024
+    assert images.AVATAR_MAX_BYTES == 10 * 1024 * 1024
+    assert images.BANNER_MAX_BYTES == 10 * 1024 * 1024
 
 
 def _object_path(url: str, bucket: str) -> str:

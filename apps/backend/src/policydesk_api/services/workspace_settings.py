@@ -2,7 +2,7 @@ import logging
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.permissions import OWNER, require_owner, require_reviewer_or_above
-from policydesk_api.core.picture_links import banner_link
+from policydesk_api.core.picture_links import banner_fields
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import policies as repository
 from policydesk_api.repositories import workspaces as workspaces_repository
@@ -14,6 +14,7 @@ OWNER_ONLY = "Only the workspace owner can change policy review."
 
 def get_settings(user: AuthenticatedUser, workspace_id: str) -> dict:
     membership = require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    banner = workspaces_repository.get_banner(user.supabase, workspace_id)
     return {
         "policyReviewEnabled": repository.get_review_enabled(user.supabase, workspace_id),
         "canManage": membership["role"] == OWNER,
@@ -24,9 +25,7 @@ def get_settings(user: AuthenticatedUser, workspace_id: str) -> dict:
         "rejectedCount": repository.count_policies_with_status(
             user.supabase, workspace_id, "rejected"
         ),
-        "bannerUrl": banner_link(
-            workspace_id, workspaces_repository.get_banner_url(user.supabase, workspace_id)
-        ),
+        **banner_fields(workspace_id, banner.get("banner_url"), banner.get("banner_placeholder")),
     }
 
 

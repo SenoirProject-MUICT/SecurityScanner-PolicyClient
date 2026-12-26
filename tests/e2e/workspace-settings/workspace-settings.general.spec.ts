@@ -34,6 +34,14 @@ test.describe('banner', () => {
     await expect(page.getByRole('alert').filter({ hasText: /Choose one up to 2 MB/ })).toBeVisible()
     await expect(page.getByTestId('banner-preview').locator('img')).toHaveCount(0)
   })
+
+  test('shows the server message when the server refuses the picture @regression', async ({ team }) => {
+    const page = await team.as('owner')
+    await page.goto(settingsPath(team.workspaceId))
+    await page.getByTestId('banner-input').setInputFiles({ name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('not a png') })
+    await expect(page.getByRole('alert')).toHaveText('Workspace banner must be a PNG, JPEG, or WebP image.')
+    await expect(page.getByTestId('banner-preview').locator('img')).toHaveCount(0)
+  })
 })
 
 test.describe('appearance', () => {

@@ -16,6 +16,7 @@ from policydesk_api.services import avatars, profile_images, workspace_images, w
 from tests.unit.test_avatar_urls import ProfilesTable
 from tests.unit.test_image_upload_rules import (  # noqa: F401 - pytest fixtures
     PNG,
+    BannerRow,
     banner_rows,
     make_user,
     profile_rows,
@@ -120,11 +121,11 @@ def test_uploads_save_only_the_bucket_path(monkeypatch, storage, profile_rows, b
     avatar = profile_images.upload_avatar(make_user(USER), PNG)
     banner = workspace_images.upload_banner(make_user(USER), WORKSPACE, PNG)
 
-    (_, avatar_path, *_), (_, banner_path, *_) = storage.uploads
+    (_, avatar_path, *_), (_, banner_path, *_), _icon = storage.uploads
     assert profile_rows[USER] == f"avatars/{avatar_path}"
-    assert banner_rows[WORKSPACE] == f"workspace-banners/{banner_path}"
+    assert banner_rows[WORKSPACE].url == f"workspace-banners/{banner_path}"
     assert avatar == {"avatarUrl": f"{PUBLIC}/avatars/{avatar_path}"}
-    assert banner == {"bannerUrl": f"{PUBLIC}/workspace-banners/{banner_path}"}
+    assert banner["bannerUrl"] == f"{PUBLIC}/workspace-banners/{banner_path}"
 
 
 @pytest.mark.parametrize("prefix", ["", f"{OLD_HOST}/"])
@@ -138,7 +139,7 @@ def test_replace_and_delete_remove_the_file_of_old_and_new_rows(
     monkeypatch.setattr(workspace_images, "require_owner", lambda *args: None)
     user = make_user(USER)
     profile_rows[USER] = f"{prefix}avatars/{USER}/old.png"
-    banner_rows[WORKSPACE] = f"{prefix}workspace-banners/{WORKSPACE}/old.png"
+    banner_rows[WORKSPACE] = BannerRow(f"{prefix}workspace-banners/{WORKSPACE}/old.png")
 
     profile_images.upload_avatar(user, PNG)
     workspace_images.upload_banner(user, WORKSPACE, PNG)
@@ -149,7 +150,7 @@ def test_replace_and_delete_remove_the_file_of_old_and_new_rows(
 
     storage.removed.clear()
     profile_rows[USER] = f"{prefix}avatars/{USER}/old.png"
-    banner_rows[WORKSPACE] = f"{prefix}workspace-banners/{WORKSPACE}/old.png"
+    banner_rows[WORKSPACE] = BannerRow(f"{prefix}workspace-banners/{WORKSPACE}/old.png")
 
     profile_images.delete_avatar(user)
     workspace_images.delete_banner(user, WORKSPACE)
@@ -207,8 +208,11 @@ def test_workspace_settings_build_the_banner_link(monkeypatch):
     )
     monkeypatch.setattr(
         workspace_settings.workspaces_repository,
-        "get_banner_url",
-        lambda *args: f"{OLD_HOST}/workspace-banners/{WORKSPACE}/b.webp",
+        "get_banner",
+        lambda *args: {
+            "banner_url": f"{OLD_HOST}/workspace-banners/{WORKSPACE}/b.webp",
+            "banner_placeholder": None,
+        },
     )
 
     result = workspace_settings.get_settings(make_user(USER), WORKSPACE)
