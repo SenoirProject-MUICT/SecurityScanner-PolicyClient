@@ -918,7 +918,7 @@ def change_first_rule(owner, ws: str) -> None:
     succeeded(lambda: owner.put(f"/workspaces/{ws}/notification-rules", json={"rules": sent}))
 
 
-def test_renaming_the_workspace_and_changing_its_banner(team):
+def test_renaming_the_workspace_and_changing_its_banner(team, db):
     ws, owner = team.workspace, team.admin
 
     def state():
@@ -943,6 +943,9 @@ def test_renaming_the_workspace_and_changing_its_banner(team):
     )
     _, new = recorded(ws, upload, state)
     assert brief(new) == banner
+    # The placeholder column alone is not a change of banner.
+    placeholder = {"banner_placeholder": "data:image/webp;base64,AAAA"}
+    unrecorded(ws, lambda: db.update("workspaces", placeholder, id=ws))
     remove = lambda: owner.delete(f"/workspaces/{ws}/banner")  # noqa: E731
     _, new = recorded(ws, remove, state)
     assert brief(new) == banner

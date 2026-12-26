@@ -1,6 +1,7 @@
 """Stored pictures are bucket paths; the link is built when read, from the current configuration.
 
-The stored value is `<bucket>/<owner id>/<file>`. Rows written before this hold a full public URL;
+The stored value is `<bucket>/<owner id>/<file>`. A converted banner is two files, `<id>-wide.webp`
+(the stored one) and `<id>-icon.webp`. Rows written before this hold a full public URL;
 the part after `/object/public/` is used and the host ignored. A column can hold whatever its writer
 put there, so anything else than the owner's own image in the expected bucket gives no picture and
 removes nothing.
@@ -13,6 +14,8 @@ from policydesk_api.core.config import get_settings
 AVATAR_BUCKET = "avatars"
 BANNER_BUCKET = "workspace-banners"
 
+_WIDE = "-wide.webp"
+_ICON = "-icon.webp"
 _OWNER_AND_FILE = re.compile(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\.(?:png|jpe?g|webp)")
 
 
@@ -57,3 +60,23 @@ def avatar_link(user_id: str, stored: str | None) -> str | None:
 
 def banner_link(workspace_id: str, stored: str | None) -> str | None:
     return picture_link(BANNER_BUCKET, workspace_id, stored)
+
+
+def files_of(name: str | None) -> list[str]:
+    """Every object that belongs to the picture stored as `name`."""
+    if not name:
+        return []
+    return [name, name.removesuffix(_WIDE) + _ICON] if name.endswith(_WIDE) else [name]
+
+
+def banner_fields(workspace_id: str, stored: str | None, placeholder: str | None) -> dict:
+    """What a response says about a workspace's banner. One that was never converted has only
+    `bannerUrl`; a placeholder left in such a row is stale and not sent."""
+    name = object_name(BANNER_BUCKET, workspace_id, stored)
+    converted = bool(name and name.endswith(_WIDE))
+    icon = stored_value(BANNER_BUCKET, files_of(name)[1]) if converted else None
+    return {
+        "bannerUrl": banner_link(workspace_id, stored),
+        "bannerIconUrl": banner_link(workspace_id, icon),
+        "bannerPlaceholder": placeholder if converted else None,
+    }

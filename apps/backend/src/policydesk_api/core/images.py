@@ -5,18 +5,13 @@ The file's first bytes decide its type: a filename or a Content-Type header can 
 
 from fastapi import HTTPException
 
-AVATAR_MAX_BYTES = 2 * 1024 * 1024
-BANNER_MAX_BYTES = 4 * 1024 * 1024
+AVATAR_MAX_BYTES = 10 * 1024 * 1024
+BANNER_MAX_BYTES = 10 * 1024 * 1024
 
 EMPTY_IMAGE_MESSAGE = "The selected file is empty."
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _JPEG_SIGNATURE = b"\xff\xd8\xff"
-_EXTENSION_BY_TYPE = {
-    "image/png": "png",
-    "image/jpeg": "jpg",
-    "image/webp": "webp",
-}
 
 
 def sniff_image_type(data: bytes) -> str | None:
@@ -28,10 +23,6 @@ def sniff_image_type(data: bytes) -> str | None:
     if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
     return None
-
-
-def extension_for(mime_type: str) -> str:
-    return _EXTENSION_BY_TYPE[mime_type]
 
 
 def validate_image(data: bytes, *, max_bytes: int, label: str) -> str:

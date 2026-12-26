@@ -5,6 +5,7 @@ from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from policydesk_api.api.dependencies import CurrentUser
+from policydesk_api.api.picture_route import PictureRoute
 from policydesk_api.core.images import AVATAR_MAX_BYTES
 from policydesk_api.services import administration, preferences, whats_new
 from policydesk_api.services import profile_images as service
@@ -40,14 +41,20 @@ def put_preferences(payload: PreferencesInput, user: CurrentUser) -> dict:
     return preferences.set_checks_label(user, payload.checksLabel)
 
 
-@router.post("/avatar")
 def upload_avatar(file: Annotated[UploadFile, File()], user: CurrentUser) -> dict:
     return service.upload_avatar(user, _read_upload(file))
 
 
-@router.delete("/avatar")
+router.add_api_route("/avatar", upload_avatar, methods=["POST"], route_class_override=PictureRoute)
+
+
 def delete_avatar(user: CurrentUser) -> dict:
     return service.delete_avatar(user)
+
+
+router.add_api_route(
+    "/avatar", delete_avatar, methods=["DELETE"], route_class_override=PictureRoute
+)
 
 
 def _read_upload(file: UploadFile) -> bytes:
@@ -56,7 +63,7 @@ def _read_upload(file: UploadFile) -> bytes:
     data = file.file.read(AVATAR_MAX_BYTES + 1)
     file.file.close()
     if len(data) > AVATAR_MAX_BYTES:
-        raise HTTPException(status_code=422, detail="Profile picture must be 2 MB or smaller.")
+        raise HTTPException(status_code=422, detail="Profile picture must be 10 MB or smaller.")
     return data
 
 

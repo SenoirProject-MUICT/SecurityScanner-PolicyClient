@@ -4,12 +4,14 @@ import base64
 
 import httpx
 
+from tests.support import pictures
+
 API = "/api/v1"
 
 PNG_1PX = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 )
-JPEG = b"\xff\xd8\xff\xe0" + b"0" * 32
+JPEG = pictures.jpeg()
 GIF = b"GIF89a" + b"0" * 32
 
 
@@ -29,7 +31,7 @@ def test_an_avatar_round_trips_upload_replace_and_delete(person):
     uploaded = upload(user)
     assert uploaded.status_code == 200, uploaded.text
     first_url = uploaded.json()["avatarUrl"]
-    assert first_url.endswith(".png")
+    assert first_url.endswith(".webp")  # uploaded as PNG, saved only as the converted copy
     assert public_loads(first_url)
 
     # The current-user response and a fresh sign-in both carry the avatar.
@@ -77,12 +79,12 @@ def test_a_user_only_ever_changes_their_own_avatar(person, db):
 def test_avatar_validation_is_enforced_on_the_server(api, person):
     user = person("Avatarvalidation")
 
-    too_large = PNG_1PX + b"0" * (2 * 1024 * 1024 - len(PNG_1PX) + 1)
+    too_large = PNG_1PX + b"0" * (10 * 1024 * 1024 - len(PNG_1PX) + 1)
     for content, filename, expected in [
         (b"just text", "avatar.png", "Profile picture must be a PNG, JPEG, or WebP image."),
         (GIF, "avatar.png", "Profile picture must be a PNG, JPEG, or WebP image."),
         (b"", "avatar.png", "The selected file is empty."),
-        (too_large, "avatar.png", "Profile picture must be 2 MB or smaller."),
+        (too_large, "avatar.png", "Profile picture must be 10 MB or smaller."),
     ]:
         refused = upload(user, content, filename)
         assert refused.status_code == 422, refused.text
