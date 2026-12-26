@@ -16,7 +16,9 @@ from postgrest.exceptions import APIError
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import ASSIGNABLE_ROLES, OWNER, REVIEWER, SECURITY_ADMIN
+from policydesk_api.core.picture_links import banner_link
 from policydesk_api.core.supabase import get_admin_client
+from policydesk_api.repositories import audit_log
 from policydesk_api.schemas.workspace import WorkspaceAction
 from policydesk_api.services import notifications
 from policydesk_api.services.avatars import add_avatar_urls, avatar_urls_by_user
@@ -119,7 +121,7 @@ def execute_workspace_member_action(
             "workspace": {
                 "workspaceId": result["id"],
                 "name": result["name"],
-                "bannerUrl": result.get("banner_url"),
+                "bannerUrl": banner_link(result["id"], result.get("banner_url")),
             }
         }
 
@@ -179,6 +181,8 @@ def execute_workspace_member_action(
                 status_code=500,
                 detail="This join code could not be decrypted. Check the backend encryption configuration.",
             ) from error
+        # Before the code is returned: no entry, no code.
+        audit_log.record_join_code_reveal(admin, workspace_id, code_id.lower())
         return {"code": code}
     if payload.action == "create-join-code":
         if payload.expires_in_days not in (1, 7, 30):
@@ -765,7 +769,9 @@ def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
         {
             "workspaceId": row["workspace_id"],
             "name": (by_id.get(row["workspace_id"]) or {}).get("name", "Workspace"),
-            "bannerUrl": (by_id.get(row["workspace_id"]) or {}).get("banner_url"),
+            "bannerUrl": banner_link(
+                row["workspace_id"], (by_id.get(row["workspace_id"]) or {}).get("banner_url")
+            ),
             "role": row["role"],
             "isDefault": row["is_default"],
             "canLeave": row["role"] != OWNER,
@@ -979,7 +985,10 @@ def _list_invites(admin: Any, user: AuthenticatedUser) -> list[dict]:
             "inviteId": row["id"],
             "workspaceId": row["workspace_id"],
             "workspaceName": workspace_rows.get(row["workspace_id"], {}).get("name", "Workspace"),
-            "workspaceBannerUrl": workspace_rows.get(row["workspace_id"], {}).get("banner_url"),
+            "workspaceBannerUrl": banner_link(
+                row["workspace_id"],
+                workspace_rows.get(row["workspace_id"], {}).get("banner_url"),
+            ),
             "invitedBy": inviters.get((row.get("invited_by"), row["workspace_id"]), ""),
             "invitedByAvatarUrl": inviter_avatars.get(row.get("invited_by") or ""),
             "invitedAt": row["created_at"],

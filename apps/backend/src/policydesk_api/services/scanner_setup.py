@@ -18,6 +18,7 @@ from policydesk_api.integrations.github import (
     GitHubError,
     GitHubNotFound,
     GitHubRefused,
+    GitHubResultUnknown,
     get_github_app,
 )
 from policydesk_api.integrations.github_setup import GitHubSetup
@@ -31,6 +32,7 @@ from policydesk_api.schemas.scanner_setup import (
     SetupVersion,
 )
 from policydesk_api.services import scanner_status
+from policydesk_api.services.audit_operations import github_operation
 from policydesk_api.services.pull_request_checks import scanner_read
 from policydesk_api.services.scanner_configuration import (
     WORKFLOW_PATH,
@@ -662,15 +664,30 @@ def _open(
                 "The scanner files in this repository already match these choices.",
             )
         branch = BRANCH
-        if not client.create_branch(branch, planned.head):
-            # The name is taken, possibly by someone else's branch or pull request. Never adopt it.
-            branch = f"{BRANCH}-{request['id'][:8]}"
+        with github_operation(
+            admin,
+            repo["workspace_id"],
+            "scanner.setup_pr_opened",
+            target_type="repository",
+            target_id=repo["id"],
+            target_label=repo["full_name"],
+            details={"version": version["version"], "mode": choices.mode},
+        ) as outcome:
             if not client.create_branch(branch, planned.head):
-                raise GitHubRefused(422, f"The branch {branch} already exists.")
-        client.commit(branch, planned.head, COMMIT_MESSAGE, changed)
-        pull = client.open_pull(
-            PR_TITLE, _body(repo, version, choices, planned.files), branch, planned.default_branch
-        )
+                # The name is taken, possibly by someone else's branch or pull request. Never adopt it.
+                branch = f"{BRANCH}-{request['id'][:8]}"
+                if not client.create_branch(branch, planned.head):
+                    raise GitHubRefused(422, f"The branch {branch} already exists.")
+            client.commit(branch, planned.head, COMMIT_MESSAGE, changed)
+            pull = client.open_pull(
+                PR_TITLE,
+                _body(repo, version, choices, planned.files),
+                branch,
+                planned.default_branch,
+            )
+            if not isinstance(pull.get("number"), int):
+                raise GitHubResultUnknown("GitHub did not return the pull request it opened.")
+            outcome["pr_number"] = pull["number"]
         return _response(_record(admin, request, pull, branch), reused=False)
     except GitHubRefused as error:
         raise problem(

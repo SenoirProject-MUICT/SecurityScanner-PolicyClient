@@ -43,9 +43,6 @@ class FakeStorage:
         self.uploads.append((self.bucket, path, data, options))
         return {"Key": path}
 
-    def get_public_url(self, path: str) -> str:
-        return f"http://supabase.test/storage/v1/object/public/{self.bucket}/{path}"
-
     def remove(self, paths: list[str]):
         self.removed.extend((self.bucket, path) for path in paths)
 
@@ -110,8 +107,8 @@ def test_upload_avatar_uses_an_unguessable_object_name_and_returns_the_public_ur
     UUID(object_id)  # a uuid, not a guessable name
     assert data == PNG
     assert options["content-type"] == "image/png"
-    assert result["avatarUrl"] == f"http://supabase.test/storage/v1/object/public/avatars/{path}"
-    assert profile_rows["user-9"] == result["avatarUrl"]
+    assert result["avatarUrl"].endswith(f"/storage/v1/object/public/avatars/{path}")
+    assert profile_rows["user-9"] == f"avatars/{path}"
 
 
 def test_replacing_an_avatar_deletes_the_previous_object(storage, profile_rows):
@@ -121,7 +118,7 @@ def test_replacing_an_avatar_deletes_the_previous_object(storage, profile_rows):
 
     assert first["avatarUrl"] != second["avatarUrl"]
     assert storage.removed == [("avatars", _object_path(first["avatarUrl"], "avatars"))]
-    assert profile_rows["user-1"] == second["avatarUrl"]
+    assert profile_rows["user-1"] == f"avatars/{storage.uploads[1][1]}"
 
 
 def test_an_invalid_avatar_never_reaches_storage_or_the_database(storage, profile_rows):
@@ -195,7 +192,7 @@ def test_banner_upload_uses_the_workspace_folder_and_replaces_the_previous_objec
     assert storage.removed == [
         ("workspace-banners", _object_path(first["bannerUrl"], "workspace-banners"))
     ]
-    assert banner_rows[WORKSPACE] == second["bannerUrl"]
+    assert banner_rows[WORKSPACE] == f"workspace-banners/{storage.uploads[1][1]}"
 
 
 def test_banner_delete_clears_the_row_and_removes_the_object(monkeypatch, storage, banner_rows):

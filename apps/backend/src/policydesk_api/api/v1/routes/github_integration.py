@@ -6,6 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from policydesk_api.api.dependencies import CurrentUser
+from policydesk_api.core.audit_actor import record_webhook
 from policydesk_api.core.config import get_settings
 from policydesk_api.integrations.github import get_github_app, verify_webhook_signature
 from policydesk_api.schemas.repository import (
@@ -163,6 +164,7 @@ async def receive_webhook(
         get_github_app().settings.github_webhook_secret, body, x_hub_signature_256
     ):
         raise HTTPException(status_code=401, detail="Invalid webhook signature.")
+    record_webhook()
     if not x_github_event or not x_github_delivery:
         raise HTTPException(status_code=400, detail="Missing GitHub event or delivery headers.")
     try:

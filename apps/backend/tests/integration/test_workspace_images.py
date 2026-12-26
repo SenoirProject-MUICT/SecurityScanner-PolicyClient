@@ -32,6 +32,10 @@ def test_an_admin_uploads_replaces_and_deletes_the_banner(team, db):
     first_url = uploaded.json()["bannerUrl"]
     assert f"/object/public/workspace-banners/{workspace_id}/" in first_url
     assert public_loads(first_url)
+    # The row keeps only the bucket path; the address comes from the configuration.
+    stored = db.select("workspaces", id=workspace_id)[0]["banner_url"]
+    assert stored.startswith(f"workspace-banners/{workspace_id}/")
+    assert first_url.endswith(f"/storage/v1/object/public/{stored}")
 
     listed = team.admin.members("list-workspaces").json()["workspaces"]
     entry = next(row for row in listed if row["workspaceId"] == workspace_id)
@@ -56,6 +60,20 @@ def test_an_admin_uploads_replaces_and_deletes_the_banner(team, db):
 
 
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 32
+
+
+def test_a_row_saved_with_a_full_address_still_loads_and_is_removed(team, db):
+    workspace_id = team.workspace
+    url = upload(team.admin, workspace_id).json()["bannerUrl"]
+    stored = db.select("workspaces", id=workspace_id)[0]["banner_url"]
+    old = f"http://old-host.invalid:54321/storage/v1/object/public/{stored}"
+    assert db.update("workspaces", {"banner_url": old}, id=workspace_id).is_success
+
+    settings = team.admin.get("/workspace-settings", workspace_id).json()
+    assert settings["bannerUrl"] == url
+
+    assert team.admin.delete(banner_route(workspace_id)).status_code == 200
+    assert not public_loads(url)
 
 
 def test_only_the_owner_changes_the_banner(team, db):

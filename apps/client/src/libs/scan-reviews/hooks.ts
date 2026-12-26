@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/libs/api/client'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -24,6 +25,7 @@ export const scanReviewKeys = {
   counts: (workspaceId: string) => ['scan-reviews', workspaceId, 'counts'] as const,
   approval: (workspaceId: string, id: string) => ['scan-reviews', workspaceId, 'detail', id, 'approval'] as const,
   settings: (workspaceId: string) => ['scan-reviews', workspaceId, 'settings'] as const,
+  saveSettings: (workspaceId: string) => ['scan-reviews', workspaceId, 'save-settings'] as const,
   riskTypes: (workspaceId: string) => ['scan-risk-types', workspaceId] as const,
   scanRun: (workspaceId: string, scanRunId: string) => ['scan-reviews', workspaceId, 'scan', scanRunId] as const,
   file: (workspaceId: string, reviewId: string, path: string) => ['scan-reviews', workspaceId, 'detail', reviewId, 'file', path] as const,
@@ -166,6 +168,27 @@ export function useReviewSettings() {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const queryClient = useQueryClient()
   const query = useQuery({ queryKey: scanReviewKeys.settings(workspaceId), queryFn: () => repository.settings(workspaceId), enabled: Boolean(workspaceId) })
-  const save = useMutation({ mutationFn: (allow_self_approval: boolean) => repository.saveSettings(workspaceId, { allow_self_approval }), onSettled: () => queryClient.invalidateQueries({ queryKey: scanReviewKeys.all(workspaceId) }) })
-  return { settings: query.data ?? null, failed: query.isError, refetch: query.refetch, save }
+  const saveKey = scanReviewKeys.saveSettings(workspaceId)
+  // The callbacks live on the mutation, not on a component, so leaving the page neither drops the
+  // change nor silences a failure.
+  const save = useMutation({
+    mutationKey: saveKey,
+    mutationFn: (allow_self_approval: boolean) => askBeforeClosing(repository.saveSettings(workspaceId, { allow_self_approval })),
+    onSuccess: async (stored) => {
+      await queryClient.cancelQueries({ queryKey: scanReviewKeys.settings(workspaceId) })
+      queryClient.setQueryData(scanReviewKeys.settings(workspaceId), stored)
+    },
+    onError: (error) => toast.error('Could not change who can approve pull requests', { description: error.message }),
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: scanReviewKeys.all(workspaceId) }) },
+  })
+  // Read from the shared cache, so a page opened while an earlier one is still saving says so too.
+  const saving = useIsMutating({ mutationKey: saveKey }) > 0
+  return { settings: query.data ?? null, failed: query.isError, refetch: query.refetch, save: save.mutate, saving }
+}
+
+/** A reload or a closed tab can cancel a request that has not reached the server yet, so the browser asks first. */
+async function askBeforeClosing<T>(request: Promise<T>) {
+  const ask = (event: BeforeUnloadEvent) => event.preventDefault()
+  window.addEventListener('beforeunload', ask)
+  try { return await request } finally { window.removeEventListener('beforeunload', ask) }
 }

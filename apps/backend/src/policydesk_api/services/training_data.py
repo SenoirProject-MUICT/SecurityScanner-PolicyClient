@@ -1,6 +1,5 @@
 import base64
 import binascii
-import itertools
 import logging
 import threading
 from collections.abc import Iterator
@@ -13,6 +12,7 @@ from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings as app_settings
+from policydesk_api.core.downloads import whole_file
 from policydesk_api.core.permissions import require_owner, require_security_admin_or_owner
 from policydesk_api.core.rate_limit import get_training_download_limiter
 from policydesk_api.core.supabase import get_admin_client
@@ -227,10 +227,15 @@ class _Sent:
 class Download:
     format: str
     stream: Iterator[bytes]
+    size: int
 
 
-class _DownloadTooLarge(Exception):
-    pass
+class _DownloadTooLarge(HTTPException):
+    def __init__(self):
+        super().__init__(
+            status_code=413,
+            detail="The file would be larger than one download holds. Narrow the filters.",
+        )
 
 
 def _reserve_download(user: AuthenticatedUser, workspace_id: str) -> None:
@@ -410,10 +415,8 @@ def start_download(
         counts["examples"],
     )
     stream = _stream(user, workspace_id, fmt, wire, system, started["id"])
-    # Read the first piece now, so a failure to read becomes an error response and not a
-    # download that breaks after it began.
-    first = next(stream, None)
-    return Download(fmt, itertools.chain([first] if first is not None else [], stream))
+    # Built whole first: the middleware would close a stream that broke as if it were complete.
+    return Download(fmt, *whole_file(stream))
 
 
 def download_day() -> str:

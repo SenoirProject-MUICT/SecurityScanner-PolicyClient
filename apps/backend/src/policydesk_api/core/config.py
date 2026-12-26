@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     cors_origins: list[str] = ["http://localhost:5173"]
     supabase_url: str = ""
+    # The address browsers load pictures from, when it differs from the one the API uses.
+    supabase_public_url: str = ""
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
     join_code_encryption_key: str = ""
@@ -53,6 +55,15 @@ class Settings(BaseSettings):
     training_download_window_seconds: int = 10 * 60
     training_download_max_samples: int = 20_000
     training_download_max_bytes: int = 1024 * 1024 * 1024
+    # Audit log CSV downloads: per person and workspace in a window, and the most rows in one.
+    audit_export_limit: int = 5
+    audit_export_window_seconds: int = 10 * 60
+    audit_export_max_rows: int = 50_000
+    # Counting matching entries (before a download): per person and workspace.
+    profile_change_limit: int = 10
+    profile_change_window_seconds: int = 10 * 60
+    audit_count_limit: int = 60
+    audit_count_window_seconds: int = 60
     # The scanner action repository is private until the scanner team publishes it. Until then the setup
     # pull request only works for repositories in its own organization.
     scanner_action_public: bool = False

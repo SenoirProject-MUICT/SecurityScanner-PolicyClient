@@ -186,6 +186,7 @@ def download_training_data(
                 f'attachment; filename="{formats.filename(format, service.download_day())}"'
             ),
             "Cache-Control": "no-store",
+            "Content-Length": str(download.size),
             "X-Content-Type-Options": "nosniff",
         },
     )

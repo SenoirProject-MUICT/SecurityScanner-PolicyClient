@@ -8,7 +8,12 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.core.config import get_settings
-from policydesk_api.core.rate_limit import get_sign_in_limiter, too_many_attempts
+from policydesk_api.core.picture_links import avatar_link
+from policydesk_api.core.rate_limit import (
+    get_profile_change_limiter,
+    get_sign_in_limiter,
+    too_many_attempts,
+)
 
 logger = logging.getLogger("policydesk.api.auth")
 
@@ -209,8 +214,16 @@ def get_me(user: CurrentUser) -> dict:
 
 
 @router.patch("/me")
-async def update_me(payload: ProfileInput, authorization: str = Header()) -> dict:
-    token = _bearer(authorization)
+async def update_me(payload: ProfileInput, user: CurrentUser) -> dict:
+    limiter = get_profile_change_limiter()
+    if wait := limiter.retry_after(user.id, get_settings().profile_change_limit):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many profile changes. Try again in a few minutes.",
+            headers={"Retry-After": str(wait)},
+        )
+    limiter.record(user.id)
+    token = user.access_token
     data = await _auth_request(
         "PUT", "/user", json={"data": {"full_name": payload.name.strip()}}, access_token=token
     )
@@ -394,7 +407,9 @@ def _own_avatar_url(client: Any, user_id: str) -> str | None:
         response = (
             client.table("profiles").select("avatar_url").eq("id", user_id).maybe_single().execute()
         )
-        return response.data.get("avatar_url") if response is not None else None
+        if response is None:
+            return None
+        return avatar_link(user_id, response.data.get("avatar_url"))
     except Exception as error:
         logger.warning(
             "Avatar lookup skipped user_id=%s error_type=%s",
@@ -422,7 +437,7 @@ async def _avatar_url_with_token(access_token: str, user_id: str) -> str | None:
         if response.status_code != 200:
             return None
         rows = response.json()
-        return rows[0].get("avatar_url") if rows else None
+        return avatar_link(user_id, rows[0].get("avatar_url")) if rows else None
     except Exception as error:
         logger.warning(
             "Avatar lookup skipped user_id=%s error_type=%s",
