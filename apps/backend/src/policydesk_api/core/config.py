@@ -60,10 +60,10 @@ class Settings(BaseSettings):
     audit_export_window_seconds: int = 10 * 60
     audit_export_max_rows: int = 50_000
     # Counting matching entries (before a download): per person and workspace.
-    profile_change_limit: int = 10
-    profile_change_window_seconds: int = 10 * 60
     audit_count_limit: int = 60
     audit_count_window_seconds: int = 60
+    profile_change_limit: int = 10
+    profile_change_window_seconds: int = 10 * 60
     # The scanner action repository is private until the scanner team publishes it. Until then the setup
     # pull request only works for repositories in its own organization.
     scanner_action_public: bool = False

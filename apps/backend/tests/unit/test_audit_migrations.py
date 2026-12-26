@@ -20,15 +20,18 @@ def statements(path: Path) -> str:
 
 # The functions that decide what the log holds, and the later migrations that may replace some of
 # them: by exact file name, which ones, and why. Such a file is otherwise checked like any other.
+# Replacing or altering any audit function counts; a plain create only counts for the core ones.
 REPLACES = re.compile(
-    r"\bcreate\s+(?:or\s+replace\s+)?function\s+(?:public\.)?"
-    r"(prevent_workspace_audit_changes|audit_actor_name|audit_actor|audit_capture)\s*\(",
+    r"\b(?:create\s+or\s+replace\s+function|alter\s+function|create\s+function(?=\s+(?:public\.)?"
+    r"(?:prevent_workspace_audit_changes|audit_actor_name|audit_actor|audit_capture"
+    r"|record_audit_event)\b))"
+    r"\s+(?:public\.)?(prevent_workspace_audit_changes|audit_\w+|record_audit_event)\b",
     re.IGNORECASE,
 )
 ALLOWED = {
     "20261230000000_audit_capture_workspace.sql": (
-        {"audit_actor", "audit_actor_name"},
-        "Step 3: adds the API key ID to the actor, and member.renamed's earlier name.",
+        {"audit_actor", "audit_actor_name", "audit_category"},
+        "Step 3: adds the API key ID to the actor, member.renamed's earlier name and its category.",
     ),
 }
 
@@ -65,6 +68,12 @@ def test_the_pattern_sees_a_loosened_lock():
         "create or replace function public.prevent_workspace_audit_changes() returns trigger",
         "CREATE OR REPLACE FUNCTION audit_actor(out kind text) language sql",
         "create or replace function public.audit_capture (p uuid) returns void",
+        "create or replace function public.audit_repository() returns trigger",
+        "create or replace function public.audit_actor_label(p uuid) returns text",
+        "create or replace function public.record_audit_event(p uuid) returns void",
+        "alter function public.audit_capture(uuid) security invoker;",
+        "ALTER FUNCTION record_audit_event owner to authenticated;",
+        "alter function public.prevent_workspace_audit_changes() rename to old_lock;",
         "grant all on all tables in schema public to service_role;",
         "grant select, insert on all tables in schema public to authenticated;",
         "grant usage on all sequences in schema public to anon;",
@@ -81,7 +90,8 @@ def test_the_pattern_sees_a_loosened_lock():
     for harmless in (
         "create trigger audit_things after insert on public.things execute function f();",
         "create function public.audit_capture_thing() returns trigger",
-        "create or replace function public.audit_actor_label(p uuid) returns text",
+        "create or replace function public.keep_title() returns trigger",
+        "alter function public.keep_title() owner to postgres;",
         "grant select on public.things to authenticated;",
         "drop trigger keep_title on public.merge_requests;",
         "alter table public.things disable trigger keep_title;",

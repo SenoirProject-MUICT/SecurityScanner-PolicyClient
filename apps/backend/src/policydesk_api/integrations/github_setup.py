@@ -146,7 +146,9 @@ class GitHubSetup(GitHubScans):
             and "rate limit" not in _error_message(response).lower()
         ):
             raise GitHubRefused(response.status_code, _error_message(response))
-        if response.status_code >= 500:
+        if response.status_code >= 500 or response.status_code == 408:
             raise GitHubResultUnknown(UNKNOWN_RESULT)
+        if response.status_code not in (401, 403, 404, 429):
+            raise GitHubRefused(response.status_code, _error_message(response))
         _raise_for_status(response)
         raise GitHubResultUnknown(UNKNOWN_RESULT)  # pragma: no cover
