@@ -9,8 +9,7 @@ import { SheetGrab } from '@/components/shell/sheet-grab'
 import { ApiError } from '@/libs/api/client'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { useScanReviewActions } from '@/libs/scan-reviews/hooks'
-
-const slug = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)
+import { riskTypeKey } from '@/libs/scan-reviews/risk-type-key'
 
 const TITLE = 'Add a risk type'
 const HELP = 'Reviewers in this workspace can pick it on new reviews.'
@@ -48,7 +47,7 @@ export function AddRiskTypeDialog({ open, onOpenChange, returnFocus, onAdded }: 
   function submit(event: FormEvent) {
     event.preventDefault()
     if (saving) return
-    const key = slug(name)
+    const key = riskTypeKey(name)
     if (!name.trim() || !definition.trim()) return setFormError('Give the risk type a name and a one-line definition.')
     if (!key) return setFormError('The name needs at least one letter or number.')
     setFormError('')

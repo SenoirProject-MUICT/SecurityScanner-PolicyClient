@@ -5,6 +5,7 @@ import { listWorkspaceMembers } from '@/libs/workspaces'
 import { useAuthStore } from '@/stores/auth-store'
 import { findInPages, MAX_REVIEW_PAGES, MAX_SCAN_PAGES, PAGE_SIZE, readAllPages } from './paging'
 import { DEFAULT_RISK_TYPES } from './defaults'
+import { isRiskTypeKey } from './risk-type-key'
 import { keptScanOf } from '@/libs/disconnected-history/mock'
 import type { ReviewFile, ReviewSeverity, ScanFinding, ScanReview, ScanReviewEvent, ScanLookup, ScanReviewRepository, ScanRun, RiskTypeCatalogue } from './types'
 
@@ -219,6 +220,7 @@ export const mockScanReviewRepository: ScanReviewRepository = {
     failMockRequest('scan-risk-type-add')
     const store = read()
     const catalogue = catalogueOf(store, workspaceId)
+    if (!isRiskTypeKey(input.key)) throw new ApiError('That risk type key is not valid.', 422)
     if (catalogue.types.some((type) => type.key === input.key)) throw new ApiError('That key is already used in this workspace.', 409)
     catalogue.types.push({ ...input, custom: true, removed_at: null })
     catalogue.version += 1
