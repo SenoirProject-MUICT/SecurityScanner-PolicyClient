@@ -1,0 +1,81 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e7]:
+    - banner [ref=e8]:
+      - generic [ref=e9]:
+        - button "Toggle sidebar" [ref=e10]:
+          - img
+          - generic [ref=e11]: Toggle Sidebar
+        - navigation "breadcrumb" [ref=e12]:
+          - list [ref=e13]:
+            - listitem [ref=e14]:
+              - link "E2E 87d924f2" [ref=e15] [cursor=pointer]:
+                - /url: /24837bf7-775c-434b-ab61-de5623f2eb98
+            - listitem [ref=e16]:
+              - img [ref=e17]
+            - listitem [ref=e19]:
+              - link "Workspace settings" [disabled] [ref=e20]
+      - button "Search policies" [ref=e21]:
+        - img [ref=e22]
+    - main [ref=e26]:
+      - generic [ref=e29]:
+        - link "Settings" [ref=e30] [cursor=pointer]:
+          - /url: /24837bf7-775c-434b-ab61-de5623f2eb98/workspace-management
+          - img [ref=e31]
+          - text: Settings
+        - generic [ref=e34]:
+          - heading "General" [active] [level=1] [ref=e35]
+          - paragraph [ref=e36]: Name, banner and how this workspace looks to you.
+        - region "Details" [ref=e37]:
+          - heading "Details" [level=2] [ref=e38]
+          - paragraph [ref=e39]: Shared with everyone in the workspace.
+          - generic [ref=e42]:
+            - generic [ref=e43]:
+              - generic [ref=e44] [cursor=pointer]: Workspace name
+              - generic [ref=e45]: Choose a name your team will recognize.
+            - textbox "Workspace name" [ref=e47]: E2E 87d924f2
+        - region "Banner" [ref=e48]:
+          - heading "Banner" [level=2] [ref=e49]
+          - paragraph [ref=e50]: Shown at the top of the sidebar and on All workspaces.
+          - generic [ref=e52]:
+            - generic [ref=e53]:
+              - generic [ref=e54]: Banner image
+              - generic [ref=e55]: PNG, JPEG or WebP, up to 2 MB. Wide images work best (3:1).
+            - generic [ref=e57]:
+              - generic [ref=e58]:
+                - generic [ref=e60]: E8
+                - generic [ref=e61]:
+                  - generic [ref=e63]: E8
+                  - generic [ref=e64]: Sidebar
+              - generic [ref=e65]:
+                - button "Upload image" [ref=e66] [cursor=pointer]:
+                  - img
+                  - text: Upload image
+                - button [ref=e67]
+        - region "Appearance" [ref=e68]:
+          - heading "Appearance" [level=2] [ref=e69]
+          - paragraph [ref=e70]: Applies to you on this device only.
+          - generic [ref=e72]:
+            - generic [ref=e73]:
+              - generic [ref=e74]: Theme
+              - generic [ref=e75]: System follows your device setting.
+            - radiogroup "Theme" [ref=e77]:
+              - generic [ref=e78] [cursor=pointer]:
+                - radio "Light" [ref=e79]
+                - generic [ref=e80]:
+                  - img [ref=e81]
+                  - text: Light
+              - generic [ref=e87] [cursor=pointer]:
+                - radio "Dark" [ref=e88]
+                - generic [ref=e89]:
+                  - img [ref=e90]
+                  - text: Dark
+              - generic [ref=e92] [cursor=pointer]:
+                - radio "System" [checked] [ref=e93]
+                - generic [ref=e94]:
+                  - img [ref=e95]
+                  - text: System
+  - region "Notifications alt+T"
+```

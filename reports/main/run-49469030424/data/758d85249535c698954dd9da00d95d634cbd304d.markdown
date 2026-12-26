@@ -1,0 +1,169 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+          - /url: /mock-workspace-f38ae33f
+          - img "Zentra" [ref=e12]:
+            - img [ref=e13]
+        - button "Workspace menu, currently E2E workspace" [ref=e14] [cursor=pointer]:
+          - generic [ref=e16]: EW
+          - generic [ref=e17]:
+            - strong [ref=e18]: E2E workspace
+            - generic [ref=e19]: Owner · 2 members
+          - img [ref=e20]
+        - generic [ref=e23]:
+          - button "Search policies" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e28]: Search
+            - generic [ref=e29]: Ctrl K
+          - button "New policy" [ref=e30] [cursor=pointer]:
+            - img [ref=e31]
+      - navigation "Main" [ref=e35]:
+        - list [ref=e38]:
+          - listitem [ref=e39]:
+            - link "Overview" [ref=e40] [cursor=pointer]:
+              - /url: /mock-workspace-f38ae33f
+              - img [ref=e41]
+              - generic [ref=e46]: Overview
+        - generic [ref=e47]:
+          - button "Library" [expanded] [ref=e48] [cursor=pointer]:
+            - text: Library
+            - img [ref=e49]
+          - list "Library" [ref=e53]:
+            - listitem [ref=e54]:
+              - link "Policies" [ref=e55] [cursor=pointer]:
+                - /url: /mock-workspace-f38ae33f/policies
+                - img [ref=e56]
+                - generic [ref=e59]: Policies
+            - listitem [ref=e60]:
+              - link "Labels" [ref=e61] [cursor=pointer]:
+                - /url: /mock-workspace-f38ae33f/labels
+                - img [ref=e62]
+                - generic [ref=e66]: Labels
+            - listitem [ref=e67]:
+              - link "Draft with AI" [ref=e68] [cursor=pointer]:
+                - /url: /mock-workspace-f38ae33f/assistant
+                - img [ref=e69]
+                - generic [ref=e72]: Draft with AI
+        - generic [ref=e73]:
+          - button "GitHub" [expanded] [ref=e74] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e75]
+          - list "GitHub" [ref=e79]:
+            - listitem [ref=e80]:
+              - link "Code review" [ref=e81] [cursor=pointer]:
+                - /url: /mock-workspace-f38ae33f/repositories
+                - img [ref=e82]
+                - generic [ref=e86]: Code review
+        - generic [ref=e87]:
+          - button "Workspace" [expanded] [ref=e88] [cursor=pointer]:
+            - text: Workspace
+            - img [ref=e89]
+          - list "Workspace" [ref=e93]:
+            - listitem [ref=e94]:
+              - link "Members" [ref=e95] [cursor=pointer]:
+                - /url: /mock-workspace-f38ae33f/team
+                - img [ref=e96]
+                - generic [ref=e100]: Members
+            - listitem [ref=e101]:
+              - link "Settings" [ref=e102] [cursor=pointer]:
+                - /url: /mock-workspace-f38ae33f/workspace-management
+                - img [ref=e103]
+                - generic [ref=e106]: Settings
+      - button "Account menu, Alex Admin" [ref=e108] [cursor=pointer]:
+        - generic [ref=e110]: AA
+        - generic [ref=e111]:
+          - strong [ref=e112]: Alex Admin
+          - generic "alex@example.com" [ref=e113]
+        - img [ref=e114]
+    - generic [ref=e118]:
+      - banner [ref=e119]:
+        - generic [ref=e120]:
+          - button "Toggle sidebar" [ref=e121]:
+            - img
+            - generic [ref=e122]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e123]:
+            - list [ref=e124]:
+              - listitem [ref=e125]:
+                - link "E2E workspace" [ref=e126] [cursor=pointer]:
+                  - /url: /mock-workspace-f38ae33f
+              - listitem [ref=e127]:
+                - img [ref=e128]
+              - listitem [ref=e130]:
+                - link "Code review" [disabled] [ref=e131]
+      - main [ref=e133]:
+        - generic [ref=e135]:
+          - generic [ref=e136]:
+            - generic [ref=e137]:
+              - heading "Code review" [level=1] [ref=e138]
+              - generic [ref=e139]:
+                - text: "3"
+                - generic [ref=e140]: repositories
+              - paragraph [ref=e141]: 5 open pull requests in 3 repositories
+            - button "Add repositories" [ref=e142]:
+              - img
+              - generic [ref=e143]: Add repositories
+          - generic [ref=e144]:
+            - generic [ref=e145]:
+              - img
+              - searchbox "Filter repositories" [ref=e146]
+            - button "1 repository failed to sync" [ref=e147]:
+              - img
+              - text: 1 repository failed to sync
+              - img
+          - region "Repositories" [ref=e148]:
+            - generic [ref=e149]:
+              - generic [ref=e150]:
+                - heading "With open pull requests" [level=2] [ref=e151]
+                - generic [ref=e152]: "3"
+              - list [ref=e153]:
+                - listitem [ref=e154]:
+                  - link "2 open pull requests payments-api Private 1 with failing checks updated 2 hours ago" [ref=e155] [cursor=pointer]:
+                    - /url: /mock-workspace-f38ae33f/repositories/e9e83feb-3111-4a38-beff-89586c64c5d0-repo-2
+                    - generic [ref=e156]:
+                      - img [ref=e157]
+                      - generic [ref=e161]: "2"
+                      - generic [ref=e162]: open pull requests
+                    - generic [ref=e164]:
+                      - generic [ref=e165]: payments-api
+                      - img [ref=e166]
+                      - generic [ref=e169]: Private
+                    - generic [ref=e170]:
+                      - generic [ref=e171]: 1 with failing checks
+                      - generic [ref=e172]: updated 2 hours ago
+                    - img [ref=e173]
+                - listitem [ref=e175]:
+                  - link "2 open pull requests policydesk-web Private 2 with failing checks 1 draft updated 5 hours ago" [ref=e176] [cursor=pointer]:
+                    - /url: /mock-workspace-f38ae33f/repositories/e9e83feb-3111-4a38-beff-89586c64c5d0-repo-1
+                    - generic [ref=e177]:
+                      - img [ref=e178]
+                      - generic [ref=e182]: "2"
+                      - generic [ref=e183]: open pull requests
+                    - generic [ref=e185]:
+                      - generic [ref=e186]: policydesk-web
+                      - img [ref=e187]
+                      - generic [ref=e190]: Private
+                    - generic [ref=e191]:
+                      - generic [ref=e192]: 2 with failing checks
+                      - generic [ref=e193]: 1 draft
+                      - generic [ref=e194]: updated 5 hours ago
+                    - img [ref=e195]
+                - listitem [ref=e197]:
+                  - link "1 open pull request, as of Dec 13 infra-config Sync failed, count from Dec 13. GitHub denied access (403). The app lost permission to this repository. Re-open the GitHub App settings and grant access again, then sync." [ref=e198] [cursor=pointer]:
+                    - /url: /mock-workspace-f38ae33f/repositories/e9e83feb-3111-4a38-beff-89586c64c5d0-repo-3
+                    - generic [ref=e199]:
+                      - img [ref=e200]
+                      - generic [ref=e204]: "1"
+                      - generic [ref=e205]: open pull request, as of Dec 13
+                    - generic [ref=e206]:
+                      - generic [ref=e208]: infra-config
+                      - generic [ref=e209]:
+                        - img [ref=e210]
+                        - generic [ref=e212]: Sync failed, count from Dec 13. GitHub denied access (403). The app lost permission to this repository. Re-open the GitHub App settings and grant access again, then sync.
+                    - img [ref=e213]
+  - region "Notifications alt+T"
+```

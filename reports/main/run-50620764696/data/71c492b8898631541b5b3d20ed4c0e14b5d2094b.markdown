@@ -1,0 +1,142 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+          - /url: /mock-workspace-7fb6ba6d
+          - img "Zentra" [ref=e12]:
+            - img [ref=e13]
+        - button "Workspace menu, currently E2E workspace" [ref=e14] [cursor=pointer]:
+          - generic [ref=e16]: EW
+          - generic [ref=e17]:
+            - strong [ref=e18]: E2E workspace
+            - generic [ref=e19]: Owner · 1 member
+          - img [ref=e20]
+        - generic [ref=e23]:
+          - button "Search policies" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e28]: Search
+            - generic [ref=e29]: Ctrl K
+          - button "New policy" [ref=e30] [cursor=pointer]:
+            - img [ref=e31]
+      - navigation "Main" [ref=e35]:
+        - list [ref=e38]:
+          - listitem [ref=e39]:
+            - link "Overview" [ref=e40] [cursor=pointer]:
+              - /url: /mock-workspace-7fb6ba6d
+              - img [ref=e41]
+              - generic [ref=e46]: Overview
+        - generic [ref=e47]:
+          - button "Library" [expanded] [ref=e48] [cursor=pointer]:
+            - text: Library
+            - img [ref=e49]
+          - list "Library" [ref=e53]:
+            - listitem [ref=e54]:
+              - link "Policies" [ref=e55] [cursor=pointer]:
+                - /url: /mock-workspace-7fb6ba6d/policies
+                - img [ref=e56]
+                - generic [ref=e59]: Policies
+            - listitem [ref=e60]:
+              - link "Labels" [ref=e61] [cursor=pointer]:
+                - /url: /mock-workspace-7fb6ba6d/labels
+                - img [ref=e62]
+                - generic [ref=e66]: Labels
+            - listitem [ref=e67]:
+              - link "Draft with AI" [ref=e68] [cursor=pointer]:
+                - /url: /mock-workspace-7fb6ba6d/assistant
+                - img [ref=e69]
+                - generic [ref=e72]: Draft with AI
+        - generic [ref=e73]:
+          - button "GitHub" [expanded] [ref=e74] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e75]
+          - list "GitHub" [ref=e79]:
+            - listitem [ref=e80]:
+              - link "Code review" [ref=e81] [cursor=pointer]:
+                - /url: /mock-workspace-7fb6ba6d/repositories
+                - img [ref=e82]
+                - generic [ref=e86]: Code review
+      - generic [ref=e88]:
+        - button "Account menu, Alex Admin" [ref=e89] [cursor=pointer]:
+          - generic [ref=e91]: AA
+          - generic [ref=e92]:
+            - strong [ref=e93]: Alex Admin
+            - generic "alex@example.com" [ref=e94]
+          - img [ref=e95]
+        - generic [ref=e98]:
+          - button "Notifications" [ref=e99] [cursor=pointer]:
+            - img [ref=e100]
+          - button "Quick settings" [expanded] [ref=e104] [cursor=pointer]:
+            - img [ref=e105]
+          - menu "Quick settings" [active] [ref=e111]:
+            - group "Appearance" [ref=e112]:
+              - generic [ref=e113]: Appearance
+              - group [ref=e114]:
+                - menuitemradio "Light" [checked] [ref=e115] [cursor=pointer]:
+                  - img [ref=e116]
+                  - text: Light
+                  - img [ref=e123]
+                - menuitemradio "Dark" [ref=e125] [cursor=pointer]:
+                  - img [ref=e126]
+                  - text: Dark
+                - menuitemradio "System" [ref=e128] [cursor=pointer]:
+                  - img [ref=e129]
+                  - text: System
+            - separator [ref=e131]
+            - menuitem "Settings" [ref=e132] [cursor=pointer]:
+              - img [ref=e133]
+              - text: Settings
+    - generic [ref=e139]:
+      - banner [ref=e140]:
+        - generic [ref=e141]:
+          - button "Toggle sidebar" [ref=e142]:
+            - img
+            - generic [ref=e143]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e144]:
+            - list [ref=e145]:
+              - listitem [ref=e146]:
+                - link "E2E workspace" [ref=e147] [cursor=pointer]:
+                  - /url: /mock-workspace-7fb6ba6d
+              - listitem [ref=e148]:
+                - img [ref=e149]
+              - listitem [ref=e151]:
+                - link "Overview" [disabled] [ref=e152]
+      - main [ref=e154]:
+        - region "Getting started" [ref=e156]:
+          - heading "Set up E2E workspace" [level=1] [ref=e159]
+          - generic [ref=e165]: 1 of 3 done
+          - list [ref=e166]:
+            - listitem [ref=e167]:
+              - generic [ref=e168]:
+                - img [ref=e170]
+                - strong [ref=e172]:
+                  - text: Workspace created
+                  - generic [ref=e173]: ", done"
+            - listitem [ref=e174]:
+              - generic [ref=e175]:
+                - heading "Add your first policy" [level=2] [ref=e177]
+                - paragraph [ref=e178]: A rule your team agrees to follow.
+                - button "Create policy" [ref=e179]:
+                  - img
+                  - text: Create policy
+                - group [ref=e180]:
+                  - generic "Start from an example" [ref=e181] [cursor=pointer]:
+                    - generic [ref=e182]: Start from an example
+                    - img [ref=e183]
+            - listitem [ref=e185]:
+              - button "Invite your team" [ref=e186] [cursor=pointer]:
+                - generic [ref=e188]:
+                  - strong [ref=e189]: Invite your team
+                  - generic [ref=e190]: Only you so far
+                - img [ref=e191]
+            - listitem [ref=e193]:
+              - button "Connect GitHub" [ref=e194] [cursor=pointer]:
+                - generic [ref=e196]:
+                  - strong [ref=e197]: Connect GitHub
+                  - generic [ref=e198]: Optional · for code review
+                - img [ref=e199]
+  - region "Notifications alt+T"
+```

@@ -1,0 +1,32 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - main [ref=e5]:
+    - generic [ref=e6]:
+      - img "Zentra" [ref=e7]:
+        - img [ref=e8]
+      - paragraph [ref=e10]:
+        - generic [ref=e11]: Step 1 of 4 · Setup code
+    - generic [ref=e17]:
+      - status [ref=e18]: "Step 1 of 4: Setup code"
+      - generic [ref=e19]:
+        - heading "Enter your setup code" [level=1] [ref=e20]
+        - paragraph [ref=e21]: Zentra printed a one-time code in the terminal running pnpm start.
+      - generic [ref=e22]:
+        - generic [ref=e23]:
+          - generic [ref=e24]: Terminal · pnpm start
+          - generic [ref=e25]:
+            - text: "Setup needed: this installation has no Platform owner yet."
+            - generic [ref=e26]: "Setup code: XXXX-XXXX-XXXX-XXXX"
+        - generic [ref=e27]:
+          - generic [ref=e28]: Setup code
+          - textbox "Setup code" [active] [ref=e29]:
+            - /placeholder: XXXX-XXXX-XXXX-XXXX
+          - paragraph [ref=e30]: 16 letters and numbers. Paste it as it is; spaces and dashes don't matter.
+        - button "Continue" [ref=e31]
+        - button "I don't have a code" [ref=e33] [cursor=pointer]:
+          - text: I don't have a code
+          - img [ref=e34]
+  - region "Notifications alt+T"
+```

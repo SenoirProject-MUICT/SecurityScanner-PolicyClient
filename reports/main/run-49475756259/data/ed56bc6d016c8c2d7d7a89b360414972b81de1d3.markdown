@@ -1,0 +1,103 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+          - /url: /e86893b7-092a-4f96-9c77-3aa0f1612d1b
+          - img "Zentra" [ref=e12]:
+            - img [ref=e13]
+        - button "Workspace menu, currently E2E fe434dac" [ref=e14] [cursor=pointer]:
+          - generic [ref=e16]: EF
+          - generic [ref=e17]:
+            - strong [ref=e18]: E2E fe434dac
+            - generic [ref=e19]: Security admin · 3 members
+          - img [ref=e20]
+        - generic [ref=e23]:
+          - button "Search policies" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e28]: Search
+            - generic [ref=e29]: Ctrl K
+          - button "New policy" [ref=e30] [cursor=pointer]:
+            - img [ref=e31]
+      - navigation "Main" [ref=e35]:
+        - list [ref=e38]:
+          - listitem [ref=e39]:
+            - link "Overview" [ref=e40] [cursor=pointer]:
+              - /url: /e86893b7-092a-4f96-9c77-3aa0f1612d1b
+              - img [ref=e41]
+              - generic [ref=e46]: Overview
+        - generic [ref=e47]:
+          - button "Library" [expanded] [ref=e48] [cursor=pointer]:
+            - text: Library
+            - img [ref=e49]
+          - list "Library" [ref=e53]:
+            - listitem [ref=e54]:
+              - link "Policies" [ref=e55] [cursor=pointer]:
+                - /url: /e86893b7-092a-4f96-9c77-3aa0f1612d1b/policies
+                - img [ref=e56]
+                - generic [ref=e59]: Policies
+            - listitem [ref=e60]:
+              - link "Labels" [ref=e61] [cursor=pointer]:
+                - /url: /e86893b7-092a-4f96-9c77-3aa0f1612d1b/labels
+                - img [ref=e62]
+                - generic [ref=e66]: Labels
+            - listitem [ref=e67]:
+              - link "Draft with AI" [ref=e68] [cursor=pointer]:
+                - /url: /e86893b7-092a-4f96-9c77-3aa0f1612d1b/assistant
+                - img [ref=e69]
+                - generic [ref=e72]: Draft with AI
+        - generic [ref=e73]:
+          - button "GitHub" [expanded] [ref=e74] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e75]
+          - list "GitHub" [ref=e79]:
+            - listitem [ref=e80]:
+              - link "Code review" [ref=e81] [cursor=pointer]:
+                - /url: /e86893b7-092a-4f96-9c77-3aa0f1612d1b/repositories
+                - img [ref=e82]
+                - generic [ref=e86]: Code review
+      - button "Account menu, E2E security_admin bba3d1df" [ref=e88] [cursor=pointer]:
+        - generic [ref=e90]: ES
+        - generic [ref=e91]:
+          - strong [ref=e92]: E2E security_admin bba3d1df
+          - generic "e2e-security_admin-0031d6f6@example.com" [ref=e93]
+        - img [ref=e94]
+    - generic [ref=e98]:
+      - banner [ref=e99]:
+        - generic [ref=e100]:
+          - button "Toggle sidebar" [ref=e101]:
+            - img
+            - generic [ref=e102]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e103]:
+            - list [ref=e104]:
+              - listitem [ref=e105]:
+                - link "E2E fe434dac" [ref=e106] [cursor=pointer]:
+                  - /url: /e86893b7-092a-4f96-9c77-3aa0f1612d1b
+              - listitem [ref=e107]:
+                - img [ref=e108]
+              - listitem [ref=e110]:
+                - link "Labels" [disabled] [ref=e111]
+      - main [ref=e113]:
+        - generic [ref=e115]:
+          - generic [ref=e116]:
+            - heading "Labels" [level=1] [ref=e117]
+            - generic [ref=e118]: "0"
+            - generic [ref=e119]:
+              - button "Browse policies" [ref=e120]
+              - button "New label" [ref=e121]:
+                - img
+                - text: New label
+          - generic [ref=e122]:
+            - generic [ref=e123]:
+              - generic [ref=e124]:
+                - img
+              - generic [ref=e125]: No labels yet
+              - generic [ref=e126]: Labels group related policies. Create one here, then choose it when you create or edit a policy.
+            - button "New label" [ref=e128]:
+              - img
+              - text: New label
+  - region "Notifications alt+T"
+```

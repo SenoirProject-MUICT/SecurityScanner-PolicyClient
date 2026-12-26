@@ -1,0 +1,156 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e7]:
+    - banner [ref=e8]:
+      - generic [ref=e9]:
+        - button "Toggle sidebar" [ref=e10]:
+          - img
+          - generic [ref=e11]: Toggle Sidebar
+        - navigation "breadcrumb" [ref=e12]:
+          - list [ref=e13]:
+            - listitem [ref=e14]:
+              - link "E2E workspace" [ref=e15] [cursor=pointer]:
+                - /url: /mock-workspace-90932bcf
+            - listitem [ref=e16]:
+              - img [ref=e17]
+            - listitem [ref=e19]:
+              - link "Repository" [disabled] [ref=e20]
+      - button "Notifications" [ref=e22] [cursor=pointer]:
+        - img [ref=e23]
+      - button "Search policies" [ref=e26]:
+        - img [ref=e27]
+    - main [ref=e31]:
+      - generic [ref=e33]:
+        - generic [ref=e34]:
+          - generic [ref=e35]:
+            - heading "Repository" [level=1] [ref=e38]
+            - generic [ref=e39]:
+              - generic [ref=e40]:
+                - button "Synced a few seconds ago" [ref=e41]:
+                  - img
+                  - generic [ref=e42]: Synced a few seconds ago
+                - button "Sync now" [ref=e43]:
+                  - img
+              - button "Add repositories" [ref=e44]:
+                - img
+                - generic [ref=e45]:
+                  - text: Add
+                  - generic [ref=e46]: repositories
+          - generic [ref=e47]: 5 open pull requests across 3 repositories.
+        - generic [ref=e48]:
+          - tablist [ref=e49]:
+            - tab "Repositories 3" [selected] [ref=e50] [cursor=pointer]:
+              - text: Repositories
+              - generic [ref=e51]: "3"
+            - tab "Open 5 pull requests" [ref=e52] [cursor=pointer]:
+              - text: Open
+              - generic [ref=e53]:
+                - text: "5"
+                - generic [ref=e54]: pull requests
+            - tab "Merged 1 pull request" [ref=e55] [cursor=pointer]:
+              - text: Merged
+              - generic [ref=e56]:
+                - text: "1"
+                - generic [ref=e57]: pull request
+          - tabpanel "Repositories 3" [ref=e58]:
+            - generic [ref=e59]:
+              - generic [ref=e60]:
+                - img
+                - searchbox "Filter repositories" [ref=e61]
+              - button "Needs attention" [ref=e62]
+              - combobox "Visibility" [ref=e63]:
+                - generic [ref=e64]: All visibility
+                - img: ▼
+              - textbox [ref=e65]: all
+              - combobox "Language" [ref=e66]:
+                - generic [ref=e68]: All languages
+                - img: ▼
+              - textbox [ref=e69]: all
+              - generic [ref=e70]:
+                - generic [ref=e71]: Sort by
+                - combobox "Sort repositories" [ref=e72]:
+                  - generic [ref=e73]: Open pull requests
+                  - img: ▼
+                - textbox [ref=e74]: open-prs
+            - region "Repositories" [ref=e75]:
+              - list [ref=e76]:
+                - listitem [ref=e77]:
+                  - 'link "payments-api, private, 2 open pull requests, 1 with failing checks, updated 2 hours ago, Python, 31 stars, 6 forks, Scanner needs attention: the TypeSafe key is missing" [ref=e78] [cursor=pointer]':
+                    - /url: /mock-workspace-90932bcf/repositories/9e713c12-1114-4486-8c21-7ba29a6092e2-repo-2
+                    - generic [ref=e79]:
+                      - generic [ref=e80]:
+                        - generic [ref=e81]: payments-api
+                        - generic [ref=e82]: Private
+                        - img [ref=e83]
+                      - paragraph [ref=e85]: Payment processing service and rate limiter
+                      - generic [ref=e86]: "Scanner needs attention: the TypeSafe key is missing"
+                      - generic [ref=e87]:
+                        - generic [ref=e90]: Python
+                        - generic [ref=e91]:
+                          - img [ref=e92]
+                          - generic [ref=e94]: "31"
+                        - generic [ref=e95]:
+                          - img [ref=e96]
+                          - generic [ref=e101]: "6"
+                        - generic [ref=e102]: Updated 2 hours ago
+                    - generic [ref=e103]:
+                      - generic [ref=e105]:
+                        - img [ref=e106]
+                        - generic [ref=e110]: 1 with failing checks
+                      - generic [ref=e111]:
+                        - img [ref=e112]
+                        - generic [ref=e116]: 2 open
+                - listitem [ref=e117]:
+                  - link "policydesk-web, private, 2 open pull requests, 2 with failing checks, 1 draft, updated 5 hours ago, TypeScript, 48 stars, 9 forks, Scanner active" [ref=e118] [cursor=pointer]:
+                    - /url: /mock-workspace-90932bcf/repositories/9e713c12-1114-4486-8c21-7ba29a6092e2-repo-1
+                    - generic [ref=e119]:
+                      - generic [ref=e120]:
+                        - generic [ref=e121]: policydesk-web
+                        - generic [ref=e122]: Private
+                        - img [ref=e123]
+                      - paragraph [ref=e125]: Security policy client web application
+                      - generic [ref=e126]: Scanner active
+                      - generic [ref=e127]:
+                        - generic [ref=e130]: TypeScript
+                        - generic [ref=e131]:
+                          - img [ref=e132]
+                          - generic [ref=e134]: "48"
+                        - generic [ref=e135]:
+                          - img [ref=e136]
+                          - generic [ref=e141]: "9"
+                        - generic [ref=e142]: Updated 5 hours ago
+                    - generic [ref=e143]:
+                      - generic [ref=e144]:
+                        - generic [ref=e145]:
+                          - img [ref=e146]
+                          - generic [ref=e150]: 2 with failing checks
+                        - generic [ref=e151]: 1 draft
+                      - generic [ref=e152]:
+                        - img [ref=e153]
+                        - generic [ref=e157]: 2 open
+                - listitem [ref=e158]:
+                  - link "infra-config, public, 1 open pull request, updated a day ago, HCL, 14 stars, 4 forks, No scanner" [ref=e159] [cursor=pointer]:
+                    - /url: /mock-workspace-90932bcf/repositories/9e713c12-1114-4486-8c21-7ba29a6092e2-repo-3
+                    - generic [ref=e160]:
+                      - generic [ref=e161]:
+                        - generic [ref=e162]: infra-config
+                        - generic [ref=e163]: Public
+                        - img [ref=e164]
+                      - paragraph [ref=e166]: Terraform modules and deployment manifests
+                      - generic [ref=e167]: No scanner
+                      - generic [ref=e168]:
+                        - generic [ref=e171]: HCL
+                        - generic [ref=e172]:
+                          - img [ref=e173]
+                          - generic [ref=e175]: "14"
+                        - generic [ref=e176]:
+                          - img [ref=e177]
+                          - generic [ref=e182]: "4"
+                        - generic [ref=e183]: Updated a day ago
+                    - generic [ref=e185]:
+                      - img [ref=e186]
+                      - generic [ref=e190]: 1 open
+  - region "Notifications alt+T"
+```
