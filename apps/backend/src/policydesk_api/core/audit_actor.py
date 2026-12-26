@@ -4,7 +4,9 @@ The server writes with the service role, so the database cannot see the signed-i
 with that role carries ``x-zentra-actor`` once the actor is known: one ASCII JSON object,
 ``{"kind", "user_id", "request_id"}``. ``kind`` is ``user``, ``webhook``, ``system`` or ``api_key``;
 ``user_id`` is null unless it is a person; ``request_id`` is made by this server, never taken from the
-caller. No name is sent: the database reads it from the membership or profile.
+caller. No name is sent: the database reads it from the membership or profile. A GitHub change can also
+carry ``delivery_id`` (the webhook that caused it) and ``approved_by`` (the GitHub login that approved an
+installation).
 
 Two keys are added only when there is something to say: ``api_key_id`` when the caller is an API key,
 and ``has_note`` when a policy step came with, or without, a note (the note itself is not sent).
@@ -38,6 +40,8 @@ class Actor:
     request_id: str | None = None
     kind: ActorKind | None = None  # None until the caller is proven
     user_id: str | None = None
+    delivery_id: str | None = None
+    approved_by: str | None = None
     api_key_id: str | None = None
     has_note: bool | None = None
 
@@ -67,6 +71,18 @@ def record_webhook() -> None:
         actor.kind, actor.user_id = "webhook", None
 
 
+def record_delivery_id(delivery_id: str) -> None:
+    """Which GitHub webhook the changes that follow come from."""
+    if actor := _current.get():
+        actor.delivery_id = delivery_id
+
+
+def record_approver(login: str | None) -> None:
+    """The GitHub login that approved the installation about to be connected."""
+    if actor := _current.get():
+        actor.approved_by = login
+
+
 def record_api_key(key_id: str) -> None:
     """Call only once the key is proven and allowed to do what it asked."""
     if actor := _current.get():
@@ -93,6 +109,10 @@ def add_actor_header(request: httpx.Request, *, home: httpx.URL) -> None:
             value["api_key_id"] = actor.api_key_id
         if actor.has_note is not None:
             value["has_note"] = actor.has_note
+        # The delivery ID comes from an unsigned header, so its length is not trusted.
+        for key, extra in (("delivery_id", actor.delivery_id), ("approved_by", actor.approved_by)):
+            if extra:
+                value[key] = extra[:80]
         request.headers[ACTOR_HEADER] = json.dumps(value, separators=(",", ":"))
 
 

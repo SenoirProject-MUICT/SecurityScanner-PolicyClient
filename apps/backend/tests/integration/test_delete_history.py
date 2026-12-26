@@ -118,6 +118,8 @@ def test_exactly_that_repositorys_history_goes_and_every_other_table_is_untouche
         "repository_scanner_trust_events": -1,
         "repository_scanner_connection_probes": -1,
         "repository_history_deletions": 1,
+        # The one audit entry for the whole deletion.
+        "workspace_audit_log": 1,
     }
 
 

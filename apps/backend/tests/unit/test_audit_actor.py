@@ -587,3 +587,23 @@ def test_the_first_run_app_callback_acts_as_the_platform_owner(supabase, monkeyp
 
     written = {tag: (actor["kind"], actor["user_id"]) for tag, actor in supabase.writes().items()}
     assert written == ({"saved": ("user", user_id("ada"))} if owner else {})
+
+
+def test_the_header_carries_all_four_extras_together(supabase):
+    """Each is read by its own part of the database. One left out would just vanish from the log."""
+    with audit_actor.actor_scope("request-1"):
+        audit_actor.record_api_key("key-1")
+        audit_actor.record_note("a reason that is not sent")
+        audit_actor.record_delivery_id("delivery-1")
+        audit_actor.record_approver("octocat")
+        write("all")
+
+    assert supabase.writes()["all"] == {
+        "kind": "api_key",
+        "user_id": None,
+        "request_id": "request-1",
+        "api_key_id": "key-1",
+        "has_note": True,
+        "delivery_id": "delivery-1",
+        "approved_by": "octocat",
+    }
