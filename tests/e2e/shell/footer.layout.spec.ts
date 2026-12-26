@@ -6,12 +6,15 @@ test.skip(({ mode }) => mode !== 'mock', 'The shell is drawn by the mock client;
 
 test.describe('Sidebar footer', () => {
   test('puts the profile and the Quick settings gear on one row at the bottom @smoke @regression', async ({ page }) => {
-    test.fixme(true, '#282: the profile and gear centres sometimes read a few pixels apart, on main too')
     await page.setViewportSize({ width: 1440, height: 900 })
     await openMockWorkspace(page)
-    const profile = (await profileMenuButton(page).boundingBox())!
-    const gear = (await quickSettingsButton(page).boundingBox())!
-    const nav = (await sidebarNav(page).boundingBox())!
+    // Read the three boxes in one layout pass. Separate boundingBox() calls are separate round
+    // trips, and the sidebar is still settling after the workspace opens, so they can disagree.
+    const [profileEl, gearEl, navEl] = await Promise.all([profileMenuButton(page).elementHandle(), quickSettingsButton(page).elementHandle(), sidebarNav(page).elementHandle()])
+    const [profile, gear, nav] = await page.evaluate(([p, g, n]: Element[]) => [p, g, n].map((el) => {
+      const box = el.getBoundingClientRect()
+      return { x: box.x, y: box.y, width: box.width, height: box.height }
+    }), [profileEl!, gearEl!, navEl!])
 
     // Same row: the gear sits at the right of the profile and the centres line up.
     expect(gear.x).toBeGreaterThanOrEqual(profile.x + profile.width - 1)
