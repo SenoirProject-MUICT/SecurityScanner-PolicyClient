@@ -1,0 +1,187 @@
+# Page snapshot
+
+```yaml
+- generic [ref=e2]:
+  - generic [ref=e5]:
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - link "Zentra, go to Overview" [ref=e11] [cursor=pointer]:
+          - /url: /mock-workspace-d5f3cbbe
+          - img "Zentra" [ref=e12]:
+            - img [ref=e13]
+        - button "Workspace menu, currently E2E workspace" [ref=e14] [cursor=pointer]:
+          - generic [ref=e16]: EW
+          - generic [ref=e17]:
+            - strong [ref=e18]: E2E workspace
+            - generic [ref=e19]: Owner · 3 members
+          - img [ref=e20]
+        - generic [ref=e23]:
+          - button "Search policies" [ref=e24] [cursor=pointer]:
+            - img [ref=e25]
+            - generic [ref=e28]: Search
+            - generic [ref=e29]: Ctrl K
+          - button "New policy" [ref=e30]:
+            - img
+      - navigation "Main" [ref=e32]:
+        - list [ref=e35]:
+          - listitem [ref=e36]:
+            - link "Overview" [ref=e37] [cursor=pointer]:
+              - /url: /mock-workspace-d5f3cbbe
+              - img [ref=e38]
+              - generic [ref=e43]: Overview
+        - generic [ref=e44]:
+          - button "Library" [expanded] [ref=e45] [cursor=pointer]:
+            - text: Library
+            - img [ref=e46]
+          - list "Library" [ref=e50]:
+            - listitem [ref=e51]:
+              - link "Policies" [ref=e52] [cursor=pointer]:
+                - /url: /mock-workspace-d5f3cbbe/policies
+                - img [ref=e53]
+                - generic [ref=e56]: Policies
+            - listitem [ref=e57]:
+              - link "Labels" [ref=e58] [cursor=pointer]:
+                - /url: /mock-workspace-d5f3cbbe/labels
+                - img [ref=e59]
+                - generic [ref=e63]: Labels
+            - listitem [ref=e64]:
+              - link "Draft with AI" [ref=e65] [cursor=pointer]:
+                - /url: /mock-workspace-d5f3cbbe/assistant
+                - img [ref=e66]
+                - generic [ref=e69]: Draft with AI
+        - generic [ref=e70]:
+          - button "GitHub" [expanded] [ref=e71] [cursor=pointer]:
+            - text: GitHub
+            - img [ref=e72]
+          - list "GitHub" [ref=e76]:
+            - listitem [ref=e77]:
+              - link "Repository" [ref=e78] [cursor=pointer]:
+                - /url: /mock-workspace-d5f3cbbe/repositories
+                - img [ref=e79]
+                - generic [ref=e83]: Repository
+            - listitem [ref=e84]:
+              - link "Security reviews" [ref=e85] [cursor=pointer]:
+                - /url: /mock-workspace-d5f3cbbe/security-reviews
+                - img [ref=e86]
+                - generic [ref=e89]: Security reviews
+            - listitem [ref=e90]:
+              - link "Training data" [ref=e91] [cursor=pointer]:
+                - /url: /mock-workspace-d5f3cbbe/training-data
+                - img [ref=e92]
+                - generic [ref=e96]: Training data
+      - generic [ref=e97]:
+        - status [ref=e98]
+        - list [ref=e99]:
+          - listitem [ref=e100]:
+            - link "Help (opens in a new tab)" [ref=e101] [cursor=pointer]:
+              - /url: /help/api
+              - img [ref=e102]
+              - generic [ref=e105]: Help
+              - img [ref=e106]
+        - generic [ref=e109]:
+          - button "Account menu, Alex Admin" [ref=e110] [cursor=pointer]:
+            - generic [ref=e112]: AA
+            - generic [ref=e113]:
+              - strong [ref=e114]: Alex Admin
+              - generic "alex@example.com" [ref=e115]
+            - img [ref=e116]
+          - generic [ref=e119]:
+            - button "Notifications" [ref=e120] [cursor=pointer]:
+              - img [ref=e121]
+            - button "Quick settings" [ref=e124] [cursor=pointer]:
+              - img [ref=e125]
+    - generic [ref=e129]:
+      - banner [ref=e130]:
+        - generic [ref=e131]:
+          - button "Toggle sidebar" [ref=e132]:
+            - img
+            - generic [ref=e133]: Toggle Sidebar
+          - navigation "breadcrumb" [ref=e134]:
+            - list [ref=e135]:
+              - listitem [ref=e136]:
+                - link "E2E workspace" [ref=e137] [cursor=pointer]:
+                  - /url: /mock-workspace-d5f3cbbe
+              - listitem [ref=e138]:
+                - img [ref=e139]
+              - listitem [ref=e141]:
+                - link "Workspace settings" [disabled] [ref=e142]
+      - main [ref=e144]:
+        - generic [ref=e146]:
+          - navigation "Workspace settings" [ref=e148]:
+            - generic [ref=e149]: Coming in a later update
+            - generic [ref=e150]:
+              - paragraph [ref=e151]: Workspace
+              - list "Workspace" [ref=e152]:
+                - listitem [ref=e153]:
+                  - link "General" [ref=e154] [cursor=pointer]:
+                    - /url: /mock-workspace-d5f3cbbe/workspace-management?section=general
+                    - img [ref=e155]
+                    - generic [ref=e158]: General
+                - listitem [ref=e159]:
+                  - link "Members" [ref=e160] [cursor=pointer]:
+                    - /url: /mock-workspace-d5f3cbbe/workspace-management?section=members
+                    - img [ref=e161]
+                    - generic [ref=e166]: Members
+                - listitem [ref=e167]:
+                  - link "Approvals" [ref=e168] [cursor=pointer]:
+                    - /url: /mock-workspace-d5f3cbbe/workspace-management?section=policy-review
+                    - img [ref=e169]
+                    - generic [ref=e173]: Approvals
+                  - list "Approvals sections" [ref=e174]:
+                    - listitem [ref=e175]:
+                      - link "Policies" [ref=e176] [cursor=pointer]:
+                        - /url: "#policy-approvals"
+                    - listitem [ref=e177]:
+                      - link "Pull requests" [ref=e178] [cursor=pointer]:
+                        - /url: "#pull-request-approvals"
+                - listitem [ref=e179]:
+                  - link "Integrations" [ref=e180] [cursor=pointer]:
+                    - /url: /mock-workspace-d5f3cbbe/workspace-management?section=integrations
+                    - img [ref=e181]
+                    - generic [ref=e184]: Integrations
+                - listitem [ref=e185]:
+                  - link "Notifications" [ref=e186] [cursor=pointer]:
+                    - /url: /mock-workspace-d5f3cbbe/workspace-management?section=notifications
+                    - img [ref=e187]
+                    - generic [ref=e190]: Notifications
+                - listitem [ref=e191]:
+                  - link "Training data" [ref=e192] [cursor=pointer]:
+                    - /url: /mock-workspace-d5f3cbbe/workspace-management?section=training-data
+                    - img [ref=e193]
+                    - generic [ref=e197]: Training data
+            - generic [ref=e198]:
+              - paragraph [ref=e199]: Administration
+              - list "Administration" [ref=e200]:
+                - listitem [ref=e201]:
+                  - link "Danger zone" [ref=e202] [cursor=pointer]:
+                    - /url: /mock-workspace-d5f3cbbe/workspace-management?section=danger
+                    - img [ref=e203]
+                    - generic [ref=e205]: Danger zone
+          - generic [ref=e206]:
+            - generic [ref=e208]:
+              - heading "Approvals" [level=1] [ref=e209]
+              - paragraph [ref=e210]: Decide what needs a second person’s approval.
+            - region "Policies" [ref=e211]:
+              - heading "Policies" [level=2] [ref=e212]
+              - paragraph [ref=e213]: Whether a new or edited policy waits for approval.
+              - generic [ref=e215]:
+                - generic [ref=e216]:
+                  - generic [ref=e217] [cursor=pointer]: Require approval
+                  - generic [ref=e218]: Saving a policy publishes it right away, with no approval step. Drafts still work.
+                - generic [ref=e220]:
+                  - switch "Require approval" [ref=e221]
+                  - checkbox [ref=e222]
+                  - generic [ref=e223]: "Off"
+            - region "Pull requests" [ref=e224]:
+              - heading "Pull requests" [level=2] [ref=e225]
+              - paragraph [ref=e226]: Who can mark a pull request safe in a security review.
+              - generic [ref=e229]:
+                - generic [ref=e230]:
+                  - generic [ref=e231] [cursor=pointer]: Let people approve their own pull requests
+                  - generic [ref=e232]: When off, someone other than the author has to mark a pull request safe.
+                - generic [ref=e234]:
+                  - switch "Let people approve their own pull requests" [ref=e235]
+                  - checkbox [ref=e236]
+                  - generic [ref=e237]: "Off"
+  - region "Notifications alt+T"
+```
