@@ -1,5 +1,6 @@
 import { expect, test } from '../support/fixtures'
 import { openMockWorkspace } from '../support/mock-workspace'
+import { pickInWindow, pictureWindow } from '../support/profile-picture'
 
 test.skip(({ mode }) => mode !== 'mock', 'Account settings are drawn by the mock client.')
 
@@ -13,7 +14,7 @@ test.describe('Account settings accessibility', () => {
     await expect(page.getByRole('tabpanel').locator('section[aria-labelledby]')).toHaveCount(3)
 
     const upload = page.getByRole('button', { name: 'Upload photo', exact: true })
-    await expect(upload).toHaveAccessibleDescription('PNG, JPEG or WebP, up to 2 MB.')
+    await expect(upload).toHaveAccessibleDescription('PNG, JPEG or WebP, up to 10 MB.')
     await expect(page.locator('input[type="file"]')).toHaveAttribute('accept', 'image/png,image/jpeg,image/webp')
   })
 
@@ -66,12 +67,12 @@ test.describe('Account settings accessibility', () => {
     await expect(page.getByRole('alert').filter({ hasText: "Passwords don't match." })).toBeVisible()
   })
 
-  test('announces the photo upload error @a11y', async ({ page }) => {
+  test('announces why a picture was refused @a11y', async ({ page }) => {
     await openMockWorkspace(page, { path: '?settings=account', shell: false })
-    const chooser = page.waitForEvent('filechooser')
-    await page.getByRole('button', { name: 'Upload photo', exact: true }).click()
-    await (await chooser).setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a photo') })
+    await pickInWindow(page, { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a photo') })
 
-    await expect(page.getByRole('region', { name: 'Profile' }).getByRole('alert')).toHaveText('Zentra accepts PNG, JPEG or WebP images.')
+    await expect(pictureWindow(page).getByRole('alert')).toHaveText('“notes.txt” is not a picture Zentra can take. Choose a PNG, JPEG or WebP picture.')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: 'Upload photo', exact: true })).toBeFocused()
   })
 })

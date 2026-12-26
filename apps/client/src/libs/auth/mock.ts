@@ -1,5 +1,5 @@
 import type { AuthService, AuthUser } from './types'
-import { simulateMockLoading } from '@/libs/mock-delay'
+import { simulateMockLoading, simulateMockUpload } from '@/libs/mock-delay'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from './password'
 import { ApiError } from '@/libs/api/client'
 import { DEFAULT_MAINTENANCE_MESSAGE, useMaintenanceStore } from '@/stores/maintenance-store'
@@ -74,10 +74,14 @@ export const mockAuthService: AuthService = {
     notify(updated)
     return updated
   },
-  async uploadAvatar(file) {
+  async uploadAvatar(file, { signal, onProgress } = {}) {
     const current = readSession()
     if (!current) throw new Error('Sign in before updating your profile.')
-    await simulateMockLoading('avatar-upload')
+    await simulateMockUpload('avatar-upload', onProgress)
+    failMockUpload('avatar-upload')
+    // What the server does after the bytes arrive: it makes its own copy.
+    await simulateMockLoading('avatar-processing')
+    signal?.throwIfAborted()
     // The server reads the bytes too, never the filename or the browser's content type.
     const bytes = new Uint8Array(await file.arrayBuffer())
     checkImage(bytes)
@@ -128,6 +132,13 @@ export const mockAuthService: AuthService = {
       },
     }
   },
+}
+
+/** A test can make an upload fail the ways a real one does (sessionStorage `mock-fail:<name>`). */
+function failMockUpload(name: string) {
+  const failure = window.sessionStorage.getItem(`mock-fail:${name}`)
+  if (failure === 'offline') throw new ApiError('Could not reach Zentra. Check your connection and try again.', 0)
+  if (failure === 'busy') throw new ApiError('Zentra is busy with other pictures. Try again in a moment.', 503)
 }
 
 /** The same rules the server enforces, so the mock project behaves like the real one. */

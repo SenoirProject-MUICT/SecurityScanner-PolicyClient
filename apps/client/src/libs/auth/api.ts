@@ -36,8 +36,13 @@ export const apiAuthService: AuthService = {
     notifyApiAuthChange(user)
     return user
   },
-  async uploadAvatar(file) {
-    await apiRequest<{ avatarUrl: string }>(ApiRoute.me.avatar, { method: HttpMethod.Post, data: fileUploadForm(file) })
+  async uploadAvatar(file, { signal, onProgress } = {}) {
+    await apiRequest<{ avatarUrl: string }>(ApiRoute.me.avatar, {
+      method: HttpMethod.Post,
+      data: fileUploadForm(file),
+      signal,
+      onUploadProgress: (event) => { if (event.total) onProgress?.(event.loaded / event.total) },
+    })
     return refreshCurrentUser()
   },
   async deleteAvatar() {

@@ -1,60 +1,53 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
-import { AlertCircle, LoaderCircle, Upload } from 'lucide-react'
+import { lazy, Suspense, useRef, useState, type DragEvent } from 'react'
+import { AlertCircle, Upload } from 'lucide-react'
 import { toast } from 'sonner'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import type { AuthUser } from '@/libs/auth/types'
+import { useIsMobile } from '@/libs/hooks/use-mobile'
 import '@/components/settings/settings-button.css'
 
-const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp']
-const MAX_AVATAR_BYTES = 2 * 1024 * 1024
-
-function validationError(file: File) {
-  if (!ACCEPTED_TYPES.includes(file.type)) return 'Zentra accepts PNG, JPEG or WebP images.'
-  if (file.size > MAX_AVATAR_BYTES) return `That file is ${(file.size / (1024 * 1024)).toFixed(1)} MB. Choose an image up to 2 MB.`
-  return ''
-}
-
-function uploadError(cause: unknown) {
-  const message = cause instanceof Error ? cause.message : ''
-  // A transport failure gets the design's connection copy; a server rejection keeps its own message.
-  if (!message || /could not reach|network|failed to fetch/i.test(message)) return "Couldn't upload your photo. Check your connection and try again."
-  return message
-}
+const loadWindow = () => import('./avatar-upload-window')
+const AvatarUploadWindow = lazy(loadWindow)
 
 export function PhotoRow({ user }: { user: AuthUser }) {
-  const { uploadAvatar, deleteAvatar } = useAuthMutations()
+  const { deleteAvatar } = useAuthMutations()
+  const phone = useIsMobile()
   const inputRef = useRef<HTMLInputElement>(null)
+  const uploadRef = useRef<HTMLButtonElement>(null)
+  const removeRef = useRef<HTMLButtonElement>(null)
   const dragDepth = useRef(0)
-  const [uploading, setUploading] = useState(false)
+  /** A new id for each opening starts the window afresh. */
+  const [picking, setPicking] = useState<{ id: number; files: File[]; open: boolean } | null>(null)
   const [removing, setRemoving] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
   const hasPhoto = Boolean(user.avatarUrl)
 
-  async function startUpload(file: File) {
+  function openWindow(files: File[]) {
     setError('')
-    const invalid = validationError(file)
-    if (invalid) { setError(invalid); return }
-    setUploading(true)
-    try {
-      await uploadAvatar(file)
-      toast.success('Photo updated')
-    } catch (cause) {
-      setError(uploadError(cause))
-    } finally {
-      setUploading(false)
-    }
+    setPicking((last) => ({ id: (last?.id ?? 0) + 1, files, open: true }))
+  }
+
+  /** A phone goes straight to its own photo picker; a computer opens the window, with its drop area. */
+  function start() {
+    if (!phone) return openWindow([])
+    void loadWindow()
+    inputRef.current?.click()
   }
 
   async function removePhoto() {
+    setAsking(false)
     setError('')
     setRemoving(true)
     try {
       await deleteAvatar()
       toast.success('Photo removed')
+      uploadRef.current?.focus()
     } catch (cause) {
       setError(cause instanceof Error && cause.message ? cause.message : "Couldn't remove your photo. Try again.")
     } finally {
@@ -62,74 +55,59 @@ export function PhotoRow({ user }: { user: AuthUser }) {
     }
   }
 
-  function onFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (file) void startUpload(file)
+  const drag = {
+    onDragEnter(event: DragEvent) {
+      if (!event.dataTransfer?.types.includes('Files')) return
+      event.preventDefault()
+      void loadWindow()
+      dragDepth.current += 1
+      setDragging(true)
+    },
+    onDragOver(event: DragEvent) {
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+    },
+    onDragLeave(event: DragEvent) {
+      event.preventDefault()
+      dragDepth.current = Math.max(0, dragDepth.current - 1)
+      if (dragDepth.current === 0) setDragging(false)
+    },
+    onDrop(event: DragEvent) {
+      event.preventDefault()
+      dragDepth.current = 0
+      setDragging(false)
+      const files = [...(event.dataTransfer?.files ?? [])]
+      if (files.length) openWindow(files)
+    },
   }
 
-  function onDragEnter(event: DragEvent<HTMLDivElement>) {
-    if (uploading || !event.dataTransfer?.types.includes('Files')) return
-    event.preventDefault()
-    dragDepth.current += 1
-    setDragging(true)
-  }
-
-  function onDragOver(event: DragEvent<HTMLDivElement>) {
-    if (uploading) return
-    event.preventDefault()
-    event.dataTransfer.dropEffect = 'copy'
-  }
-
-  function onDragLeave(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault()
-    dragDepth.current = Math.max(0, dragDepth.current - 1)
-    if (dragDepth.current === 0) setDragging(false)
-  }
-
-  function onDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault()
-    dragDepth.current = 0
-    setDragging(false)
-    if (uploading) return
-    const file = event.dataTransfer?.files?.[0]
-    if (file) void startUpload(file)
-  }
-
-  return <SettingsRow rowId="photo" label="Photo" help="PNG, JPEG or WebP, up to 2 MB." helpId="account-photo-help">
+  return <SettingsRow rowId="photo" label="Photo" help="PNG, JPEG or WebP, up to 10 MB." helpId="account-photo-help">
     <div className="settings-photo">
-      <div
-        className={`settings-photo-avatar${dragging ? ' is-dragging' : ''}`}
-        aria-busy={uploading || undefined}
-        onDragEnter={onDragEnter}
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
-      >
+      <div className={`settings-photo-avatar${dragging ? ' is-dragging' : ''}`} {...drag}>
         <Avatar key={user.avatarUrl ?? 'initials'} name={user.name} src={user.avatarUrl} size={64} />
-        {uploading && <span className="settings-photo-busy"><LoaderCircle aria-hidden="true" /></span>}
-        {dragging && !uploading && <span className="settings-drop-hint" aria-live="polite">Drop to upload</span>}
       </div>
       <div className="settings-photo-actions">
         <Button
+          ref={uploadRef}
           type="button"
           variant="outline"
           size="sm"
           className="settings-button settings-button-secondary settings-button-sm"
           aria-describedby="account-photo-help"
-          disabled={uploading}
-          onClick={() => inputRef.current?.click()}
-        >
-          {uploading ? 'Uploading…' : <><Upload aria-hidden="true" data-icon="inline-start" />Upload photo</>}
-        </Button>
-        {hasPhoto && !uploading && <Button
+          onPointerEnter={() => void loadWindow()}
+          onFocus={() => void loadWindow()}
+          onClick={start}
+        ><Upload aria-hidden="true" data-icon="inline-start" />{hasPhoto ? 'Change photo' : 'Upload photo'}</Button>
+        {hasPhoto && <Button
+          ref={removeRef}
           type="button"
           variant="ghost"
           size="sm"
           className="settings-button settings-button-ghost settings-button-sm"
           disabled={removing}
-          onClick={() => void removePhoto()}
+          onClick={() => setAsking(true)}
         >Remove</Button>}
+        {dragging && <span className="settings-drop-hint" aria-live="polite">Drop to start</span>}
         <input
           ref={inputRef}
           id="account-photo-input"
@@ -138,10 +116,33 @@ export function PhotoRow({ user }: { user: AuthUser }) {
           className="settings-visually-hidden"
           tabIndex={-1}
           aria-hidden="true"
-          onChange={onFileChange}
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) openWindow([file])
+          }}
         />
       </div>
     </div>
     {error && <p role="alert" className="settings-field-error"><AlertCircle aria-hidden="true" />{error}</p>}
+    {picking && <Suspense fallback={null}>
+      <AvatarUploadWindow
+        key={picking.id}
+        user={user}
+        open={picking.open}
+        initialFiles={picking.files}
+        onOpenChange={(open) => setPicking((current) => current && { ...current, open })}
+        returnFocus={uploadRef}
+      />
+    </Suspense>}
+    <AlertDialog open={asking} onOpenChange={setAsking}>
+      <AlertDialogContent nestedBackdrop finalFocus={() => removeRef.current ?? uploadRef.current}>
+        <AlertDialogHeader><AlertDialogTitle>Remove your photo?</AlertDialogTitle><AlertDialogDescription>Teammates will see your initials instead. To use it again, you need to upload it again.</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className={phone ? 'h-11' : undefined}>Keep photo</AlertDialogCancel>
+          <AlertDialogAction className={phone ? 'h-11' : undefined} variant="destructive" onClick={() => void removePhoto()}>Remove photo</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </SettingsRow>
 }

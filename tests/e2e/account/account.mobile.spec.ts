@@ -1,7 +1,8 @@
 import { expect, test } from '../support/fixtures'
 import { horizontalOverflow } from '../support/app'
 import { openMockWorkspace } from '../support/mock-workspace'
-import { PNG_BYTES, pickPhoto, settleLayout, toast } from '../support/settings'
+import { settleLayout, toast } from '../support/settings'
+import { chooseThrough, png, saveButton } from '../support/profile-picture'
 
 test.skip(({ mode }) => mode !== 'mock', 'Account settings are drawn by the mock client.')
 
@@ -19,7 +20,9 @@ test.describe('Account settings on a phone', () => {
 
     const upload = page.getByRole('button', { name: 'Upload photo', exact: true })
     expect((await upload.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    await pickPhoto(page, { name: 'avatar.png', mimeType: 'image/png', buffer: PNG_BYTES })
+    // On a phone the button opens the phone's own photo picker.
+    await chooseThrough(page, upload, await png(page))
+    await saveButton(page).click()
     await expect(toast(page, 'Photo updated')).toBeVisible()
     expect((await page.getByRole('button', { name: 'Remove', exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
 
