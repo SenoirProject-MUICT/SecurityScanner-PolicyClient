@@ -5,7 +5,13 @@ from uuid import uuid4
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.images import AVATAR_MAX_BYTES, validate_image
 from policydesk_api.core.picture_conversion import convert_avatar
-from policydesk_api.core.picture_links import AVATAR_BUCKET, object_name, picture_link, stored_value
+from policydesk_api.core.picture_links import (
+    AVATAR_BUCKET,
+    files_of,
+    object_name,
+    picture_link,
+    stored_value,
+)
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import profiles as repository
 from policydesk_api.services import picture_storage as pictures
@@ -60,4 +66,4 @@ def _remove_previous_object(admin: Any, user_id: str, stored: str | None) -> Non
         # The value is not logged: whoever wrote the column chose its content.
         logger.warning("Previous avatar value names no object to remove user_id=%s", user_id)
         return
-    pictures.remove(admin, AVATAR_BUCKET, [name])
+    pictures.remove(admin, AVATAR_BUCKET, files_of(name))

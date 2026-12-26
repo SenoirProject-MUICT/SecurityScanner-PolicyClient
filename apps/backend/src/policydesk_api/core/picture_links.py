@@ -5,6 +5,10 @@ The stored value is `<bucket>/<owner id>/<file>`. A converted banner is two file
 the part after `/object/public/` is used and the host ignored. A column can hold whatever its writer
 put there, so anything else than the owner's own image in the expected bucket gives no picture and
 removes nothing.
+
+A picture that was uploaded before conversion, and converted later by the maintenance command, is
+kept next to its copies: `<name>.<ext>` became `<name>-was-<ext>-<random>` copies. Changing or
+removing such a picture removes the original as well.
 """
 
 import re
@@ -17,6 +21,7 @@ BANNER_BUCKET = "workspace-banners"
 _WIDE = "-wide.webp"
 _ICON = "-icon.webp"
 _OWNER_AND_FILE = re.compile(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\.(?:png|jpe?g|webp)")
+_COPY = re.compile(r"(.+)-was-(png|jpe?g|webp)-[0-9a-f]{8}(?:-wide|-icon)?\.webp")
 
 
 def stored_value(bucket: str, object_name: str) -> str:
@@ -63,10 +68,26 @@ def banner_link(workspace_id: str, stored: str | None) -> str | None:
 
 
 def files_of(name: str | None) -> list[str]:
-    """Every object that belongs to the picture stored as `name`."""
+    """Every object that belongs to the picture stored as `name`: a banner's square copy comes
+    second, and the original of a picture converted later comes last."""
     if not name:
         return []
-    return [name, name.removesuffix(_WIDE) + _ICON] if name.endswith(_WIDE) else [name]
+    files = [name, name.removesuffix(_WIDE) + _ICON] if name.endswith(_WIDE) else [name]
+    original = original_of(name)
+    return files + [original] if original else files
+
+
+def original_of(name: str) -> str | None:
+    """The file that `name` is a later-made copy of, or None when it is no such copy."""
+    copy = _COPY.fullmatch(name)
+    return f"{copy[1]}.{copy[2]}" if copy else None
+
+
+def copy_names(bucket: str, original: str, suffix: str) -> list[str]:
+    """Where the copies of `original` go: the stored one first, then a banner's square copy."""
+    stem, extension = original.rsplit(".", 1)
+    base = f"{stem}-was-{extension}-{suffix}"
+    return [base + _WIDE, base + _ICON] if bucket == BANNER_BUCKET else [base + ".webp"]
 
 
 def banner_fields(workspace_id: str, stored: str | None, placeholder: str | None) -> dict:

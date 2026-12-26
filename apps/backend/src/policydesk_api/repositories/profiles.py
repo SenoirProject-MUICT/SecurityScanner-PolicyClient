@@ -20,6 +20,20 @@ def clear_avatar_url(client: Any, user_id: str) -> None:
     client.table("profiles").update({"avatar_url": None}).eq("id", user_id).execute()
 
 
+def list_avatars(client: Any, after: str | None, limit: int) -> list[dict]:
+    """One page of profiles with a picture, by id, starting behind `after`."""
+    query = client.table("profiles").select("id,avatar_url").not_.is_("avatar_url", "null")
+    if after:
+        query = query.gt("id", after)
+    return query.order("id").limit(limit).execute().data or []
+
+
+def replace_avatar_url(client: Any, user_id: str, old: str, new: str) -> bool:
+    """Change the picture only if it is still `old`. False when it has changed meanwhile."""
+    query = client.table("profiles").update({"avatar_url": new})
+    return bool(query.eq("id", user_id).eq("avatar_url", old).execute().data)
+
+
 def get_account_settings(client: Any, user_id: str) -> dict:
     """The caller's read-state and preferences; empty when they have no profile row yet."""
     response = (
