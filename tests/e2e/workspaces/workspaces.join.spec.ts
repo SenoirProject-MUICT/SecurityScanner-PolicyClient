@@ -24,10 +24,11 @@ async function openJoin(page: import('@playwright/test').Page) {
 
 test('Join with code opens a dialog with the field focused and formats what is typed @smoke', async ({ page }) => {
   await page.getByRole('button', { name: 'Add workspace' }).click()
-  await expect(page.getByRole('menuitem', { name: /Use a code from a workspace admin\./ })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: /Use a code from a workspace owner\./ })).toBeVisible()
   await page.keyboard.press('Escape')
   const { dialog, field } = await openJoin(page)
   await expect(field).toBeFocused()
+  await expect(dialog).toHaveAccessibleDescription('Enter the code a workspace owner shared with you.')
   await expect(dialog.getByText('You’ll join as a Reviewer')).toBeVisible()
   await field.fill('pd 7f3a o9c1 b2e4 55d0 a1c9 3e7b')
   await expect(field).toHaveValue(CODE)

@@ -72,7 +72,7 @@ export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspa
       {loadError ? <Card className="workspace-setup-error"><CardContent><Alert variant="destructive"><AlertDescription>{loadError}</AlertDescription></Alert><Button variant="outline" disabled={isMutating} onClick={() => void onRetry()}>Try again</Button></CardContent></Card> : mode ? <Card className="workspace-setup-form-card"><CardContent>
         <button className="workspace-setup-back" type="button" onClick={() => { setPreviousMode(mode); setMode(null); setSubmitError('') }}><ArrowLeft aria-hidden="true" /> Back to options</button>
         <h2>{mode === 'create' ? 'Create a workspace' : 'Join a workspace'}</h2>
-        <p>{mode === 'create' ? 'You’ll be its admin and can invite your team.' : 'Enter the time-limited code a workspace admin shared with you.'}</p>
+        <p>{mode === 'create' ? 'You’ll be its owner and can invite your team.' : 'Enter the time-limited code a workspace owner shared with you.'}</p>
         {submitError && <Alert variant="destructive" className="workspace-setup-alert"><AlertCircle aria-hidden="true" /><AlertDescription>{submitError}</AlertDescription></Alert>}
         <form onSubmit={(event) => void submit(event)}>
           <div className="workspace-setup-field">
@@ -87,8 +87,8 @@ export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspa
       </CardContent></Card> : <>
         <WorkspaceInviteList className="workspace-setup-invites" />
         <div className="workspace-setup-options">
-          <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'create'} onClick={() => setMode('create')}><span><strong>Create a workspace</strong><small>Start a new shared space and become its admin.</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
-          <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'join'} onClick={() => setMode('join')}><span><strong>Join with a code</strong><small>Use a code shared by an existing workspace admin.</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
+          <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'create'} onClick={() => setMode('create')}><span><strong>Create a workspace</strong><small>Start a new shared space and become its owner.</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
+          <button type="button" className="workspace-setup-option" autoFocus={previousMode === 'join'} onClick={() => setMode('join')}><span><strong>Join with a code</strong><small>Use a code shared by an existing workspace owner.</small></span><ArrowRight className="workspace-setup-option-arrow" aria-hidden="true" /></button>
         </div>
       </>}
       <p className="workspace-setup-account">Signed in as {user?.email} · <button type="button" className="workspace-setup-signout" disabled={isSigningOut} onClick={() => void handleSignOut()}>{isSigningOut ? 'Signing out…' : 'Sign out'}</button></p>

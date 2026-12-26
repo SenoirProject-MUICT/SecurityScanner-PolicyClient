@@ -225,7 +225,7 @@ const listName = (id: string, groups: unknown) => (groups ? { 'aria-labelledby':
 function EmptyView({ query, scope, onClearSearch, onClearFilters, onCreate, onJoin }: { query: string; scope: Scope; onClearSearch: () => void; onClearFilters: () => void; onCreate: () => void; onJoin: () => void }) {
   if (query) return <div className="wsl-empty"><p>No workspaces match “{query}”{scope === 'all' ? '.' : ' in this view.'}</p><Button type="button" variant="ghost" onClick={scope === 'all' ? onClearSearch : onClearFilters}>{scope === 'all' ? 'Clear search' : 'Clear filters'}</Button></div>
   if (scope === 'owned') return <div className="wsl-empty"><p>You don’t own a workspace yet.</p><p className="wsl-empty-help">Workspaces you create show up here.</p><Button type="button" variant="outline" onClick={onCreate}>Create workspace</Button></div>
-  if (scope === 'shared') return <div className="wsl-empty"><p>No one has shared a workspace with you yet.</p><p className="wsl-empty-help">Ask an admin for a join code.</p><Button type="button" variant="outline" onClick={onJoin}>Join with code</Button></div>
+  if (scope === 'shared') return <div className="wsl-empty"><p>No one has shared a workspace with you yet.</p><p className="wsl-empty-help">Ask a workspace owner for a join code.</p><Button type="button" variant="outline" onClick={onJoin}>Join with code</Button></div>
   return <div className="wsl-empty"><p>No workspaces in this view.</p></div>
 }
 

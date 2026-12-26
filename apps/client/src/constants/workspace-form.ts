@@ -3,11 +3,11 @@ export const WORKSPACE_NAME_PLACEHOLDER = 'e.g. Acme Security'
 export const WORKSPACE_NAME_HINT = 'Usually your company or team name. You can change it later in Settings.'
 // Shows the shape of a code without looking like one that could be real.
 export const JOIN_CODE_PLACEHOLDER = 'PD-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX'
-export const JOIN_CODE_HINT = 'A workspace admin can create one on their Team page.'
+export const JOIN_CODE_HINT = 'The workspace owner can create one in Workspace settings, under Members.'
 
 /** The Join with code form (dialog on desktop, sheet on phones). */
 export const JOIN_FORM_HINT = 'Codes start with PD- and expire after 1, 7 or 30 days.'
-export const JOIN_FORM_DESCRIPTION = 'Enter the code a workspace admin shared with you.'
+export const JOIN_FORM_DESCRIPTION = 'Enter the code a workspace owner shared with you.'
 export const JOIN_FORM_MESSAGES = {
   short: 'This code is too short. Check you copied all of it.',
   long: 'This code is too long. Check for extra characters.',
