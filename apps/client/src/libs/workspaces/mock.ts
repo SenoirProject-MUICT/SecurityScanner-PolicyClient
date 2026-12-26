@@ -4,7 +4,7 @@ import { WorkspaceAccessDeniedError } from './errors'
 import { ApiError } from '@/libs/api/client'
 
 const storageKey = 'policy-desk.mock-workspaces.v1'
-type MockWorkspace = { id: string; name: string; createdAt: string; policyReviewEnabled?: boolean; bannerUrl?: string }
+type MockWorkspace = { id: string; name: string; createdAt: string; policyReviewEnabled?: boolean; bannerUrl?: string; bannerIconUrl?: string; bannerPlaceholder?: string }
 type MockJoinCode = WorkspaceJoinCode & { codeHash: string; code?: string }
 type MockMember = WorkspaceMember & { invitedBy?: string }
 type MockData = { workspaces: MockWorkspace[]; members: MockMember[]; joinCodes: MockJoinCode[] }
@@ -22,7 +22,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
       active[0].isDefault = true
       writeData(data)
     }
-    return active.map((member) => ({ id: member.workspaceId, name: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', bannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, role: member.role, isDefault: member.isDefault, canLeave: member.role !== 'owner', ...workspaceStats(data, member.workspaceId) }))
+    return active.map((member) => ({ id: member.workspaceId, ...mockBannerCopies(data, member.workspaceId), name: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', bannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, role: member.role, isDefault: member.isDefault, canLeave: member.role !== 'owner', ...workspaceStats(data, member.workspaceId) }))
   },
   async listInvites() {
     await simulateMockLoading()
@@ -32,7 +32,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     return data.members
       .filter((member) => member.userId === user.id && member.status === 'invited')
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-      .map((member): WorkspaceInvite => ({ inviteId: member.id, workspaceId: member.workspaceId, workspaceName: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', workspaceBannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, invitedBy: member.invitedBy ?? '', invitedAt: member.createdAt }))
+      .map((member): WorkspaceInvite => ({ inviteId: member.id, workspaceId: member.workspaceId, workspaceName: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', workspaceBannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, workspaceBannerIconUrl: mockBannerCopies(data, member.workspaceId).bannerIconUrl, workspaceBannerPlaceholder: mockBannerCopies(data, member.workspaceId).bannerPlaceholder, invitedBy: member.invitedBy ?? '', invitedAt: member.createdAt }))
   },
   async acceptInvite(inviteId) {
     await simulateMockLoading()
@@ -147,6 +147,8 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     checkBannerImage(bytes)
     const dataUrl = await readFileAsDataUrl(file)
     workspace.bannerUrl = dataUrl
+    delete workspace.bannerIconUrl
+    delete workspace.bannerPlaceholder
     writeData(data)
     return dataUrl
   },
@@ -157,6 +159,8 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     const workspace = data.workspaces.find((item) => item.id === workspaceId)
     if (!workspace) throw new Error('This workspace could not be found.')
     delete workspace.bannerUrl
+    delete workspace.bannerIconUrl
+    delete workspace.bannerPlaceholder
     writeData(data)
   },
   async listMembers(workspaceId) {
@@ -346,8 +350,9 @@ export function getMockWorkspaceAccess(workspaceId: string) {
   return { user, role: caller?.role ?? null, activeAdminCount: members.filter((member) => ['owner', 'security_admin'].includes(member.role) && member.status === 'active').length, policyReviewEnabled }
 }
 
-export function getMockWorkspaceBannerUrl(workspaceId: string) {
-  return readData().workspaces.find((workspace) => workspace.id === workspaceId)?.bannerUrl ?? null
+export function getMockWorkspaceBanner(workspaceId: string) {
+  const data = readData()
+  return { bannerUrl: data.workspaces.find((workspace) => workspace.id === workspaceId)?.bannerUrl ?? null, ...mockBannerCopies(data, workspaceId) }
 }
 
 export function setMockPolicyReview(workspaceId: string, enabled: boolean) {
@@ -361,4 +366,9 @@ function createCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(12))
   const value = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase()
   return `PD-${value.match(/.{4}/g)!.join('-')}`
+}
+
+function mockBannerCopies(data: ReturnType<typeof readData>, workspaceId: string) {
+  const workspace = data.workspaces.find((candidate) => candidate.id === workspaceId)
+  return { bannerIconUrl: workspace?.bannerIconUrl ?? null, bannerPlaceholder: workspace?.bannerPlaceholder ?? null }
 }

@@ -46,6 +46,9 @@ test('@regression the LAN web client passes on picture files and nothing else of
     const pictures = [
       '/storage/v1/object/public/avatars/0f8a-1/9b2c-3.png',
       '/storage/v1/object/public/workspace-banners/0f8a-1/9b2c-3.webp',
+      // Converted pictures: a wide and an icon file next to each other.
+      '/storage/v1/object/public/workspace-banners/0f8a-1/9b2c-3-wide.webp',
+      '/storage/v1/object/public/workspace-banners/0f8a-1/9b2c-3-icon.webp',
     ]
     for (const picture of pictures) expect(await rawGet(port, picture)).toBe('from-storage')
     expect(reached).toEqual(pictures)
@@ -60,9 +63,23 @@ test('@regression the LAN web client passes on picture files and nothing else of
       '/storage/v1/object/public/avatars/0f8a-1/9b2c-3.png/../../../../../rest/v1/profiles',
       '/storage/v1/object/public/avatars/0f8a-1/9b2c-3.png?download=../x',
       '/x/storage/v1/object/public/avatars/0f8a-1/9b2c-3.png',
+      '/storage/v1/object/public/avatars/0f8a-1/9b2c-3/wide.webp',
+      '/storage/v1/object/public/avatars/0f8a-1/../wide.webp',
+      '/storage/v1/object/public/avatars/0f8a-1%2f9b2c-3.png',
+      '/storage/v1/object/public/avatars/0f8a-1/%2e%2e/9b2c-3.png',
+      '/storage/v1/object/public/avatars%2f0f8a-1/9b2c-3.png',
     ]
     for (const other of others) await rawGet(port, other)
     expect(reached).toEqual(pictures)
+
+    // Read-only: nothing that could write reaches storage, even on a picture's own path.
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const response = await fetch(`http://127.0.0.1:${port}${pictures[0]}`, { method })
+      expect(response.status, method).toBe(404)
+    }
+    const head = await fetch(`http://127.0.0.1:${port}${pictures[0]}`, { method: 'HEAD' })
+    expect(head.status).toBe(200)
+    expect(reached).toEqual([...pictures, pictures[0]])
   } finally {
     await stopProcessGroup(preview)
     storage.close()

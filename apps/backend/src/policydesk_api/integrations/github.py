@@ -607,10 +607,12 @@ class GitHubApp:
             and response.headers.get("x-ratelimit-remaining") != "0"
         ):
             raise GitHubRefused(response.status_code, _error_message(response))
-        if response.status_code >= 500:
+        if response.status_code >= 500 or response.status_code == 408:
             raise GitHubResultUnknown(
                 "GitHub had an error, so the result is unknown. Check the pull request before trying again."
             )
+        if response.status_code not in (401, 403, 404, 429):
+            raise GitHubRefused(response.status_code, _error_message(response))
         _raise_for_status(response)
 
     def user_installations(self, user_token: str) -> list[Installation]:

@@ -51,8 +51,10 @@ const framingHeaders = {
  * picture files on to it. The pattern is the whole request: no other bucket, path, query or "..".
  */
 const picturesFrom = process.env.POLICYDESK_LAN_PICTURES_FROM
+/** Phones only read pictures: anything that could write is answered with 404 here. */
+const readOnly = (request: Connect.IncomingMessage) => (request.method === 'GET' || request.method === 'HEAD' ? undefined : false)
 const pictureProxy = picturesFrom
-  ? { '^/storage/v1/object/public/(avatars|workspace-banners)/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\\.(png|jpe?g|webp)$': { target: picturesFrom } }
+  ? { '^/storage/v1/object/public/(avatars|workspace-banners)/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\\.(png|jpe?g|webp)$': { target: picturesFrom, bypass: readOnly } }
   : undefined
 
 // https://vite.dev/config/

@@ -4,7 +4,9 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { Avatar } from '@/components/ui/avatar'
-import { getInitials, safeImageUrl } from '@/libs/utils'
+import { BannerImage } from '@/components/banner-image'
+import { bannerIcon } from '@/libs/picture'
+import { safeImageUrl } from '@/libs/utils'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import type { WorkspaceOption } from '@/libs/workspaces'
 import '@/components/settings/settings-button.css'
@@ -28,7 +30,10 @@ export function BannerRow({ workspace, canEdit }: { workspace: WorkspaceOption; 
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
   const [localPreview, setLocalPreview] = useState('')
-  const src = safeImageUrl(uploading && localPreview ? localPreview : workspace.bannerUrl)
+  // While uploading, both previews show the chosen file; its saved copies do not exist yet.
+  const preview = uploading && localPreview ? localPreview : ''
+  const src = safeImageUrl(preview || workspace.bannerUrl)
+  const iconSrc = safeImageUrl(preview || bannerIcon(workspace))
 
   async function startUpload(file: File) {
     setError('')
@@ -96,12 +101,12 @@ export function BannerRow({ workspace, canEdit }: { workspace: WorkspaceOption; 
     <div className="ws-banner">
       <div className="ws-banner-previews">
         <div className={`ws-banner-wide${dragging ? ' is-dragging' : ''}${uploading ? ' is-busy' : ''}`} aria-busy={uploading || undefined} data-testid="banner-preview" onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-          {src ? <img src={src} alt="" /> : <span className="ws-banner-initials" aria-hidden="true">{getInitials(workspace.name)}</span>}
+          <BannerImage name={workspace.name} src={src} placeholder={preview ? null : workspace.bannerPlaceholder} initialsClassName="ws-banner-initials" priority />
           {uploading && <span className="ws-banner-busy"><LoaderCircle aria-hidden="true" /></span>}
           {dragging && !uploading && <span className="ws-banner-drop" aria-live="polite">Drop to upload</span>}
         </div>
         <div className="ws-banner-square">
-          <Avatar key={src ?? 'initials'} name={workspace.name} src={src} shape="workspace" size={40} />
+          <Avatar name={workspace.name} src={iconSrc} shape="workspace" size={40} />
           <small>Sidebar</small>
         </div>
       </div>

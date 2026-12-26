@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router'
 import { ArrowUpRight, Check, ChevronsUpDown, CircleHelp, History, KeyRound, LayoutGrid, Mail, Settings, UserPlus } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
+import { bannerIcon } from '@/libs/picture'
 import { helpLinkProps } from '@/components/shell/help-link'
 import { SheetGrab } from '@/components/shell/sheet-grab'
 import {
@@ -90,7 +91,7 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
   }
 
   const triggerCopy = <>
-    <Avatar name={workspaceName} src={current?.bannerUrl} shape="workspace" size={32} />
+    <Avatar name={workspaceName} src={current && bannerIcon(current)} shape="workspace" size={32} />
     <span className="shell-workspace-copy">
       <strong className="shell-workspace-name" title={workspaceName}>{workspaceName}</strong>
       <span className="shell-workspace-meta">{meta}</span>
@@ -131,7 +132,7 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
         <TooltipContent side="right" hidden={!rail}>{workspaceName}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent className="shell-menu shell-workspace-menu" side="bottom" align="start" sideOffset={4}>
-        <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current?.bannerUrl} action={canInvite && <DropdownMenuItem className="shell-menu-icon-action" aria-label="Invite people" title="Invite people" onClick={startInvite}>
+        <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current && bannerIcon(current)} action={canInvite && <DropdownMenuItem className="shell-menu-icon-action" aria-label="Invite people" title="Invite people" onClick={startInvite}>
           <UserPlus aria-hidden="true" strokeWidth={1.75} />
         </DropdownMenuItem>} />
         <DropdownMenuSeparator />
@@ -148,7 +149,7 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
           <WorkspaceFilter many={workspaces.length > 6} query={query} setQuery={setQuery} onPickFirst={() => { const first = filter(workspaces, query)[0]; if (first) selectWorkspace(first.id) }} />
           <DropdownMenuRadioGroup value={workspaceId} onValueChange={selectWorkspace}>
             {filter(workspaces, query).map((workspace) => <DropdownMenuRadioItem key={workspace.id} value={workspace.id} closeOnClick className="shell-workspace-row">
-              <Avatar name={workspace.name} src={workspace.bannerUrl} shape="workspace" size={24} />
+              <Avatar name={workspace.name} src={bannerIcon(workspace)} shape="workspace" size={24} />
               <span className="shell-workspace-option" title={displayWorkspaceName(workspace.name)}>{displayWorkspaceName(workspace.name)}</span>
             </DropdownMenuRadioItem>)}
           </DropdownMenuRadioGroup>
@@ -222,7 +223,7 @@ function WorkspaceFilter({ many, query, setQuery, onPickFirst }: { many: boolean
 function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, workspaces, query, setQuery, inviteCount, canInvite, canAccessApiKeys, selectWorkspace, startInvite, closeDrawer, openWhatsNew, available, unread }: SharedProps) {
   const rows = filter(workspaces, query)
   return <div className="shell-sheet-body">
-    <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current?.bannerUrl} action={canInvite && <button type="button" className="shell-menu-icon-action" aria-label="Invite people" onClick={startInvite}><UserPlus aria-hidden="true" strokeWidth={1.75} /></button>} />
+    <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current && bannerIcon(current)} action={canInvite && <button type="button" className="shell-menu-icon-action" aria-label="Invite people" onClick={startInvite}><UserPlus aria-hidden="true" strokeWidth={1.75} /></button>} />
     <div className="shell-menu-divider" />
     {canInvite && <>
       <NavLink className="shell-sheet-row" to={withWorkspaceId('/workspace-management?section=general', workspaceId)} onClick={closeDrawer}>
@@ -241,7 +242,7 @@ function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, worksp
     <WorkspaceFilter many={workspaces.length > 6} query={query} setQuery={setQuery} onPickFirst={() => { const first = rows[0]; if (first) { selectWorkspace(first.id); closeDrawer() } }} />
     <div className="shell-sheet-list" role="group" aria-label="Switch workspace">
       {rows.map((workspace) => <button key={workspace.id} type="button" className="shell-sheet-row" aria-current={workspace.id === workspaceId ? 'true' : undefined} onClick={() => { selectWorkspace(workspace.id); closeDrawer() }}>
-        <Avatar name={workspace.name} src={workspace.bannerUrl} shape="workspace" size={24} />
+        <Avatar name={workspace.name} src={bannerIcon(workspace)} shape="workspace" size={24} />
         <span className="shell-workspace-option" title={displayWorkspaceName(workspace.name)}>{displayWorkspaceName(workspace.name)}</span>
         {workspace.id === workspaceId && <Check className="shell-check" aria-hidden="true" strokeWidth={1.75} />}
       </button>)}

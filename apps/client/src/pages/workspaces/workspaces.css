@@ -60,7 +60,7 @@
 .wsl-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-popover); transform: translateY(-2px); }
 .wsl-card:has(.wsl-card-open:focus-visible) { outline: 2px solid var(--action-focus-border); outline-offset: 2px; }
 .wsl-card-cover { position: relative; display: grid; aspect-ratio: 16 / 7; place-items: center; overflow: hidden; background: var(--surface-subtle); border-bottom: 1px solid var(--border-subtle); }
-.wsl-card-cover img { width: 100%; height: 100%; object-fit: cover; }
+.wsl-card-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wsl-card-cover > span { color: var(--text-subtle); font-size: 44px; font-weight: 600; letter-spacing: -.03em; }
 .wsl-card-more { position: absolute; top: 8px; right: 8px; z-index: 2; }
 .wsl-card-more .wsl-more { background: var(--surface-panel); border: 1px solid var(--border-default); border-radius: 10px; width: 32px; height: 32px; }
