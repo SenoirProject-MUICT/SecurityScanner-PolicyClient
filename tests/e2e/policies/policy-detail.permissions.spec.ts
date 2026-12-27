@@ -26,7 +26,7 @@ test.describe('policy detail roles', () => {
     await expect(spine.getByRole('button', { name: 'Approve v1' })).toBeVisible()
     await expect(spine.getByRole('button', { name: 'Reject…' })).toBeVisible()
     await page.getByRole('button', { name: 'More actions' }).click()
-    await expect(page.getByRole('menuitem')).toHaveText(['Copy link', 'Copy policy ID', 'Remove policy…'])
+    await expect(page.getByRole('menuitem')).toHaveText(['Copy link', 'Copy policy ID', 'Duplicate as draft', 'Remove policy…'])
   })
 
   test('the owner can remove a policy from the More menu @regression', async ({ team }) => {

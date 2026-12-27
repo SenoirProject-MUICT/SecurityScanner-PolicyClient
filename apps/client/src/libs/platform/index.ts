@@ -19,6 +19,7 @@ export function isLocalMockPlatform(): boolean {
       || window.localStorage.getItem('zentra.mock.platform.flags') !== null
       || window.localStorage.getItem('zentra.mock.platform.maintenance') !== null
       || window.localStorage.getItem('zentra.mock.platform.audit') !== null
+      || window.localStorage.getItem('zentra.mock.platform.email') !== null
     )
   } catch {
     return false
@@ -33,4 +34,11 @@ export const platformService: PlatformService = {
   getMaintenance: () => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getMaintenance(),
   setMaintenance: (input) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).setMaintenance(input),
   getAudit: (area, limit, before) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getAudit(area, limit, before),
+  getEmailSettings: () => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getEmailSettings(),
+  createEmailService: (input) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).createEmailService(input),
+  updateEmailService: (id, input) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).updateEmailService(id, input),
+  deleteEmailService: (id) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).deleteEmailService(id),
+  startEmailTest: (id, input, key) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).startEmailTest(id, input, key),
+  getEmailTest: (testId) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getEmailTest(testId),
+  setActiveEmail: (input) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).setActiveEmail(input),
 }

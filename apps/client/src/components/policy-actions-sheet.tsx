@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Eye, Pencil, Power, PowerOff, Trash2 } from 'lucide-react'
+import { CopyPlus, Eye, Pencil, Power, PowerOff, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { PolicyStatusWord } from '@/components/policy-switch'
@@ -25,6 +25,7 @@ export function PolicyActionsSheet({
   onOpenChange,
   onPreview,
   onEdit,
+  onDuplicate,
   onDelete,
   onToggleStatus,
 }: {
@@ -38,6 +39,7 @@ export function PolicyActionsSheet({
   onOpenChange: (open: boolean) => void
   onPreview?: (policy: Policy) => void
   onEdit: (policy: Policy) => void
+  onDuplicate?: (policy: Policy) => void
   onDelete: (policy: Policy) => void
   onToggleStatus?: (policy: Policy, next: PolicyToggleStatus) => void
 }) {
@@ -125,6 +127,7 @@ export function PolicyActionsSheet({
             </button>
           )}
           {canEdit && <button type="button" className="policy-sheet-row" onClick={() => { onOpenChange(false); onEdit(policy) }}><Pencil aria-hidden="true" />Edit policy</button>}
+          {onDuplicate && <button type="button" className="policy-sheet-row" onClick={() => { onOpenChange(false); onDuplicate(policy) }}><CopyPlus aria-hidden="true" />Duplicate as draft</button>}
           {canDelete && <button type="button" className="policy-sheet-row is-danger" onClick={() => { onOpenChange(false); onDelete(policy) }}><Trash2 aria-hidden="true" />Delete policy</button>}
         </div>
         <SheetFooter className="policy-actions-footer">

@@ -4,9 +4,13 @@ import { UpdateRefused, type UpdateJob } from '@/libs/updates/api'
 import type {
   AuditArea,
   CreatedOwnerTransfer,
+  EmailServiceItem,
+  EmailSettings,
+  EmailTestResult,
   FeatureKey,
   FeatureMap,
   GithubAppHealth,
+  NewEmailServiceInput,
   OwnershipOffer,
   PlatformAuditPage,
   PlatformFlag,
@@ -21,7 +25,10 @@ import type {
   PlatformUpdateInfo,
   PublicMaintenance,
   RateLimitValues,
+  SetActiveEmailInput,
   SetMaintenanceInput,
+  StartEmailTestInput,
+  UpdateEmailServiceInput,
 } from './types'
 
 export const getPlatformMe = () => apiRequest<PlatformMeInfo>(ApiRoute.platform.me)
@@ -132,6 +139,45 @@ export const declineOwnershipOffer = (transferId: string) =>
     method: HttpMethod.Post,
   })
 
+export const getPlatformEmail = () => apiRequest<EmailSettings>(ApiRoute.platform.email)
+
+export const createPlatformEmailService = (input: NewEmailServiceInput) =>
+  apiRequest<EmailServiceItem>(ApiRoute.platform.emailServices, {
+    method: HttpMethod.Post,
+    data: input,
+  })
+
+export const updatePlatformEmailService = (id: string, input: UpdateEmailServiceInput) =>
+  apiRequest<EmailServiceItem>(ApiRoute.platform.emailService(id), {
+    method: HttpMethod.Patch,
+    data: input,
+  })
+
+export const deletePlatformEmailService = (id: string) =>
+  apiRequest<void>(ApiRoute.platform.emailService(id), {
+    method: HttpMethod.Delete,
+  })
+
+export const startPlatformEmailTest = (
+  id: string,
+  input: StartEmailTestInput,
+  idempotencyKey: string,
+) =>
+  apiRequest<EmailTestResult>(ApiRoute.platform.emailServiceTests(id), {
+    method: HttpMethod.Post,
+    data: input,
+    headers: { 'Idempotency-Key': idempotencyKey },
+  })
+
+export const getPlatformEmailTest = (testId: string) =>
+  apiRequest<EmailTestResult>(ApiRoute.platform.emailTest(testId))
+
+export const setActivePlatformEmail = (input: SetActiveEmailInput) =>
+  apiRequest<EmailSettings>(ApiRoute.platform.emailActive, {
+    method: HttpMethod.Put,
+    data: input,
+  })
+
 export const apiPlatformService: PlatformService = {
   getFlags: getPlatformFlags,
   setFlag: putPlatformFlag,
@@ -140,4 +186,11 @@ export const apiPlatformService: PlatformService = {
   getMaintenance: getPlatformMaintenance,
   setMaintenance: putPlatformMaintenance,
   getAudit: getPlatformAudit,
+  getEmailSettings: getPlatformEmail,
+  createEmailService: createPlatformEmailService,
+  updateEmailService: updatePlatformEmailService,
+  deleteEmailService: deletePlatformEmailService,
+  startEmailTest: startPlatformEmailTest,
+  getEmailTest: getPlatformEmailTest,
+  setActiveEmail: setActivePlatformEmail,
 }

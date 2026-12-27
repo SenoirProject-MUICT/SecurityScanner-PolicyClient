@@ -21,6 +21,7 @@ test.describe('Administration: visibility and access', () => {
       'About',
       /App update/,
       /GitHub App/,
+      /Email/,
       'Server',
       'Rate limits',
       'Feature flags',

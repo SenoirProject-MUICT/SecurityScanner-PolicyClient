@@ -6,6 +6,7 @@ import { canChangePolicyStatus, canCreatePolicy, canDeletePolicies, canWritePoli
 import { toast } from 'sonner'
 import { PoliciesSection } from '@/components/policies-section'
 import type { PolicyToggleResult } from '@/components/policy-preview-sheet'
+import { PolicyDuplicateDialog } from '@/components/policy-duplicate-dialog'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { StarterPolicyPicker } from '@/components/starter-policy-picker'
 import type { PolicyStarter } from '@/constants/policy-starters'
@@ -34,6 +35,7 @@ export function PoliciesPage() {
   const [starterPickerOpen, setStarterPickerOpen] = useState(false)
   const [starter, setStarter] = useState<PolicyStarter | undefined>()
   const [editing, setEditing] = useState<Policy | null>(null)
+  const [duplicating, setDuplicating] = useState<Policy | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Policy | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -208,10 +210,12 @@ export function PoliciesPage() {
   }, [refetchPolicies])
 
   return <>
-    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={openBlankEditor} onOpenStarters={canCreate ? () => setStarterPickerOpen(true) : undefined} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} canToggle={canToggle} canReview={canReview} offline={offline} pendingStatusById={pendingStatusById} onEdit={setEditing} onDelete={requestDelete} onToggleStatus={(policy, next, options) => toggleStatus(policy, next, options)} onRefreshPolicies={refreshPolicies} />
+    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={openBlankEditor} onOpenStarters={canCreate ? () => setStarterPickerOpen(true) : undefined} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} canToggle={canToggle} canReview={canReview} offline={offline} pendingStatusById={pendingStatusById} onEdit={setEditing} onDuplicate={canCreate ? setDuplicating : undefined} onDelete={requestDelete} onToggleStatus={(policy, next, options) => toggleStatus(policy, next, options)} onRefreshPolicies={refreshPolicies} />
     <StarterPolicyPicker open={canCreate && starterPickerOpen} onOpenChange={setStarterPickerOpen} onSelect={selectStarter} />
     {/* One editor at a time: each one registers a router blocker for unsaved changes. */}
-    {editing
+    {duplicating && canCreate
+      ? <PolicyDuplicateDialog policy={duplicating} onClose={() => setDuplicating(null)} />
+      : editing
       ? <PolicyEditorDialog open policy={editing} onOpenChange={(open) => { if (!open) setEditing(null) }} onSave={saveUpdate} onReloadLatest={reloadLatestEditingPolicy} />
       : <PolicyEditorDialog open={editorOpen} policy={null} starter={starter} onOpenChange={changeEditorOpen} onSave={save} />}
     <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null) }}>
