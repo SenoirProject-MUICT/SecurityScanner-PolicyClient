@@ -14,10 +14,11 @@ import { StateView } from '@/components/state-view/state-view'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { getPolicyStatusView } from '@/libs/policies/status-view'
+import { PolicyDuplicateDialog } from '@/components/policy-duplicate-dialog'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { usePolicies, usePolicyHistory } from '@/libs/policies/hooks'
 import { useWorkspaceMembers, useWorkspaceRole } from '@/libs/workspaces/hooks'
-import { canChangePolicyStatus, canDeletePolicies, canWritePolicies } from '@/libs/workspaces/permissions'
+import { canChangePolicyStatus, canCreatePolicy, canDeletePolicies, canWritePolicies } from '@/libs/workspaces/permissions'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { useAuth } from '@/stores/auth-store'
 import type { Policy, PolicyDraftInput, PolicyToggleStatus } from '@/libs/policies'
@@ -42,6 +43,8 @@ export function PolicyDetailPage() {
   const offline = useOffline()
   const [announcement, setAnnouncement] = useState('')
   const [editorOpen, setEditorOpen] = useState(false)
+  // The policy as it was chosen, so a change of page can never swap in another one's text.
+  const [duplicating, setDuplicating] = useState<Policy | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [decision, setDecision] = useState<Decision | null>(null)
   // Outlives `decision`, so the dialog still has its wording while it closes.
@@ -55,6 +58,7 @@ export function PolicyDetailPage() {
   const canEdit = canWritePolicies(role)
   const canDelete = canDeletePolicies(role)
   const canReview = canChangePolicyStatus(role)
+  const canCreate = canCreatePolicy(role)
   const access = { canReview, canEdit, currentUserId: user?.id ?? '', activeWriterCount: members.filter((member) => canWritePolicies(member.role) && member.status === 'active').length }
   usePageBreadcrumb(policy ? [{ label: 'Policies', to: '/policies' }, { label: formatPolicyDisplayName(policy.name) }] : isLoading ? [{ label: 'Policies', to: '/policies' }, { label: '', pending: true }] : [{ label: 'Policies', to: '/policies' }])
   // Refetch only when the connection comes back, not on first mount, so a fresh cache is kept.
@@ -190,7 +194,9 @@ export function PolicyDetailPage() {
     catch { toast.error('Couldn’t copy. Select the text and copy it yourself.') }
   }
   const copy = shownDecision ? decisionCopy[shownDecision] : null
-  return <><PolicyDetail policy={policy} policies={policies} members={members} view={view} events={history.events} historyLoading={history.isLoading} historyError={history.error} currentUserId={user?.id ?? ''} initialExpanded={initialExpanded} canEdit={canEdit} canDelete={canDelete} offline={offline} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} isBusy={isWorkflowUpdating} announcement={announcement} onEdit={() => setEditorOpen(true)} onDelete={() => { if (canDelete) setConfirmDelete(true) }} onToggle={(checked) => void toggle(checked ? 'active' : 'inactive')} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onRetrySettings={() => void refetchSettings()} onRetryHistory={() => void history.refetch()} onCopy={(kind) => void copyValue(kind)} /><PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} onReloadLatest={reloadLatestPolicy} />
+  return <><PolicyDetail policy={policy} policies={policies} members={members} view={view} events={history.events} historyLoading={history.isLoading} historyError={history.error} currentUserId={user?.id ?? ''} initialExpanded={initialExpanded} canEdit={canEdit} canDelete={canDelete} offline={offline} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} isBusy={isWorkflowUpdating} announcement={announcement} onEdit={() => setEditorOpen(true)} onDuplicate={canCreate ? () => setDuplicating(policy) : undefined} onDelete={() => { if (canDelete) setConfirmDelete(true) }} onToggle={(checked) => void toggle(checked ? 'active' : 'inactive')} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onRetrySettings={() => void refetchSettings()} onRetryHistory={() => void history.refetch()} onCopy={(kind) => void copyValue(kind)} />{duplicating && canCreate
+      ? <PolicyDuplicateDialog policy={duplicating} onClose={() => setDuplicating(null)} />
+      : <PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} onReloadLatest={reloadLatestPolicy} />}
     <Dialog open={decision !== null && reviewEnabled === true} onOpenChange={(open) => { if (!open) { setDecision(null); setDecisionConflict('') } }}><DialogContent className="approval-dialog" finalFocus={() => decidedRef.current ? document.getElementById('policy-status') : true}>{copy && <form onSubmit={(event) => { event.preventDefault(); void confirmDecision() }} noValidate>
       <DialogHeader><DialogTitle>{copy.title}</DialogTitle><DialogDescription>“{formatPolicyDisplayName(policy.name)}” · {copy.description}</DialogDescription></DialogHeader>
       {decisionConflict && <div className="policy-approval-notice items-center mb-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{decisionConflict} Close this dialog to review the latest version. Your note is still here if you want to copy it.</span></div>}

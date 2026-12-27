@@ -74,6 +74,9 @@ export const mockPolicyRepository: PolicyRepository = {
     return readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId)
   },
   async create({ pickedLabels = [], ...input }: PolicyInput) {
+    // Lets a test see a slow or failed save; read from this tab's sessionStorage only.
+    if (window.sessionStorage.getItem('mock-delay:policy-create')) await simulateMockLoading('policy-create')
+    if (window.sessionStorage.getItem('mock-fail:policy-create')) throw new TypeError('Failed to fetch')
     requireExistingLabels(readLocalPolicies(), input.workspaceId, pickedLabels)
     const now = new Date().toISOString()
     const status = input.status === 'draft' ? 'draft' : isReviewEnabled(input.workspaceId) ? 'pending' : 'active'

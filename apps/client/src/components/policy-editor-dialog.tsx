@@ -59,6 +59,15 @@ function toFormValues(policy: Policy): Values {
   }
 }
 
+const copyNamePrefix = 'Copy of '
+
+/** What a duplicate starts from: the text, severity and labels. Dates, approvals and history stay behind. */
+function toCopyValues(policy: Policy): Values {
+  // Never leave half of a two-part character at the cut.
+  const name = `${copyNamePrefix}${policy.name}`.slice(0, POLICY_NAME_MAX_LENGTH).replace(/[\uD800-\uDBFF]$/, '')
+  return { ...emptyValues, name, description: policy.description, labels: [...policy.labels], severity: policySeverity(policy) }
+}
+
 /**
  * A help toggletip for a field label. It opens on click and tap, on keyboard focus
  * (so a screen reader hears the copy without a mouse) and, on desktop, on hover.
@@ -88,7 +97,7 @@ function HelpTip({ label, children }: { label: string; children: ReactNode }) {
 /** Label names are one label whatever their capitals. */
 const labelNameKey = (label: string) => label.toLocaleLowerCase()
 
-export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave, onReloadLatest }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'> & { labels?: string[] }; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number) => Promise<Policy>; onReloadLatest?: () => Promise<Policy | undefined> }) {
+export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange, onSave, onReloadLatest }: { open: boolean; policy: Policy | null; starter?: Pick<PolicyDraftInput, 'name' | 'description'> & { labels?: string[] }; /** With no `policy`: a new draft filled in from this one. A newer version of it updates the untouched fields. */ copyOf?: Policy; onOpenChange: (open: boolean) => void; onSave: (input: PolicyDraftInput, signal?: AbortSignal, expectedVersion?: number) => Promise<Policy>; onReloadLatest?: () => Promise<Policy | undefined> }) {
   const { labels, labelRecords, refetchNames } = useLabels()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const navigate = useWorkspaceNavigate()
@@ -107,7 +116,11 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   // The labels this edit started from: the server applies only what changed since, so renames stay.
   const [baseLabels, setBaseLabels] = useState<string[]>([])
   const [labelError, setLabelError] = useState('')
-  // Names chosen in the picker of a new policy. A starter's own names are not: saving creates them.
+  // A copy only: the label that was deleted while it was open, and a save that did not get through.
+  const [goneLabel, setGoneLabel] = useState('')
+  const [saveError, setSaveError] = useState('')
+  const copiedRef = useRef<Policy | undefined>(undefined)
+  // Names chosen in the picker of a new policy, and a copy's own. A starter's are not: saving creates them.
   const pickedLabelsRef = useRef(new Set<string>())
   const [isReloading, setIsReloading] = useState(false)
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false)
@@ -156,9 +169,20 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     setBaseLabels(policy?.labels ?? [])
     setConflictMessage('')
     setLabelError('')
+    setGoneLabel('')
+    setSaveError('')
     pickedLabelsRef.current.clear()
     form.reset(policy ? toFormValues(policy) : { ...emptyValues, ...starter, labels: starter?.labels ? [...starter.labels] : [] })
+    copiedRef.current = undefined
   }, [open, policy, starter, form])
+
+  useEffect(() => {
+    if (!open || !copyOf || copiedRef.current === copyOf) return
+    copiedRef.current = copyOf
+    // A copied label that has been deleted is refused, not created again.
+    copyOf.labels.forEach((label) => pickedLabelsRef.current.add(label))
+    form.reset(toCopyValues(copyOf), { keepDirtyValues: true })
+  }, [open, copyOf, form])
 
   useEffect(() => () => { submitControllerRef.current?.abort() }, [])
 
@@ -216,6 +240,8 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
     flushSync(() => setSavingAs(status))
     setConflictMessage('')
     setLabelError('')
+    setGoneLabel('')
+    setSaveError('')
     try {
       await onSave({
         name: values.name.trim(), description: values.description.trim(), labels: oneSpelling(values.labels), severity: values.severity,
@@ -225,7 +251,9 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
         pickedLabels: policy ? undefined : oneSpelling(values.labels.filter((label) => pickedLabelsRef.current.has(label))),
       }, controller.signal, baseVersion ?? undefined)
     } catch (error) {
-      if (!controller.signal.aborted && error instanceof ApiError && error.status === HttpStatus.Conflict) {
+      if (!controller.signal.aborted && copyOf) {
+        await showCopyError(error, values.labels, controller.signal)
+      } else if (!controller.signal.aborted && error instanceof ApiError && error.status === HttpStatus.Conflict) {
         if (error.reason === 'label_changed') {
           await loadCurrentLabels(values.labels, controller.signal)
           if (!controller.signal.aborted) {
@@ -242,6 +270,21 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
         setSavingAs(null)
       }
     }
+  }
+
+  /** A copy keeps everything typed; a deleted label stays chosen until the person removes it. */
+  async function showCopyError(error: unknown, chosen: string[], signal: AbortSignal) {
+    if (error instanceof ApiError && error.reason === 'label_changed') {
+      const names = new Set((await refetchNames()).map(labelNameKey))
+      if (signal.aborted) return
+      const gone = chosen.find((label) => !names.has(labelNameKey(label)))
+      if (gone) setGoneLabel(gone)
+      else setLabelError(error.message)
+      labelTriggerRef.current?.focus()
+      return
+    }
+    // A refusal says why; anything else never reached the server, or the server broke.
+    setSaveError(error instanceof ApiError && error.status && error.status < 500 ? error.message : 'Couldn’t save the draft. Your text is still here. Try again.')
   }
 
   /** Shows the labels as they are now, keeping the person's additions and removals that still make sense. */
@@ -344,8 +387,12 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   }
 
   const isStarterDraft = !policy && Boolean(starter)
+  const isDraftOnly = isStarterDraft || Boolean(copyOf)
+  const shownLabelError = goneLabel && currentLabels.includes(goneLabel) ? `The label “${goneLabel}” no longer exists. Remove it, then save again.` : labelError
+  // A deleted label of a copy is in no list any more, yet must be there to be unticked.
+  const pickerLabels = oneSpelling(copyOf ? [...labels, ...currentLabels] : labels)
   const isPublished = Boolean(policy && isPolicyApproved(policy))
-  const saveStatus: PolicySubmitStatus = isStarterDraft ? 'draft' : reviewEnabled ? 'pending' : 'active'
+  const saveStatus: PolicySubmitStatus = isDraftOnly ? 'draft' : reviewEnabled ? 'pending' : 'active'
   // An approved policy stays approved when its labels are all that changed, so saving then submits nothing.
   const changedFields = Object.keys(form.formState.dirtyFields)
   const onlyLabelsChanged = isPublished && changedFields.length === 1 && changedFields[0] === 'labels'
@@ -384,8 +431,8 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   return <><Dialog open={open} onOpenChange={handleOpenChange}><DialogContent className={`policy-dialog policy-editor-dialog ${bodyScrolled ? 'is-scrolled' : ''}`} overlayClassName="policy-dialog-overlay">
     <span className="policy-dialog-handle" aria-hidden="true" />
     <DialogHeader className="policy-dialog-header">
-      <DialogTitle>{policy ? 'Update policy' : 'Create a policy'}</DialogTitle>
-      <DialogDescription>{isStarterDraft ? 'Review and edit this starter draft before saving. It starts as a draft so you can approve or publish it later.' : `Define the policy and when it applies.${intro}`}</DialogDescription>
+      <DialogTitle>{copyOf ? 'Duplicate policy' : policy ? 'Update policy' : 'Create a policy'}</DialogTitle>
+      <DialogDescription>{copyOf ? 'A new draft with the same text, severity and labels. No dates, no history.' : isStarterDraft ? 'Review and edit this starter draft before saving. It starts as a draft so you can approve or publish it later.' : `Define the policy and when it applies.${intro}`}</DialogDescription>
     </DialogHeader>
     <form ref={formRef} className="policy-dialog-form" onSubmit={(event) => void form.handleSubmit((values) => submit(values, saveStatus), focusFirstInvalid)(event)} noValidate>
       <ScrollArea className="policy-dialog-scroll" viewportClassName="policy-dialog-body" viewportRef={bodyRef} viewportProps={{ onScroll: (event) => setBodyScrolled(event.currentTarget.scrollTop > 0) }}>
@@ -456,7 +503,7 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
                 <Button type="button" variant="outline" size="icon" className="label-settings-button" aria-label="Manage labels" title="Manage labels" onClick={() => navigate('/labels')}><Settings2 /></Button>
               </div>
               <FieldDescription>Pick from labels in this workspace.</FieldDescription>
-              {labelError && <FieldError>{labelError}</FieldError>}
+              {shownLabelError && <FieldError>{shownLabelError}</FieldError>}
             </Field>
           </div>
 
@@ -506,11 +553,12 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
           </Field>
         </FieldGroup>
         {conflictMessage && <div className="policy-approval-notice items-center mt-4" role="alert"><TriangleAlert aria-hidden="true" /><span className="min-w-0 flex-1">{conflictMessage} Your typed changes are still here.</span>{policy && onReloadLatest && <Button type="button" variant="outline" size="sm" disabled={isReloading} onClick={() => void loadLatest()}>{isReloading ? 'Loading…' : 'Load latest'}</Button>}</div>}
-        {!isStarterDraft && reviewStatus === 'unavailable' && <SettingsUnavailableNotice id="policy-settings-unavailable" className="mt-4" message={unavailableMessage} onRetry={() => void refetchSettings()} />}
+        {!isDraftOnly && reviewStatus === 'unavailable' && <SettingsUnavailableNotice id="policy-settings-unavailable" className="mt-4" message={unavailableMessage} onRetry={() => void refetchSettings()} />}
       </ScrollArea>
+      {saveError && <FieldError className="px-6 pt-3">{saveError}</FieldError>}
       <DialogFooter className="policy-dialog-footer">
         <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>Cancel</Button>
-        {isStarterDraft
+        {isDraftOnly
           ? <Button type="submit" disabled={savingAs !== null} className="dialog-submit">{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : 'Save as draft'}</Button>
           : <>
               {canSaveDraft && <Button type="button" variant="outline" disabled={savingAs !== null} onClick={(event) => void form.handleSubmit((values) => submit(values, 'draft'), focusFirstInvalid)(event)}>{savingAs === 'draft' ? <><LoaderCircle className="spin-icon" size={15} /> Saving…</> : 'Save as draft'}</Button>}
@@ -522,14 +570,14 @@ export function PolicyEditorDialog({ open, policy, starter, onOpenChange, onSave
   <AlertDialog open={confirmDiscardOpen || blocker.state === 'blocked'} onOpenChange={(nextOpen) => { if (!nextOpen) keepEditing() }}>
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
-        <AlertDialogDescription>Your edits to this policy haven’t been saved yet and will be lost if you leave.</AlertDialogDescription>
+        <AlertDialogTitle>{copyOf ? 'Discard this copy?' : 'Discard unsaved changes?'}</AlertDialogTitle>
+        {!copyOf && <AlertDialogDescription>Your edits to this policy haven’t been saved yet and will be lost if you leave.</AlertDialogDescription>}
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>Keep editing</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" onClick={discardChanges}>Discard changes</AlertDialogAction>
+        <AlertDialogAction variant="destructive" onClick={discardChanges}>{copyOf ? 'Discard' : 'Discard changes'}</AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>
-  <Dialog open={labelDialogOpen} onOpenChange={(nextOpen) => { setLabelDialogOpen(nextOpen); if (!nextOpen) { setLabelSearch(''); setActiveLabelOption('') } }}><DialogContent className="label-picker-dialog" finalFocus={labelTriggerRef}><DialogHeader><DialogTitle>Choose labels</DialogTitle><DialogDescription>Select one or more existing labels for this policy.</DialogDescription></DialogHeader><Command className="label-command" label="Choose policy labels" shouldFilter value={activeLabelOption} onValueChange={setActiveLabelOption}><label className="label-picker-search"><Search aria-hidden="true" /><Command.Input value={labelSearch} onValueChange={setLabelSearch} placeholder="Search labels…" aria-label="Search labels" /></label><ScrollArea className="label-picker-scroll" viewportClassName="label-picker-viewport"><Command.List className="label-picker-options"><Command.Empty className="label-picker-no-results">{labels.length ? 'No labels match your search.' : 'No labels yet. Use the settings button to create one.'}</Command.Empty><Command.Group>{oneSpelling(labels).map((label) => { const selected = currentLabels.some((other) => labelNameKey(other) === labelNameKey(label)); const record = labelRecords.find((other) => other.name === label); return <Command.Item value={label} key={label} aria-pressed={selected} onSelect={() => toggleLabel(label)} className="label-picker-option"><span className={`label-picker-check ${selected ? 'is-selected' : ''}`}>{selected && <Check aria-hidden="true" />}</span><LabelDot name={label} color={record?.color} /><span className="label-picker-text"><span>{label}</span>{record?.description && <small>{record.description}</small>}</span></Command.Item> })}</Command.Group></Command.List></ScrollArea><div className="label-picker-keyboard"><span><kbd><ArrowUp /></kbd><kbd><ArrowDown /></kbd> navigate</span><span><kbd><CornerDownLeft /></kbd> toggle</span><kbd>ESC</kbd></div></Command><DialogFooter className="label-picker-footer"><span>{oneSpelling(currentLabels).length} selected</span><Button type="button" onClick={() => setLabelDialogOpen(false)}>Done</Button></DialogFooter></DialogContent></Dialog></>
+  <Dialog open={labelDialogOpen} onOpenChange={(nextOpen) => { setLabelDialogOpen(nextOpen); if (!nextOpen) { setLabelSearch(''); setActiveLabelOption('') } }}><DialogContent className="label-picker-dialog" finalFocus={labelTriggerRef}><DialogHeader><DialogTitle>Choose labels</DialogTitle><DialogDescription>Select one or more existing labels for this policy.</DialogDescription></DialogHeader><Command className="label-command" label="Choose policy labels" shouldFilter value={activeLabelOption} onValueChange={setActiveLabelOption}><label className="label-picker-search"><Search aria-hidden="true" /><Command.Input value={labelSearch} onValueChange={setLabelSearch} placeholder="Search labels…" aria-label="Search labels" /></label><ScrollArea className="label-picker-scroll" viewportClassName="label-picker-viewport"><Command.List className="label-picker-options"><Command.Empty className="label-picker-no-results">{labels.length ? 'No labels match your search.' : 'No labels yet. Use the settings button to create one.'}</Command.Empty><Command.Group>{pickerLabels.map((label) => { const selected = currentLabels.some((other) => labelNameKey(other) === labelNameKey(label)); const record = labelRecords.find((other) => other.name === label); return <Command.Item value={label} key={label} aria-pressed={selected} onSelect={() => toggleLabel(label)} className="label-picker-option"><span className={`label-picker-check ${selected ? 'is-selected' : ''}`}>{selected && <Check aria-hidden="true" />}</span><LabelDot name={label} color={record?.color} /><span className="label-picker-text"><span>{label}</span>{record?.description && <small>{record.description}</small>}</span></Command.Item> })}</Command.Group></Command.List></ScrollArea><div className="label-picker-keyboard"><span><kbd><ArrowUp /></kbd><kbd><ArrowDown /></kbd> navigate</span><span><kbd><CornerDownLeft /></kbd> toggle</span><kbd>ESC</kbd></div></Command><DialogFooter className="label-picker-footer"><span>{oneSpelling(currentLabels).length} selected</span><Button type="button" onClick={() => setLabelDialogOpen(false)}>Done</Button></DialogFooter></DialogContent></Dialog></>
 }
