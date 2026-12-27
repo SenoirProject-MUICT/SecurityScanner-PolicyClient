@@ -1,6 +1,7 @@
 """The sign-in and password-change limiter: window, reset and key separation, no auth service."""
 
 import asyncio
+import time
 
 import httpx
 import pytest
@@ -55,6 +56,18 @@ def fake_supabase(password: str = "right-password"):
         return SESSION
 
     return auth_request
+
+
+def fake_password_check(monkeypatch, calls: list | None = None, password: str = "right-password"):
+    """The database's answer about an account's current password."""
+
+    def matches(user_id, given):
+        if calls is not None:
+            calls.append(given)
+            time.sleep(0.01)  # so a burst really overlaps
+        return given == password
+
+    monkeypatch.setattr(auth_routes.passwords, "current_password_matches", matches)
 
 
 def attempt(client, email: str, password: str = "nope"):
@@ -232,11 +245,12 @@ def test_one_address_cannot_walk_through_every_account(client, monkeypatch):
 
 
 def test_ten_wrong_current_passwords_then_a_429(client, monkeypatch):
-    monkeypatch.setattr(auth_routes, "_auth_request", fake_supabase("right-password"))
+    fake_password_check(monkeypatch)
 
     async def never(*args, **kwargs):
-        raise AssertionError("a wrong current password must not reach the update")
+        raise AssertionError("a wrong current password must not reach Auth")
 
+    monkeypatch.setattr(auth_routes, "_auth_request", never)
     monkeypatch.setattr(auth_routes, "_admin_auth_request", never)
 
     for _ in range(PER_USER):
@@ -244,7 +258,7 @@ def test_ten_wrong_current_passwords_then_a_429(client, monkeypatch):
             CHANGE, json={"currentPassword": "nope", "newPassword": "new-password-1"}
         )
         assert response.status_code == 400
-        assert response.json() == {"detail": "Current password is incorrect."}
+        assert response.json()["detail"] == "Current password is incorrect."
 
     limited = client.post(CHANGE, json={"currentPassword": "nope", "newPassword": "new-password-1"})
     assert limited.status_code == 429
@@ -254,15 +268,10 @@ def test_ten_wrong_current_passwords_then_a_429(client, monkeypatch):
 
 def test_a_successful_password_change_clears_the_account_counter(client, monkeypatch):
     async def auth_request(method, path, *, json=None, access_token=None):
-        if json and json.get("password") == "right-password":
-            return SESSION
-        raise HTTPException(status_code=400, detail="Invalid login credentials")
-
-    async def admin(method, path, *, json=None):
         return {}
 
+    fake_password_check(monkeypatch)
     monkeypatch.setattr(auth_routes, "_auth_request", auth_request)
-    monkeypatch.setattr(auth_routes, "_admin_auth_request", admin)
 
     for _ in range(PER_USER - 1):
         response = client.post(
@@ -319,9 +328,9 @@ def test_a_concurrent_sign_in_burst_reaches_upstream_at_most_the_limit(client, m
     assert statuses.count(429) == PER_EMAIL * 4
 
 
-def test_a_concurrent_password_change_burst_reaches_upstream_at_most_the_limit(client, monkeypatch):
+def test_a_concurrent_password_change_burst_checks_at_most_the_limit(client, monkeypatch):
     calls: list = []
-    monkeypatch.setattr(auth_routes, "_auth_request", slow_upstream(calls))
+    fake_password_check(monkeypatch, calls)
 
     statuses = asyncio.run(
         burst(CHANGE, {"currentPassword": "nope", "newPassword": "new-password-1"}, PER_USER * 5)
@@ -360,6 +369,8 @@ def test_a_401_counts_as_a_failed_sign_in(client, monkeypatch):
 
 @pytest.mark.parametrize("status", [500, 503, 429])
 def test_upstream_errors_do_not_count_as_failed_password_changes(client, monkeypatch, status):
+    # A database that cannot check the password leaves it to an Auth sign-in, which can fail.
+    monkeypatch.setattr(auth_routes.passwords, "current_password_matches", lambda *_: None)
     monkeypatch.setattr(auth_routes, "_auth_request", slow_upstream([], status))
 
     for _ in range(PER_USER + 5):

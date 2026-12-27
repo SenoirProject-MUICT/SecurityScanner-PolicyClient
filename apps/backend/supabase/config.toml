@@ -14,3 +14,8 @@ port = 54323
 
 [local_smtp]
 port = 54324
+
+# Changing your own password needs the current one. A stack that is already running reads this after
+# "pnpm stop" and "pnpm start"; its data is kept.
+[auth.email]
+require_current_password = true
