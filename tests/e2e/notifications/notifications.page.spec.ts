@@ -81,6 +81,40 @@ test.describe('notifications page', () => {
     await expect(page.locator('.ntf-row')).toHaveCount(4)
   })
 
+  test('an end-date reminder shows the date first, the author note, and opens the policy @regression', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const workspace = { id: 'ws-acme', name: 'Northwind Security' }
+    await seedNotifications(page, [
+      {
+        type: 'workspace.policy_ending_soon',
+        title: 'Policy ends 10 Jan 2027: “Access reviews every quarter”',
+        body: 'You wrote this policy. Edit it to choose a new end date, or let it end.',
+        link: '/policies/policy-1',
+        workspace,
+        data: { policy_id: 'policy-1', policy: 'Access reviews every quarter', end_date: '10 Jan 2027', effective_until: '2027-01-10', days_before: 14 },
+      },
+      {
+        type: 'workspace.policy_ending_soon',
+        title: 'Policy ends 28 Dec 2026: “Contractor access to staging”',
+        body: 'Edit it to choose a new end date, or let it end.',
+        link: '/policies/policy-2',
+        minutesAgo: 10,
+        workspace,
+        data: { policy_id: 'policy-2', policy: 'Contractor access to staging', end_date: '28 Dec 2026', effective_until: '2026-12-28', days_before: 1 },
+      },
+    ])
+    const { workspaceId } = await openMockWorkspace(page, { path: '/notifications' })
+    const author = page.locator('.ntf-row').filter({ hasText: 'Policy ends 10 Jan 2027' })
+    await expect(author).toContainText('Policy ends 10 Jan 2027: “Access reviews every quarter”')
+    await expect(author).toContainText('You wrote this policy. Edit it to choose a new end date, or let it end.')
+    const admin = page.locator('.ntf-row').filter({ hasText: 'Policy ends 28 Dec 2026' })
+    await expect(admin).toContainText('Edit it to choose a new end date, or let it end.')
+    await expect(admin).not.toContainText('You wrote this policy.')
+    await author.getByRole('link').click()
+    await expect(page).toHaveURL(new RegExp(`/${workspaceId}/policies/policy-1$`))
+    await expect(page.getByRole('heading', { name: 'Policy not found' })).toBeVisible()
+  })
+
   test('an empty filter offers Show all, which clears the filters @regression', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await seedNotifications(page, [{ title: 'Only read', read: true }])

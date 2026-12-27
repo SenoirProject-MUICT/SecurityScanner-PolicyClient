@@ -1,6 +1,6 @@
 import type { RuleRole } from './types'
 
-/** Plain-language wording for the nine configurable workspace events. The server only sends the type. */
+/** Plain-language wording for the ten configurable workspace events. The server only sends the type. */
 export const eventCopy: Record<string, { label: string; tip: string }> = {
   'workspace.member_joined': { label: 'A member joins', tip: 'Someone accepts an invitation or uses a join code and becomes a member of this workspace.' },
   'workspace.member_left': { label: 'A member leaves', tip: 'A member leaves the workspace, or the Owner removes them.' },
@@ -11,6 +11,7 @@ export const eventCopy: Record<string, { label: string; tip: string }> = {
   'workspace.pr_needs_attention': { label: 'A pull request needs review', tip: 'The scanner flagged something on a pull request, and a person needs to decide what is safe.' },
   'workspace.pr_opened': { label: 'A pull request is opened', tip: 'A new pull request appears in a connected repository. This can be busy, so it is off by default.' },
   'workspace.policy_changed': { label: 'A policy is changed', tip: 'Someone edits, publishes or deactivates a policy. This can be busy, so it is off by default.' },
+  'workspace.policy_ending_soon': { label: 'A policy is about to end', tip: 'Sent 14 days and 1 day before a policy ends. The person who wrote it always gets it, unless they turned off workspace notifications.' },
 }
 
 export const roleCopy: Record<RuleRole, { label: string; tip: string }> = {

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-/** The nine workspace events an Owner can configure, with the wording the screen shows. */
+/** The ten workspace events an Owner can configure, with the wording the screen shows. */
 export const ruleEvents = [
   { type: 'workspace.member_joined', label: 'A member joins', allowed: ['Owner', 'Security admin', 'Reviewer'], defaults: ['Owner'] },
   { type: 'workspace.member_left', label: 'A member leaves', allowed: ['Owner', 'Security admin', 'Reviewer'], defaults: ['Owner'] },
@@ -11,6 +11,7 @@ export const ruleEvents = [
   { type: 'workspace.pr_needs_attention', label: 'A pull request needs review', allowed: ['Owner', 'Security admin', 'Reviewer'], defaults: ['Owner', 'Security admin'] },
   { type: 'workspace.pr_opened', label: 'A pull request is opened', allowed: ['Owner', 'Security admin', 'Reviewer'], defaults: [] },
   { type: 'workspace.policy_changed', label: 'A policy is changed', allowed: ['Owner', 'Security admin', 'Reviewer'], defaults: [] },
+  { type: 'workspace.policy_ending_soon', label: 'A policy is about to end', allowed: ['Owner', 'Security admin'], defaults: ['Owner', 'Security admin'] },
 ] as const
 
 /** Flags the mock client reads from this tab's sessionStorage: a slow, failing, forbidden or empty request. Call before the page loads. */

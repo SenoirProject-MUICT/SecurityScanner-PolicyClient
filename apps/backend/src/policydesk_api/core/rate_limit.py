@@ -9,6 +9,7 @@ processes; see the "Sign-in rate limiting" section in docs/operating.md and apps
 from __future__ import annotations
 
 import math
+import threading
 import time
 from collections import deque
 from collections.abc import Callable
@@ -100,6 +101,19 @@ class RateLimiter:
             del self._attempts[key]
 
 
+_reserve_lock = threading.Lock()
+
+
+def reserve(limiter: RateLimiter, key: str, limit: int, detail: str) -> None:
+    """Count one use, or refuse with 429 and the seconds to wait. Two requests in different threads
+    cannot both take the last one."""
+    with _reserve_lock:
+        wait = limiter.retry_after(key, limit)
+        if wait is not None:
+            raise HTTPException(status_code=429, detail=detail, headers={"Retry-After": str(wait)})
+        limiter.record(key)
+
+
 @lru_cache
 def get_sign_in_limiter() -> RateLimiter:
     settings = get_settings()
@@ -160,6 +174,15 @@ def get_audit_export_limiter() -> BoundedRateLimiter:
     settings = get_settings()
     return BoundedRateLimiter(
         settings.audit_export_window_seconds, settings.rate_limit_max_tracked_keys
+    )
+
+
+@lru_cache
+def get_policy_export_limiter() -> BoundedRateLimiter:
+    """Policy exports per person and workspace (see `services.policy_export`)."""
+    settings = get_settings()
+    return BoundedRateLimiter(
+        settings.policy_export_window_seconds, settings.rate_limit_max_tracked_keys
     )
 
 

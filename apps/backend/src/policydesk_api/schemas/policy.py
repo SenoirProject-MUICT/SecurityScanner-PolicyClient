@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -325,6 +326,19 @@ class PolicyPublishInput(BaseModel):
     @classmethod
     def _valid_local_date(cls, value: str | None) -> str | None:
         return _validate_local_date(value)
+
+
+class PolicyExportInput(PolicyPublishInput):
+    """Which policies go into an export, and the caller's calendar date (for "Starts" and
+    "Ended"). An unknown field is refused: a misspelt `policyIds` must not export everything."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    policy_ids: list[UUID] | None = Field(
+        default=None,
+        min_length=1,
+        description="The policies to export: the ones on screen or picked. Leave out for all.",
+    )
 
 
 class ApprovalDecisionInput(BaseModel):
