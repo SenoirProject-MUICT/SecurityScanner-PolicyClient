@@ -46,7 +46,7 @@ retry_pull() {
 }
 
 step 'Build the images'
-retry_pull compose pull --quiet --ignore-buildable
+retry_pull compose pull --quiet db auth storage rest router
 retry_pull compose build --quiet
 step 'Start everything and wait until it is healthy'
 compose up -d --wait --wait-timeout 300

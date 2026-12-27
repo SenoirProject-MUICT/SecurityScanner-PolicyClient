@@ -141,3 +141,10 @@ test('official base images come from Docker Hub, where CI can sign in', () => {
     [...read(`deploy/${name}/Dockerfile`).matchAll(/^FROM (\S+)/gm)].map(match => match[1]))
   for (const image of [...bases, compose.services.router.image]) assert.match(image, /^docker\.io\/library\//)
 })
+
+// jobs runs the API image without building it, so "pull what cannot be built" would ask a registry for it.
+test('the stack check pulls exactly the copied images, by name', () => {
+  const named = read('deploy/ci/stack.sh').match(/^retry_pull compose pull --quiet (.+)$/m)?.[1].split(' ')
+  const copied = services.filter(([, service]) => !service.image.startsWith('${ZENTRA_')).map(([name]) => name)
+  assert.deepEqual(named?.toSorted(), copied.toSorted())
+})
