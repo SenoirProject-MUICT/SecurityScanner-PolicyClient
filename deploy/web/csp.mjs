@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 export function contentSecurityPolicy(html) {
-  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script\b[^>]*>/gi)]
     .map(([, body]) => `'sha256-${createHash('sha256').update(body).digest('base64')}'`)
   return [
     "default-src 'self'",

@@ -13,9 +13,14 @@ test('allows each inline script by its hash and no other inline script', () => {
   assert.equal(scripts, `script-src 'self' ${hash('\n  one()\n')} ${hash('two()')}`)
 })
 
+test('finds inline scripts however a browser lets the tags be written', () => {
+  const scripts = directive(contentSecurityPolicy('<SCRIPT>one()</SCRIPT ><script>two()</script\n x>'), 'script-src')
+  assert.equal(scripts, `script-src 'self' ${hash('one()')} ${hash('two()')}`)
+})
+
 test('allows the real theme script of the app', () => {
   const html = readFileSync(new URL('../../apps/client/index.html', import.meta.url), 'utf8')
-  const body = html.match(/<script>([\s\S]*?)<\/script>/)[1]
+  const body = html.slice(html.indexOf('<script>') + '<script>'.length, html.indexOf('</script>'))
   assert.ok(directive(contentSecurityPolicy(html), 'script-src').includes(hash(body)))
 })
 
