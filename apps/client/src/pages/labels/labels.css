@@ -135,7 +135,7 @@
 /* On a phone the windows are sheets at the bottom. */
 @media (max-width: 767px) {
   .labels-window[data-slot] { top: auto; bottom: 0; left: 0; width: 100%; max-width: none; max-height: 92dvh; overflow-y: auto; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; translate: none; }
-  .labels-window [data-slot="alert-dialog-footer"], .labels-window-actions { flex-direction: column-reverse; align-items: stretch; margin-inline: 0; margin-bottom: 0; }
+  .labels-window [data-slot="alert-dialog-footer"], .labels-window-actions { flex-direction: column-reverse; align-items: stretch; }
   .labels-window [data-slot="alert-dialog-footer"] > button, .labels-window-actions > button { min-height: 44px; margin: 0; text-align: center; }
   .labels-window-option { min-height: 44px; }
   .labels-window-search input { height: 44px; font-size: 16px; }
@@ -166,7 +166,7 @@
 .labels-choose-option input { width: 16px; height: 16px; margin: 0; accent-color: var(--text-primary); }
 .labels-choose-option > span { display: grid; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .labels-choose-note { color: var(--text-muted); font-size: 12.5px; font-weight: 400; }
-.labels-choose-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; padding: 12px 20px max(14px, env(safe-area-inset-bottom)); color: var(--text-muted); font-size: 13px; border-top: 1px solid var(--border-subtle); }
+.labels-choose-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; padding: 12px 20px max(14px, env(safe-area-inset-bottom)); color: var(--text-muted); background: var(--popover); font-size: 13px; }
 .labels-choose-foot > .labels-form-error { flex-basis: 100%; }
 @media (max-width: 767px) {
   .labels-choose-search input { height: 44px; }

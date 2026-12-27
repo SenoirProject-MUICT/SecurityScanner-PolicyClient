@@ -123,7 +123,7 @@
 .audit-hint { margin: 8px 0 0; color: var(--text-muted); font-size: 12.5px; }
 .audit-date-error { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 0; color: var(--danger-text); font-size: 12.5px; }
 .audit-date-error > svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
-.audit-sheet-actions { flex: none; flex-direction: row; justify-content: space-between; border-top: 1px solid var(--border-subtle); }
+.audit-sheet-actions { flex: none; flex-direction: row; justify-content: space-between; background: var(--popover); }
 
 /* The download box: a popover, or a sheet from the bottom on phones. */
 .audit-download[data-slot="popover-content"] { width: min(340px, calc(100vw - 32px)); gap: 10px; padding: 16px; }

@@ -79,6 +79,6 @@
 
 @media (max-width: 480px) {
   .policy-dialog { max-height: calc(100dvh - 24px); }
-  .policy-dialog-footer { margin: 0; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); }
+  .policy-dialog-footer { padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); }
   .policy-dialog-footer button:not(.dialog-submit) { height: 44px; flex: 1 1 0; }
 }

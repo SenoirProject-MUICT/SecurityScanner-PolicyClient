@@ -148,7 +148,7 @@
 .policy-sheet-row > svg { width: 20px; height: 20px; color: var(--text-secondary); }
 .policy-sheet-row.is-danger,
 .policy-sheet-row.is-danger > svg { color: var(--danger-text); }
-.policy-actions-footer { padding: 8px 20px calc(16px + env(safe-area-inset-bottom)); border: 0; }
+.policy-actions-footer { padding: 8px 20px calc(16px + env(safe-area-inset-bottom)); }
 .policy-actions-footer > button { width: 100%; height: 44px; justify-content: center; }
 
 .context-menu-danger[data-slot="context-menu-item"],
@@ -258,7 +258,7 @@
 .policy-filter-more { padding: 6px 8px; color: var(--text-muted); background: transparent; border: 0; cursor: pointer; font-size: 13px; text-align: left; }
 .policy-filter-more:hover { color: var(--text-primary); }
 .policy-filter-empty { margin: 4px 8px; color: var(--text-muted); font-size: 13px; }
-.policy-filter-footer { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-subtle); }
+.policy-filter-footer { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px calc(14px + env(safe-area-inset-bottom)); background: var(--surface-raised); }
 .policy-filter-clear-link { padding: 0; color: var(--text-secondary); background: transparent; border: 0; cursor: pointer; font-size: 13.5px; text-decoration: underline; text-underline-offset: 2px; }
 .policy-filter-clear-link:disabled { color: var(--text-muted); cursor: not-allowed; opacity: 0.6; text-decoration: none; }
 .policy-filter-apply { margin-left: auto; }
