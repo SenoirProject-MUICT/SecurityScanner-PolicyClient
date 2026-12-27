@@ -1,6 +1,6 @@
 // `pnpm start`: install what is missing, start local Supabase, write missing settings into the .env
-// files, apply pending migrations, then run the API and the web client. Safe to run every time.
-// An apps/backend/.env that points at a hosted Supabase is respected: the database is never touched.
+// files, apply pending migrations, then run the API, scheduled jobs and web client. Safe to run every time.
+// An apps/backend/.env that points at a hosted Supabase is respected: no database migrations are applied.
 // `--lan` also serves the web client and API to this network; the database stays on this computer.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -18,7 +18,7 @@ if (options.help) {
 
   --lan           Also serve the web client and API to your network, for phones and other computers
   --lan-ip <ip>   Like --lan, using this address of this computer
-  --setup-only    Install, configure and start the database, but do not run the API and web client`)
+  --setup-only    Install, configure and start the database, but do not run the API, scheduled jobs or web client`)
   process.exit(0)
 }
 const addresses = lanAddresses()
@@ -232,10 +232,14 @@ async function runApplication() {
   }
   takeRequest()
 
-  step('Starting the API and the web client (Ctrl+C to stop)')
+  step('Starting the API, scheduled jobs and web client (Ctrl+C to stop)')
+  const jobs = spawn(venvPython, ['-m', 'policydesk_api.jobs.runner', '--stop-on-stdin-close'], {
+    cwd: backend, stdio: ['pipe', 'inherit', 'inherit'], env: { ...apiEnv, PYTHONPATH: path.join(backend, 'src') },
+  })
   const children = [
     spawn(venvPython, ['-m', 'uvicorn', 'policydesk_api.main:app', '--app-dir', 'src', '--reload', '--reload-dir', 'src', '--no-proxy-headers', '--host', apiHost, '--port', api.port], { cwd: backend, stdio: 'inherit', env: apiEnv }),
     spawn(process.execPath, [vite, ...webArgs, '--port', web.port, '--strictPort', '--clearScreen', 'false'], { cwd: client, stdio: 'inherit', env: webEnv }),
+    jobs,
   ]
 
   let stopping = false
@@ -247,6 +251,10 @@ async function runApplication() {
     process.exitCode = code
     for (const child of children) {
       if (child.exitCode !== null || !child.pid) continue
+      if (child === jobs) {
+        jobs.stdin.end()
+        continue
+      }
       // Windows has no signals; end the whole tree so the reload worker does not keep the port.
       if (isWindows) spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
       else child.kill('SIGTERM')
@@ -258,6 +266,7 @@ async function runApplication() {
     child.on('close', () => {
       stop(1)
       running -= 1
+      // All children, including any draining jobs, must close before the updater can migrate.
       if (running === 0 && updating) handOver({ apiPort: api.port, appOrigin: new URL(appUrl).origin })
       else if (running === 0 && !hosted) console.log('\nThe application stopped. Local Supabase is still running; "pnpm stop" stops it and keeps your data.')
     })

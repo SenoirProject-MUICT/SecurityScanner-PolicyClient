@@ -92,7 +92,7 @@ One command starts the whole app. The Platform owner can update it from inside t
 - **No password recovery, and no invitation emails.** Invitations show inside the app.
 - **GitHub only.**
 - **The audit log’s lock has limits.** A database administrator can remove it. If a failed update is undone by restoring the database backup, entries made after that backup are lost.
-- Training samples get their file text from a [job you schedule](apps/backend/README.md#training-data-capture).
+- Training samples get their file text from the [scheduled capture job](apps/backend/README.md#training-data-capture).
 
 ## The scanner
 

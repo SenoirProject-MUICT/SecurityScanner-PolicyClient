@@ -8,7 +8,7 @@ The local setup is meant for your own computer and, with `--lan`, a network you 
 
 ## Use a hosted Supabase
 
-You do not need Docker for this. Put your project's settings in `apps/backend/.env`, apply the migrations yourself, then run `pnpm start`. When `POLICYDESK_SUPABASE_URL` is not a local address, `pnpm start` runs only the API and web client and never changes the database. Follow [the hosted setup steps](supabase-setup.md).
+You do not need Docker for this. Put your project's settings in `apps/backend/.env`, apply the migrations yourself, then run `pnpm start`. When `POLICYDESK_SUPABASE_URL` is not a local address, `pnpm start` runs the API, web client and scheduled jobs against that project without applying migrations. Follow [the hosted setup steps](supabase-setup.md).
 
 ## Platform owner and the setup code
 

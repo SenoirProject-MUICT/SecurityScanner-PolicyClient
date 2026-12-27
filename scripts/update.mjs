@@ -7,7 +7,7 @@ import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileS
 import { createServer } from 'node:http'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { backend, client, destructiveMigrations, isListening, isLocalUrl, pnpmCommand, redact, root, runSupabase, settingReader, venvPython } from './lib.mjs'
+import { backend, client, destructiveMigrations, isListening, isLocalUrl, isWindows, pnpmCommand, redact, root, runSupabase, settingReader, venvPython } from './lib.mjs'
 import { backupDir, lockFile, logFile, prepareUpdateDir, readStatus, updaterRunning, writeStatus } from './update-state.mjs'
 
 const DEFAULT_REPOSITORY = 'SenoirProject-MUICT/SecurityScanner-PolicyClient'
@@ -101,9 +101,11 @@ async function update() {
     if (compare(release.tag_name, `v${currentVersion()}`) <= 0) return console.log(`v${currentVersion()} is up to date.`)
     tag = release.tag_name
   }
-  if (!options.supervised) await requireStoppedApp()
+  // The supervisor waits for the API, web client and jobs runner to exit before it starts us.
+  await requireStoppedApp()
   lock()
   let server
+  let resumeJobs
   try {
     const from = currentVersion()
     status = {
@@ -118,7 +120,7 @@ async function update() {
     server = options.supervised ? await serveProgress() : null
     log(`Updating v${from} → ${tag} from ${repository}`)
     try {
-      await applyRelease(tag)
+      await applyRelease(tag, async () => { resumeJobs = await pauseJobs() })
     } catch (error) {
       await undo(error)
       return
@@ -134,20 +136,44 @@ async function update() {
     }
     save()
   } finally {
+    await resumeJobs?.()
     await closeServer(server)
     rmSync(lockFile, { force: true })
   }
 }
 
-async function applyRelease(tag) {
+// Hold the scheduler's locks through migrations and any database restore. Keep the process
+// outside the terminal signal group so an interrupted updater can finish its rollback first.
+async function pauseJobs() {
+  const child = spawn(venvPython, ['-m', 'policydesk_api.jobs.runner', '--hold-for-update'], {
+    cwd: backend, stdio: ['pipe', 'pipe', 'inherit'], detached: !isWindows,
+    env: { ...process.env, PYTHONPATH: path.join(backend, 'src') },
+  })
+  const closed = new Promise((resolve) => child.once('close', resolve))
+  await new Promise((resolve, reject) => {
+    const unavailable = () => reject(new Error('Could not pause scheduled jobs. Stop any separate job runner or cron job and try the update again.'))
+    child.stdout.once('data', resolve)
+    child.once('error', unavailable)
+    child.once('close', unavailable)
+  })
+  return async () => {
+    child.stdin.end()
+    await closed
+  }
+}
+
+async function applyRelease(tag, pauseScheduledJobs) {
   let plan
   await step('check', async () => {
     plan = await preflight(tag, { fromApp: options.supervised })
     status.previous = plan.previous
     const needsDatabase = plan.migrations.length > 0 && !hostedDatabase
     if (!needsDatabase) status.steps = status.steps.filter(({ id }) => id !== 'backup' && id !== 'migrate')
-    // Started with the current version's migrations, before anything changes.
-    else if (!databaseRunning()) await mustRun('Starting the local database', process.execPath, [path.join(root, 'scripts', 'start.mjs'), '--setup-only'])
+    else {
+      await pauseScheduledJobs()
+      // Started with the current version's migrations, before anything changes.
+      if (!databaseRunning()) await mustRun('Starting the local database', process.execPath, [path.join(root, 'scripts', 'start.mjs'), '--setup-only'])
+    }
   })
   await step('download', async () => {
     // --no-overwrite-ignore: a release can never replace an ignored file such as .env.
@@ -328,15 +354,18 @@ async function rollback() {
 async function recover() {
   status = readStatus()
   if (!status || !['running', 'restarting', 'rollback-failed'].includes(status.state)) return console.log('There is no unfinished update to undo.')
-  if (!options.supervised) await requireStoppedApp()
+  // The supervisor waits for the API, web client and jobs runner to exit before it starts us.
+  await requireStoppedApp()
   lock()
   let server
+  let resumeJobs
   try {
     status.state = 'running'
     status.token = process.env.POLICYDESK_UPDATE_TOKEN || status.token
     save()
     server = options.supervised ? await serveProgress() : null
     try {
+      if (status.dbChanged && status.backup) resumeJobs = await pauseJobs()
       const reason = options.supervised ? `v${status.to} did not start.` : 'The update did not finish.'
       log(`\n${reason}`)
       await rollback()
@@ -349,6 +378,7 @@ async function recover() {
     }
     save()
   } finally {
+    await resumeJobs?.()
     await closeServer(server)
     rmSync(lockFile, { force: true })
   }

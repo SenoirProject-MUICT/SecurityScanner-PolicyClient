@@ -24,7 +24,7 @@ With Python 3.12 or newer installed, run from the repository root:
 pnpm start
 ```
 
-Because the Supabase URL is not a local address, this installs the dependencies and runs the API and web client without Docker and without changing the database. Apply the schema (below) before signing in.
+Because the Supabase URL is not a local address, this installs the dependencies and runs the API, web client and [scheduled jobs](../apps/backend/README.md#scheduled-jobs) without Docker or applying migrations. Apply the schema (below) before signing in.
 
 The API starts at `http://localhost:8000`; its documentation is at `http://localhost:8000/docs`.
 

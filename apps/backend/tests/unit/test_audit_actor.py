@@ -442,7 +442,10 @@ def test_the_database_learns_only_whether_a_note_was_written(supabase, note, has
         (reconcile_scans, "reconcile_all"),
     ],
 )
-def test_scheduled_jobs_act_as_the_system(supabase, monkeypatch, job, target):
+def test_scheduled_jobs_act_as_the_system(supabase, monkeypatch, tmp_path, job, target):
+    monkeypatch.setattr(job.runtime, "state_directory", lambda: tmp_path)
+    monkeypatch.setattr(job.runtime, "ready", lambda name: True)
+
     def work():
         write("job")
         return {"connections": 0, "failed": 0} if job is reconcile_repositories else 0
