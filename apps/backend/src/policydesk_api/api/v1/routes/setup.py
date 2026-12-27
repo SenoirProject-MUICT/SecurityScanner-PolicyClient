@@ -14,7 +14,7 @@ class SetupCodeInput(BaseModel):
 
 
 def _client_address(request: Request) -> str:
-    # The socket peer, as for sign-in: proxy headers are not trusted.
+    # As for sign-in: the socket peer, or the visitor named by the trusted web server (main.py).
     return request.client.host if request.client else "unknown"
 
 

@@ -22,7 +22,7 @@ A key is a bearer secret: anyone who can read one request can replay it. The API
 
 ## Client address and proxy headers
 
-Limits and logs use the address of the socket peer. `pnpm start` and `pnpm backend` run uvicorn with `--no-proxy-headers`, so a caller cannot choose its own address with `X-Forwarded-For`. If you run uvicorn another way, do not enable proxy headers for traffic that reaches the API directly; trust forwarded headers only from a proxy you operate that overwrites them (`--forwarded-allow-ips` set to that proxy's address, never `*`).
+Limits and logs use the address of the socket peer. The one exception is a server install: the API takes the visitor's address and "this was HTTPS" from the web server set in `POLICYDESK_TRUSTED_WEB_SERVER`, and from nobody else (see "Server installs" in `apps/backend/README.md`). `pnpm start` and `pnpm backend` run uvicorn with `--no-proxy-headers`, so a caller cannot choose its own address with `X-Forwarded-For`. If you run uvicorn another way, do not enable proxy headers for traffic that reaches the API directly; trust forwarded headers only from a proxy you operate that overwrites them (`--forwarded-allow-ips` set to that proxy's address, never `*`).
 
 ## Operations notes
 

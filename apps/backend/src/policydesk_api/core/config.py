@@ -1,9 +1,24 @@
+import ipaddress
 from functools import lru_cache
+from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from policydesk_api.core.version import APP_VERSION
+
+
+def _is_this_computer(host: str) -> bool:
+    name = host.rstrip(".")
+    if name == "localhost" or name.endswith(".localhost"):
+        return True
+    try:
+        address = ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    address = getattr(address, "ipv4_mapped", None) or address
+    return address.is_loopback or address.is_unspecified
 
 
 class Settings(BaseSettings):
@@ -89,13 +104,82 @@ class Settings(BaseSettings):
     update_blocked: str = ""
     update_node: str = ""
     jobs_state_dir: str = ""
+    # "server" is a company install. Unset, this is a copy run from code, as with `pnpm start`.
+    install_kind: Literal["trial", "server"] = "trial"
+    # How browsers reach a server: an automatic certificate, the company's certificate files,
+    # Zentra's own certificate, the company's proxy, or plain HTTP.
+    connection: Literal["auto", "files", "own", "proxy", "http"] | None = None
+    # The only peer whose X-Forwarded-For and X-Forwarded-Proto headers are believed.
+    trusted_web_server: str | None = None
+    # Whether GitHub gets a webhook. Unset, the connection type decides (github_app_setup).
+    github_webhooks: bool | None = None
 
     model_config = SettingsConfigDict(
         env_prefix="POLICYDESK_",
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # A start-up error must not print the settings it was given: they hold keys.
+        hide_input_in_errors=True,
     )
+
+    @field_validator(
+        "install_kind", "connection", "trusted_web_server", "github_webhooks", mode="before"
+    )
+    @classmethod
+    def _empty_is_unset(cls, value, info):
+        if value == "":
+            return "trial" if info.field_name == "install_kind" else None
+        return value
+
+    @field_validator("trusted_web_server")
+    @classmethod
+    def _one_address(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            address = ipaddress.ip_address(value)
+        except ValueError:
+            address = None
+        if address is None or address.is_unspecified:
+            raise ValueError(
+                "POLICYDESK_TRUSTED_WEB_SERVER must be the one IP address of the web server."
+            )
+        return str(address)
+
+    @model_validator(mode="after")
+    def _check_server(self):
+        if self.install_kind != "server":
+            if self.connection:
+                raise ValueError(
+                    "POLICYDESK_CONNECTION is only for a server install. "
+                    "Set POLICYDESK_INSTALL_KIND=server too."
+                )
+            return self
+        if not self.connection:
+            raise ValueError("A server install needs POLICYDESK_CONNECTION.")
+        if not self.trusted_web_server:
+            raise ValueError("A server install needs POLICYDESK_TRUSTED_WEB_SERVER.")
+        # Links, callbacks and the "needs HTTPS" rules read these. A missing one would keep its
+        # localhost default, which must never pass for this server's address.
+        scheme = "http" if self.connection == "http" else "https"
+        for name, value in (
+            ("POLICYDESK_APP_BASE_URL", self.app_base_url),
+            ("POLICYDESK_API_BASE_URL", self.api_base_url),
+        ):
+            address = urlsplit(value)
+            if (
+                address.scheme not in {"http", "https"}
+                or not address.hostname
+                or _is_this_computer(address.hostname)
+            ):
+                raise ValueError(f"{name} must be the address people use to reach this server.")
+            if address.scheme != scheme:
+                raise ValueError(
+                    f"{name} must start with {scheme}:// "
+                    f"because POLICYDESK_CONNECTION is {self.connection}."
+                )
+        return self
 
     @field_validator("github_app_private_key")
     @classmethod

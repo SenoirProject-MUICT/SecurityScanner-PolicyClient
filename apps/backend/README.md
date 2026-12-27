@@ -67,7 +67,15 @@ Follow [Install and run Zentra](../../docs/install.md); from the repository root
 pnpm start
 ```
 
-It creates `apps/backend/.venv`, installs the API with pip, starts local Supabase, fills in missing settings, applies migrations, and runs the API and web client. You can also use `uv sync --project apps/backend` if you prefer uv.
+It creates `apps/backend/.venv`, installs the API with pip, starts local Supabase, fills in missing settings, applies migrations, and runs the API and web client. You can also use `uv sync --project apps/backend` if you prefer uv (it does not read `requirements.lock`).
+
+### Python versions
+
+`requirements.lock` fixes the version of every Python package for `pnpm start`, updates and CI. After changing dependencies in `pyproject.toml`, rewrite it with the command below; versions already in the file stay, and `--upgrade-package <name>` moves one.
+
+```sh
+uv pip compile apps/backend/pyproject.toml --group apps/backend/pyproject.toml:dev --universal --python-version 3.12 --no-annotate --custom-compile-command "see Python versions in apps/backend/README.md" -o apps/backend/requirements.lock
+```
 
 The API is available at `http://127.0.0.1:8000`; interactive docs are at `/docs`. Configure optional settings in `apps/backend/.env` based on `.env.example`. CORS defaults to the Vite development origin.
 
@@ -76,6 +84,22 @@ The client only needs `VITE_API_BASE_URL`; it does not need Supabase credentials
 The Platform owner saves email (SMTP) services under `/api/v1/platform/email`: several can be kept, one is in use, and switching to a service needs a successful test of it. Nothing sends email yet. Saving a service needs `POLICYDESK_APP_BASE_URL` to be an https address or one on this computer (otherwise `409 https_required`); listing, deleting and turning off work either way. A new server name for an `other` service needs its username and key again. The SMTP login and key are encrypted with `POLICYDESK_EMAIL_ENCRYPTION_KEY` (the join-code key or service role key if unset) and are never returned. Set the dedicated key to a stable random secret and back it up; adding it later keeps saved services readable.
 
 Workspace join codes are hashed for validation and encrypted for owner-only reveal. Set `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY` to a stable random secret in each backend environment; if omitted, the service role key is used to derive the encryption key. Keep this secret stable so previously created codes can still be revealed. Apply the `20261020000000_workspace_join_code_recovery.sql` migration before using code reveal in an existing database. Codes created before the migration cannot be recovered because only their hashes were stored.
+
+## Server installs
+
+A company server sets these; `pnpm start`, tests and CI set none of them and behave as before. A wrong or missing value stops the API at start with a message that names the setting.
+
+| Setting | Meaning |
+| --- | --- |
+| `POLICYDESK_INSTALL_KIND=server` | Turns the API documentation pages (`/docs`, `/redoc`, `/openapi.json`) off and requires the next two settings. |
+| `POLICYDESK_CONNECTION` | `auto`, `files`, `own`, `proxy` or `http`. `http` means not encrypted, so email services cannot be saved. |
+| `POLICYDESK_TRUSTED_WEB_SERVER` | The one IP address of the web server in front of the API. Only its `X-Forwarded-For` and `X-Forwarded-Proto` headers are believed. |
+| `POLICYDESK_APP_BASE_URL`, `POLICYDESK_API_BASE_URL` | The addresses people use: `https://` (`http://` when the connection is `http`), never localhost. |
+| `POLICYDESK_GITHUB_WEBHOOKS` | `true` or `false`. Unset, only `auto` gets a webhook. `own` and `http` never do. |
+
+The web server must send the visitor's address as the last `X-Forwarded-For` value. Start uvicorn with `--no-proxy-headers`, as `scripts/run-backend.mjs` does: the API applies the trusted address itself.
+
+`GET /api/v1/health/ready` needs no sign-in and answers `{"status":"ok"}`, or `503` `{"status":"unavailable"}` when the database does not answer. It also answers during maintenance. The Platform owner reads the install kind, connection type and addresses from `GET /api/v1/platform/server`.
 
 ## Sign-in rate limiting
 
