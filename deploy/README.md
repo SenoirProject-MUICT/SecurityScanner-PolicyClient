@@ -20,7 +20,7 @@ Only the `web` container can be reached from outside. Start `compose.yml` togeth
 | `ZENTRA_SITE_ADDRESS` | `SITE_URL` for `auto`, `files` and `own`; `:8080` for `proxy` and `http` |
 | `ZENTRA_DEFAULT_SNI` | The IP address, for `own` with an IP address |
 | `ZENTRA_TRUSTED_PROXY` | Address range the company proxy connects from, as the web container sees it |
-| `ZENTRA_APP_SUBNET`, `ZENTRA_WEB_IP` | Change both if `172.30.0.0/24` is already in use |
+| `ZENTRA_APP_SUBNET`, `ZENTRA_APP_RANGE`, `ZENTRA_WEB_IP` | Change all three if `172.30.0.0/24` is already in use. The web address must be outside the range |
 
 Folders on the server, made before the first start:
 

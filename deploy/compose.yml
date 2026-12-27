@@ -290,5 +290,7 @@ networks:
     ipam:
       config:
         - subnet: ${ZENTRA_APP_SUBNET:-172.30.0.0/24}
+          # Automatic addresses come from here, so none of them can take the web server's fixed one.
+          ip_range: ${ZENTRA_APP_RANGE:-172.30.0.128/25}
   edge: {}
   egress: {}

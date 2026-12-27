@@ -148,3 +148,14 @@ test('the stack check pulls exactly the copied images, by name', () => {
   const copied = services.filter(([, service]) => !service.image.startsWith('${ZENTRA_')).map(([name]) => name)
   assert.deepEqual(named?.toSorted(), copied.toSorted())
 })
+
+// API and Storage start before web and would otherwise be handed its fixed address.
+test('automatic addresses on the app network never include the web server\'s', () => {
+  const fallback = value => value.match(/:-([^}]+)\}/)[1]
+  const number = address => address.split('.').reduce((sum, part) => sum * 256 + Number(part), 0)
+  const [pool] = compose.networks.app.ipam.config
+  assert.ok(pool.ip_range, 'no range for automatic addresses')
+  const [start, bits] = fallback(pool.ip_range).split('/')
+  const web = number(fallback(compose.services.web.networks.app.ipv4_address))
+  assert.ok(web < number(start) || web >= number(start) + 2 ** (32 - bits))
+})
