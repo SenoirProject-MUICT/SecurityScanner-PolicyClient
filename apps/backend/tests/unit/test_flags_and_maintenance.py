@@ -121,7 +121,12 @@ def test_get_features_returns_booleans_only(owner_client, monkeypatch):
     )
     response = client.get("/api/v1/features")
     assert response.status_code == 200
-    assert response.json() == {"draftWithAi": False, "notifications": True}
+    assert response.json() == {
+        "draftWithAi": False,
+        "notifications": True,
+        # No database here, so the registration setting is unreadable and the answer is no.
+        "canCreateWorkspace": False,
+    }
 
 
 def test_unknown_flag_returns_404(owner_client):
@@ -141,13 +146,26 @@ def test_set_flag_strips_control_chars_and_invalidates_cache(owner_client, monke
         calls.append((function, params))
         overrides.clear()
         overrides.append(
-            {"key": params["p_key"], "enabled": params["p_enabled"], "updated_at": "2026-12-18T12:00:00Z"}
+            {
+                "key": params["p_key"],
+                "enabled": params["p_enabled"],
+                "updated_at": "2026-12-18T12:00:00Z",
+            }
         )
-        return {"key": params["p_key"], "enabled": params["p_enabled"], "updatedAt": "2026-12-18T12:00:00Z"}
+        return {
+            "key": params["p_key"],
+            "enabled": params["p_enabled"],
+            "updatedAt": "2026-12-18T12:00:00Z",
+        }
 
     monkeypatch.setattr(feature_flags.repository, "rpc", fake_rpc)
+    monkeypatch.setattr(feature_flags, "can_create_workspace", lambda user_id: False)
 
-    assert client.get("/api/v1/features").json() == {"draftWithAi": True, "notifications": True}
+    assert client.get("/api/v1/features").json() == {
+        "draftWithAi": True,
+        "notifications": True,
+        "canCreateWorkspace": False,
+    }
     response = client.put(
         "/api/v1/platform/flags/draftWithAi",
         json={"enabled": False, "note": "  Waiting\x00 for\nmodel access.  "},
@@ -158,7 +176,11 @@ def test_set_flag_strips_control_chars_and_invalidates_cache(owner_client, monke
     assert calls[0][0] == "set_platform_feature_flag"
     assert calls[0][1]["p_actor"] == owner.id
     assert calls[0][1]["p_note"] == "Waiting for model access."
-    assert client.get("/api/v1/features").json() == {"draftWithAi": False, "notifications": True}
+    assert client.get("/api/v1/features").json() == {
+        "draftWithAi": False,
+        "notifications": True,
+        "canCreateWorkspace": False,
+    }
 
 
 def test_maintenance_validation_rejects_empty_too_long_and_past_back_at(owner_client, monkeypatch):
@@ -178,7 +200,13 @@ def test_maintenance_validation_rejects_empty_too_long_and_past_back_at(owner_cl
 
     empty = client.put(
         "/api/v1/platform/maintenance",
-        json={"enabled": True, "message": "   \x00\n  ", "backAt": None, "note": None, "version": 1},
+        json={
+            "enabled": True,
+            "message": "   \x00\n  ",
+            "backAt": None,
+            "note": None,
+            "version": 1,
+        },
     )
     assert empty.status_code == 422
     assert "message" in empty.json()["detail"]["fields"]

@@ -123,6 +123,14 @@ def get_features() -> dict[str, bool]:
     return dict(values)
 
 
+def can_create_workspace(user_id: str) -> bool:
+    """Read live: a stale or assumed yes must never open a closed installation."""
+    try:
+        return repository.rpc("can_create_workspace", p_user_id=user_id) is True
+    except (APIError, httpx.HTTPError, RuntimeError):
+        return False
+
+
 def set_flag(user: AuthenticatedUser, key: str, enabled: bool, note: str | None = None) -> dict:
     spec = REGISTRY_BY_KEY.get(key)
     if spec is None:

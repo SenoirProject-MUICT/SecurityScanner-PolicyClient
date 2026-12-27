@@ -34,6 +34,14 @@ class AlreadyMemberError(HTTPException):
         self.workspace_id = workspace_id
 
 
+class CodedError(HTTPException):
+    """A refusal whose body also carries a stable code for the app."""
+
+    def __init__(self, status_code: int, code: str, detail: str) -> None:
+        super().__init__(status_code=status_code, detail=detail)
+        self.code = code
+
+
 # The one owner per workspace cannot be removed or demoted; ownership moves
 # only through the transfer-ownership action. The database trigger raises the
 # same message, so API and REST writes agree.
@@ -460,55 +468,51 @@ def _create_workspace(admin: Any, user: AuthenticatedUser, name: str | None) -> 
     cleaned = (name or "").strip()
     if not cleaned or len(cleaned) > 100:
         raise HTTPException(status_code=422, detail="Enter a workspace name up to 100 characters.")
-    active_memberships = (
-        admin.table("workspace_memberships")
-        .select("id,is_default")
-        .eq("user_id", user.id)
-        .eq("status", "active")
-        .execute()
-        .data
-        or []
-    )
-    is_default = not any(row["is_default"] for row in active_memberships)
-    workspace = (
-        admin.table("workspaces")
-        .insert({"name": cleaned, "created_by": user.id})
-        .select("id,name")
-        .single()
-        .execute()
-        .data
-    )
+    # One database transaction checks the registration settings and writes the workspace with its
+    # owner, so a refused or failed creation leaves nothing behind.
     try:
-        admin.table("workspace_memberships").insert(
+        created = admin.rpc(
+            "create_workspace",
             {
-                "workspace_id": workspace["id"],
-                "user_id": user.id,
-                "email": user.email.strip().lower(),
-                "display_name": user.name,
-                "role": OWNER,
-                "status": "active",
-                "is_default": is_default,
-            }
+                "p_user_id": user.id,
+                "p_email": user.email,
+                "p_display_name": user.name,
+                "p_name": cleaned,
+            },
         ).execute()
     except APIError as error:
-        admin.table("workspaces").delete().eq("id", workspace["id"]).execute()
         if error.code == "23505":
-            raise HTTPException(
-                status_code=409,
-                detail="Another workspace was just created for your account. Refresh and try again.",
+            raise CodedError(
+                409,
+                "workspace_create_conflict",
+                "Another workspace was just created for your account. Refresh and try again.",
             ) from error
-        raise
-    except Exception:
-        admin.table("workspaces").delete().eq("id", workspace["id"]).execute()
-        raise
+        raise _creation_unavailable(error.code) from error
+    except (httpx.HTTPError, RuntimeError) as error:
+        raise _creation_unavailable(type(error).__name__) from error
+    workspace = created.data
+    if workspace["result"] == "closed":
+        raise CodedError(
+            403,
+            "workspace_creation_closed",
+            "Only the Platform owner can create workspaces here.",
+        )
     return {
         "workspace": {
-            "workspaceId": workspace["id"],
+            "workspaceId": workspace["workspaceId"],
             "name": workspace["name"],
             "role": OWNER,
-            "isDefault": is_default,
+            "isDefault": workspace["isDefault"],
         }
     }
+
+
+def _creation_unavailable(reason: str | None) -> CodedError:
+    # Only the reason: a database error can quote the refused row, with the person's address.
+    logger.warning("Could not create a workspace: %s", reason)
+    return CodedError(
+        503, "temporarily_unavailable", "Zentra cannot create a workspace right now. Try again."
+    )
 
 
 def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> dict:

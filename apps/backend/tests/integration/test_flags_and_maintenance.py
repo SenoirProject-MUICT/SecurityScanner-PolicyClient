@@ -37,7 +37,11 @@ def test_feature_flags_roundtrip_audit_and_rls(owner, person, db):
 
     assert member.get("/platform/flags").status_code == 403
     assert member.put("/platform/flags/draftWithAi", json={"enabled": False}).status_code == 403
-    assert member.get("/features").json() == {"draftWithAi": True, "notifications": True}
+    assert member.get("/features").json() == {
+        "draftWithAi": True,
+        "notifications": True,
+        "canCreateWorkspace": True,
+    }
 
     toggled = owner.put(
         "/platform/flags/draftWithAi",
@@ -47,7 +51,11 @@ def test_feature_flags_roundtrip_audit_and_rls(owner, person, db):
     assert toggled.json()["enabled"] is False
     assert toggled.json()["isDefault"] is False
 
-    assert member.get("/features").json() == {"draftWithAi": False, "notifications": True}
+    assert member.get("/features").json() == {
+        "draftWithAi": False,
+        "notifications": True,
+        "canCreateWorkspace": True,
+    }
 
     audit = owner.get("/platform/audit?area=flags&limit=5").json()
     assert audit["items"][0]["summary"] == "turned off Draft with AI"
