@@ -137,6 +137,14 @@ CATALOGUE: dict[str, NotificationType] = {
         EVERYONE,
         (),
     ),
+    "workspace.policy_ending_soon": NotificationType(
+        "workspace",
+        "Policy ends {end_date}: “{policy}”",
+        "Edit it to choose a new end date, or let it end.",
+        "/{workspace_id}/policies/{policy_id}",
+        ADMINS,
+        ADMINS,
+    ),
     "account.password_changed": NotificationType(
         "account",
         "Your password was changed",

@@ -63,6 +63,8 @@ The API is available at `http://127.0.0.1:8000`; interactive docs are at `/docs`
 
 The client only needs `VITE_API_BASE_URL`; it does not need Supabase credentials. Set `POLICYDESK_CORS_ORIGINS` to a JSON array for multiple allowed origins, for example `["http://localhost:5173","https://app.example.com"]`. Never place the service role key in the client environment.
 
+The Platform owner saves email (SMTP) services under `/api/v1/platform/email`: several can be kept, one is in use, and switching to a service needs a successful test of it. Nothing sends email yet. Saving a service needs `POLICYDESK_APP_BASE_URL` to be an https address or one on this computer (otherwise `409 https_required`); listing, deleting and turning off work either way. A new server name for an `other` service needs its username and key again. The SMTP login and key are encrypted with `POLICYDESK_EMAIL_ENCRYPTION_KEY` (the join-code key or service role key if unset) and are never returned. Set the dedicated key to a stable random secret and back it up; adding it later keeps saved services readable.
+
 Workspace join codes are hashed for validation and encrypted for owner-only reveal. Set `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY` to a stable random secret in each backend environment; if omitted, the service role key is used to derive the encryption key. Keep this secret stable so previously created codes can still be revealed. Apply the `20261020000000_workspace_join_code_recovery.sql` migration before using code reveal in an existing database. Codes created before the migration cannot be recovered because only their hashes were stored.
 
 ## Sign-in rate limiting
@@ -138,6 +140,7 @@ If the backend package is installed in the environment, omit `PYTHONPATH=src`.
 | `reconcile_repositories` | Hourly, on the hour |
 | `reconcile_scans` | Daily at 02:20 |
 | `purge_notifications` | Daily at 03:10 |
+| `policy_end_reminders` | Daily at 04:00 |
 
 The runner staggers jobs on startup. After startup or sleep, each daily job picks up its latest missed slot once. The interval jobs begin at their next scheduled boundary and skip older intervals. Repository and scan reconciliation skip quietly until a GitHub App is configured. Training capture skips file fetching without an App and still purges expired text. If the database is unavailable, the runner backs off retries for that job from 5 minutes up to 1 hour. On Ctrl+C or SIGTERM, the runner stops scheduling and gives active jobs up to 30 seconds to finish.
 

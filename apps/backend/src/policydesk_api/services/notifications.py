@@ -212,10 +212,11 @@ def notify(
     workspace_id: str | None = None,
     actor_id: str | None = None,
     dedupe_key: str | None = None,
+    body: str | None = None,
 ) -> bool:
     """Notify one user. True if a row was written; False if it was skipped (unknown type, bad
     input, duplicate) or failed. Never raises."""
-    return _write([user_id], type, data or {}, workspace_id, actor_id, dedupe_key) > 0
+    return _write([user_id], type, data or {}, workspace_id, actor_id, dedupe_key, body=body) > 0
 
 
 def notify_workspace(
@@ -321,6 +322,8 @@ def _write(
     workspace_id: str | None,
     actor_id: str | None,
     dedupe_key: str | None,
+    *,
+    body: str | None = None,
 ) -> int:
     try:
         kind = CATALOGUE.get(type)
@@ -331,7 +334,8 @@ def _write(
         users = [str(UUID(user_id)) for user_id in user_ids]
         workspace = str(UUID(workspace_id)) if workspace_id else None
         actor = str(UUID(actor_id)) if actor_id else None
-        title, body, link = render(kind, {**data, "workspace_id": workspace or ""})
+        title, default_body, link = render(kind, {**data, "workspace_id": workspace or ""})
+        rendered_body = default_body if body is None else body
         if link is not None and not LINK_PATTERN.match(link):
             raise ValueError(f"link is not an app-relative path: {link!r}")
         admin = get_admin_client()
@@ -350,7 +354,7 @@ def _write(
                 "category": kind.category,
                 "type": type,
                 "title": title,
-                "body": body,
+                "body": rendered_body,
                 "link": link,
                 "actor_id": actor,
                 "data": _safe_data(data),
