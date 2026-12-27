@@ -212,7 +212,7 @@ function EmailBody({
           </p>
         </div>
 
-        <div className="em-group">
+        <div className="em-group is-plain">
           <div className="em-group-head">
             <h3>Still works</h3>
           </div>
@@ -249,7 +249,7 @@ function EmailBody({
           )}
         </div>
 
-        <div className="em-group">
+        <div className="em-group is-plain">
           <div className="em-group-head">
             <h3>Still works</h3>
           </div>
@@ -331,18 +331,24 @@ function EmailBody({
             <Button
               type="button"
               variant="outline"
+              className="settings-button settings-button-secondary"
               onClick={() => onOpenAdd(activeService.provider)}
             >
               Add {providerName} again
             </Button>
           )}
-          <Button type="button" variant="outline" onClick={() => onOpenTest(activeService, 'test')}>
+          <Button
+            type="button"
+            variant="outline"
+            className="settings-button settings-button-secondary"
+            onClick={() => onOpenTest(activeService, 'test')}
+          >
             Send a test email
           </Button>
           <Button
             type="button"
             variant="outline"
-            className="em-danger-outline"
+            className="settings-button settings-button-danger"
             onClick={onOpenTurnOff}
           >
             Turn off email
@@ -357,7 +363,7 @@ function EmailBody({
       </div>
 
       {isFailing && (
-        <div className="em-group">
+        <div className="em-group is-plain">
           <div className="em-group-head">
             <h3>Still works</h3>
             <p>These don’t need email.</p>

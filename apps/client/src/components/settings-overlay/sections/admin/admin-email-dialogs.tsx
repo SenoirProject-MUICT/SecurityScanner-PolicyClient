@@ -416,7 +416,7 @@ export function AddEmailServiceDialog({
             </p>
             {formError && <p className="adm-field-error" style={{ marginTop: 10 }} role="alert">{formError}</p>}
             <DialogFooter className="mt-5">
-              <Button type="button" variant="outline" disabled={activeMutation.isPending} onClick={handleClose}>
+              <Button type="button" variant="outline" className="settings-button settings-button-secondary" disabled={activeMutation.isPending} onClick={handleClose}>
                 It didn’t arrive
               </Button>
               <Button
@@ -457,7 +457,7 @@ export function AddEmailServiceDialog({
               )}
             </ul>
             <DialogFooter className="mt-5">
-              <Button type="button" variant="outline" onClick={handleClose}>Close</Button>
+              <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={handleClose}>Close</Button>
               <Button
                 type="button"
                 className="settings-button settings-button-primary"
@@ -506,7 +506,7 @@ export function AddEmailServiceDialog({
               })}
             </div>
             <DialogFooter className="mt-5">
-              <Button type="button" variant="outline" onClick={handleClose}>Cancel</Button>
+              <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={handleClose}>Cancel</Button>
               <Button
                 type="button"
                 className="settings-button settings-button-primary"
@@ -769,11 +769,11 @@ export function AddEmailServiceDialog({
 
             <DialogFooter className="mt-5">
               {!savedService && !initialProvider ? (
-                <Button type="button" variant="outline" disabled={isBusy} onClick={() => setStep('pick')}>
+                <Button type="button" variant="outline" className="settings-button settings-button-secondary" disabled={isBusy} onClick={() => setStep('pick')}>
                   Back
                 </Button>
               ) : (
-                <Button type="button" variant="outline" disabled={createMutation.isPending} onClick={handleClose}>
+                <Button type="button" variant="outline" className="settings-button settings-button-secondary" disabled={createMutation.isPending} onClick={handleClose}>
                   Cancel
                 </Button>
               )}
@@ -1110,7 +1110,7 @@ export function EditEmailServiceDialog({
           {formError && <p className="adm-field-error" style={{ marginTop: 12 }} role="alert">{formError}</p>}
 
           <DialogFooter className="mt-5">
-            <Button type="button" variant="outline" disabled={updateMutation.isPending} onClick={handleClose}>
+            <Button type="button" variant="outline" className="settings-button settings-button-secondary" disabled={updateMutation.isPending} onClick={handleClose}>
               Cancel
             </Button>
             <Button type="submit" className="settings-button settings-button-primary" disabled={updateMutation.isPending}>
@@ -1267,7 +1267,7 @@ export function TestEmailDialog({
             </p>
             {formError && <p className="adm-field-error" style={{ marginTop: 10 }} role="alert">{formError}</p>}
             <DialogFooter className="mt-5">
-              <Button type="button" variant="outline" disabled={activeMutation.isPending} onClick={handleClose}>
+              <Button type="button" variant="outline" className="settings-button settings-button-secondary" disabled={activeMutation.isPending} onClick={handleClose}>
                 It didn’t arrive
               </Button>
               <Button
@@ -1325,9 +1325,9 @@ export function TestEmailDialog({
               )}
             </ul>
             <DialogFooter className="mt-5">
-              <Button type="button" variant="outline" onClick={handleClose}>Close</Button>
+              <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={handleClose}>Close</Button>
               {isSwitch && onEditInstead && (
-                <Button type="button" variant="outline" onClick={() => onEditInstead(service)}>
+                <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={() => onEditInstead(service)}>
                   Edit {service.label}
                 </Button>
               )}
@@ -1392,7 +1392,7 @@ export function TestEmailDialog({
             {formError && <p className="adm-field-error" style={{ marginTop: 12 }} role="alert">{formError}</p>}
 
             <DialogFooter className="mt-5">
-              <Button type="button" variant="outline" onClick={handleClose}>Cancel</Button>
+              <Button type="button" variant="outline" className="settings-button settings-button-secondary" onClick={handleClose}>Cancel</Button>
               <Button type="submit" className="settings-button settings-button-primary" disabled={isBusy}>
                 {phase.kind === 'running' ? 'Sending test email…' : 'Send test email'}
               </Button>

@@ -381,6 +381,24 @@ test.describe('Administration: Email service settings', () => {
 
     await dialog.getByRole('button', { name: 'Brevo: Can’t send' }).click()
     await expect(page.getByRole('tooltip')).toContainText('Brevo refused the login or key')
+
+    // All buttons in the action row share the same height, Still works has no top divider,
+    // and Other saved services has breathing room above its divider.
+    const layout = await dialog.evaluate((root) => {
+      const btns = [...root.querySelectorAll('.em-actions button')].map((b) => Math.round(b.getBoundingClientRect().height))
+      const groups = [...root.querySelectorAll('.em-group')]
+      const stillWorks = groups.find((g) => g.textContent?.includes('Still works'))
+      const otherSaved = groups.find((g) => g.textContent?.includes('Other saved services'))
+      const stillBorder = stillWorks ? getComputedStyle(stillWorks).borderTopWidth : '0px'
+      const gapAboveDivider = stillWorks && otherSaved
+        ? Math.round(otherSaved.getBoundingClientRect().top - stillWorks.querySelector('.fsr-list')!.getBoundingClientRect().bottom)
+        : 0
+      return { btns, stillBorder, gapAboveDivider }
+    })
+    expect(layout.btns.length).toBe(4)
+    expect(new Set(layout.btns).size).toBe(1)
+    expect(layout.stillBorder).toBe('0px')
+    expect(layout.gapAboveDivider).toBeGreaterThanOrEqual(16)
   })
 
   test('disables Add a service with a tooltip at 20 saved services @regression', async ({ page }) => {
@@ -439,5 +457,48 @@ test.describe('Administration: Email service settings', () => {
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
     expect(overflow).toBe(false)
+
+    // Keep the three feature rows indented on phones.
+    const indentPx = await dialog.evaluate((root) => {
+      const list = root.querySelector('.fsr-list.is-indented')
+      return list ? parseFloat(getComputedStyle(list).paddingLeft) : 0
+    })
+    expect(indentPx).toBeGreaterThanOrEqual(30)
+  })
+
+  test('keeps equal button heights and indented rows on phones when failing @mobile', async ({ page }) => {
+    await fakePlatformAdmin(page, {
+      email: connectedState({
+        failing: {
+          serviceId: 'svc-brevo',
+          provider: 'brevo',
+          label: 'Brevo',
+          reason: 'auth_failed',
+          since: '2026-12-18T08:00:00Z',
+        },
+      }),
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-email', shell: false })
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByRole('button', { name: 'Switch to Resend' })).toBeVisible()
+
+    const layout = await dialog.evaluate((root) => {
+      const btns = [...root.querySelectorAll('.em-actions button')].map((b) => Math.round(b.getBoundingClientRect().height))
+      const list = root.querySelector('.fsr-list.is-indented')
+      const indentPx = list ? parseFloat(getComputedStyle(list).paddingLeft) : 0
+      const groups = [...root.querySelectorAll('.em-group')]
+      const stillWorks = groups.find((g) => g.textContent?.includes('Still works'))
+      const otherSaved = groups.find((g) => g.textContent?.includes('Other saved services'))
+      const stillBorder = stillWorks ? getComputedStyle(stillWorks).borderTopWidth : '0px'
+      const gapAboveDivider = stillWorks && otherSaved
+        ? Math.round(otherSaved.getBoundingClientRect().top - stillWorks.querySelector('.fsr-list')!.getBoundingClientRect().bottom)
+        : 0
+      return { btns, indentPx, stillBorder, gapAboveDivider }
+    })
+    expect(layout.btns.length).toBe(4)
+    expect(new Set(layout.btns).size).toBe(1)
+    expect(layout.indentPx).toBeGreaterThanOrEqual(30)
+    expect(layout.stillBorder).toBe('0px')
+    expect(layout.gapAboveDivider).toBeGreaterThanOrEqual(16)
   })
 })

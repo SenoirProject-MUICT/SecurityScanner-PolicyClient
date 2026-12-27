@@ -141,10 +141,6 @@
 }
 
 @media (max-width: 767px) {
-  .fsr-list.is-indented {
-    padding-left: 0;
-  }
-
   .fsr-row {
     grid-template-columns: minmax(0, 1fr) auto;
     min-height: 40px;
