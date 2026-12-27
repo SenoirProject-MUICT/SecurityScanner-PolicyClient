@@ -11,7 +11,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from policydesk_api.services import platform_setup
-from tests.integration.conftest import PASSWORD
+from tests.conftest import clear_caches
+from tests.integration.conftest import APP_URL, PASSWORD
 
 pytestmark = [pytest.mark.platform_row, pytest.mark.xdist_group("github-app-row")]
 
@@ -22,8 +23,11 @@ TABLES = ("email_services", "email_settings", "email_service_tests")
 
 
 @pytest.fixture
-def owner(api, person, db):
-    """A claimed Platform owner and no saved services."""
+def owner(api, person, db, monkeypatch):
+    """A claimed Platform owner and no saved services, on an installation with HTTPS."""
+    # Saving a service needs it, and the other integration tests use a plain http address.
+    monkeypatch.setenv("POLICYDESK_APP_BASE_URL", "https://zentra.example.com")
+    clear_caches()
     ada = person("Ada")
     code = platform_setup.issue_code(reset_owner=True)
     assert ada.post("/setup/claim", json={"code": code}).status_code == 200
@@ -171,7 +175,7 @@ def test_the_database_itself_refuses_anyone_but_the_owner(owner, db, person):
     assert bob.get(BASE).status_code == 403
 
 
-def test_switching_needs_a_successful_test_of_what_is_saved_now(owner, db, person):
+def test_switching_needs_a_successful_test_of_what_is_saved_now(owner, db, person, monkeypatch):
     service = add(owner)
     bob = person("Bob")
     past = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
@@ -199,7 +203,11 @@ def test_switching_needs_a_successful_test_of_what_is_saved_now(owner, db, perso
 
     on = turn_on(owner, db, changed)
     assert on["activeServiceId"] == service["id"]
-    assert on["emailLinkState"] == "https_required"  # the tests run on http://app.test
+    assert on["emailLinkState"] == "available"
+
+    monkeypatch.setenv("POLICYDESK_APP_BASE_URL", APP_URL)  # plain http
+    clear_caches()
+    assert settings(owner)["emailLinkState"] == "https_required"
 
 
 def test_the_service_in_use_stays_until_another_takes_over(owner, db):
