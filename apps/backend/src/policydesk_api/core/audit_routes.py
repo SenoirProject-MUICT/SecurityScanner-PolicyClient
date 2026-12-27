@@ -78,6 +78,8 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "DELETE /auth/me/sessions/{id}": _SESSION,
     # A new name is recorded in each workspace the person is active in.
     "PATCH /auth/me": ("member.renamed",),
+    "POST /auth/me/email-confirmation": _PERSONAL,
+    "POST /auth/me/email-confirmation/complete": _PERSONAL,
     "POST /auth/me/password": _PERSONAL,
     "PUT /me/whats-new": _PERSONAL,
     "PUT /me/preferences": _PERSONAL,

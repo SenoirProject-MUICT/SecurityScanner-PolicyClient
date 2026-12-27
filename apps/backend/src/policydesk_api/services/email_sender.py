@@ -10,7 +10,7 @@ from policydesk_api.core import smtp_transport
 from policydesk_api.core.smtp_transport import SendFailed, Server
 from policydesk_api.jobs.runtime import LOG
 from policydesk_api.repositories import email_outbox as repository
-from policydesk_api.services import email_services
+from policydesk_api.services import account_proofs, email_services
 from policydesk_api.services.email_messages import compose
 
 # One attempt takes at most 25 seconds, so a lease never ends under a sender that is still working.
@@ -59,6 +59,9 @@ def _attempt(job: dict, transport) -> SendFailed | None:
             from_email=service["from_email"],
             from_name=service["from_name"],
             to_email=payload["to"],
+            link=account_proofs.confirmation_link(payload)
+            if job["purpose"] == "email_confirmation"
+            else None,
         )
     except ValueError:
         return SendFailed("recipient_rejected", retry=False, service_fault=False)

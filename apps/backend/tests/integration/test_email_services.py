@@ -280,3 +280,81 @@ def test_no_more_than_twenty_services_are_kept(owner):
 
     assert response.status_code == 409 and response.json()["code"] == "service_limit_reached"
     assert edit(owner, service, label="Still editable").status_code == 200
+
+
+def test_account_confirmation(owner, db, person):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from policydesk_api.services.account_proofs import confirmation_link
+    from policydesk_api.services.email_services import decrypt_payload
+    from tests.integration.test_audit_log import sql
+
+    path = "/auth/me/email-confirmation"
+    complete = path + "/complete"
+    other = person("Ben")
+    assert owner.post(path).status_code == 409
+    turn_on(owner, db, add(owner))
+
+    def request_token():
+        assert owner.post(path).json() == {"accepted": True}
+        row = db.select(
+            "email_outbox", requested_by=owner.id, state="queued", purpose="email_confirmation"
+        )[-1]
+        return confirmation_link(decrypt_payload(row["payload_ciphertext"])).split("=")[1]
+
+    for role in ("anon", "authenticated"):
+        for name in (
+            "request_email_confirmation",
+            "complete_email_confirmation",
+            "account_email_status",
+        ):
+            assert (
+                sql(
+                    f"select has_function_privilege('{role}', 'public.{name}'::regproc, 'execute');"
+                )
+                == "f"
+            )
+
+    expired = request_token()
+    sql(f"update zentra_proofs.accounts set expires_at = now() where user_id = '{owner.id}';")
+    assert owner.post(complete, json={"token": expired}).status_code == 404
+    changed = request_token()
+    sql(
+        f"update auth.users set email = 'other-{owner.id}@example.com' where id = '{owner.id}';"
+        f"update auth.users set email = '{owner.email}' where id = '{owner.id}';"
+    )
+    assert owner.post(complete, json={"token": changed}).status_code == 404
+    old = request_token()
+    request_token()
+    token = request_token()
+    limited = owner.post(path)
+    assert limited.status_code == 429 and int(limited.headers["Retry-After"]) > 0
+    assert owner.get(complete).status_code == 405
+    assert owner.get("/auth/me").json()["emailVerified"] is False
+    bad = owner.post(complete, json={"token": old})
+    wrong = other.post(complete, json={"token": token})
+    assert bad.status_code == wrong.status_code == 404
+    assert bad.json() == wrong.json()
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: owner.post(complete, json={"token": token}), range(2)))
+    assert sorted(r.status_code for r in results) == [200, 404]
+    assert owner.get("/auth/me").json()["emailVerified"] is True
+    assert owner.post(path).json() == {"accepted": True}
+
+
+def test_confirmation_daily_limit(owner, db):
+    from tests.integration.test_audit_log import sql
+
+    turn_on(owner, db, add(owner))
+    path = "/auth/me/email-confirmation"
+    sql(f"""
+        insert into public.email_outbox
+          (purpose, requested_by, state, revision, generation, max_attempts, created_at, expires_at)
+        select 'email_confirmation', '{owner.id}', 'cancelled', 1, 1, 5,
+               now() - interval '2 hours', now() - interval '90 minutes'
+        from generate_series(1, 9);
+    """)
+    assert owner.post(path).status_code == 202
+    limited = owner.post(path)
+    assert limited.status_code == 429
+    assert limited.headers["Retry-After"] == "3600"
