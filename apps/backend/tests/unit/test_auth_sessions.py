@@ -3,9 +3,9 @@
 from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx
 import jwt
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from supabase_auth.errors import AuthApiError
 
@@ -195,7 +195,12 @@ def test_failed_check_discards_only_new_grants(api, monkeypatch, path):
 
 def test_sign_in_keeps_the_client_credential_message(api, monkeypatch):
     async def refuse(*args, **kwargs):
-        raise HTTPException(400, "upstream details")
+        response = httpx.Response(
+            400,
+            json={"error_code": "invalid_credentials", "msg": "upstream details"},
+            request=httpx.Request("POST", "https://auth.test/token"),
+        )
+        return auth._auth_response_data(response)
 
     monkeypatch.setattr(auth, "_auth_request", refuse)
     response = api.client.post(

@@ -112,15 +112,17 @@ async def _enforce_maintenance_for_session(data: dict) -> None:
         )
 
 
+CONFIRM_EMAIL_MESSAGE = "Confirm your email address first, then sign in."
+SIGN_IN_FAILED_MESSAGE = "We could not sign you in. Try again."
+
+
 @router.post("/sign-in")
 async def sign_in(payload: SignInInput, request: Request) -> dict:
     try:
         data = await verify_sign_in(payload.email, payload.password, request)
     except HTTPException as exc:
         if exc.status_code in CREDENTIAL_REJECTIONS:
-            raise sessions.SessionError(
-                exc.status_code, "invalid_credentials", "Invalid login credentials"
-            ) from exc
+            raise _sign_in_refusal(exc) from exc
         raise
     await _enforce_maintenance_for_session(data)
     return await _session_with_avatar(data, request)
@@ -390,6 +392,37 @@ async def _admin_auth_request(
     return _auth_response_data(response)
 
 
+class AuthRejection(HTTPException):
+    """An Auth refusal that keeps Supabase's machine code, for routes that map it to their own reply."""
+
+    def __init__(self, status_code: int, detail: str, error_code: str | None, error: str | None):
+        super().__init__(status_code, detail)
+        self.error_code = error_code
+        self.error = error
+
+
+def _sign_in_refusal(exc: HTTPException) -> sessions.SessionError:
+    """The reply for a refused password. Upstream text is never passed through.
+
+    Only a real credential refusal says the email and password do not match. An unconfirmed
+    address gets its own stable code. Anything unknown gets the general answer.
+    """
+    error_code = getattr(exc, "error_code", None)
+    error = getattr(exc, "error", None)
+    if error_code == "email_not_confirmed":
+        return sessions.SessionError(exc.status_code, "email_not_confirmed", CONFIRM_EMAIL_MESSAGE)
+    # Older answers have no error_code: they name the refusal in error or description instead.
+    is_credential_refusal = error_code == "invalid_credentials" or (
+        error_code is None
+        and (error == "invalid_grant" or str(exc.detail) == "Invalid login credentials")
+    )
+    if is_credential_refusal:
+        return sessions.SessionError(
+            exc.status_code, "invalid_credentials", "Invalid login credentials"
+        )
+    return sessions.SessionError(exc.status_code, "sign_in_failed", SIGN_IN_FAILED_MESSAGE)
+
+
 def _auth_response_data(response: httpx.Response) -> dict[str, Any]:
     try:
         data = response.json() if response.content else {}
@@ -405,7 +438,14 @@ def _auth_response_data(response: httpx.Response) -> dict[str, Any]:
         )
         if "password" in detail.lower() and "72 characters" in detail.lower():
             detail = PASSWORD_BYTE_LIMIT_MESSAGE
-        raise HTTPException(status_code=response.status_code, detail=detail)
+        error_code = data.get("error_code") if isinstance(data, dict) else None
+        error = data.get("error") if isinstance(data, dict) else None
+        raise AuthRejection(
+            response.status_code,
+            detail,
+            error_code if isinstance(error_code, str) else None,
+            error if isinstance(error, str) else None,
+        )
     return data if isinstance(data, dict) else {}
 
 
