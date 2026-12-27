@@ -145,6 +145,7 @@ const sentences = new Map<string, Sentence>([
     const invited = role(after(details, 'role'))
     return [plain(invited ? `invited someone as ${invited}` : 'invited someone')]
   }],
+  ['member.invite_rotated', alone('made a new invitation link')],
   ['member.invite_cancelled', alone('cancelled an invitation')],
   ['member.joined', (_, details) => [plain(details.invited === true ? 'joined the workspace by invitation' : details.invited === false ? 'joined the workspace with a join code' : 'joined the workspace')]],
   ['member.invite_declined', alone('declined an invitation')],

@@ -1,13 +1,29 @@
 import { failMockUpload, simulateMockLoading, simulateMockUpload } from '@/libs/mock-delay'
-import type { CreatedWorkspaceJoinCode, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceRole } from './types'
+import type {
+  CreatedWorkspaceJoinCode,
+  EmailInvite,
+  EmailInvitePage,
+  EmailInviteServiceName,
+  InviteEmailAvailability,
+  WorkspaceJoinCode,
+  WorkspaceMember,
+  WorkspaceMemberService,
+  WorkspaceRole,
+} from './types'
 import { WorkspaceAccessDeniedError } from './errors'
 import { ApiError } from '@/libs/api/client'
+import { INVITE_TOKEN_PATTERN, isPlainHttpInviteEnvironment } from './email-invites'
 
 const storageKey = 'policy-desk.mock-workspaces.v1'
+const mockEmailSettingsKey = 'zentra.mock.platform.email'
+const mockInviteLimitKey = 'zentra.mock.email-invites.limit'
+const mockInviteConflictKey = 'zentra.mock.email-invites.conflict'
+const mockInviteEmailFailKey = 'zentra.mock.email-invites.fail'
 type MockWorkspace = { id: string; name: string; createdAt: string; policyReviewEnabled?: boolean; bannerUrl?: string; bannerIconUrl?: string; bannerPlaceholder?: string }
 type MockJoinCode = WorkspaceJoinCode & { codeHash: string; code?: string }
 type MockMember = WorkspaceMember & { invitedBy?: string }
-type MockData = { workspaces: MockWorkspace[]; members: MockMember[]; joinCodes: MockJoinCode[] }
+type MockEmailInvite = EmailInvite & { digest: string; creatorName?: string; creatorId?: string | null }
+type MockData = { workspaces: MockWorkspace[]; members: MockMember[]; joinCodes: MockJoinCode[]; emailInvites: MockEmailInvite[] }
 
 export const mockWorkspaceMemberService: WorkspaceMemberService = {
   async listWorkspaces(user) {
@@ -23,47 +39,6 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
       writeData(data)
     }
     return active.map((member) => ({ id: member.workspaceId, ...mockBannerCopies(data, member.workspaceId), name: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', bannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, role: member.role, isDefault: member.isDefault, canLeave: member.role !== 'owner', ...workspaceStats(data, member.workspaceId) }))
-  },
-  async listInvites() {
-    await simulateMockLoading()
-    const user = readCurrentUser()
-    const data = readData()
-    if (!user) return []
-    return data.members
-      .filter((member) => member.userId === user.id && member.status === 'invited')
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-      .map((member): WorkspaceInvite => ({ inviteId: member.id, workspaceId: member.workspaceId, workspaceName: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.name ?? 'Workspace', workspaceBannerUrl: data.workspaces.find((workspace) => workspace.id === member.workspaceId)?.bannerUrl ?? null, workspaceBannerIconUrl: mockBannerCopies(data, member.workspaceId).bannerIconUrl, workspaceBannerPlaceholder: mockBannerCopies(data, member.workspaceId).bannerPlaceholder, invitedBy: member.invitedBy ?? '', invitedAt: member.createdAt }))
-  },
-  async acceptInvite(inviteId) {
-    await simulateMockLoading()
-    const user = readCurrentUser()
-    if (!user) throw new Error('Sign in to accept this invitation.')
-    const data = readData()
-    const member = data.members.find((item) => item.id === inviteId && item.userId === user.id)
-    if (!inviteId) throw new Error('Choose a valid invitation.')
-    if (!member) throw new Error('This invitation is no longer available. Ask for a new one.')
-    if (member.status === 'active') throw new Error('You already belong to this workspace.')
-    if (member.status !== 'invited') throw new Error('This invitation is no longer available. Ask for a new one.')
-    // One conditional update, like the server: a double click cannot accept twice.
-    member.status = 'active'
-    member.name = user.name
-    member.email = user.email
-    if (!data.members.some((item) => item.userId === user.id && item.status === 'active' && item.isDefault)) member.isDefault = true
-    writeData(data)
-    return member.workspaceId
-  },
-  async declineInvite(inviteId) {
-    await simulateMockLoading()
-    const user = readCurrentUser()
-    if (!user) throw new Error('Sign in to decline this invitation.')
-    const data = readData()
-    const member = data.members.find((item) => item.id === inviteId && item.userId === user.id)
-    if (!inviteId) throw new Error('Choose a valid invitation.')
-    if (!member) throw new Error('This invitation is no longer available. Ask for a new one.')
-    if (member.status === 'active') throw new Error('You already belong to this workspace.')
-    if (member.status !== 'invited') throw new Error('This invitation is no longer available. Ask for a new one.')
-    data.members = data.members.filter((item) => item.id !== inviteId)
-    writeData(data)
   },
   async createWorkspace(name) {
     await simulateMockLoading()
@@ -129,6 +104,7 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     data.workspaces = data.workspaces.filter((item) => item.id !== workspaceId)
     data.members = data.members.filter((item) => item.workspaceId !== workspaceId)
     data.joinCodes = data.joinCodes.filter((item) => item.workspaceId !== workspaceId)
+    data.emailInvites = data.emailInvites.filter((item) => item.workspaceId !== workspaceId)
     writeData(data)
     removeWorkspaceRows('policy-desk.policies.v2', workspaceId)
     removeWorkspaceRows('policy-desk.policies.v1', workspaceId)
@@ -175,19 +151,194 @@ export const mockWorkspaceMemberService: WorkspaceMemberService = {
     if (!members.length) throw new Error('Workspace not found or you do not have access.')
     const caller = members.find((member) => member.userId === readCurrentUserId())
     if (!caller || caller.status !== 'active') throw new Error('You are not an active member of this workspace.')
-    return { members: [...members].sort((a, b) => a.createdAt.localeCompare(b.createdAt)), canManage: caller.role === 'owner' }
+    const canManage = caller.role === 'owner'
+    const result: {
+      members: WorkspaceMember[]
+      canManage: boolean
+      emailInvites?: EmailInvitePage
+      inviteEmail?: InviteEmailAvailability
+    } = {
+      members: [...members].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      canManage,
+    }
+    if (canManage) {
+      result.emailInvites = paginateMockInvites(data, workspaceId, null, 20)
+      result.inviteEmail = readMockInviteEmail()
+    }
+    return result
   },
-  async invite(workspaceId, email) {
+  async listEmailInvites(workspaceId, { cursor = null, limit = 20 } = {}) {
     await simulateMockLoading()
     const data = readData()
+    requireAdmin(data, workspaceId)
+    return paginateMockInvites(data, workspaceId, cursor, Math.min(100, Math.max(1, limit)))
+  },
+  async createEmailInvite(workspaceId, email, delivery) {
+    await simulateMockLoading()
+    const limitSeconds = readMockRateLimit()
+    if (limitSeconds) throw new ApiError('Too many invitations. Try again later.', 429, { code: 'rate_limited', retryAfterSeconds: limitSeconds })
+    const data = readData()
     const normalized = email.trim().toLowerCase()
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(normalized) || normalized.length > 254) {
+      throw new ApiError('Invalid request.', 422, { code: 'validation_error' })
+    }
     const workspaceMembers = requireAdmin(data, workspaceId)
-    if (workspaceMembers.some((member) => member.email.toLowerCase() === normalized)) throw new Error('This email already belongs to the workspace.')
-    const account = data.members.find((member) => member.userId && member.email.toLowerCase() === normalized)
-    if (!account) throw new Error('No registered account was found for that email. Email invites only add existing accounts—share a join code for new teammates.')
-    // The invitation is pending: the invited account gets access only when they accept it.
-    data.members.push({ id: `mock-membership-${hash(`${workspaceId}:${account.userId}`)}`, workspaceId, userId: account.userId, email: normalized, name: account.name, role: 'reviewer', status: 'invited', isDefault: false, createdAt: new Date().toISOString(), invitedBy: readCurrentUser()?.name ?? '' })
+    if (workspaceMembers.some((member) => member.status !== 'invited' && member.email.toLowerCase() === normalized)) {
+      throw new ApiError('This person is already a member.', 409, { code: 'membership_exists' })
+    }
+    const existingOpen = data.emailInvites.find((item) => item.workspaceId === workspaceId && item.email === normalized && item.status === 'pending' && Date.parse(item.expiresAt) > Date.now())
+    if (existingOpen) throw new ApiError('An invitation is already pending.', 409, { code: 'invite_exists' })
+
+    const emailAvailability = readMockInviteEmail()
+    if (delivery === 'email' && (emailAvailability.state !== 'available' || isPlainHttpInviteEnvironment())) {
+      throw new ApiError('Copy the link instead.', 409, { code: 'email_unavailable' })
+    }
+
+    const token = createMockInviteToken()
+    const now = new Date()
+    const expiresAt = new Date(now.getTime() + 7 * 86_400_000).toISOString()
+    const failedCode = delivery === 'email' ? readMockEmailFailure() : null
+    const caller = readCurrentUser()
+    const invite: MockEmailInvite = {
+      id: `mock-invite-${crypto.randomUUID()}`,
+      workspaceId,
+      email: normalized,
+      role: 'reviewer',
+      generation: 1,
+      createdAt: now.toISOString(),
+      expiresAt,
+      status: 'pending',
+      delivery: delivery === 'email'
+        ? {
+            state: failedCode ? 'failed' : 'queued',
+            failureCode: failedCode,
+            updatedAt: now.toISOString(),
+            service: emailAvailability.service,
+          }
+        : {
+            state: 'none',
+            failureCode: null,
+            updatedAt: null,
+            service: null,
+          },
+      digest: mockTokenDigest(token),
+      creatorName: caller?.name ?? 'Workspace owner',
+      creatorId: caller?.id ?? null,
+    }
+    data.emailInvites = data.emailInvites.filter((item) => !(item.workspaceId === workspaceId && item.email === normalized && item.status === 'pending'))
+    data.emailInvites.unshift(invite)
     writeData(data)
+    return { invite: stripInviteSecret(invite), inviteUrl: `${window.location.origin}/invite#token=${token}` }
+  },
+  async rotateEmailInvite(workspaceId, inviteId, delivery, expectedGeneration) {
+    await simulateMockLoading()
+    const limitSeconds = readMockRateLimit()
+    if (limitSeconds) throw new ApiError('Too many invitations. Try again later.', 429, { code: 'rate_limited', retryAfterSeconds: limitSeconds })
+    if (consumeMockConflictFlag()) {
+      throw new ApiError('Refresh the invitations and try again.', 409, { code: 'generation_conflict' })
+    }
+    const data = readData()
+    requireAdmin(data, workspaceId)
+    const invite = data.emailInvites.find((item) => item.workspaceId === workspaceId && item.id === inviteId)
+    if (!invite) throw new ApiError('This invitation is unavailable.', 404, { code: 'invite_not_found' })
+    if (invite.status === 'accepted' || invite.status === 'cancelled') {
+      throw new ApiError('This invitation is unavailable.', 409, { code: 'invite_finished' })
+    }
+    if (invite.generation !== expectedGeneration) {
+      throw new ApiError('Refresh the invitations and try again.', 409, { code: 'generation_conflict' })
+    }
+    const emailAvailability = readMockInviteEmail()
+    if (delivery === 'email' && (emailAvailability.state !== 'available' || isPlainHttpInviteEnvironment())) {
+      throw new ApiError('Copy the link instead.', 409, { code: 'email_unavailable' })
+    }
+    const token = createMockInviteToken()
+    const now = new Date()
+    const failedCode = delivery === 'email' ? readMockEmailFailure() : null
+    invite.generation += 1
+    invite.expiresAt = new Date(now.getTime() + 7 * 86_400_000).toISOString()
+    invite.status = 'pending'
+    invite.digest = mockTokenDigest(token)
+    invite.delivery = delivery === 'email'
+      ? {
+          state: failedCode ? 'failed' : 'queued',
+          failureCode: failedCode,
+          updatedAt: now.toISOString(),
+          service: emailAvailability.service,
+        }
+      : {
+          state: 'none',
+          failureCode: null,
+          updatedAt: null,
+          service: null,
+        }
+    writeData(data)
+    return { invite: stripInviteSecret(invite), inviteUrl: `${window.location.origin}/invite#token=${token}` }
+  },
+  async cancelEmailInvite(workspaceId, inviteId) {
+    await simulateMockLoading()
+    const data = readData()
+    requireAdmin(data, workspaceId)
+    const invite = data.emailInvites.find((item) => item.workspaceId === workspaceId && item.id === inviteId)
+    if (!invite) throw new ApiError('This invitation is unavailable.', 404, { code: 'invite_not_found' })
+    if (invite.status === 'accepted') throw new ApiError('This invitation is unavailable.', 409, { code: 'invite_finished' })
+    invite.status = 'cancelled'
+    writeData(data)
+  },
+  async inspectEmailInvite(token) {
+    await simulateMockLoading()
+    if (!INVITE_TOKEN_PATTERN.test(token)) throw new ApiError('Invalid invitation link.', 422, { code: 'validation_error' })
+    const data = readData()
+    const invite = findLiveMockInvite(data, token)
+    if (!invite) throw new ApiError('This invitation is unavailable.', 404, { code: 'invite_unavailable' })
+    const workspace = data.workspaces.find((item) => item.id === invite.workspaceId)
+    const at = invite.email.indexOf('@')
+    return {
+      role: 'reviewer',
+      expiresAt: invite.expiresAt,
+      workspaceName: workspace?.name ?? 'Workspace',
+      inviterName: invite.creatorName || 'Workspace owner',
+      maskedEmail: at > 0 ? `${invite.email[0]}***@${invite.email.slice(at + 1)}` : '***',
+    }
+  },
+  async acceptEmailInvite(token) {
+    await simulateMockLoading()
+    if (!INVITE_TOKEN_PATTERN.test(token)) throw new ApiError('Invalid invitation link.', 422, { code: 'validation_error' })
+    const user = readCurrentUser()
+    if (!user) throw new ApiError('Sign in required.', 401, { code: 'sign_in_required' })
+    const data = readData()
+    const invite = findLiveMockInvite(data, token)
+    if (!invite) throw new ApiError('This invitation is unavailable.', 404, { code: 'invite_unavailable' })
+    if (user.email.trim().toLowerCase() !== invite.email.trim().toLowerCase()) {
+      throw new ApiError('Sign in with the invited address.', 403, { code: 'invite_account_mismatch' })
+    }
+    const existing = data.members.find((item) => item.workspaceId === invite.workspaceId && (item.userId === user.id || item.email.toLowerCase() === invite.email))
+    if (existing?.status === 'disabled') {
+      throw new ApiError('Your membership is disabled.', 403, { code: 'membership_disabled' })
+    }
+    const hasDefault = data.members.some((item) => item.userId === user.id && item.status === 'active' && item.isDefault)
+    if (existing && existing.status === 'invited') {
+      existing.userId = user.id
+      existing.name = user.name
+      existing.email = invite.email
+      existing.role = 'reviewer'
+      existing.status = 'active'
+      existing.isDefault = !hasDefault
+    } else if (!existing) {
+      data.members.push({
+        id: `mock-membership-${hash(`${invite.workspaceId}:${user.id}`)}`,
+        workspaceId: invite.workspaceId,
+        userId: user.id,
+        email: invite.email,
+        name: user.name,
+        role: 'reviewer',
+        status: 'active',
+        isDefault: !hasDefault,
+        createdAt: new Date().toISOString(),
+      })
+    }
+    invite.status = 'accepted'
+    writeData(data)
+    return { success: true, workspaceId: invite.workspaceId }
   },
   async listJoinCodes(workspaceId) {
     await simulateMockLoading()
@@ -305,8 +456,105 @@ function readData(): MockData {
     const data = JSON.parse(window.localStorage.getItem(storageKey) ?? '{"workspaces":[],"members":[]}') as Partial<MockData>
     // Data saved before the Owner/Security admin/Reviewer roles used a single 'admin'; read it as the owner.
     const members = (data.members ?? []).map((member) => (member.role as string) === 'admin' ? { ...member, role: 'owner' as const } : member)
-    return { workspaces: data.workspaces ?? [], members, joinCodes: data.joinCodes ?? [] }
-  } catch { return { workspaces: [], members: [], joinCodes: [] } }
+    const emailInvites = Array.isArray(data.emailInvites) ? data.emailInvites.map(normalizeMockInvite) : []
+    return { workspaces: data.workspaces ?? [], members, joinCodes: data.joinCodes ?? [], emailInvites }
+  } catch { return { workspaces: [], members: [], joinCodes: [], emailInvites: [] } }
+}
+
+function normalizeMockInvite(raw: MockEmailInvite): MockEmailInvite {
+  const status = raw.status === 'pending' && Date.parse(raw.expiresAt) <= Date.now() ? 'expired' : raw.status
+  return { ...raw, status }
+}
+
+function stripInviteSecret(invite: MockEmailInvite): EmailInvite {
+  return {
+    id: invite.id,
+    workspaceId: invite.workspaceId,
+    email: invite.email,
+    role: invite.role,
+    generation: invite.generation,
+    createdAt: invite.createdAt,
+    expiresAt: invite.expiresAt,
+    status: invite.status === 'pending' && Date.parse(invite.expiresAt) <= Date.now() ? 'expired' : invite.status,
+    delivery: invite.delivery,
+  }
+}
+
+function paginateMockInvites(data: MockData, workspaceId: string, cursor: string | null, limit: number): EmailInvitePage {
+  const sorted = data.emailInvites
+    .filter((item) => item.workspaceId === workspaceId && (item.status === 'pending' || item.status === 'expired'))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id))
+  const startIndex = cursor ? Math.max(0, sorted.findIndex((item) => item.id === cursor) + 1) : 0
+  const slice = sorted.slice(startIndex, startIndex + limit)
+  const nextCursor = startIndex + limit < sorted.length ? slice[slice.length - 1]?.id ?? null : null
+  return { items: slice.map(stripInviteSecret), nextCursor }
+}
+
+function findLiveMockInvite(data: MockData, token: string): MockEmailInvite | null {
+  const digest = mockTokenDigest(token)
+  const invite = data.emailInvites.find((item) => item.digest === digest)
+  if (!invite || invite.status !== 'pending' || Date.parse(invite.expiresAt) <= Date.now()) return null
+  return invite
+}
+
+function readMockInviteEmail(): InviteEmailAvailability {
+  try {
+    const raw = window.localStorage.getItem(mockEmailSettingsKey)
+    if (!raw) return { state: 'off', service: null }
+    const parsed = JSON.parse(raw) as { activeServiceId?: string | null; emailLinkState?: string; services?: Array<{ id?: string; provider?: string }> }
+    if (!parsed.activeServiceId || parsed.emailLinkState !== 'available') return { state: 'off', service: null }
+    const active = parsed.services?.find((item) => item.id === parsed.activeServiceId)
+    const providerMap: Record<string, EmailInviteServiceName> = {
+      brevo: 'Brevo',
+      resend: 'Resend',
+      ses: 'Amazon SES',
+      other: 'Other',
+    }
+    return { state: 'available', service: active?.provider ? (providerMap[active.provider] ?? 'Other') : null }
+  } catch {
+    return { state: 'off', service: null }
+  }
+}
+
+function readMockRateLimit(): number {
+  try {
+    const value = Number(window.localStorage.getItem(mockInviteLimitKey) ?? 0)
+    return Number.isFinite(value) && value > 0 ? value : 0
+  } catch { return 0 }
+}
+
+function readMockEmailFailure(): string | null {
+  try { return window.localStorage.getItem(mockInviteEmailFailKey) || null }
+  catch { return null }
+}
+
+function consumeMockConflictFlag(): boolean {
+  try {
+    const active = window.localStorage.getItem(mockInviteConflictKey)
+    if (!active) return false
+    window.localStorage.removeItem(mockInviteConflictKey)
+    return true
+  } catch { return false }
+}
+
+function createMockInviteToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/** Deterministic 64-hex mock digest so raw invite tokens are never stored in localStorage. */
+export function mockTokenDigest(token: string): string {
+  const chunks: string[] = []
+  for (let i = 0; i < 8; i += 1) {
+    let h = (2166136261 ^ (i * 16777619)) >>> 0
+    for (let j = 0; j < token.length; j += 1) {
+      h = Math.imul(h ^ token.charCodeAt(j), 16777619) >>> 0
+    }
+    chunks.push(h.toString(16).padStart(8, '0'))
+  }
+  return chunks.join('')
 }
 function writeData(data: MockData) {
   try { window.localStorage.setItem(storageKey, JSON.stringify(data)) }

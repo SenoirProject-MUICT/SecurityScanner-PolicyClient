@@ -74,17 +74,19 @@ test('removing a member is confirmed, and focus stays on the page @regression', 
   await expect(page.getByRole('button', { name: 'Invite people' })).toBeFocused()
 })
 
-test('inviting an unregistered email explains to share a join code @smoke', async ({ team }) => {
+test('inviting an email creates a one-time personal link @smoke', async ({ team }) => {
   const page = await openTeam(team)
   const email = `invite-${uniqueId()}@example.com`
   await page.getByRole('button', { name: 'Invite people' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Invite a member' })
-  await expect(dialog).toContainText(/join code/i)
-  await dialog.getByLabel('Email address').fill(email)
-  await dialog.getByRole('button', { name: 'Send invitation' }).click()
-  await expect(dialog.getByRole('alert')).toContainText(/join code/i)
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(dialog).toBeHidden()
+  const formDialog = page.getByRole('dialog', { name: 'Invite a member' })
+  await formDialog.getByLabel('Email address').fill(email)
+  await formDialog.getByRole('button', { name: /^(Send invitation|Create invite link)$/ }).click()
+  const resultDialog = page.getByRole('dialog')
+  await expect(resultDialog.getByLabel('Link')).toBeVisible()
+  await expect(resultDialog.getByLabel('Link')).toHaveValue(/\/invite#token=[A-Za-z0-9_-]{43}$/)
+  await resultDialog.getByRole('button', { name: 'Done' }).click()
+  await expect(resultDialog).toBeHidden()
+  await expect(page.getByRole('list', { name: 'Invitations' }).getByText(email)).toBeVisible()
   await expect(memberRow(page, email)).toHaveCount(0)
 })
 
@@ -93,24 +95,26 @@ test('the invite form offers no role choice @smoke', async ({ team }) => {
   await page.getByRole('button', { name: 'Invite people' }).click()
   const dialog = page.getByRole('dialog', { name: 'Invite a member' })
 
-  await expect(dialog).toContainText(/accept/i)
+  await expect(dialog).toContainText('as a Reviewer')
   await expect(dialog.getByRole('combobox')).toHaveCount(0)
 
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toBeHidden()
 })
 
-test('the retired form does not disclose an existing account @regression', async ({ team, mode }) => {
+test('inviting an existing account grants no access until the link is accepted @regression', async ({ team, mode }) => {
   test.skip(mode !== 'stack', 'the mock client has no separate accounts')
   const { email, token } = await apiSignUp('Casey Existing', `existing-${uniqueId()}@example.com`)
   const page = await openTeam(team)
   await page.getByRole('button', { name: 'Invite people' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Invite a member' })
-  await dialog.getByLabel('Email address').fill(email)
-  await dialog.getByRole('button', { name: 'Send invitation' }).click()
-  await expect(dialog.getByRole('alert')).toContainText(/join code/i)
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(dialog).toBeHidden()
+  const formDialog = page.getByRole('dialog', { name: 'Invite a member' })
+  await formDialog.getByLabel('Email address').fill(email)
+  await formDialog.getByRole('button', { name: /^(Send invitation|Create invite link)$/ }).click()
+  const resultDialog = page.getByRole('dialog')
+  await expect(resultDialog.getByLabel('Link')).toBeVisible()
+  await resultDialog.getByRole('button', { name: 'Done' }).click()
+  await expect(resultDialog).toBeHidden()
+  await expect(page.getByRole('list', { name: 'Invitations' }).getByText(email)).toBeVisible()
   await expect(memberRow(page, email)).toHaveCount(0)
   await expect(memberRows(page)).toHaveCount(3)
 

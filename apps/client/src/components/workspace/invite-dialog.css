@@ -1,1 +1,46 @@
 .team-invite-form { display: grid; gap: 20px; }
+
+.invite-result-heading:focus { outline: none; }
+.invite-result-body { display: grid; gap: 14px; }
+.invite-result-note { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
+.invite-result-error { margin: 0; color: var(--danger-text); font-size: 13px; line-height: 1.45; }
+
+.invite-link-block { display: grid; gap: 8px; }
+.invite-link-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.invite-link-input {
+  height: 40px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+}
+.invite-link-input.is-selected {
+  border-color: var(--focus-ring);
+}
+.invite-link-button { height: 40px; white-space: nowrap; }
+.invite-link-selected-hint { margin: 0; color: var(--text-secondary); font-size: 12.5px; line-height: 1.45; }
+
+.invite-status-block { display: grid; gap: 6px; }
+.invite-list-notice { display: grid; gap: 6px; margin-bottom: 10px; }
+.invite-inline-link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border-control);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.invite-inline-link:hover { text-decoration-color: var(--text-primary); }
+.invite-inline-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: 4px; }
+
+@media (max-width: 767px) {
+  .invite-link-row { grid-template-columns: 1fr; }
+  .invite-link-input { height: 44px; font-size: 13px; }
+  .invite-link-button { height: 44px; width: 100%; }
+  .invite-inline-link { min-height: 44px; display: inline-flex; align-items: center; }
+}

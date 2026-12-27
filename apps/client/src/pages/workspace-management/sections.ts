@@ -14,7 +14,7 @@ export type SectionDefinition = {
 
 export const workspaceGroup: SectionDefinition[] = [
   { id: 'general', label: 'General', icon: Settings2, subsections: [{ id: 'details', label: 'Details' }, { id: 'banner', label: 'Banner' }, { id: 'appearance', label: 'Appearance' }] },
-  { id: 'members', label: 'Members', icon: Users, subsections: [{ id: 'people', label: 'People' }, { id: 'join-codes', label: 'Join codes' }] },
+  { id: 'members', label: 'Members', icon: Users, subsections: [{ id: 'people', label: 'People' }, { id: 'invitations', label: 'Invitations' }, { id: 'join-codes', label: 'Join codes' }] },
   { id: 'policy-review', label: 'Approvals', icon: ClipboardCheck, subsections: [{ id: 'policy-approvals', label: 'Policies' }, { id: 'pull-request-approvals', label: 'Pull requests' }] },
   { id: 'integrations', label: 'Integrations', icon: Blocks },
   { id: 'notifications', label: 'Notifications', icon: Bell },

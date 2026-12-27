@@ -1,0 +1,53 @@
+.invite-page-heading:focus {
+  outline: none;
+}
+
+.invite-page-skeleton {
+  display: grid;
+  gap: 12px;
+}
+
+.invite-page-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.invite-page-actions .login-submit {
+  width: 100%;
+  margin-top: 0;
+}
+
+.invite-page-link {
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border-control);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.invite-page-link:hover {
+  text-decoration-color: var(--text-primary);
+}
+
+.invite-page-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+@media (max-width: 767px) {
+  .invite-page-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
