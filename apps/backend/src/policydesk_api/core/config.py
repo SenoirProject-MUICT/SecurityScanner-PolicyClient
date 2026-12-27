@@ -88,9 +88,10 @@ class Settings(BaseSettings):
     # Counting matching entries (before a download): per person and workspace.
     audit_count_limit: int = 60
     audit_count_window_seconds: int = 60
-    # Workspace search: per person and workspace.
+    # Workspace search: per person and workspace, plus concurrent searches per person.
     search_limit: int = 60
     search_window_seconds: int = 60
+    search_max_concurrent: int = 2
     profile_change_limit: int = 10
     profile_change_window_seconds: int = 10 * 60
     # Picture uploads and removals per person: each upload costs a conversion.

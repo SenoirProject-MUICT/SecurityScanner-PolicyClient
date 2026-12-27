@@ -14,6 +14,7 @@ from policydesk_api.core.rate_limit import (
     get_picture_change_limiter,
     get_policy_export_limiter,
     get_profile_change_limiter,
+    get_search_concurrency_limiter,
     get_search_limiter,
     get_sign_in_limiter,
     get_training_download_limiter,
@@ -77,6 +78,7 @@ def clear_caches() -> None:
         get_audit_count_limiter,
         get_picture_change_limiter,
         get_profile_change_limiter,
+        get_search_concurrency_limiter,
         get_search_limiter,
         get_policy_export_limiter,
     ):
