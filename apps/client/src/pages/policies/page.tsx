@@ -20,7 +20,7 @@ import { workspaceQueryKeys } from '@/libs/workspaces/query-keys'
 
 export function PoliciesPage() {
   const queryClient = useQueryClient()
-  const { policies, isLoading, error, refetch, create, update, remove, setStatus, pendingStatusById, refetchPolicies } = usePolicies()
+  const { policies, isLoading, error, refetch, create, update, remove, setStatusIfChanged, pendingStatusById, refetchPolicies } = usePolicies()
   const navigate = useWorkspaceNavigate()
   const { role } = useWorkspaceRole()
   const offline = useOffline()
@@ -133,24 +133,14 @@ export function PoliciesPage() {
   async function toggleStatus(policy: Policy, target: PolicyToggleStatus, options?: { isUndo?: boolean }) {
     if (!canToggle) return
     const displayName = formatPolicyDisplayName(policy.name)
-    // Check the latest server state first so we don't overwrite another admin's switch or offer Undo for it.
-    const latest = await refetchPolicies()
-    if (latest.isError) {
-      toast.error(target === 'active' ? 'Still off. Couldn’t save the change.' : 'Still on. Couldn’t save the change.', {
-        description: displayName,
-        action: { label: 'Try again', onClick: () => void toggleStatus(policy, target, options) },
-      })
-      return
-    }
-    const fresh = latest.data?.find((item) => item.id === policy.id)
-    if (!fresh) {
-      toast.error('This policy was deleted.', { description: displayName })
-      return
-    }
-    if (fresh.status === target) return
-
     try {
-      const updated = await setStatus(fresh.id, target)
+      const result = await setStatusIfChanged(policy.id, target)
+      if (result.outcome === 'busy' || result.outcome === 'skipped') return
+      if (result.outcome === 'deleted') {
+        toast.error('This policy was deleted.', { description: displayName })
+        return
+      }
+      const updated = result.policy
       const turningOn = target === 'active'
       if (options?.isUndo) {
         toast.success(turningOn ? 'Policy turned on' : 'Policy turned off', { description: displayName })

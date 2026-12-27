@@ -130,6 +130,7 @@ test.describe('policy switch errors and offline state', () => {
     await sw.click()
 
     await expect(sw).toHaveAttribute('aria-checked', 'false')
+    await expect(sw).toBeEnabled()
     await expect(page.getByRole('link', { name: 'Raced policy', exact: true }).locator('.st-word')).toHaveText('Off')
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)

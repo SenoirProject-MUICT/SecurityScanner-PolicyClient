@@ -181,4 +181,30 @@ test.describe('policy switch in All policies list', () => {
     await expect(row).toContainText('Security admin', { timeout: 1000 })
     await expect(row.locator('img')).toHaveAttribute('src', avatar, { timeout: 1000 })
   })
+
+  test('shows Turning off… and disables the switch during the pre-flight refetch, sending only one request @regression', async ({ team }) => {
+    await team.setReview(false)
+    await team.createPolicy('admin', 'Slow recheck policy', 'publish')
+    const page = await team.as('admin')
+    await openPolicies(page, team)
+
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:policies', '1200'))
+
+    const row = page.getByRole('link', { name: 'Slow recheck policy', exact: true })
+    const sw = toggleOf(page, 'Slow recheck policy')
+
+    await sw.click()
+    // Must flip to pending straight after the click, before the 1200ms list refetch returns.
+    await expect(row.locator('.st-word')).toHaveText('Turning off…', { timeout: 500 })
+    await expect(sw).toBeDisabled({ timeout: 500 })
+
+    // A second click while pending must be ignored.
+    await sw.click({ force: true })
+
+    await expect(row.locator('.st-word')).toHaveText('Off')
+    await expect(sw).toBeEnabled()
+    await expect(sw).toHaveAttribute('aria-checked', 'false')
+    expect(await page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policy-status') ?? '0'))).toBe(1)
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Policy turned off' })).toHaveCount(1)
+  })
 })

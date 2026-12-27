@@ -67,4 +67,33 @@ test.describe('policy switch on phones', () => {
     await expect(btn).toContainText('You’re offline')
     await page.context().setOffline(false)
   })
+
+  test('shows Turning off… and disables Turn off in More menu during the pre-flight refetch @mobile @regression', async ({ team }) => {
+    await team.setReview(false)
+    await team.createPolicy('admin', 'Slow mobile policy', 'publish')
+    const page = await team.as('admin')
+    await openPolicies(page, team)
+
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:policies', '1200'))
+
+    const row = page.getByRole('link', { name: 'Slow mobile policy', exact: true })
+    await moreButton(page, 'Slow mobile policy').click()
+    await page.getByRole('dialog', { name: 'Slow mobile policy' }).getByRole('button', { name: 'Turn off' }).click()
+
+    // Pending state must appear straight away on the row before the 1200ms list refetch finishes.
+    await expect(row.locator('.st-word')).toHaveText('Turning off…', { timeout: 500 })
+
+    // Re-opening the More menu while pending must keep the action disabled.
+    await moreButton(page, 'Slow mobile policy').click()
+    const sheet = page.getByRole('dialog', { name: 'Slow mobile policy' })
+    await expect(sheet.locator('.st-word')).toHaveText('Turning off…')
+    await expect(sheet.getByRole('button', { name: /Turn off/ })).toBeDisabled()
+    await expect(sheet).toHaveCSS('translate', 'none')
+    await sheet.getByRole('button', { name: 'Cancel' }).click()
+    await expect(sheet).toBeHidden()
+
+    await expect(row.locator('.st-word')).toHaveText('Off')
+    expect(await page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policy-status') ?? '0'))).toBe(1)
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Policy turned off' })).toHaveCount(1)
+  })
 })

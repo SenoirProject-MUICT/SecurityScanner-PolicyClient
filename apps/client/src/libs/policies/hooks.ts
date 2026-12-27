@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { workspaceSettingsQueryKeys } from '@/libs/workspace-settings/query-keys'
 import { useAuth } from '@/stores/auth-store'
@@ -16,6 +16,7 @@ export function usePolicies() {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { user } = useAuth()
   const [pendingStatusById, setPendingStatusById] = useState<Record<string, PolicyToggleStatus>>({})
+  const pendingStatusRef = useRef(new Set<string>())
   const policiesQuery = useQuery({
     queryKey: policyQueryKeys.list(workspaceId),
     queryFn: () => listPolicies(workspaceId),
@@ -96,17 +97,50 @@ export function usePolicies() {
     },
   })
 
+  function clearPendingStatus(id: string) {
+    pendingStatusRef.current.delete(id)
+    setPendingStatusById((current) => {
+      if (!(id in current)) return current
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+  }
+
   async function setStatus(id: string, status: PolicyToggleStatus) {
+    pendingStatusRef.current.add(id)
     setPendingStatusById((current) => ({ ...current, [id]: status }))
     try {
       return await statusMutation.mutateAsync({ id, status })
     } finally {
-      setPendingStatusById((current) => {
-        if (!(id in current)) return current
-        const next = { ...current }
-        delete next[id]
-        return next
-      })
+      clearPendingStatus(id)
+    }
+  }
+
+  async function setStatusIfChanged(
+    id: string,
+    target: PolicyToggleStatus,
+  ): Promise<
+    | { outcome: 'busy' }
+    | { outcome: 'skipped' }
+    | { outcome: 'deleted' }
+    | { outcome: 'updated'; policy: Policy }
+  > {
+    if (pendingStatusRef.current.has(id)) return { outcome: 'busy' }
+    pendingStatusRef.current.add(id)
+    setPendingStatusById((current) => ({ ...current, [id]: target }))
+    try {
+      // Recheck latest server state inside the pending guard so the UI shows saving immediately
+      // and duplicate clicks cannot fire a second request.
+      const latest = await policiesQuery.refetch()
+      if (latest.isError) throw latest.error ?? new Error('Could not load the latest policy state.')
+      const fresh = latest.data?.find((item) => item.id === id)
+      if (!fresh) return { outcome: 'deleted' }
+      if (fresh.status === target) return { outcome: 'skipped' }
+      const policy = await statusMutation.mutateAsync({ id: fresh.id, status: target })
+      return { outcome: 'updated', policy }
+    } finally {
+      clearPendingStatus(id)
     }
   }
   const submitMutation = useMutation({
@@ -149,6 +183,7 @@ export function usePolicies() {
     update: (id: string, input: PolicyDraftInput, expectedVersion: number) => updateMutation.mutateAsync({ id, input, expectedVersion }),
     remove: removeMutation.mutateAsync,
     setStatus,
+    setStatusIfChanged,
     pendingStatusById,
     isStatusUpdating: Object.keys(pendingStatusById).length > 0,
     statusUpdatingPolicyId: Object.keys(pendingStatusById)[0] ?? null,
