@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { useMaintenanceStore } from './maintenance-store'
 import { queryClient } from '@/libs/api/query-client'
 import { authQueryKeys } from '@/libs/auth/query-keys'
 import { authService, type AuthUser } from '@/libs/auth'
@@ -6,6 +7,7 @@ import { authService, type AuthUser } from '@/libs/auth'
 type AuthState = {
   user: AuthUser | null
   isLoading: boolean
+  unavailable: boolean
   initialize: () => Promise<void>
 }
 
@@ -14,17 +16,27 @@ let initialization: Promise<void> | null = null
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   isLoading: true,
+  unavailable: false,
   initialize: () => {
     if (!initialization) {
       initialization = (async () => {
         authService.subscribe((user) => {
           const previousUser = useAuthStore.getState().user
           if (previousUser && previousUser.id !== user?.id) queryClient.clear()
-          set({ user })
+          set({ user, unavailable: false })
         })
-        try { set({ user: await queryClient.query({ queryKey: authQueryKeys.current(), queryFn: () => authService.getCurrentUser(), staleTime: 0 }) }) }
-        catch { set({ user: null }) }
-        finally { set({ isLoading: false }) }
+        try {
+          const user = await queryClient.query({
+            queryKey: authQueryKeys.current(),
+            queryFn: () => authService.getCurrentUser(),
+            staleTime: 0,
+            retry: false,
+            networkMode: 'always',
+          })
+          set({ user })
+        } catch {
+          set({ user: null, unavailable: authService.hasStoredSession() && !useMaintenanceStore.getState().active })
+        } finally { set({ isLoading: false }) }
       })()
     }
     return initialization

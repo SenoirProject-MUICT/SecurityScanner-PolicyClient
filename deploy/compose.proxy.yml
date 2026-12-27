@@ -1,0 +1,5 @@
+# Behind the company's proxy: one port, on this computer only.
+services:
+  web:
+    ports:
+      - "127.0.0.1:${ZENTRA_PROXY_PORT:-8080}:8080"

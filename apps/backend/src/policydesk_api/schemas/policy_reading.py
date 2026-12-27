@@ -77,3 +77,14 @@ class PolicyReadConfirmationsReportResponse(BaseModel):
     total_count: int = Field(ge=0)
     confirmed: list[PolicyReaderEntry]
     pending: list[PolicyReaderEntry]
+
+
+class PolicyReadRemindResponse(BaseModel):
+    model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
+
+    policy_id: str
+    workspace_id: str
+    read_confirmation_version: int = Field(ge=1)
+    reminded_count: int = Field(ge=0)
+    pending_count: int = Field(ge=0)
+    next_remind_at: str | None = None

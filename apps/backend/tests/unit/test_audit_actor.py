@@ -82,7 +82,10 @@ class Sent:
 
 
 @pytest.fixture
-def supabase(settings_env):
+def supabase(settings_env, monkeypatch):
+    from policydesk_api.services import device_sessions
+
+    monkeypatch.setattr(device_sessions, "require_live", lambda *args: "session")
     settings_env(
         supabase_url=SUPABASE, supabase_anon_key=ANON_KEY, supabase_service_role_key=SERVICE_KEY
     )

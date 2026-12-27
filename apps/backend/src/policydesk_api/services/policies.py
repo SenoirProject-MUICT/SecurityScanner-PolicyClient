@@ -217,6 +217,16 @@ def update_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str, pa
         _record_event(user, policy, "submitted")
     if not review_enabled and status != "draft":
         _record_event(user, policy, "published")
+    became_active = existing["status"] != "active" and policy["status"] == "active"
+    read_version_changed = int(policy.get("read_confirmation_version") or 1) != int(
+        existing.get("read_confirmation_version") or 1
+    )
+    if (
+        policy["status"] == "active"
+        and policy.get("read_confirmation_required")
+        and (became_active or read_version_changed)
+    ):
+        policy_reading.request_reads_for_policy(policy, actor_id=user.id)
     return _map_policy(policy)
 
 
@@ -236,6 +246,7 @@ def publish_policy(
     for activity_type in _activity_entries(policy, local_date):
         _record_activity(user, policy, activity_type)
     _record_event(user, policy, "published")
+    policy_reading.request_reads_for_policy(policy, actor_id=user.id)
     return _map_policy(policy)
 
 
@@ -299,6 +310,7 @@ def approve_policy(
     for activity_type in _activity_entries(policy, local_date):
         _record_activity(user, policy, activity_type)
     _record_event(user, policy, "approved", note, self_approved=self_approved)
+    policy_reading.request_reads_for_policy(policy, actor_id=user.id)
     return _map_policy(policy)
 
 
@@ -392,6 +404,12 @@ def bulk_change(user: AuthenticatedUser, workspace_id: str, payload: PolicyBulkI
         failed_ids = [key for key in ids if results.get(key) == "failed"]
         if failed_ids:
             logger.warning("Bulk policy change failed for policy_ids=%s", failed_ids)
+        if target == "active":
+            changed_ids = [key for key in ids if results.get(key) == "changed"]
+            if changed_ids:
+                policy_reading.request_reads_for_policies(
+                    workspace_id, changed_ids, actor_id=user.id
+                )
     return [{"id": key, "result": results[key]} for key in ids]
 
 
@@ -415,6 +433,8 @@ def set_policy_status(
     for activity_type in _activity_entries(policy, local_date):
         _record_activity(user, policy, activity_type)
     _record_event(user, policy, _switch_event(status))
+    if status == "active":
+        policy_reading.request_reads_for_policy(policy, actor_id=user.id)
     return _map_policy(policy)
 
 

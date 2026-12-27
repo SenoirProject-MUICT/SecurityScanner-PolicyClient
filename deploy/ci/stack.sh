@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Build the images, start the whole server set and check that it answers through the web container
+# only. For a disposable Linux Actions runner: it takes ports 80 and 443.
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_OS:-} == Linux ]] || exit 1
+umask 077
+tmp=$(mktemp -d)
+export COMPOSE_PROJECT_NAME="zentra-stack-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+# shellcheck source=deploy/ci/env.sh
+source deploy/ci/env.sh
+# shellcheck source=deploy/ci/logs.sh
+source deploy/ci/logs.sh
+# shellcheck source=deploy/ci/forwarded.sh
+source deploy/ci/forwarded.sh
+export ZENTRA_UPDATE_DIR="$tmp/update" ZENTRA_CERT_DIR="$tmp/certs"
+# The runner's own proxy holds port 443 of 127.0.0.2, so "every address" cannot be taken here.
+export ZENTRA_BIND_ADDRESS=127.0.0.1
+mkdir "$ZENTRA_CERT_DIR"
+# As the installer will: the API (user 10001) may write requests, the helper (root) writes status.
+sudo install -d -o 10001 -g 10001 -m 0750 "$ZENTRA_UPDATE_DIR"
+
+compose() { docker compose -f deploy/compose.yml -f deploy/compose.ports.yml "$@"; }
+# Logs with every secret of this run removed, also if a part ever printed one.
+redacted_logs() {
+  local key expressions=()
+  for key in DB_PASSWORD AUTH_DB_PASSWORD STORAGE_DB_PASSWORD REST_DB_PASSWORD JWT_SECRET \
+    JOIN_CODE_ENCRYPTION_KEY EMAIL_ENCRYPTION_KEY ANON_KEY SERVICE_ROLE_KEY; do
+    expressions+=(-e "s|${!key}|<$key>|g")
+  done
+  compose logs --no-color "$@" 2>&1 | sed "${expressions[@]}"
+}
+cleanup() {
+  local status=$?
+  if [[ $status != 0 ]]; then compose ps -a || true; redacted_logs --tail 40 || true; fi
+  compose down --volumes >/dev/null 2>&1 || true
+  remove_forwarded_check
+  sudo rm -rf "$tmp"
+}
+trap cleanup EXIT
+fail() { echo "::error::$*"; exit 1; }
+step() { echo "== $*"; }
+
+# The registries refuse pulls now and then with "toomanyrequests"; what did arrive is kept, so trying
+# again a little later works. Any other failure stops at once.
+retry_pull() {
+  local attempt
+  for attempt in 1 2 3 4; do
+    if "$@" 2>&1 | tee "$tmp/pull.log"; then return 0; fi
+    if [[ $attempt == 4 ]] || ! grep -qiE 'toomanyrequests|rate exceeded|data limit exceeded|429 too many' "$tmp/pull.log"; then return 1; fi
+    echo "::warning::Registry limit while pulling images (attempt $attempt of 4); retrying in $((attempt * 30))s"
+    sleep $((attempt * 30))
+  done
+}
+
+step 'Build the images'
+retry_pull compose pull --quiet db auth storage rest router
+retry_pull compose build --quiet
+step 'Start everything and wait until it is healthy'
+compose up -d --wait --wait-timeout 300
+
+web() { curl --silent --show-error --insecure --max-time 20 --resolve zentra.test:443:127.0.0.1 --resolve zentra.test:80:127.0.0.1 "$@"; }
+status() { web --output /dev/null --write-out '%{http_code}' "$@"; }
+
+step 'The first page and the API answer through the web container'
+page=$(web --fail --dump-header "$tmp/headers" https://zentra.test/)
+[[ $page == *'<div id="root">'* ]] || fail 'The first page did not load'
+grep -qi "^content-security-policy: default-src 'self'; script-src 'self' 'sha256-" "$tmp/headers" || fail 'No content security policy'
+[[ $(web --fail https://zentra.test/api/v1/health) == '{"status":"ok"}' ]] || fail 'API health'
+# Reads a table the migrations made, through the router and REST.
+[[ $(web --fail https://zentra.test/api/v1/health/ready) == '{"status":"ok"}' ]] || fail 'The API cannot reach the database'
+[[ $(status http://zentra.test/) == 308 ]] || fail 'HTTP does not lead to HTTPS'
+for path in auth/v1/health rest/v1/ storage/v1/status; do
+  [[ $(status "https://zentra.test/$path") == 404 ]] || fail "/$path is open through the web container"
+done
+
+step 'Nothing else has a way in'
+# shellcheck disable=SC2016 # a Go template, not shell variables
+published=$(compose ps -q | xargs docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}{{range $port, $hosts := .HostConfig.PortBindings}} {{$port}}{{end}}' | awk 'NF > 1' )
+[[ $published == 'web 8080/tcp 8443/tcp' ]] || fail "Published ports: $published"
+
+step 'The API gets the visitor address, whatever the visitor sends'
+check_forwarded_address
+
+step 'The API reads the status file of the update helper'
+echo '{"state": "running", "paused": true}' | sudo tee "$ZENTRA_UPDATE_DIR/status.json" >/dev/null
+sudo chmod 0644 "$ZENTRA_UPDATE_DIR/status.json"
+[[ $(status https://zentra.test/api/v1/setup) == 503 ]] || fail 'The API did not pause'
+sudo rm "$ZENTRA_UPDATE_DIR/status.json"
+[[ $(status https://zentra.test/api/v1/setup) == 200 ]] || fail 'The API did not open again'
+
+step 'A backup copy of the database is allowed from inside its container'
+compose exec -T -u postgres db pg_basebackup -h /var/run/postgresql -U postgres -D /tmp/backup-check --checkpoint=fast ||
+  fail 'pg_basebackup was refused'
+compose exec -T db rm -rf /tmp/backup-check
+
+step 'Starting again changes nothing'
+compose up -d --force-recreate --wait --wait-timeout 300
+[[ $(web --fail https://zentra.test/api/v1/health/ready) == '{"status":"ok"}' ]] || fail 'Not ready after a restart'
+
+step 'The job runner stays up and no log holds a secret'
+job=$(compose ps -q jobs)
+[[ -n $job && $(docker inspect --format '{{.State.Running}} {{.RestartCount}}' "$job") == 'true 0' ]] || fail 'The job runner is not running'
+logs_hold_no_secret DB_PASSWORD AUTH_DB_PASSWORD STORAGE_DB_PASSWORD REST_DB_PASSWORD JWT_SECRET \
+  JOIN_CODE_ENCRYPTION_KEY EMAIL_ENCRYPTION_KEY ANON_KEY SERVICE_ROLE_KEY || fail 'The log check failed'
+
+{
+  echo '### Server images and memory when idle'
+  echo '```'
+  docker image ls --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | grep -E 'zentra-|supabase/|caddy'
+  compose ps -q | xargs docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}'
+  echo '```'
+} | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo 'The server set starts and answers.'

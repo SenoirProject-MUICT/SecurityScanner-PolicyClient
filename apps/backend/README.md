@@ -53,11 +53,19 @@ A test marked `xfail(reason="BUG: …")` describes the correct behaviour of a kn
 
 `tests/integration/test_auth_admission.py` checks Auth `v2.199.0` with the pinned Supabase CLI. It starts a separate project on ports 16320–16324 (`PD_ADMISSION_PORT_BASE`) for the upgrade and enforcement checks. The normal stack keeps its current signup and seed behavior.
 
-At registration cutover, drain account creation, install the live checks for each admission purpose, and move writers to reserved admin creation. Before reopening traffic, set `zentra_admission.settings.enforced` to true as the database owner, disable native signup and anonymous access in `[auth]` (`enable_signup` and `enable_anonymous_sign_ins`), and verify the gateway and Auth settings. Keep traffic closed if verification fails. The separate password change rollout enables `[auth.email] require_current_password` once the writer sends the current password.
+Who may create an account is checked inside Auth's own transaction:
+
+- While `openRegistration` is on and `zentra_admission.settings.enforced` is false, which is every upgraded server, accounts are created as before.
+- With registration off, or enforcement on, Auth can only create an account that holds a reservation, and the reservation is checked again as the account is inserted. The first owner gets one from `POST /api/v1/setup/owner-account` with the setup code, also while registration is closed. Invitations and join codes admit nobody yet.
+- A stored `openRegistration` row that is missing counts as open. A setting that cannot be read refuses the account.
+
+Adding users in the Supabase dashboard or importing them is refused while registration is off.
+
+`enforced` stays false: open sign-up, the setup wizard, the test helpers and seeds still create accounts without a reservation, and invitations and join codes have none yet. `scripts/fresh-install.mjs` stores registration off on a new database; nothing calls it until the setup screens can open registration again.
 
 The hourly `purge_auth_admissions` job runs even when enforcement is off. It removes expired email addresses and keeps used reservations for 24 hours after consumption.
 
-Enforcement blocks ordinary account imports and data-only restores that insert Auth users. Keep traffic closed during an offline restore, pause writers and jobs, and check the enforcement setting before reopening traffic. A database rebuilt from migrations starts with enforcement off.
+Closed registration and enforcement block ordinary account imports and data-only restores that insert Auth users. Keep traffic closed during an offline restore, pause writers and jobs, and check the enforcement setting before reopening traffic. A database rebuilt from migrations starts with enforcement off and registration open.
 
 ## Local development
 

@@ -74,6 +74,8 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /auth/sign-up": NotAudited("Creates an account, which is in no workspace yet."),
     "POST /auth/refresh": _SESSION,
     "POST /auth/sign-out": _SESSION,
+    "DELETE /auth/me/sessions/others": _SESSION,
+    "DELETE /auth/me/sessions/{id}": _SESSION,
     # A new name is recorded in each workspace the person is active in.
     "PATCH /auth/me": ("member.renamed",),
     "POST /auth/me/password": _PERSONAL,
@@ -110,6 +112,9 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     ),
     "POST /policies/{policy_id}/read-confirmation/confirm": NotAudited(
         "A member's own read confirmation is recorded in policy_read_confirmations, not the workspace audit log."
+    ),
+    "POST /policies/{policy_id}/read-confirmations/remind": NotAudited(
+        "Sends reminder notifications and records the cooldown timestamp; policy data and confirmations do not change."
     ),
     "POST /labels": ("label.created",),
     "PATCH /labels/{label_id}": ("label.edited",),
@@ -192,6 +197,7 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     # The whole installation
     "POST /setup/verify-code": _PLATFORM,
     "POST /setup/claim": _PLATFORM,
+    "POST /setup/owner-account": _PLATFORM,
     "POST /me/ownership-offer/{transfer_id}/accept": _PLATFORM,
     "POST /me/ownership-offer/{transfer_id}/decline": _PLATFORM,
     "POST /updates": _PLATFORM,
