@@ -46,6 +46,29 @@ test.describe('recovering a stored login', () => {
     }
   }
 
+  test('maintenance keeps owner sign-in available @regression', async ({ page }) => {
+    const detail = { reason: 'maintenance', message: 'Updates in progress.' }
+    await page.route('**/auth/me', route => route.fulfill({ status: 503, json: { detail } }))
+    await page.route('**/maintenance', route => route.fulfill({ json: { enabled: true, ...detail } }))
+    await page.goto('/')
+    await expect(page.getByText(detail.message)).toBeVisible()
+    await page.getByRole('link', { name: 'Sign in' }).click()
+    await expect(page.getByLabel('Email address')).toBeVisible()
+    await expect(page.getByLabel('Password', { exact: true })).toBeVisible()
+  })
+
+  test('sign out on the retry page works offline @regression', async ({ page }) => {
+    await page.route('**/auth/me', route => route.abort('connectionfailed'))
+    await page.route('**/auth/sign-out', route => route.abort('connectionfailed'))
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+    const signOut = page.getByRole('button', { name: 'Sign out' })
+    await expect(signOut).toBeVisible()
+    await signOut.click()
+    await expect(page.getByLabel('Email address')).toBeVisible()
+    expect(await page.evaluate(key => localStorage.getItem(key), apiSessionStorageKey)).toBeNull()
+  })
+
   test('a refused refresh still signs out @regression', async ({ page }) => {
     await page.route('**/auth/{me,refresh}', route => route.fulfill({ status: 401, json: { detail: 'Sign in again.' } }))
     await page.goto('/')

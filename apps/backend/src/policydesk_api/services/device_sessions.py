@@ -58,11 +58,13 @@ def device_label(agent: str) -> str:
 
 def _rpc(name: str, user_id: str, session_id: str, **params: Any) -> Any:
     try:
+        client = (
+            supabase.get_admin_client(session_check=True)
+            if name == "check_device_session"
+            else supabase.get_admin_client()
+        )
         return (
-            supabase.get_admin_client()
-            .rpc(name, {"p_user": user_id, "p_current": session_id, **params})
-            .execute()
-            .data
+            client.rpc(name, {"p_user": user_id, "p_current": session_id, **params}).execute().data
         )
     except Exception as exc:
         raise unavailable() from exc

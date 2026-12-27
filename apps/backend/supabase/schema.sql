@@ -1167,10 +1167,14 @@ create or replace function public.revoke_device_sessions(
 declare
   revoked integer;
 begin
-  perform 1 from auth.sessions
-  where id = p_current and user_id = p_user and (not_after is null or not_after > now())
-  for update;
-  if not found then return null; end if;
+  -- Concurrent requests must acquire the caller and target rows in the same order.
+  perform id from auth.sessions
+  where user_id = p_user and (p_target is null or id in (p_current, p_target))
+  order by id for update;
+  if not exists (
+    select 1 from auth.sessions where id = p_current and user_id = p_user
+      and (not_after is null or not_after > clock_timestamp())
+  ) then return null; end if;
   delete from auth.sessions
   where user_id = p_user and id <> p_current and (p_target is null or id = p_target);
   get diagnostics revoked = row_count;

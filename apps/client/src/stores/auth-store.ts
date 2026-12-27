@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { useMaintenanceStore } from './maintenance-store'
 import { queryClient } from '@/libs/api/query-client'
 import { authQueryKeys } from '@/libs/auth/query-keys'
 import { authService, type AuthUser } from '@/libs/auth'
@@ -34,9 +35,8 @@ export const useAuthStore = create<AuthState>((set) => ({
           })
           set({ user })
         } catch {
-          set({ user: null, unavailable: authService.hasStoredSession() })
-        }
-        finally { set({ isLoading: false }) }
+          set({ user: null, unavailable: authService.hasStoredSession() && !useMaintenanceStore.getState().active })
+        } finally { set({ isLoading: false }) }
       })()
     }
     return initialization

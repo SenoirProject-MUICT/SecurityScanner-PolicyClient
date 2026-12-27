@@ -122,3 +122,51 @@ def test_refresh_then_retry_really_signs_out(api, person):
         == 401
     )
     assert ada.get(PATH).status_code == 200
+
+
+def test_simultaneous_revoke_others_serializes_by_user(api, person):
+    """Hold the first ID, let the other login start, then revoke in the first transaction."""
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+
+    from tests.integration.test_disconnected_repositories import psql_command
+
+    ada = person()
+    login(api, ada)
+    low, high = sorted(item["id"] for item in ada.get(PATH).json()["items"])
+
+    def revoke(sid):
+        return f"select public.revoke_device_sessions('{ada.id}', '{sid}', null);"
+
+    with subprocess.Popen(
+        [*psql_command(), "-qtA"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    ) as first:
+        first.stdin.write(f"begin; select id from auth.sessions where id = '{low}' for update;\n")
+        first.stdin.flush()
+        assert first.stdout.readline().strip() == low
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            second = pool.submit(sql, revoke(high))
+            output, errors = first.communicate(
+                """
+                do $$ begin
+                  for attempt in 1..500 loop
+                    perform pg_stat_clear_snapshot();
+                    if exists (select 1 from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid)))
+                    then return; end if;
+                    perform pg_sleep(0.02);
+                  end loop;
+                  raise exception 'Second connection did not request the lock';
+                end $$;
+            """
+                + revoke(low)
+                + "commit;",
+                timeout=30,
+            )
+            assert first.returncode == 0, errors
+            assert output.strip() == "1"
+            assert second.result() == ""
+    assert sql(f"select id from auth.sessions where user_id = '{ada.id}'") == low

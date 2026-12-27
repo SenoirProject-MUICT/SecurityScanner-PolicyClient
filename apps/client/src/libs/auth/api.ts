@@ -48,7 +48,7 @@ export const apiAuthService: AuthService = {
     await apiRequest<void>(ApiRoute.auth.changePassword, { method: HttpMethod.Post, data: { currentPassword, newPassword } })
   },
   async signOut() {
-    try { await apiRequest<void>(ApiRoute.auth.signOut, { method: HttpMethod.Post }) }
+    try { await apiRequest<void>(ApiRoute.auth.signOut, { method: HttpMethod.Post, timeout: 3000 }) }
     finally { clearApiSession(); notifyApiAuthChange(null) }
   },
   subscribe(listener) {

@@ -45,7 +45,7 @@ def api(monkeypatch):
 
     client = SimpleNamespace(auth=SimpleNamespace(get_user=get_user))
     monkeypatch.setattr(dependencies, "create_user_client", lambda _: client)
-    monkeypatch.setattr(supabase, "get_admin_client", lambda: SimpleNamespace(rpc=rpc))
+    monkeypatch.setattr(supabase, "get_admin_client", lambda **kwargs: SimpleNamespace(rpc=rpc))
     monkeypatch.setattr(auth, "_own_avatar_url", lambda *_: None)
     state.client = TestClient(app, headers={"Authorization": f"Bearer {token()}"})
     return state
@@ -203,3 +203,31 @@ def test_sign_in_keeps_the_client_credential_message(api, monkeypatch):
     )
     assert response.status_code == 400
     assert response.json() == {"detail": "Invalid login credentials", "code": "invalid_credentials"}
+
+
+def test_only_the_live_check_has_a_short_timeout(settings_env, monkeypatch):
+    import httpx
+    import respx
+
+    settings_env(
+        supabase_url="https://db.test",
+        supabase_anon_key="anon",
+        supabase_service_role_key="service",
+    )
+    user = SimpleNamespace(id=USER, user_metadata={}, email="ada@example.com")
+    client = SimpleNamespace(auth=SimpleNamespace(get_user=lambda _: SimpleNamespace(user=user)))
+    monkeypatch.setattr(dependencies, "create_user_client", lambda _: client)
+    normal = supabase.get_admin_client().postgrest.session.timeout.read
+    with respx.mock() as router:
+        router.get("https://db.test/rest/v1/platform_maintenance").respond(
+            200, json={"enabled": False}
+        )
+        check = router.post("https://db.test/rest/v1/rpc/check_device_session").mock(
+            side_effect=httpx.ReadTimeout("slow")
+        )
+        response = TestClient(app).get(AUTH + "/me", headers={"Authorization": "Bearer " + token()})
+        assert response.status_code == 503
+        assert response.json()["code"] == "temporarily_unavailable"
+        assert check.call_count == 1
+        assert 0 < check.calls.last.request.extensions["timeout"]["read"] <= 5
+    assert supabase.get_admin_client().postgrest.session.timeout.read == normal > 5
