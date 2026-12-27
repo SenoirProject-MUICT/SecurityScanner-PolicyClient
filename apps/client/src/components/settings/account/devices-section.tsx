@@ -23,7 +23,7 @@ type DevicesSectionProps = {
 }
 
 export function DevicesSection({ userId, notice, onNotice, signingOutHere, onSignOutHere }: DevicesSectionProps) {
-  const { data, isPending, isFetching, hasNextPage, fetchNextPage, isFetchingNextPage, refetch } = useDevices(userId)
+  const { data, isPending, isFetching, hasNextPage, fetchNextPage, isFetchingNextPage, isFetchNextPageError, refetch } = useDevices(userId)
   const forget = useForgetDevices(userId)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [asking, setAsking] = useState(false)
@@ -53,6 +53,7 @@ export function DevicesSection({ userId, notice, onNotice, signingOutHere, onSig
             }}
           />)}
         </ul>
+        {isFetchNextPageError && <p role="alert" className="devices-error devices-more-error">Couldn’t load more devices. Check your connection and try again.</p>}
         {hasNextPage && <Button type="button" variant="ghost" size="sm" className="settings-button settings-button-ghost devices-more" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>{isFetchingNextPage ? 'Loading…' : 'Show more'}</Button>}
         {onlyHere
           ? <p className="devices-only">You’re not signed in anywhere else.</p>

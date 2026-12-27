@@ -18,6 +18,11 @@
 @media (prefers-reduced-motion: reduce) { .devices-spin { animation: none; } }
 .devices-others, .devices-more { margin-top: 16px; }
 .devices-more { display: flex; }
+.devices-more-error { margin-top: 12px; }
+.devices-more-error + .devices-more { margin-top: 8px; }
+/* Found from Settings search: the whole section flashes, like a row does (keyframes in settings-overlay.css). */
+.devices.is-flash { animation: so-flash 1.2s var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .devices.is-flash { animation: none; box-shadow: 0 0 0 2px var(--news-accent); } }
 .devices-only { margin: 12px 0 0; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
 .devices-failed h4 { margin: 0; color: var(--text-primary); font-size: var(--type-base); font-weight: 600; line-height: var(--leading-base); }
 .devices-failed p { margin: 4px 0 12px; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }

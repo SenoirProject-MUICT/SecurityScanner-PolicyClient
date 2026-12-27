@@ -161,6 +161,45 @@ test.describe('Signed-in devices', () => {
     await expect(section(page).getByRole('button', { name: 'Show more' })).toHaveCount(0)
   })
 
+  test('says when more devices cannot load and tries again from the same button @regression', async ({ page }) => {
+    await seedDevices(page, [thisDevice(), ...Array.from({ length: 29 }, (_, index) => device(`Browser ${index + 1}`))])
+    await open(page)
+    await expect(rows(page)).toHaveCount(25)
+    await failNext(page, 'device-sessions')
+
+    const more = section(page).getByRole('button', { name: 'Show more' })
+    await more.click()
+    await expect(section(page).getByRole('alert')).toHaveText('Couldn’t load more devices. Check your connection and try again.', { timeout: 30_000 })
+    await expect(rows(page)).toHaveCount(25)
+
+    await failNext(page, 'device-sessions', false)
+    await more.click()
+    await expect(rows(page)).toHaveCount(30)
+    await expect(section(page).getByRole('alert')).toHaveCount(0)
+  })
+
+  for (const [state, delay] of [['loaded', 0], ['still loading', 5000]] as const) {
+    test(`Settings search flashes and focuses the list when it is ${state} @a11y`, async ({ page }) => {
+      await page.addInitScript((ms) => sessionStorage.setItem('mock-delay:device-sessions', String(ms)), delay)
+      await openMockWorkspace(page, { path: delay ? '?settings=about' : '?settings=account', shell: false })
+      if (!delay) {
+        // Seen once, the list is already there when the search result opens Account again.
+        await expect(rows(page)).toHaveCount(1)
+        await page.getByRole('tab', { name: 'About' }).click()
+      }
+
+      await page.getByRole('combobox', { name: 'Search settings' }).fill('signed in')
+      await page.getByRole('option', { name: /Where you’re signed in/ }).click()
+
+      await expect(page.locator('#settings-row-devices')).toHaveClass(/is-flash/)
+      const target = delay
+        ? section(page).getByRole('heading', { name: 'Where you’re signed in' })
+        : section(page).getByRole('button', { name: 'Sign out', exact: true })
+      await expect(target).toBeFocused()
+      await expect(page.locator('#settings-row-devices')).toHaveCSS('animation-name', 'so-flash')
+    })
+  }
+
   test('after a password change says this device stays and the others are signed out @regression', async ({ page }) => {
     await seedDevices(page, fourDevices())
     await openMockAccountWithStoredPassword(page, 'old-password-1')
