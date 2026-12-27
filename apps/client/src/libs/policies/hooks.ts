@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { workspaceSettingsQueryKeys } from '@/libs/workspace-settings/query-keys'
 import { useAuth } from '@/stores/auth-store'
@@ -6,7 +6,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { rememberWorkspaceEmpty } from './empty-workspace'
 import { policyMutationKeys, policyQueryKeys } from './query-keys'
 import { toDateKey } from './status'
-import { approvePolicy, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type PolicyDraftInput, type PolicyToggleStatus } from './index'
+import { approvePolicy, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyDraftInput, type PolicyToggleStatus } from './index'
 
 /** The acting user's calendar date, so the server's history matches the badge they see. */
 const localToday = () => toDateKey(new Date())
@@ -15,6 +15,7 @@ export function usePolicies() {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { user } = useAuth()
+  const [pendingStatusById, setPendingStatusById] = useState<Record<string, PolicyToggleStatus>>({})
   const policiesQuery = useQuery({
     queryKey: policyQueryKeys.list(workspaceId),
     queryFn: () => listPolicies(workspaceId),
@@ -86,8 +87,28 @@ export function usePolicies() {
       return setPolicyStatus(id, status, workspaceId, localToday())
     },
     onError: refreshOnConflict,
-    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
+    onSuccess: async (updated) => {
+      // Update the cache immediately so concurrent toggles reflect without flicker.
+      queryClient.setQueryData<Policy[]>(policyQueryKeys.list(workspaceId), (current) =>
+        current ? current.map((item) => (item.id === updated.id ? updated : item)) : current,
+      )
+      await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()])
+    },
   })
+
+  async function setStatus(id: string, status: PolicyToggleStatus) {
+    setPendingStatusById((current) => ({ ...current, [id]: status }))
+    try {
+      return await statusMutation.mutateAsync({ id, status })
+    } finally {
+      setPendingStatusById((current) => {
+        if (!(id in current)) return current
+        const next = { ...current }
+        delete next[id]
+        return next
+      })
+    }
+  }
   const submitMutation = useMutation({
     mutationKey: policyMutationKeys.submit(workspaceId),
     mutationFn: async ({ id, note, expectedVersion }: { id: string; note: string; expectedVersion?: number }) => {
@@ -127,9 +148,10 @@ export function usePolicies() {
     create: createMutation.mutateAsync,
     update: (id: string, input: PolicyDraftInput, expectedVersion: number) => updateMutation.mutateAsync({ id, input, expectedVersion }),
     remove: removeMutation.mutateAsync,
-    setStatus: (id: string, status: PolicyToggleStatus) => statusMutation.mutateAsync({ id, status }),
-    isStatusUpdating: statusMutation.isPending,
-    statusUpdatingPolicyId: statusMutation.variables?.id ?? null,
+    setStatus,
+    pendingStatusById,
+    isStatusUpdating: Object.keys(pendingStatusById).length > 0,
+    statusUpdatingPolicyId: Object.keys(pendingStatusById)[0] ?? null,
     submit: (id: string, note = '', expectedVersion?: number) => submitMutation.mutateAsync({ id, note, expectedVersion }),
     approve: (id: string, note: string, expectedVersion: number) => reviewMutation.mutateAsync({ id, decision: 'approve', note, expectedVersion }),
     reject: (id: string, note: string, expectedVersion: number) => reviewMutation.mutateAsync({ id, decision: 'reject', note, expectedVersion }),

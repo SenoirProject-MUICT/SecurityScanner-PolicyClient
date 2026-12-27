@@ -4,12 +4,12 @@ import { setMockPolicy, statusBar } from '../support/policy-detail'
 
 const statuses = [
   { name: 'Draft policy', label: 'Draft', status: 'draft', effectiveFrom: null, effectiveUntil: null },
-  { name: 'Running policy', label: 'Applies now', status: 'active', effectiveFrom: null, effectiveUntil: null },
-  { name: 'Future policy', label: 'Scheduled', status: 'active', effectiveFrom: '2099-01-01', effectiveUntil: null },
+  { name: 'Running policy', label: 'On', status: 'active', effectiveFrom: null, effectiveUntil: null },
+  { name: 'Future policy', label: 'Starts', status: 'active', effectiveFrom: '2099-01-01', effectiveUntil: null },
   { name: 'Expired policy', label: 'Ended', status: 'active', effectiveFrom: null, effectiveUntil: '2000-01-01' },
   { name: 'Off policy', label: 'Off', status: 'inactive', effectiveFrom: null, effectiveUntil: null },
-  { name: 'Submitted policy', label: 'Waiting for approval', status: 'pending', effectiveFrom: null, effectiveUntil: null },
-  { name: 'Returned policy', label: 'Changes requested', status: 'rejected', effectiveFrom: null, effectiveUntil: null },
+  { name: 'Submitted policy', label: 'Waiting', status: 'pending', effectiveFrom: null, effectiveUntil: null },
+  { name: 'Returned policy', label: 'Sent back', status: 'rejected', effectiveFrom: null, effectiveUntil: null },
 ] as const
 
 const layouts = [
@@ -39,8 +39,9 @@ test.describe('policy status marks', () => {
 
           for (const { name, label } of statuses) {
             const entry = page.getByRole('link', { name, exact: true })
-            await expect(entry.locator('.policy-entry-state'), name).toContainText(label)
-            const icon = entry.locator('.policy-status-mark')
+            const state = layout === 'phone' ? entry.locator('.policy-entry-state') : entry.locator('.policy-entry-status')
+            await expect(state, name).toContainText(label)
+            const icon = state.locator('.policy-status-mark')
             await expect(icon, name).toBeVisible()
             await expect(icon, name).toHaveAttribute('aria-hidden', 'true')
             await expect(icon.locator('..'), name).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')

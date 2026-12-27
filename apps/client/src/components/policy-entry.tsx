@@ -5,16 +5,14 @@ import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PolicyLabelDot } from '@/components/policy-label-badge'
-import { PolicyStatusMark } from '@/components/policy-status-badge'
+import { PolicyStatusWord, PolicySwitch } from '@/components/policy-switch'
 import { SeverityWord } from '@/components/scan-reviews/severity'
-import { getPolicyLifecycle, policySeverity, type Policy } from '@/libs/policies'
+import { getPolicyLifecycle, policySeverity, type Policy, type PolicyToggleStatus } from '@/libs/policies'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import {
   formatEditedDate,
-  formatLifecycleDetail,
   getAuthorDisplayName,
   getAuthorRoleLabel,
-  getLifecycleEntryLabel,
   getPolicyExcerpt,
   getYourTurnReason,
 } from '@/libs/policies/library'
@@ -27,11 +25,15 @@ export function PolicyEntry({
   showYourTurn,
   canEdit,
   canDelete,
+  canToggle = false,
+  offline = false,
+  pendingStatus,
   isMobile,
   onOpen,
   onEdit,
   onDelete,
   onMore,
+  onToggleStatus,
   now,
 }: {
   policy: Policy
@@ -39,23 +41,25 @@ export function PolicyEntry({
   showYourTurn: boolean
   canEdit: boolean
   canDelete: boolean
+  canToggle?: boolean
+  offline?: boolean
+  pendingStatus?: PolicyToggleStatus
   isMobile: boolean
   onOpen: (policy: Policy) => void
   onEdit: (policy: Policy) => void
   onDelete: (policy: Policy) => void
   onMore: (policy: Policy) => void
+  onToggleStatus?: (policy: Policy, next: PolicyToggleStatus) => void
   now: Date
 }) {
   const displayName = formatPolicyDisplayName(policy.name)
   const lifecycle = getPolicyLifecycle(policy, now)
-  const lifecycleLabel = getLifecycleEntryLabel(policy, lifecycle)
-  const lifecycleDetail = formatLifecycleDetail(policy, lifecycle, now)
   const excerpt = getPolicyExcerpt(policy.description)
   const yourTurn = showYourTurn ? getYourTurnReason(policy, { reviewEnabled, now }) : null
   const authorName = getAuthorDisplayName(policy)
   const authorRole = getAuthorRoleLabel(policy)
   const isFormer = policy.createdByRole === null
-  const canManage = canEdit || canDelete
+  const canManage = canEdit || canDelete || canToggle
   const isPendingTurn = Boolean(yourTurn && policy.status === 'pending' && reviewEnabled)
   const visibleLabels = policy.labels.slice(0, isMobile ? 1 : 2)
   const hiddenLabels = policy.labels.slice(visibleLabels.length)
@@ -65,6 +69,10 @@ export function PolicyEntry({
 
   function open() {
     onOpen(policy)
+  }
+
+  function handleToggle(targetPolicy: Policy, next: PolicyToggleStatus) {
+    onToggleStatus?.(targetPolicy, next)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -109,11 +117,6 @@ export function PolicyEntry({
       onClick={open}
       onKeyDown={handleKeyDown}
     >
-      {!isMobile && (
-        <span className="policy-entry-mark">
-          <PolicyStatusMark status={lifecycle} />
-        </span>
-      )}
       <div className="policy-entry-main">
         <span className="policy-entry-title" title={displayName}>{displayName}</span>
         {!isMobile && (
@@ -126,8 +129,7 @@ export function PolicyEntry({
             {yourTurn && <span className="policy-entry-turn">{yourTurn}</span>}
             <div className="policy-entry-meta policy-entry-meta--mobile">
               <span className="policy-entry-state">
-                <PolicyStatusMark status={lifecycle} />
-                <span>{lifecycleDetail ? `${lifecycleLabel} · ${lifecycleDetail}` : lifecycleLabel}</span>
+                <PolicyStatusWord policy={policy} now={now} pendingStatus={pendingStatus} />
               </span>
               {severityEl}
               {labelsEl}
@@ -146,11 +148,6 @@ export function PolicyEntry({
                 <span className="policy-entry-sep" aria-hidden="true" />
               </>
             )}
-            <span className="policy-entry-state">
-              <strong>{lifecycleLabel}</strong>
-              {lifecycleDetail && <span> {lifecycleDetail}</span>}
-            </span>
-            <span className="policy-entry-sep" aria-hidden="true" />
             {severityEl}
             {labelsEl && (
               <>
@@ -184,23 +181,17 @@ export function PolicyEntry({
           )
         ) : (
           <>
-            {isPendingTurn ? (
-              <Button type="button" variant="outline" size="sm" onClick={open}>
-                Review
+            {!isPendingTurn && canEdit && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Edit ${displayName}`}
+                title="Edit"
+                onClick={() => onEdit(policy)}
+              >
+                <Pencil aria-hidden="true" />
               </Button>
-            ) : (
-              canEdit && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Edit ${displayName}`}
-                  title="Edit"
-                  onClick={() => onEdit(policy)}
-                >
-                  <Pencil aria-hidden="true" />
-                </Button>
-              )
             )}
             {canManage && (
               <DropdownMenu>
@@ -241,6 +232,18 @@ export function PolicyEntry({
           </>
         )}
       </div>
+      {!isMobile && (
+        <PolicySwitch
+          policy={policy}
+          now={now}
+          canToggle={canToggle}
+          pendingStatus={pendingStatus}
+          offline={offline}
+          isPendingTurn={isPendingTurn}
+          onOpen={open}
+          onToggle={handleToggle}
+        />
+      )}
     </article>
   )
 
