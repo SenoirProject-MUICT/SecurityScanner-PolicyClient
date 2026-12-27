@@ -159,3 +159,12 @@ test('automatic addresses on the app network never include the web server\'s', (
   const web = number(fallback(compose.services.web.networks.app.ipv4_address))
   assert.ok(web < number(start) || web >= number(start) + 2 ** (32 - bits))
 })
+
+// The messages CI has really seen from the two registries.
+test('a registry limit is retried, any other pull failure is not', () => {
+  const limit = new RegExp(read('deploy/ci/stack.sh').match(/grep -qiE '([^']+)' "\$tmp\/pull\.log"/)[1], 'i')
+  assert.match('toomanyrequests: Data limit exceeded', limit)
+  assert.match('Error response from daemon: error from registry: Data limit exceeded', limit)
+  assert.match('toomanyrequests: Rate exceeded', limit)
+  assert.doesNotMatch('pull access denied for zentra-api, repository does not exist', limit)
+})
