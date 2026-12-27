@@ -6,19 +6,20 @@ import signal
 import subprocess
 import sys
 from collections.abc import Callable, Generator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event, Thread
 from time import monotonic, sleep
-from typing import Protocol
+from typing import IO, Protocol
 
 from policydesk_api.jobs import runtime
 
 POLL_SECONDS = 1
 SHUTDOWN_SECONDS = 30
 STATE_RETRY_SECONDS = 60
+SERVICE_RESTART_SECONDS = 30
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,8 @@ class Job:
     startup_delay: int
     hour: int | None = None
     minute: int | None = None
+    # Stays running instead of following a schedule, and stops when its input is closed.
+    service: bool = False
 
     def latest_slot(self, now: datetime) -> datetime:
         if self.hour is not None:
@@ -44,7 +47,9 @@ JOBS = (
     Job("reconcile_scans", 25, hour=2, minute=20),
     Job("purge_notifications", 35, hour=3, minute=10),
     Job("policy_end_reminders", 45, hour=4, minute=0),
+    Job("send_email", 5, service=True),
 )
+SERVICES = frozenset(job.name for job in JOBS if job.service)
 
 
 @contextmanager
@@ -76,6 +81,8 @@ def hold_for_update(directory: Path) -> int:
 class Worker(Protocol):
     @property
     def pid(self) -> int: ...
+    @property
+    def stdin(self) -> IO[bytes] | None: ...
     def poll(self) -> int | None: ...
     def kill(self) -> None: ...
     def wait(self) -> int: ...
@@ -84,7 +91,7 @@ class Worker(Protocol):
 def launch_worker(name: str, slot: str) -> Worker:
     return subprocess.Popen(
         [sys.executable, "-m", f"policydesk_api.jobs.{name}", "--scheduled-for", slot],
-        stdin=subprocess.DEVNULL,
+        stdin=subprocess.PIPE if name in SERVICES else subprocess.DEVNULL,
         start_new_session=os.name != "nt",
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
     )
@@ -118,10 +125,12 @@ class Runner:
             if code is None:
                 continue
             del self.running[name]
+            if name in SERVICES:
+                self.retry[name] = self.elapsed() + SERVICE_RESTART_SECONDS
             # The worker may have crashed before it finished writing status or lost a lock race.
             if code != 0:
                 retry_seconds = STATE_RETRY_SECONDS if code == runtime.STATE_FAILURE else 15
-                self.retry[name] = self.elapsed() + retry_seconds
+                self.retry[name] = max(self.retry.get(name, 0), self.elapsed() + retry_seconds)
                 try:
                     interrupted = runtime.record_crash(self.directory, name, worker.pid)
                 except runtime.STATE_ERRORS as error:
@@ -144,14 +153,17 @@ class Runner:
                 or elapsed < self.retry.get(job.name, 0)
             ):
                 continue
-            slot = job.latest_slot(now)
-            if job.hour is None and slot <= job.latest_slot(self.started):
-                continue
-            scheduled_for = slot.isoformat()
+            if job.service:
+                scheduled_for = now.astimezone(UTC).isoformat()
+            else:
+                slot = job.latest_slot(now)
+                if job.hour is None and slot <= job.latest_slot(self.started):
+                    continue
+                scheduled_for = slot.isoformat()
             try:
                 status = runtime.read_status(self.directory, job.name)
-                if status.retry_at > now.timestamp() or runtime.slot_has_run(
-                    status.scheduled_for, scheduled_for
+                if status.retry_at > now.timestamp() or (
+                    not job.service and runtime.slot_has_run(status.scheduled_for, scheduled_for)
                 ):
                     continue
             except runtime.STATE_ERRORS as error:
@@ -166,6 +178,10 @@ class Runner:
     def shutdown(self, wait: Callable[[float], object], grace: float = SHUTDOWN_SECONDS) -> None:
         self.stopping = True
         deadline = self.elapsed() + grace
+        for name, worker in self.running.items():
+            if name in SERVICES and worker.stdin:
+                with suppress(OSError):
+                    worker.stdin.close()
         self._reap()
         while self.running and self.elapsed() < deadline:
             wait(min(POLL_SECONDS, deadline - self.elapsed()))

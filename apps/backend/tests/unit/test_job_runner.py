@@ -33,6 +33,7 @@ class Worker:
         self.pid = 123
         self.returncode = None
         self.killed = False
+        self.stdin = Mock()
 
     def poll(self):
         return self.returncode
@@ -51,7 +52,9 @@ def harness(tmp_path, time):
 
     def launch(name, slot):
         worker = Worker(name, slot)
-        workers.append(worker)
+        # The email sender stays running; these tests count the scheduled jobs.
+        if name != "send_email":
+            workers.append(worker)
         return worker
 
     scheduler = runner.Runner(tmp_path, lambda: clock.time, lambda: clock.elapsed, launch)
@@ -348,3 +351,79 @@ def test_old_local_interval_slot_is_not_replayed_after_upgrading(tmp_path):
         runtime.read_status(tmp_path, "reconcile_repositories").scheduled_for,
         time.astimezone(UTC).isoformat(),
     )
+
+
+def test_the_email_sender_is_started_once_and_left_running(tmp_path):
+    scheduler, clock, _ = harness(tmp_path, datetime(2026, 12, 28, 12))
+    scheduler.tick()
+    assert "send_email" not in scheduler.running
+    clock.advance(10)
+    scheduler.tick()
+    sender = scheduler.running["send_email"]
+    for _ in range(5):
+        clock.advance(10 * 60)
+        scheduler.tick()
+    assert scheduler.running["send_email"] is sender
+
+
+@pytest.mark.parametrize("code", [0, 1, -9])
+def test_an_email_sender_that_stops_is_started_again_after_a_pause(tmp_path, code):
+    scheduler, clock, _ = harness(tmp_path, datetime(2026, 12, 28, 12))
+    clock.advance(10)
+    scheduler.tick()
+    first = scheduler.running["send_email"]
+
+    first.returncode = code
+    scheduler.tick()
+    assert "send_email" not in scheduler.running
+    clock.advance(29)
+    scheduler.tick()
+    assert "send_email" not in scheduler.running
+    clock.advance(31)
+    scheduler.tick()
+    assert scheduler.running["send_email"] is not first
+
+
+def test_the_email_sender_waits_out_its_own_back_off(tmp_path):
+    scheduler, clock, _ = harness(tmp_path, datetime(2026, 12, 28, 12).astimezone())
+    retry_at = clock.time.timestamp() + 600
+    with runtime.job_lock(tmp_path, "send_email"):
+        runtime.write_status(tmp_path, "send_email", runtime.Status(retry_at=retry_at))
+    clock.advance(60)
+    scheduler.tick()
+    assert "send_email" not in scheduler.running
+    clock.advance(600)
+    scheduler.tick()
+    assert "send_email" in scheduler.running
+
+
+def test_stopping_asks_the_email_sender_to_finish_and_waits_for_it(tmp_path):
+    scheduler, clock, _ = harness(tmp_path, datetime(2026, 12, 28, 12))
+    clock.advance(10)
+    scheduler.tick()
+    sender = scheduler.running["send_email"]
+    sender.stdin.close.side_effect = lambda: setattr(sender, "returncode", 0)
+
+    scheduler.shutdown(clock.advance)
+
+    sender.stdin.close.assert_called_once()
+    assert not sender.killed
+
+
+def test_only_the_email_sender_is_given_a_pipe_to_watch(monkeypatch):
+    launched = Mock()
+    monkeypatch.setattr(runner.subprocess, "Popen", launched)
+
+    runner.launch_worker("send_email", "2026-12-28T12:00:00+00:00")
+    runner.launch_worker("purge_notifications", "2026-12-28T03:10:00")
+
+    sender, purge = launched.call_args_list
+    assert sender.kwargs["stdin"] == runner.subprocess.PIPE
+    assert purge.kwargs["stdin"] == runner.subprocess.DEVNULL
+
+
+def test_an_update_cannot_start_while_email_is_being_sent(tmp_path):
+    with runtime.job_lock(tmp_path, "send_email") as locked:
+        assert locked
+        with runner.update_locks(tmp_path) as paused:
+            assert not paused
