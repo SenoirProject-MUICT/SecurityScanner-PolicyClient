@@ -1,0 +1,6 @@
+# Direct: browsers reach this server (auto, files, own and http).
+services:
+  web:
+    ports:
+      - "0.0.0.0:80:8080"
+      - "0.0.0.0:443:8443"

@@ -6,23 +6,8 @@ umask 077
 tmp=$(mktemp -d)
 cli="$PWD/apps/backend/node_modules/.bin/supabase"
 export SUPABASE_TELEMETRY_DISABLED=1 COMPOSE_PROJECT_NAME="zentra-parity-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-export SITE_URL=https://zentra.invalid
-for key in DB_PASSWORD AUTH_DB_PASSWORD STORAGE_DB_PASSWORD REST_DB_PASSWORD JWT_SECRET; do
-  export "$key=$(openssl rand -hex 32)"
-done
-
-token() {
-  node - "$1" <<'JS'
-const { createHmac } = require('node:crypto')
-const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
-const claims = { role: process.argv[2], iss: 'supabase', exp: Math.floor(Date.now()/1000) + 3600 }
-const data = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode(claims)
-console.log(data + '.' + createHmac('sha256', process.env.JWT_SECRET).update(data).digest('base64url'))
-JS
-}
-ANON_KEY=$(token anon)
-SERVICE_ROLE_KEY=$(token service_role)
-export ANON_KEY SERVICE_ROLE_KEY
+# shellcheck source=deploy/ci/env.sh
+source deploy/ci/env.sh
 
 compose() { docker compose -f deploy/compose.yml "$@"; }
 cleanup() {

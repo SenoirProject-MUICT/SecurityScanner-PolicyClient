@@ -1,0 +1,104 @@
+# The only container that answers from outside. The installer sets:
+#   ZENTRA_SITE_ADDRESS  https://name-or-ip for auto, files and own; :8080 for proxy and http
+#   ZENTRA_CONNECTION    auto | files | own | proxy | http (the API reads the same value)
+#   ZENTRA_DEFAULT_SNI   the IP address people use, for "own" with an IP (browsers send no name)
+#   ZENTRA_TRUSTED_PROXY address range of the company proxy, for "proxy"
+{
+	admin off
+	persist_config off
+	# A container has no trust store to put the own certificate in.
+	skip_install_trust
+	# Inside the container. Compose publishes them as 80 and 443.
+	http_port 8080
+	https_port 8443
+	default_sni {$ZENTRA_DEFAULT_SNI:localhost}
+	servers {
+		trusted_proxies static {$ZENTRA_TRUSTED_PROXY:192.0.2.1/32}
+		timeouts {
+			read_header 10s
+			read_body 2m
+			idle 2m
+		}
+	}
+}
+
+(connection_auto) {
+	header Strict-Transport-Security "max-age=31536000"
+}
+
+(connection_files) {
+	tls /etc/zentra/certs/cert.pem /etc/zentra/certs/key.pem
+	header Strict-Transport-Security "max-age=31536000"
+}
+
+# Browsers don't know this certificate yet, so "always use HTTPS" would lock people out.
+(connection_own) {
+	tls internal
+}
+
+# The company's proxy handles HTTPS and its headers.
+(connection_proxy) {
+}
+
+(connection_http) {
+}
+
+{$ZENTRA_SITE_ADDRESS} {
+	import connection_{$ZENTRA_CONNECTION}
+
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+	import /etc/caddy/csp.caddy
+
+	@pictures {
+		method GET HEAD
+		path_regexp ^/storage/v1/object/public/(avatars|workspace-banners)/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+\.(png|jpe?g|webp)$
+	}
+	@internal path /storage/* /auth/* /rest/*
+
+	route {
+		handle /api/* {
+			request_body {
+				# GitHub's largest webhook is 25 MB. The API sets the tighter limit of each route.
+				max_size 26MB
+			}
+			reverse_proxy api:8000 {
+				# One address only: the visitor's, also behind a trusted proxy.
+				header_up X-Forwarded-For {client_ip}
+			}
+		}
+		handle @pictures {
+			uri strip_prefix /storage/v1
+			reverse_proxy storage:5000
+		}
+		handle @internal {
+			respond 404
+		}
+		handle /assets/* {
+			root * /srv
+			@present file
+			header @present Cache-Control "public, max-age=31536000, immutable"
+			encode zstd gzip
+			file_server
+		}
+		handle {
+			root * /srv
+			@help path_regexp ^/help(/|$)
+			header @help X-Robots-Tag noindex
+			header Cache-Control no-cache
+			encode zstd gzip
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}
+
+# Health check, from inside the container only.
+http://:2021 {
+	bind 127.0.0.1
+	respond 200
+}
