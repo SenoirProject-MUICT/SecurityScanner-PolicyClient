@@ -1,5 +1,13 @@
-import { apiRequest, ApiRoute, HttpMethod, queryString } from '@/libs/api/client'
-import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyInput, PolicyRepository, PolicyToggleStatus, PolicyVersion } from './types'
+import { ApiError, apiRequest, apiResponse, ApiRoute, HttpMethod, queryString } from '@/libs/api/client'
+import { filenameFromContentDisposition } from '@/libs/api/download'
+import {
+  buildExportBody,
+  formatPolicyExportFilename,
+  parseExportCount,
+  POLICY_EXPORT_INCOMPLETE_MESSAGE,
+  verifyExportComplete,
+} from './export'
+import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyRepository, PolicyToggleStatus, PolicyVersion } from './types'
 
 export const apiPolicyRepository: PolicyRepository = {
   list(workspaceId) {
@@ -40,6 +48,30 @@ export const apiPolicyRepository: PolicyRepository = {
   },
   getVersion(id, version, workspaceId) {
     return apiRequest<PolicyVersion>(`${ApiRoute.policies.version(id, version)}?${queryString({ workspace_id: workspaceId })}`)
+  },
+  async export(workspaceId: string, input: PolicyExportRequest, signal?: AbortSignal): Promise<PolicyExportFile> {
+    const { data: blob, headers } = await apiResponse<Blob>(
+      `${ApiRoute.policies.export}?${queryString({ workspace_id: workspaceId })}`,
+      {
+        method: HttpMethod.Post,
+        data: buildExportBody(input),
+        responseType: 'blob',
+        signal,
+        headers: { Accept: 'text/markdown' },
+      },
+    )
+    const count = parseExportCount(headers?.['x-policy-count'])
+    const missing = parseExportCount(headers?.['x-policies-missing']) ?? 0
+    const text = await blob.text()
+    if (count === null || !verifyExportComplete(text, count)) {
+      throw new ApiError(POLICY_EXPORT_INCOMPLETE_MESSAGE, 409, { reason: 'incomplete' })
+    }
+    const fallback = formatPolicyExportFilename('', input.localDate ?? new Date().toISOString().slice(0, 10))
+    const filename = filenameFromContentDisposition(
+      typeof headers?.['content-disposition'] === 'string' ? headers['content-disposition'] : null,
+      fallback,
+    )
+    return { blob, filename, count, missing }
   },
 }
 

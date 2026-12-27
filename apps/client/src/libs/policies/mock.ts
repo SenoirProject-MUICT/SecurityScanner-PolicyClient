@@ -1,4 +1,15 @@
-import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyInput, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
+import type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyRepository, PolicyStatus, PolicyVersion } from './types'
+import {
+  buildExportBody,
+  exportEndMarker,
+  formatPolicyExportFilename,
+  POLICY_EXPORT_FORBIDDEN_MESSAGE,
+  POLICY_EXPORT_INCOMPLETE_MESSAGE,
+  POLICY_EXPORT_MAX_HISTORY,
+  POLICY_EXPORT_MAX_POLICIES,
+  POLICY_EXPORT_OFFLINE_MESSAGE,
+  verifyExportComplete,
+} from './export'
 import { policySeverity } from './severity'
 import { addMockHistory, labelChangeNote, readMockHistory } from './mock-history'
 import { ApiError, HttpStatus } from '@/libs/api/client'
@@ -217,6 +228,55 @@ export const mockPolicyRepository: PolicyRepository = {
     if (!found) throw new ApiError('This policy version could not be found. Refresh the page and try again.', HttpStatus.NotFound)
     return found
   },
+  async export(workspaceId: string, input: PolicyExportRequest, signal?: AbortSignal): Promise<PolicyExportFile> {
+    countMockCall('policy-export')
+    const body = buildExportBody(input)
+    try {
+      window.sessionStorage.setItem('mock-last:policy-export', JSON.stringify({ workspaceId, ...body }))
+    } catch { /* test inspection is optional */ }
+    await simulateMockLoading('policy-export')
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+    maybeFailExportMock()
+    const wait = readSessionNumber('mock-export-rate-limit')
+    if (wait) throw new ApiError('Too many exports. Try again later.', 429, { retryAfterSeconds: wait })
+    const access = getMockWorkspaceAccess(workspaceId)
+    if (!access.user || (access.role !== 'owner' && access.role !== 'security_admin')) {
+      throw new ApiError(POLICY_EXPORT_FORBIDDEN_MESSAGE, 403)
+    }
+    const all = readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId)
+    const wanted = body.policyIds ? new Set(body.policyIds) : null
+    const chosen = all
+      .filter((policy) => !wanted || wanted.has(policy.id))
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id.localeCompare(b.id))
+    if (chosen.length > POLICY_EXPORT_MAX_POLICIES) {
+      throw new ApiError(
+        `${chosen.length} policies match. One file holds up to ${POLICY_EXPORT_MAX_POLICIES}. Add a filter, or select the policies you need.`,
+        413,
+      )
+    }
+    if (chosen.length === 0) {
+      throw new ApiError(
+        wanted ? 'These policies are no longer in this workspace. Reload the list.' : 'There are no policies to export.',
+        404,
+      )
+    }
+    const extraMissing = readSessionNumber('mock-export-missing') ?? 0
+    const missing = (wanted ? Math.max(0, wanted.size - chosen.length) : 0) + extraMissing
+    const today = body.localDate ?? new Date().toISOString().slice(0, 10)
+    const workspaceName = access.workspaceName
+    const markdown = buildMockExportMarkdown({ workspaceName, exporterName: access.user.name, role: access.role, total: all.length, policies: chosen, today })
+    const cutShort = (() => { try { return Boolean(window.sessionStorage.getItem('mock-export-cut-short')) } catch { return false } })()
+    const payload = cutShort ? markdown.slice(0, Math.max(10, markdown.length - 12)) : markdown
+    if (!verifyExportComplete(payload, chosen.length)) {
+      throw new ApiError(POLICY_EXPORT_INCOMPLETE_MESSAGE, 409, { reason: 'incomplete' })
+    }
+    return {
+      blob: new Blob([payload], { type: 'text/markdown; charset=utf-8' }),
+      filename: formatPolicyExportFilename(workspaceName, today),
+      count: chosen.length,
+      missing,
+    }
+  },
 }
 
 async function fetchMockVersions(id: string, workspaceId: string): Promise<PolicyVersion[]> {
@@ -274,6 +334,87 @@ function maybeFailStatusMock() {
   if (failure === '404') throw new ApiError('This policy was deleted.', 404)
   if (failure === '409') throw new ApiError('Only approved policies can be turned on or off.', 409)
   throw new Error('The server is not responding. Try again in a moment.')
+}
+
+function readSessionNumber(key: string): number | null {
+  try {
+    const raw = window.sessionStorage.getItem(key)
+    const parsed = raw ? Number(raw) : NaN
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+  } catch { return null }
+}
+
+function maybeFailExportMock() {
+  let failure: string | null
+  try { failure = window.sessionStorage.getItem('mock-fail:policy-export') } catch { return }
+  if (!failure) return
+  if (failure === 'offline') throw new ApiError(POLICY_EXPORT_OFFLINE_MESSAGE, 0)
+  if (failure === '403') throw new ApiError(POLICY_EXPORT_FORBIDDEN_MESSAGE, 403)
+  if (failure === '404') throw new ApiError('These policies are no longer in this workspace. Reload the list.', 404)
+  if (failure === '413-policies') {
+    throw new ApiError(`612 policies match. One file holds up to ${POLICY_EXPORT_MAX_POLICIES}. Add a filter, or select the policies you need.`, 413)
+  }
+  if (failure === '413-history') {
+    throw new ApiError(`These policies have more than ${POLICY_EXPORT_MAX_HISTORY} history entries. Add a filter, or select fewer policies.`, 413)
+  }
+  throw new ApiError('The server is not responding. Try again in a moment.', 500)
+}
+
+function buildMockExportMarkdown({
+  workspaceName,
+  exporterName,
+  role,
+  total,
+  policies,
+  today,
+}: {
+  workspaceName: string
+  exporterName: string
+  role: string
+  total: number
+  policies: Policy[]
+  today: string
+}): string {
+  const roleWord = role === 'owner' ? 'Owner' : 'Security admin'
+  const countWord = policies.length === 1 ? '1 policy' : `${policies.length} policies`
+  const contents = policies.length === total
+    ? `${countWord}, every policy in this workspace`
+    : `${policies.length} of ${total} policies in this workspace`
+  const header = [
+    `# Policies of ${workspaceName}`,
+    '',
+    `Exported by **${exporterName}** (${roleWord}, account mock-adm) on ${today} UTC  `,
+    `Contents: ${contents}  `,
+    'All times are in UTC.',
+    '',
+  ].join('\n')
+  const sections = policies.map((policy, idx) => {
+    const statusWord = policy.status === 'active'
+      ? (policy.effectiveFrom && policy.effectiveFrom > today ? 'Starts' : policy.effectiveUntil && policy.effectiveUntil < today ? 'Ended' : 'On')
+      : ({ draft: 'Draft', pending: 'Waiting', rejected: 'Sent back', inactive: 'Off' }[policy.status] ?? 'Unknown')
+    const text = policy.description.trim() ? `\`\`\`text\n${policy.description}\n\`\`\`` : 'No text.'
+    return [
+      '---',
+      '',
+      `## ${idx + 1}. ${policy.name}`,
+      '',
+      `- Status: ${statusWord}`,
+      `- Severity: ${policySeverity(policy).charAt(0).toUpperCase()}${policySeverity(policy).slice(1)}`,
+      `- Version: ${policy.version}`,
+      `- Author: **${policy.createdByName || policy.createdBy}**`,
+      `- Labels: ${policy.labels.length ? policy.labels.join(', ') : 'None'}`,
+      '',
+      '### Text',
+      '',
+      text,
+      '',
+      '### Approval history',
+      '',
+      'Nothing recorded.',
+      '',
+    ].join('\n')
+  })
+  return header + sections.join('\n') + exportEndMarker(policies.length)
 }
 
 function transition(existing: Policy, changes: Partial<Policy>) {
