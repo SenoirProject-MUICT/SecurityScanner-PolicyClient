@@ -60,9 +60,13 @@ def test_reconciliation_carries_on_after_one_connection_fails(monkeypatch, error
 
 
 @pytest.mark.parametrize(("failed", "exit_code"), [(0, 0), (1, 1)])
-def test_the_reconcile_job_exits_with_1_when_anything_failed(monkeypatch, failed, exit_code):
+def test_the_reconcile_job_exits_with_1_when_anything_failed(
+    monkeypatch, tmp_path, failed, exit_code
+):
     from policydesk_api.jobs import reconcile_repositories as job
 
+    monkeypatch.setattr(job.runtime, "state_directory", lambda: tmp_path)
+    monkeypatch.setattr(job.runtime, "ready", lambda name: True)
     monkeypatch.setattr(job, "reconcile_all", lambda: {"connections": 1, "failed": failed})
 
     assert job.main() == exit_code

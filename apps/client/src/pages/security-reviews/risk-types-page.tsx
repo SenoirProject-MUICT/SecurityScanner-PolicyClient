@@ -49,7 +49,7 @@ export function RiskTypesPage() {
         <ul aria-label="Risk types" className="m-0 list-none p-0">
           {active.map((type) => <li key={type.key} ref={(node) => { if (node && addedKey.current === type.key) { addedKey.current = null; node.scrollIntoView({ block: 'nearest' }) } }} className="flex items-start justify-between gap-4 border-b py-3">
             <div className="min-w-0"><p className="font-medium [overflow-wrap:anywhere]">{type.name}{type.custom && <span className="ml-2 text-xs font-normal text-muted-foreground">Added by your workspace</span>}</p><p className="text-[length:var(--type-sm)] text-muted-foreground [overflow-wrap:anywhere]">{type.definition}</p></div>
-            {canManageRiskTypes && <Button variant="outline" size="sm" className="max-sm:h-11" onClick={() => setRemoving(type)} aria-label={`Remove ${type.name}`}>Remove</Button>}
+            {canManageRiskTypes && <Button variant="outline" size="sm" className="workspace-danger-button max-sm:h-11" onClick={() => setRemoving(type)} aria-label={`Remove ${type.name}`}>Remove</Button>}
           </li>)}
         </ul>
         {removed.length > 0 && <section aria-label="Removed risk types" className="mt-8">
@@ -61,7 +61,7 @@ export function RiskTypesPage() {
     {canManageRiskTypes && <AddRiskTypeDialog open={adding} onOpenChange={setAdding} returnFocus={addButton} onAdded={(key) => { addedKey.current = key }} />}
     <AlertDialog open={Boolean(removing)} onOpenChange={(next) => { if (!next) setRemoving(null) }}>
       <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle><AlertDialogDescription>Reviewers won’t be able to pick it on new reviews. Reviews that already used it keep showing it.</AlertDialogDescription></AlertDialogHeader>
-        <AlertDialogFooter><AlertDialogCancel>Keep it</AlertDialogCancel><AlertDialogAction onClick={() => { const type = removing; setRemoving(null); if (type) actions.removeRiskType.mutate(type.key, { onSuccess: () => toast.success(`Removed ${type.name}`), onError: (failure) => toast.error(failure.message) }) }}>Remove</AlertDialogAction></AlertDialogFooter>
+        <AlertDialogFooter><AlertDialogCancel>Keep it</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => { const type = removing; setRemoving(null); if (type) actions.removeRiskType.mutate(type.key, { onSuccess: () => toast.success(`Removed ${type.name}`), onError: (failure) => toast.error(failure.message) }) }}>Remove</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   </div>

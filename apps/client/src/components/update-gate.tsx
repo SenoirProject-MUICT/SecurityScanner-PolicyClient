@@ -75,7 +75,7 @@ function UpdateScreen({ job }: { job: UpdateJob }) {
         <summary>Log</summary>
         <pre ref={logRef} className="update-log" tabIndex={0}>{progress?.log.join('\n')}</pre>
       </details>}
-      {(finished || silent) && <div className="update-actions"><Button className="primary-action" onClick={leaveUpdateScreen}>{progress?.state === 'succeeded' ? 'Continue' : 'Back to the app'}</Button></div>}
+      {(finished || silent) && <div className="update-actions"><Button size="page" className="primary-action" onClick={leaveUpdateScreen}>{progress?.state === 'succeeded' ? 'Continue' : 'Back to the app'}</Button></div>}
     </section>
   </main>
 }

@@ -536,7 +536,7 @@ export function ApiKeyCreateDialog({
         {revealed && confirmingClose ? (
           footerContent
         ) : (
-          <DialogFooter className="-mx-6 -mb-6 rounded-b-xl px-6 py-4">
+          <DialogFooter>
             {footerContent}
           </DialogFooter>
         )}

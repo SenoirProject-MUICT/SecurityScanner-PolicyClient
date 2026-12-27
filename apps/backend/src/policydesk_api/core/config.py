@@ -83,6 +83,7 @@ class Settings(BaseSettings):
     update_dir: str = ""
     update_blocked: str = ""
     update_node: str = ""
+    jobs_state_dir: str = ""
 
     model_config = SettingsConfigDict(
         env_prefix="POLICYDESK_",

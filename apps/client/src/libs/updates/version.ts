@@ -1,5 +1,4 @@
-// Replaced at build time (see vite.config.ts): the version in the repository's package.json, and
-// how this copy is labelled, "v1.2.0" on a release or "dev (abc1234)" anywhere else.
+// Vite supplies the contained release version for comparisons and a label for this build.
 declare const __APP_VERSION__: string
 declare const __APP_BUILD_LABEL__: string
 export const APP_VERSION = __APP_VERSION__

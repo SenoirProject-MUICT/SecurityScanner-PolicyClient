@@ -5,8 +5,7 @@ import type { Page } from '@playwright/test'
 
 test.skip(({ mode }) => mode !== 'mock', 'The version label does not depend on the API; these run against the mock client.')
 
-// "v1.2.0" on a release commit, "dev (abc1234)" anywhere else.
-const label = /^(v\d+\.\d+\.\d+|dev \([0-9a-f]{7,}\))$/
+const label = /^(?:v\d+\.\d+\.\d+|dev(?: \([0-9a-f]{7,}\) · based on v\d+\.\d+\.\d+)?)$/
 const whatsNew = (page: Page) => page.getByRole('menuitem', { name: /What’s new/ })
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'What’s new' })
 
@@ -14,7 +13,7 @@ test.describe('Version in the workspace menu', () => {
   test('shows the running version and opens what’s new @smoke', async ({ page }) => {
     await openMockWorkspace(page)
     await workspaceMenuButton(page).click()
-    await expect(whatsNew(page).locator('.shell-menu-end')).toHaveText(label)
+    await expect(whatsNew(page).getByText(label)).toBeVisible()
     await whatsNew(page).click()
     await expect(dialog(page)).toContainText('No release notes are available here yet.')
   })

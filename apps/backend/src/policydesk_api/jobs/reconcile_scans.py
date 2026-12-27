@@ -1,16 +1,14 @@
-import logging
-
-from policydesk_api.core.audit_actor import actor_scope
+from policydesk_api.jobs import runtime
 from policydesk_api.services.scan_reconciliation import reconcile_all
 
 
-def main() -> int:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    with actor_scope(kind="system"):
-        failed = reconcile_all()
-    logging.getLogger(__name__).info("Scan reconciliation finished repositories_failed=%s", failed)
-    return int(failed > 0)
+def _work() -> int:
+    return int(reconcile_all() > 0)
+
+
+def main(scheduled_for: str | None = None) -> int:
+    return runtime.execute("reconcile_scans", _work, scheduled_for)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(runtime.cli("reconcile_scans", main))

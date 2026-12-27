@@ -169,6 +169,6 @@ function AccountLine({ connection, manageUrl, canManage, onDisconnect }: Account
       </div>
       {canManage && manageUrl && <a className="gh-account-link" href={manageUrl} target="_blank" rel="noopener noreferrer" aria-label={`${manageLabel} ${login} on GitHub, opens in a new tab`}>{manageLabel} on GitHub <ExternalLink aria-hidden="true" /></a>}
     </div>
-    {canManage && <Button type="button" variant="outline" size="sm" className={`${buttonClass} settings-button-secondary`} aria-label={`Disconnect ${login}…`} onClick={onDisconnect}>Disconnect…</Button>}
+    {canManage && <Button type="button" variant="outline" size="sm" className={`${buttonClass} settings-button-danger`} aria-label={`Disconnect ${login}…`} onClick={onDisconnect}>Disconnect…</Button>}
   </li>
 }

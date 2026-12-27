@@ -93,7 +93,7 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
       title="Members"
       description="People who can open this workspace and what they can change."
       meta={<span aria-live="polite">{isLoading ? '' : people}</span>}
-      actions={canManage && <Button ref={inviteButtonRef} className="primary-action team-invite-button" onClick={() => setInviteOpen(true)}><MailPlus data-icon="inline-start" />Invite people</Button>}
+      actions={canManage && <Button size="page" ref={inviteButtonRef} className="primary-action team-invite-button" onClick={() => setInviteOpen(true)}><MailPlus data-icon="inline-start" />Invite people</Button>}
     />
 
     {error && <Alert variant="destructive" className="team-alert"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}

@@ -571,9 +571,10 @@ def test_retention_deletes_only_rows_older_than_90_days_in_batches(person, db, a
     assert db.select("notifications", id=fresh["id"])
 
 
-def test_the_retention_job_runs_and_reports_success(person, db, api, monkeypatch):
+def test_the_retention_job_runs_and_reports_success(person, db, api, monkeypatch, tmp_path):
     from policydesk_api.jobs import purge_notifications
 
+    monkeypatch.setattr(purge_notifications.runtime, "state_directory", lambda: tmp_path)
     ada = person("Ada")
     old = seed(db, ada, "Old", created_at=ago(days=200))
 

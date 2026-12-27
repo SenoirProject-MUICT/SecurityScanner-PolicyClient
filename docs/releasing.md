@@ -2,20 +2,27 @@
 
 Installations update to the latest **published GitHub release**, never to `main`. Merging to `main` changes nothing for people who already run the app until you publish a release.
 
-## Cut a release
+## How Zentra gets its version
 
-1. On a branch, set `version` in the root [`package.json`](../package.json) to the new `X.Y.Z`. It is the only place the app version lives: the API and the web client both read it (the version in `apps/backend/pyproject.toml` is unused packaging metadata).
-2. Open a pull request and merge it into `main`.
-3. Tag the merged commit and push the tag:
+The release tag sets the version. Code on `v1.4.0` shows `v1.4.0`. A development copy that contains that release shows its commit and the release it is based on. A copy without Git or release tags shows `dev`.
 
-   ```sh
-   git switch main && git pull
-   git tag v0.2.0          # must match package.json, with a leading "v"
-   git push origin v0.2.0
-   ```
+For packaged builds, give the client build `POLICYDESK_APP_VERSION` and set the same value for the API or put it in a `VERSION` file at the project root.
 
-4. The [Release workflow](../.github/workflows/release.yml) checks that the tag matches `package.json` and is on `main`, installs, lints and builds, then publishes the release. It declares `permissions: contents: write` itself, so no repository setting has to change.
-5. [Edit the description](#edit-the-description). The app shows it as-is.
+## The first tag-based release
+
+Use the current [Release workflow](../.github/workflows/release.yml) for `v0.2.0`. Tag the merged commit on `main` and push the tag. This workflow still checks the root `package.json`, which is set to `0.2.0` for this transition.
+
+Older updaters also check that number. A copy that skips this release needs to run `pnpm update-app --version v0.2.0` once or update with `git pull`. Include this note in the first three release descriptions.
+
+## After the release workflow changes
+
+1. Open **Releases** on GitHub and draft a new release.
+2. Choose a new tag such as `v1.4.0`. Choose **Create new tag on publish** and target `main`.
+3. Generate the release notes and edit them. Start with two or three sentences for users.
+4. Mark it as a pre-release and publish.
+5. When GitHub asks, open the workflow run and choose **Review deployments**, then **Approve and deploy**.
+
+Once the workflow clears the pre-release mark, Zentra offers the update within an hour. **Check now** refreshes the list immediately.
 
 ## Edit the description
 
@@ -30,8 +37,6 @@ On GitHub open **Releases**, choose the release, click the pencil, and **Update 
 | A heading containing **Breaking changes** | Marks the release as breaking. Add it by hand if the commits did not say so, and explain what to do. |
 
 Markdown headings, lists, bold, italics, code and links are shown. HTML and images are not: they appear as text or as a link.
-
-For the **first release**, `package.json` already says `0.1.0`: merge the updater into `main` and push `v0.1.0`. Copies cloned before that have no updater, so they run `git pull` once more.
 
 ## What the updater relies on
 

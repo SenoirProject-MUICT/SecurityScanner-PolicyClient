@@ -7,11 +7,11 @@ import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileS
 import { createServer } from 'node:http'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { backend, client, destructiveMigrations, isListening, isLocalUrl, pnpmCommand, redact, root, runSupabase, settingReader, venvPython } from './lib.mjs'
+import { backend, client, destructiveMigrations, isListening, isLocalUrl, isWindows, pnpmCommand, redact, root, runSupabase, settingReader, venvPython } from './lib.mjs'
+import { compareReleaseTags, readVersion, RELEASE_TAG } from './version.mjs'
 import { backupDir, lockFile, logFile, prepareUpdateDir, readStatus, updaterRunning, writeStatus } from './update-state.mjs'
 
 const DEFAULT_REPOSITORY = 'SenoirProject-MUICT/SecurityScanner-PolicyClient'
-const TAG = /^v(\d+)\.(\d+)\.(\d+)$/
 const MIGRATIONS = 'apps/backend/supabase/migrations'
 const DATA_DIR = '/var/lib/postgresql/data'
 const BACKUPS_KEPT = 3
@@ -89,7 +89,7 @@ async function reportLatest() {
   const release = await fetchRelease('latest')
   const current = currentVersion()
   if (!release) console.log(`v${current} is installed. ${repository} has no releases yet.`)
-  else if (compare(release.tag_name, `v${current}`) > 0) console.log(`Update available: v${current} → ${release.tag_name}. Run "pnpm update-app".`)
+  else if (compareReleaseTags(release.tag_name, `v${current}`) > 0) console.log(`Update available: v${current} → ${release.tag_name}. Run "pnpm update-app".`)
   else console.log(`v${current} is up to date.`)
 }
 
@@ -98,12 +98,15 @@ async function update() {
   if (!tag) {
     const release = await fetchRelease('latest')
     if (!release) return console.log(`${repository} has no releases yet.`)
-    if (compare(release.tag_name, `v${currentVersion()}`) <= 0) return console.log(`v${currentVersion()} is up to date.`)
+    const current = currentVersion()
+    if (compareReleaseTags(release.tag_name, `v${current}`) <= 0) return console.log(`v${current} is up to date.`)
     tag = release.tag_name
   }
-  if (!options.supervised) await requireStoppedApp()
+  // The supervisor waits for the API, web client and jobs runner to exit before it starts us.
+  await requireStoppedApp()
   lock()
   let server
+  let resumeJobs
   try {
     const from = currentVersion()
     status = {
@@ -118,7 +121,7 @@ async function update() {
     server = options.supervised ? await serveProgress() : null
     log(`Updating v${from} → ${tag} from ${repository}`)
     try {
-      await applyRelease(tag)
+      await applyRelease(tag, async () => { resumeJobs = await pauseJobs() })
     } catch (error) {
       await undo(error)
       return
@@ -134,20 +137,44 @@ async function update() {
     }
     save()
   } finally {
+    await resumeJobs?.()
     await closeServer(server)
     rmSync(lockFile, { force: true })
   }
 }
 
-async function applyRelease(tag) {
+// Hold the scheduler's locks through migrations and any database restore. Keep the process
+// outside the terminal signal group so an interrupted updater can finish its rollback first.
+async function pauseJobs() {
+  const child = spawn(venvPython, ['-m', 'policydesk_api.jobs.runner', '--hold-for-update'], {
+    cwd: backend, stdio: ['pipe', 'pipe', 'inherit'], detached: !isWindows,
+    env: { ...process.env, PYTHONPATH: path.join(backend, 'src') },
+  })
+  const closed = new Promise((resolve) => child.once('close', resolve))
+  await new Promise((resolve, reject) => {
+    const unavailable = () => reject(new Error('Could not pause scheduled jobs. Stop any separate job runner or cron job and try the update again.'))
+    child.stdout.once('data', resolve)
+    child.once('error', unavailable)
+    child.once('close', unavailable)
+  })
+  return async () => {
+    child.stdin.end()
+    await closed
+  }
+}
+
+async function applyRelease(tag, pauseScheduledJobs) {
   let plan
   await step('check', async () => {
     plan = await preflight(tag, { fromApp: options.supervised })
     status.previous = plan.previous
     const needsDatabase = plan.migrations.length > 0 && !hostedDatabase
     if (!needsDatabase) status.steps = status.steps.filter(({ id }) => id !== 'backup' && id !== 'migrate')
-    // Started with the current version's migrations, before anything changes.
-    else if (!databaseRunning()) await mustRun('Starting the local database', process.execPath, [path.join(root, 'scripts', 'start.mjs'), '--setup-only'])
+    else {
+      await pauseScheduledJobs()
+      // Started with the current version's migrations, before anything changes.
+      if (!databaseRunning()) await mustRun('Starting the local database', process.execPath, [path.join(root, 'scripts', 'start.mjs'), '--setup-only'])
+    }
   })
   await step('download', async () => {
     // --no-overwrite-ignore: a release can never replace an ignored file such as .env.
@@ -197,7 +224,7 @@ function warnAboutDestructiveMigrations(migrations) {
 async function preflight(tag, { fromApp }) {
   const manual = manualSteps(tag)
   const refuse = (code, message, steps = manual) => { throw new Refusal(code, message, steps) }
-  if (!tag || !TAG.test(tag)) refuse('bad-version', 'A release version looks like v1.2.3.', [])
+  if (!tag || !RELEASE_TAG.test(tag)) refuse('bad-version', 'A release version looks like v1.2.3.', [])
   const top = git(['rev-parse', '--show-toplevel'])
   if (!top.ok || realpathSync(top.out) !== realpathSync(root)) {
     refuse('not-git', 'This folder is not a git clone (or git is not installed), so it cannot update itself.', [
@@ -208,7 +235,6 @@ async function preflight(tag, { fromApp }) {
   }
   if (fromApp && hostedDatabase) refuse('hosted', 'apps/backend/.env points at a hosted Supabase. The Update button only works with the local database.')
   const from = currentVersion()
-  if (compare(tag, `v${from}`) <= 0) refuse('not-newer', `${tag} is not newer than the installed v${from}.`, [])
   const changes = mustGit(['status', '--porcelain', '--untracked-files=normal'])
   if (changes) {
     const files = changes.split('\n')
@@ -234,12 +260,16 @@ async function preflight(tag, { fromApp }) {
   if (mustGit(['rev-parse', '--is-shallow-repository']) === 'true') {
     refuse('shallow', 'This is a shallow clone, so it cannot be compared with the release.', [`git fetch --unshallow ${redact(gitUrl)}`, 'Then update again.'])
   }
-  if (!git(['merge-base', '--is-ancestor', 'HEAD', commit]).ok) {
+  const head = mustGit(['rev-parse', 'HEAD'])
+  if (head !== commit && git(['merge-base', '--is-ancestor', commit, head]).ok) {
+    refuse('not-newer', `This copy is newer than ${tag}.`, [])
+  }
+  if (head === commit) refuse('not-newer', `${tag} is not newer than the installed ${tag}.`, [])
+  if (compareReleaseTags(tag, `v${from}`) <= 0) refuse('not-newer', `${tag} is not newer than the installed v${from}.`, [])
+  if (!git(['merge-base', '--is-ancestor', head, commit]).ok) {
     refuse('diverged', `This copy has commits that are not in ${tag}. Updating would leave them out.`,
       [`Merge the release into your own branch: git fetch ${redact(gitUrl)} ${tag} && git merge FETCH_HEAD`, 'pnpm install:all', 'pnpm start'])
   }
-  const packaged = JSON.parse(mustGit(['show', `${commit}:package.json`])).version
-  if (`v${packaged}` !== tag) refuse('not-a-release', `${tag} contains version ${packaged ?? 'none'}, so it is not a valid release.`, [])
   const settings = mustGit(['ls-tree', '-r', '--name-only', commit, '--', 'apps/backend/.env', 'apps/client/.env'])
   if (settings) refuse('not-a-release', `${tag} contains ${settings.split('\n').join(' and ')}, which would replace your settings.`, [])
 
@@ -249,7 +279,7 @@ async function preflight(tag, { fromApp }) {
     refuse('docker', 'This release changes the database, but Docker is not running.', ['Start Docker, then update again.'])
   }
   const branch = git(['symbolic-ref', '--quiet', '--short', 'HEAD'])
-  return { from, to: tag.slice(1), commit, migrations, previous: { branch: branch.ok ? branch.out : null, commit: mustGit(['rev-parse', 'HEAD']) } }
+  return { from, to: tag.slice(1), commit, migrations, previous: { branch: branch.ok ? branch.out : null, commit: head } }
 }
 
 function manualSteps(tag) {
@@ -328,15 +358,18 @@ async function rollback() {
 async function recover() {
   status = readStatus()
   if (!status || !['running', 'restarting', 'rollback-failed'].includes(status.state)) return console.log('There is no unfinished update to undo.')
-  if (!options.supervised) await requireStoppedApp()
+  // The supervisor waits for the API, web client and jobs runner to exit before it starts us.
+  await requireStoppedApp()
   lock()
   let server
+  let resumeJobs
   try {
     status.state = 'running'
     status.token = process.env.POLICYDESK_UPDATE_TOKEN || status.token
     save()
     server = options.supervised ? await serveProgress() : null
     try {
+      if (status.dbChanged && status.backup) resumeJobs = await pauseJobs()
       const reason = options.supervised ? `v${status.to} did not start.` : 'The update did not finish.'
       log(`\n${reason}`)
       await rollback()
@@ -349,6 +382,7 @@ async function recover() {
     }
     save()
   } finally {
+    await resumeJobs?.()
     await closeServer(server)
     rmSync(lockFile, { force: true })
   }
@@ -399,12 +433,7 @@ function log(text) {
 }
 
 function currentVersion() {
-  return JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version ?? '0.0.0'
-}
-
-function compare(a, b) {
-  const [left, right] = [a, b].map((value) => TAG.exec(value)?.slice(1).map(Number) ?? [0, 0, 0])
-  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2]
+  return readVersion(root).version
 }
 
 // Unauthenticated: no token is ever sent. Returns null when there is no such release.

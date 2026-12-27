@@ -63,6 +63,11 @@ The **Audit log** page, under **Workspace** in the sidebar, shows who changed wh
 - Secrets, join codes, notes, review reasons and policy text are not copied into it.
 - It does not record everything. Page views, sign-ins, scan results and automatic clean-up are left out, and so is anything from before recording began. Merging, closing or reopening a pull request is listed only when done through Zentra, not directly on GitHub, and some GitHub results stay unknown.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/audit-log-dark.webp">
+  <img src="docs/images/audit-log-light.webp" alt="The Zentra audit log: entries show who approved a policy, changed a member's role, restored a GitHub connection or marked a security review risky, with the time, person and kind of each change. Sample data.">
+</picture>
+
 ### Read your policies from your tools
 
 A scanner key lets your own tools fetch all your published policies in one call, including ones you have turned off. The key is read-only, and you can [try the call in your browser](docs/help/api/try.md).
@@ -92,7 +97,7 @@ One command starts the whole app. The Platform owner can update it from inside t
 - **No password recovery, and no invitation emails.** Invitations show inside the app.
 - **GitHub only.**
 - **The audit log’s lock has limits.** A database administrator can remove it. If a failed update is undone by restoring the database backup, entries made after that backup are lost.
-- Training samples get their file text from a [job you schedule](apps/backend/README.md#training-data-capture).
+- Training samples get their file text from the [scheduled capture job](apps/backend/README.md#training-data-capture).
 
 ## The scanner
 

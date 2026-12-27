@@ -68,7 +68,7 @@ export function PullRequestFilterSheet({ open, onOpenChange, isMobile, filters, 
       </ScrollArea>
       <SheetFooter className="policy-filter-footer">
         {!isMobile && clear}
-        <Button type="button" className="primary-action policy-filter-apply" onClick={() => onOpenChange(false)}>{resultCount === 1 ? 'Show 1 pull request' : `Show ${resultCount} pull requests`}</Button>
+        <Button size="page" type="button" className="primary-action policy-filter-apply" onClick={() => onOpenChange(false)}>{resultCount === 1 ? 'Show 1 pull request' : `Show ${resultCount} pull requests`}</Button>
       </SheetFooter>
     </SheetContent>
   </Sheet>

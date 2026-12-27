@@ -118,7 +118,7 @@ export function JoinCodes() {
           onCopyChange={(copied) => { if (copied) toast.success('Join code copied') }}
           onCopyError={() => toast.error('Could not copy the join code')}
         >{isNew ? 'Copy code' : undefined}</CopyButton>}
-        {current && <Button size="sm" variant="outline" disabled={revoking} onClick={(event) => { revokeFocusRef.current = event.currentTarget; setRevokeTarget(code) }}>Revoke</Button>}
+        {current && <Button size="sm" variant="outline" className="workspace-danger-button" disabled={revoking} onClick={(event) => { revokeFocusRef.current = event.currentTarget; setRevokeTarget(code) }}>Revoke</Button>}
       </div>
     </li>
   }
@@ -146,7 +146,7 @@ export function JoinCodes() {
         <SelectTrigger aria-label="Code expires after" className="team-expiry"><SelectValue /></SelectTrigger>
         <SelectContent alignItemWithTrigger={false} side="top">{Object.entries(expiryNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
       </Select>
-      <Button ref={createRef} className="primary-action" focusableWhenDisabled disabled={creating} onClick={() => void create()}>{creating ? 'Creating…' : <><Plus data-icon="inline-start" /> Create join code</>}</Button>
+      <Button size="page" ref={createRef} className="primary-action" focusableWhenDisabled disabled={creating} onClick={() => void create()}>{creating ? 'Creating…' : <><Plus data-icon="inline-start" /> Create join code</>}</Button>
     </div>
     {/* Keep the confirmation inside the dialog or sheet so Base UI can manage the modal stack. */}
     <AlertDialog open={Boolean(revokeTarget)} onOpenChange={(next) => { if (!next && !revoking) setRevokeTarget(null) }}>

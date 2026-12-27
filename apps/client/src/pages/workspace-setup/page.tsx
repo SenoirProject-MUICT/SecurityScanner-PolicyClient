@@ -82,7 +82,7 @@ export function WorkspaceSetupPage({ loadError = '', accessNotice, createWorkspa
             : <Input key="code" ref={inputRef} id="workspace-setup-input" autoFocus required maxLength={40} autoCapitalize="characters" autoComplete="off" spellCheck={false} value={joinCode} onChange={(event) => { setJoinCode(event.target.value.toUpperCase()); setSubmitError('') }} placeholder={JOIN_CODE_PLACEHOLDER} aria-invalid={Boolean(submitError)} aria-describedby="workspace-setup-hint" />}
           <p id="workspace-setup-hint" className="workspace-field-hint">{mode === 'create' ? <>{WORKSPACE_NAME_HINT}<WorkspaceNameCounter length={workspaceName.length} /></> : JOIN_CODE_HINT}</p>
           </div>
-          <Button className="primary-action workspace-setup-submit" type="submit" disabled={isMutating || (mode === 'create' ? !workspaceName.trim() : !joinCode.trim())}>{isMutating ? (mode === 'create' ? 'Creating workspace…' : 'Joining…') : mode === 'create' ? 'Create workspace' : 'Join workspace'}<ArrowRight aria-hidden="true" /></Button>
+          <Button size="page" className="primary-action workspace-setup-submit" type="submit" disabled={isMutating || (mode === 'create' ? !workspaceName.trim() : !joinCode.trim())}>{isMutating ? (mode === 'create' ? 'Creating workspace…' : 'Joining…') : mode === 'create' ? 'Create workspace' : 'Join workspace'}<ArrowRight aria-hidden="true" /></Button>
         </form>
       </CardContent></Card> : <>
         <WorkspaceInviteList className="workspace-setup-invites" />
