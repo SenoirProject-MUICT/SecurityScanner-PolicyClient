@@ -14,6 +14,7 @@ from policydesk_api.api.v1.routes.maintenance import router as maintenance_route
 from policydesk_api.api.v1.routes.me import router as me_router
 from policydesk_api.api.v1.routes.notifications import router as notifications_router
 from policydesk_api.api.v1.routes.notifications import workspace_router as notification_rules_router
+from policydesk_api.api.v1.routes.overview import router as overview_router
 from policydesk_api.api.v1.routes.platform import router as platform_router
 from policydesk_api.api.v1.routes.platform_email import router as platform_email_router
 from policydesk_api.api.v1.routes.policies import router as policies_router
@@ -66,6 +67,7 @@ api_router.include_router(pull_request_checks_router)
 api_router.include_router(scans_router)
 api_router.include_router(history_deletion_router)
 api_router.include_router(audit_log_router)
+api_router.include_router(overview_router)
 api_router.include_router(scan_reviews_router)
 api_router.include_router(training_router)
 api_router.include_router(scanner_repository_router)
