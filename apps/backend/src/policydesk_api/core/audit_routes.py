@@ -113,6 +113,9 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /policies/{policy_id}/read-confirmation/confirm": NotAudited(
         "A member's own read confirmation is recorded in policy_read_confirmations, not the workspace audit log."
     ),
+    "POST /policies/{policy_id}/read-confirmations/remind": NotAudited(
+        "Sends reminder notifications and records the cooldown timestamp; policy data and confirmations do not change."
+    ),
     "POST /labels": ("label.created",),
     "PATCH /labels/{label_id}": ("label.edited",),
     "DELETE /labels/{label_id}": ("label.deleted",),

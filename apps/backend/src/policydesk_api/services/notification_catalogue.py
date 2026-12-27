@@ -145,6 +145,13 @@ CATALOGUE: dict[str, NotificationType] = {
         ADMINS,
         ADMINS,
     ),
+    "workspace.policy_read_required": NotificationType(
+        "workspace",
+        "Please read “{policy}” and confirm",
+        "Open the policy, read it, then choose “I have read this”.",
+        "/{workspace_id}/policies/{policy_id}",
+        personal=True,
+    ),
     "account.password_changed": NotificationType(
         "account",
         "Your password was changed",

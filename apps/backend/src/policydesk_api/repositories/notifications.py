@@ -9,7 +9,9 @@ from typing import Any
 
 from postgrest.types import CountMethod, ReturnMethod
 
-COLUMNS = "id,category,type,title,body,link,data,workspace_id,created_at,read_at,workspaces(id,name)"
+COLUMNS = (
+    "id,category,type,title,body,link,data,workspace_id,created_at,read_at,workspaces(id,name)"
+)
 
 
 def list_page(
@@ -126,6 +128,11 @@ def mark_all_read(
 def insert_rows(admin: Any, rows: list[dict], dedupe: bool) -> int:
     """Insert rows; with dedupe, a (user_id, dedupe_key) that already exists is skipped.
     Returns how many rows were actually written."""
+    return len(insert_rows_returning_users(admin, rows, dedupe=dedupe))
+
+
+def insert_rows_returning_users(admin: Any, rows: list[dict], dedupe: bool) -> list[str]:
+    """Insert rows and return the user_id of each row actually written."""
     if dedupe:
         response = (
             admin.table("notifications")
@@ -134,7 +141,7 @@ def insert_rows(admin: Any, rows: list[dict], dedupe: bool) -> int:
         )
     else:
         response = admin.table("notifications").insert(rows).execute()
-    return len(response.data or [])
+    return [row["user_id"] for row in (response.data or []) if row.get("user_id")]
 
 
 def delete_for_member(admin: Any, workspace_id: str, user_id: str) -> int:
