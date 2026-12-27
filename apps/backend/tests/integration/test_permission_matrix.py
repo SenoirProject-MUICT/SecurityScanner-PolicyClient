@@ -73,6 +73,11 @@ def _rows():
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
         ),
         (
+            "GET /workspaces/{workspace}/search",
+            ("get", "/workspaces/{workspace}/search", None, {"q": "test"}),
+            {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
+        ),
+        (
             "GET /repository-connections",
             ("get", "/repository-connections"),
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
