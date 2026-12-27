@@ -109,6 +109,8 @@ test('the retired form does not disclose an existing account @regression', async
   await dialog.getByLabel('Email address').fill(email)
   await dialog.getByRole('button', { name: 'Send invitation' }).click()
   await expect(dialog.getByRole('alert')).toContainText(/join code/i)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
   await expect(memberRow(page, email)).toHaveCount(0)
   await expect(memberRows(page)).toHaveCount(3)
 
