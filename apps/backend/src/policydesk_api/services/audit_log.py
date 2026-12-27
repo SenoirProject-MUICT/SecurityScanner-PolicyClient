@@ -5,7 +5,6 @@ import binascii
 import itertools
 import json
 import logging
-import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
@@ -16,9 +15,9 @@ from policydesk_api.core.config import get_settings
 from policydesk_api.core.downloads import whole_file
 from policydesk_api.core.permissions import require_security_admin_or_owner
 from policydesk_api.core.rate_limit import (
-    RateLimiter,
     get_audit_count_limiter,
     get_audit_export_limiter,
+    reserve,
 )
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import audit_log as repository
@@ -32,8 +31,6 @@ CSV_HEADER = [
     "UTC time", "person", "person ID", "role", "kind", "action", "outcome", "target", "target ID",
     "before", "after", "details", "entry ID",
 ]  # fmt: skip
-
-_limit_lock = threading.Lock()
 
 
 def _require_reader(user: AuthenticatedUser, workspace_id: str) -> None:
@@ -119,7 +116,7 @@ def _extent(user: AuthenticatedUser, params: dict) -> dict:
 
 def count_entries(user: AuthenticatedUser, workspace_id: str, filters: dict) -> dict:
     _require_reader(user, workspace_id)
-    _reserve(
+    reserve(
         get_audit_count_limiter(),
         f"{workspace_id}:{user.id}",
         get_settings().audit_count_limit,
@@ -132,14 +129,6 @@ def count_entries(user: AuthenticatedUser, workspace_id: str, filters: dict) -> 
 def list_people(user: AuthenticatedUser, workspace_id: str) -> dict:
     _require_reader(user, workspace_id)
     return {"items": repository.list_people(user.supabase, workspace_id)}
-
-
-def _reserve(limiter: RateLimiter, key: str, limit: int, detail: str) -> None:
-    with _limit_lock:
-        wait = limiter.retry_after(key, limit)
-        if wait is not None:
-            raise HTTPException(status_code=429, detail=detail, headers={"Retry-After": str(wait)})
-        limiter.record(key)
 
 
 def _json_cell(value: object) -> str:
@@ -208,7 +197,7 @@ def start_download(
     _require_reader(user, workspace_id)
     # Counted before any database work and never given back, so a refused download (413) still
     # uses the allowance and a person cannot make the database count entries over and over.
-    _reserve(
+    reserve(
         get_audit_export_limiter(),
         f"{workspace_id}:{user.id}",
         get_settings().audit_export_limit,

@@ -1,13 +1,17 @@
-from typing import Annotated
+from typing import Annotated, Any
+from uuid import UUID
 
 from fastapi import APIRouter, Path, Query
+from fastapi.responses import StreamingResponse
 
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.schemas.policy import (
     ApprovalDecisionInput,
+    ErrorResponse,
     PolicyBulkInput,
     PolicyBulkResult,
     PolicyCreateInput,
+    PolicyExportInput,
     PolicyPublishInput,
     PolicyStatusInput,
     PolicyUpdateInput,
@@ -15,6 +19,7 @@ from policydesk_api.schemas.policy import (
     ReviewDecisionInput,
 )
 from policydesk_api.services import policies as service
+from policydesk_api.services import policy_export
 
 router = APIRouter(prefix="/policies", tags=["policies"])
 
@@ -37,6 +42,56 @@ def bulk_change(
 ) -> list[dict]:
     """Change up to 200 distinct policies. Results follow input order. Only changed items are audited."""
     return service.bulk_change(user, workspace_id, payload)
+
+
+_EXPORT_RESPONSES: dict[int | str, dict[str, Any]] = {
+    200: {
+        "description": "The Markdown file.",
+        "content": {"text/markdown": {"schema": {"type": "string"}}},
+        "headers": {
+            "X-Policy-Count": {
+                "description": "Policies in the file.",
+                "schema": {"type": "integer"},
+            },
+            "X-Policies-Missing": {
+                "description": "Picked policies that are no longer in this workspace.",
+                "schema": {"type": "integer"},
+            },
+        },
+    },
+    403: {"model": ErrorResponse, "description": "The caller is not an owner or security admin."},
+    404: {"model": ErrorResponse, "description": "There is no policy to export."},
+    413: {
+        "model": ErrorResponse,
+        "description": "More policies, or more history entries, than one file holds.",
+    },
+    429: {
+        "model": ErrorResponse,
+        "description": "Too many exports. `Retry-After` says when to try again.",
+    },
+}
+
+
+@router.post("/export", responses=_EXPORT_RESPONSES, response_model=None)
+def export_policies(
+    payload: PolicyExportInput, user: CurrentUser, workspace_id: UUID
+) -> StreamingResponse:
+    """Policies with their approval history as one Markdown file, for auditors. Recorded in the
+    audit log."""
+    ids = None if payload.policy_ids is None else [str(value) for value in payload.policy_ids]
+    made = policy_export.start_export(user, str(workspace_id), ids, payload.local_date)
+    return StreamingResponse(
+        made.stream,
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{made.filename}"',
+            "Content-Length": str(made.size),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-Policy-Count": str(made.count),
+            "X-Policies-Missing": str(made.missing),
+        },
+    )
 
 
 @router.put("/{policy_id}")

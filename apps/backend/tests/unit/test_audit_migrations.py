@@ -33,6 +33,10 @@ ALLOWED = {
         {"audit_actor", "audit_actor_name", "audit_category"},
         "Step 3: adds the API key ID to the actor, member.renamed's earlier name and its category.",
     ),
+    "20270103050000_policy_export_audit.sql": (
+        {"audit_category", "record_audit_event"},
+        "Adds policy.exported: its category, and that the server may record it.",
+    ),
 }
 
 

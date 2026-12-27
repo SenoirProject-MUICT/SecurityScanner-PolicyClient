@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
     join_code_encryption_key: str = ""
+    # Protects saved SMTP logins and keys. Unset, they use the join-code or service role key.
+    email_encryption_key: str = ""
     app_base_url: str = "http://localhost:5173"
     # Where GitHub and the browser reach this API; used for the GitHub App's callback and webhook URLs.
     api_base_url: str = "http://localhost:8000"
@@ -59,6 +61,11 @@ class Settings(BaseSettings):
     audit_export_limit: int = 5
     audit_export_window_seconds: int = 10 * 60
     audit_export_max_rows: int = 50_000
+    # Policy exports for auditors: per person and workspace in a window, and the most in one file.
+    policy_export_limit: int = 5
+    policy_export_window_seconds: int = 15 * 60
+    policy_export_max_policies: int = 500
+    policy_export_max_history: int = 10_000
     # Counting matching entries (before a download): per person and workspace.
     audit_count_limit: int = 60
     audit_count_window_seconds: int = 60

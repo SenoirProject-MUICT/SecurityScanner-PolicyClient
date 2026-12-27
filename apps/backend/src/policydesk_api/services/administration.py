@@ -188,6 +188,11 @@ AUDIT_SUMMARIES = {
     "maintenance.enabled": "turned on maintenance mode",
     "maintenance.disabled": "turned off maintenance mode",
     "maintenance.updated": "changed the maintenance message",
+    "email.service_created": "Added an email service.",
+    "email.service_updated": "Changed an email service.",
+    "email.service_deleted": "Deleted an email service.",
+    "email.activated": "Switched the email service in use.",
+    "email.turned_off": "Turned email off.",
 }
 
 

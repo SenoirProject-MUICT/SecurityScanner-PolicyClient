@@ -67,6 +67,7 @@ def test_starts_staggered_then_observes_minute_hour_and_local_daily_times(tmp_pa
     for name, slot in (
         ("reconcile_scans", "2026-12-27T02:20:00"),
         ("purge_notifications", "2026-12-27T03:10:00"),
+        ("policy_end_reminders", "2026-12-27T04:00:00"),
     ):
         runtime.execute(name, lambda: 0, slot, directory=tmp_path)
     scheduler.tick()
@@ -196,7 +197,7 @@ def test_shutdown_waits_for_finishing_jobs_then_kills_only_overdue_workers(tmp_p
     scheduler.tick()
     clock.advance(60)
     scheduler.tick()
-    assert len(workers) == 3  # Two daily catch-ups and the first scheduled minute.
+    assert len(workers) == 4  # Three daily catch-ups and the first scheduled minute.
 
     def wait(seconds):
         clock.advance(seconds)
@@ -208,7 +209,7 @@ def test_shutdown_waits_for_finishing_jobs_then_kills_only_overdue_workers(tmp_p
     assert not workers[0].killed
     assert all(worker.killed for worker in workers[1:])
     scheduler.tick()
-    assert len(workers) == 3
+    assert len(workers) == 4
 
 
 def test_update_lock_waits_for_running_job_and_excludes_all_entry_points(tmp_path, monkeypatch):

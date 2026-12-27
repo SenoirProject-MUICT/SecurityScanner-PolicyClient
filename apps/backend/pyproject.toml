@@ -29,6 +29,7 @@ dev = [
     "pytest-xdist>=3.6,<4",
     "respx>=0.22,<1.0",
     "time-machine>=2.16,<4",
+    "markdown-it-py>=3,<5",
 ]
 
 [tool.fastapi]

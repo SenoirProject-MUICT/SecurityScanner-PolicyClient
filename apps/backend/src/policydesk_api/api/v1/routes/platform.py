@@ -11,7 +11,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr
 from starlette.concurrency import run_in_threadpool
 
-from policydesk_api.api.dependencies import CurrentUser, PlatformOwner
+from policydesk_api.api.dependencies import AuthenticatedUser, CurrentUser, PlatformOwner
 from policydesk_api.api.v1.routes.auth import CREDENTIAL_REJECTIONS, discard_session, verify_sign_in
 from policydesk_api.repositories import platform_setup as repository
 from policydesk_api.schemas.repository import StartPlatformGithubAppInput
@@ -45,7 +45,9 @@ class PlatformRoute(APIRoute):
 router = APIRouter(prefix="/platform", tags=["platform"], route_class=PlatformRoute)
 
 
-AuditArea = Literal["update", "github", "limits", "owner", "flags", "maintenance", "scanner"]
+AuditArea = Literal[
+    "update", "github", "limits", "owner", "flags", "maintenance", "scanner", "email"
+]
 
 
 class TransferInput(BaseModel):
@@ -74,6 +76,18 @@ class MaintenanceInput(BaseModel):
     back_at: datetime | None = Field(default=None, alias="backAt")
     note: str | None = Field(default=None, max_length=280)
     version: int = Field(strict=True, ge=1, le=2**31 - 1)
+
+
+async def password_matches(user: AuthenticatedUser, password: str, request: Request) -> bool:
+    """Whether this is the signed-in person's current password, under the sign-in attempt limits."""
+    try:
+        credentials = await verify_sign_in(user.email, password, request)
+    except HTTPException as error:
+        if error.status_code in CREDENTIAL_REJECTIONS:
+            return False
+        raise
+    await discard_session(credentials)
+    return credentials.get("user", {}).get("id") == user.id
 
 
 @router.get("/me")
@@ -106,14 +120,7 @@ def get_owner(user: PlatformOwner) -> dict:
 @router.post("/owner/transfers", status_code=201)
 async def request_transfer(payload: TransferInput, request: Request, user: PlatformOwner) -> dict:
     administration.limit_transfer(user)
-    try:
-        credentials = await verify_sign_in(user.email, payload.password.get_secret_value(), request)
-    except HTTPException as error:
-        if error.status_code in CREDENTIAL_REJECTIONS:
-            raise HTTPException(400, "Current password is incorrect.") from error
-        raise
-    await discard_session(credentials)
-    if credentials.get("user", {}).get("id") != user.id:
+    if not await password_matches(user, payload.password.get_secret_value(), request):
         raise HTTPException(400, "Current password is incorrect.")
     return await run_in_threadpool(administration.transfer, user, "create", email=payload.email)
 

@@ -328,6 +328,19 @@ class PolicyPublishInput(BaseModel):
         return _validate_local_date(value)
 
 
+class PolicyExportInput(PolicyPublishInput):
+    """Which policies go into an export, and the caller's calendar date (for "Starts" and
+    "Ended"). An unknown field is refused: a misspelt `policyIds` must not export everything."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    policy_ids: list[UUID] | None = Field(
+        default=None,
+        min_length=1,
+        description="The policies to export: the ones on screen or picked. Leave out for all.",
+    )
+
+
 class ApprovalDecisionInput(BaseModel):
     model_config = ConfigDict(alias_generator=_to_camel, populate_by_name=True)
 
