@@ -182,6 +182,15 @@ def test_a_reservation_alone_opens_nothing(stack, db, registration, unclaimed, p
     assert owner_of(db) is None
 
 
+def test_a_claim_without_a_code_takes_nothing(person, db, unclaimed):
+    member = person("Member")
+
+    claimed = db.rpc("claim_platform_owner", {"p_user_id": member.id, "p_code_hash": None})
+
+    assert claimed.json() == "invalid", claimed.text
+    assert owner_of(db) is None
+
+
 def test_a_replaced_setup_code_no_longer_admits(stack, db, unclaimed):
     user_id, email = str(uuid.uuid4()), address()
     reserved = db.rpc(

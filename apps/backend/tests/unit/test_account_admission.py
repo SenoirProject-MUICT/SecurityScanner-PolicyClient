@@ -1,8 +1,10 @@
 """Sign-up follows openRegistration, and the first owner is created through a setup reservation."""
 
+import httpx
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from postgrest.exceptions import APIError
 
 from policydesk_api.api.v1.routes import auth
 from policydesk_api.main import app
@@ -26,12 +28,13 @@ class Backend:
         self.admin_error: HTTPException | None = None
         self.sign_in_error: HTTPException | None = None
         self.claimed = False
+        self.session = SESSION
 
         async def request(method, path, **kwargs):
             self.auth.append((path, kwargs.get("json")))
             if self.sign_in_error:
                 raise self.sign_in_error
-            return SESSION
+            return self.session
 
         async def admin_request(method, path, **kwargs):
             self.admin.append((method, path, kwargs.get("json")))
@@ -185,3 +188,34 @@ def test_a_failed_first_sign_in_says_the_account_is_ready(backend):
 
     assert (response.status_code, response.json()["code"]) == (503, "auth_session_unavailable")
     assert "Sign in" in response.json()["detail"]
+
+
+UNREADABLE = [
+    APIError({"code": "PGRST000", "message": "down", "details": "row of ada@x.test"}),
+    httpx.ConnectError("database is down"),
+    RuntimeError("not configured"),
+]
+
+
+@pytest.mark.parametrize("error", UNREADABLE)
+@pytest.mark.parametrize("step", ["check_code", "setup_completed"])
+def test_an_unreadable_setup_record_is_a_503(backend, monkeypatch, caplog, step, error):
+    def unreadable(*args):
+        raise error
+
+    monkeypatch.setattr(platform_setup, step, unreadable)
+    if step == "setup_completed":  # read only to explain why Auth refused
+        backend.admin_error = HTTPException(500, "Database error creating new user")
+
+    response = post("/setup/owner-account", OWNER)
+
+    assert (response.status_code, response.json()["code"]) == (503, "temporarily_unavailable")
+    assert "ada@x.test" not in caplog.text
+
+
+def test_a_first_sign_in_without_a_session_says_the_account_is_ready(backend):
+    backend.session = {"user": SESSION["user"]}
+
+    response = post("/setup/owner-account", OWNER)
+
+    assert (response.status_code, response.json()["code"]) == (503, "auth_session_unavailable")

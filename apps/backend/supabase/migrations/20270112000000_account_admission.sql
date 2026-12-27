@@ -13,6 +13,39 @@ $$;
 revoke all on function public.registration_open() from public, anon, authenticated;
 grant execute on function public.registration_open() to service_role;
 
+-- As before, and a claim without a code is refused: comparing with null would not refuse it.
+create or replace function public.claim_platform_owner(p_user_id uuid, p_code_hash text)
+returns text
+language plpgsql
+set search_path = ''
+as $$
+declare
+  current_row public.platform_setup%rowtype;
+begin
+  select * into current_row from public.platform_setup where singleton for update;
+  if not found then
+    return 'invalid';
+  end if;
+  if current_row.owner_id is not null then
+    return 'completed';
+  end if;
+  if p_code_hash is null
+    or current_row.setup_code_hash is null
+    or current_row.setup_code_expires_at <= now()
+    or current_row.setup_code_hash <> p_code_hash then
+    return 'invalid';
+  end if;
+  update public.platform_setup
+     set owner_id = p_user_id,
+         claimed_at = now(),
+         setup_code_hash = null,
+         setup_code_expires_at = null,
+         updated_at = now()
+   where singleton;
+  return 'claimed';
+end;
+$$;
+
 alter table zentra_admission.reservations add column setup_code_hash text;
 
 -- A reservation admits nothing by itself, so it no longer depends on enforcement being on.
@@ -75,9 +108,8 @@ begin
 
   if admission.purpose = 'setup' then
     -- Makes this account the owner in the same transaction. A reservation without a code claims
-    -- nothing: claim_platform_owner must never be asked to compare with null.
-    if admission.setup_code_hash is null
-       or public.claim_platform_owner(new.id, admission.setup_code_hash) <> 'claimed' then
+    -- nothing.
+    if public.claim_platform_owner(new.id, admission.setup_code_hash) <> 'claimed' then
       raise exception 'Admission required' using errcode = '42501';
     end if;
   else

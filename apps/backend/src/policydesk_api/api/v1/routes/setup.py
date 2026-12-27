@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
+from postgrest.exceptions import APIError
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -17,6 +18,8 @@ from policydesk_api.core.errors import CodedError
 from policydesk_api.services import admission, maintenance, platform_setup
 
 logger = logging.getLogger("policydesk.api.setup")
+
+UNREADABLE = (APIError, httpx.HTTPError, RuntimeError)
 
 router = APIRouter(prefix="/setup", tags=["setup"])
 
@@ -89,11 +92,12 @@ async def create_owner_account(payload: OwnerAccountInput, request: Request) -> 
             "/token?grant_type=password",
             json={"email": payload.email, "password": payload.password},
         )
+        session = await auth._session_with_avatar(data, request)
     except (HTTPException, httpx.HTTPError) as error:
         raise CodedError(
             503, "auth_session_unavailable", "Your account is ready. Sign in to continue."
         ) from error
-    return await auth._session_with_avatar(data, request) | {
+    return session | {
         "isPlatformOwner": True,
         "nextStep": "registration",
     }
@@ -112,6 +116,19 @@ def _setup_closed() -> CodedError:
     return CodedError(404, "setup_closed", "Setup is already finished. Sign in to continue.")
 
 
+def _account_unavailable() -> CodedError:
+    return CodedError(
+        503, "temporarily_unavailable", "Zentra cannot create the account right now. Try again."
+    )
+
+
+def _setup_unreadable(error: Exception) -> CodedError:
+    # Only the reason: a database error can quote the row it refused.
+    reason = getattr(error, "code", None) or type(error).__name__
+    logger.warning("Could not read the setup record: %s", reason)
+    return _account_unavailable()
+
+
 def _checked_code(code: str, address: str) -> str:
     try:
         return platform_setup.check_code(code, address)
@@ -121,11 +138,17 @@ def _checked_code(code: str, address: str) -> str:
         if error.status_code == 400:
             raise CodedError(400, "setup_code_invalid", error.detail) from error
         raise
+    except UNREADABLE as error:
+        raise _setup_unreadable(error) from error
 
 
 def _refusal(error: Exception) -> CodedError:
     """Why Auth did not create the owner, in words the person can act on."""
-    if platform_setup.setup_completed():
+    try:
+        completed = platform_setup.setup_completed()
+    except UNREADABLE as unreadable:
+        return _setup_unreadable(unreadable)
+    if completed:
         return _setup_closed()
     if isinstance(error, HTTPException) and error.status_code == 422:
         if "already" in str(error.detail).lower():
@@ -135,6 +158,4 @@ def _refusal(error: Exception) -> CodedError:
                 "An account with this email already exists. Sign in and enter the setup code.",
             )
         return CodedError(422, "password_rejected", str(error.detail))
-    return CodedError(
-        503, "temporarily_unavailable", "Zentra cannot create the account right now. Try again."
-    )
+    return _account_unavailable()
