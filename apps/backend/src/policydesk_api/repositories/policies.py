@@ -464,6 +464,26 @@ def get_policy_version_row(
     )
 
 
+# Columns read by the daily policy end-date reminder job (no policy description or free text).
+REMINDER_COLUMNS = "id,workspace_id,owner_id,name,effective_until"
+
+
+def list_policies_ending_on(client: Any, dates: list[str]) -> list[dict]:
+    """Active policies whose end date matches any of ``dates`` (YYYY-MM-DD), across all
+    workspaces. Intended for the service-role reminder job."""
+    wanted = sorted(set(dates))
+    if not wanted:
+        return []
+    return fetch_all_rows_by_id(
+        lambda: (
+            client.table("policies")
+            .select(REMINDER_COLUMNS)
+            .eq("status", "active")
+            .in_("effective_until", wanted)
+        )
+    )
+
+
 def _maybe_data(response: Any) -> dict | None:
     # maybe_single() can return no response object at all when nothing matches.
     return response.data if response is not None else None
