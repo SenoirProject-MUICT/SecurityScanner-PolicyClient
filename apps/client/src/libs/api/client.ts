@@ -84,6 +84,10 @@ const http: AxiosInstance = axios.create({
   headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
 })
 
+// Everything waits on a renewal, sign-out included. Running out of time is a temporary failure, so
+// the login is kept; the server still accepts the old token if it renewed without us hearing.
+const REFRESH_TIME_LIMIT_MS = 10_000
+
 let refreshInFlight: Promise<{ accessToken: string; refreshToken: string; expiresAt: number } | null> | null = null
 
 function getAccessToken(accessToken: string | null | undefined) {
@@ -258,7 +262,7 @@ function refreshSession(refreshToken: string) {
 
 async function requestRefresh(refreshToken: string) {
   try {
-    const { data } = await http.post<{ session: { accessToken: string; refreshToken: string; expiresAt: number } }>(ApiRoute.auth.refresh, { refreshToken })
+    const { data } = await http.post<{ session: { accessToken: string; refreshToken: string; expiresAt: number } }>(ApiRoute.auth.refresh, { refreshToken }, { timeout: REFRESH_TIME_LIMIT_MS })
     saveApiSession(data.session)
     return data.session
   } catch (error) {
