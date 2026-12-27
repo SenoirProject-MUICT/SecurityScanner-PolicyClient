@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
     join_code_encryption_key: str = ""
+    # Protects saved SMTP logins and keys. Unset, they use the join-code or service role key.
+    email_encryption_key: str = ""
     app_base_url: str = "http://localhost:5173"
     # Where GitHub and the browser reach this API; used for the GitHub App's callback and webhook URLs.
     api_base_url: str = "http://localhost:8000"

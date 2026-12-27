@@ -197,6 +197,10 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /platform/update": _PLATFORM,
     "PUT /platform/flags/{key}": _PLATFORM,
     "PUT /platform/maintenance": _PLATFORM,
+    "POST /platform/email/services": _PLATFORM,
+    "PATCH /platform/email/services/{service_id}": _PLATFORM,
+    "DELETE /platform/email/services/{service_id}": _PLATFORM,
+    "PUT /platform/email/active": _PLATFORM,
 }
 
 GET_ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
