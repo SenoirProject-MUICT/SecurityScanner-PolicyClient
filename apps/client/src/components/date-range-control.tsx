@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarDays, Check, ChevronDown, ChevronLeft, Clock, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -81,6 +81,13 @@ function initialDisplayMonth(targetKey: string, monthCount: number, today: Date,
   const minMonth = monthStart(minDate)
   return clampedMax < minMonth ? minMonth : clampedMax
 }
+
+function CalendarChevron({ orientation }: { orientation?: 'up' | 'down' | 'left' | 'right' }) {
+  const Icon = orientation === 'left' ? ChevronLeft : ChevronRight
+  return <Icon className="chevron" strokeWidth={1.75} aria-hidden="true" />
+}
+
+const CALENDAR_COMPONENTS = { Chevron: CalendarChevron }
 
 function parseDay(key: string): Date | undefined {
   return key ? (dayStart(key) ?? undefined) : undefined
@@ -299,6 +306,7 @@ function DateRangePanel({
       startMonth={minDate ? monthStart(minDate) : undefined}
       endMonth={monthStart(todayDate)}
       disabled={disabled}
+      components={CALENDAR_COMPONENTS}
       className="date-control-calendar"
     />
   ) : (
@@ -315,6 +323,7 @@ function DateRangePanel({
       startMonth={minDate ? monthStart(minDate) : undefined}
       endMonth={monthStart(todayDate)}
       disabled={disabled}
+      components={CALENDAR_COMPONENTS}
       className="date-control-calendar"
     />
   )

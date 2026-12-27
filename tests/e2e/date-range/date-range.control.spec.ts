@@ -97,9 +97,13 @@ test.describe('DateRangeControl desktop', () => {
     await expect(page.getByTestId('days')).toHaveText('19')
     await expect(page.getByTestId('previous')).toHaveText('2026-11-04..2026-11-22')
 
-    // Future days are disabled
+    // Future days are disabled, and the Next arrow is aria-disabled and pale when only future months follow
     await page.locator('.date-control-trigger').click()
     await expect(dialog.getByRole('button', { name: /December 28th, 2026|28 December 2026|December 28, 2026/i })).toBeDisabled()
+    const nextButton = dialog.getByRole('button', { name: /next month/i })
+    await expect(nextButton).toHaveAttribute('aria-disabled', 'true')
+    const nextOpacity = await nextButton.evaluate((el) => Number(getComputedStyle(el).opacity))
+    expect(nextOpacity).toBeLessThan(0.5)
 
     // Picking a start day over 1 year ago disables days beyond day 366
     await page.goto(`${harness.url}/?minDay=2025-01-01&range=custom&from=2025-06-10&to=2025-06-15`)
@@ -181,6 +185,65 @@ test.describe('DateRangeControl desktop', () => {
     await expect(page.getByTestId('to')).toHaveText('2026-12-26')
   })
 
+  test('aligns the 1st and last day under the right weekday header on desktop @regression', async ({ page }) => {
+    await page.clock.install({ time: FIXED_TIME })
+
+    const checks = [
+      // Month starting on Sunday (Nov 2026) and Tuesday (Dec 2026)
+      { query: 'minDay=2024-01-01&range=custom&from=2026-11-23&to=2026-12-11', caption: 'November 2026', firstCol: 6, lastDay: '30', lastCol: 0 },
+      { query: 'minDay=2024-01-01&range=custom&from=2026-11-23&to=2026-12-11', caption: 'December 2026', firstCol: 1, lastDay: '31', lastCol: 3 },
+      // Month starting on Monday (June 2026)
+      { query: 'minDay=2024-01-01&range=custom&from=2026-06-01&to=2026-06-30', caption: 'June 2026', firstCol: 0, lastDay: '30', lastCol: 1 },
+      // February in a leap year (Feb 2024: 1st = Thursday, 29th = Thursday)
+      { query: 'minDay=2024-01-01&range=custom&from=2024-02-01&to=2024-02-29', caption: 'February 2024', firstCol: 3, lastDay: '29', lastCol: 3 },
+    ]
+
+    for (const check of checks) {
+      await page.goto(`${harness.url}/?${check.query}`)
+      await page.locator('.date-control-trigger').click()
+      const dialog = page.getByRole('dialog', { name: 'Choose dates' })
+      const month = dialog.locator('.month').filter({ hasText: check.caption })
+      await expect(month).toBeVisible()
+      await page.evaluate(() => Promise.all(document.getAnimations({ subtree: true }).map((a) => a.finished)))
+
+      const headerCenters = await month.locator('.weekday').evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect()
+          return r.left + r.width / 2
+        }),
+      )
+      expect(headerCenters).toHaveLength(7)
+
+      const firstCenter = await month.locator('.day_button').filter({ hasText: /^1$/ }).first().evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return r.left + r.width / 2
+      })
+      const lastCenter = await month.locator('.day_button').filter({ hasText: new RegExp(`^${check.lastDay}$`) }).first().evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return r.left + r.width / 2
+      })
+
+      expect(Math.abs(firstCenter - headerCenters[check.firstCol]), `${check.caption} day 1 center`).toBeLessThanOrEqual(2)
+      expect(Math.abs(lastCenter - headerCenters[check.lastCol]), `${check.caption} day ${check.lastDay} center`).toBeLessThanOrEqual(2)
+
+      // Check range endpoints sit in the right columns for Nov 23 (Mo) -> Dec 11 (Fr)
+      if (check.caption === 'November 2026') {
+        const startCenter = await month.locator('.day.range_start .day_button').evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          return r.left + r.width / 2
+        })
+        expect(Math.abs(startCenter - headerCenters[0]), '23 Nov under Mo').toBeLessThanOrEqual(2)
+      }
+      if (check.caption === 'December 2026') {
+        const endCenter = await month.locator('.day.range_end .day_button').evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          return r.left + r.width / 2
+        })
+        expect(Math.abs(endCenter - headerCenters[4]), '11 Dec under Fr').toBeLessThanOrEqual(2)
+      }
+    }
+  })
+
   test('passes accessibility checks closed and open in light and dark mode @regression @a11y', async ({ page }) => {
     await page.clock.install({ time: FIXED_TIME })
     for (const theme of ['light', 'dark']) {
@@ -238,5 +301,47 @@ test.describe('DateRangeControl phone', () => {
 
     await page.getByRole('button', { name: 'Back' }).click()
     await expect(page.getByRole('dialog', { name: 'Choose dates' })).toBeVisible()
+  })
+
+  test('aligns the 1st and last day under the right weekday header on phone @mobile', async ({ page }) => {
+    await page.clock.install({ time: FIXED_TIME })
+
+    const checks = [
+      { query: 'minDay=2024-01-01&range=custom&from=2026-11-01&to=2026-11-30', caption: 'November 2026', firstCol: 6, lastDay: '30', lastCol: 0 },
+      { query: 'minDay=2024-01-01&range=custom&from=2026-12-01&to=2026-12-11', caption: 'December 2026', firstCol: 1, lastDay: '31', lastCol: 3 },
+      { query: 'minDay=2024-01-01&range=custom&from=2026-06-01&to=2026-06-30', caption: 'June 2026', firstCol: 0, lastDay: '30', lastCol: 1 },
+      { query: 'minDay=2024-01-01&range=custom&from=2024-02-01&to=2024-02-29', caption: 'February 2024', firstCol: 3, lastDay: '29', lastCol: 3 },
+    ]
+
+    for (const check of checks) {
+      await page.goto(`${harness.url}/?${check.query}`)
+      await page.locator('.date-control-trigger').click()
+      await page.getByRole('dialog', { name: 'Choose dates' }).getByRole('button', { name: 'From and to', exact: true }).click()
+      const sheet = page.getByRole('dialog', { name: 'From and to' })
+      await expect(sheet).toBeVisible()
+      const month = sheet.locator('.month').filter({ hasText: check.caption })
+      await expect(month).toBeVisible()
+      await page.evaluate(() => Promise.all(document.getAnimations({ subtree: true }).map((a) => a.finished)))
+
+      const headerCenters = await month.locator('.weekday').evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect()
+          return r.left + r.width / 2
+        }),
+      )
+      expect(headerCenters).toHaveLength(7)
+
+      const firstCenter = await month.locator('.day_button').filter({ hasText: /^1$/ }).first().evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return r.left + r.width / 2
+      })
+      const lastCenter = await month.locator('.day_button').filter({ hasText: new RegExp(`^${check.lastDay}$`) }).first().evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return r.left + r.width / 2
+      })
+
+      expect(Math.abs(firstCenter - headerCenters[check.firstCol]), `${check.caption} day 1 center`).toBeLessThanOrEqual(2)
+      expect(Math.abs(lastCenter - headerCenters[check.lastCol]), `${check.caption} day ${check.lastDay} center`).toBeLessThanOrEqual(2)
+    }
   })
 })
