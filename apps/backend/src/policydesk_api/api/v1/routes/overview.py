@@ -15,7 +15,11 @@ router = APIRouter(
         403: {
             "model": ErrorResponse,
             "description": "The caller is not an active member of this workspace.",
-        }
+        },
+        429: {
+            "model": ErrorResponse,
+            "description": "Too many Overview requests. See `Retry-After`.",
+        },
     },
 )
 

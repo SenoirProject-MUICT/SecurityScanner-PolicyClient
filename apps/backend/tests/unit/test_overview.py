@@ -50,6 +50,10 @@ def test_valid_date_ranges_parse(from_str, to_str, tz):
         ("2026-12-01", "2026-12-02", "../../etc/passwd", "time zone"),
         ("2026-12-01", "2026-12-02", "", "time zone"),
         ("2026-12-01", "2026-12-02", "UTC\x00", "time zone"),
+        ("9999-12-31", "9999-12-31", "UTC", "2000 and 2100"),
+        ("0001-01-01", "0001-01-01", "Asia/Tokyo", "2000 and 2100"),
+        ("1999-12-31", "2000-01-05", "UTC", "2000 and 2100"),
+        ("2100-12-28", "2101-01-02", "UTC", "2000 and 2100"),
     ],
 )
 def test_invalid_date_ranges_are_refused(from_str, to_str, tz, expected_text):
@@ -57,6 +61,101 @@ def test_invalid_date_ranges_are_refused(from_str, to_str, tz, expected_text):
         service.parse_date_range(from_str, to_str, tz)
     assert exc.value.status_code == 422
     assert expected_text.lower() in str(exc.value.detail).lower()
+
+
+def test_year_bounds_allow_2000_and_2100_without_overflow():
+    early = service.parse_date_range("2000-01-01", "2000-01-01", "Asia/Tokyo")
+    late = service.parse_date_range("2100-12-31", "2100-12-31", "Pacific/Kiritimati")
+    assert early.from_date == date(2000, 1, 1)
+    assert late.to_date == date(2100, 12, 31)
+    started = datetime(2020, 1, 1, tzinfo=UTC)
+    assert service.build_range_plan(early, started).before_workspace_start is True
+    assert service.build_range_plan(late, started).to_utc > datetime(2100, 12, 30, tzinfo=UTC)
+
+
+def test_overview_rate_limit_applies_per_user_and_workspace_after_membership_check(monkeypatch):
+    from types import SimpleNamespace
+
+    from policydesk_api.core.config import get_settings
+    from policydesk_api.core.rate_limit import get_overview_limiter
+
+    monkeypatch.setenv("POLICYDESK_OVERVIEW_RATE_LIMIT", "2")
+    get_settings.cache_clear()
+    get_overview_limiter.cache_clear()
+
+    def allow_member(_client, _ws, _uid):
+        return {"role": "reviewer", "status": "active"}
+
+    monkeypatch.setattr(service, "require_reviewer_or_above", allow_member)
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    monkeypatch.setattr(
+        service.repository,
+        "fetch_overview_now",
+        lambda *args, **kwargs: {
+            "workspace_created_at": "2026-01-01T00:00:00Z",
+            "repositories": [],
+            "blocked_prs": {"count": 0, "items": []},
+            "failed_prs": {"count": 0, "items": []},
+            "policies_ending": {"count": 0, "items": []},
+        },
+    )
+    monkeypatch.setattr(
+        service.repository,
+        "get_workspace_created_at",
+        lambda *args, **kwargs: "2026-01-01T00:00:00Z",
+    )
+    monkeypatch.setattr(
+        service.repository,
+        "fetch_overview_dates",
+        lambda *args, **kwargs: {
+            "total": 0,
+            "counts": {"allow": 0, "review": 0, "block": 0, "error": 0, "nothing_to_scan": 0},
+            "untrusted_count": 0,
+            "buckets": [],
+            "recent": [],
+            "previous": None,
+            "policy_changes": [],
+        },
+    )
+
+    user = SimpleNamespace(id="user-1", supabase=object())
+    other_user = SimpleNamespace(id="user-2", supabase=object())
+
+    # Two calls in the same workspace consume user-1's shared overview quota.
+    service.get_overview_now(user, "ws-1")
+    service.get_overview_dates(
+        user, "ws-1", from_str="2026-12-01", to_str="2026-12-02", time_zone="UTC"
+    )
+
+    with pytest.raises(HTTPException) as exc_now:
+        service.get_overview_now(user, "ws-1")
+    assert exc_now.value.status_code == 429
+    assert int(exc_now.value.headers["Retry-After"]) >= 1
+
+    with pytest.raises(HTTPException) as exc_dates:
+        service.get_overview_dates(
+            user, "ws-1", from_str="2026-12-01", to_str="2026-12-02", time_zone="UTC"
+        )
+    assert exc_dates.value.status_code == 429
+    assert int(exc_dates.value.headers["Retry-After"]) >= 1
+
+    # Different user or different workspace is unaffected.
+    service.get_overview_now(other_user, "ws-1")
+    service.get_overview_now(user, "ws-2")
+
+    # Non-member check runs before the limiter: a refused caller gets 403, not 429.
+    def deny_member(_client, _ws, _uid):
+        raise HTTPException(
+            status_code=403, detail="You are not an active member of this workspace."
+        )
+
+    monkeypatch.setattr(service, "require_reviewer_or_above", deny_member)
+    with pytest.raises(HTTPException) as exc_forbidden:
+        service.get_overview_now(user, "ws-1")
+    assert exc_forbidden.value.status_code == 403
+
+    get_settings.cache_clear()
+    get_overview_limiter.cache_clear()
 
 
 # --- grouping & previous period ---

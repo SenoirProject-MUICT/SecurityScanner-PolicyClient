@@ -12,11 +12,13 @@ from zoneinfo import ZoneInfo, available_timezones
 from fastapi import HTTPException
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import (
     OWNER,
     WRITE_ROLES,
     require_reviewer_or_above,
 )
+from policydesk_api.core.rate_limit import get_overview_limiter, reserve
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.core.validation import parse_iso_date, reject_nul_bytes
 from policydesk_api.repositories import overview as repository
@@ -49,6 +51,8 @@ from policydesk_api.schemas.overview import (
 from policydesk_api.services import scanner_status
 
 MAX_RANGE_DAYS = 366
+MIN_YEAR = 2000
+MAX_YEAR = 2100
 MAX_TIME_ZONE_LENGTH = 100
 _VALID_TIME_ZONES = available_timezones()
 _REPO_SORT_ORDER = {
@@ -123,6 +127,10 @@ def parse_date_range(from_str: str, to_str: str, time_zone: str) -> ParsedDateRa
     from_date = _parse_required_date(from_str, "from")
     to_date = _parse_required_date(to_str, "to")
     tz = validate_time_zone(time_zone)
+    if not (MIN_YEAR <= from_date.year <= MAX_YEAR) or not (MIN_YEAR <= to_date.year <= MAX_YEAR):
+        raise HTTPException(
+            status_code=422, detail=f"Choose dates between {MIN_YEAR} and {MAX_YEAR}."
+        )
     if to_date < from_date:
         raise HTTPException(
             status_code=422, detail="Choose an end date on or after the start date."
@@ -249,10 +257,20 @@ def _age_days(started: str | datetime | None, now: datetime) -> int | None:
     return int(seconds // 86400)
 
 
+def _reserve_overview(workspace_id: str, user_id: str) -> None:
+    reserve(
+        get_overview_limiter(),
+        f"{workspace_id}:{user_id}",
+        get_settings().overview_rate_limit,
+        "Too many Overview requests. Try again in a minute.",
+    )
+
+
 def get_overview_now(
     user: AuthenticatedUser, workspace_id: str, time_zone: str = "UTC"
 ) -> OverviewNow:
     membership = require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    _reserve_overview(workspace_id, user.id)
     tz = validate_time_zone(time_zone)
     role = membership["role"]
     is_admin = role in WRITE_ROLES
@@ -421,6 +439,7 @@ def get_overview_dates(
     time_zone: str,
 ) -> OverviewDates:
     membership = require_reviewer_or_above(user.supabase, workspace_id, user.id)
+    _reserve_overview(workspace_id, user.id)
     parsed = parse_date_range(from_str, to_str, time_zone)
     is_admin = membership["role"] in WRITE_ROLES
 
