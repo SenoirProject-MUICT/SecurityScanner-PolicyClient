@@ -48,6 +48,9 @@ retry_pull() {
 step 'Build the images'
 retry_pull compose pull --quiet db auth storage rest router
 retry_pull compose build --quiet
+step 'Ports 80 and 443 are free on this runner'
+holders=$(sudo ss -Hltnp '( sport = :80 or sport = :443 )')
+[[ -z $holders ]] || fail "Something already listens: $holders"
 step 'Start everything and wait until it is healthy'
 compose up -d --wait --wait-timeout 300
 
