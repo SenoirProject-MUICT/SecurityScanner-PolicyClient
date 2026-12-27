@@ -22,7 +22,7 @@ from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import audit_log
 from policydesk_api.schemas.workspace import WorkspaceAction
 from policydesk_api.services import notifications, policy_reading, workspace_images
-from policydesk_api.services.avatars import add_avatar_urls, avatar_urls_by_user
+from policydesk_api.services.avatars import add_avatar_urls
 
 logger = logging.getLogger("policydesk.api.workspace")
 
@@ -63,9 +63,11 @@ def execute_workspace_member_action(
     if payload.action == "join-workspace":
         return _join_workspace(admin, user, payload.code)
     if payload.action == "list-invites":
-        return {"invites": _list_invites(admin, user)}
+        return {"invites": []}
     if payload.action == "accept-invite":
-        return _accept_invite(admin, user, payload.invite_id)
+        raise CodedError(
+            410, "invitation_link_required", "Ask the owner for a new invitation link."
+        )
     if payload.action == "decline-invite":
         return _decline_invite(admin, user, payload.invite_id)
 
@@ -98,7 +100,14 @@ def execute_workspace_member_action(
             or []
         )
         add_avatar_urls(admin, rows, id_key="user_id", out_key="avatar_url")
-        return {"members": rows, "canManage": is_owner}
+        result = {"members": rows, "canManage": is_owner}
+        if is_owner:
+            from policydesk_api.services import email_invites
+
+            result["emailInvites"] = email_invites.call(
+                "list", user, workspace=workspace_id, limit=25
+            )
+        return result
     if not is_owner:
         raise HTTPException(status_code=403, detail=MANAGE_MEMBERS)
 
@@ -228,7 +237,9 @@ def execute_workspace_member_action(
             raise HTTPException(status_code=404, detail="This join code is no longer active.")
         return {"success": True}
     if payload.action == "invite":
-        return {"member": _invite(admin, workspace_id, user, payload.email)}
+        raise CodedError(
+            410, "invitation_link_required", "Use a personal invitation link or share a join code."
+        )
 
     member_id = _uuid(payload.member_id, "Choose a valid workspace member.")
     target = _maybe_data(
@@ -788,16 +799,6 @@ def _banner_of(workspace_id: str, rows: dict[str, dict]) -> dict:
     return banner_fields(workspace_id, row.get("banner_url"), row.get("banner_placeholder"))
 
 
-def _invite_banner(workspace_id: str, rows: dict[str, dict]) -> dict:
-    """The same three fields under the names an invite uses for its workspace."""
-    banner = _banner_of(workspace_id, rows)
-    return {
-        "workspaceBannerUrl": banner["bannerUrl"],
-        "workspaceBannerIconUrl": banner["bannerIconUrl"],
-        "workspaceBannerPlaceholder": banner["bannerPlaceholder"],
-    }
-
-
 def _workspace_stats(admin: Any, workspace_ids: list[str]) -> dict[str, dict[str, Any]]:
     """Member count, policy count and last activity for each listed workspace.
 
@@ -878,196 +879,6 @@ def _latest_timestamp(stamps: list[str]) -> str | None:
     return max(stamps, key=lambda stamp: datetime.fromisoformat(stamp.replace("Z", "+00:00")))
 
 
-def _invite(
-    admin: Any,
-    workspace_id: str,
-    user: AuthenticatedUser,
-    email_value: str | None,
-) -> dict:
-    """Invite a registered account. It joins as a reviewer, but only once the
-    invited account accepts the invitation itself: until then the membership row
-    stays pending and grants no access. A role sent with the invite is never honoured;
-    the owner promotes the person after they join."""
-    email = (email_value or "").strip().lower()
-    if not _is_email(email):
-        raise HTTPException(status_code=422, detail="Enter a valid email address.")
-    duplicate_rows = (
-        admin.table("workspace_memberships")
-        .select("id,status")
-        .eq("workspace_id", workspace_id)
-        .eq("email", email)
-        .limit(1)
-        .execute()
-        .data
-        or []
-    )
-    duplicate = duplicate_rows[0] if duplicate_rows else None
-    if duplicate:
-        if duplicate["status"] == "invited":
-            raise HTTPException(
-                status_code=409, detail="This person already has a pending invitation."
-            )
-        raise HTTPException(status_code=409, detail="This email already belongs to the workspace.")
-    auth_user = _find_auth_user(email)
-    if not auth_user or not auth_user.get("email_confirmed_at"):
-        raise HTTPException(
-            status_code=404,
-            detail="No registered account was found for that email. Email invites only add existing accounts—share a join code for new teammates.",
-        )
-    try:
-        row = (
-            admin.table("workspace_memberships")
-            .insert(
-                {
-                    "workspace_id": workspace_id,
-                    "user_id": auth_user["id"],
-                    "email": email,
-                    "display_name": _display_name(auth_user),
-                    "role": REVIEWER,
-                    "status": "invited",
-                    "is_default": False,
-                    "invited_by": user.id,
-                }
-            )
-            .select("*")
-            .single()
-            .execute()
-            .data
-        )
-    except APIError as exc:
-        if exc.code == "23505":
-            raise HTTPException(
-                status_code=409, detail="This email already belongs to the workspace."
-            ) from exc
-        raise
-    notifications.notify(
-        auth_user["id"],
-        "workspace.invitation_received",
-        {
-            "name": user.name,
-            "workspace_name": notifications.workspace_name(workspace_id),
-            "role": "Reviewer",
-        },
-        workspace_id=workspace_id,
-        actor_id=user.id,
-        dedupe_key=f"invite:{row['id']}",
-    )
-    return row
-
-
-def _list_invites(admin: Any, user: AuthenticatedUser) -> list[dict]:
-    """The signed-in account's pending invitations: the workspace's name and who
-    sent each one. No other workspace data is exposed."""
-    rows = (
-        admin.table("workspace_memberships")
-        .select("id,workspace_id,invited_by,created_at")
-        .eq("user_id", user.id)
-        .eq("status", "invited")
-        .order("created_at")
-        .execute()
-        .data
-        or []
-    )
-    if not rows:
-        return []
-    workspace_rows = {
-        row["id"]: row
-        for row in (
-            admin.table("workspaces")
-            .select("id,name,banner_url,banner_placeholder")
-            .in_("id", [row["workspace_id"] for row in rows])
-            .execute()
-            .data
-            or []
-        )
-    }
-    inviter_ids = {row["invited_by"] for row in rows if row.get("invited_by")}
-    inviters: dict[tuple[str, str], str] = {}
-    if inviter_ids:
-        inviter_rows = (
-            admin.table("workspace_memberships")
-            .select("workspace_id,user_id,display_name")
-            .in_("user_id", list(inviter_ids))
-            .in_("workspace_id", [row["workspace_id"] for row in rows])
-            .execute()
-            .data
-            or []
-        )
-        inviters = {
-            (row["user_id"], row["workspace_id"]): row["display_name"] for row in inviter_rows
-        }
-    inviter_avatars = avatar_urls_by_user(admin, inviter_ids)
-    return [
-        {
-            "inviteId": row["id"],
-            "workspaceId": row["workspace_id"],
-            "workspaceName": workspace_rows.get(row["workspace_id"], {}).get("name", "Workspace"),
-            **_invite_banner(row["workspace_id"], workspace_rows),
-            "invitedBy": inviters.get((row.get("invited_by"), row["workspace_id"]), ""),
-            "invitedByAvatarUrl": inviter_avatars.get(row.get("invited_by") or ""),
-            "invitedAt": row["created_at"],
-        }
-        for row in rows
-    ]
-
-
-def _accept_invite(admin: Any, user: AuthenticatedUser, invite_id: str | None) -> dict:
-    """The invited account accepts one pending invitation.
-
-    The acceptance is one conditional update — status must still be 'invited' — so a
-    double click, a concurrent decline, or an admin cancelling at the same time can
-    only ever let one acceptance through. The one-default-per-user rule is honoured,
-    and a concurrent default claim falls back to joining without switching defaults.
-    """
-    invite_id = _uuid(invite_id, "Choose a valid invitation.")
-    is_default = not _user_has_other_active_default(admin, user.id, invite_id)
-    updates: dict[str, Any] = {
-        "status": "active",
-        "display_name": user.name,
-        "updated_at": datetime.now(UTC).isoformat(),
-    }
-    if is_default:
-        updates["is_default"] = True
-
-    def run(values: dict[str, Any]) -> Any:
-        return _maybe_data(
-            admin.table("workspace_memberships")
-            .update(values)
-            .eq("id", invite_id)
-            .eq("user_id", user.id)
-            .eq("status", "invited")
-            .select("id,workspace_id")
-            .maybe_single()
-            .execute()
-        )
-
-    try:
-        accepted = _execute_membership_write(lambda: run(updates))
-    except APIError as error:
-        if not (updates.get("is_default") and _is_default_index_conflict(error)):
-            raise
-        # Another membership became this user's default while the invitation was
-        # being accepted; join without switching defaults.
-        accepted = _execute_membership_write(lambda: run({**updates, "is_default": False}))
-    if not accepted:
-        _raise_invite_conflict(admin, user, invite_id)
-    logger.info(
-        "Workspace invitation accepted membership_id=%s workspace_id=%s user_id=%s",
-        invite_id,
-        accepted["workspace_id"],
-        user.id,
-    )
-    notifications.notify_workspace(
-        accepted["workspace_id"],
-        "workspace.invitation_answered",
-        actor_id=user.id,
-        data={"name": user.name, "answer": "accepted"},
-        dedupe_key=f"invite-answered:{invite_id}",
-    )
-    policy_reading.request_reads_for_member(accepted["workspace_id"], user.id)
-    return {"success": True, "workspaceId": accepted["workspace_id"]}
-
-
 def _decline_invite(admin: Any, user: AuthenticatedUser, invite_id: str | None) -> dict:
     """The invited account declines: the pending row is removed, so the workspace can
     invite them again later."""
@@ -1130,28 +941,6 @@ def _find_auth_user(email: str) -> dict | None:
         if matched or len(users) < 1000:
             return matched
     return None
-
-
-_FORBIDDEN_EMAIL_CHARS = set('<>()[]\\,;:"\x00')
-
-
-def _is_email(value: str) -> bool:
-    """name@domain.tld without whitespace or illegal characters. Plain string checks stay linear."""
-    # 254 characters is the longest address a mailbox can have (RFC 5321).
-    if len(value) > 254 or any(
-        character.isspace() or character in _FORBIDDEN_EMAIL_CHARS or ord(character) < 32
-        for character in value
-    ):
-        return False
-    local, sep, domain = value.partition("@")
-    if not sep or not local or "@" in domain:
-        return False
-    if local.startswith(".") or local.endswith(".") or ".." in local:
-        return False
-    labels = domain.split(".")
-    if len(labels) < 2:
-        return False
-    return all(label and not label.startswith("-") and not label.endswith("-") for label in labels)
 
 
 def _display_name(user: dict | None) -> str:

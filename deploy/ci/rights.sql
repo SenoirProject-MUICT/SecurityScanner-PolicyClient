@@ -6,7 +6,7 @@ with roles as (
   where rolname in ('anon', 'authenticated', 'service_role')
 ), schemas as (
   select oid, nspname from pg_namespace
-  where nspname in ('public', 'auth', 'storage', 'zentra_admission')
+  where nspname in ('public', 'auth', 'storage', 'zentra_admission', 'zentra_invites')
 ), relations as (
   select n.nspname, c.* from pg_class c join schemas n on n.oid = c.relnamespace
   where c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')

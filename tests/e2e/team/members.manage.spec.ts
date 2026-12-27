@@ -100,7 +100,7 @@ test('the invite form offers no role choice @smoke', async ({ team }) => {
   await expect(dialog).toBeHidden()
 })
 
-test('inviting an existing account creates a pending invitation @regression', async ({ team, mode }) => {
+test('the retired form does not disclose an existing account @regression', async ({ team, mode }) => {
   test.skip(mode !== 'stack', 'the mock client has no separate accounts')
   const { email, token } = await apiSignUp('Casey Existing', `existing-${uniqueId()}@example.com`)
   const page = await openTeam(team)
@@ -108,13 +108,10 @@ test('inviting an existing account creates a pending invitation @regression', as
   const dialog = page.getByRole('dialog', { name: 'Invite a member' })
   await dialog.getByLabel('Email address').fill(email)
   await dialog.getByRole('button', { name: 'Send invitation' }).click()
-  await expect(page.getByText('Invitation sent')).toBeVisible()
-  await expect(dialog).toBeHidden()
-  await expect(memberRow(page, email).getByText('Casey Existing')).toBeVisible()
-  await expect(memberRow(page, email).getByText('Invited')).toBeVisible()
-  await expect(memberRows(page)).toHaveCount(4)
+  await expect(dialog.getByRole('alert')).toContainText(/join code/i)
+  await expect(memberRow(page, email)).toHaveCount(0)
+  await expect(memberRows(page)).toHaveCount(3)
 
-  // The invitation grants nothing until the invited account accepts it.
   const listed = await apiWorkspaceAction(token, { action: 'list-workspaces' })
   expect(listed.workspaces).toEqual([])
 })

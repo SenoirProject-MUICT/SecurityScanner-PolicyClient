@@ -1,0 +1,207 @@
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+import pytest
+
+ACCEPT = "/auth/email-invites/accept"
+INSPECT = "/auth/email-invites/inspect"
+
+
+def issue(team, email):
+    path = f"/workspaces/{team.workspace}/email-invites"
+    response = team.admin.post(path, json={"email": email, "delivery": "copy"})
+    assert response.status_code == 201, response.text
+    data = response.json()
+    return path + "/" + data["invite"]["id"], {"token": data["inviteUrl"].split("#token=")[1]}
+
+
+@pytest.mark.parametrize("operation", ["accept", "cancel", "rotate"])
+def test_one_winner(team, person, operation):
+    friend = person("Sam")
+    path, proof = issue(team, friend.email.upper())
+
+    def competing():
+        if operation == "accept":
+            return friend.post(ACCEPT, json=proof)
+        if operation == "cancel":
+            return team.admin.delete(path)
+        return team.admin.post(path + "/rotate", json={"delivery": "copy", "expectedGeneration": 1})
+
+    with ThreadPoolExecutor(2) as pool:
+        other = pool.submit(competing)
+        accepted = friend.post(ACCEPT, json=proof)
+        result = other.result()
+    assert (accepted.status_code, result.status_code) in [
+        (200, 404 if operation == "accept" else 409),
+        (404, {"accept": 200, "cancel": 204, "rotate": 200}[operation]),
+    ]
+    assert friend.post(INSPECT, json=proof).status_code == 404
+
+
+def test_link_privacy_and_rotation(team, person, db):
+    friend = person("Sam")
+    path, proof = issue(team, friend.email)
+    base = path.rsplit("/", 1)[0]
+    assert team.member.get(base).status_code == 403
+    assert team.member.delete(path).status_code == 403
+    assert team.member.post(ACCEPT, json=proof).status_code == 403
+    assert team.admin.get(INSPECT).status_code == 405
+    info = friend.post(INSPECT, json=proof)
+    assert info.status_code == 200 and friend.email not in info.text
+    assert info.json()["workspaceName"] and info.json()["inviterName"]
+    assert proof["token"] not in team.admin.get(base).text
+    assert not db.select("workspace_memberships", workspace_id=team.workspace, user_id=friend.id)
+    body = {"delivery": "copy", "expectedGeneration": 1}
+    rotated = team.admin.post(path + "/rotate", json=body)
+    assert rotated.status_code == 200
+    assert team.admin.post(path + "/rotate", json=body).status_code == 409
+    assert friend.post(ACCEPT, json=proof).status_code == 404
+    token = rotated.json()["inviteUrl"].split("#token=")[1]
+    assert friend.post(ACCEPT, json={"token": token}).json() == {
+        "success": True,
+        "workspaceId": team.workspace,
+    }
+    assert team.admin.membership_in(team.workspace, friend)["role"] == "reviewer"
+    assert team.admin.delete(path).status_code == 409
+
+
+def test_unknown_address_and_cancel(team):
+    path, proof = issue(team, f"{uuid4()}@example.org")
+    assert team.admin.delete(path).status_code == 204
+    assert team.admin.delete(path).status_code == 204
+    assert team.admin.post(INSPECT, json=proof).status_code == 404
+
+
+def test_disabled_cannot_rejoin(team, person, db):
+    friend = person()
+    _, proof = issue(team, friend.email)
+    assert friend.join(team.admin.join_code(team.workspace)["code"]).is_success
+    db.update(
+        "workspace_memberships",
+        {"status": "disabled"},
+        workspace_id=team.workspace,
+        user_id=friend.id,
+    )
+    response = friend.post(ACCEPT, json=proof)
+    assert response.status_code == 403 and response.json()["code"] == "membership_disabled"
+    assert team.admin.membership_in(team.workspace, friend)["status"] == "disabled"
+
+
+def test_existing_default_and_active_membership(team, person, db):
+    friend = person()
+    other = friend.new_workspace("Other")
+    _, proof = issue(team, friend.email)
+    assert friend.join(team.admin.join_code(team.workspace)["code"]).is_success
+    before = db.select("workspace_memberships", user_id=friend.id)
+    assert friend.post(ACCEPT, json=proof).is_success
+    assert db.select("workspace_memberships", user_id=friend.id) == before
+    assert next(m for m in before if m["is_default"])["workspace_id"] == other
+
+
+def test_concurrent_issue_and_destination_limit(team):
+    base = f"/workspaces/{team.workspace}/email-invites"
+    body = {"email": f"{uuid4()}@example.org", "delivery": "copy"}
+    with ThreadPoolExecutor(2) as pool:
+        replies = list(pool.map(lambda _: team.admin.post(base, json=body), range(2)))
+    assert sorted(r.status_code for r in replies) == [201, 409]
+    path = base + "/" + next(r.json()["invite"]["id"] for r in replies if r.is_success) + "/rotate"
+    assert (
+        team.admin.post(path, json={"delivery": "copy", "expectedGeneration": 1}).status_code == 200
+    )
+    assert (
+        team.admin.post(path, json={"delivery": "copy", "expectedGeneration": 2}).status_code == 429
+    )
+
+
+def test_expiry_renewal_and_pagination(team, person, db, anon):
+    from tests.integration.test_audit_log import sql
+
+    friend = person("Alex")
+    path, proof = issue(team, friend.email)
+    base, item = path.rsplit("/", 1)
+    token = proof["token"]
+    rows = db.select("workspace_email_invites", id=item)
+    assert token not in str(rows)
+    assert not anon.rpc(
+        "workspace_invitation",
+        {"p_actor": team.admin.id, "p_action": "list", "p_input": {"workspace": team.workspace}},
+    ).is_success
+    sql(
+        f"update public.workspace_email_invites set expires_at=now()-interval '1 minute' where id='{item}'"
+    )
+    expired = friend.post(INSPECT, json=proof)
+    assert (
+        expired.status_code == 404
+        and expired.json() == friend.post(INSPECT, json={"token": "x" * 43}).json()
+    )
+    assert friend.post(ACCEPT, json=proof).status_code == 404
+    assert (
+        team.admin.post(
+            path + "/rotate", json={"delivery": "copy", "expectedGeneration": 1}
+        ).status_code
+        == 200
+    )
+    issue(team, f"{uuid4()}@example.org")
+    page = team.admin.get(base, params={"limit": 1}).json()
+    assert len(page["items"]) == 1 and page["nextCursor"]
+    last = team.admin.get(base, params={"cursor": page["nextCursor"]}).json()
+    assert last["nextCursor"] is None and last["items"][0]["id"] == item
+
+
+def test_validation_and_delivery_when_off(team):
+    marker = "private-token-" + "!" * 40
+    for endpoint in (INSPECT, ACCEPT):
+        response = team.admin.post(endpoint, json={"token": marker})
+        assert response.status_code == 422 and marker not in response.text
+        assert response.headers["cache-control"] == "no-store"
+    path = f"/workspaces/{team.workspace}/email-invites"
+    body = {"email": f"{uuid4()}@example.org", "delivery": "email"}
+    response = team.admin.post(path, json=body)
+    assert response.status_code == 409 and response.json()["code"] == "email_unavailable"
+    assert team.admin.get(path).json()["items"] == []
+
+
+def test_new_owner_alone_can_renew(team, person):
+    path, _ = issue(team, person().email)
+    member = team.admin.membership_in(team.workspace, team.member)["id"]
+    assert team.admin.members(
+        "set-role", team.workspace, memberId=member, role="security_admin"
+    ).is_success
+    assert team.admin.members("transfer-ownership", team.workspace, memberId=member).is_success
+    body = {"delivery": "copy", "expectedGeneration": 1}
+    assert team.admin.post(path + "/rotate", json=body).status_code == 403
+    assert team.admin.delete(path).status_code == 403
+    assert team.member.post(path + "/rotate", json=body).is_success
+
+
+@pytest.mark.parametrize(
+    ("dimension", "amount", "age"),
+    [
+        ("actor", 15, "30 minutes"),
+        ("actor", 30, "2 hours"),
+        ("workspace", 20, "30 minutes"),
+        ("workspace", 50, "2 hours"),
+        ("destination", 2, "30 minutes"),
+        ("destination", 3, "2 hours"),
+    ],
+)
+def test_rolling_issue_limits(team, dimension, amount, age):
+    from tests.integration.test_audit_log import sql
+
+    address = f"{uuid4()}@example.org"
+    key = {
+        "actor": f"'{team.admin.id}'::uuid",
+        "workspace": f"'{team.workspace}'::uuid",
+        "destination": f"encode(sha256(convert_to('{address}','UTF8')),'hex')",
+    }[dimension]
+    marker = str(uuid4())
+    sql(f"""insert into zentra_invites.issues(issued,{dimension},peer)
+        select now()-interval '{age}',{key},'{marker}' from generate_series(1,{amount})""")
+    try:
+        response = team.admin.post(
+            f"/workspaces/{team.workspace}/email-invites",
+            json={"email": address, "delivery": "copy"},
+        )
+        assert response.status_code == 429 and response.json()["code"] == "rate_limited"
+    finally:
+        sql(f"delete from zentra_invites.issues where peer='{marker}'")

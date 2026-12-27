@@ -47,10 +47,24 @@ def _mailbox(value: str, name: str = "") -> Address:
 
 
 def compose(
-    *, purpose: str, token: str, from_email: str, from_name: str, to_email: str
+    *,
+    purpose: str,
+    token: str,
+    from_email: str,
+    from_name: str,
+    to_email: str,
+    link: str | None = None,
 ) -> EmailMessage:
     """``token`` names the queued job, so that every attempt carries the same Message-ID."""
-    subject, paragraphs = _TEMPLATES[purpose]
+    if purpose == "invite" and link:
+        subject = "Join a workspace in Zentra"
+        paragraphs = (
+            "Use this private link to join as a Reviewer. It expires in seven days.",
+            link,
+            "If you did not expect this invitation, ignore this email.",
+        )
+    else:
+        subject, paragraphs = _TEMPLATES[purpose]
     if not _TOKEN.fullmatch(token):
         raise ValueError("Not a job id.")
     sender = _mailbox(from_email, from_name)

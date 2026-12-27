@@ -586,39 +586,39 @@ def memberships(ws: str):
     return lambda: rows("workspace_memberships", ws)
 
 
-def invite(owner, ws: str, who) -> str:
-    response = owner.members("invite", ws, email=who.email)
-    assert response.status_code == 200, response.text
-    return response.json()["member"]["id"]
-
-
 def test_invitations(team, person):
     ws, owner = team.workspace, team.admin
     sam = person("Sam")
-    role = {"role": "reviewer"}
+    base = f"/workspaces/{ws}/email-invites"
+
+    def state():
+        return rows("workspace_email_invites", ws)
 
     response, new = recorded(
-        ws, lambda: owner.members("invite", ws, email=sam.email), memberships(ws)
+        ws, lambda: owner.post(base, json={"email": sam.email, "delivery": "copy"}), state
     )
-    member = response.json()["member"]["id"]
-    assert brief(new) == [("member.invited", "member", member, "", role)]
-    assert_absent(new, sam.email, sam.email.split("@")[0])
-
-    _, new = recorded(ws, lambda: sam.members("decline-invite", inviteId=member), memberships(ws))
-    [(action, _, target, label, details)] = brief(new)
-    assert (action, target, label, details) == ("member.invite_declined", member, "Sam", role)
-    assert (new[0]["actor_id"], new[0]["actor_role"]) == (sam.id, None)
-
-    member = invite(owner, ws, sam)
-    _, new = recorded(ws, lambda: owner.members("remove", ws, memberId=member), memberships(ws))
-    assert brief(new) == [("member.invite_cancelled", "member", member, "Sam", role)]
-
-    member = invite(owner, ws, sam)
-    _, new = recorded(ws, lambda: sam.members("accept-invite", inviteId=member), memberships(ws))
-    assert brief(new) == [
-        ("member.joined", "member", member, "Sam", {"role": "reviewer", "invited": True})
+    invite = response.json()["invite"]["id"]
+    path = base + "/" + invite
+    assert brief(new) == [("member.invited", "member", invite, "", {"role": "reviewer"})]
+    assert_absent(new, sam.email, response.json()["inviteUrl"].split("#token=")[1])
+    renewed, new = recorded(
+        ws,
+        lambda: owner.post(path + "/rotate", json={"delivery": "copy", "expectedGeneration": 1}),
+        state,
+    )
+    assert [entry["action"] for entry in new] == ["member.invite_rotated"]
+    proof = {"token": renewed.json()["inviteUrl"].split("#token=")[1]}
+    _, new = recorded(
+        ws, lambda: sam.post("/auth/email-invites/accept", json=proof), memberships(ws)
+    )
+    assert [(entry["action"], entry["actor_id"]) for entry in new] == [("member.joined", sam.id)]
+    assert new[0]["details"] == {"role": "reviewer", "invited": True, "inviteId": invite}
+    another = person("Ben")
+    pending = owner.post(base, json={"email": another.email, "delivery": "copy"}).json()["invite"][
+        "id"
     ]
-    assert (new[0]["actor_id"], new[0]["actor_role"]) == (sam.id, None)
+    _, new = recorded(ws, lambda: owner.delete(base + "/" + pending), state)
+    assert [entry["action"] for entry in new] == ["member.invite_cancelled"]
 
 
 def test_joining_and_managing_a_member(team, person):

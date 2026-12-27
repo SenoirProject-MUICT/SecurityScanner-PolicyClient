@@ -7,6 +7,8 @@ import subprocess
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from email import policy
+from email.parser import BytesParser
 from functools import partial
 
 import pytest
@@ -486,3 +488,31 @@ def test_the_queue_is_closed_to_everyone_but_the_server(owner, anon):
         ):
             response = client.rpc(function, values)
             assert response.status_code in (401, 403, 404), (function, response.status_code)
+
+
+def test_invite_rotation_cancels_older_mail(owner, db, relay):
+    service = add_relay_service(owner)
+    use(owner, relay, service)
+    workspace = owner.new_workspace("Team")
+    path = f"/workspaces/{workspace}/email-invites"
+    address = f"{uuid.uuid4()}@example.org"
+    response = owner.post(path, json={"email": address, "delivery": "email"})
+    assert response.status_code == 201
+    item = response.json()
+    old = outbox(db)[-1]
+    assert old["state"] == "queued"
+    assert item["inviteUrl"].split("#token=")[1] not in str(old)
+    result = owner.post(
+        path + "/" + item["invite"]["id"] + "/rotate",
+        json={"delivery": "email", "expectedGeneration": 1},
+    )
+    assert result.status_code == 200
+    previous = db.select("email_outbox", id=old["id"])[0]
+    assert previous["state"] == "cancelled" and previous["payload_ciphertext"] is None
+    assert send_due(relay) == 1
+    assert relay.recipients[-1] == address
+    message = BytesParser(policy=policy.default).parsebytes(relay.messages[-1])
+    for part in message.iter_parts():
+        content = part.get_content()
+        assert result.json()["inviteUrl"] in content
+        assert item["inviteUrl"] not in content

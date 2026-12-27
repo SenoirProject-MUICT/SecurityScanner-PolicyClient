@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from policydesk_api.api.dependencies import get_current_user
 from policydesk_api.main import app
-from policydesk_api.services import notifications, workspace_members
+from policydesk_api.services import notifications
 from policydesk_api.services import policies as policies_service
 from policydesk_api.services import policy_reading as service
 from policydesk_api.services.notification_catalogue import CATALOGUE, render
@@ -669,22 +669,16 @@ class TestPolicyAndMemberHooks:
         policies_service.bulk_change(_user(), WS_ID, bulk_payload)
         req_many.assert_called_once_with(WS_ID, [POLICY_ID], actor_id=OWNER_ID)
 
-    def test_accept_invite_and_join_code_ask_new_member(self, monkeypatch):
+    def test_accept_invite_asks_new_member(self, monkeypatch):
+        from policydesk_api.services import email_invites
+
         asked = MagicMock()
-        monkeypatch.setattr(workspace_members.policy_reading, "request_reads_for_member", asked)
-        monkeypatch.setattr(workspace_members.notifications, "notify_workspace", MagicMock())
-        monkeypatch.setattr(workspace_members, "_user_has_other_active_default", lambda *_: True)
+        monkeypatch.setattr(email_invites.policy_reading, "request_reads_for_member", asked)
+        monkeypatch.setattr(email_invites.notifications, "notify_workspace", MagicMock())
         monkeypatch.setattr(
-            workspace_members,
-            "_execute_membership_write",
-            lambda fn: fn(),
+            email_invites,
+            "call",
+            lambda *args, **kwargs: {"workspaceId": WS_ID, "joined": True, "success": True},
         )
-        invite_id = str(uuid4())
-        admin = MagicMock()
-        monkeypatch.setattr(
-            workspace_members,
-            "_maybe_data",
-            lambda *_: {"id": invite_id, "workspace_id": WS_ID},
-        )
-        workspace_members._accept_invite(admin, _user(REV_1, "Ben"), invite_id)
+        email_invites.accept(_user(REV_1, "Ben"), "a" * 43)
         asked.assert_called_once_with(WS_ID, REV_1)
