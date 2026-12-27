@@ -574,11 +574,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  margin: 0 -24px -24px;
-  padding: 14px 24px;
-  background: var(--surface-subtle);
-  border-top: 1px solid var(--border-default);
-  border-radius: 0 0 12px 12px;
+  padding-top: 4px;
 }
 
 .api-key-guard-question {
@@ -732,10 +728,7 @@
   .api-key-guard-footer {
     flex-direction: column-reverse;
     align-items: stretch;
-    width: auto;
-    margin: 0 -20px -24px;
-    padding: 14px 20px 20px;
-    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .api-key-guard-question {

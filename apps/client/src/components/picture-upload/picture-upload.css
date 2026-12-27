@@ -79,8 +79,8 @@
 .pic-reading-box { width: 400px; max-width: 100%; aspect-ratio: 1; }
 .pic-sheet .pic-reading-box { width: 100%; max-height: 46dvh; }
 
-.pic-footer { display: flex; flex-direction: column; gap: 10px; padding: 16px 28px; border-top: 1px solid var(--border-default); }
-.pic-sheet .pic-footer { gap: 8px; padding: 0; border-top: 0; }
+.pic-footer { display: flex; flex-direction: column; gap: 10px; padding: 16px 28px; }
+.pic-sheet .pic-footer { gap: 8px; padding: 0; }
 .pic-footer:empty { display: none; }
 .pic-actions { display: flex; align-items: center; gap: 8px; }
 .pic-error { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--danger-text); font-size: var(--type-sm); overflow-wrap: anywhere; text-align: left; }

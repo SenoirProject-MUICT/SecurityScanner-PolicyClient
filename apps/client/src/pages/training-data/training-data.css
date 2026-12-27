@@ -82,7 +82,7 @@
 .training-sheet [data-slot="sheet-header"] { padding-right: 48px; border-bottom: 1px solid var(--border-subtle); }
 .training-sheet-body { min-height: 0; overflow: auto; padding: 16px; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .training-sheet-form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.training-sheet-actions { flex: none; border-top: 1px solid var(--border-subtle); }
+.training-sheet-actions { flex: none; background: var(--popover); }
 .training-filter-fields { display: grid; gap: 14px; }
 .training-filter-fields label:not(.training-checkbox), .training-file-picker { display: grid; gap: 5px; }
 .training-filter-fields .training-checkbox { display: flex; align-items: center; min-height: 34px; gap: 8px; font-weight: 550; }
