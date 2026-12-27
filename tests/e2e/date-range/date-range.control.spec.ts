@@ -1,0 +1,242 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+import { startHarnessServer, type HarnessServer } from './server'
+
+let harness: HarnessServer
+
+test.beforeAll(async () => {
+  harness = await startHarnessServer()
+})
+
+test.afterAll(async () => {
+  await harness?.close()
+})
+
+const FIXED_TIME = new Date('2026-12-27T05:00:00Z') // 12:00 in Asia/Bangkok
+const MIN_DAY = '2025-06-01'
+
+test.describe('DateRangeControl desktop', () => {
+  test.use({ timezoneId: 'Asia/Bangkok', viewport: { width: 1440, height: 900 } })
+
+  test('defaults to last 30 days and applies every quick choice immediately @regression', async ({ page }) => {
+    await page.clock.install({ time: FIXED_TIME })
+    await page.goto(`${harness.url}/?minDay=${MIN_DAY}`)
+
+    const trigger = page.getByRole('button', { name: /Last 30 days/i })
+    await expect(trigger).toBeVisible()
+    await expect(trigger).toContainText('28 Nov to 27 Dec')
+    await expect(page.getByTestId('zone')).toHaveText('GMT+7')
+
+    const cases = [
+      { choice: 'Today', range: 'today', label: 'Today', sub: '27 Dec' },
+      { choice: 'Last 7 days', range: '7d', label: 'Last 7 days', sub: '21 to 27 Dec' },
+      { choice: 'Last 90 days', range: '90d', label: 'Last 90 days', sub: '29 Sep to 27 Dec' },
+      { choice: 'Last year', range: '1y', label: 'Last year', sub: '28 Dec 2025 to 27 Dec' },
+      { choice: 'Last 30 days', range: '30d', label: 'Last 30 days', sub: '28 Nov to 27 Dec' },
+    ]
+
+    for (const item of cases) {
+      await page.locator('.date-control-trigger').click()
+      const dialog = page.getByRole('dialog', { name: 'Choose dates' })
+      await expect(dialog).toBeVisible()
+      await expect(dialog).toContainText('Your time, GMT+7')
+      await dialog.getByRole('button', { name: item.choice, exact: true }).click()
+      await expect(dialog).toBeHidden()
+      await expect(page).toHaveURL(new RegExp(`range=${item.range}`))
+      await expect(page.getByTestId('label')).toHaveText(item.label)
+      await expect(page.getByTestId('sub')).toHaveText(item.sub)
+    }
+  })
+
+  test('supports One day mode, Cancel discards draft, Show applies and survives refresh @regression', async ({ page }) => {
+    await page.clock.install({ time: FIXED_TIME })
+    await page.goto(`${harness.url}/?minDay=${MIN_DAY}`)
+
+    await page.locator('.date-control-trigger').click()
+    const dialog = page.getByRole('dialog', { name: 'Choose dates' })
+    await dialog.getByRole('button', { name: 'One day', exact: true }).click()
+    await dialog.getByRole('button', { name: /December 24th, 2026|24 December 2026|December 24, 2026/i }).click()
+    await expect(dialog).toContainText('24 Dec')
+    await expect(dialog).toContainText('1 day')
+
+    // Cancel discards draft
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByTestId('range')).toHaveText('30d')
+
+    // Open again and apply Show
+    await page.locator('.date-control-trigger').click()
+    await dialog.getByRole('button', { name: 'One day', exact: true }).click()
+    await dialog.getByRole('button', { name: /December 24th, 2026|24 December 2026|December 24, 2026/i }).click()
+    await dialog.getByRole('button', { name: 'Show' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page).toHaveURL(/range=custom&from=2026-12-24&to=2026-12-24|from=2026-12-24&to=2026-12-24/)
+    await expect(page.getByTestId('label')).toHaveText('Thu 24 Dec')
+    await expect(page.getByTestId('bucket')).toHaveText('hour')
+    await expect(page.getByTestId('previous')).toHaveText('none')
+
+    // Survives refresh
+    await page.reload()
+    await expect(page.getByTestId('label')).toHaveText('Thu 24 Dec')
+    await expect(page.getByTestId('from')).toHaveText('2026-12-24')
+    await expect(page.getByTestId('to')).toHaveText('2026-12-24')
+  })
+
+  test('supports From and to range across months and enforces the 1 year limit @regression', async ({ page }) => {
+    await page.clock.install({ time: FIXED_TIME })
+    await page.goto(`${harness.url}/?minDay=${MIN_DAY}`)
+
+    await page.locator('.date-control-trigger').click()
+    const dialog = page.getByRole('dialog', { name: 'Choose dates' })
+    await dialog.getByRole('button', { name: 'From and to', exact: true }).click()
+    await dialog.getByRole('button', { name: /November 23rd, 2026|23 November 2026|November 23, 2026/i }).click()
+    await dialog.getByRole('button', { name: /December 11th, 2026|11 December 2026|December 11, 2026/i }).click()
+    await expect(dialog).toContainText('23 Nov to 11 Dec')
+    await expect(dialog).toContainText('19 days')
+    await dialog.getByRole('button', { name: 'Show' }).click()
+    await expect(page.getByTestId('days')).toHaveText('19')
+    await expect(page.getByTestId('previous')).toHaveText('2026-11-04..2026-11-22')
+
+    // Future days are disabled
+    await page.locator('.date-control-trigger').click()
+    await expect(dialog.getByRole('button', { name: /December 28th, 2026|28 December 2026|December 28, 2026/i })).toBeDisabled()
+
+    // Picking a start day over 1 year ago disables days beyond day 366
+    await page.goto(`${harness.url}/?minDay=2025-01-01&range=custom&from=2025-06-10&to=2025-06-15`)
+    await page.locator('.date-control-trigger').click()
+    await dialog.getByRole('button', { name: 'From and to', exact: true }).click()
+    await dialog.getByRole('button', { name: /June 10th, 2025|10 June 2025|June 10, 2025/i }).click()
+    await expect(dialog).toContainText('up to 1 year')
+    // Move forward to June 2026 (12 months ahead)
+    for (let i = 0; i < 12; i++) {
+      await dialog.getByRole('button', { name: /next month/i }).click()
+    }
+    // 2025-06-10 + 365 days = 2026-06-10 (day 366, enabled); 2026-06-11 (day 367, disabled)
+    await expect(dialog.getByRole('button', { name: /June 10th, 2026|10 June 2026|June 10, 2026/i })).toBeEnabled()
+    await expect(dialog.getByRole('button', { name: /June 11th, 2026|11 June 2026|June 11, 2026/i })).toBeDisabled()
+  })
+
+  test('falls back safely when the address has invalid dates @regression', async ({ page }) => {
+    await page.clock.install({ time: FIXED_TIME })
+    await page.goto(`${harness.url}/?range=custom&from=2025-01-01&to=2026-12-01`)
+    await expect(page.getByTestId('range')).toHaveText('30d')
+    await expect(page.getByTestId('label')).toHaveText('Last 30 days')
+
+    await page.goto(`${harness.url}/?range=bogus`)
+    await expect(page.getByTestId('range')).toHaveText('30d')
+  })
+
+  test('updates relative ranges when midnight passes and when the clock changes @regression', async ({ page }) => {
+    // Start 5 minutes before local midnight in Bangkok (2026-12-27 23:55 GMT+7 = 16:55Z)
+    await page.clock.install({ time: new Date('2026-12-27T16:55:00Z') })
+    await page.goto(`${harness.url}/?range=today`)
+    await expect(page.getByTestId('from')).toHaveText('2026-12-27')
+    await expect(page.getByTestId('sub')).toHaveText('27 Dec')
+
+    // Fast-forward past midnight to 00:05 on 28 Dec
+    await page.clock.fastForward(10 * 60 * 1000)
+    await expect(page.getByTestId('from')).toHaveText('2026-12-28')
+    await expect(page.getByTestId('sub')).toHaveText('28 Dec')
+
+    // Clock jumps forward to 2027-01-02 on tab focus
+    await page.clock.setFixedTime(new Date('2027-01-02T05:00:00Z'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByTestId('from')).toHaveText('2027-01-02')
+    await expect(page.getByTestId('sub')).toHaveText('2 Jan')
+
+    // Custom dates stay fixed when the day changes
+    await page.clock.setFixedTime(new Date('2026-12-27T16:55:00Z'))
+    await page.goto(`${harness.url}/?range=custom&from=2026-12-20&to=2026-12-24`)
+    await page.clock.fastForward(10 * 60 * 1000)
+    await expect(page.getByTestId('from')).toHaveText('2026-12-20')
+    await expect(page.getByTestId('to')).toHaveText('2026-12-24')
+  })
+
+  test('handles keyboard open, Escape focus return, and arrow navigation @regression @a11y', async ({ page }) => {
+    await page.clock.install({ time: FIXED_TIME })
+    await page.goto(`${harness.url}/?minDay=${MIN_DAY}`)
+
+    const trigger = page.locator('.date-control-trigger')
+    await trigger.focus()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('dialog', { name: 'Choose dates' })
+    await expect(dialog).toBeVisible()
+
+    // Escape closes and returns focus to trigger
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(trigger).toBeFocused()
+
+    // Re-open with Enter, pick One day, move focus into calendar with Tab/arrows, and apply with Show
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'One day', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    const dec27 = dialog.getByRole('button', { name: /December 27th, 2026|27 December 2026|December 27, 2026/i })
+    await dec27.focus()
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('Enter')
+    await dialog.getByRole('button', { name: 'Show' }).click()
+    await expect(page.getByTestId('from')).toHaveText('2026-12-26')
+    await expect(page.getByTestId('to')).toHaveText('2026-12-26')
+  })
+
+  test('passes accessibility checks closed and open in light and dark mode @regression @a11y', async ({ page }) => {
+    await page.clock.install({ time: FIXED_TIME })
+    for (const theme of ['light', 'dark']) {
+      await page.goto(`${harness.url}/?minDay=${MIN_DAY}&theme=${theme}`)
+      const closedAxe = await new AxeBuilder({ page }).analyze()
+      expect(closedAxe.violations, `${theme} closed`).toEqual([])
+
+      await page.locator('.date-control-trigger').click()
+      const dialog = page.getByRole('dialog', { name: 'Choose dates' })
+      await expect(dialog).toBeVisible()
+      await page.evaluate(() => Promise.all(document.getAnimations({ subtree: true }).map((a) => a.finished)))
+      const openAxe = await new AxeBuilder({ page }).analyze()
+      expect(openAxe.violations, `${theme} open`).toEqual([])
+      await page.keyboard.press('Escape')
+    }
+  })
+})
+
+test.describe('DateRangeControl time zone', () => {
+  test.use({ timezoneId: 'America/New_York', viewport: { width: 1440, height: 900 } })
+
+  test('uses the reader time zone in bounds and footer label @regression', async ({ page }) => {
+    // 2026-03-09 03:30Z is 2026-03-08 23:30 EDT in New York (still 8 March locally)
+    await page.clock.install({ time: new Date('2026-03-09T03:30:00Z') })
+    await page.goto(`${harness.url}/?range=today`)
+    await expect(page.getByTestId('from')).toHaveText('2026-03-08')
+    await expect(page.getByTestId('zone')).toHaveText('GMT-4')
+    await page.locator('.date-control-trigger').click()
+    await expect(page.getByRole('dialog', { name: 'Choose dates' })).toContainText('Your time, GMT-4')
+  })
+})
+
+test.describe('DateRangeControl phone', () => {
+  test.use({ timezoneId: 'Asia/Bangkok', viewport: { width: 390, height: 844 } })
+
+  test('opens as a bottom sheet with list and calendar steps and no overflow @mobile @a11y', async ({ page }) => {
+    await page.clock.install({ time: FIXED_TIME })
+    await page.goto(`${harness.url}/?minDay=${MIN_DAY}`)
+
+    await page.locator('.date-control-trigger').click()
+    const sheet = page.getByRole('dialog', { name: 'Choose dates' })
+    await expect(sheet).toBeVisible()
+    await expect(sheet.getByRole('button', { name: /Last 30 days/i })).toContainText('28 Nov to 27 Dec')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
+
+    await sheet.getByRole('button', { name: 'From and to', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'From and to' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Back' })).toBeVisible()
+    const colWidths = await page.locator('.date-control-calendar .weekday').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().width)))
+    expect(colWidths).toHaveLength(7)
+    expect(Math.max(...colWidths) - Math.min(...colWidths)).toBeLessThanOrEqual(2)
+    await page.evaluate(() => Promise.all(document.getAnimations({ subtree: true }).map((a) => a.finished)))
+    const axe = await new AxeBuilder({ page }).analyze()
+    expect(axe.violations).toEqual([])
+
+    await page.getByRole('button', { name: 'Back' }).click()
+    await expect(page.getByRole('dialog', { name: 'Choose dates' })).toBeVisible()
+  })
+})
