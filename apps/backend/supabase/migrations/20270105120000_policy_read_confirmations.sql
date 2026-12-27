@@ -168,6 +168,9 @@ begin
     return jsonb_build_object('result', 'invalid_version');
   end if;
 
+  -- Lock the workspace row first, matching the repository lock order.
+  perform 1 from public.workspaces where id = p_workspace_id for key share;
+
   -- Lock active membership row for share so removal cannot race past the check.
   perform 1
   from public.workspace_memberships
