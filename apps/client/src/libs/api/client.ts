@@ -12,6 +12,7 @@ export { ApiRoute, HttpMethod, HttpStatus } from './routes'
 const OWNER_ONLY_QUERY_KEYS = [
   ['platform', 'update'],
   ['platform', 'github'],
+  ['platform', 'email'],
   ['platform', 'limits'],
   ['platform', 'flags'],
   ['platform', 'maintenance'],
@@ -108,7 +109,13 @@ const CREDENTIAL_PATHS = new Set<string>([
 
 function isCredentialPath(path: string): boolean {
   const pathname = path.split('?', 1)[0] ?? path
-  return CREDENTIAL_PATHS.has(pathname) || pathname === ApiRoute.apiKeys.collection || pathname.startsWith(`${ApiRoute.apiKeys.collection}/`)
+  return (
+    CREDENTIAL_PATHS.has(pathname)
+    || pathname === ApiRoute.apiKeys.collection
+    || pathname.startsWith(`${ApiRoute.apiKeys.collection}/`)
+    || pathname === ApiRoute.platform.emailServices
+    || pathname.startsWith(`${ApiRoute.platform.emailServices}/`)
+  )
 }
 
 function toApiError(error: unknown, redactCause = false): unknown {
@@ -124,7 +131,7 @@ function toApiError(error: unknown, redactCause = false): unknown {
     // Retry-After is a plain number of seconds; anything else means "no wait given".
     const retryAfter = Number(error.response.headers?.['retry-after'])
     const reason = errorReason(data?.detail)
-    const fields = errorFields(data?.detail)
+    const fields = errorFields(data?.detail) ?? topLevelFields(data?.fields)
     const backAt = errorBackAt(data?.detail)
     const message = errorDetail(data?.detail) || data?.error || error.message || 'API request failed.'
     if (error.response.status === HttpStatus.ServiceUnavailable && reason === 'maintenance') {
@@ -135,7 +142,7 @@ function toApiError(error: unknown, redactCause = false): unknown {
       reason,
       fields,
       backAt,
-      code: errorCode(data?.detail),
+      code: errorCode(data?.detail) ?? (typeof data?.code === 'string' ? data.code : undefined),
       body: errorBody(data?.detail),
       retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : undefined,
       workspaceId: typeof data?.workspaceId === 'string' ? data.workspaceId : undefined,
@@ -204,7 +211,22 @@ type DetailObject = {
   fields?: Record<string, string>
 }
 
-type ErrorBody = { detail?: string | DetailObject | Array<{ loc?: Array<string | number>; msg?: string }>; error?: string; workspaceId?: string }
+type FieldErrorItem = { path?: string; message?: string }
+type ErrorBody = {
+  detail?: string | DetailObject | Array<{ loc?: Array<string | number>; msg?: string }>
+  code?: string
+  fields?: FieldErrorItem[]
+  error?: string
+  workspaceId?: string
+}
+
+function topLevelFields(items: ErrorBody['fields']): Record<string, string> | undefined {
+  if (!Array.isArray(items)) return undefined
+  const entries = items
+    .filter((item): item is { path: string; message: string } => typeof item?.path === 'string' && typeof item?.message === 'string')
+    .map((item) => [item.path, item.message] as const)
+  return entries.length ? Object.fromEntries(entries) : undefined
+}
 
 function errorReason(detail: ErrorBody['detail']) {
   return detail && typeof detail === 'object' && !Array.isArray(detail) && typeof detail.reason === 'string' ? detail.reason : undefined
