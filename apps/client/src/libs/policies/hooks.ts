@@ -87,12 +87,12 @@ export function usePolicies() {
       return setPolicyStatus(id, status, workspaceId, localToday())
     },
     onError: refreshOnConflict,
-    onSuccess: async (updated) => {
-      // Update the cache immediately so concurrent toggles reflect without flicker.
+    onSuccess: (updated) => {
+      // Merge so creator metadata omitted by the status endpoint stays intact immediately.
       queryClient.setQueryData<Policy[]>(policyQueryKeys.list(workspaceId), (current) =>
-        current ? current.map((item) => (item.id === updated.id ? updated : item)) : current,
+        current ? current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)) : current,
       )
-      await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()])
+      void Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()])
     },
   })
 

@@ -143,17 +143,8 @@ export function PoliciesSection({
 
   // Keep rows in place after a toggle until the user reloads, sorts, or filters.
   const viewKey = useMemo(
-    () =>
-      JSON.stringify([
-        tab,
-        query,
-        selectedStatus,
-        selectedLabels,
-        selectedAuthors,
-        selectedSeverities,
-        sort,
-      ]),
-    [query, selectedAuthors, selectedLabels, selectedSeverities, selectedStatus, sort, tab],
+    () => viewKeyFromParams(searchParams, canReview),
+    [canReview, searchParams],
   )
   const pinnedIds = pinned?.viewKey === viewKey ? pinned.ids : null
 
@@ -228,6 +219,7 @@ export function PoliciesSection({
   function updateParams(mutate: (next: URLSearchParams) => void) {
     const next = new URLSearchParams(searchParams)
     mutate(next)
+    if (viewKeyFromParams(next, canReview) !== viewKey) setPinned(null)
     setVisibleCount(INITIAL_FEED_COUNT)
     setSearchParams(next, { replace: true })
   }
@@ -644,6 +636,17 @@ export function PoliciesSection({
       />
     </MainPage>
   )
+}
+
+function viewKeyFromParams(params: URLSearchParams, canReview: boolean) {
+  const tab: PolicyLibraryTab = canReview && params.get('tab') === 'turn' ? 'turn' : 'all'
+  const query = params.get('q') ?? ''
+  const status = params.get('status') ?? ''
+  const labels = params.getAll('label')
+  const authors = params.getAll('author')
+  const severities = POLICY_SEVERITIES.filter((severity) => params.getAll('severity').includes(severity))
+  const sort = parsePolicySort(params.get('sort'))
+  return JSON.stringify([tab, query, status, labels, authors, severities, sort])
 }
 
 const DISPLAY_VIEWS: { value: DisplayView; label: string }[] = [

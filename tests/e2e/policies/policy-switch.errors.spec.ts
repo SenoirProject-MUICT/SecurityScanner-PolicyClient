@@ -1,5 +1,6 @@
 import { openPolicies } from '../support/app'
 import { expect, test } from '../support/fixtures'
+import { mockKeys } from '../support/mock-team'
 import { setMockPolicy } from '../support/policy-detail'
 
 const toggleOf = (page: Parameters<typeof openPolicies>[0], name: string) =>
@@ -99,5 +100,40 @@ test.describe('policy switch errors and offline state', () => {
     await sw.locator('..').hover()
     await expect(page.getByRole('tooltip')).toHaveText('You’re offline')
     await page.context().setOffline(false)
+  })
+
+  test('skips the update and shows no Undo when another admin already switched the policy @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('admin', 'Raced policy', 'publish')
+    const page = await team.as('admin')
+    await openPolicies(page, team)
+
+    const sw = toggleOf(page, 'Raced policy')
+    await expect(sw).toHaveAttribute('aria-checked', 'true')
+
+    // Another admin turns the policy off after this tab loaded it (newer updatedAt).
+    await page.evaluate(([policiesKey, historyKey, policyId, wsId]) => {
+      const later = new Date(Date.now() + 60_000).toISOString()
+      const policies = JSON.parse(localStorage.getItem(policiesKey as string) ?? '[]') as { id: string; name: string }[]
+      localStorage.setItem(policiesKey as string, JSON.stringify(policies.map((p) => (
+        p.id === policyId ? { ...p, status: 'inactive', updatedAt: later } : p
+      ))))
+      const history = JSON.parse(localStorage.getItem(historyKey as string) ?? '[]') as object[]
+      localStorage.setItem(historyKey as string, JSON.stringify([
+        { id: 'other-admin-ev', workspaceId: wsId, policyId, policyName: 'Raced policy', policyVersion: 1, action: 'deactivated', actorId: 'other-admin', actorName: 'Other Admin', note: '', selfApproved: false, occurredAt: later },
+        ...history,
+      ]))
+      // Fail if the client still sends PATCH /policies/:id/status instead of skipping it after refetch.
+      sessionStorage.setItem('mock-fail:policy-status', 'offline')
+    }, [mockKeys.policies, mockKeys.history, id, team.workspaceId] as const)
+
+    await sw.click()
+
+    await expect(sw).toHaveAttribute('aria-checked', 'false')
+    await expect(page.getByRole('link', { name: 'Raced policy', exact: true }).locator('.st-word')).toHaveText('Off')
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+    expect(await page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policy-status') ?? '0'))).toBe(0)
+    expect(await team.history(id)).toEqual(['deactivated'])
   })
 })

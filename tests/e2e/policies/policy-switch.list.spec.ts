@@ -112,6 +112,11 @@ test.describe('policy switch in All policies list', () => {
     await page.getByRole('menuitem', { name: 'Name A–Z' }).click()
     await expect(titles).toHaveText(['First newest policy'])
 
+    // Returning to the original sort must NOT bring back the cleared pinned row.
+    await page.getByRole('button', { name: /Name A–Z/ }).click()
+    await page.getByRole('menuitem', { name: 'Newest changes' }).click()
+    await expect(titles).toHaveText(['First newest policy'])
+
     // Clearing the filter and reloading shows the saved order.
     await page.goto(`/${team.workspaceId}/policies`)
     await expect(titles).toHaveText(['Second older policy', 'First newest policy'])
@@ -143,5 +148,37 @@ test.describe('policy switch in All policies list', () => {
     await expect(rowBeta.locator('.st-word')).toHaveText('Off')
     await expect(swAlpha).toHaveAttribute('aria-checked', 'false')
     await expect(swBeta).toHaveAttribute('aria-checked', 'false')
+  })
+
+  test('keeps creator name, role and avatar when status response omits them @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('security_admin', 'Metadata policy', 'publish')
+    const page = await team.as('admin')
+    const avatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    await setMockPolicy(page, id, {
+      createdByName: 'Priya Shah',
+      createdByRole: 'security_admin',
+      createdByAvatarUrl: avatar,
+    })
+    await openPolicies(page, team)
+
+    const row = page.getByRole('link', { name: 'Metadata policy', exact: true })
+    await expect(row).toContainText('Priya Shah')
+    await expect(row).toContainText('Security admin')
+    await expect(row.locator('img')).toHaveAttribute('src', avatar)
+
+    // Strip creator fields from the setStatus response (matching the real API) and hold list refetches for 4s
+    // so the assertions run against the merged cache before the background refetch completes.
+    await page.evaluate(() => {
+      sessionStorage.setItem('mock-partial:policy-status', '1')
+      sessionStorage.setItem('mock-delay:policies', '4000')
+    })
+
+    await toggleOf(page, 'Metadata policy').click()
+    await expect(row.locator('.st-word')).toHaveText('Off')
+    // Must still show creator metadata immediately from the merged cache before refetch finishes.
+    await expect(row).toContainText('Priya Shah', { timeout: 1000 })
+    await expect(row).toContainText('Security admin', { timeout: 1000 })
+    await expect(row.locator('img')).toHaveAttribute('src', avatar, { timeout: 1000 })
   })
 })
