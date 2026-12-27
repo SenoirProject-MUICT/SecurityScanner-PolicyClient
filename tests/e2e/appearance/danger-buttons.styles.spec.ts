@@ -202,12 +202,23 @@ for (const theme of ['light', 'dark'] as const) {
       const firstCheckbox = repoDialog.getByRole('checkbox').first()
       await expect(firstCheckbox).toBeChecked()
       await firstCheckbox.uncheck()
-      await expectRedWithContrast(repoDialog.getByRole('button', { name: /^Unlink / }), `Repositories Unlink (${theme})`)
-      // Re-check so Cancel closes cleanly, and check Link stays primary (not red) when only adding.
+      const unlinkButton = repoDialog.getByRole('button', { name: /^Unlink / })
+      await expectRedWithContrast(unlinkButton, `Repositories Unlink (${theme})`)
+      const unlinkMetrics = await unlinkButton.evaluate((element) => {
+        const style = getComputedStyle(element)
+        return { height: style.height, paddingLeft: style.paddingLeft, paddingRight: style.paddingRight, fontSize: style.fontSize, borderRadius: style.borderRadius }
+      })
+      // Re-check so Cancel closes cleanly, and check Link stays primary (not red) with identical dimensions.
       await firstCheckbox.check()
       const unlinkedCheckbox = repoDialog.getByRole('checkbox', { checked: false }).first()
       await unlinkedCheckbox.check()
-      await expectNeutral(repoDialog.getByRole('button', { name: /^Link / }), `Repositories Link stays neutral (${theme})`)
+      const linkButton = repoDialog.getByRole('button', { name: /^Link / })
+      await expectNeutral(linkButton, `Repositories Link stays neutral (${theme})`)
+      const linkMetrics = await linkButton.evaluate((element) => {
+        const style = getComputedStyle(element)
+        return { height: style.height, paddingLeft: style.paddingLeft, paddingRight: style.paddingRight, fontSize: style.fontSize, borderRadius: style.borderRadius }
+      })
+      expect(unlinkMetrics, `Unlink matches Link dimensions (${theme})`).toEqual(linkMetrics)
       await repoDialog.getByRole('button', { name: 'Cancel' }).click()
 
       // 7. Your GitHub account: Stop using this account
