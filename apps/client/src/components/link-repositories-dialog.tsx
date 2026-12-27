@@ -93,7 +93,7 @@ function RepositoryPicker({ connectionId, onClose }: { connectionId: string; onC
 
     <DialogFooter>
       <Button variant="outline" disabled={isLinking} onClick={onClose}>Cancel</Button>
-      <Button focusableWhenDisabled className={isUnlinkingOnly ? 'h-9 gap-[7px] rounded-[8px] border-(--danger-strong) bg-(--danger-strong) px-[13px] text-xs font-medium text-(--danger-confirm-text) hover:border-(--danger-hover) hover:bg-(--danger-hover) focus-visible:border-(--danger-border) focus-visible:ring-(--danger-strong)/25 aria-disabled:opacity-50 dark:focus-visible:ring-(--danger-strong)/40' : 'primary-action aria-disabled:opacity-50'} disabled={isLinking || (adding === 0 && removing === 0)} onClick={() => void save()}>
+      <Button focusableWhenDisabled className={isUnlinkingOnly ? 'border-(--danger-strong) bg-(--danger-strong) text-(--danger-confirm-text) hover:border-(--danger-hover) hover:bg-(--danger-hover) focus-visible:border-(--danger-border) focus-visible:ring-(--danger-strong)/25 aria-disabled:opacity-50 dark:focus-visible:ring-(--danger-strong)/40' : 'primary-action aria-disabled:opacity-50'} disabled={isLinking || (adding === 0 && removing === 0)} onClick={() => void save()}>
         {isLinking && <LoaderCircle className="animate-spin" data-icon="inline-start" />}
         {isLinking ? 'Saving…' : saveLabel(adding, removing)}
       </Button>

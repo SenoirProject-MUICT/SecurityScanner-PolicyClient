@@ -53,7 +53,7 @@ export function ReviewFilterSheet({ open, onOpenChange, isMobile, filters, repos
       </ScrollArea>
       <SheetFooter className="policy-filter-footer">
         {!isMobile && <button type="button" className="policy-filter-clear-link" disabled={!hasFilters} onClick={onClear}>Clear all</button>}
-        <Button type="button" className="primary-action policy-filter-apply" onClick={() => onOpenChange(false)}>{resultCount === 1 ? 'Show 1 review' : `Show ${resultCount} reviews`}</Button>
+        <Button size="page" type="button" className="primary-action policy-filter-apply" onClick={() => onOpenChange(false)}>{resultCount === 1 ? 'Show 1 review' : `Show ${resultCount} reviews`}</Button>
       </SheetFooter>
     </SheetContent>
   </Sheet>

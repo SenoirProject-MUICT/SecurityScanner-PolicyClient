@@ -264,7 +264,7 @@ export function PoliciesSection({
         countTestId="policy-library-count"
         count={<>{headerCount}{!isLoading && !loadError && <span className="sr-only"> {countWord}</span>}</>}
         actions={!isLoading && !loadError && canCreate && !isEmptyLibrary && (
-          <Button
+          <Button size="page"
             className="primary-action library-new"
             size={isMobile ? 'icon' : 'default'}
             aria-label="New policy"

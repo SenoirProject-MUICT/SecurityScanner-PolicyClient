@@ -118,7 +118,7 @@ export function WorkspacesPage({ workspaces, accessNotice, enterWorkspace, creat
         <Input id="workspace-create-name" autoFocus required maxLength={100} value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} placeholder={WORKSPACE_NAME_PLACEHOLDER} aria-describedby="workspace-create-hint" />
         <p id="workspace-create-hint" className="workspace-field-hint">{WORKSPACE_NAME_HINT}<WorkspaceNameCounter length={workspaceName.length} /></p>
         {createError && <p className="workspace-create-error" role="alert">{createError}</p>}
-        <Button className="primary-action" type="submit" disabled={isMutating || !workspaceName.trim()}>{isMutating ? 'Creating workspace…' : 'Create workspace'}<ArrowRight data-icon="inline-end" /></Button>
+        <Button size="page" className="primary-action" type="submit" disabled={isMutating || !workspaceName.trim()}>{isMutating ? 'Creating workspace…' : 'Create workspace'}<ArrowRight data-icon="inline-end" /></Button>
       </form>
       <p className="workspace-create-account">Signed in as {user?.email}</p>
     </motion.section> : <motion.section key="workspace-picker" className="workspace-manager-content" initial={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(8px)' }} animate={{ opacity: 1, transform: 'translateY(0px)' }} exit={{ opacity: 0, transform: reduceMotion ? 'translateY(0px)' : 'translateY(-6px)' }} transition={{ duration: reduceMotion ? 0.12 : 0.22, ease: [0.23, 1, 0.32, 1] }}>

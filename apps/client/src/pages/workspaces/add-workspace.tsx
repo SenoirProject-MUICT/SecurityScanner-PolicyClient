@@ -29,7 +29,7 @@ export function AddWorkspace({ onCreate, onJoin, onOpenWorkspace, isMutating, au
     ? <AddWorkspaceSheet onCreate={onCreate} onJoin={onJoin} onOpenWorkspace={onOpenWorkspace} isMutating={isMutating} autoFocus={autoFocus} joinOpen={joinOpen} onJoinOpenChange={onJoinOpenChange} />
     : <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button type="button" className="primary-action wsl-add" autoFocus={autoFocus} />}><Plus data-icon="inline-start" />Add workspace<ChevronDown className="wsl-add-caret" data-icon="inline-end" aria-hidden="true" /></DropdownMenuTrigger>
+        <DropdownMenuTrigger render={<Button size="page" type="button" className="primary-action wsl-add" autoFocus={autoFocus} />}><Plus data-icon="inline-start" />Add workspace<ChevronDown className="wsl-add-caret" data-icon="inline-end" aria-hidden="true" /></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="wsl-add-menu">
           <DropdownMenuItem className="wsl-add-item" onClick={onCreate}><Plus aria-hidden="true" /><span><strong>Create workspace</strong><small>{CREATE_COPY}</small></span></DropdownMenuItem>
           <DropdownMenuItem className="wsl-add-item" onClick={() => onJoinOpenChange(true)}><KeyRound aria-hidden="true" /><span><strong>Join with code</strong><small>{JOIN_COPY}</small></span></DropdownMenuItem>
@@ -57,7 +57,7 @@ function AddWorkspaceSheet({ onCreate, onJoin, onOpenWorkspace, isMutating, auto
 
   const joining = step === 'join' || joinOpen
   return <>
-    <Button type="button" className="primary-action wsl-add" autoFocus={autoFocus} aria-haspopup="dialog" onClick={() => { setStep('choose'); setOpen(true) }}><Plus data-icon="inline-start" />Add workspace</Button>
+    <Button size="page" type="button" className="primary-action wsl-add" autoFocus={autoFocus} aria-haspopup="dialog" onClick={() => { setStep('choose'); setOpen(true) }}><Plus data-icon="inline-start" />Add workspace</Button>
     <Sheet open={visible} onOpenChange={change}>
       <SheetContent side="bottom" className="wsl-sheet wsl-add-sheet" showCloseButton={false}>
         <span className="wsl-sheet-grab" aria-hidden="true" />
