@@ -60,6 +60,7 @@ EXEMPT = {
     "notifications": "Messages to one person.",
     "policy_activity": "The policy history; the change to the policy itself is what is recorded.",
     "policy_approval_events": "The review history; the change to the policy itself is what is recorded.",
+    "policy_read_confirmations": "Each row is the lasting record of who read which version; turning the setting on or off on the policy is captured.",
     "policy_versions": "Snapshots of a policy; the change to the policy itself is what is recorded.",
     "repository_scanner_connection_probes": "A cached connection check and its lock.",
     "repository_scanner_trust_events": "The history of the trust switch, which is captured.",
