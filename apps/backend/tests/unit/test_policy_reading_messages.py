@@ -101,9 +101,9 @@ class TestCatalogueAndFormatting:
         def fake_insert(_admin, rows, dedupe):
             captured["rows"] = rows
             captured["dedupe"] = dedupe
-            return len(rows)
+            return [row["user_id"] for row in rows]
 
-        monkeypatch.setattr(notifications.repo, "insert_rows", fake_insert)
+        monkeypatch.setattr(notifications.repo, "insert_rows_returning_users", fake_insert)
 
         written = notifications.notify_many(
             [REV_1, REV_1, REV_2],
@@ -156,8 +156,10 @@ class TestRequestReads:
             "list_confirmed_user_ids",
             lambda *_: {REV_1},
         )
-        sent = MagicMock(return_value=2)
-        monkeypatch.setattr(service.notifications, "notify_many", sent)
+        sent = MagicMock(return_value=[OWNER_ID, REV_2])
+        monkeypatch.setattr(service.notifications, "notify_many_written", sent)
+        stale = MagicMock(return_value=1)
+        monkeypatch.setattr(service.reading_repo, "delete_stale_read_notifications", stale)
 
         service.set_read_confirmation_required(_user(OWNER_ID), WS_ID, POLICY_ID, True)
 
@@ -169,12 +171,14 @@ class TestRequestReads:
         assert kwargs["actor_id"] == OWNER_ID
         assert kwargs["dedupe_key"] == f"policy-read:{POLICY_ID}:2"
         assert kwargs["title"] == "Please read “Using AI tools at work” and confirm"
+        stale.assert_called_once()
+        assert stale.call_args.args[1:] == (WS_ID, POLICY_ID, 2, [OWNER_ID, REV_2])
 
     def test_toggle_off_or_draft_policy_sends_nothing(self, monkeypatch):
         monkeypatch.setattr(service, "require_security_admin_or_owner", MagicMock())
         monkeypatch.setattr(service, "get_admin_client", MagicMock)
-        sent = MagicMock(return_value=1)
-        monkeypatch.setattr(service.notifications, "notify_many", sent)
+        sent = MagicMock(return_value=[OWNER_ID])
+        monkeypatch.setattr(service.notifications, "notify_many_written", sent)
 
         monkeypatch.setattr(
             service.policy_repo,
@@ -231,10 +235,15 @@ class TestRequestReads:
         )
         assert service.request_reads_for_member(WS_ID, REV_1) == 0
 
-    def test_request_reads_for_policies_loads_members_once_and_skips_inactive(self, monkeypatch):
+    def test_request_reads_for_policies_rechecks_members_and_skips_inactive(self, monkeypatch):
         p2 = str(uuid4())
         monkeypatch.setattr(service, "get_admin_client", MagicMock)
-        list_members = MagicMock(return_value=[{"user_id": OWNER_ID}, {"user_id": REV_1}])
+        list_members = MagicMock(
+            side_effect=[
+                [{"user_id": OWNER_ID}, {"user_id": REV_1}],
+                [{"user_id": OWNER_ID}],
+            ]
+        )
         monkeypatch.setattr(service.reading_repo, "list_active_member_rows", list_members)
         monkeypatch.setattr(
             service.reading_repo,
@@ -249,16 +258,54 @@ class TestRequestReads:
             "list_confirmed_user_ids",
             lambda _admin, _ws, _pid, _ver: {OWNER_ID},
         )
-        sent = MagicMock(return_value=1)
-        monkeypatch.setattr(service.notifications, "notify_many", sent)
+        sent = MagicMock(return_value=[REV_1])
+        monkeypatch.setattr(service.notifications, "notify_many_written", sent)
+        deleted = MagicMock(return_value=1)
+        monkeypatch.setattr(service.reading_repo, "delete_notifications_for_users", deleted)
+        stale = MagicMock(return_value=0)
+        monkeypatch.setattr(service.reading_repo, "delete_stale_read_notifications", stale)
 
-        assert service.request_reads_for_policies(WS_ID, [POLICY_ID, p2], actor_id=OWNER_ID) == 1
-        list_members.assert_called_once()
+        # REV_1 was removed between reading members and finishing the write -> row deleted!
+        assert service.request_reads_for_policies(WS_ID, [POLICY_ID, p2], actor_id=OWNER_ID) == 0
+        assert list_members.call_count == 2
         sent.assert_called_once()
         assert sent.call_args.args[0] == [REV_1]
         assert sent.call_args.kwargs["dedupe_key"] == f"policy-read:{POLICY_ID}:2"
+        deleted.assert_called_once()
+        assert deleted.call_args.args[1:] == (WS_ID, f"policy-read:{POLICY_ID}:2", [REV_1])
+        stale.assert_not_called()
 
-    def test_request_reads_for_member_skips_already_confirmed_versions(self, monkeypatch):
+    def test_request_reads_for_policy_deletes_rows_for_member_removed_mid_flight(self, monkeypatch):
+        monkeypatch.setattr(service, "get_admin_client", MagicMock)
+        monkeypatch.setattr(
+            service.reading_repo,
+            "list_active_member_rows",
+            MagicMock(
+                side_effect=[
+                    [{"user_id": OWNER_ID}, {"user_id": REV_1}],
+                    [{"user_id": OWNER_ID}],
+                ]
+            ),
+        )
+        monkeypatch.setattr(service.reading_repo, "list_confirmed_user_ids", lambda *_: set())
+        monkeypatch.setattr(
+            service.notifications, "notify_many_written", lambda *_, **__: [OWNER_ID, REV_1]
+        )
+        deleted = MagicMock(return_value=1)
+        monkeypatch.setattr(service.reading_repo, "delete_notifications_for_users", deleted)
+        stale = MagicMock(return_value=1)
+        monkeypatch.setattr(service.reading_repo, "delete_stale_read_notifications", stale)
+
+        count = service.request_reads_for_policy(_policy_row(read_confirmation_version=3))
+        assert count == 1
+        deleted.assert_called_once()
+        assert deleted.call_args.args[1:] == (WS_ID, f"policy-read:{POLICY_ID}:3", [REV_1])
+        stale.assert_called_once()
+        assert stale.call_args.args[1:] == (WS_ID, POLICY_ID, 3, [OWNER_ID])
+
+    def test_request_reads_for_member_skips_already_confirmed_and_deletes_if_removed(
+        self, monkeypatch
+    ):
         p2 = str(uuid4())
         monkeypatch.setattr(service, "get_admin_client", MagicMock)
         monkeypatch.setattr(
@@ -281,13 +328,31 @@ class TestRequestReads:
                 {"policy_id": p2, "policy_version": 2, "confirmed_at": "2026-12-20T00:00:00Z"},
             ],
         )
-        sent = MagicMock(return_value=True)
-        monkeypatch.setattr(service.notifications, "notify", sent)
+        monkeypatch.setattr(
+            service.reading_repo,
+            "list_active_member_rows",
+            lambda *_: [{"user_id": REV_1}],
+        )
+        stale = MagicMock(return_value=1)
+        monkeypatch.setattr(service.reading_repo, "delete_stale_read_notifications", stale)
+        sent = MagicMock(return_value=[REV_1])
+        monkeypatch.setattr(service.notifications, "notify_many_written", sent)
 
         assert service.request_reads_for_member(WS_ID, REV_1) == 1
         sent.assert_called_once()
-        assert sent.call_args.args[0] == REV_1
+        assert sent.call_args.args[0] == [REV_1]
         assert sent.call_args.kwargs["dedupe_key"] == f"policy-read:{p2}:3"
+        stale.assert_called_once()
+
+        # If member was removed while sending, delete the written row and return 0.
+        monkeypatch.setattr(service.reading_repo, "list_active_member_rows", lambda *_: [])
+        deleted = MagicMock(return_value=1)
+        monkeypatch.setattr(service.reading_repo, "delete_notifications_for_users", deleted)
+        stale.reset_mock()
+        assert service.request_reads_for_member(WS_ID, REV_1) == 0
+        deleted.assert_called_once()
+        assert deleted.call_args.args[1:] == (WS_ID, f"policy-read:{p2}:3", [REV_1])
+        stale.assert_not_called()
 
 
 class TestRemindReadConfirmations:
@@ -306,8 +371,16 @@ class TestRemindReadConfirmations:
                 "next_remind_at": "2026-12-29T01:00:00+00:00",
             },
         )
-        sent = MagicMock(return_value=1)
-        monkeypatch.setattr(service.notifications, "notify_many", sent)
+        sent = MagicMock(return_value=[REV_1, REV_2])
+        monkeypatch.setattr(service.notifications, "notify_many_written", sent)
+        # REV_2 left while reminders were written -> deleted and subtracted from remindedCount.
+        monkeypatch.setattr(
+            service.reading_repo,
+            "list_active_member_rows",
+            lambda *_: [{"user_id": OWNER_ID}, {"user_id": REV_1}],
+        )
+        deleted = MagicMock(return_value=1)
+        monkeypatch.setattr(service.reading_repo, "delete_notifications_for_users", deleted)
 
         result = service.remind_read_confirmations(_user(ADMIN_ID), WS_ID, POLICY_ID)
 
@@ -326,7 +399,65 @@ class TestRemindReadConfirmations:
         assert args[1] == "workspace.policy_read_required"
         assert kwargs["title"] == "Reminder: please read “Using AI tools at work”"
         assert kwargs["actor_id"] == ADMIN_ID
+        assert kwargs["raise_on_error"] is True
         assert kwargs["dedupe_key"].startswith(f"policy-read-remind:{POLICY_ID}:2:")
+        deleted.assert_called_once()
+        assert deleted.call_args.args[3] == [REV_2]
+
+    def test_send_failure_releases_slot_and_returns_503(self, monkeypatch):
+        monkeypatch.setattr(service, "require_security_admin_or_owner", MagicMock())
+        monkeypatch.setattr(service, "get_admin_client", MagicMock)
+        monkeypatch.setattr(
+            service.reading_repo,
+            "claim_policy_read_reminder",
+            lambda *_: {
+                "result": "claimed",
+                "policy_name": "Using AI tools at work",
+                "read_confirmation_version": 2,
+                "pending_user_ids": [REV_1],
+                "reminded_at": "2026-12-28T01:00:00+00:00",
+                "next_remind_at": "2026-12-29T01:00:00+00:00",
+            },
+        )
+        monkeypatch.setattr(
+            service.notifications,
+            "notify_many_written",
+            MagicMock(side_effect=RuntimeError("db write failed")),
+        )
+        released = MagicMock(return_value=True)
+        monkeypatch.setattr(service.reading_repo, "release_policy_read_reminder", released)
+
+        with pytest.raises(HTTPException) as exc:
+            service.remind_read_confirmations(_user(ADMIN_ID), WS_ID, POLICY_ID)
+
+        assert exc.value.status_code == 503
+        assert exc.value.detail == "Couldn’t send the reminder. Try again."
+        released.assert_called_once()
+        assert released.call_args.args[1:] == (WS_ID, POLICY_ID, "2026-12-28T01:00:00+00:00")
+
+    def test_all_muted_returns_200_zero_without_releasing_slot(self, monkeypatch):
+        monkeypatch.setattr(service, "require_security_admin_or_owner", MagicMock())
+        monkeypatch.setattr(service, "get_admin_client", MagicMock)
+        monkeypatch.setattr(
+            service.reading_repo,
+            "claim_policy_read_reminder",
+            lambda *_: {
+                "result": "claimed",
+                "policy_name": "Using AI tools at work",
+                "read_confirmation_version": 2,
+                "pending_user_ids": [REV_1],
+                "reminded_at": "2026-12-28T01:00:00+00:00",
+                "next_remind_at": "2026-12-29T01:00:00+00:00",
+            },
+        )
+        monkeypatch.setattr(service.notifications, "notify_many_written", lambda *_, **__: [])
+        released = MagicMock()
+        monkeypatch.setattr(service.reading_repo, "release_policy_read_reminder", released)
+
+        result = service.remind_read_confirmations(_user(ADMIN_ID), WS_ID, POLICY_ID)
+        assert result["remindedCount"] == 0
+        assert result["pendingCount"] == 1
+        released.assert_not_called()
 
     def test_nobody_pending_returns_zero_without_sending(self, monkeypatch):
         monkeypatch.setattr(service, "require_security_admin_or_owner", MagicMock())

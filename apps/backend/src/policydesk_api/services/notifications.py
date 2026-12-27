@@ -256,6 +256,32 @@ def notify_many(
     )
 
 
+def notify_many_written(
+    user_ids: list[str],
+    type: str,
+    data: dict[str, Any] | None = None,
+    *,
+    workspace_id: str | None = None,
+    actor_id: str | None = None,
+    dedupe_key: str | None = None,
+    title: str | None = None,
+    body: str | None = None,
+    raise_on_error: bool = False,
+) -> list[str]:
+    """Notify many users and return the user ids whose rows were actually written."""
+    return _write_returning_users(
+        user_ids,
+        type,
+        data or {},
+        workspace_id,
+        actor_id,
+        dedupe_key,
+        title=title,
+        body=body,
+        raise_on_error=raise_on_error,
+    )
+
+
 def notify_workspace(
     workspace_id: str,
     type: str,
@@ -363,12 +389,39 @@ def _write(
     title: str | None = None,
     body: str | None = None,
 ) -> int:
+    return len(
+        _write_returning_users(
+            user_ids,
+            type,
+            data,
+            workspace_id,
+            actor_id,
+            dedupe_key,
+            title=title,
+            body=body,
+            raise_on_error=False,
+        )
+    )
+
+
+def _write_returning_users(
+    user_ids: list[str],
+    type: str,
+    data: dict,
+    workspace_id: str | None,
+    actor_id: str | None,
+    dedupe_key: str | None,
+    *,
+    title: str | None = None,
+    body: str | None = None,
+    raise_on_error: bool = False,
+) -> list[str]:
     try:
         kind = CATALOGUE.get(type)
         if kind is None:
             raise ValueError(f"unknown notification type {type}")
         if not user_ids:
-            return 0
+            return []
         users = list(dict.fromkeys(str(UUID(user_id)) for user_id in user_ids))
         workspace = str(UUID(workspace_id)) if workspace_id else None
         actor = str(UUID(actor_id)) if actor_id else None
@@ -385,7 +438,7 @@ def _write(
             }
             users = [user for user in users if user not in muted]
         if not users:
-            return 0
+            return []
         rows = [
             {
                 "user_id": user,
@@ -401,10 +454,12 @@ def _write(
             }
             for user in users
         ]
-        return repo.insert_rows(admin, rows, dedupe=dedupe_key is not None)
+        return repo.insert_rows_returning_users(admin, rows, dedupe=dedupe_key is not None)
     except Exception:
         logger.exception("Notification not written type=%s", type)
-        return 0
+        if raise_on_error:
+            raise
+        return []
 
 
 def _safe_data(data: dict) -> dict:

@@ -73,6 +73,44 @@ def _clean_policy_name(name: str) -> str:
     return " ".join((name or "").split()) or "Untitled policy"
 
 
+def _cleanup_removed_recipients(
+    admin: Any, workspace_id: str, dedupe_key: str, written_user_ids: list[str]
+) -> tuple[list[str], set[str]]:
+    """Re-read active members after writing and delete rows for anyone removed meanwhile.
+
+    Returns ``(remaining_user_ids, active_ids)``.
+    """
+    active_ids = {
+        member["user_id"]
+        for member in reading_repo.list_active_member_rows(admin, workspace_id)
+        if member.get("user_id")
+    }
+    if not written_user_ids:
+        return [], active_ids
+    gone = [uid for uid in written_user_ids if uid not in active_ids]
+    if gone:
+        reading_repo.delete_notifications_for_users(admin, workspace_id, dedupe_key, gone)
+    remaining = [uid for uid in written_user_ids if uid in active_ids]
+    return remaining, active_ids
+
+
+def _delete_stale_unread(
+    admin: Any, workspace_id: str, policy_id: str, version: int, user_ids: list[str]
+) -> None:
+    if not user_ids:
+        return
+    try:
+        reading_repo.delete_stale_read_notifications(
+            admin, workspace_id, policy_id, version, user_ids
+        )
+    except Exception:
+        logger.exception(
+            "Stale read notification cleanup failed policy_id=%s workspace_id=%s",
+            policy_id,
+            workspace_id,
+        )
+
+
 def request_reads_for_policy(policy: dict | None, *, actor_id: str | None = None) -> int:
     """Send one request message to every unconfirmed active member for an active required policy.
 
@@ -99,15 +137,21 @@ def request_reads_for_policy(policy: dict | None, *, actor_id: str | None = None
         if not recipients:
             return 0
         name = _clean_policy_name(str(policy.get("name") or ""))
-        return notifications.notify_many(
+        key = request_key(policy_id, version)
+        written = notifications.notify_many_written(
             recipients,
             EVENT_TYPE,
             {"policy_id": policy_id, "policy": name, "version": version},
             workspace_id=workspace_id,
             actor_id=actor_id,
-            dedupe_key=request_key(policy_id, version),
+            dedupe_key=key,
             title=format_request_title(name),
         )
+        if not written:
+            return 0
+        remaining, _ = _cleanup_removed_recipients(admin, workspace_id, key, written)
+        _delete_stale_unread(admin, workspace_id, policy_id, version, remaining)
+        return len(remaining)
     except Exception:
         logger.exception(
             "Read confirmation request failed policy_id=%s workspace_id=%s",
@@ -120,7 +164,7 @@ def request_reads_for_policy(policy: dict | None, *, actor_id: str | None = None
 def request_reads_for_policies(
     workspace_id: str, policy_ids: list[str], *, actor_id: str | None = None
 ) -> int:
-    """Send request messages for newly active policies, loading active members once.
+    """Send request messages for newly active policies, rechecking active members after writes.
 
     Never raises.
     """
@@ -146,6 +190,8 @@ def request_reads_for_policies(
             return 0
         sent = 0
         for policy in policies:
+            if not member_ids:
+                break
             policy_id = policy["id"]
             version = int(policy.get("read_confirmation_version") or 1)
             confirmed = reading_repo.list_confirmed_user_ids(
@@ -155,15 +201,22 @@ def request_reads_for_policies(
             if not recipients:
                 continue
             name = _clean_policy_name(str(policy.get("name") or ""))
-            sent += notifications.notify_many(
+            key = request_key(policy_id, version)
+            written = notifications.notify_many_written(
                 recipients,
                 EVENT_TYPE,
                 {"policy_id": policy_id, "policy": name, "version": version},
                 workspace_id=workspace_id,
                 actor_id=actor_id,
-                dedupe_key=request_key(policy_id, version),
+                dedupe_key=key,
                 title=format_request_title(name),
             )
+            if not written:
+                continue
+            remaining, active_ids = _cleanup_removed_recipients(admin, workspace_id, key, written)
+            member_ids = [uid for uid in member_ids if uid in active_ids]
+            _delete_stale_unread(admin, workspace_id, policy_id, version, remaining)
+            sent += len(remaining)
         return sent
     except Exception:
         logger.exception(
@@ -191,7 +244,7 @@ def request_reads_for_member(workspace_id: str, user_id: str) -> int:
             reading_repo.list_my_confirmation_rows(admin, workspace_id, user_id),
             "policy_id",
         )
-        sent = 0
+        written_policies: list[tuple[str, int, str]] = []
         for policy in policies:
             policy_id = policy["id"]
             version = int(policy.get("read_confirmation_version") or 1)
@@ -199,16 +252,31 @@ def request_reads_for_member(workspace_id: str, user_id: str) -> int:
             if latest and int(latest.get("policy_version") or 0) == version:
                 continue
             name = _clean_policy_name(str(policy.get("name") or ""))
-            if notifications.notify(
-                user_id,
+            key = request_key(policy_id, version)
+            written = notifications.notify_many_written(
+                [user_id],
                 EVENT_TYPE,
                 {"policy_id": policy_id, "policy": name, "version": version},
                 workspace_id=workspace_id,
-                dedupe_key=request_key(policy_id, version),
+                dedupe_key=key,
                 title=format_request_title(name),
-            ):
-                sent += 1
-        return sent
+            )
+            if written:
+                written_policies.append((policy_id, version, key))
+        if not written_policies:
+            return 0
+        active_ids = {
+            member["user_id"]
+            for member in reading_repo.list_active_member_rows(admin, workspace_id)
+            if member.get("user_id")
+        }
+        if user_id not in active_ids:
+            for _policy_id, _version, key in written_policies:
+                reading_repo.delete_notifications_for_users(admin, workspace_id, key, [user_id])
+            return 0
+        for policy_id, version, _key in written_policies:
+            _delete_stale_unread(admin, workspace_id, policy_id, version, [user_id])
+        return len(written_policies)
     except Exception:
         logger.exception(
             "Member read confirmation requests failed workspace_id=%s user_id=%s",
@@ -446,9 +514,8 @@ def list_read_confirmations(user: AuthenticatedUser, workspace_id: str, policy_i
 def remind_read_confirmations(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> dict:
     """Send a once-a-day reminder to unconfirmed active members. Owner/security admin only."""
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, REMIND_READ_CONFIRMATIONS)
-    claim = reading_repo.claim_policy_read_reminder(
-        get_admin_client(), workspace_id, policy_id, user.id
-    )
+    admin = get_admin_client()
+    claim = reading_repo.claim_policy_read_reminder(admin, workspace_id, policy_id, user.id)
     outcome = claim.get("result")
     if outcome == "not_found":
         raise HTTPException(status_code=404, detail=POLICY_NOT_FOUND)
@@ -495,20 +562,52 @@ def remind_read_confirmations(user: AuthenticatedUser, workspace_id: str, policy
     pending_ids = [uid for uid in (claim.get("pending_user_ids") or []) if uid]
     name = _clean_policy_name(str(claim.get("policy_name") or ""))
     reminded_at = str(claim["reminded_at"])
-    sent = notifications.notify_many(
-        pending_ids,
-        EVENT_TYPE,
-        {"policy_id": policy_id, "policy": name, "version": version, "reminder": True},
-        workspace_id=workspace_id,
-        actor_id=user.id,
-        dedupe_key=reminder_key(policy_id, version, reminded_at),
-        title=format_reminder_title(name),
-    )
+    key = reminder_key(policy_id, version, reminded_at)
+    try:
+        written = notifications.notify_many_written(
+            pending_ids,
+            EVENT_TYPE,
+            {"policy_id": policy_id, "policy": name, "version": version, "reminder": True},
+            workspace_id=workspace_id,
+            actor_id=user.id,
+            dedupe_key=key,
+            title=format_reminder_title(name),
+            raise_on_error=True,
+        )
+    except Exception as error:
+        logger.exception(
+            "Read confirmation reminder failed policy_id=%s workspace_id=%s",
+            policy_id,
+            workspace_id,
+        )
+        try:
+            reading_repo.release_policy_read_reminder(admin, workspace_id, policy_id, reminded_at)
+        except Exception:
+            logger.exception(
+                "Could not release reminder slot policy_id=%s workspace_id=%s",
+                policy_id,
+                workspace_id,
+            )
+        raise HTTPException(
+            status_code=503, detail="Couldn’t send the reminder. Try again."
+        ) from error
+
+    reminded_count = len(written)
+    if written:
+        try:
+            remaining, _ = _cleanup_removed_recipients(admin, workspace_id, key, written)
+            reminded_count = len(remaining)
+        except Exception:
+            logger.exception(
+                "Post-reminder active member cleanup failed policy_id=%s workspace_id=%s",
+                policy_id,
+                workspace_id,
+            )
     return {
         "policyId": policy_id,
         "workspaceId": workspace_id,
         "readConfirmationVersion": version,
-        "remindedCount": sent,
+        "remindedCount": reminded_count,
         "pendingCount": len(pending_ids),
         "nextRemindAt": claim.get("next_remind_at"),
     }

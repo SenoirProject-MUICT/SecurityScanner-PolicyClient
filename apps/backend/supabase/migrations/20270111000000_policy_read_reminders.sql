@@ -143,3 +143,58 @@ revoke all on function public.claim_policy_read_reminder(uuid, uuid, uuid)
   from public, anon, authenticated;
 grant execute on function public.claim_policy_read_reminder(uuid, uuid, uuid)
   to service_role;
+
+-- Release a claimed reminder slot only if it still matches p_reminded_at (used when sending fails).
+create or replace function public.release_policy_read_reminder(
+  p_workspace_id uuid,
+  p_policy_id uuid,
+  p_reminded_at timestamptz
+)
+returns boolean
+language sql
+security definer
+set search_path = ''
+as $$
+  with removed as (
+    delete from public.policy_read_reminders
+    where workspace_id = p_workspace_id
+      and policy_id = p_policy_id
+      and last_reminded_at = p_reminded_at
+    returning 1
+  )
+  select exists (select 1 from removed);
+$$;
+revoke all on function public.release_policy_read_reminder(uuid, uuid, timestamptz)
+  from public, anon, authenticated;
+grant execute on function public.release_policy_read_reminder(uuid, uuid, timestamptz)
+  to service_role;
+
+-- Remove unread read-request/reminder notifications from earlier versions of the same policy.
+create or replace function public.delete_stale_policy_read_notifications(
+  p_workspace_id uuid,
+  p_policy_id uuid,
+  p_current_version integer,
+  p_user_ids uuid[] default null
+)
+returns integer
+language sql
+security definer
+set search_path = ''
+as $$
+  with removed as (
+    delete from public.notifications
+    where workspace_id = p_workspace_id
+      and type = 'workspace.policy_read_required'
+      and read_at is null
+      and data->>'policy_id' = p_policy_id::text
+      and (data->>'version') ~ '^\d{1,9}$'
+      and (data->>'version')::integer < p_current_version
+      and (p_user_ids is null or user_id = any(p_user_ids))
+    returning 1
+  )
+  select count(*)::integer from removed;
+$$;
+revoke all on function public.delete_stale_policy_read_notifications(uuid, uuid, integer, uuid[])
+  from public, anon, authenticated;
+grant execute on function public.delete_stale_policy_read_notifications(uuid, uuid, integer, uuid[])
+  to service_role;

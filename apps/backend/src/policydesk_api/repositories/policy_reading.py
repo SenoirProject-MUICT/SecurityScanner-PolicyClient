@@ -2,6 +2,8 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
+from postgrest.types import CountMethod
+
 from policydesk_api.repositories.pagination import fetch_all_rows_by_id
 
 logger = logging.getLogger("policydesk.api.policy_reading")
@@ -163,6 +165,60 @@ def claim_policy_read_reminder(
     ).execute()
     data = response.data
     return data if isinstance(data, dict) else {}
+
+
+def release_policy_read_reminder(
+    admin: Any, workspace_id: str, policy_id: str, reminded_at: str
+) -> bool:
+    response = admin.rpc(
+        "release_policy_read_reminder",
+        {
+            "p_workspace_id": workspace_id,
+            "p_policy_id": policy_id,
+            "p_reminded_at": reminded_at,
+        },
+    ).execute()
+    return bool(response.data)
+
+
+def delete_stale_read_notifications(
+    admin: Any,
+    workspace_id: str,
+    policy_id: str,
+    current_version: int,
+    user_ids: list[str] | None = None,
+) -> int:
+    """Delete unread read-request/reminder rows for older versions of one policy."""
+    response = admin.rpc(
+        "delete_stale_policy_read_notifications",
+        {
+            "p_workspace_id": workspace_id,
+            "p_policy_id": policy_id,
+            "p_current_version": current_version,
+            "p_user_ids": user_ids,
+        },
+    ).execute()
+    return int(response.data or 0)
+
+
+def delete_notifications_for_users(
+    admin: Any, workspace_id: str, dedupe_key: str, user_ids: list[str]
+) -> int:
+    """Delete newly written notification rows for users who are no longer active members."""
+    deleted = 0
+    unique_ids = sorted({user_id for user_id in user_ids if user_id})
+    for offset in range(0, len(unique_ids), ID_BATCH_SIZE):
+        batch = unique_ids[offset : offset + ID_BATCH_SIZE]
+        response = (
+            admin.table("notifications")
+            .delete(count=CountMethod.exact)
+            .eq("workspace_id", workspace_id)
+            .eq("dedupe_key", dedupe_key)
+            .in_("user_id", batch)
+            .execute()
+        )
+        deleted += response.count or 0
+    return deleted
 
 
 def confirm_policy_read(

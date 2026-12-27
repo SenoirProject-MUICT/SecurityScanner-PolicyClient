@@ -393,14 +393,25 @@ def test_request_messages_sent_once_per_version_and_for_active_only(team, person
     policy = _edit(team.admin, team.workspace, policy, severity="high")
     assert len(_read_notifications(db, team.workspace, policy["id"])) == 2
 
-    # Editing text creates a new confirmation version and sends one new message per active member.
+    # Mark admin's version 1 notification read so we can verify read history stays while unread is replaced.
+    admin_v1 = next(row for row in rows if row["user_id"] == team.admin.id)
+    assert db.update(
+        "notifications",
+        {"read_at": "2026-12-27T12:00:00+00:00"},
+        id=admin_v1["id"],
+    ).is_success
+
+    # Editing text creates a new confirmation version (3, since severity bumped version 1 -> 2),
+    # sends one new message per active member, and clears each person's older unread request.
     policy = _edit(team.admin, team.workspace, policy, description="Updated rule.")
-    rows_v2 = [
-        row
-        for row in _read_notifications(db, team.workspace, policy["id"])
-        if row["dedupe_key"] == f"policy-read:{policy['id']}:2"
-    ]
-    assert {row["user_id"] for row in rows_v2} == {team.admin.id, team.member.id}
+    assert policy["version"] == 3
+    all_rows = _read_notifications(db, team.workspace, policy["id"])
+    rows_v3 = [row for row in all_rows if row["dedupe_key"] == f"policy-read:{policy['id']}:3"]
+    assert {row["user_id"] for row in rows_v3} == {team.admin.id, team.member.id}
+    unread_rows = [row for row in all_rows if row["read_at"] is None]
+    assert {row["dedupe_key"] for row in unread_rows} == {f"policy-read:{policy['id']}:3"}
+    assert len(unread_rows) == 2
+    assert any(row["id"] == admin_v1["id"] for row in all_rows)
 
 
 def test_new_member_and_muted_preferences(team, person, db):
@@ -478,7 +489,7 @@ def test_remind_is_admin_only_once_a_day_and_handles_concurrency(team, person, d
     assert done.json()["nextRemindAt"] is None
 
 
-def test_remind_refuses_off_or_unrequired_policy_and_direct_browser_access(team, anon):
+def test_remind_refuses_off_or_unrequired_policy_and_direct_browser_access(team, db, anon):
     policy = team.admin.policy(team.workspace, name="Optional policy", description="No read.")
     assert _remind(team.admin, team.workspace, policy["id"]).status_code == 409
 
@@ -490,5 +501,33 @@ def test_remind_refuses_off_or_unrequired_policy_and_direct_browser_access(team,
         == 200
     )
     assert _remind(team.admin, team.workspace, policy["id"]).status_code == 409
-    assert team.admin.rest.select("policy_read_reminders", policy_id=policy["id"]) == []
-    assert anon.select("policy_read_reminders", policy_id=policy["id"]) == []
+    assert db.select("policy_read_reminders", order="policy_id", policy_id=policy["id"]) == []
+    assert not team.admin.rest.http.get(
+        "policy_read_reminders", params={"select": "policy_id", "policy_id": f"eq.{policy['id']}"}
+    ).is_success
+    assert not anon.http.get(
+        "policy_read_reminders", params={"select": "policy_id", "policy_id": f"eq.{policy['id']}"}
+    ).is_success
+
+
+def test_release_reminder_slot_and_stale_cleanup_rpc(team, db):
+    policy = team.admin.policy(team.workspace, name="Cleanup check", description="v1.")
+    assert _toggle(team.admin, team.workspace, policy["id"], True).status_code == 200
+
+    first = _remind(team.admin, team.workspace, policy["id"])
+    assert first.status_code == 200, first.text
+    row = db.select("policy_read_reminders", order="policy_id", policy_id=policy["id"])[0]
+    released = db.rpc(
+        "release_policy_read_reminder",
+        {
+            "p_workspace_id": team.workspace,
+            "p_policy_id": policy["id"],
+            "p_reminded_at": row["last_reminded_at"],
+        },
+    )
+    assert released.is_success and released.json() is True
+    assert db.select("policy_read_reminders", order="policy_id", policy_id=policy["id"]) == []
+
+    # Now remind succeeds immediately again.
+    again = _remind(team.admin, team.workspace, policy["id"])
+    assert again.status_code == 200, again.text
