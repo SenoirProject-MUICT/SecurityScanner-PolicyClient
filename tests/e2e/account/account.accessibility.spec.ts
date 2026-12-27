@@ -10,7 +10,7 @@ test.describe('Account settings accessibility', () => {
 
     await expect(page.getByRole('tabpanel').getByRole('heading', { level: 2 })).toHaveCount(1)
     await expect(page.getByRole('tabpanel').getByRole('heading', { level: 2, name: 'Account', exact: true })).toBeVisible()
-    for (const name of ['Profile', 'Sign-in', 'Session']) await expect(page.getByRole('region', { name })).toBeVisible()
+    for (const name of ['Profile', 'Sign-in', 'Where you’re signed in']) await expect(page.getByRole('region', { name })).toBeVisible()
     await expect(page.getByRole('tabpanel').locator('section[aria-labelledby]')).toHaveCount(3)
 
     const upload = page.getByRole('button', { name: 'Upload photo', exact: true })

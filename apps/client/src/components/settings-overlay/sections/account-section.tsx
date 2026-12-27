@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { SettingsSection } from '@/components/settings/settings-section'
 import { NameRow } from '@/components/settings/account/name-row'
 import { PasswordRow } from '@/components/settings/account/password-row'
 import { PhotoRow } from '@/components/settings/account/photo-row'
+import { DevicesSection, type DevicesNotice } from '@/components/settings/account/devices-section'
 import { useAuth } from '@/stores/auth-store'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import type { AuthUser } from '@/libs/auth/types'
@@ -30,6 +30,7 @@ function AccountBody({ user }: { user: AuthUser }) {
   const [nameDirty, setNameDirty] = useState(false)
   const [passwordDirty, setPasswordDirty] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [devicesNotice, setDevicesNotice] = useState<DevicesNotice>(null)
 
   useEffect(() => { reportDirty(nameDirty || passwordDirty) }, [nameDirty, passwordDirty, reportDirty])
   useEffect(() => () => reportDirty(false), [reportDirty])
@@ -51,12 +52,8 @@ function AccountBody({ user }: { user: AuthUser }) {
       <SettingsRow rowId="email" label="Email" help="Managed by your sign-in provider.">
         <p className="settings-static-value">{user.email}</p>
       </SettingsRow>
-      <PasswordRow onDirtyChange={setPasswordDirty} />
+      <PasswordRow onDirtyChange={setPasswordDirty} onChanged={() => setDevicesNotice({ kind: 'password' })} />
     </SettingsSection>
-    <SettingsSection id="account-session" headingLevel="h3" title="Session" description="You are signed in on this device.">
-      <SettingsRow rowId="sign-out" label="Sign out" help="Ends your session in this browser.">
-        <div><Button type="button" variant="outline" size="sm" className="settings-button settings-button-secondary settings-button-sm" disabled={signingOut} onClick={() => void handleSignOut()}>Sign out</Button></div>
-      </SettingsRow>
-    </SettingsSection>
+    <DevicesSection userId={user.id} notice={devicesNotice} onNotice={setDevicesNotice} signingOutHere={signingOut} onSignOutHere={() => void handleSignOut()} />
   </>
 }

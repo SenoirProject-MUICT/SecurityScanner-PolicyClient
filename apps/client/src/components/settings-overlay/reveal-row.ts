@@ -7,7 +7,10 @@ export function revealRow(rowId: string) {
     window.clearInterval(timer)
     if (!row) return
     row.scrollIntoView({ block: 'center' })
-    row.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled]), a[href], select, textarea')?.focus({ preventScroll: true })
+    // A list that is still loading has no control yet: its heading takes the focus.
+    const control = row.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled]), a[href], select, textarea')
+      ?? row.querySelector<HTMLElement>('[tabindex="-1"]')
+    control?.focus({ preventScroll: true })
     row.classList.add('is-flash')
     window.setTimeout(() => row.classList.remove('is-flash'), 1200)
   }, 50)

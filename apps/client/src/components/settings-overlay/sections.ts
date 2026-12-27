@@ -46,7 +46,7 @@ export const SECTIONS: SectionDef[] = [
       { rowId: 'name', label: 'Name', keywords: ['display name'] },
       { rowId: 'email', label: 'Email', keywords: ['address'] },
       { rowId: 'password', label: 'Password', keywords: ['sign-in', 'sign in', 'security'] },
-      { rowId: 'sign-out', label: 'Sign out', keywords: ['log out', 'logout', 'session'] },
+      { rowId: 'devices', label: 'Where you’re signed in', keywords: ['sign out', 'log out', 'logout', 'session', 'devices'] },
     ],
     Component: lazy(() => import('./sections/account-section')),
   },

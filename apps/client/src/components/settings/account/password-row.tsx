@@ -52,7 +52,7 @@ function describeServerError(cause: unknown): { error: ServerError; field: Serve
   return { error: { title: "Couldn't update your password.", body: message || 'Check your connection and try again. Nothing was changed.' }, field: null }
 }
 
-export function PasswordRow({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
+export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirty: boolean) => void; onChanged: () => void }) {
   const { changePassword } = useAuthMutations()
   const [open, setOpen] = useState(false)
   const [showIdle, setShowIdle] = useState(true)
@@ -119,6 +119,7 @@ export function PasswordRow({ onDirtyChange }: { onDirtyChange: (dirty: boolean)
     try {
       await changePassword(values.currentPassword, values.newPassword)
       toast.success('Password updated')
+      onChanged()
       closeForm(true)
     } catch (cause) {
       const { error, field } = describeServerError(cause)
@@ -151,7 +152,7 @@ export function PasswordRow({ onDirtyChange }: { onDirtyChange: (dirty: boolean)
   ].filter(Boolean).join(' ')
   const confirmDescribedBy = errors.confirmPassword ? 'password-confirm-error' : undefined
 
-  return <SettingsRow rowId="password" label="Password" help="Use at least 8 characters." wide={open}>
+  return <SettingsRow rowId="password" label="Password" help="Changing it keeps you signed in here and signs out your other devices." wide={open}>
     <Collapsible open={open} onOpenChange={(next) => { if (next) openForm(); else closeForm(true) }} className="settings-password-collapsible">
       {showIdle && !open && <div className="settings-password-idle">
         <span className="settings-password-mask" aria-hidden="true">••••••••</span>
