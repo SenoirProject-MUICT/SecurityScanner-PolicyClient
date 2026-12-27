@@ -64,14 +64,14 @@ test.describe('policy library', () => {
     await page.getByRole('button', { name: 'Filter' }).click()
     const sheet = page.getByRole('dialog', { name: 'Filter' })
     await expect(sheet).toBeVisible()
-    await sheet.getByRole('radio', { name: /Drafts/ }).click()
+    await sheet.getByRole('radio', { name: /Draft/ }).click()
     await expect(page).toHaveURL(/status=draft/)
     await sheet.getByRole('button', { name: /Show 1 policy/ }).click()
 
     await expect(entry(page, 'Still drafting')).toBeVisible()
     await expect(entry(page, 'Already live')).toHaveCount(0)
 
-    await page.getByRole('button', { name: /Remove state filter Drafts/ }).click()
+    await page.getByRole('button', { name: /Remove state filter Draft/ }).click()
     await expect(page).not.toHaveURL(/status=/)
     await expect(entry(page, 'Already live')).toBeVisible()
   })

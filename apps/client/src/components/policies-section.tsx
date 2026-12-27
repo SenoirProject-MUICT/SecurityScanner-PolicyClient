@@ -16,7 +16,7 @@ import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { useLabels } from '@/libs/labels/hooks'
 import { POLICY_SEVERITIES } from '@/libs/policies'
 import { severityLabel } from '@/libs/scan-reviews/format'
-import type { Policy } from '@/libs/policies'
+import type { Policy, PolicyToggleStatus } from '@/libs/policies'
 import {
   computeFacetCounts,
   filterAndSortPolicies,
@@ -46,9 +46,13 @@ export function PoliciesSection({
   canCreate,
   canEdit,
   canDelete,
+  canToggle = false,
   canReview = canCreate,
+  offline = false,
+  pendingStatusById,
   onEdit,
   onDelete,
+  onToggleStatus,
 }: {
   policies: Policy[]
   isLoading: boolean
@@ -61,10 +65,15 @@ export function PoliciesSection({
   canCreate: boolean
   canEdit: boolean
   canDelete: boolean
+  /** Owners and security admins can turn approved policies on or off. */
+  canToggle?: boolean
   /** Only writers/admins see Your turn. */
   canReview?: boolean
+  offline?: boolean
+  pendingStatusById?: Readonly<Record<string, PolicyToggleStatus>>
   onEdit: (policy: Policy) => void
   onDelete: (policy: Policy) => void
+  onToggleStatus?: (policy: Policy, next: PolicyToggleStatus) => void
 }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const isMobile = useIsMobile()
@@ -75,8 +84,9 @@ export function PoliciesSection({
   const sentinelRef = useRef<HTMLDivElement>(null)
   const [now] = useState(() => new Date())
   const [filterOpen, setFilterOpen] = useState(false)
-  const [actionsPolicy, setActionsPolicy] = useState<Policy | null>(null)
+  const [actionsPolicyId, setActionsPolicyId] = useState<string | null>(null)
   const [visibleCount, setVisibleCount] = useState(INITIAL_FEED_COUNT)
+  const [pinned, setPinned] = useState<{ viewKey: string; ids: string[] } | null>(null)
 
   const query = searchParams.get('q') ?? ''
   const rawTab = searchParams.get('tab')
@@ -131,8 +141,41 @@ export function PoliciesSection({
     [now, policies, query, reviewOn, selectedAuthors, selectedLabels, selectedSeverities, selectedStatus, sort, tab],
   )
 
-  const visible = filtered.slice(0, visibleCount)
-  const hasMore = visible.length < filtered.length
+  // Keep rows in place after a toggle until the user reloads, sorts, or filters.
+  const viewKey = useMemo(
+    () => viewKeyFromParams(searchParams, canReview),
+    [canReview, searchParams],
+  )
+  const pinnedIds = pinned?.viewKey === viewKey ? pinned.ids : null
+
+  const displayed = useMemo(() => {
+    if (!pinnedIds) return filtered
+    const byId = new Map(policies.map((policy) => [policy.id, policy]))
+    const kept: Policy[] = []
+    const seen = new Set<string>()
+    for (const id of pinnedIds) {
+      const current = byId.get(id)
+      if (!current) continue
+      kept.push(current)
+      seen.add(id)
+    }
+    const added = filtered.filter((policy) => !seen.has(policy.id))
+    return added.length > 0 ? [...kept, ...added] : kept
+  }, [filtered, pinnedIds, policies])
+
+  const actionsPolicy = useMemo(
+    () => (actionsPolicyId ? policies.find((policy) => policy.id === actionsPolicyId) ?? null : null),
+    [actionsPolicyId, policies],
+  )
+
+  function handleToggleStatus(policy: Policy, next: PolicyToggleStatus) {
+    if (!onToggleStatus) return
+    if (!pinnedIds) setPinned({ viewKey, ids: filtered.map((item) => item.id) })
+    onToggleStatus(policy, next)
+  }
+
+  const visible = displayed.slice(0, visibleCount)
+  const hasMore = visible.length < displayed.length
 
   // Keyboard shortcut: press "/" outside inputs to jump straight to search.
   useEffect(() => {
@@ -164,18 +207,19 @@ export function PoliciesSection({
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          setVisibleCount((count) => Math.min(filtered.length, count + FEED_STEP))
+          setVisibleCount((count) => Math.min(displayed.length, count + FEED_STEP))
         }
       },
       { rootMargin: '240px 0px' },
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [displayView, filtered.length, hasMore])
+  }, [displayView, displayed.length, hasMore])
 
   function updateParams(mutate: (next: URLSearchParams) => void) {
     const next = new URLSearchParams(searchParams)
     mutate(next)
+    if (viewKeyFromParams(next, canReview) !== viewKey) setPinned(null)
     setVisibleCount(INITIAL_FEED_COUNT)
     setSearchParams(next, { replace: true })
   }
@@ -254,8 +298,8 @@ export function PoliciesSection({
     : ''
   const isEmptyLibrary = !isLoading && !loadError && policies.length === 0 && !isFiltered
   const showAppliedLine = !isLoading && !loadError && (isFiltered || sort !== 'updated-desc')
-  const countWord = filtered.length === 1 ? 'policy' : 'policies'
-  const headerCount = isLoading || loadError ? '—' : filtered.length
+  const countWord = displayed.length === 1 ? 'policy' : 'policies'
+  const headerCount = isLoading || loadError ? '—' : displayed.length
 
   return (
     <MainPage className="policy-library">
@@ -382,7 +426,7 @@ export function PoliciesSection({
       {showAppliedLine && (
         <div className="library-applied" role="status" aria-live="polite">
           <span className="library-applied-count">
-            {filtered.length} {countWord}
+            {displayed.length} {countWord}
           </span>
           {selectedStatus && (
             <button
@@ -491,11 +535,15 @@ export function PoliciesSection({
               showYourTurn={canReview}
               canEdit={canEdit}
               canDelete={canDelete}
+              canToggle={canToggle}
+              offline={offline}
+              pendingStatus={pendingStatusById?.[policy.id]}
               isMobile={isMobile}
               onOpen={onOpenPolicy}
               onEdit={onEdit}
               onDelete={onDelete}
-              onMore={setActionsPolicy}
+              onMore={(selected) => setActionsPolicyId(selected.id)}
+              onToggleStatus={handleToggleStatus}
               now={now}
             />
           ))}
@@ -505,15 +553,15 @@ export function PoliciesSection({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setVisibleCount((count) => Math.min(filtered.length, count + FEED_STEP))}
+                onClick={() => setVisibleCount((count) => Math.min(displayed.length, count + FEED_STEP))}
               >
-                Show more ({filtered.length - visible.length} remaining)
+                Show more ({displayed.length - visible.length} remaining)
               </Button>
             </div>
           )}
-          {!hasMore && filtered.length > INITIAL_FEED_COUNT && (
+          {!hasMore && displayed.length > INITIAL_FEED_COUNT && (
             <p className="policy-feed-foot">
-              Showing all {filtered.length} policies
+              Showing all {displayed.length} policies
             </p>
           )}
         </div>
@@ -575,14 +623,30 @@ export function PoliciesSection({
         policy={actionsPolicy}
         canEdit={canEdit}
         canDelete={canDelete}
+        canToggle={canToggle}
+        offline={offline}
+        pendingStatus={actionsPolicy ? pendingStatusById?.[actionsPolicy.id] : undefined}
+        now={now}
         onOpenChange={(open) => {
-          if (!open) setActionsPolicy(null)
+          if (!open) setActionsPolicyId(null)
         }}
         onEdit={onEdit}
         onDelete={onDelete}
+        onToggleStatus={handleToggleStatus}
       />
     </MainPage>
   )
+}
+
+function viewKeyFromParams(params: URLSearchParams, canReview: boolean) {
+  const tab: PolicyLibraryTab = canReview && params.get('tab') === 'turn' ? 'turn' : 'all'
+  const query = params.get('q') ?? ''
+  const status = params.get('status') ?? ''
+  const labels = params.getAll('label')
+  const authors = params.getAll('author')
+  const severities = POLICY_SEVERITIES.filter((severity) => params.getAll('severity').includes(severity))
+  const sort = parsePolicySort(params.get('sort'))
+  return JSON.stringify([tab, query, status, labels, authors, severities, sort])
 }
 
 const DISPLAY_VIEWS: { value: DisplayView; label: string }[] = [

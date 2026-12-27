@@ -989,6 +989,8 @@ def test_migration_matches_material_fields_and_locks_down_writes():
         "submitted_by",
         "submitted_at",
         "owner_id",
+        "read_confirmation_required",
+        "read_confirmation_version",
     }
     assert columns.isdisjoint(policies.MATERIAL_FIELDS)
     assert "to_jsonb(new) - v_bookkeeping" in trigger

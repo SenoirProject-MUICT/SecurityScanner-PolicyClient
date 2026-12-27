@@ -1,7 +1,7 @@
 import { roleLabels } from '@/libs/workspaces/permissions'
 import { daysInRange } from './effective-dates'
 import { policySeverity } from './severity'
-import { getPolicyLifecycle, toDateKey } from './status'
+import { getPolicyLifecycle, isPolicyApproved, toDateKey } from './status'
 import type { Policy, PolicySeverity } from './types'
 
 export type PolicyLifecycle = ReturnType<typeof getPolicyLifecycle>
@@ -17,31 +17,48 @@ export const POLICY_SORT_OPTIONS: { value: PolicySortKey; label: string; applied
 ]
 
 export const POLICY_STATE_OPTIONS: { value: PolicyLifecycle; label: string }[] = [
-  { value: 'active', label: 'Applies now' },
-  { value: 'scheduled', label: 'Scheduled' },
-  { value: 'pending', label: 'Waiting for approval' },
-  { value: 'rejected', label: 'Changes requested' },
-  { value: 'draft', label: 'Drafts' },
+  { value: 'active', label: 'On' },
+  { value: 'scheduled', label: 'Starts' },
+  { value: 'pending', label: 'Waiting' },
+  { value: 'rejected', label: 'Sent back' },
+  { value: 'draft', label: 'Draft' },
   { value: 'inactive', label: 'Off or ended' },
 ]
 
 const severityRank: Record<PolicySeverity, number> = { low: 0, medium: 1, high: 2 }
 
-export function getLifecycleEntryLabel(policy: Policy, lifecycle: PolicyLifecycle): string {
+/** True when an approved policy's end date is before today (whether On or Off). */
+export function isPolicyEnded(policy: Policy, now = new Date()): boolean {
+  return isPolicyApproved(policy) && Boolean(policy.effectiveUntil && policy.effectiveUntil < toDateKey(now))
+}
+
+/** True when a policy can be turned on or off directly from the list. */
+export function canTogglePolicyOnList(policy: Policy, now = new Date()): boolean {
+  return isPolicyApproved(policy) && !isPolicyEnded(policy, now)
+}
+
+export function getLifecycleEntryLabel(policy: Policy, lifecycle: PolicyLifecycle, now = new Date()): string {
   switch (lifecycle) {
     case 'active':
-      return 'Applies now'
+      return 'On'
     case 'scheduled':
-      return 'Scheduled'
+      return 'Starts'
     case 'pending':
-      return 'Waiting for approval'
+      return 'Waiting'
     case 'rejected':
-      return 'Changes requested'
+      return 'Sent back'
     case 'draft':
       return 'Draft'
     case 'inactive':
-      return policy.status === 'active' && policy.effectiveUntil ? 'Ended' : 'Off'
+      return isPolicyEnded(policy, now) ? 'Ended' : 'Off'
   }
+}
+
+export function getShortStatusWord(policy: Policy, lifecycle: PolicyLifecycle, now = new Date()): string {
+  if (lifecycle === 'scheduled' && policy.effectiveFrom) {
+    return `Starts ${formatDayMonthKey(policy.effectiveFrom, now)}`
+  }
+  return getLifecycleEntryLabel(policy, lifecycle, now)
 }
 
 export function getAuthorDisplayName(policy: Pick<Policy, 'createdBy' | 'createdByName'>): string {
@@ -102,6 +119,21 @@ export function formatShortDateKey(key: string, now = new Date()): string {
   if (!date) return key
   const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric'
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year }).format(date)
+}
+
+/** Day-first short date for status spots (e.g. "1 Jan" or "1 Jan 2027"). */
+export function formatDayMonthKey(key: string, now = new Date()): string {
+  const date = parseDateKey(key)
+  if (!date) return key
+  const year = date.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year }).format(date)
+}
+
+/** Day-first full date for messages (e.g. "1 Jan 2027"). */
+export function formatFullDateKey(key: string): string {
+  const date = parseDateKey(key)
+  if (!date) return key
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
 }
 
 export function formatLifecycleDetail(policy: Policy, lifecycle: PolicyLifecycle, now = new Date()): string | null {

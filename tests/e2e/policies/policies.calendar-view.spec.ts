@@ -57,7 +57,7 @@ test.describe('policies calendar view', () => {
     const page = await team.as('admin')
     await openPolicies(page, team)
 
-    await selectStateFilter(page, 'Drafts')
+    await selectStateFilter(page, 'Draft')
     await search(page).fill('Still')
     await expect(page).toHaveURL(/status=draft/)
     await expect(page).toHaveURL(/q=Still/)
@@ -84,7 +84,7 @@ test.describe('policies calendar view', () => {
     expect(listParams.get('view')).not.toBe('calendar')
     expect(listParams.get('status')).toBe('draft')
     expect(listParams.get('q')).toBe('Still')
-    await expect(page.getByRole('button', { name: /Remove state filter Drafts/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Remove state filter Draft/ })).toBeVisible()
     await expect(search(page)).toHaveValue('Still')
     await expect(policyCard(page, 'Still drafting')).toBeVisible()
     await expect(policyCard(page, 'Already live')).toHaveCount(0)

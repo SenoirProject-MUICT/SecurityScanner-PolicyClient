@@ -353,6 +353,21 @@ def test_old_local_interval_slot_is_not_replayed_after_upgrading(tmp_path):
     )
 
 
+def test_hourly_admission_cleanup_uses_service_client(tmp_path, monkeypatch):
+    scheduler, clock, workers = harness(tmp_path, datetime(2026, 12, 28, 2, 59))
+    clock.advance(60)
+    scheduler.tick()
+    assert names(workers).count("purge_auth_admissions") == 1
+    from policydesk_api.jobs import purge_auth_admissions
+
+    admin = Mock()
+    monkeypatch.setattr(runtime, "state_directory", lambda: tmp_path)
+    monkeypatch.setattr(purge_auth_admissions, "get_admin_client", lambda: admin)
+    assert purge_auth_admissions.main() == 0
+    admin.rpc.assert_called_once_with("purge_auth_admissions")
+    admin.rpc.return_value.execute.assert_called_once_with()
+
+
 def test_the_email_sender_is_started_once_and_left_running(tmp_path):
     scheduler, clock, _ = harness(tmp_path, datetime(2026, 12, 28, 12))
     scheduler.tick()
