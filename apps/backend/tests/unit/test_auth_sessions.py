@@ -13,6 +13,7 @@ from policydesk_api.api import dependencies
 from policydesk_api.api.v1.routes import auth
 from policydesk_api.core import supabase
 from policydesk_api.main import app
+from policydesk_api.services import admission
 
 AUTH = "/api/v1/auth"
 DEVICES = AUTH + "/me/sessions"
@@ -47,6 +48,7 @@ def api(monkeypatch):
     monkeypatch.setattr(dependencies, "create_user_client", lambda _: client)
     monkeypatch.setattr(supabase, "get_admin_client", lambda **kwargs: SimpleNamespace(rpc=rpc))
     monkeypatch.setattr(auth, "_own_avatar_url", lambda *_: None)
+    monkeypatch.setattr(admission, "registration_open", lambda: True)
     state.client = TestClient(app, headers={"Authorization": f"Bearer {token()}"})
     return state
 

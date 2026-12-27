@@ -15,6 +15,7 @@ from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
+from policydesk_api.core.errors import CodedError
 from policydesk_api.core.permissions import ASSIGNABLE_ROLES, OWNER, REVIEWER, SECURITY_ADMIN
 from policydesk_api.core.picture_links import banner_fields
 from policydesk_api.core.supabase import get_admin_client
@@ -32,14 +33,6 @@ class AlreadyMemberError(HTTPException):
     def __init__(self, workspace_id: str) -> None:
         super().__init__(status_code=409, detail="You already belong to this workspace.")
         self.workspace_id = workspace_id
-
-
-class CodedError(HTTPException):
-    """A refusal whose body also carries a stable code for the app."""
-
-    def __init__(self, status_code: int, code: str, detail: str) -> None:
-        super().__init__(status_code=status_code, detail=detail)
-        self.code = code
 
 
 # The one owner per workspace cannot be removed or demoted; ownership moves

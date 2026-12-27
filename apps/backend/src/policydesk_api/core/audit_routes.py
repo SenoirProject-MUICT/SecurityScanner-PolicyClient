@@ -197,6 +197,7 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     # The whole installation
     "POST /setup/verify-code": _PLATFORM,
     "POST /setup/claim": _PLATFORM,
+    "POST /setup/owner-account": _PLATFORM,
     "POST /me/ownership-offer/{transfer_id}/accept": _PLATFORM,
     "POST /me/ownership-offer/{transfer_id}/decline": _PLATFORM,
     "POST /updates": _PLATFORM,

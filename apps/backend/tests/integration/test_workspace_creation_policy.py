@@ -75,9 +75,9 @@ def test_an_upgraded_server_still_lets_everyone_create(person, db):
 def test_closed_registration_limits_who_creates_a_workspace(
     platform_owner, person, db, flags, open_registration, anyone, member_may
 ):
+    member = person("Member")  # before closing: no new account is admitted afterwards
     flags(OPEN, open_registration)
     flags(ANYONE, anyone)
-    member = person("Member")
 
     response = member.members("create-workspace", name="Members own")
 
