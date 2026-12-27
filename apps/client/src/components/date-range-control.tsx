@@ -50,6 +50,8 @@ type DraftState = {
 }
 
 const WIDE_DESKTOP_QUERY = '(min-width: 1100px)'
+// Passing onSelect keeps react-day-picker controlled by our `selected` prop while onDayClick handles draft updates.
+const KEEP_CONTROLLED = () => {}
 
 function createInitialDraft(value: ChartRangeSelection): DraftState {
   if (value.range === 'custom' && value.from && value.to) {
@@ -296,6 +298,7 @@ function DateRangePanel({
     <Calendar
       mode="single"
       selected={selectedFrom}
+      onSelect={KEEP_CONTROLLED}
       onDayClick={handleDayClick}
       month={month}
       onMonthChange={setMonth}
@@ -313,6 +316,7 @@ function DateRangePanel({
     <Calendar
       mode="range"
       selected={selectedFrom ? { from: selectedFrom, to: selectedTo } : undefined}
+      onSelect={KEEP_CONTROLLED}
       onDayClick={handleDayClick}
       month={month}
       onMonthChange={setMonth}
@@ -414,7 +418,7 @@ function DateRangePanel({
       </div>
 
       <div className="date-control-main">
-        {calendar}
+        <div className="date-control-calendar-scroll">{calendar}</div>
         <div className="date-control-footer">
           <div className="date-control-summary">
             <p>{summary}</p>

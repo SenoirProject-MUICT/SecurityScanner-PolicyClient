@@ -244,6 +244,45 @@ test.describe('DateRangeControl desktop', () => {
     }
   })
 
+  test('updates highlighted days immediately on mode changes and custom picks @regression', async ({ page }) => {
+    await page.clock.install({ time: FIXED_TIME })
+    await page.goto(`${harness.url}/?minDay=${MIN_DAY}`)
+
+    await page.locator('.date-control-trigger').click()
+    const dialog = page.getByRole('dialog', { name: 'Choose dates' })
+    await expect(dialog).toBeVisible()
+
+    // Initial Last 30 days highlight starts at 28 Nov and ends at 27 Dec
+    await expect(dialog.locator('.day.range_start:not(.rdp-hidden) .day_button')).toHaveText('28')
+    await expect(dialog.locator('.day.range_end:not(.rdp-hidden) .day_button')).toHaveText('27')
+
+    // Switching to From and to clears the old highlight immediately
+    await dialog.getByRole('button', { name: 'From and to', exact: true }).click()
+    await expect(dialog.locator('.day:not(.rdp-hidden):is(.range_start, .range_end, .range_middle)')).toHaveCount(0)
+
+    // Picking 1 Dec and 10 Dec highlights exactly 1 to 10 Dec (not 28 Nov to 10 Dec)
+    await dialog.getByRole('button', { name: /December 1st, 2026|1 December 2026|December 1, 2026/i }).click()
+    await dialog.getByRole('button', { name: /December 10th, 2026|10 December 2026|December 10, 2026/i }).click()
+    await expect(dialog.locator('.day.range_start:not(.rdp-hidden) .day_button')).toHaveText('1')
+    await expect(dialog.locator('.day.range_end:not(.rdp-hidden) .day_button')).toHaveText('10')
+    await expect(dialog.locator('.day.range_middle:not(.rdp-hidden)')).toHaveCount(8)
+    await expect(dialog.locator('.day.range_start:not(.rdp-hidden)')).toHaveCount(1)
+    await expect(dialog.locator('.day.range_end:not(.rdp-hidden)')).toHaveCount(1)
+
+    // Switching to One day clears the old range highlight
+    await dialog.getByRole('button', { name: 'One day', exact: true }).click()
+    await expect(dialog.locator('.day:not(.rdp-hidden):is(.selected, .range_start, .range_end, .range_middle)')).toHaveCount(0)
+
+    // Picking 24 Dec highlights only 24 Dec
+    await dialog.getByRole('button', { name: /December 24th, 2026|24 December 2026|December 24, 2026/i }).click()
+    await expect(dialog.locator('.day.selected:not(.rdp-hidden) .day_button')).toHaveText('24')
+    await expect(dialog.locator('.day.selected:not(.rdp-hidden)')).toHaveCount(1)
+
+    // Switching back to From and to clears the single-day highlight
+    await dialog.getByRole('button', { name: 'From and to', exact: true }).click()
+    await expect(dialog.locator('.day:not(.rdp-hidden):is(.selected, .range_start, .range_end, .range_middle)')).toHaveCount(0)
+  })
+
   test('passes accessibility checks closed and open in light and dark mode @regression @a11y', async ({ page }) => {
     await page.clock.install({ time: FIXED_TIME })
     for (const theme of ['light', 'dark']) {
@@ -343,5 +382,51 @@ test.describe('DateRangeControl phone', () => {
       expect(Math.abs(firstCenter - headerCenters[check.firstCol]), `${check.caption} day 1 center`).toBeLessThanOrEqual(2)
       expect(Math.abs(lastCenter - headerCenters[check.lastCol]), `${check.caption} day ${check.lastDay} center`).toBeLessThanOrEqual(2)
     }
+  })
+})
+
+test.describe('DateRangeControl sideways phone', () => {
+  test.use({ timezoneId: 'Asia/Bangkok', viewport: { width: 844, height: 390 }, hasTouch: true })
+
+  test('keeps title, Close, Back, Cancel and Show reachable with scrolling at 844x390 @mobile', async ({ page }) => {
+    await page.clock.install({ time: FIXED_TIME })
+    await page.goto(`${harness.url}/?minDay=${MIN_DAY}`)
+
+    await page.locator('.date-control-trigger').click()
+    const listSheet = page.getByRole('dialog', { name: 'Choose dates' })
+    await expect(listSheet).toBeVisible()
+    await page.evaluate(() => Promise.all(document.getAnimations({ subtree: true }).map((a) => a.finished)))
+
+    const checkInsideViewport = async (locator: ReturnType<typeof page.locator>, label: string) => {
+      const box = await locator.boundingBox()
+      expect(box, label).not.toBeNull()
+      expect(box!.y, `${label} top`).toBeGreaterThanOrEqual(0)
+      expect(box!.y + box!.height, `${label} bottom`).toBeLessThanOrEqual(390)
+    }
+
+    await checkInsideViewport(listSheet, 'list sheet')
+    await checkInsideViewport(listSheet.getByText('Choose dates'), 'list title')
+    await checkInsideViewport(listSheet.getByRole('button', { name: 'Close' }), 'list Close')
+
+    // Scroll to reach From and to inside the list sheet
+    const fromAndTo = listSheet.getByRole('button', { name: 'From and to', exact: true })
+    await fromAndTo.scrollIntoViewIfNeeded()
+    await fromAndTo.click()
+
+    const calSheet = page.getByRole('dialog', { name: 'From and to' })
+    await expect(calSheet).toBeVisible()
+    await page.evaluate(() => Promise.all(document.getAnimations({ subtree: true }).map((a) => a.finished)))
+
+    await checkInsideViewport(calSheet, 'calendar sheet')
+    await checkInsideViewport(calSheet.getByRole('heading', { name: 'From and to' }), 'calendar title')
+    await checkInsideViewport(calSheet.getByRole('button', { name: 'Back' }), 'calendar Back')
+    await checkInsideViewport(calSheet.getByRole('button', { name: 'Close' }), 'calendar Close')
+    await checkInsideViewport(calSheet.getByRole('button', { name: 'Cancel' }), 'calendar Cancel')
+    await checkInsideViewport(calSheet.getByRole('button', { name: 'Show' }), 'calendar Show')
+
+    // Month arrows and days are reachable via scrolling
+    const prevArrow = calSheet.getByRole('button', { name: /previous month/i })
+    await prevArrow.scrollIntoViewIfNeeded()
+    await checkInsideViewport(prevArrow, 'previous month arrow')
   })
 })

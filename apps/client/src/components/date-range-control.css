@@ -301,8 +301,12 @@
 }
 
 .date-control-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
   gap: 0;
-  padding: 8px 20px calc(20px + env(safe-area-inset-bottom));
+  padding: 8px 20px calc(16px + env(safe-area-inset-bottom));
   background: var(--surface-raised);
   border-top: 1px solid var(--border-default);
   border-radius: 18px 18px 0 0;
@@ -311,6 +315,7 @@
 
 .date-control-sheet-header {
   display: flex;
+  flex: 0 0 auto;
   min-height: 44px;
   align-items: center;
   gap: 4px;
@@ -369,7 +374,11 @@
   }
 
   .date-control-panel {
-    display: block;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .date-control-panel.is-list .date-control-main,
@@ -378,7 +387,11 @@
   }
 
   .date-control-quick {
-    padding: 4px 0 0;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 4px 10px 0;
     margin: 0 -10px;
     border-right: 0;
   }
@@ -398,12 +411,25 @@
   }
 
   .date-control-main {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
     padding: 0;
+  }
+
+  .date-control-calendar-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .date-control-calendar {
     margin-inline: auto;
     width: 100%;
+    max-width: 420px;
   }
 
   .date-control-calendar .month,
@@ -433,8 +459,11 @@
   }
 
   .date-control-footer {
+    flex: 0 0 auto;
     flex-wrap: wrap;
-    gap: 12px;
+    gap: 10px;
+    margin-top: 8px;
+    padding-top: 10px;
   }
 
   .date-control-summary {
@@ -448,5 +477,27 @@
   .date-control-action {
     flex: 1;
     height: 44px;
+  }
+}
+
+/* Short sideways phones keep the footer on one row so more calendar weeks stay visible. */
+@media (max-height: 480px) and (pointer: coarse) {
+  .date-control-footer {
+    flex-wrap: nowrap;
+    gap: 16px;
+  }
+
+  .date-control-summary {
+    width: auto;
+    flex: 1 1 auto;
+  }
+
+  .date-control-actions {
+    width: auto;
+  }
+
+  .date-control-action {
+    flex: 0 0 auto;
+    min-width: 88px;
   }
 }
