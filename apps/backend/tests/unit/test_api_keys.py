@@ -720,6 +720,7 @@ def test_management_routes_take_a_session_and_refuse_an_api_key(table, roles, mo
     from policydesk_api.api import dependencies
     from policydesk_api.main import app
 
+    monkeypatch.setattr(dependencies.sessions, "require_live", lambda *args: "session")
     good = session_token("owner")
     seen: list[str] = []
 

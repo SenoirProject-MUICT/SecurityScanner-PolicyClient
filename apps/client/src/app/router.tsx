@@ -3,7 +3,8 @@ import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, replace, u
 import { RouterProvider } from 'react-router/dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
-import { initializeAuthStore, useAuth } from '@/stores/auth-store'
+import { authService } from '@/libs/auth'
+import { initializeAuthStore, useAuth, useAuthStore } from '@/stores/auth-store'
 import { AppShell } from '@/components/app-shell'
 import { WorkspaceLoading } from '@/components/workspace-loading'
 import { useWorkspaceRole, useWorkspaces } from '@/libs/workspaces/hooks'
@@ -115,7 +116,7 @@ function redirectAppSettings({ params: { workspaceId = '' }, request }: LoaderFu
 
 export function AppRouter() { return <RouterProvider router={router} /> }
 
-function RouteErrorPage() {
+function RouteErrorPage({ sessionUnavailable = false }: { sessionUnavailable?: boolean }) {
   const error = useRouteError()
   const navigate = useNavigate()
   const status = isRouteErrorResponse(error) ? `ERROR ${error.status}` : 'TEMPORARY ISSUE'
@@ -124,18 +125,26 @@ function RouteErrorPage() {
     <section className="route-error-content" aria-labelledby="route-error-title">
       <p className="route-error-eyebrow">ZENTRA <span aria-hidden="true">/</span> {status}</p>
       <h1 id="route-error-title">This page couldn’t load.</h1>
-      <p className="route-error-description">Something interrupted the page while it was opening. Try again, or return to your workspace and continue from there.</p>
+      <p className="route-error-description">{sessionUnavailable
+        ? 'Zentra couldn’t check your session. Try again or sign out on this device.'
+        : 'Something interrupted the page while it was opening. Try again, or return to your workspace and continue from there.'}</p>
       <div className="route-error-actions">
         <Button className="primary-action" onClick={() => window.location.reload()}>Try again</Button>
-        <Button variant="outline" onClick={() => navigate('/')}>Return to workspaces</Button>
+        {sessionUnavailable
+          ? <Button variant="outline" onClick={() => {
+            // The auth service clears this device even if the server is unreachable.
+            void authService.signOut().catch(() => {}).finally(() => navigate('/login', { replace: true }))
+          }}>Sign out</Button>
+          : <Button variant="outline" onClick={() => navigate('/')}>Return to workspaces</Button>}
       </div>
     </section>
   </main>
 }
 
 function AuthRoot() {
+  const unavailable = useAuthStore(state => state.unavailable)
   useEffect(() => { void initializeAuthStore() }, [])
-  return <SetupGate><Outlet /></SetupGate>
+  return <SetupGate>{unavailable ? <RouteErrorPage sessionUnavailable /> : <Outlet />}</SetupGate>
 }
 
 /**

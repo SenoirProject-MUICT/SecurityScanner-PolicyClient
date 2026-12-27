@@ -104,3 +104,23 @@ def test_a_successful_change_verifies_then_updates_the_signed_in_account(client,
         {"email": "user-1@example.com", "password": "current-password"},
     )
     assert calls["update"] == ("PUT", "/admin/users/user-1", {"password": "new-password-1"})
+
+
+def test_refused_update_discards_the_password_check_session(client, monkeypatch):
+    calls = []
+
+    async def check(method, path, *, json=None, access_token=None):
+        if access_token:
+            calls.append((path, access_token))
+        return {"access_token": "temporary"}
+
+    async def refuse(*args, **kwargs):
+        raise HTTPException(422, "Password refused")
+
+    monkeypatch.setattr(auth_routes, "_auth_request", check)
+    monkeypatch.setattr(auth_routes, "_admin_auth_request", refuse)
+    response = client.post(
+        CHANGE, json={"currentPassword": "old-password", "newPassword": "new-password"}
+    )
+    assert response.status_code == 422
+    assert calls == [("/logout?scope=local", "temporary")]

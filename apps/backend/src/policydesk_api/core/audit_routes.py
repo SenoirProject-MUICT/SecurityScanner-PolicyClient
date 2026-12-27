@@ -74,6 +74,8 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /auth/sign-up": NotAudited("Creates an account, which is in no workspace yet."),
     "POST /auth/refresh": _SESSION,
     "POST /auth/sign-out": _SESSION,
+    "DELETE /auth/me/sessions/others": _SESSION,
+    "DELETE /auth/me/sessions/{id}": _SESSION,
     # A new name is recorded in each workspace the person is active in.
     "PATCH /auth/me": ("member.renamed",),
     "POST /auth/me/password": _PERSONAL,
