@@ -33,6 +33,7 @@ class FakeDatabase:
         self.settings = {"active_service_id": None, "generation": 1}
         self.calls: list[tuple[str, dict]] = []
         self.result: dict | None = None
+        self.tests: dict[str, dict] = {}
         self.after_a_read = lambda: None
 
     def _read(self, value):
@@ -45,10 +46,15 @@ class FakeDatabase:
     def service(self, service_id):
         return self.rows.get(service_id)
 
+    def test(self, test_id):
+        return self.tests.get(test_id)
+
     def rpc(self, function, **params):
         self.calls.append((function, params))
         if self.result:
             return self.result
+        if function == "start_email_test":
+            return queued_test(params["p_service"], revision=params["p_revision"])
         if function != "save_email_service":
             return {"result": "ok"}
         service_id = params["p_id"] or str(uuid.uuid4())
@@ -64,6 +70,19 @@ class FakeDatabase:
         return dict(self.rows[service_id])
 
 
+def queued_test(service_id, **changes) -> dict:
+    return {
+        "id": str(uuid.UUID(int=7)),
+        "service_id": service_id,
+        "revision": 1,
+        "generation": 1,
+        "state": "queued",
+        "failure_code": None,
+        "updated_at": "2027-01-07T00:00:00+00:00",
+        "valid_until": None,
+    } | changes
+
+
 @pytest.fixture
 def database(monkeypatch, settings_env):
     settings_env(
@@ -72,7 +91,7 @@ def database(monkeypatch, settings_env):
         app_base_url="https://zentra.example.com",
     )
     fake = FakeDatabase()
-    for name in ("overview", "service", "rpc"):
+    for name in ("overview", "service", "rpc", "test"):
         monkeypatch.setattr(repository, name, getattr(fake, name))
     return fake
 
@@ -124,6 +143,12 @@ ROUTES = [
     ("PATCH", f"/services/{uuid.UUID(int=1)}", {"currentPassword": PASSWORD, "revision": 1}),
     ("DELETE", f"/services/{uuid.UUID(int=1)}", None),
     ("PUT", "/active", {"serviceId": None, "generation": 1}),
+    (
+        "POST",
+        f"/services/{uuid.UUID(int=1)}/tests",
+        {"currentPassword": PASSWORD, "revision": 1, "generation": 1},
+    ),
+    ("GET", f"/tests/{uuid.UUID(int=7)}", None),
 ]
 
 
@@ -565,3 +590,183 @@ def test_a_database_failure_says_nothing_about_what_was_sent(client, database, m
 
     assert (response.status_code, response.json()["code"]) == (503, "temporarily_unavailable")
     assert SECRET not in caplog.text and "credential_ciphertext" not in caplog.text
+
+
+KEY = str(uuid.UUID(int=99))
+TEST_BODY = {"currentPassword": PASSWORD, "revision": 1, "generation": 1}
+
+
+UNSAVED = str(uuid.UUID(int=1))
+
+
+def send_test(client, service_id=UNSAVED, body=None, key=KEY):
+    headers = {"Idempotency-Key": key} if key else {}
+    return client.post(
+        f"{BASE}/services/{service_id}/tests", json=body or TEST_BODY, headers=headers
+    )
+
+
+def test_a_test_email_is_queued_for_the_owners_own_address(client, database):
+    service = add(client, brevo())
+    database.calls.clear()
+
+    response = send_test(client, service["id"])
+
+    assert response.status_code == 202, response.text
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {
+        "id": str(uuid.UUID(int=7)),
+        "serviceId": service["id"],
+        "revision": 1,
+        "generation": 1,
+        "delivery": {
+            "state": "queued",
+            "failureCode": None,
+            "updatedAt": "2027-01-07T00:00:00+00:00",
+        },
+        "validUntil": None,
+    }
+    [(function, params)] = database.calls
+    assert function == "start_email_test"
+    assert (params["p_actor"], params["p_service"], params["p_key"]) == (
+        "owner-1",
+        service["id"],
+        KEY,
+    )
+    assert "owner-1@example.com" not in params["p_payload"]
+    assert email_services.decrypt_payload(params["p_payload"]) == {"to": "owner-1@example.com"}
+    assert (params["p_tests_per_hour"], params["p_daily_limit"], params["p_queue_limit"]) == (
+        3,
+        250,
+        1000,
+    )
+
+
+@pytest.mark.parametrize("field", ["to", "email", "recipient", "subject"])
+def test_a_request_cannot_choose_who_the_test_goes_to_or_what_it_says(client, database, field):
+    response = send_test(client, body=TEST_BODY | {field: "eve@example.net"})
+
+    assert (response.status_code, response.json()["code"]) == (422, "validation_error")
+    assert database.calls == []
+
+
+@pytest.mark.parametrize("key", [None, "not-a-uuid"])
+def test_a_test_email_needs_an_idempotency_key(client, database, key):
+    response = send_test(client, key=key)
+
+    assert (response.status_code, response.json()["code"]) == (422, "validation_error")
+    assert database.calls == []
+
+
+def test_a_test_email_needs_the_current_password(client, database):
+    response = send_test(client, body=TEST_BODY | {"currentPassword": "wrong-password"})
+
+    assert (response.status_code, response.json()["code"]) == (400, "current_password_incorrect")
+    assert database.calls == []
+
+
+@pytest.mark.parametrize("base_url", ["http://203.0.113.5", "http://zentra.example.com"])
+def test_a_test_email_needs_https(client, database, settings_env, base_url):
+    settings_env(app_base_url=base_url)
+
+    response = send_test(client)
+
+    assert (response.status_code, response.json()["code"]) == (409, "https_required")
+    assert database.calls == []
+
+
+@pytest.mark.parametrize(
+    "result,status,code",
+    [
+        ({"result": "missing"}, 404, "service_not_found"),
+        ({"result": "revision_conflict"}, 409, "revision_conflict"),
+        ({"result": "generation_conflict"}, 409, "generation_conflict"),
+        ({"result": "idempotency_conflict"}, 409, "idempotency_conflict"),
+        ({"result": "forbidden"}, 403, "forbidden"),
+        ({"result": "test_limit", "retry_after": 1200}, 429, "rate_limited"),
+        ({"result": "daily_limit", "retry_after": 3600}, 429, "rate_limited"),
+        ({"result": "queue_full", "retry_after": 60}, 429, "rate_limited"),
+    ],
+)
+def test_a_refused_test_has_a_stable_code(client, database, result, status, code):
+    database.result = result
+
+    response = send_test(client)
+
+    assert (response.status_code, response.json()["code"]) == (status, code)
+    if status == 429:
+        assert response.headers["retry-after"] == str(result["retry_after"])
+
+
+def test_a_test_result_is_read_back_without_the_address(client, database):
+    service_id = str(uuid.UUID(int=1))
+    database.tests[str(uuid.UUID(int=7))] = queued_test(
+        service_id,
+        state="failed",
+        failure_code="auth_failed",
+        requested_by="owner-1",
+        requested_by_name="Ada",
+    )
+
+    response = client.get(f"{BASE}/tests/{uuid.UUID(int=7)}")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["delivery"]["failureCode"] == "auth_failed"
+    assert set(response.json()) == {
+        "id",
+        "serviceId",
+        "revision",
+        "generation",
+        "delivery",
+        "validUntil",
+    }
+    assert client.get(f"{BASE}/tests/{uuid.UUID(int=8)}").status_code == 404
+    assert client.get(f"{BASE}/tests/{uuid.UUID(int=8)}").json()["code"] == "test_not_found"
+
+
+def test_settings_name_the_service_that_cannot_send(client, database):
+    service = add(client, brevo(label="Company mail"))
+    database.settings["active_service_id"] = service["id"]
+
+    answer = client.get(BASE).json()
+    assert (answer["lastSentAt"], answer["failing"]) == (None, None)
+
+    database.rows[service["id"]] |= {
+        "last_sent_at": "2027-01-06T10:00:00+00:00",
+        "failed_at": "2027-01-07T10:00:00+00:00",
+        "failure_code": "auth_failed",
+    }
+    answer = client.get(BASE).json()
+
+    assert answer["lastSentAt"] == "2027-01-06T10:00:00+00:00"
+    assert answer["failing"] == {
+        "serviceId": service["id"],
+        "provider": "brevo",
+        "label": "Company mail",
+        "reason": "auth_failed",
+        "since": "2027-01-07T10:00:00+00:00",
+    }
+
+    database.settings["active_service_id"] = None  # Turned off: nothing is failing.
+    answer = client.get(BASE).json()
+    assert (answer["lastSentAt"], answer["failing"]) == (None, None)
+
+
+def test_a_service_whose_key_cannot_be_read_is_failing(client, database, settings_env):
+    service = add(client, brevo())
+    database.settings["active_service_id"] = service["id"]
+
+    settings_env(supabase_service_role_key="another-service-key")
+
+    assert client.get(BASE).json()["failing"]["reason"] == "credentials_unavailable"
+
+
+@pytest.mark.parametrize(
+    "action,summary",
+    [
+        ("email.test_sent", "Sent a test email."),
+        ("email.test_failed", "A test email could not be sent."),
+    ],
+)
+def test_the_platform_audit_log_words_a_test_email(action, summary):
+    assert administration._audit_summary({"action": action}) == summary

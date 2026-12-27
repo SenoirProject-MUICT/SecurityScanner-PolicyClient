@@ -19,6 +19,7 @@ ACTIONS = frozenset(
     """
     policy.created policy.edited policy.submitted policy.approved policy.rejected policy.published
     policy.moved_to_draft policy.turned_on policy.turned_off policy.deleted policy.exported
+    policy.read_confirmation_turned_on policy.read_confirmation_turned_off
     label.created label.edited label.deleted label.merged label.policies_changed
     member.invited member.invite_cancelled member.joined member.invite_declined member.role_changed
     member.disabled member.enabled member.removed member.left member.ownership_transferred
@@ -105,6 +106,13 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /policies/{policy_id}/reject": ("policy.rejected",),
     "DELETE /policies/{policy_id}": ("policy.deleted",),
     "POST /policies/export": ("policy.exported",),
+    "PATCH /policies/{policy_id}/read-confirmation": (
+        "policy.read_confirmation_turned_on",
+        "policy.read_confirmation_turned_off",
+    ),
+    "POST /policies/{policy_id}/read-confirmation/confirm": NotAudited(
+        "A member's own read confirmation is recorded in policy_read_confirmations, not the workspace audit log."
+    ),
     "POST /labels": ("label.created",),
     "PATCH /labels/{label_id}": ("label.edited",),
     "DELETE /labels/{label_id}": ("label.deleted",),
@@ -204,6 +212,7 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /platform/email/services": _PLATFORM,
     "PATCH /platform/email/services/{service_id}": _PLATFORM,
     "DELETE /platform/email/services/{service_id}": _PLATFORM,
+    "POST /platform/email/services/{service_id}/tests": _PLATFORM,
     "PUT /platform/email/active": _PLATFORM,
 }
 

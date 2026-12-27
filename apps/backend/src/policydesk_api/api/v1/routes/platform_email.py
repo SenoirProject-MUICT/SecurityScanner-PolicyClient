@@ -1,8 +1,10 @@
-"""The Platform owner's email service settings. No route here sends email."""
+"""The Platform owner's email service settings. A test email is only queued here; the sender job
+delivers it."""
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -10,7 +12,12 @@ from starlette.concurrency import run_in_threadpool
 
 from policydesk_api.api.dependencies import AuthenticatedUser, PlatformOwner
 from policydesk_api.api.v1.routes.platform import password_matches
-from policydesk_api.schemas.email import ActiveEmailService, EmailServiceChange, NewEmailService
+from policydesk_api.schemas.email import (
+    ActiveEmailService,
+    EmailServiceChange,
+    NewEmailService,
+    TestEmailRequest,
+)
 from policydesk_api.services import administration, email_services
 from policydesk_api.services.email_services import EmailError
 
@@ -97,6 +104,26 @@ def delete_email_service(service_id: UUID, user: PlatformOwner) -> Response:
     administration.limit_write(user)
     email_services.delete(user, str(service_id))
     return Response(status_code=204)
+
+
+@router.post("/services/{service_id}/tests", status_code=202)
+async def send_test_email(
+    service_id: UUID,
+    payload: TestEmailRequest,
+    request: Request,
+    user: PlatformOwner,
+    idempotency_key: Annotated[UUID, Header()],
+) -> dict:
+    email_services.require_https()
+    await _confirm_password(user, payload.current_password.get_secret_value(), request)
+    return await run_in_threadpool(
+        email_services.start_test, user, str(service_id), payload, str(idempotency_key)
+    )
+
+
+@router.get("/tests/{test_id}")
+def get_test_email(test_id: UUID, user: PlatformOwner) -> dict:
+    return email_services.get_test(str(test_id))
 
 
 @router.put("/active")

@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     # Protects saved SMTP logins and keys. Unset, they use the join-code or service role key.
     email_encryption_key: str = ""
     app_base_url: str = "http://localhost:5173"
+    # Sending email, counted in the database: waiting at once, queued in a day, tests by one owner.
+    email_queue_limit: int = 1000
+    email_daily_limit: int = 250
+    email_tests_per_hour: int = 3
     # Where GitHub and the browser reach this API; used for the GitHub App's callback and webhook URLs.
     api_base_url: str = "http://localhost:8000"
     github_app_id: str = ""

@@ -43,7 +43,33 @@ REGISTRY: tuple[FlagSpec, ...] = (
     ),
 )
 
-REGISTRY_BY_KEY: dict[str, FlagSpec] = {spec.key: spec for spec in REGISTRY}
+# Registration settings. The database reads them live where it enforces them, so they are never part
+# of the cached feature map. Their defaults say what a missing row means there.
+REGISTRATION: tuple[FlagSpec, ...] = (
+    FlagSpec(
+        key="openRegistration",
+        name="Open registration",
+        description="Anyone can create an account.",
+        off_effect="While off, new people need an invite link or join code.",
+        default=True,
+    ),
+    FlagSpec(
+        key="allowWorkspaceCreationWhenClosed",
+        name="Everyone can create workspaces",
+        description="Signed-in people can create workspaces while registration is closed.",
+        off_effect="While off and registration is closed, only you can create workspaces.",
+        default=False,
+    ),
+)
+# Set to True to offer them to the Platform owner, once sign-up and its screens follow them.
+OFFER_REGISTRATION_SWITCHES = False
+
+
+def _offered() -> dict[str, FlagSpec]:
+    """The switches the Platform owner can see and change."""
+    registration = REGISTRATION if OFFER_REGISTRATION_SWITCHES else ()
+    return {spec.key: spec for spec in (*REGISTRY, *registration)}
+
 
 _lock = Lock()
 _cached_features: tuple[float, dict[str, bool]] | None = None
@@ -76,7 +102,7 @@ def _overrides_map() -> dict[str, dict]:
 def list_platform_flags() -> list[dict]:
     overrides = _overrides_map()
     items: list[dict] = []
-    for spec in REGISTRY:
+    for spec in _offered().values():
         row = overrides.get(spec.key)
         enabled = bool(row["enabled"]) if row is not None else spec.default
         items.append(
@@ -123,8 +149,16 @@ def get_features() -> dict[str, bool]:
     return dict(values)
 
 
+def can_create_workspace(user_id: str) -> bool:
+    """Read live: a stale or assumed yes must never open a closed installation."""
+    try:
+        return repository.rpc("can_create_workspace", p_user_id=user_id) is True
+    except (APIError, httpx.HTTPError, RuntimeError):
+        return False
+
+
 def set_flag(user: AuthenticatedUser, key: str, enabled: bool, note: str | None = None) -> dict:
-    spec = REGISTRY_BY_KEY.get(key)
+    spec = _offered().get(key)
     if spec is None:
         raise HTTPException(404, "Feature flag not found.")
     cleaned_note = sanitize_note(note)
@@ -152,7 +186,4 @@ def set_flag(user: AuthenticatedUser, key: str, enabled: bool, note: str | None 
 
 
 def flag_display_name(key: str | None) -> str | None:
-    if not key:
-        return None
-    spec = REGISTRY_BY_KEY.get(key)
-    return spec.name if spec else None
+    return next((spec.name for spec in (*REGISTRY, *REGISTRATION) if spec.key == key), None)

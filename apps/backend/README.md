@@ -49,6 +49,16 @@ Without `VERIFY_SUPABASE_WORKDIR`, a bare `pytest` in `apps/backend` runs the un
 
 A test marked `xfail(reason="BUG: …")` describes the correct behaviour of a known, unfixed bug. Fixing the bug makes the run fail until the marker is removed.
 
+### Auth admission compatibility
+
+`tests/integration/test_auth_admission.py` checks Auth `v2.199.0` with the pinned Supabase CLI. It starts a separate project on ports 16320–16324 (`PD_ADMISSION_PORT_BASE`) for the upgrade and enforcement checks. The normal stack keeps its current signup and seed behavior.
+
+At registration cutover, drain account creation, install the live checks for each admission purpose, and move writers to reserved admin creation. Before reopening traffic, set `zentra_admission.settings.enforced` to true as the database owner, disable native signup and anonymous access in `[auth]` (`enable_signup` and `enable_anonymous_sign_ins`), and verify the gateway and Auth settings. Keep traffic closed if verification fails. The separate password change rollout enables `[auth.email] require_current_password` once the writer sends the current password.
+
+The hourly `purge_auth_admissions` job runs even when enforcement is off. It removes expired email addresses and keeps used reservations for 24 hours after consumption.
+
+Enforcement blocks ordinary account imports and data-only restores that insert Auth users. Keep traffic closed during an offline restore, pause writers and jobs, and check the enforcement setting before reopening traffic. A database rebuilt from migrations starts with enforcement off.
+
 ## Local development
 
 Follow [Install and run Zentra](../../docs/install.md); from the repository root it is one command:
@@ -63,7 +73,7 @@ The API is available at `http://127.0.0.1:8000`; interactive docs are at `/docs`
 
 The client only needs `VITE_API_BASE_URL`; it does not need Supabase credentials. Set `POLICYDESK_CORS_ORIGINS` to a JSON array for multiple allowed origins, for example `["http://localhost:5173","https://app.example.com"]`. Never place the service role key in the client environment.
 
-The Platform owner saves email (SMTP) services under `/api/v1/platform/email`: several can be kept, one is in use, and switching to a service needs a successful test of it. Nothing sends email yet. Saving a service needs `POLICYDESK_APP_BASE_URL` to be an https address or one on this computer (otherwise `409 https_required`); listing, deleting and turning off work either way. A new server name for an `other` service needs its username and key again. The SMTP login and key are encrypted with `POLICYDESK_EMAIL_ENCRYPTION_KEY` (the join-code key or service role key if unset) and are never returned. Set the dedicated key to a stable random secret and back it up; adding it later keeps saved services readable.
+The Platform owner saves email (SMTP) services under `/api/v1/platform/email`: several can be kept, one is in use, and switching to a service needs a successful test of it. `POST …/services/{id}/tests` (current password, revision, generation and an `Idempotency-Key` header) queues one test email to the signed-in owner's own address, and `GET …/tests/{testId}` says how it went; three an hour. Test emails are the only email sent so far. `GET /platform/email` also answers `lastSentAt` and `failing` (which saved service could not send, and a short reason code) for the service in use. Queued email is delivered by the [job runner](#scheduled-jobs), so it must be running. It connects only to public addresses, checked on every attempt, needs TLS 1.2 or later with a valid certificate before it signs in, and tries at most five times (a test once). The queue keeps addresses encrypted and drops them when an email is sent or dropped; switching or turning email off drops what was waiting. `POLICYDESK_EMAIL_DAILY_LIMIT` (250) and `POLICYDESK_EMAIL_QUEUE_LIMIT` (1000) bound it. Saving or testing a service needs `POLICYDESK_APP_BASE_URL` to be an https address or one on this computer (otherwise `409 https_required`); listing, deleting and turning off work either way. A new server name for an `other` service needs its username and key again. The SMTP login and key are encrypted with `POLICYDESK_EMAIL_ENCRYPTION_KEY` (the join-code key or service role key if unset) and are never returned. Set the dedicated key to a stable random secret and back it up; adding it later keeps saved services readable.
 
 Workspace join codes are hashed for validation and encrypted for owner-only reveal. Set `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY` to a stable random secret in each backend environment; if omitted, the service role key is used to derive the encryption key. Keep this secret stable so previously created codes can still be revealed. Apply the `20261020000000_workspace_join_code_recovery.sql` migration before using code reveal in an existing database. Codes created before the migration cannot be recovered because only their hashes were stored.
 
@@ -138,12 +148,14 @@ If the backend package is installed in the environment, omit `PYTHONPATH=src`.
 | Module | Server-local schedule |
 | --- | --- |
 | `capture_training` | Every minute |
+| `purge_auth_admissions` | Hourly, on the hour |
 | `reconcile_repositories` | Hourly, on the hour |
 | `reconcile_scans` | Daily at 02:20 |
 | `purge_notifications` | Daily at 03:10 |
 | `policy_end_reminders` | Daily at 04:00 |
+| `send_email` | Always running; looks for queued email every 2 seconds |
 
-The runner staggers jobs on startup. After startup or sleep, each daily job picks up its latest missed slot once. The interval jobs begin at their next scheduled boundary and skip older intervals. Repository and scan reconciliation skip quietly until a GitHub App is configured. Training capture skips file fetching without an App and still purges expired text. If the database is unavailable, the runner backs off retries for that job from 5 minutes up to 1 hour. On Ctrl+C or SIGTERM, the runner stops scheduling and gives active jobs up to 30 seconds to finish.
+The runner staggers jobs on startup. After startup or sleep, each daily job picks up its latest missed slot once. The interval jobs begin at their next scheduled boundary and skip older intervals. Repository and scan reconciliation skip quietly until a GitHub App is configured. Training capture skips file fetching without an App and still purges expired text. If the database is unavailable, the runner backs off retries for that job from 5 minutes up to 1 hour. On Ctrl+C or SIGTERM, the runner stops scheduling and gives active jobs up to 30 seconds to finish. `send_email` is told to stop by closing its input, and finishes the email it is sending; run by hand, it sends what is due and ends.
 
 Run `python -m policydesk_api.jobs.<module>` with the same environment to run one job manually. It skips if another process holds that job's lock. The runner uses OS file locks so a crashed process cannot leave a stale lock. Every runner and manual command for the same database must use the same state directory on a filesystem that shares OS locks. By default it is grouped by Supabase URL under `$XDG_STATE_HOME/zentra/jobs` (or `~/.local/state/zentra/jobs`), and under `%LOCALAPPDATA%\zentra\jobs` on Windows. Run cron entries under the same OS user and settings as the runner. For containers, set `POLICYDESK_JOBS_STATE_DIR` to an absolute path on a shared volume and use a UID that can access the same files. Keep that directory private and persistent across restarts.
 

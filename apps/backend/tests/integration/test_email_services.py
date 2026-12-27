@@ -230,6 +230,8 @@ def test_the_service_in_use_stays_until_another_takes_over(owner, db):
         "activeServiceId": None,
         "generation": started + 3,
         "emailLinkState": "off",
+        "lastSentAt": None,
+        "failing": None,
         "services": [],
     }
     assert [item["id"] for item in off.json()["services"]] == [first["id"], second["id"]]

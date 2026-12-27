@@ -193,6 +193,8 @@ AUDIT_SUMMARIES = {
     "email.service_deleted": "Deleted an email service.",
     "email.activated": "Switched the email service in use.",
     "email.turned_off": "Turned email off.",
+    "email.test_sent": "Sent a test email.",
+    "email.test_failed": "A test email could not be sent.",
 }
 
 
