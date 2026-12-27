@@ -108,7 +108,7 @@ export function BannerRow({ workspace, canEdit }: { workspace: WorkspaceOption; 
           onFocus={() => void loadWindow()}
           onClick={start}
         ><Upload aria-hidden="true" data-icon="inline-start" />{hasBanner ? 'Change banner' : 'Upload banner'}</Button>
-        {hasBanner && <Button ref={removeRef} type="button" variant="ghost" size="sm" className="settings-button settings-button-ghost settings-button-sm" disabled={removing} onClick={() => setAsking(true)}>Remove</Button>}
+        {hasBanner && <Button ref={removeRef} type="button" variant="ghost" size="sm" className="settings-button settings-button-ghost settings-button-sm settings-button-danger" disabled={removing} onClick={() => setAsking(true)}>Remove</Button>}
         {dragging && <span className="ws-banner-drop-hint" aria-live="polite">Drop to start</span>}
         <input
           ref={inputRef}
