@@ -6,8 +6,10 @@ public address while every connection really goes to 127.0.0.1. The address rule
 
 import base64
 import datetime
+import os
 import socket
 import ssl
+import struct
 import tempfile
 import threading
 import time
@@ -119,7 +121,9 @@ def allow_only_this_computer(monkeypatch) -> None:
 
 class FakeRelay:
     """``mode`` is "starttls" or "implicit". ``replies`` overrides the answer to a command (EHLO,
-    STARTTLS, AUTH, MAIL, RCPT, DATA, END for the end of the message, QUIT)."""
+    STARTTLS, AUTH, MAIL, RCPT, DATA, END for the end of the message, QUIT). ``handshake`` breaks
+    the network where TLS starts: "stall", "close" or "reset"; "garbage" answers with something that
+    is not TLS."""
 
     def __init__(
         self,
@@ -130,12 +134,14 @@ class FakeRelay:
         greeting: str = "220 fake relay ready",
         drip_greeting: bool = False,
         replies: dict[str, str] | None = None,
+        handshake: str | None = None,
     ) -> None:
         self.mode = mode
         self.context = server_context(certificate_name)
         self.offer_starttls = offer_starttls
         self.greeting = greeting
         self.drip_greeting = drip_greeting
+        self.handshake = handshake
         self.replies = dict(replies or {})
         self.commands: list[tuple[str, bool]] = []  # (verb, sent over TLS)
         self.messages: list[bytes] = []
@@ -175,6 +181,23 @@ class FakeRelay:
             self._open.append(connection)
             threading.Thread(target=self._serve, args=(connection,), daemon=True).start()
 
+    def _start_tls(self, connection: socket.socket) -> ssl.SSLSocket:
+        if not self.handshake:
+            return self.context.wrap_socket(connection, server_side=True)
+        if self.handshake == "stall":
+            time.sleep(2)
+        else:
+            connection.recv(4096)  # The client's hello.
+            if self.handshake == "garbage":
+                connection.sendall(b"this is not TLS\r\n" * 4)
+            elif self.handshake == "reset":
+                # Closing with no time to linger sends a reset instead of a goodbye.
+                connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                os.close(connection.detach())
+            else:
+                connection.shutdown(socket.SHUT_RDWR)
+        raise OSError("The handshake was broken on purpose.")
+
     def _serve(self, connection: socket.socket) -> None:
         try:
             self._talk(connection)
@@ -186,7 +209,7 @@ class FakeRelay:
     def _talk(self, connection: socket.socket) -> None:
         secure = self.mode == "implicit"
         if secure:
-            connection = self.context.wrap_socket(connection, server_side=True)
+            connection = self._start_tls(connection)
         if self.drip_greeting:
             for _ in range(200):
                 connection.sendall(b"2")
@@ -217,7 +240,7 @@ class FakeRelay:
                     say(reply)
                     continue
                 say("220 go ahead")
-                connection = self.context.wrap_socket(connection, server_side=True)
+                connection = self._start_tls(connection)
                 stream = connection.makefile("rb")
                 secure = True
             elif verb == "AUTH":

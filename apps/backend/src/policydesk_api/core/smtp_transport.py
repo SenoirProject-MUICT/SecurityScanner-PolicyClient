@@ -151,6 +151,9 @@ def _failure(error: Exception, stage: str) -> SendFailed:
     """smtplib's and ssl's exceptions are all OSError underneath, so the narrow ones come first."""
     if isinstance(error, ssl.SSLCertVerificationError):
         return SendFailed("tls_failed", retry=False)
+    # The other side went away while TLS was talking: the network, not the certificate.
+    if isinstance(error, (ssl.SSLEOFError, ssl.SSLSyscallError, ssl.SSLZeroReturnError)):
+        return SendFailed("connection_failed", retry=True)
     if isinstance(error, ssl.SSLError):
         return SendFailed("tls_failed", retry=True)
     if isinstance(error, smtplib.SMTPRecipientsRefused):
@@ -161,7 +164,8 @@ def _failure(error: Exception, stage: str) -> SendFailed:
     if isinstance(error, smtplib.SMTPServerDisconnected):
         return SendFailed("connection_failed", retry=True)
     reply = getattr(error, "smtp_code", 0)
-    if stage == "tls":
+    # An answer to STARTTLS. A timeout or reset there falls through to the network errors below.
+    if stage == "tls" and isinstance(error, smtplib.SMTPException):
         return SendFailed("tls_failed", retry=400 <= reply < 500)
     if stage == "login" and isinstance(error, (smtplib.SMTPException, UnicodeError)):
         return SendFailed("auth_failed", retry=400 <= reply < 500)

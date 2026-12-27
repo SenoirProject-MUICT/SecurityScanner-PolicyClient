@@ -10,6 +10,7 @@ from email import policy
 
 import pytest
 
+from policydesk_api.core import smtp_transport
 from policydesk_api.core.smtp_transport import SendFailed, Server, default_context, send
 from policydesk_api.services.email_messages import compose
 from tests.support.fake_smtp import (
@@ -122,6 +123,28 @@ def test_a_bad_certificate_stops_before_the_login(relays, mode, problem):
 
     assert (failure.code, failure.retry, failure.service_fault) == ("tls_failed", False, True)
     assert "AUTH" not in relay.verbs() and "MAIL" not in relay.verbs()
+
+
+@pytest.mark.parametrize("mode", ["starttls", "implicit"])
+@pytest.mark.parametrize("handshake", ["stall", "close", "reset"])
+def test_a_network_failure_as_tls_starts_is_tried_again(relays, monkeypatch, mode, handshake):
+    monkeypatch.setattr(smtp_transport, "SOCKET_SECONDS", 0.3)
+    relay = relays(mode, handshake=handshake)
+
+    failure = refused(relay)
+
+    assert (failure.code, failure.retry) == ("connection_failed", True)
+    assert "AUTH" not in relay.verbs() and "MAIL" not in relay.verbs()
+
+
+@pytest.mark.parametrize("mode", ["starttls", "implicit"])
+def test_something_that_is_not_tls_is_a_tls_failure(relays, mode):
+    relay = relays(mode, handshake="garbage")
+
+    failure = refused(relay)
+
+    assert (failure.code, failure.retry) == ("tls_failed", True)
+    assert "AUTH" not in relay.verbs()
 
 
 def test_certificates_are_checked_and_old_tls_is_refused():

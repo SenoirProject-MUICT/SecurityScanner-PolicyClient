@@ -323,6 +323,32 @@ returns void language sql set search_path = '' as $$
   delete from public.email_service_tests where created_at < now() - interval '30 days';
 $$;
 
+-- As in 20270102030000, but it locks the service's queued emails before the service itself. Every
+-- sender function takes them in that order, so a deletion and a sender cannot deadlock.
+create or replace function public.delete_email_service(p_actor uuid, p_name text, p_id uuid)
+returns jsonb language plpgsql set search_path = '' as $$
+declare
+  active uuid;
+  removed public.email_services%rowtype;
+begin
+  perform 1 from public.platform_setup where singleton and owner_id = p_actor for update;
+  if not found then return '{"result":"forbidden"}'; end if;
+  select active_service_id into active from public.email_settings where singleton for update;
+  if active = p_id then return '{"result":"active"}'; end if;
+  perform 1 from public.email_outbox where service_id = p_id order by id for update;
+
+  delete from public.email_services where id = p_id returning * into removed;
+  if found then
+    insert into public.platform_audit_log (actor_id, actor_name, area, action, before)
+    values (
+      p_actor, left(p_name, 120), 'email', 'email.service_deleted',
+      jsonb_build_object('serviceId', removed.id, 'provider', removed.provider)
+    );
+  end if;
+  return '{"result":"ok"}';
+end;
+$$;
+
 -- Switching or turning email off drops what waited for the old settings; nothing moves to the
 -- next service. A send already under way may finish.
 create function public.cancel_old_emails()

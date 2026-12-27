@@ -303,6 +303,29 @@ def test_an_email_claimed_as_email_is_turned_off_keeps_its_real_result(owner, db
     assert next(row for row in outbox(db) if row["id"] == job_id)["state"] == "submitted"
 
 
+def test_deleting_a_service_while_its_email_is_finished_does_not_deadlock(owner, db):
+    service = add_relay_service(owner)
+    queued(owner, service)
+    job = claim(db)
+    # finish_email, held after its first lock while the owner deletes the service.
+    finishing = subprocess.Popen(
+        [*psql_command(), "-qtA"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    )
+    finishing.stdin.write(
+        f"begin; select 1 from email_outbox where id = '{job['id']}' for update;\n"
+        "select pg_sleep(3);\n"
+        f"select finish_email('{job['id']}', '{job['lease_token']}', 'failed',"
+        " 'connection_failed', 0, true); commit;\n"
+    )
+    finishing.stdin.close()
+    assert finishing.stdout.readline().strip() == "1"
+
+    assert remove(owner, service).status_code == 204
+
+    assert '"result": "failed"' in finishing.stdout.read()
+    assert finishing.wait(timeout=30) == 0
+
+
 def test_waiting_mail_never_moves_to_the_next_service(owner, db, relay):
     first = add_relay_service(owner, label="First")
     use(owner, relay, first)
