@@ -14,6 +14,7 @@ from threading import Event, Thread
 from time import monotonic, sleep
 from typing import IO, Protocol
 
+from policydesk_api.core import update_pause
 from policydesk_api.jobs import runtime
 
 POLL_SECONDS = 1
@@ -144,6 +145,11 @@ class Runner:
         self._reap()
         if self.stopping:
             return
+        # While a server install is paused for an update nothing may write: no job starts, and
+        # the services are asked to finish.
+        if update_pause.active():
+            self._close_services()
+            return
         now, elapsed = self.now(), self.elapsed()
         for job in JOBS:
             if self.stopping:
@@ -176,13 +182,16 @@ class Runner:
                 runtime.LOG.error("job=%s outcome=launch_failure", job.name)
                 self.retry[job.name] = elapsed + 60
 
-    def shutdown(self, wait: Callable[[float], object], grace: float = SHUTDOWN_SECONDS) -> None:
-        self.stopping = True
-        deadline = self.elapsed() + grace
+    def _close_services(self) -> None:
         for name, worker in self.running.items():
             if name in SERVICES and worker.stdin:
                 with suppress(OSError):
                     worker.stdin.close()
+
+    def shutdown(self, wait: Callable[[float], object], grace: float = SHUTDOWN_SECONDS) -> None:
+        self.stopping = True
+        deadline = self.elapsed() + grace
+        self._close_services()
         self._reap()
         while self.running and self.elapsed() < deadline:
             wait(min(POLL_SECONDS, deadline - self.elapsed()))
