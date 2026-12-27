@@ -14,6 +14,8 @@
 	default_sni {$ZENTRA_DEFAULT_SNI:localhost}
 	servers {
 		trusted_proxies static {$ZENTRA_TRUSTED_PROXY:192.0.2.1/32}
+		# Read X-Forwarded-For from the right: a proxy appends to what the visitor sent.
+		trusted_proxies_strict
 		timeouts {
 			read_header 10s
 			read_body 2m

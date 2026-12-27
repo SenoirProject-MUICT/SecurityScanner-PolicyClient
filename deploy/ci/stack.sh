@@ -8,6 +8,10 @@ tmp=$(mktemp -d)
 export COMPOSE_PROJECT_NAME="zentra-stack-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 # shellcheck source=deploy/ci/env.sh
 source deploy/ci/env.sh
+# shellcheck source=deploy/ci/logs.sh
+source deploy/ci/logs.sh
+# shellcheck source=deploy/ci/forwarded.sh
+source deploy/ci/forwarded.sh
 export ZENTRA_UPDATE_DIR="$tmp/update" ZENTRA_CERT_DIR="$tmp/certs"
 # The runner's own proxy holds port 443 of 127.0.0.2, so "every address" cannot be taken here.
 export ZENTRA_BIND_ADDRESS=127.0.0.1
@@ -29,6 +33,7 @@ cleanup() {
   local status=$?
   if [[ $status != 0 ]]; then compose ps -a || true; redacted_logs --tail 40 || true; fi
   compose down --volumes >/dev/null 2>&1 || true
+  remove_forwarded_check
   sudo rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -73,6 +78,9 @@ step 'Nothing else has a way in'
 published=$(compose ps -q | xargs docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}{{range $port, $hosts := .HostConfig.PortBindings}} {{$port}}{{end}}' | awk 'NF > 1' )
 [[ $published == 'web 8080/tcp 8443/tcp' ]] || fail "Published ports: $published"
 
+step 'The API gets the visitor address, whatever the visitor sends'
+check_forwarded_address
+
 step 'The API reads the status file of the update helper'
 echo '{"state": "running", "paused": true}' | sudo tee "$ZENTRA_UPDATE_DIR/status.json" >/dev/null
 sudo chmod 0644 "$ZENTRA_UPDATE_DIR/status.json"
@@ -92,10 +100,8 @@ compose up -d --force-recreate --wait --wait-timeout 300
 step 'The job runner stays up and no log holds a secret'
 job=$(compose ps -q jobs)
 [[ -n $job && $(docker inspect --format '{{.State.Running}} {{.RestartCount}}' "$job") == 'true 0' ]] || fail 'The job runner is not running'
-for key in DB_PASSWORD AUTH_DB_PASSWORD STORAGE_DB_PASSWORD REST_DB_PASSWORD JWT_SECRET \
-  JOIN_CODE_ENCRYPTION_KEY EMAIL_ENCRYPTION_KEY ANON_KEY SERVICE_ROLE_KEY; do
-  ! compose logs --no-color 2>&1 | grep -F -- "${!key}" >/dev/null || fail "A log holds $key"
-done
+logs_hold_no_secret DB_PASSWORD AUTH_DB_PASSWORD STORAGE_DB_PASSWORD REST_DB_PASSWORD JWT_SECRET \
+  JOIN_CODE_ENCRYPTION_KEY EMAIL_ENCRYPTION_KEY ANON_KEY SERVICE_ROLE_KEY || fail 'The log check failed'
 
 {
   echo '### Server images and memory when idle'
