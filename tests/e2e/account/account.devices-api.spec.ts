@@ -1,9 +1,9 @@
-import { expect, test } from '../support/fixtures'
+import { expect, test, uniqueId } from '../support/fixtures'
 import { fakeWhatsNew } from '../support/releases'
-import { signIn } from '../support/stack-team'
+import { api } from '../support/stack'
+import { apiSignUp, signIn } from '../support/stack-team'
 
-// What the client asks the API for. The API-mode bundle, with every answer mocked here: the
-// mock-mode auth service (account.devices.spec.ts) never makes a request.
+// The client against the API: the mock-mode auth service (account.devices.spec.ts) never makes a request.
 test.describe('Signed-in devices and the API', () => {
   const now = new Date().toISOString()
   const item = (id: string, deviceLabel: string, isCurrent = false) => ({ id, deviceLabel, createdAt: now, lastActiveAt: now, activityBasis: 'request', isCurrent })
@@ -53,5 +53,25 @@ test.describe('Signed-in devices and the API', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Sign out 1 device' }).click()
     await expect(section.getByText('You’re not signed in anywhere else.')).toBeVisible()
     expect(asked).toContain('DELETE /auth/me/sessions/others')
+  })
+
+  test('lists the real sessions and ends the other one @regression', async ({ mode, page }) => {
+    test.skip(mode !== 'stack', 'requires the real API')
+    const email = `e2e-devices-${uniqueId()}@example.com`
+    const here = await apiSignUp('E2E devices', email, 'devices-password-1')
+    const elsewhere = await api('POST', '/auth/sign-in', undefined, { email, password: 'devices-password-1' })
+    expect(elsewhere.status).toBe(200)
+    await signIn(page, here.session)
+    await page.goto('/?settings=account')
+
+    const section = page.getByRole('region', { name: 'Where you’re signed in' })
+    await expect(section.getByRole('listitem')).toHaveCount(2)
+    await expect(section.getByRole('listitem').first()).toContainText('This device')
+    await section.getByRole('listitem').nth(1).getByRole('button', { name: /^Sign out / }).click()
+
+    await expect(section.getByRole('status')).toContainText('is signed out.')
+    await expect(section.getByRole('listitem')).toHaveCount(1)
+    await expect(section.getByText('You’re not signed in anywhere else.')).toBeVisible()
+    expect((await api('GET', '/auth/me', elsewhere.body.session.accessToken)).status).toBe(401)
   })
 })
