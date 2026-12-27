@@ -72,7 +72,7 @@ export function PullRequestActions({ request, status, canAct }: { request: Revie
         ? <p className="mt-2 text-sm text-muted-foreground">Merging, closing and reopening pull requests is done by a security admin or the workspace owner.</p>
         : !status.githubLogin
           ? <p className="text-xs text-muted-foreground">{open ? 'Merging and closing use' : 'Reopening uses'} your own GitHub account.</p>
-          : <p className="text-xs text-muted-foreground">Acting on GitHub as <span className="font-medium">@{status.githubLogin}</span> · <Button variant="link" size="sm" className="h-auto min-h-11 p-0 text-xs sm:min-h-0" disabled={actions.isUnlinking} onClick={() => void actions.unlink()}>Stop using this account</Button></p>)}
+          : <p className="text-xs text-muted-foreground">Acting on GitHub as <span className="font-medium">@{status.githubLogin}</span> · <Button variant="link" size="sm" className="h-auto min-h-11 p-0 text-xs text-(--danger-text) hover:text-(--danger-hover-text) focus-visible:border-(--danger-border) focus-visible:ring-(--danger-strong)/25 sm:min-h-0 dark:focus-visible:ring-(--danger-strong)/40" disabled={actions.isUnlinking} onClick={() => void actions.unlink()}>Stop using this account</Button></p>)}
       <PermissionNotice permissions={status.permissions} />
     </div>
     <MergeDialog open={dialog === 'merge'} request={request} status={status} actions={actions} onClose={() => setDialog(null)} />

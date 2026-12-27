@@ -103,7 +103,7 @@ export function PhotoRow({ user }: { user: AuthUser }) {
           type="button"
           variant="ghost"
           size="sm"
-          className="settings-button settings-button-ghost settings-button-sm"
+          className="settings-button settings-button-ghost settings-button-sm settings-button-danger"
           disabled={removing}
           onClick={() => setAsking(true)}
         >Remove</Button>}

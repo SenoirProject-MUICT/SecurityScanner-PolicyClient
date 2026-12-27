@@ -957,7 +957,7 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .delete-dialog [data-slot="alert-dialog-description"] { color: var(--text-muted); font-size: 12px; line-height: 1.55; }
 .delete-dialog [data-slot="alert-dialog-footer"] { gap: 8px; margin-top: 17px; }
 .delete-dialog [data-slot="alert-dialog-footer"] button { height: 32px; min-width: 95px; font-size: 12px; }
-.confirm-delete { color: white; background: #a65346; }
+.confirm-delete { color: var(--danger-confirm-text); background: var(--danger-confirm-surface); border-color: var(--danger-confirm-surface); }
 .policy-dialog-handle { display: none; }
 .policy-dialog-header { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 24px 24px 16px; border-bottom: 1px solid transparent; transition: border-color var(--motion-fast) var(--ease-out); }
 .policy-dialog.is-scrolled .policy-dialog-header { border-bottom-color: var(--border-subtle); }
@@ -1632,7 +1632,7 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .workspace-danger-content p { max-width: 550px; margin: 5px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
 .workspace-danger-button { flex: 0 0 auto; border-color: var(--danger-border); color: var(--danger-text); }
 .workspace-danger-button:hover { border-color: var(--danger-hover-border); background: var(--danger-hover-surface); color: var(--danger-hover-text); }
-.workspace-danger-confirm { background: #a84c40; color: #fff; }
+.workspace-danger-confirm { background: var(--danger-confirm-surface); color: var(--danger-confirm-text); }
 .workspace-danger-confirm:hover { background: var(--danger-hover); }
 .workspace-delete-dialog { gap: 17px; }
 .workspace-delete-dialog [data-slot="alert-dialog-header"] { gap: 7px; }
@@ -1645,7 +1645,7 @@ body:has(.login-page) { display: grid; height: 100svh; min-height: 0; overflow: 
 .workspace-transfer-dialog { gap: 17px; }
 .workspace-transfer-dialog [data-slot="select-trigger"] { width: 100%; min-height: 40px; }
 .workspace-transfer-dialog input { height: 40px; }
-.workspace-delete-confirm { background: #a84c40; color: white; }
+.workspace-delete-confirm { background: var(--danger-confirm-surface); color: var(--danger-confirm-text); }
 .workspace-delete-confirm:hover { background: var(--danger-hover); }
 .workspace-manager-heading-actions .workspace-join-button { min-width: 158px; flex: 0 0 auto; white-space: nowrap; }
 .workspace-create-mode { display: flex; min-height: 100vh; min-height: 100svh; flex-direction: column; background: radial-gradient(ellipse at 50% 55%, rgba(132,174,142,.14), transparent 42%), radial-gradient(ellipse at 4% 94%, rgba(177,202,181,.13), transparent 34%), #f5f7f4; }

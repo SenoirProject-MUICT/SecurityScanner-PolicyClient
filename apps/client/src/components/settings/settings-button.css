@@ -7,6 +7,10 @@
 .settings-button-secondary:hover:not(:disabled) { background: var(--surface-hover); }
 .settings-button-ghost { color: var(--text-secondary); background: transparent; border-color: transparent; }
 .settings-button-ghost:hover:not(:disabled) { color: var(--text-primary); background: var(--surface-hover); }
+.settings-button-danger { color: var(--danger-text); border-color: var(--danger-border); }
+.settings-button-danger:hover:not(:disabled) { color: var(--danger-hover-text); background: var(--danger-hover-surface); border-color: var(--danger-hover-border); }
+.settings-button-ghost.settings-button-danger { color: var(--danger-text); background: transparent; border-color: transparent; }
+.settings-button-ghost.settings-button-danger:hover:not(:disabled) { color: var(--danger-hover-text); background: var(--danger-hover-surface); border-color: transparent; }
 .settings-button:disabled, .settings-button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 
 @media (max-width: 767px) {

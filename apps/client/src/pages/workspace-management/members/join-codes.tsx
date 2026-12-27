@@ -118,7 +118,7 @@ export function JoinCodes() {
           onCopyChange={(copied) => { if (copied) toast.success('Join code copied') }}
           onCopyError={() => toast.error('Could not copy the join code')}
         >{isNew ? 'Copy code' : undefined}</CopyButton>}
-        {current && <Button size="sm" variant="outline" disabled={revoking} onClick={(event) => { revokeFocusRef.current = event.currentTarget; setRevokeTarget(code) }}>Revoke</Button>}
+        {current && <Button size="sm" variant="outline" className="workspace-danger-button" disabled={revoking} onClick={(event) => { revokeFocusRef.current = event.currentTarget; setRevokeTarget(code) }}>Revoke</Button>}
       </div>
     </li>
   }

@@ -35,6 +35,7 @@ function RepositoryPicker({ connectionId, onClose }: { connectionId: string; onC
   const linked = new Set(linkedIds(connection))
   const adding = repositories.filter((repository) => selected.has(repository.id) && !linked.has(repository.id)).length
   const removing = repositories.filter((repository) => !selected.has(repository.id) && linked.has(repository.id)).length
+  const isUnlinkingOnly = removing > 0 && adding === 0
 
   function toggle(id: string) {
     setSelected((current) => {
@@ -92,7 +93,7 @@ function RepositoryPicker({ connectionId, onClose }: { connectionId: string; onC
 
     <DialogFooter>
       <Button variant="outline" disabled={isLinking} onClick={onClose}>Cancel</Button>
-      <Button focusableWhenDisabled className="primary-action aria-disabled:opacity-50" disabled={isLinking || (adding === 0 && removing === 0)} onClick={() => void save()}>
+      <Button focusableWhenDisabled className={isUnlinkingOnly ? 'bg-(--danger-strong) text-(--danger-confirm-text) hover:bg-(--danger-hover) focus-visible:border-(--danger-border) focus-visible:ring-(--danger-strong)/25 dark:focus-visible:ring-(--danger-strong)/40 aria-disabled:opacity-50' : 'primary-action aria-disabled:opacity-50'} disabled={isLinking || (adding === 0 && removing === 0)} onClick={() => void save()}>
         {isLinking && <LoaderCircle className="animate-spin" data-icon="inline-start" />}
         {isLinking ? 'Saving…' : saveLabel(adding, removing)}
       </Button>

@@ -14,7 +14,7 @@ export const buttonVariants = cva(
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+          "bg-(--danger-surface) text-(--danger-text) hover:bg-(--danger-hover-surface) hover:text-(--danger-hover-text) focus-visible:border-(--danger-border) focus-visible:ring-(--danger-strong)/25 dark:focus-visible:ring-(--danger-strong)/40",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
