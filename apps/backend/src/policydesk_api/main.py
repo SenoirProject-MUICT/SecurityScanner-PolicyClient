@@ -17,6 +17,7 @@ from policydesk_api.core.audit_actor import actor_scope
 from policydesk_api.core.body_limit import BodyLimitMiddleware
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.maintenance_middleware import MaintenanceMiddleware
+from policydesk_api.core.update_pause import UpdatePauseMiddleware
 from policydesk_api.services.device_sessions import SessionError
 from policydesk_api.services.workspace_members import AlreadyMemberError, CodedError
 
@@ -98,6 +99,8 @@ app.add_middleware(BodyLimitMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.add_middleware(MaintenanceMiddleware)
+# Outside maintenance: during an update the owner, sign-in and GitHub's webhook are refused too.
+app.add_middleware(UpdatePauseMiddleware)
 
 
 @app.middleware("http")

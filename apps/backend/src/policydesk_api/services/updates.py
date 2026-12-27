@@ -22,6 +22,7 @@ import httpx
 from fastapi import HTTPException, Request
 
 from policydesk_api.api.dependencies import AuthenticatedUser
+from policydesk_api.core import update_pause
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.permissions import require_reviewer_or_above
 from policydesk_api.core.version import APP_VERSION
@@ -187,18 +188,48 @@ def check_platform_release(user: AuthenticatedUser, request: Request) -> dict:
 
 def progress(token: str, request: Request) -> dict:
     # No sign-in here: the database may be restarting. The token was handed to the admin who started it.
-    if not get_settings().update_dir or not _is_local(request):
+    settings = get_settings()
+    # On a server the owner watches from another computer, so there the token alone decides.
+    server = settings.install_kind == "server"
+    if not settings.update_dir or not (server or _is_local(request)):
         raise HTTPException(status_code=404, detail="Not found.")
-    try:
-        status = json.loads((Path(get_settings().update_dir) / "status.json").read_text("utf-8"))
-    except (OSError, ValueError) as error:
-        raise HTTPException(status_code=404, detail="No update is running.") from error
-    if not status.get("token") or not hmac.compare_digest(status["token"].encode(), token.encode()):
-        raise HTTPException(status_code=404, detail="No update is running.")
+    directory = Path(settings.update_dir)
+    status = _job_file(directory / "status.json")
+    if not _has_token(status, token):
+        asked = _job_file(directory / "request.json") if server else {}
+        if not _has_token(asked, token):
+            raise HTTPException(status_code=404, detail="No update is running.")
+        status = {
+            "state": "waiting",
+            "from": APP_VERSION,
+            "to": str(asked.get("version", "")).removeprefix("v"),
+            "steps": [],
+            "message": "",
+            "log": [],
+            "rolledBack": False,
+        }
+    steps = status.get("steps")
     return {
-        key: status.get(key)
-        for key in ("state", "from", "to", "steps", "message", "log", "rolledBack")
+        **{key: status.get(key) for key in ("state", "from", "to", "message", "log", "rolledBack")},
+        # Only the named fields: this answer needs no sign-in.
+        "steps": [
+            {key: step[key] for key in ("id", "label", "state", "detail") if key in step}
+            for step in (steps if isinstance(steps, list) else [])
+            if isinstance(step, dict)
+        ],
+        "installKind": settings.install_kind,
+        "paused": update_pause.active(),
+        "startedAt": status.get("startedAt"),
     }
+
+
+def _has_token(job: dict, token: str) -> bool:
+    saved = job.get("token")
+    return (
+        isinstance(saved, str)
+        and bool(saved)
+        and hmac.compare_digest(saved.encode(), token.encode())
+    )
 
 
 def _enabled() -> bool:
