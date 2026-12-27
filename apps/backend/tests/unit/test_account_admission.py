@@ -9,6 +9,7 @@ from postgrest.exceptions import APIError
 from policydesk_api.api.v1.routes import auth
 from policydesk_api.main import app
 from policydesk_api.services import admission, platform_setup
+from policydesk_api.services import device_sessions as sessions
 
 ACCOUNT = {"email": "ada@example.com", "name": "Ada", "password": "long-enough-password"}
 OWNER = ACCOUNT | {"code": "AAAA-BBBB-CCCC-DDDD"}
@@ -25,6 +26,7 @@ class Backend:
 
     def __init__(self, monkeypatch):
         self.open, self.auth, self.admin, self.reserved = [True], [], [], []
+        self.devices, self.device_error = [], None
         self.admin_error: HTTPException | None = None
         self.sign_in_error: HTTPException | None = None
         self.claimed = False
@@ -45,6 +47,11 @@ class Backend:
         async def no_avatar(*args):
             return None
 
+        def require_live(token, user_id, label=None, *, touch=True):
+            self.devices.append((label, touch))
+            if self.device_error:
+                raise self.device_error
+
         def check_code(code, address):
             if code != OWNER["code"]:
                 raise HTTPException(400, "That setup code is wrong or has expired.")
@@ -57,6 +64,8 @@ class Backend:
         monkeypatch.setattr(admission, "reserve_setup", lambda *args: self.reserved.append(args))
         monkeypatch.setattr(platform_setup, "check_code", check_code)
         monkeypatch.setattr(platform_setup, "setup_completed", lambda: self.claimed)
+        monkeypatch.setattr(sessions, "require_live", require_live)
+        monkeypatch.setattr(sessions, "verified_session_id", lambda *args: "session-1")
 
 
 @pytest.fixture
@@ -188,6 +197,26 @@ def test_a_failed_first_sign_in_says_the_account_is_ready(backend):
 
     assert (response.status_code, response.json()["code"]) == (503, "auth_session_unavailable")
     assert "Sign in" in response.json()["detail"]
+
+
+def test_the_first_owner_device_is_labelled_like_any_sign_in(backend):
+    agent = "Mozilla/5.0 (Macintosh) Chrome/131.0 Safari/537.36"
+
+    response = TestClient(app).post(
+        "/api/v1/setup/owner-account", json=OWNER, headers={"user-agent": agent}
+    )
+
+    assert response.status_code == 201, response.text
+    assert backend.devices == [(sessions.device_label(agent), True)]
+
+
+def test_a_failed_device_check_leaves_no_session_behind(backend):
+    backend.device_error = sessions.invalid_session()
+
+    response = post("/setup/owner-account", OWNER)
+
+    assert (response.status_code, response.json()["code"]) == (503, "auth_session_unavailable")
+    assert backend.auth[-1][0] == "/logout?scope=local"
 
 
 UNREADABLE = [
