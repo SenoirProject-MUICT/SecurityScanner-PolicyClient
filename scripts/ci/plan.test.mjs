@@ -118,3 +118,9 @@ test('README table is in step with the rules', () => {
   assert.ok(next.includes(renderTable(rules)))
   assert.equal(withTable(next, rules), next)
 })
+
+test('only packaging inputs trigger the database comparison, even on full PR runs', () => {
+  assert.equal(run({ event: 'pull_request', affected: ['packaging'] }).packaging, true)
+  assert.equal(run({ event: 'pull_request', affected: ['client'], labels: ['ci:full'] }).packaging, false)
+  assert.equal(run({ event: 'schedule' }).packaging, false)
+})

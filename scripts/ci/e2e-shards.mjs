@@ -22,6 +22,7 @@ export function specFiles() {
   return readdirSync(`${root}tests/e2e`, { recursive: true })
     .filter(name => /\.(spec|test)\.[cm]?[jt]sx?$/.test(name))
     .map(name => `tests/e2e/${name.split(sep).join('/')}`)
+    .filter(file => !file.startsWith('tests/e2e/company-install/'))
     .sort()
 }
 

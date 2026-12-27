@@ -9,10 +9,11 @@ const root = new URL('../../', import.meta.url)
 const script = fileURLToPath(new URL('./e2e-shards.mjs', import.meta.url))
 const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' })
 
-test('every spec file on disk runs in exactly one shard of each suite', () => {
+test('every browser spec outside the packaging job runs in exactly one shard of each suite', () => {
   const onDisk = readdirSync(new URL('tests/e2e/', root), { recursive: true })
     .filter(name => /\.(spec|test)\.[cm]?[jt]sx?$/.test(name))
-    .map(name => `tests/e2e/${name.replaceAll('\\', '/')}`).sort()
+    .map(name => `tests/e2e/${name.replaceAll('\\', '/')}`)
+    .filter(file => !file.startsWith('tests/e2e/company-install/')).sort()
   assert.ok(onDisk.length)
   for (const [suite, count] of Object.entries(SHARDS)) {
     const printed = Array.from({ length: count }, (_, index) => {

@@ -6,9 +6,9 @@ import { pathToFileURL } from 'node:url'
 import { loadRules } from './rules.mjs'
 
 export function watchedProjects(rules, changedFiles) {
-  const changed = new Set(changedFiles)
   return Object.entries(rules.watch ?? {})
-    .filter(([, file]) => changed.has(file))
+    .filter(([, paths]) => paths.split(',').some((path) =>
+      changedFiles.some((file) => path.endsWith('/') ? file.startsWith(path) : file === path)))
     .map(([project]) => project)
     .sort()
 }

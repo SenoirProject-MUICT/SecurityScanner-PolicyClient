@@ -17,11 +17,21 @@ test('other client files do not make the backend affected', () => {
 })
 
 test('the watched files exist in the repository', () => {
-  for (const file of Object.values(rules.watch ?? {})) {
+  for (const file of Object.values(rules.watch ?? {}).flatMap((paths) => paths.split(','))) {
     assert.ok(existsSync(path.join(root, file)), `watch: ${file} does not exist`)
   }
 })
 
 test('the backend test that reads tone.ts is covered by the watch list', () => {
   assert.equal(rules.watch?.backend, 'apps/client/src/libs/labels/tone.ts')
+})
+
+test('packaging watches both stacks and the comparison, without catching unrelated changes', () => {
+  for (const file of [
+    'deploy/compose.yml', 'deploy/database/roles.sql', '.github/workflows/ci-packaging.yml',
+    'apps/backend/supabase/migrations/new.sql', 'apps/backend/supabase/config.toml',
+    'apps/backend/package.json', 'scripts/ci/fresh-supabase.sh',
+    'tests/e2e/company-install/database.rights.spec.ts',
+  ]) assert.deepEqual(watchedProjects(rules, [file]), ['packaging'], file)
+  assert.deepEqual(watchedProjects(rules, ['apps/backend/src/main.py', 'deploy-old/compose.yml', 'pnpm-lock.yaml']), [])
 })
