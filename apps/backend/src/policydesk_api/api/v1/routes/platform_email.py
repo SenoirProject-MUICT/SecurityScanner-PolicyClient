@@ -78,6 +78,7 @@ def get_email_settings(user: PlatformOwner) -> dict:
 async def add_email_service(
     payload: NewEmailService, request: Request, user: PlatformOwner
 ) -> dict:
+    email_services.require_https()
     await _confirm_password(user, payload.current_password.get_secret_value(), request)
     return await run_in_threadpool(email_services.create, user, payload)
 
@@ -86,6 +87,7 @@ async def add_email_service(
 async def change_email_service(
     service_id: UUID, payload: EmailServiceChange, request: Request, user: PlatformOwner
 ) -> dict:
+    email_services.require_https()
     await _confirm_password(user, payload.current_password.get_secret_value(), request)
     return await run_in_threadpool(email_services.update, user, str(service_id), payload)
 

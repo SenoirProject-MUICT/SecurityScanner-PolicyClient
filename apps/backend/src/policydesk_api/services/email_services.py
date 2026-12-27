@@ -6,7 +6,9 @@ purpose only, and are never returned or logged.
 
 import base64
 import hashlib
+import ipaddress
 import logging
+from urllib.parse import urlsplit
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
@@ -145,6 +147,23 @@ def overview() -> dict:
     }
 
 
+def _is_this_computer(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def require_https() -> None:
+    """Saving sends the owner's password and the mail key, so the app's address must be HTTPS,
+    or this computer itself."""
+    address = urlsplit(get_settings().app_base_url)
+    if address.scheme != "https" and not _is_this_computer(address.hostname or ""):
+        raise EmailError(409, "https_required", "Set up HTTPS before you save an email service.")
+
+
 def _invalid(detail: str) -> EmailError:
     return EmailError(422, "validation_error", detail)
 
@@ -244,9 +263,12 @@ def update(user: AuthenticatedUser, service_id: str, payload: EmailServiceChange
         payload.port or saved["port"],
         payload.tls_mode or (saved["tls_mode"] if custom else None),
     )
-    if server["host"] != saved["host"] and payload.secret is None:
-        # Otherwise the saved key would be handed to whatever the new name points at.
-        raise EmailError(422, "secret_required", "Enter the key again for the new server.")
+    if server["host"] != saved["host"] and (
+        payload.secret is None or (custom and payload.username is None)
+    ):
+        # Otherwise the saved sign-in would be handed to whatever the new name points at.
+        what = "username and key" if custom else "key"
+        raise EmailError(422, "secret_required", f"Enter the {what} again for the new server.")
     username = payload.username.get_secret_value() if payload.username else None
     username = _username(provider, username, saved=True)
     row = {

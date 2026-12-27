@@ -335,17 +335,99 @@ def test_an_edit_keeps_what_it_does_not_send(client, database):
     )
 
 
-def test_a_saved_key_is_not_sent_to_a_new_server(client, database):
+def test_a_new_server_address_needs_the_username_and_key_again(client, database):
     service = add(client, other())
     path = f"{BASE}/services/{service['id']}"
     moved = {"host": "smtp.example.org", "revision": 1, "currentPassword": PASSWORD}
+    login = {"username": "another-login@example.com"}
+    key = {"secret": "another-made-up-key"}
 
-    refused = client.patch(path, json=moved)
-    accepted = client.patch(path, json=moved | {"secret": "another-made-up-key"})
+    for sent in ({}, key, login):
+        refused = client.patch(path, json=moved | sent)
+        assert refused.status_code == 422 and refused.json()["code"] == "secret_required", sent
+    accepted = client.patch(path, json=moved | key | login)
 
-    assert refused.status_code == 422 and refused.json()["code"] == "secret_required"
     assert accepted.status_code == 200, accepted.text
     assert accepted.json()["host"] == "smtp.example.org"
+    assert email_services.decrypt_credentials(database.rows[service["id"]]) == (
+        "another-login@example.com",
+        "another-made-up-key",
+    )
+
+
+def test_a_new_amazon_region_keeps_the_username(client, database):
+    service = add(client, brevo(provider="ses", region="eu-west-1"))
+
+    response = client.patch(
+        f"{BASE}/services/{service['id']}",
+        json={"region": "us-east-1", "secret": SECRET, "revision": 1, "currentPassword": PASSWORD},
+    )
+
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "http://203.0.113.5",
+        "http://192.168.1.20:5173",
+        "http://zentra.example.com",
+        "http://localhost.example.com",
+        "http://localhost@zentra.example.com",
+        "",
+    ],
+)
+@pytest.mark.parametrize("method", ["POST", "PATCH"])
+def test_saving_needs_https(client, database, settings_env, monkeypatch, method, base_url):
+    service = add(client, brevo())
+    settings_env(app_base_url=base_url)
+    database.calls.clear()
+    checked = []
+
+    async def verify(*_):
+        checked.append(True)
+        return {"user": {"id": "owner-1"}}
+
+    monkeypatch.setattr(platform, "verify_sign_in", verify)
+    path = f"{BASE}/services" if method == "POST" else f"{BASE}/services/{service['id']}"
+    body = brevo() if method == "POST" else {"revision": 1, "currentPassword": PASSWORD}
+
+    response = client.request(method, path, json=body)
+
+    assert response.status_code == 409 and response.json()["code"] == "https_required"
+    assert database.calls == [] and checked == []
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "https://zentra.example.com",
+        "http://localhost:5173",
+        "http://127.0.0.1:5273",
+        "http://127.8.9.10",
+        "http://[::1]:5173",
+    ],
+)
+def test_https_and_this_computer_can_save(client, database, settings_env, base_url):
+    settings_env(app_base_url=base_url)
+    service = add(client, brevo())
+
+    response = client.patch(
+        f"{BASE}/services/{service['id']}",
+        json={"label": "Renamed", "revision": 1, "currentPassword": PASSWORD},
+    )
+
+    assert response.status_code == 200, response.text
+
+
+def test_reading_deleting_and_turning_off_work_without_https(client, database, settings_env):
+    service = add(client, brevo())
+    settings_env(app_base_url="http://203.0.113.5")
+    off = {"serviceId": None, "generation": 1}
+
+    assert client.get(BASE).status_code == 200
+    assert client.put(f"{BASE}/active", json=off).status_code == 200
+    assert client.delete(f"{BASE}/services/{service['id']}").status_code == 204
 
 
 @pytest.mark.parametrize(
