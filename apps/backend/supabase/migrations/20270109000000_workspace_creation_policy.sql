@@ -1,5 +1,6 @@
 -- Who may register, and who may create a workspace.
--- Upgrades keep registration open. A missing row reads as off, so an unreadable setting stays closed.
+-- Upgrades keep registration open: it is stored as on, and a server with no stored row is open too.
+-- A setting that cannot be read is an error here, so the API treats it as closed.
 insert into public.feature_flags (key, enabled) values ('openRegistration', true)
 on conflict (key) do nothing;
 
@@ -7,9 +8,11 @@ create function public.can_create_workspace(p_user_id uuid) returns boolean
 language sql stable set search_path = ''
 as $$
   select exists (select 1 from public.platform_setup where singleton and owner_id = p_user_id)
-    or exists (
-      select 1 from public.feature_flags
-      where key in ('openRegistration', 'allowWorkspaceCreationWhenClosed') and enabled
+    or coalesce(
+      (select enabled from public.feature_flags where key = 'openRegistration'), true
+    )
+    or coalesce(
+      (select enabled from public.feature_flags where key = 'allowWorkspaceCreationWhenClosed'), false
     );
 $$;
 

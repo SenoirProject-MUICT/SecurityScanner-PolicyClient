@@ -16,7 +16,7 @@ ANYONE = "allowWorkspaceCreationWhenClosed"
 
 @pytest.fixture
 def flags(db):
-    """Set a stored setting; None removes it, as if it could not be read."""
+    """Set a stored setting; None removes the row."""
 
     def put(key: str, enabled: bool | None) -> None:
         assert db.delete("feature_flags", key=key).is_success
@@ -70,7 +70,7 @@ def test_an_upgraded_server_still_lets_everyone_create(person, db):
 
 @pytest.mark.parametrize(
     ("open_registration", "anyone", "member_may"),
-    [(False, None, False), (False, False, False), (False, True, True), (None, None, False)],
+    [(False, None, False), (False, False, False), (False, True, True)],
 )
 def test_closed_registration_limits_who_creates_a_workspace(
     platform_owner, person, db, flags, open_registration, anyone, member_may
@@ -90,6 +90,14 @@ def test_closed_registration_limits_who_creates_a_workspace(
         assert db.select("workspaces", created_by=member.id) == []
     assert may_create(platform_owner) is True
     assert platform_owner.members("create-workspace", name="Platform").status_code == 200
+
+
+def test_a_server_with_no_stored_setting_stays_open(person, flags):
+    flags(OPEN, None)
+    member = person("Member")
+
+    assert may_create(member) is True
+    assert member.members("create-workspace", name="Still open").status_code == 200
 
 
 def test_a_failed_membership_leaves_no_workspace_behind(person, db):

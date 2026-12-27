@@ -129,6 +129,51 @@ def test_get_features_returns_booleans_only(owner_client, monkeypatch):
     }
 
 
+REGISTRATION_KEYS = ["openRegistration", "allowWorkspaceCreationWhenClosed"]
+
+
+def test_registration_switches_are_hidden_and_cannot_be_written_yet(owner_client, monkeypatch):
+    client, _ = owner_client
+    writes = []
+    stored = [{"key": "openRegistration", "enabled": True, "updated_at": None}]
+    monkeypatch.setattr(feature_flags.repository, "list_overrides", lambda: stored)
+    monkeypatch.setattr(feature_flags.repository, "rpc", lambda name, **params: writes.append(name))
+    monkeypatch.setattr(feature_flags, "can_create_workspace", lambda user_id: True)
+
+    listed = [flag["key"] for flag in client.get("/api/v1/platform/flags").json()]
+    assert listed == ["draftWithAi", "notifications"]
+    for key in REGISTRATION_KEYS:
+        response = client.put(f"/api/v1/platform/flags/{key}", json={"enabled": False})
+        assert response.status_code == 404, key
+    assert writes == []
+    assert not set(REGISTRATION_KEYS) & set(client.get("/api/v1/features").json())
+
+
+def test_one_setting_offers_the_registration_switches(owner_client, monkeypatch):
+    client, _ = owner_client
+    writes = []
+    monkeypatch.setattr(feature_flags, "OFFER_REGISTRATION_SWITCHES", True)
+    monkeypatch.setattr(feature_flags.repository, "list_overrides", lambda: [])
+    monkeypatch.setattr(
+        feature_flags.repository,
+        "rpc",
+        lambda name, **params: writes.append(params) or {"enabled": params["p_enabled"]},
+    )
+    monkeypatch.setattr(feature_flags, "can_create_workspace", lambda user_id: True)
+
+    listed = {flag["key"]: flag["enabled"] for flag in client.get("/api/v1/platform/flags").json()}
+    # With nothing stored the switches show what the database does: open, and no extra permission.
+    assert [listed[key] for key in REGISTRATION_KEYS] == [True, False]
+
+    response = client.put("/api/v1/platform/flags/openRegistration", json={"enabled": False})
+
+    assert response.status_code == 200, response.text
+    assert (writes[0]["p_key"], writes[0]["p_default"]) == ("openRegistration", True)
+    assert feature_flags.flag_display_name("openRegistration") == "Open registration"
+    # Never part of the cached feature map: permission is read live.
+    assert not set(REGISTRATION_KEYS) & set(client.get("/api/v1/features").json())
+
+
 def test_unknown_flag_returns_404(owner_client):
     client, _ = owner_client
     response = client.put("/api/v1/platform/flags/doesNotExist", json={"enabled": False})
