@@ -81,7 +81,7 @@ declare
   prior zentra_proofs.accounts%rowtype;
 begin
   perform 1 from auth.users where id = p_user and lower(btrim(email)) = lower(btrim(p_email))
-    and deleted_at is null and btrim(email) <> '' for update;
+    and deleted_at is null and btrim(email) <> '' for no key update;
   if not found then return '{"accepted":true}'; end if;
   select s.* into service from public.email_settings e join public.email_services s
     on s.id = e.active_service_id where e.singleton and e.generation = p_generation for update of e;
@@ -89,7 +89,10 @@ begin
   select * into prior from zentra_proofs.accounts
     where user_id = p_user and purpose = 'email_confirmation';
   if prior.verified_at is not null then return '{"accepted":true}'; end if;
-  if not zentra_proofs.reserve('send', p_user, p_address, p_network, 5, 20) then
+  if (select count(*) from public.email_outbox
+      where requested_by = p_user and purpose = 'email_confirmation'
+        and created_at > now() - interval '24 hours') >= 10
+    or not zentra_proofs.reserve('send', p_user, p_address, p_network, 5, 20) then
     return '{"retry_after":3600}';
   end if;
   deadline := clock_timestamp() + interval '30 minutes';
@@ -118,7 +121,7 @@ declare
   job uuid;
 begin
   perform 1 from auth.users where id = p_user and lower(btrim(email)) = lower(btrim(p_email))
-    and deleted_at is null for update;
+    and deleted_at is null for no key update;
   if not found then return '{"result":"invalid"}'; end if;
   perform 1 from public.email_settings where singleton and active_service_id is not null
     and generation = p_generation for update;

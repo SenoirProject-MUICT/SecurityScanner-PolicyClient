@@ -243,7 +243,7 @@ def test_only_the_live_check_has_a_short_timeout(settings_env, monkeypatch):
 
 def test_confirmation_never_echoes_input(api, monkeypatch, caplog):
     path = AUTH + "/me/email-confirmation/complete"
-    token_value = "private-proof-value"
+    token_value = "ab" * 32
     malformed = api.client.post(path, json={"token": [token_value]})
     assert malformed.status_code == 422
     assert token_value not in malformed.text
@@ -264,3 +264,24 @@ def test_confirmation_never_echoes_input(api, monkeypatch, caplog):
     assert response.status_code == 404
     assert response.json()["code"] == "confirmation_unavailable"
     assert token_value not in response.text + caplog.text
+
+    caplog.set_level("INFO")
+    monkeypatch.setattr(
+        proofs.repository,
+        "rpc",
+        lambda *a, **kw: {"emailVerified": True, "verifiedAt": "2026-12-28T00:00:00Z"},
+    )
+    assert api.client.post(path, json={"token": token_value}).status_code == 200
+    assert caplog.messages.count("Email confirmation succeeded") == 1
+    assert token_value not in caplog.text and "ada@example.com" not in caplog.text
+
+
+@pytest.mark.parametrize("value", [r"\ud800", "a" * 63, "a" * 65, "A" * 64, "g" * 64])
+def test_confirmation_rejects_malformed_tokens(api, value):
+    response = api.client.post(
+        AUTH + "/me/email-confirmation/complete",
+        content='{"token":"' + value + '"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"

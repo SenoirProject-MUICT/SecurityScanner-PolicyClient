@@ -340,3 +340,21 @@ def test_account_confirmation(owner, db, person):
     assert sorted(r.status_code for r in results) == [200, 404]
     assert owner.get("/auth/me").json()["emailVerified"] is True
     assert owner.post(path).json() == {"accepted": True}
+
+
+def test_confirmation_daily_limit(owner, db):
+    from tests.integration.test_audit_log import sql
+
+    turn_on(owner, db, add(owner))
+    path = "/auth/me/email-confirmation"
+    sql(f"""
+        insert into public.email_outbox
+          (purpose, requested_by, state, revision, generation, max_attempts, created_at, expires_at)
+        select 'email_confirmation', '{owner.id}', 'cancelled', 1, 1, 5,
+               now() - interval '2 hours', now() - interval '90 minutes'
+        from generate_series(1, 9);
+    """)
+    assert owner.post(path).status_code == 202
+    limited = owner.post(path)
+    assert limited.status_code == 429
+    assert limited.headers["Retry-After"] == "3600"

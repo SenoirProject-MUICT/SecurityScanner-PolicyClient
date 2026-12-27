@@ -268,7 +268,7 @@ def get_me(user: CurrentUser) -> dict:
 
 class ConfirmationInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    token: str = Field(repr=False)
+    token: str = Field(pattern=r"^[0-9a-f]{64}$", repr=False)
 
 
 @router.post("/me/email-confirmation", status_code=202)

@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import logging
 import secrets
 from urllib.parse import urlsplit
 
@@ -14,6 +15,8 @@ from policydesk_api.core.config import get_settings
 from policydesk_api.core.errors import CodedError
 from policydesk_api.repositories import email_services as repository
 from policydesk_api.services import email_services
+
+logger = logging.getLogger("policydesk.account_proofs")
 
 
 def _keyed(label: str, value: str) -> str:
@@ -114,4 +117,6 @@ def confirm(user: AuthenticatedUser, peer: str, token: str | None = None) -> dic
         )
     if result.get("result") == "invalid":
         raise CodedError(404, "confirmation_unavailable", "This link is unavailable.")
+    if token is not None and result.get("emailVerified") is True:
+        logger.info("Email confirmation succeeded")
     return result
