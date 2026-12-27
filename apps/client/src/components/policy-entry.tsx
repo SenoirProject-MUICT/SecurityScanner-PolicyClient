@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react'
-import { ArrowUpRight, Ellipsis, Eye, Pencil, Trash2 } from 'lucide-react'
+import { ArrowUpRight, CopyPlus, Ellipsis, Eye, Pencil, Trash2 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -32,6 +32,7 @@ export function PolicyEntry({
   onOpen,
   onPreview,
   onEdit,
+  onDuplicate,
   onDelete,
   onMore,
   onToggleStatus,
@@ -49,6 +50,8 @@ export function PolicyEntry({
   onOpen: (policy: Policy) => void
   onPreview?: (policy: Policy) => void
   onEdit: (policy: Policy) => void
+  /** Missing for people who can't create policies. */
+  onDuplicate?: (policy: Policy) => void
   onDelete: (policy: Policy) => void
   onMore: (policy: Policy) => void
   onToggleStatus?: (policy: Policy, next: PolicyToggleStatus) => void
@@ -241,6 +244,12 @@ export function PolicyEntry({
                       Edit
                     </DropdownMenuItem>
                   )}
+                  {onDuplicate && (
+                    <DropdownMenuItem onClick={() => onDuplicate(policy)}>
+                      <CopyPlus aria-hidden="true" />
+                      Duplicate as draft
+                    </DropdownMenuItem>
+                  )}
                   {canDelete && <DropdownMenuSeparator />}
                   {canDelete && (
                     <DropdownMenuItem className="context-menu-danger" onClick={() => onDelete(policy)}>
@@ -294,6 +303,12 @@ export function PolicyEntry({
             <Pencil aria-hidden="true" />
             Edit
             <ContextMenuShortcut>E</ContextMenuShortcut>
+          </ContextMenuItem>
+        )}
+        {onDuplicate && (
+          <ContextMenuItem onClick={() => onDuplicate(policy)}>
+            <CopyPlus aria-hidden="true" />
+            Duplicate as draft
           </ContextMenuItem>
         )}
         {canDelete && <ContextMenuSeparator />}

@@ -52,6 +52,7 @@ export function PoliciesSection({
   offline = false,
   pendingStatusById,
   onEdit,
+  onDuplicate,
   onDelete,
   onToggleStatus,
   onRefreshPolicies,
@@ -74,6 +75,7 @@ export function PoliciesSection({
   offline?: boolean
   pendingStatusById?: Readonly<Record<string, PolicyToggleStatus>>
   onEdit: (policy: Policy) => void
+  onDuplicate?: (policy: Policy) => void
   onDelete: (policy: Policy) => void
   onToggleStatus?: (policy: Policy, next: PolicyToggleStatus, options?: { quiet?: boolean }) => Promise<PolicyToggleResult | void> | void
   onRefreshPolicies?: () => Promise<Policy[] | undefined>
@@ -571,6 +573,7 @@ export function PoliciesSection({
               onOpen={onOpenPolicy}
               onPreview={openPreview}
               onEdit={onEdit}
+              onDuplicate={onDuplicate}
               onDelete={onDelete}
               onMore={(selected) => setActionsPolicyId(selected.id)}
               onToggleStatus={handleToggleStatus}
@@ -662,6 +665,7 @@ export function PoliciesSection({
         }}
         onPreview={openPreview}
         onEdit={onEdit}
+        onDuplicate={onDuplicate}
         onDelete={onDelete}
         onToggleStatus={handleToggleStatus}
       />

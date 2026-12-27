@@ -2,6 +2,11 @@ export type AuthUser = { id: string; email: string; name: string; avatarUrl: str
 /** `signal` stops the upload; `onProgress` hears how much has been sent, from 0 to 1. */
 export type AvatarUploadOptions = { signal?: AbortSignal; onProgress?: (sent: number) => void }
 
+/** One place this account is signed in. The label is what the browser said about itself. */
+export type Device = { id: string; deviceLabel: string; createdAt: string; lastActiveAt: string; isCurrent: boolean }
+/** Last active first; the current device leads the first page. */
+export type DevicePage = { items: Device[]; nextCursor: string | null }
+
 export type AuthService = {
   /** Whether this device holds a sign-in. Reads storage only; the server may still reject it. */
   hasStoredSession(): boolean
@@ -13,5 +18,8 @@ export type AuthService = {
   deleteAvatar(): Promise<AuthUser>
   changePassword(currentPassword: string, newPassword: string): Promise<void>
   signOut(): Promise<void>
+  listDevices(after: string | null): Promise<DevicePage>
+  signOutDevice(sessionId: string): Promise<void>
+  signOutOtherDevices(): Promise<void>
   subscribe(listener: (user: AuthUser | null) => void): { unsubscribe: () => void }
 }

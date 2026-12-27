@@ -66,6 +66,11 @@ async def handle_validation_error(request: Request, exc: RequestValidationError)
         return JSONResponse(
             status_code=422, content={"detail": "Invalid request.", "code": "validation_error"}
         )
+    if path.startswith("/auth/"):
+        # These requests carry passwords: name the field and the problem, never what was sent.
+        exc = RequestValidationError(
+            [{key: item[key] for key in ("type", "loc", "msg")} for item in exc.errors()]
+        )
     return await request_validation_exception_handler(request, exc)
 
 

@@ -62,6 +62,8 @@ function startSupabase() {
     '[db]', `port = ${port + 2}`, `shadow_port = ${port}`,
     '[studio]', `port = ${port + 3}`,
     '[local_smtp]', `port = ${port + 4}`,
+    // The same Auth rule as apps/backend/supabase/config.toml.
+    '[auth.email]', 'require_current_password = true',
     '',
   ].join('\n'))
   console.log(`Starting a throwaway Supabase on ports ${port}–${port + 4}…`)

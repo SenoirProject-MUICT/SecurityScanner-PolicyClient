@@ -1,4 +1,4 @@
-export type AuditArea = 'update' | 'github' | 'limits' | 'owner' | 'flags' | 'maintenance'
+export type AuditArea = 'update' | 'github' | 'email' | 'limits' | 'owner' | 'flags' | 'maintenance'
 
 export type FeatureKey = 'draftWithAi' | 'notifications'
 export type FeatureMap = Record<FeatureKey, boolean>
@@ -152,6 +152,110 @@ export type PlatformGithubManifestResult = {
   manifest: unknown
 }
 
+export type EmailProvider = 'brevo' | 'resend' | 'ses' | 'other'
+export type EmailTlsMode = 'starttls' | 'implicit'
+export type EmailLinkState = 'available' | 'off' | 'https_required'
+export type EmailDeliveryState = 'none' | 'queued' | 'sending' | 'submitted' | 'failed' | 'cancelled'
+export type EmailFailureCode =
+  | 'address_blocked'
+  | 'connection_failed'
+  | 'tls_failed'
+  | 'auth_failed'
+  | 'recipient_rejected'
+  | 'provider_rejected'
+  | 'quota_exceeded'
+  | 'credentials_unavailable'
+  | 'attempts_exhausted'
+  | 'configuration_changed'
+
+export type EmailDelivery = {
+  state: EmailDeliveryState
+  failureCode: EmailFailureCode | string | null
+  updatedAt: string | null
+}
+
+export type EmailServiceItem = {
+  id: string
+  provider: EmailProvider
+  label: string
+  host: string
+  port: number
+  tlsMode: EmailTlsMode
+  region: string | null
+  fromEmail: string
+  fromName: string
+  hasSecret: boolean
+  revision: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type EmailFailingInfo = {
+  serviceId: string
+  provider: EmailProvider
+  label: string
+  reason: EmailFailureCode | string
+  since: string | null
+}
+
+export type EmailSettings = {
+  activeServiceId: string | null
+  generation: number
+  emailLinkState: EmailLinkState
+  lastSentAt: string | null
+  failing: EmailFailingInfo | null
+  services: EmailServiceItem[]
+}
+
+export type EmailTestResult = {
+  id: string
+  serviceId: string
+  revision: number
+  generation: number
+  delivery: EmailDelivery
+  validUntil: string | null
+}
+
+export type NewEmailServiceInput = {
+  provider: EmailProvider
+  label: string
+  fromEmail: string
+  fromName: string
+  username?: string
+  secret: string
+  region?: string
+  host?: string
+  port?: number
+  tlsMode?: EmailTlsMode
+  currentPassword: string
+}
+
+export type UpdateEmailServiceInput = {
+  revision: number
+  label?: string
+  fromEmail?: string
+  fromName?: string
+  username?: string
+  secret?: string
+  region?: string
+  host?: string
+  port?: number
+  tlsMode?: EmailTlsMode
+  currentPassword: string
+}
+
+export type StartEmailTestInput = {
+  revision: number
+  generation: number
+  currentPassword: string
+}
+
+export type SetActiveEmailInput = {
+  serviceId: string | null
+  testId?: string | null
+  generation: number
+}
+
 export interface PlatformService {
   getFlags(): Promise<PlatformFlag[]>
   setFlag(key: FeatureKey, enabled: boolean, note?: string | null): Promise<PlatformFlag>
@@ -160,4 +264,11 @@ export interface PlatformService {
   getMaintenance(): Promise<PlatformMaintenance>
   setMaintenance(input: SetMaintenanceInput): Promise<PlatformMaintenance>
   getAudit(area: AuditArea, limit?: number, before?: number | null): Promise<PlatformAuditPage>
+  getEmailSettings(): Promise<EmailSettings>
+  createEmailService(input: NewEmailServiceInput): Promise<EmailServiceItem>
+  updateEmailService(id: string, input: UpdateEmailServiceInput): Promise<EmailServiceItem>
+  deleteEmailService(id: string): Promise<void>
+  startEmailTest(id: string, input: StartEmailTestInput, idempotencyKey: string): Promise<EmailTestResult>
+  getEmailTest(testId: string): Promise<EmailTestResult>
+  setActiveEmail(input: SetActiveEmailInput): Promise<EmailSettings>
 }

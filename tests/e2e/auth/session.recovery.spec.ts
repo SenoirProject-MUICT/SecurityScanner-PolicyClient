@@ -69,6 +69,26 @@ test.describe('recovering a stored login', () => {
     expect(await page.evaluate(key => localStorage.getItem(key), apiSessionStorageKey)).toBeNull()
   })
 
+  // The client gives a renewal ten seconds. It is the browser's own request timeout, which
+  // page.clock does not drive, so these two wait it out.
+  test('a renewal that never answers keeps the login @regression', async ({ page }) => {
+    await page.route('**/auth/me', route => route.fulfill({ status: 401, json: { detail: 'Sign in again.' } }))
+    await page.route('**/auth/refresh', () => {})
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 30_000 })
+    expect(await page.evaluate(key => localStorage.getItem(key), apiSessionStorageKey)).not.toBeNull()
+  })
+
+  test('sign out on the retry page finishes when the renewal never answers @regression', async ({ page }) => {
+    await page.route('**/auth/me', route => route.abort('connectionfailed'))
+    await page.route('**/auth/sign-out', route => route.fulfill({ status: 401, json: { detail: 'Sign in again.' } }))
+    await page.route('**/auth/refresh', () => {})
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await expect(page.getByLabel('Email address')).toBeVisible({ timeout: 30_000 })
+    expect(await page.evaluate(key => localStorage.getItem(key), apiSessionStorageKey)).toBeNull()
+  })
+
   test('a refused refresh still signs out @regression', async ({ page }) => {
     await page.route('**/auth/{me,refresh}', route => route.fulfill({ status: 401, json: { detail: 'Sign in again.' } }))
     await page.goto('/')

@@ -66,7 +66,10 @@ export const mockPolicyRepository: PolicyRepository = {
     countMockCall('policies')
     await simulateMockLoading('policies')
     // Lets a test see the load-error state; read from this tab's sessionStorage only.
-    if (window.sessionStorage.getItem('mock-fail:policies')) throw new Error('The server didn’t respond. Check your connection and try again.')
+    if (window.sessionStorage.getItem('mock-fail:policies')) {
+      countMockCall('policies-failed')
+      throw new Error('The server didn’t respond. Check your connection and try again.')
+    }
     const access = getMockWorkspaceAccess(workspaceId)
     if (!access.user || !access.role) throw new Error('You are not an active member of this workspace.')
     // Data saved before review became optional may still be waiting for review.
@@ -74,6 +77,9 @@ export const mockPolicyRepository: PolicyRepository = {
     return readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId)
   },
   async create({ pickedLabels = [], ...input }: PolicyInput) {
+    // Lets a test see a slow or failed save; read from this tab's sessionStorage only.
+    if (window.sessionStorage.getItem('mock-delay:policy-create')) await simulateMockLoading('policy-create')
+    if (window.sessionStorage.getItem('mock-fail:policy-create')) throw new TypeError('Failed to fetch')
     requireExistingLabels(readLocalPolicies(), input.workspaceId, pickedLabels)
     const now = new Date().toISOString()
     const status = input.status === 'draft' ? 'draft' : isReviewEnabled(input.workspaceId) ? 'pending' : 'active'
