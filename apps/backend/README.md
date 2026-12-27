@@ -49,6 +49,12 @@ Without `VERIFY_SUPABASE_WORKDIR`, a bare `pytest` in `apps/backend` runs the un
 
 A test marked `xfail(reason="BUG: …")` describes the correct behaviour of a known, unfixed bug. Fixing the bug makes the run fail until the marker is removed.
 
+### Auth admission compatibility
+
+`tests/integration/test_auth_admission.py` checks Auth `v2.199.0` with the pinned Supabase CLI. It starts a separate project on ports 16320–16324 (`PD_ADMISSION_PORT_BASE`) for the upgrade and enforcement checks. The normal stack keeps its current signup and seed behavior.
+
+At registration cutover, drain account creation, install the live checks for each admission purpose, and move writers to reserved admin creation. Before reopening traffic, set `zentra_admission.settings.enforced` to true as the database owner, disable native signup and anonymous access in `[auth]` (`enable_signup` and `enable_anonymous_sign_ins`), and verify the gateway and Auth settings. Keep traffic closed if verification fails. The separate password change rollout enables `[auth.email] require_current_password` once the writer sends the current password.
+
 ## Local development
 
 Follow [Install and run Zentra](../../docs/install.md); from the repository root it is one command:
