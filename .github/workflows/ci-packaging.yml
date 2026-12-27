@@ -37,4 +37,7 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: ./.github/actions/setup-node
+        with:
+          browser: 'true'
       - run: bash deploy/ci/stack.sh

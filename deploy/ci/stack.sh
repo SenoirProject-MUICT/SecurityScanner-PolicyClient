@@ -33,6 +33,7 @@ cleanup() {
   local status=$?
   if [[ $status != 0 ]]; then compose ps -a || true; redacted_logs --tail 40 || true; fi
   compose down --volumes >/dev/null 2>&1 || true
+  docker rm -f "$COMPOSE_PROJECT_NAME-proxy" >/dev/null 2>&1 || true
   remove_forwarded_check
   sudo rm -rf "$tmp"
 }
@@ -88,20 +89,91 @@ sudo chmod 0644 "$ZENTRA_UPDATE_DIR/status.json"
 sudo rm "$ZENTRA_UPDATE_DIR/status.json"
 [[ $(status https://zentra.test/api/v1/setup) == 200 ]] || fail 'The API did not open again'
 
-step 'A backup copy of the database is allowed from inside its container'
-compose exec -T -u postgres db pg_basebackup -h /var/run/postgresql -U postgres -D /tmp/backup-check --checkpoint=fast ||
-  fail 'pg_basebackup was refused'
-compose exec -T db rm -rf /tmp/backup-check
+step 'Apply every migration and complete setup through Chromium'
+STACK_REST_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(compose ps -q rest)")
+STACK_SETUP_CODE=$(compose exec -T api python -m policydesk_api.platform_cli setup-code | awk '/Setup code:/ {print $3}')
+[[ -n $STACK_SETUP_CODE ]] || fail 'Setup code not issued'
+export STACK_REST_IP STACK_SETUP_CODE
+# Browser errors can include field values. Only publish source locations.
+if ! pnpm exec playwright test --config deploy/ci/playwright.config.ts migrations.apply.spec.ts stack.smoke.spec.ts >"$tmp/browser.log" 2>&1; then
+  grep -Eo '(stack.smoke|migrations.apply)\.spec\.ts:[0-9]+:[0-9]+' "$tmp/browser.log" | sort -u | head -20 || true
+  fail 'Server tests failed'
+fi
 
-step 'Starting again changes nothing'
+check_logs() {
+  logs_hold_no_secret DB_PASSWORD AUTH_DB_PASSWORD STORAGE_DB_PASSWORD REST_DB_PASSWORD JWT_SECRET \
+    JOIN_CODE_ENCRYPTION_KEY EMAIL_ENCRYPTION_KEY ANON_KEY SERVICE_ROLE_KEY STACK_SETUP_CODE || fail 'The log check failed'
+}
+check_logs
+
+step 'Keep a physical backup outside the database container'
+backup() {
+  compose exec -T -u postgres db pg_basebackup -h /var/run/postgresql -U postgres -D /tmp/backup-check --checkpoint=fast
+}
+old_db=$(compose ps -q db)
+backup
+docker cp "$old_db:/tmp/backup-check" - >"$tmp/backup.tar"
+
+step 'Replace the containers, verify the saved backup and take another'
 compose up -d --force-recreate --wait --wait-timeout 300
+[[ $(compose ps -q db) != "$old_db" ]] || fail 'Database was not replaced'
 [[ $(web --fail https://zentra.test/api/v1/health/ready) == '{"status":"ok"}' ]] || fail 'Not ready after a restart'
+docker cp -a - "$(compose ps -q db):/tmp" <"$tmp/backup.tar"
+compose exec -T -u postgres db pg_verifybackup /tmp/backup-check
+compose exec -T -u postgres db rm -rf /tmp/backup-check
+backup
+compose exec -T -u postgres db pg_verifybackup /tmp/backup-check
 
 step 'The job runner stays up and no log holds a secret'
 job=$(compose ps -q jobs)
 [[ -n $job && $(docker inspect --format '{{.State.Running}} {{.RestartCount}}' "$job") == 'true 0' ]] || fail 'The job runner is not running'
-logs_hold_no_secret DB_PASSWORD AUTH_DB_PASSWORD STORAGE_DB_PASSWORD REST_DB_PASSWORD JWT_SECRET \
-  JOIN_CODE_ENCRYPTION_KEY EMAIL_ENCRYPTION_KEY ANON_KEY SERVICE_ROLE_KEY || fail 'The log check failed'
+check_logs
+
+step 'Serve the supplied certificate and verify its name and trust chain'
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=zentra.test -addext subjectAltName=DNS:zentra.test \
+  -out "$ZENTRA_CERT_DIR/cert.pem" -keyout "$ZENTRA_CERT_DIR/key.pem" 2>/dev/null
+sudo chown 10001 "$ZENTRA_CERT_DIR/key.pem"
+chmod 755 "$ZENTRA_CERT_DIR"
+chmod 644 "$ZENTRA_CERT_DIR/cert.pem"
+export ZENTRA_CONNECTION=files
+restart_site() {
+  docker compose -f deploy/compose.yml -f "deploy/compose.$1.yml" up -d --no-deps --wait --wait-timeout 90 api web
+}
+restart_site ports
+trusted() {
+  curl -fsS --max-time 10 --resolve zentra.test:443:127.0.0.1 --cacert "$ZENTRA_CERT_DIR/cert.pem" https://zentra.test/api/v1/health/ready
+}
+[[ $(trusted) == '{"status":"ok"}' ]] || fail 'Company certificate'
+check_logs
+
+step 'Serve plain HTTP without redirecting'
+export ZENTRA_CONNECTION=http ZENTRA_SITE_ADDRESS=:8080 SITE_URL=http://zentra.test
+restart_site ports
+[[ $(web --fail http://zentra.test/api/v1/health/ready) == '{"status":"ok"}' ]] || fail 'Plain HTTP'
+check_logs
+
+step 'Reach the loopback port through a company HTTPS proxy'
+export ZENTRA_CONNECTION=proxy SITE_URL=https://zentra.test
+restart_site proxy
+[[ $(compose port web 8080) == 127.0.0.1:8080 ]] || fail 'Proxy binding'
+printf '{
+ admin off
+ auto_https disable_redirects
+}
+zentra.test {
+ bind 127.0.0.1
+ tls /certs/cert.pem /certs/key.pem
+ reverse_proxy 127.0.0.1:8080
+}
+' >"$tmp/Caddyfile"
+docker run -d --network host --name "$COMPOSE_PROJECT_NAME-proxy" \
+  -v "$tmp/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$ZENTRA_CERT_DIR:/certs:ro" "$forwarded_proxy_image" >/dev/null
+for attempt in {1..10}; do
+  if [[ $(trusted 2>/dev/null) == '{"status":"ok"}' ]]; then break; fi
+  [[ $attempt != 10 ]] || fail 'Company proxy'
+  sleep 1
+done
+check_logs
 
 {
   echo '### Server images and memory when idle'

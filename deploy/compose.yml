@@ -84,7 +84,6 @@ services:
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
       # F1: switch to true only after first-owner setup no longer uses public sign-up.
       GOTRUE_DISABLE_SIGNUP: "false"
-      # KAN-86 must be on main before shipping these settings.
       GOTRUE_JWT_EXP: "600"
       GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD: "true"
       GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_REAUTHENTICATION: "false"
