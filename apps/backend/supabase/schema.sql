@@ -969,6 +969,116 @@ alter table public.github_app_setup_states enable row level security;
 revoke all on table public.github_app_credentials from anon, authenticated;
 revoke all on table public.github_app_setup_states from anon, authenticated;
 
+-- B1 installs the boundary without changing existing writers, including signup and seeds.
+-- B2 must drain those writers, add the live purpose checks and switch to admin creation
+-- before setting enforced = true. Never expose the switch through the API.
+create schema zentra_admission;
+revoke all on schema zentra_admission from public, anon, authenticated, service_role;
+
+create table zentra_admission.settings (
+  singleton boolean primary key default true check (singleton),
+  enforced boolean not null
+);
+insert into zentra_admission.settings (enforced) values (false);
+
+create table zentra_admission.reservations (
+  idempotency_key uuid primary key,
+  user_id uuid unique,
+  email text,
+  purpose text check (purpose in ('open', 'setup', 'invite', 'join')),
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  check ((user_id is null) = (purpose is null)),
+  check (consumed_at is null or user_id is not null),
+  check ((email is not null) = (user_id is not null and consumed_at is null))
+);
+create index reservations_expiry on zentra_admission.reservations (expires_at)
+  where email is not null;
+create index reservations_consumption on zentra_admission.reservations (consumed_at)
+  where consumed_at is not null;
+
+alter table zentra_admission.settings enable row level security;
+alter table zentra_admission.reservations enable row level security;
+revoke all on all tables in schema zentra_admission from public, anon, authenticated, service_role;
+
+-- Runs independently of enforcement. Keep only the expired unused key and timestamp
+-- so a delayed retry cannot start a fresh window. Consumed rows already have no email.
+create function public.purge_auth_admissions() returns void
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  update zentra_admission.reservations
+  set email = null, user_id = null, purpose = null
+  where email is not null and expires_at <= statement_timestamp();
+
+  delete from zentra_admission.reservations
+  where consumed_at <= statement_timestamp() - interval '24 hours';
+end;
+$$;
+revoke all on function public.purge_auth_admissions() from public, anon, authenticated;
+grant execute on function public.purge_auth_admissions() to service_role;
+
+-- Only an identical pending retry succeeds, without extending the two-minute deadline.
+-- Used keys are retained for 24 hours after consumption. Expired unused keys stay retired.
+create function public.reserve_auth_admission(
+  p_user_id uuid, p_email text, p_key uuid, p_purpose text
+) returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  canonical_email text := lower(btrim(p_email));
+begin
+  if (select enforced from zentra_admission.settings) is not true
+     or p_user_id is null or p_key is null
+     or nullif(canonical_email, '') is null
+     or p_purpose is null or p_purpose not in ('open', 'setup', 'invite', 'join') then
+    raise exception 'Admission unavailable' using errcode = '22023';
+  end if;
+
+  insert into zentra_admission.reservations (user_id, email, idempotency_key, purpose, expires_at)
+  values (p_user_id, canonical_email, p_key, p_purpose, clock_timestamp() + interval '2 minutes')
+  on conflict do nothing;
+
+  if not found and not exists (
+    select 1 from zentra_admission.reservations
+    where user_id = p_user_id and email = canonical_email and idempotency_key = p_key
+      and purpose = p_purpose and consumed_at is null and expires_at > clock_timestamp()
+    for update
+  ) then
+    raise exception 'Admission conflict' using errcode = '23505';
+  end if;
+end;
+$$;
+revoke all on function public.reserve_auth_admission(uuid, text, uuid, text)
+  from public, anon, authenticated;
+grant execute on function public.reserve_auth_admission(uuid, text, uuid, text) to service_role;
+
+create function zentra_admission.check_auth_admission() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  -- Only an explicit false preserves legacy behavior. A missing setting fails closed.
+  if (select enforced from zentra_admission.settings) is false then
+    return new;
+  end if;
+
+  -- No client metadata or confirmation flags. Auth fills those later in this transaction.
+  update zentra_admission.reservations
+  set consumed_at = clock_timestamp(), email = null
+  where user_id = new.id and email = lower(btrim(new.email))
+    and new.is_anonymous is not true and consumed_at is null and expires_at > clock_timestamp();
+  if not found then
+    raise exception 'Admission required' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function zentra_admission.check_auth_admission()
+  from public, anon, authenticated, service_role;
+
+create trigger check_auth_admission after insert on auth.users
+  for each row execute function zentra_admission.check_auth_admission();
+
 -- First-run setup and the global Platform owner role.
 -- One row: who owns the platform (separate from workspace roles; it grants no workspace access) and
 -- the SHA-256 hash of the current one-time setup code. An existing install gets the row with NO
@@ -1093,65 +1203,3 @@ end;
 $$;
 revoke all on function public.claim_repository_connection(uuid, bigint, text, text, text, uuid) from public, anon, authenticated;
 grant execute on function public.claim_repository_connection(uuid, bigint, text, text, text, uuid) to service_role;
-
--- Who may register, and who may create a workspace.
--- Upgrades keep registration open: it is stored as on, and a server with no stored row is open too.
--- A setting that cannot be read is an error here, so the API treats it as closed.
-insert into public.feature_flags (key, enabled) values ('openRegistration', true)
-on conflict (key) do nothing;
-
-create function public.can_create_workspace(p_user_id uuid) returns boolean
-language sql stable set search_path = ''
-as $$
-  select exists (select 1 from public.platform_setup where singleton and owner_id = p_user_id)
-    or coalesce(
-      (select enabled from public.feature_flags where key = 'openRegistration'), true
-    )
-    or coalesce(
-      (select enabled from public.feature_flags where key = 'allowWorkspaceCreationWhenClosed'), false
-    );
-$$;
-
--- The workspace and its owner membership are written together or not at all.
-create function public.create_workspace(
-  p_user_id uuid, p_email text, p_display_name text, p_name text
-) returns jsonb
-language plpgsql set search_path = ''
-as $$
-declare
-  first_workspace boolean;
-  created public.workspaces%rowtype;
-begin
-  -- Settings changes and ownership claims hold this row for update: wait, then read their result.
-  perform 1 from public.platform_setup where singleton for share;
-  if not public.can_create_workspace(p_user_id) then
-    return jsonb_build_object('result', 'closed');
-  end if;
-
-  first_workspace := not exists (
-    select 1 from public.workspace_memberships
-    where user_id = p_user_id and status = 'active' and is_default
-  );
-  insert into public.workspaces (name, created_by) values (p_name, p_user_id)
-  returning * into created;
-  insert into public.workspace_memberships
-    (workspace_id, user_id, email, display_name, role, status, is_default)
-  values (
-    created.id, p_user_id, lower(btrim(p_email)), p_display_name, 'owner', 'active', first_workspace
-  );
-
-  return jsonb_build_object(
-    'result', 'created', 'workspaceId', created.id, 'name', created.name,
-    'isDefault', first_workspace
-  );
-end;
-$$;
-
-revoke execute on function
-  public.can_create_workspace(uuid),
-  public.create_workspace(uuid, text, text, text)
-from public, anon, authenticated;
-grant execute on function
-  public.can_create_workspace(uuid),
-  public.create_workspace(uuid, text, text, text)
-to service_role;

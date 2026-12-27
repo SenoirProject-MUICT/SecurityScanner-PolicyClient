@@ -71,7 +71,7 @@ test.describe('policies calendar view on a phone', () => {
     await expect(scheduleBar(admin, 'Phone second')).toBeVisible()
     await expect(scheduleBar(admin, 'Phone draft')).toBeVisible()
 
-    await selectPhoneState(admin, 'Applies now')
+    await selectPhoneState(admin, 'On')
     await expect(scheduleBar(admin, 'Phone active')).toBeVisible()
     await expect(scheduleBar(admin, 'Phone second')).toBeVisible()
     await expect(scheduleBar(admin, 'Phone draft')).toHaveCount(0)

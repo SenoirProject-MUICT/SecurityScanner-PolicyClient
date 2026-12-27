@@ -16,6 +16,7 @@ from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import labels as label_repository
 from policydesk_api.repositories import policies as repository
 from policydesk_api.schemas.policy import MAX_POLICY_LABELS, PolicyBulkInput, PolicyEditableFields
+from policydesk_api.services import policy_reading
 from policydesk_api.services.avatars import add_avatar_urls
 from policydesk_api.services.creators import add_creator_details
 
@@ -49,11 +50,13 @@ def list_policies(user: AuthenticatedUser, workspace_id: str) -> list[dict]:
     """
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
     admin = get_admin_client()
-    policies = [
-        _map_policy(row) for row in repository.list_policy_rows(user.supabase, workspace_id)
-    ]
+    rows = repository.list_policy_rows(user.supabase, workspace_id)
+    policies = [_map_policy(row) for row in rows]
     add_avatar_urls(admin, policies, id_key="ownerId", out_key="createdByAvatarUrl")
-    return add_creator_details(admin, workspace_id, policies)
+    policies = add_creator_details(admin, workspace_id, policies)
+    return policy_reading.attach_my_read_confirmations(
+        user.supabase, workspace_id, user.id, policies, rows
+    )
 
 
 def list_policy_page(

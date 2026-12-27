@@ -119,6 +119,9 @@ def test_policy_list_carries_the_creators_picture(monkeypatch):
             }
         ],
     )
+    monkeypatch.setattr(
+        policies.policy_reading.reading_repo, "list_my_confirmation_rows", lambda *_: []
+    )
     user = SimpleNamespace(id="me", supabase=MagicMock())
 
     [policy] = policies.list_policies(user, "ws")

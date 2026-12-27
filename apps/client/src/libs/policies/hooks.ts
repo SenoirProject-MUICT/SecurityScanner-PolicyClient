@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { workspaceSettingsQueryKeys } from '@/libs/workspace-settings/query-keys'
 import { useAuth } from '@/stores/auth-store'
@@ -6,7 +6,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { rememberWorkspaceEmpty } from './empty-workspace'
 import { policyMutationKeys, policyQueryKeys } from './query-keys'
 import { toDateKey } from './status'
-import { approvePolicy, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type PolicyDraftInput, type PolicyToggleStatus } from './index'
+import { approvePolicy, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, publishPolicy, rejectPolicy, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyDraftInput, type PolicyToggleStatus } from './index'
 
 /** The acting user's calendar date, so the server's history matches the badge they see. */
 const localToday = () => toDateKey(new Date())
@@ -15,6 +15,8 @@ export function usePolicies() {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { user } = useAuth()
+  const [pendingStatusById, setPendingStatusById] = useState<Record<string, PolicyToggleStatus>>({})
+  const pendingStatusRef = useRef(new Set<string>())
   const policiesQuery = useQuery({
     queryKey: policyQueryKeys.list(workspaceId),
     queryFn: () => listPolicies(workspaceId),
@@ -86,8 +88,61 @@ export function usePolicies() {
       return setPolicyStatus(id, status, workspaceId, localToday())
     },
     onError: refreshOnConflict,
-    onSuccess: async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()]) },
+    onSuccess: (updated) => {
+      // Merge so creator metadata omitted by the status endpoint stays intact immediately.
+      queryClient.setQueryData<Policy[]>(policyQueryKeys.list(workspaceId), (current) =>
+        current ? current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)) : current,
+      )
+      void Promise.all([queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }), refreshActivity()])
+    },
   })
+
+  function clearPendingStatus(id: string) {
+    pendingStatusRef.current.delete(id)
+    setPendingStatusById((current) => {
+      if (!(id in current)) return current
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+  }
+
+  async function setStatus(id: string, status: PolicyToggleStatus) {
+    pendingStatusRef.current.add(id)
+    setPendingStatusById((current) => ({ ...current, [id]: status }))
+    try {
+      return await statusMutation.mutateAsync({ id, status })
+    } finally {
+      clearPendingStatus(id)
+    }
+  }
+
+  async function setStatusIfChanged(
+    id: string,
+    target: PolicyToggleStatus,
+  ): Promise<
+    | { outcome: 'busy' }
+    | { outcome: 'skipped' }
+    | { outcome: 'deleted' }
+    | { outcome: 'updated'; policy: Policy }
+  > {
+    if (pendingStatusRef.current.has(id)) return { outcome: 'busy' }
+    pendingStatusRef.current.add(id)
+    setPendingStatusById((current) => ({ ...current, [id]: target }))
+    try {
+      // Recheck latest server state inside the pending guard so the UI shows saving immediately
+      // and duplicate clicks cannot fire a second request.
+      const latest = await policiesQuery.refetch()
+      if (latest.isError) throw latest.error ?? new Error('Could not load the latest policy state.')
+      const fresh = latest.data?.find((item) => item.id === id)
+      if (!fresh) return { outcome: 'deleted' }
+      if (fresh.status === target) return { outcome: 'skipped' }
+      const policy = await statusMutation.mutateAsync({ id: fresh.id, status: target })
+      return { outcome: 'updated', policy }
+    } finally {
+      clearPendingStatus(id)
+    }
+  }
   const submitMutation = useMutation({
     mutationKey: policyMutationKeys.submit(workspaceId),
     mutationFn: async ({ id, note, expectedVersion }: { id: string; note: string; expectedVersion?: number }) => {
@@ -127,9 +182,11 @@ export function usePolicies() {
     create: createMutation.mutateAsync,
     update: (id: string, input: PolicyDraftInput, expectedVersion: number) => updateMutation.mutateAsync({ id, input, expectedVersion }),
     remove: removeMutation.mutateAsync,
-    setStatus: (id: string, status: PolicyToggleStatus) => statusMutation.mutateAsync({ id, status }),
-    isStatusUpdating: statusMutation.isPending,
-    statusUpdatingPolicyId: statusMutation.variables?.id ?? null,
+    setStatus,
+    setStatusIfChanged,
+    pendingStatusById,
+    isStatusUpdating: Object.keys(pendingStatusById).length > 0,
+    statusUpdatingPolicyId: Object.keys(pendingStatusById)[0] ?? null,
     submit: (id: string, note = '', expectedVersion?: number) => submitMutation.mutateAsync({ id, note, expectedVersion }),
     approve: (id: string, note: string, expectedVersion: number) => reviewMutation.mutateAsync({ id, decision: 'approve', note, expectedVersion }),
     reject: (id: string, note: string, expectedVersion: number) => reviewMutation.mutateAsync({ id, decision: 'reject', note, expectedVersion }),
