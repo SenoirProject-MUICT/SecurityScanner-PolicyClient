@@ -112,6 +112,7 @@ def test_reminders_run_twice_never_duplicate_and_restart_on_new_end_date(person,
 def test_missed_days_inactive_draft_deleted_and_no_end_date(person, db, api):
     owner = person("Owner")
     workspace = owner.new_workspace("Acme")
+    assert db.update("workspaces", {"policy_review_enabled": True}, id=workspace).is_success
     today = date(2026, 12, 27)
     two_days_late = (today + timedelta(days=12)).isoformat()
     too_late = (today + timedelta(days=11)).isoformat()
@@ -120,6 +121,8 @@ def test_missed_days_inactive_draft_deleted_and_no_end_date(person, db, api):
     late_ok = _seed_policy(db, workspace, owner.id, name="Late OK", effective_until=two_days_late)
     _seed_policy(db, workspace, owner.id, name="Too late", effective_until=too_late)
     last_ok = _seed_policy(db, workspace, owner.id, name="Last day", effective_until=last_day)
+    deleted = _seed_policy(db, workspace, owner.id, name="Deleted policy", effective_until=last_day)
+    assert db.delete("policies", id=deleted["id"]).is_success
     _seed_policy(
         db, workspace, owner.id, name="Off policy", status="inactive", effective_until=last_day
     )
