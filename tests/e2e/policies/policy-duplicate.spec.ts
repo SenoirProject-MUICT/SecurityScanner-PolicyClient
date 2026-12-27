@@ -97,6 +97,8 @@ test.describe('duplicate a policy as a draft', () => {
     await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies-failed') ?? '0'))).toBe(3)
 
     await expect(editor(page).getByRole('textbox', { name: /^Summary/ })).toHaveValue('Typed while it was checking.')
+    // The connection is back, so the new draft can be loaded after saving.
+    await page.evaluate(() => sessionStorage.removeItem('mock-fail:policies'))
     await editor(page).getByRole('button', { name: 'Save as draft' }).click()
     await expect(page.getByRole('heading', { name: `Copy of ${NAME}`, level: 1 })).toBeVisible()
   })
