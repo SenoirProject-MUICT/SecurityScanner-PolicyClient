@@ -1,7 +1,7 @@
 import { openPolicies } from '../support/app'
 import { expect, test } from '../support/fixtures'
 import { mockKeys } from '../support/mock-team'
-import { setMockPolicy } from '../support/policy-detail'
+import { policyListAnswers, setMockPolicy, waitForPolicyListAnswer } from '../support/policy-detail'
 
 const rowOf = (page: Parameters<typeof openPolicies>[0], name: string) =>
   page.getByRole('link', { name, exact: true })
@@ -68,9 +68,13 @@ test.describe('policy preview special cases', () => {
     await openPolicies(page, team)
 
     await rowOf(page, 'Keep secrets out of code').focus()
+    const answersBeforeOpen = await policyListAnswers(page)
     await page.keyboard.press('Space')
     const dialog = page.getByRole('dialog', { name: 'Preview' })
     await expect(dialog).toContainText('Original text.')
+    // Opening the preview starts a check for changes on the server. Wait until it has answered so
+    // the edit below is newer than the list the preview compares against.
+    await waitForPolicyListAnswer(page, answersBeforeOpen)
 
     // Simulate another user updating the policy on the server, then step away/back to trigger check.
     await setMockPolicy(page, id, {
@@ -104,12 +108,13 @@ test.describe('policy preview special cases', () => {
     await expect(rowOf(page, 'Contractor access to staging')).toBeVisible()
 
     await rowOf(page, 'Contractor access to staging').focus()
+    const answersBeforeOpen = await policyListAnswers(page)
     await page.keyboard.press('Space')
     const dialog = page.getByRole('dialog', { name: 'Preview' })
     await expect(dialog).toContainText('1 of 2')
 
-    // Wait for the initial open-time check to settle, then simulate another user turning it off.
-    await page.waitForTimeout(200)
+    // Wait for the open-time check to answer, then simulate another user turning it off.
+    await waitForPolicyListAnswer(page, answersBeforeOpen)
     await setMockPolicy(page, id1, { status: 'inactive', updatedAt: new Date(Date.now() + 60_000).toISOString() })
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
 
