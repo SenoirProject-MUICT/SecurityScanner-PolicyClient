@@ -36,6 +36,12 @@ New profile pictures and workspace banners are converted when they are uploaded:
 
 When somebody replaces or removes a converted picture in the app, its original is removed with it. Files listed as left alone are never changed; look at them yourself if you want them gone.
 
+## Changing a password
+
+Changing your password under **Settings → Account** keeps the device you are using signed in and signs out all your others.
+
+A new local installation has the matching Auth setting (current password required) from the start. An installation that was already running gets it the next time Supabase restarts: run `pnpm stop`, then `pnpm start`. Your data is kept.
+
 ## Sign-in rate limiting
 
 Too many failed sign-ins from one place are paused for a few minutes, so passwords cannot be tried over and over. By default, after 10 failed sign-ins for one email address, or 30 from one machine, in 15 minutes, the next attempt is told to wait; a wrong current password on the password form under **Settings → Account** is limited the same way, per account. There is nothing to unlock — just wait, and signing in correctly clears the counter for that email.

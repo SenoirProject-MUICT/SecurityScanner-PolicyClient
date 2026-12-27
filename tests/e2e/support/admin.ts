@@ -73,6 +73,50 @@ export type FakeOfferData = {
   expiresAt: string
 }
 
+export type FakeEmailService = {
+  id: string
+  provider: 'brevo' | 'resend' | 'ses' | 'other'
+  label: string
+  host: string
+  port: number
+  tlsMode: 'starttls' | 'implicit'
+  region: string | null
+  fromEmail: string
+  fromName: string
+  hasSecret: boolean
+  revision: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type FakeEmailSettingsData = {
+  activeServiceId: string | null
+  generation: number
+  emailLinkState: 'available' | 'off' | 'https_required'
+  lastSentAt: string | null
+  failing: {
+    serviceId: string
+    provider: 'brevo' | 'resend' | 'ses' | 'other'
+    label: string
+    reason: string
+    since: string | null
+  } | null
+  services: FakeEmailService[]
+}
+
+export type FakeEmailTestData = {
+  id: string
+  serviceId: string
+  revision: number
+  generation: number
+  delivery: {
+    state: 'queued' | 'sending' | 'submitted' | 'failed' | 'cancelled'
+    failureCode: string | null
+    updatedAt: string | null
+  }
+  validUntil: string | null
+}
+
 export type FakeProgressData = {
   state: 'running' | 'restarting' | 'succeeded' | 'failed' | 'rollback-failed'
   from: string
@@ -155,13 +199,23 @@ export const defaultOwnerData = (): FakeOwnerData => ({
   pendingTransfer: null,
 })
 
+export const defaultEmailSettingsData = (): FakeEmailSettingsData => ({
+  activeServiceId: null,
+  generation: 1,
+  emailLinkState: 'off',
+  lastSentAt: null,
+  failing: null,
+  services: [],
+})
+
 function corsHeaders(route: Route) {
   const origin = route.request().headers().origin ?? '*'
   return {
     'access-control-allow-origin': origin,
     'access-control-allow-credentials': 'true',
     'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'access-control-allow-headers': 'authorization, content-type, x-update-token',
+    'access-control-allow-headers': 'authorization, content-type, x-update-token, idempotency-key',
+    'access-control-expose-headers': 'retry-after',
   }
 }
 
@@ -198,6 +252,13 @@ export type FakePlatformAdminOptions = {
   offer?: FakeOfferData | null
   acceptOffer?: (id: string) => { status?: number; body: unknown }
   declineOffer?: (id: string) => { status?: number; body?: unknown }
+  email?: Partial<FakeEmailSettingsData> | (() => { status?: number; body: unknown })
+  createEmailService?: (body: Record<string, unknown>) => { status?: number; body: unknown; headers?: Record<string, string> }
+  updateEmailService?: (id: string, body: Record<string, unknown>) => { status?: number; body: unknown; headers?: Record<string, string> }
+  deleteEmailService?: (id: string) => { status?: number; body?: unknown }
+  startEmailTest?: (id: string, body: Record<string, unknown>, idempotencyKey: string | undefined) => { status?: number; body: unknown; headers?: Record<string, string> }
+  getEmailTest?: (testId: string) => { status?: number; body: unknown }
+  setActiveEmail?: (body: { serviceId: string | null; testId?: string | null; generation: number }) => { status?: number; body: unknown }
   audit?: Partial<Record<string, FakeAuditItem[]>> | ((area: string, before: number | null, limit: number) => { status?: number; body: unknown })
 }
 
@@ -208,6 +269,7 @@ export async function fakePlatformAdmin(page: Page, options: FakePlatformAdminOp
     github: typeof options.github === 'function' ? null : { ...defaultGithubData(), ...options.github },
     rateLimits: typeof options.rateLimits === 'function' ? null : { ...defaultRateLimitsData(), ...options.rateLimits },
     owner: typeof options.owner === 'function' ? null : { ...defaultOwnerData(), ...options.owner },
+    email: typeof options.email === 'function' ? null : { ...defaultEmailSettingsData(), ...options.email },
     offer: options.offer ?? null,
     audit: (typeof options.audit === 'function' ? {} : options.audit) ?? {},
   }
@@ -222,6 +284,11 @@ export async function fakePlatformAdmin(page: Page, options: FakePlatformAdminOp
     transferCancels: [] as string[],
     offerAccepts: [] as string[],
     offerDeclines: [] as string[],
+    emailCreates: [] as Array<Record<string, unknown>>,
+    emailUpdates: [] as Array<{ id: string; body: Record<string, unknown> }>,
+    emailDeletes: [] as string[],
+    emailTests: [] as Array<{ id: string; body: Record<string, unknown>; idempotencyKey: string | undefined }>,
+    emailActiveSets: [] as Array<{ serviceId: string | null; testId?: string | null; generation: number }>,
     auditQueries: [] as Array<{ area: string; before: string | null; limit: string | null }>,
   }
 
@@ -423,6 +490,164 @@ export async function fakePlatformAdmin(page: Page, options: FakePlatformAdminOp
       const pageItems = filtered.slice(0, limit)
       const nextBefore = filtered.length > limit ? pageItems[pageItems.length - 1].id : null
       return answerJson(route, { items: pageItems, nextBefore })
+    }
+
+    if (pathname === '/api/v1/platform/email' && method === 'GET') {
+      if (typeof options.email === 'function') {
+        const res = options.email()
+        return answerJson(route, res.body, res.status ?? 200)
+      }
+      return answerJson(route, state.email)
+    }
+
+    if (pathname === '/api/v1/platform/email/services' && method === 'POST') {
+      const body = request.postDataJSON() as Record<string, unknown>
+      calls.emailCreates.push(body)
+      if (options.createEmailService) {
+        const res = options.createEmailService(body)
+        return answerJson(route, res.body, res.status ?? 201, res.headers)
+      }
+      const id = `svc-${calls.emailCreates.length}`
+      const now = new Date().toISOString()
+      const provider = body.provider as FakeEmailService['provider']
+      const region = (body.region as string | null | undefined) ?? null
+      const host = provider === 'brevo'
+        ? 'smtp-relay.brevo.com'
+        : provider === 'resend'
+          ? 'smtp.resend.com'
+          : provider === 'ses'
+            ? `email-smtp.${region ?? 'us-east-1'}.amazonaws.com`
+            : String(body.host ?? '')
+      const port = Number(body.port ?? (provider === 'resend' ? 465 : 587))
+      const tlsMode: FakeEmailService['tlsMode'] = port === 465 ? 'implicit' : 'starttls'
+      const created: FakeEmailService = {
+        id,
+        provider,
+        label: String(body.label ?? provider),
+        host,
+        port,
+        tlsMode,
+        region,
+        fromEmail: String(body.fromEmail ?? ''),
+        fromName: String(body.fromName ?? 'Zentra'),
+        hasSecret: true,
+        revision: 1,
+        createdAt: now,
+        updatedAt: now,
+      }
+      if (state.email) state.email = { ...state.email, services: [...state.email.services, created] }
+      return answerJson(route, created, 201)
+    }
+
+    const emailServiceMatch = pathname.match(/^\/api\/v1\/platform\/email\/services\/([^/]+)$/)
+    if (emailServiceMatch && method === 'PATCH') {
+      const id = emailServiceMatch[1]
+      const body = request.postDataJSON() as Record<string, unknown>
+      calls.emailUpdates.push({ id, body })
+      if (options.updateEmailService) {
+        const res = options.updateEmailService(id, body)
+        return answerJson(route, res.body, res.status ?? 200, res.headers)
+      }
+      const current = state.email?.services.find((svc) => svc.id === id)
+      if (!current) return answerJson(route, { detail: 'That email service no longer exists.', code: 'service_not_found' }, 404)
+      const updated: FakeEmailService = {
+        ...current,
+        label: (body.label as string | undefined) ?? current.label,
+        fromEmail: (body.fromEmail as string | undefined) ?? current.fromEmail,
+        fromName: (body.fromName as string | undefined) ?? current.fromName,
+        host: (body.host as string | undefined) ?? current.host,
+        port: (body.port as number | undefined) ?? current.port,
+        tlsMode: (body.tlsMode as FakeEmailService['tlsMode'] | undefined) ?? current.tlsMode,
+        region: (body.region as string | null | undefined) ?? current.region,
+        hasSecret: true,
+        revision: current.revision + 1,
+        updatedAt: new Date().toISOString(),
+      }
+      if (state.email) {
+        state.email = {
+          ...state.email,
+          services: state.email.services.map((svc) => (svc.id === id ? updated : svc)),
+        }
+      }
+      return answerJson(route, updated, 200)
+    }
+
+    if (emailServiceMatch && method === 'DELETE') {
+      const id = emailServiceMatch[1]
+      calls.emailDeletes.push(id)
+      if (options.deleteEmailService) {
+        const res = options.deleteEmailService(id)
+        return res.body === undefined ? answerEmpty(route, res.status ?? 204) : answerJson(route, res.body, res.status ?? 204)
+      }
+      if (state.email && state.email.activeServiceId === id) {
+        return answerJson(route, { detail: 'This service is in use. Switch or turn off email first.', code: 'service_active' }, 409)
+      }
+      if (state.email) {
+        state.email = {
+          ...state.email,
+          services: state.email.services.filter((svc) => svc.id !== id),
+        }
+      }
+      return answerEmpty(route, 204)
+    }
+
+    const emailTestStartMatch = pathname.match(/^\/api\/v1\/platform\/email\/services\/([^/]+)\/tests$/)
+    if (emailTestStartMatch && method === 'POST') {
+      const id = emailTestStartMatch[1]
+      const body = request.postDataJSON() as Record<string, unknown>
+      const idempotencyKey = request.headers()['idempotency-key']
+      calls.emailTests.push({ id, body, idempotencyKey })
+      if (options.startEmailTest) {
+        const res = options.startEmailTest(id, body, idempotencyKey)
+        return answerJson(route, res.body, res.status ?? 202, res.headers)
+      }
+      const now = new Date().toISOString()
+      const test: FakeEmailTestData = {
+        id: `test-${calls.emailTests.length}`,
+        serviceId: id,
+        revision: Number(body.revision ?? 1),
+        generation: Number(body.generation ?? 1),
+        delivery: { state: 'submitted', failureCode: null, updatedAt: now },
+        validUntil: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }
+      return answerJson(route, test, 202)
+    }
+
+    const emailTestGetMatch = pathname.match(/^\/api\/v1\/platform\/email\/tests\/([^/]+)$/)
+    if (emailTestGetMatch && method === 'GET') {
+      const testId = emailTestGetMatch[1]
+      if (options.getEmailTest) {
+        const res = options.getEmailTest(testId)
+        return answerJson(route, res.body, res.status ?? 200)
+      }
+      const now = new Date().toISOString()
+      return answerJson(route, {
+        id: testId,
+        serviceId: state.email?.services[0]?.id ?? 'svc-1',
+        revision: 1,
+        generation: state.email?.generation ?? 1,
+        delivery: { state: 'submitted', failureCode: null, updatedAt: now },
+        validUntil: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }, 200)
+    }
+
+    if (pathname === '/api/v1/platform/email/active' && method === 'PUT') {
+      const body = request.postDataJSON() as { serviceId: string | null; testId?: string | null; generation: number }
+      calls.emailActiveSets.push(body)
+      if (options.setActiveEmail) {
+        const res = options.setActiveEmail(body)
+        return answerJson(route, res.body, res.status ?? 200)
+      }
+      if (state.email) {
+        state.email = {
+          ...state.email,
+          activeServiceId: body.serviceId,
+          generation: state.email.generation + 1,
+          emailLinkState: body.serviceId ? 'available' : 'off',
+          failing: body.serviceId && state.email.failing?.serviceId === body.serviceId ? null : state.email.failing,
+        }
+      }
+      return answerJson(route, state.email)
     }
 
     if (pathname === '/api/v1/platform/maintenance' && method === 'GET') {

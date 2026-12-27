@@ -92,6 +92,9 @@ class Settings(BaseSettings):
     search_limit: int = 60
     search_window_seconds: int = 60
     search_max_concurrent: int = 2
+    # Overview reads: per person and workspace (allows frequent date changes and several open tabs).
+    overview_rate_limit: int = 120
+    overview_rate_window_seconds: int = 60
     profile_change_limit: int = 10
     profile_change_window_seconds: int = 10 * 60
     # Picture uploads and removals per person: each upload costs a conversion.

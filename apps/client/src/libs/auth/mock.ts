@@ -1,10 +1,12 @@
-import type { AuthService, AuthUser } from './types'
-import { failMockUpload, simulateMockLoading, simulateMockUpload } from '@/libs/mock-delay'
+import type { AuthService, AuthUser, Device } from './types'
+import { failMockRequest, failMockUpload, simulateMockLoading, simulateMockUpload } from '@/libs/mock-delay'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from './password'
 import { ApiError } from '@/libs/api/client'
 import { DEFAULT_MAINTENANCE_MESSAGE, useMaintenanceStore } from '@/stores/maintenance-store'
 
 const storageKey = 'policy-desk.mock-auth.v1'
+const devicesKey = 'zentra.mock.devices'
+const DEVICE_PAGE_SIZE = 25
 /** One-way verifiers for the mock's password check. Kept in memory for this tab, never in storage. */
 const passwordVerifiers = new Map<string, string>()
 const demoUser: AuthUser = { id: 'mock-demo-user', name: 'Alex Morgan', email: 'alex@zentra.demo', avatarUrl: null }
@@ -120,8 +122,27 @@ export const mockAuthService: AuthService = {
     if (!isPasswordWithinByteLimit(newPassword)) throw new Error(PASSWORD_BYTE_LIMIT_MESSAGE)
     failedPasswordChanges.delete(current.id)
     rememberPassword(current.id, newPassword)
+    writeDevices(readDevices().filter((device) => device.isCurrent))
   },
   async signOut() { writeSession(null); notify(null) },
+  async listDevices(after) {
+    await simulateMockLoading('device-sessions')
+    failMockRequest('device-sessions')
+    const all = readDevices()
+    const start = Number(after ?? 0)
+    const end = start + DEVICE_PAGE_SIZE
+    return { items: all.slice(start, end), nextCursor: end < all.length ? String(end) : null }
+  },
+  async signOutDevice(sessionId) {
+    await simulateMockLoading('revoke-session')
+    failMockRequest('revoke-session')
+    writeDevices(readDevices().filter((device) => device.isCurrent || device.id !== sessionId))
+  },
+  async signOutOtherDevices() {
+    await simulateMockLoading('revoke-session')
+    failMockRequest('revoke-session')
+    writeDevices(readDevices().filter((device) => device.isCurrent))
+  },
   subscribe(listener: (user: AuthUser | null) => void) {
     const handler = (event: Event) => listener((event as CustomEvent<AuthUser | null>).detail)
     const storageHandler = (event: StorageEvent) => {
@@ -161,6 +182,16 @@ function readFileAsDataUrl(file: File) {
 function readSession(): AuthUser | null {
   try { const stored = window.localStorage.getItem(storageKey); return stored ? JSON.parse(stored) as AuthUser : null } catch { return null }
 }
+/** Until a test seeds others, the demo account is signed in here only. */
+function readDevices(): Device[] {
+  try {
+    const stored = window.localStorage.getItem(devicesKey)
+    if (stored) return JSON.parse(stored) as Device[]
+  } catch { /* fall through to this device */ }
+  const now = new Date().toISOString()
+  return [{ id: 'mock-this-device', deviceLabel: 'Chrome on macOS', createdAt: now, lastActiveAt: now, isCurrent: true }]
+}
+function writeDevices(devices: Device[]) { window.localStorage.setItem(devicesKey, JSON.stringify(devices)) }
 function writeSession(user: AuthUser | null) { if (user) window.localStorage.setItem(storageKey, JSON.stringify(user)); else window.localStorage.removeItem(storageKey) }
 function rememberPassword(userId: string, password: string) {
   passwordVerifiers.set(userId, simpleHash(password))

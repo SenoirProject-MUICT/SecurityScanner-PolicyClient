@@ -7,7 +7,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Avatar } from '@/components/ui/avatar'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
-import { hasGithubProblem, useOwnershipOffer, usePlatformGithub, usePlatformMaintenance, usePlatformOwner, usePlatformRole, usePlatformUpdate } from '@/libs/platform/hooks'
+import { hasGithubProblem, useOwnershipOffer, usePlatformEmail, usePlatformGithub, usePlatformMaintenance, usePlatformOwner, usePlatformRole, usePlatformUpdate } from '@/libs/platform/hooks'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaces } from '@/libs/workspaces/hooks'
 import { canViewWorkspaceSettings } from '@/libs/workspaces/permissions'
@@ -30,6 +30,7 @@ type NavTrailers = Partial<Record<SectionId, NavTrailer>>
 function useAdminNavTrailers(enabled: boolean): NavTrailers {
   const update = usePlatformUpdate(enabled)
   const github = usePlatformGithub(enabled)
+  const email = usePlatformEmail(enabled)
   const maintenance = usePlatformMaintenance(enabled)
   const owner = usePlatformOwner(enabled)
   const trailers: NavTrailers = {}
@@ -38,6 +39,11 @@ function useAdminNavTrailers(enabled: boolean): NavTrailers {
   }
   if (hasGithubProblem(github.data)) {
     trailers['admin-github'] = { text: 'Problem', tone: 'danger' }
+  }
+  if (email.data?.failing) {
+    trailers['admin-email'] = { text: 'Can’t send', tone: 'danger' }
+  } else if (email.data && !email.data.activeServiceId && email.data.services.length > 0 && email.data.emailLinkState === 'off') {
+    trailers['admin-email'] = { text: 'Off', tone: 'warn' }
   }
   if (maintenance.data?.enabled) {
     trailers['admin-maintenance'] = { text: 'On', tone: 'warn' }

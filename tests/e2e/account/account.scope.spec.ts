@@ -10,7 +10,7 @@ test.describe('Account settings scope', () => {
 
     await expect(content.getByRole('heading', { level: 2, name: 'Account', exact: true })).toBeVisible()
     await expect(content.getByText('Your profile and how you sign in. Changes apply in every workspace.')).toBeVisible()
-    for (const heading of ['Profile', 'Sign-in', 'Session']) await expect(content.getByRole('heading', { level: 3, name: heading, exact: true })).toBeVisible()
+    for (const heading of ['Profile', 'Sign-in', 'Where you’re signed in']) await expect(content.getByRole('heading', { level: 3, name: heading, exact: true })).toBeVisible()
 
     for (const gone of ['Data connection', 'GitHub code review', 'GitHub', 'About', 'Version', 'YOUR ACCOUNT']) {
       await expect(content.getByText(gone, { exact: true })).toHaveCount(0)
@@ -30,12 +30,12 @@ test.describe('Account settings scope', () => {
     await expect(content.getByRole('textbox', { name: /email/i })).toHaveCount(0)
   })
 
-  test('signs out from the Session section @smoke', async ({ page }) => {
+  test('signs out this device from the devices list @smoke', async ({ page }) => {
     await openMockWorkspace(page, { path: '?settings=account', shell: false })
 
-    const session = page.getByRole('region', { name: 'Session' })
-    await expect(session.getByText('You are signed in on this device.')).toBeVisible()
-    await session.getByRole('button', { name: 'Sign out', exact: true }).click()
+    const devices = page.getByRole('region', { name: 'Where you’re signed in' })
+    await expect(devices.getByRole('listitem')).toContainText('This device')
+    await devices.getByRole('button', { name: 'Sign out', exact: true }).click()
 
     await expect(page).toHaveURL(/\/login$/)
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
