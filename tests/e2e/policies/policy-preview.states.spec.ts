@@ -169,6 +169,18 @@ test.describe('policy preview special cases', () => {
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText('Cached readable text.')
     await expect(dialog).toContainText('Couldn’t check for changes. This text may be old.')
+
+    // Failing list must not trigger an endless refresh loop while the sheet stays open.
+    const callsAfterFailure = await page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0'))
+    await page.waitForTimeout(700)
+    expect(await page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0'))).toBe(callsAfterFailure)
+
+    // One successful retry clears the refresh error message.
+    await page.evaluate(() => sessionStorage.removeItem('mock-fail:policies'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0'))).toBe(callsAfterFailure + 1)
+    await expect(dialog).not.toContainText('Couldn’t check for changes. This text may be old.')
+    await expect(dialog).toContainText('Cached readable text.')
   })
 
   test('shows skeleton while the preview data is loading @regression', async ({ team }) => {

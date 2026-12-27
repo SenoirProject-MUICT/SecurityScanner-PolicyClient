@@ -27,8 +27,11 @@ export type PolicyToggleResult =
   | { outcome: 'updated'; policy: Policy }
   | { outcome: 'error'; message: string }
 
+type PreviewNoteKind = 'toggle' | 'toggle-error' | 'refresh' | 'refresh-error'
+
 type PreviewNote = {
   policyId: string
+  kind: PreviewNoteKind
   message: string
 }
 
@@ -121,7 +124,9 @@ export function PolicyPreviewSheet({
   const policiesRef = useRef(policies)
   const selfUpdatedAtRef = useRef<Map<string, string>>(new Map())
   const pendingStatusRef = useRef(pendingStatusById)
+  const onRefreshPoliciesRef = useRef(onRefreshPolicies)
   const hasOpenedRef = useRef(false)
+  const hasRefresh = Boolean(onRefreshPolicies)
   const [note, setNote] = useState<PreviewNote | null>(null)
   const [deletedId, setDeletedId] = useState<string | null>(null)
 
@@ -129,6 +134,7 @@ export function PolicyPreviewSheet({
     activePolicyIdRef.current = policyId
     policiesRef.current = policies
     pendingStatusRef.current = pendingStatusById
+    onRefreshPoliciesRef.current = onRefreshPolicies
   })
 
   const listIndex = useMemo(
@@ -173,49 +179,51 @@ export function PolicyPreviewSheet({
     onClose()
   }, [onClose, resetTransientState])
 
-  const runRefreshCheck = useCallback(
-    async (requestedId: string) => {
-      if (!onRefreshPolicies) return
-      const seq = ++refreshSeqRef.current
-      const baseline = policiesRef.current.find((item) => item.id === requestedId)
-      try {
-        const freshList = await onRefreshPolicies()
-        // Ignore late responses after closing or stepping to another policy.
-        if (refreshSeqRef.current !== seq || activePolicyIdRef.current !== requestedId) return
-        if (!freshList) return
-        const fresh = freshList.find((item) => item.id === requestedId)
-        if (!fresh) {
-          setDeletedId(requestedId)
-          setNote(null)
-          return
-        }
-        setDeletedId((prev) => (prev === requestedId ? null : prev))
-        // Do not overwrite the sheet's own toggle note with "Updated just now".
-        if (pendingStatusRef.current?.[requestedId]) return
-        const ownUpdatedAt = selfUpdatedAtRef.current.get(requestedId)
-        if (ownUpdatedAt && ownUpdatedAt === fresh.updatedAt) {
-          return
-        }
-        if (baseline && hasPolicyChanged(baseline, fresh)) {
-          setNote({ policyId: requestedId, message: 'Updated just now. This is the newest text.' })
-          return
-        }
-        setNote((current) =>
-          current?.policyId === requestedId && current.message.startsWith('Couldn’t check')
-            ? null
-            : current,
-        )
-      } catch {
-        if (refreshSeqRef.current !== seq || activePolicyIdRef.current !== requestedId) return
-        setNote((current) =>
-          current?.policyId === requestedId && current.message.startsWith('You turned')
-            ? current
-            : { policyId: requestedId, message: 'Couldn’t check for changes. This text may be old.' },
-        )
+  const runRefreshCheck = useCallback(async (requestedId: string) => {
+    const refresh = onRefreshPoliciesRef.current
+    if (!refresh) return
+    const seq = ++refreshSeqRef.current
+    const baseline = policiesRef.current.find((item) => item.id === requestedId)
+    try {
+      const freshList = await refresh()
+      // Ignore late responses after closing or stepping to another policy.
+      if (refreshSeqRef.current !== seq || activePolicyIdRef.current !== requestedId) return
+      if (!freshList) return
+      const fresh = freshList.find((item) => item.id === requestedId)
+      if (!fresh) {
+        setDeletedId(requestedId)
+        setNote(null)
+        return
       }
-    },
-    [onRefreshPolicies],
-  )
+      setDeletedId((prev) => (prev === requestedId ? null : prev))
+      // Do not overwrite the sheet's own toggle note with "Updated just now".
+      if (pendingStatusRef.current?.[requestedId]) return
+      const ownUpdatedAt = selfUpdatedAtRef.current.get(requestedId)
+      if (ownUpdatedAt && ownUpdatedAt === fresh.updatedAt) {
+        return
+      }
+      if (baseline && hasPolicyChanged(baseline, fresh)) {
+        setNote((current) =>
+          current?.policyId === requestedId && (current.kind === 'toggle' || current.kind === 'toggle-error')
+            ? current
+            : { policyId: requestedId, kind: 'refresh', message: 'Updated just now. This is the newest text.' },
+        )
+        return
+      }
+      setNote((current) =>
+        current?.policyId === requestedId && current.kind === 'refresh-error'
+          ? null
+          : current,
+      )
+    } catch {
+      if (refreshSeqRef.current !== seq || activePolicyIdRef.current !== requestedId) return
+      setNote((current) =>
+        current?.policyId === requestedId && (current.kind === 'toggle' || current.kind === 'toggle-error')
+          ? current
+          : { policyId: requestedId, kind: 'refresh-error', message: 'Couldn’t check for changes. This text may be old.' },
+      )
+    }
+  }, [])
 
   // Check for server changes when opening or stepping (debounced so rapid arrows don't spam).
   useEffect(() => {
@@ -224,24 +232,24 @@ export function PolicyPreviewSheet({
       hasOpenedRef.current = false
       return
     }
-    if (!onRefreshPolicies) return
+    if (!hasRefresh) return
     const delay = hasOpenedRef.current ? REFRESH_DEBOUNCE_MS : 0
     hasOpenedRef.current = true
     const timer = window.setTimeout(() => {
       void runRefreshCheck(policyId)
     }, delay)
     return () => window.clearTimeout(timer)
-  }, [policyId, onRefreshPolicies, runRefreshCheck])
+  }, [policyId, hasRefresh, runRefreshCheck])
 
   // Re-check when returning to the browser tab while preview is open.
   useEffect(() => {
-    if (!policyId || !onRefreshPolicies) return
+    if (!policyId || !hasRefresh) return
     function handleFocus() {
       if (activePolicyIdRef.current) void runRefreshCheck(activePolicyIdRef.current)
     }
     window.addEventListener('focus', handleFocus)
     return () => window.removeEventListener('focus', handleFocus)
-  }, [policyId, onRefreshPolicies, runRefreshCheck])
+  }, [policyId, hasRefresh, runRefreshCheck])
 
   const prevTarget = useMemo(() => {
     if (displayed.length === 0) return null
@@ -320,11 +328,11 @@ export function PolicyPreviewSheet({
       return
     }
     if (result.outcome === 'skipped') {
-      setNote({ policyId: requestedId, message: 'Updated just now. This is the newest text.' })
+      setNote({ policyId: requestedId, kind: 'refresh', message: 'Updated just now. This is the newest text.' })
       return
     }
     if (result.outcome === 'error') {
-      setNote({ policyId: requestedId, message: result.message })
+      setNote({ policyId: requestedId, kind: 'toggle-error', message: result.message })
       return
     }
     const updated = result.policy
@@ -335,7 +343,7 @@ export function PolicyPreviewSheet({
       : next === 'active'
         ? 'You turned it on just now.'
         : 'You turned it off just now.'
-    setNote({ policyId: requestedId, message })
+    setNote({ policyId: requestedId, kind: 'toggle', message })
   }
 
   function handleOpenFullPage() {
@@ -374,7 +382,7 @@ export function PolicyPreviewSheet({
   const currentNote =
     !policyId || isDeleted
       ? null
-      : note?.policyId === policyId && !note.message.startsWith('Updated just now')
+      : note?.policyId === policyId && (note.kind === 'toggle' || note.kind === 'toggle-error')
         ? note.message
         : isOutsideList
           ? 'This policy no longer matches your filters.'

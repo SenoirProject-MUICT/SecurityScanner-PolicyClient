@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
@@ -201,11 +201,11 @@ export function PoliciesPage() {
     }
   }
 
-  async function refreshPolicies(): Promise<Policy[] | undefined> {
+  const refreshPolicies = useCallback(async (): Promise<Policy[] | undefined> => {
     const result = await refetchPolicies()
     if (result.isError) throw result.error ?? new Error('Could not check for changes.')
     return result.data
-  }
+  }, [refetchPolicies])
 
   return <>
     <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={openBlankEditor} onOpenStarters={canCreate ? () => setStarterPickerOpen(true) : undefined} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} canToggle={canToggle} canReview={canReview} offline={offline} pendingStatusById={pendingStatusById} onEdit={setEditing} onDelete={requestDelete} onToggleStatus={(policy, next, options) => toggleStatus(policy, next, options)} onRefreshPolicies={refreshPolicies} />

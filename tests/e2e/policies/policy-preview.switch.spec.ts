@@ -90,6 +90,15 @@ test.describe('policy preview switch', () => {
     await expect(sw).toHaveAttribute('aria-checked', 'true')
     await expect(dialog.locator('.st-word')).toHaveText('On')
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
+
+    // A failing background refresh must not replace the switch error message.
+    const callsBefore = await page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0'))
+    await page.evaluate(() => sessionStorage.setItem('mock-fail:policies', '1'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0'))).toBeGreaterThan(callsBefore)
+    await page.waitForTimeout(400)
+    await expect(dialog).toContainText('Still on. Couldn’t save the change.')
+    await expect(dialog).not.toContainText('Couldn’t check for changes. This text may be old.')
   })
 
   test('skips the status request when another admin already switched the policy @regression', async ({ team }) => {

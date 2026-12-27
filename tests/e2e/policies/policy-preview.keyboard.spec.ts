@@ -160,7 +160,8 @@ test.describe('policy preview keyboard and navigation', () => {
     await page.keyboard.press('Space')
     const dialog = page.getByRole('dialog', { name: 'Preview' })
     await expect(dialog).toBeVisible()
-    // Move to Beta while Alpha's 600ms refresh is still in flight.
+    // Wait until focus moves inside the dialog before stepping while Alpha's 600ms refresh is still in flight.
+    await expect(dialog.locator(':focus')).toBeVisible()
     await page.keyboard.press('ArrowDown')
     await expect(dialog.getByRole('heading', { name: 'Beta policy' })).toBeVisible()
     await expect(dialog).toContainText('Beta text only.')
@@ -171,6 +172,42 @@ test.describe('policy preview keyboard and navigation', () => {
     await expect(dialog.getByRole('heading', { name: 'Beta policy' })).toBeVisible()
     await expect(dialog).toContainText('Beta text only.')
     await expect(dialog).not.toContainText('Alpha text only.')
+  })
+
+  test('moving fast through policies with arrow keys triggers only one debounced refresh @regression', async ({ team }) => {
+    await team.setReview(false)
+    const ids = [
+      await team.createPolicy('admin', 'Step one', 'publish'),
+      await team.createPolicy('admin', 'Step two', 'publish'),
+      await team.createPolicy('admin', 'Step three', 'publish'),
+      await team.createPolicy('admin', 'Step four', 'publish'),
+    ]
+    const page = await team.as('admin')
+    await page.evaluate(([key, policyIds]) => {
+      const policies = JSON.parse(localStorage.getItem(key as string) ?? '[]') as { id: string }[]
+      const now = Date.now()
+      localStorage.setItem(key as string, JSON.stringify(policies.map((p) => {
+        const idx = (policyIds as string[]).indexOf(p.id)
+        return idx >= 0 ? { ...p, updatedAt: new Date(now - idx * 60_000).toISOString() } : p
+      })))
+    }, [mockKeys.policies, ids] as const)
+    await openPolicies(page, team)
+
+    const callsAtOpen = await page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0'))
+    await rowOf(page, 'Step one').focus()
+    await page.keyboard.press('Space')
+    const dialog = page.getByRole('dialog', { name: 'Preview' })
+    await expect(dialog).toBeVisible()
+    await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0'))).toBeGreaterThan(callsAtOpen)
+    await page.waitForTimeout(150)
+
+    const callsBeforeArrows = await page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0'))
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowDown')
+    await expect(dialog.getByRole('heading', { name: 'Step four' })).toBeVisible()
+    await page.waitForTimeout(500)
+    expect(await page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies') ?? '0')) - callsBeforeArrows).toBe(1)
   })
 
   test('reviewer gets the eye button on the row without switch or Edit @regression', async ({ team }) => {
