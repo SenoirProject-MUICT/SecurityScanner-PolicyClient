@@ -37,6 +37,10 @@ ALLOWED = {
         {"audit_category", "record_audit_event"},
         "Adds policy.exported: its category, and that the server may record it.",
     ),
+    "20270108000000_policy_read_confirmations.sql": (
+        {"audit_category"},
+        "KAN-79: adds policy.read_confirmation_turned_on and policy.read_confirmation_turned_off (built on PR #306).",
+    ),
 }
 
 

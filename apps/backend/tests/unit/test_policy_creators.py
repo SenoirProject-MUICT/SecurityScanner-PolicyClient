@@ -309,6 +309,9 @@ def test_list_policies_enriches_avatar_role_and_name_without_changing_map_policy
         "updated_at": "2026-01-02T00:00:00Z",
     }
     monkeypatch.setattr(policies.repository, "list_policy_rows", lambda *_: [raw_row])
+    monkeypatch.setattr(
+        policies.policy_reading.reading_repo, "list_my_confirmation_rows", lambda *_: []
+    )
     user = SimpleNamespace(id="me", supabase=MagicMock())
 
     # _map_policy stays untouched for PR #129 compatibility and external endpoint stability.

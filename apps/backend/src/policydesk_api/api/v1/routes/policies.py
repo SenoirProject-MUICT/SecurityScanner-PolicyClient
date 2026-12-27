@@ -16,8 +16,17 @@ from policydesk_api.schemas.policy import (
     PolicyVersionResponse,
     ReviewDecisionInput,
 )
+from policydesk_api.schemas.policy_reading import (
+    PolicyReadConfirmationSettingInput,
+    PolicyReadConfirmationSettingResponse,
+    PolicyReadConfirmationsReportResponse,
+    PolicyReadConfirmationStateResponse,
+    PolicyReadConfirmInput,
+    PolicyReadConfirmResponse,
+)
 from policydesk_api.services import policies as service
 from policydesk_api.services import policy_export
+from policydesk_api.services import policy_reading as reading_service
 
 router = APIRouter(prefix="/policies", tags=["policies"])
 
@@ -189,3 +198,60 @@ def delete_policy(
 @router.get("/activity")
 def list_policy_activity(user: CurrentUser, workspace_id: str = Query(min_length=1)) -> list[dict]:
     return service.list_policy_activity(user, workspace_id)
+
+
+# --- Read confirmations ("I have read this", KAN-79) ---
+
+
+@router.patch(
+    "/{policy_id}/read-confirmation",
+    response_model=PolicyReadConfirmationSettingResponse,
+)
+def set_policy_read_confirmation(
+    policy_id: UUID,
+    payload: PolicyReadConfirmationSettingInput,
+    user: CurrentUser,
+    workspace_id: Annotated[UUID, Query()],
+) -> dict:
+    return reading_service.set_read_confirmation_required(
+        user, str(workspace_id), str(policy_id), payload.required
+    )
+
+
+@router.get(
+    "/{policy_id}/read-confirmation",
+    response_model=PolicyReadConfirmationStateResponse,
+)
+def get_policy_read_confirmation(
+    policy_id: UUID,
+    user: CurrentUser,
+    workspace_id: Annotated[UUID, Query()],
+) -> dict:
+    return reading_service.get_my_read_confirmation(user, str(workspace_id), str(policy_id))
+
+
+@router.post(
+    "/{policy_id}/read-confirmation/confirm",
+    response_model=PolicyReadConfirmResponse,
+)
+def confirm_policy_read(
+    policy_id: UUID,
+    payload: PolicyReadConfirmInput,
+    user: CurrentUser,
+    workspace_id: Annotated[UUID, Query()],
+) -> dict:
+    return reading_service.confirm_policy_read(
+        user, str(workspace_id), str(policy_id), payload.expected_version
+    )
+
+
+@router.get(
+    "/{policy_id}/read-confirmations",
+    response_model=PolicyReadConfirmationsReportResponse,
+)
+def list_policy_read_confirmations(
+    policy_id: UUID,
+    user: CurrentUser,
+    workspace_id: Annotated[UUID, Query()],
+) -> dict:
+    return reading_service.list_read_confirmations(user, str(workspace_id), str(policy_id))
