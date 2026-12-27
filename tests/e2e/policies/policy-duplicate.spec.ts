@@ -83,6 +83,43 @@ test.describe('duplicate a policy as a draft', () => {
     await expect(page.getByRole('heading', { name: 'Copy of Vendor security check', level: 1 })).toBeVisible()
   })
 
+  test('keeps the editor and the typed text when checking for newer text fails @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('admin', NAME, 'publish')
+    const page = await team.as('admin')
+    await page.goto(`/${team.workspaceId}/policies/${id}`)
+    await expect(page.getByRole('heading', { name: NAME, level: 1 })).toBeVisible()
+    await page.evaluate(() => sessionStorage.setItem('mock-fail:policies', '1'))
+    await page.getByRole('button', { name: 'More actions' }).click()
+    await page.getByRole('menuitem', { name: 'Duplicate as draft' }).click()
+    await editor(page).getByRole('textbox', { name: /^Summary/ }).fill('Typed while it was checking.')
+    // The first try and its two retries have failed, so the list now reports an error.
+    await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policies-failed') ?? '0'))).toBe(3)
+
+    await expect(editor(page).getByRole('textbox', { name: /^Summary/ })).toHaveValue('Typed while it was checking.')
+    await editor(page).getByRole('button', { name: 'Save as draft' }).click()
+    await expect(page.getByRole('heading', { name: `Copy of ${NAME}`, level: 1 })).toBeVisible()
+  })
+
+  test('still asks before closing when the newest text arrives after typing @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('admin', NAME, 'publish')
+    const page = await team.as('admin')
+    await openPolicies(page, team)
+    await expect(rowOf(page, NAME)).toBeVisible()
+    await setMockPolicy(page, id, { description: 'Newest text.' })
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:policies', '2000'))
+    await duplicateFromMenu(page, NAME)
+    await editor(page).getByLabel('Policy name').fill('My own name')
+    await expect(editor(page).getByRole('textbox', { name: /^Summary/ })).toHaveValue('')
+    await expect(editor(page).getByRole('textbox', { name: /^Summary/ })).toHaveValue('Newest text.')
+
+    await page.keyboard.press('Escape')
+    await expect(confirm(page)).toBeVisible()
+    await confirm(page).getByRole('button', { name: 'Keep editing' }).click()
+    await expect(editor(page).getByLabel('Policy name')).toHaveValue('My own name')
+  })
+
   test('cuts a long copied name at 160 characters @regression', async ({ team }) => {
     await team.setReview(false)
     const longName = 'Handling of customer data '.repeat(7).slice(0, 158)

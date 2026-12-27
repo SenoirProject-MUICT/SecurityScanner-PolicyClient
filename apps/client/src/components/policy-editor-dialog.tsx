@@ -181,7 +181,7 @@ export function PolicyEditorDialog({ open, policy, starter, copyOf, onOpenChange
     copiedRef.current = copyOf
     // A copied label that has been deleted is refused, not created again.
     copyOf.labels.forEach((label) => pickedLabelsRef.current.add(label))
-    form.reset(toCopyValues(copyOf), { keepDirtyValues: true })
+    form.reset(toCopyValues(copyOf), { keepDirtyValues: true, keepDirty: true })
   }, [open, copyOf, form])
 
   useEffect(() => () => { submitControllerRef.current?.abort() }, [])

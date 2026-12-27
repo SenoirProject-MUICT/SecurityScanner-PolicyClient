@@ -66,7 +66,10 @@ export const mockPolicyRepository: PolicyRepository = {
     countMockCall('policies')
     await simulateMockLoading('policies')
     // Lets a test see the load-error state; read from this tab's sessionStorage only.
-    if (window.sessionStorage.getItem('mock-fail:policies')) throw new Error('The server didn’t respond. Check your connection and try again.')
+    if (window.sessionStorage.getItem('mock-fail:policies')) {
+      countMockCall('policies-failed')
+      throw new Error('The server didn’t respond. Check your connection and try again.')
+    }
     const access = getMockWorkspaceAccess(workspaceId)
     if (!access.user || !access.role) throw new Error('You are not an active member of this workspace.')
     // Data saved before review became optional may still be waiting for review.

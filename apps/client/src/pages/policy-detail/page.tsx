@@ -159,7 +159,8 @@ export function PolicyDetailPage() {
   }
 
   if (isLoading) return <PolicyDetailSkeleton />
-  if (error) {
+  // A failed refresh keeps the loaded policy, and any dialog open over it.
+  if (error && !policy) {
     return (
       <StateView
         kind="error"
