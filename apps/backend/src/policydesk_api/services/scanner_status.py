@@ -190,58 +190,35 @@ def cached_status(settings: dict) -> RepositoryScannerStatus:
     )
 
 
-def repository_status(
-    user_db, admin, connection: dict | None, repo: dict
+def saved_status(
+    *,
+    connection_status: str | None,
+    settings: dict,
+    repo: dict,
+    scanner_version: str | None,
+    last_run: dict | None,
+    has_unscanned_skill: bool,
+    has_branch_only_run: bool,
 ) -> RepositoryScannerStatus:
-    if not connection or connection["status"] != "active":
+    """Compute scanner status from already-loaded database rows without calling GitHub."""
+    if connection_status != "active":
         return RepositoryScannerStatus(status="needs_attention", problems=[APP_ACCESS])
-    refresh_detection(admin, connection, repo)
-    # Read the result and the trust switch under the requesting member's RLS.
-    settings = scan_import.scanner_settings(user_db, repo)
     result = cached_status(settings)
     if not result.workflow_path:
         if result.status == "not_set_up":
-            result.problems = _missing_workflow_problems(user_db, repo, settings)
+            result.problems = _saved_missing_workflow_problems(settings, has_branch_only_run)
             if result.problems[0].code != WORKFLOW_MISSING.code:
                 result.status = "needs_attention"
         return result
-
-    if result.pinned_sha:
-        versions = (
-            user_db.table("scanner_versions")
-            .select("version")
-            .eq("pinned_sha", result.pinned_sha)
-            .order("is_default", desc=True)
-            .order("created_at", desc=True)
-            .limit(1)
-            .execute()
-            .data
-        )
-        if versions:
-            result.scanner_version = versions[0]["version"]
+    if result.pinned_sha and scanner_version:
+        result.scanner_version = scanner_version
     trust_enabled = settings.get("trust_default_branch_only", True)
-    if not trust_enabled:
+    if not trust_enabled or not last_run:
         return result
-    history = (
-        user_db.table("scan_runs")
-        .select(RUN_FIELDS)
-        .eq("repository_id", repo["id"])
-        .eq("workspace_id", repo["workspace_id"])
-        .eq("workflow_path", result.workflow_path)
-        .eq("status", "completed")
-        .eq("authority", "trusted")
-        .order("completed_at", desc=True, nullsfirst=False)
-        .order("id", desc=True)
-        .limit(1)
-        .execute()
-    )
-    if not history.data:
-        return result
-    row = history.data[0]
     result.last_run, problems, readable_record = scan_health(
-        row, trust_enabled=trust_enabled, repo=repo
+        last_run, trust_enabled=trust_enabled, repo=repo
     )
-    if readable_record and _has_unscanned_skill(user_db, row["id"]):
+    if readable_record and has_unscanned_skill:
         problems.append(
             ScannerProblem(
                 code="skill_outside_scan_paths",
@@ -256,8 +233,78 @@ def repository_status(
     return result
 
 
-def _missing_workflow_problems(db, repo: dict, settings: dict) -> list[ScannerProblem]:
-    branch_runs = (
+def repository_status(
+    user_db, admin, connection: dict | None, repo: dict
+) -> RepositoryScannerStatus:
+    if not connection or connection["status"] != "active":
+        return RepositoryScannerStatus(status="needs_attention", problems=[APP_ACCESS])
+    refresh_detection(admin, connection, repo)
+    # Read the result and the trust switch under the requesting member's RLS.
+    settings = scan_import.scanner_settings(user_db, repo)
+    result = cached_status(settings)
+    if not result.workflow_path:
+        has_branch_only_run = (
+            _has_branch_only_run(user_db, repo) if result.status == "not_set_up" else False
+        )
+        return saved_status(
+            connection_status=connection["status"],
+            settings=settings,
+            repo=repo,
+            scanner_version=None,
+            last_run=None,
+            has_unscanned_skill=False,
+            has_branch_only_run=has_branch_only_run,
+        )
+
+    scanner_version = None
+    if result.pinned_sha:
+        versions = (
+            user_db.table("scanner_versions")
+            .select("version")
+            .eq("pinned_sha", result.pinned_sha)
+            .order("is_default", desc=True)
+            .order("created_at", desc=True)
+            .limit(1)
+            .execute()
+            .data
+        )
+        if versions:
+            scanner_version = versions[0]["version"]
+
+    trust_enabled = settings.get("trust_default_branch_only", True)
+    last_run = None
+    has_unscanned_skill = False
+    if trust_enabled:
+        history = (
+            user_db.table("scan_runs")
+            .select(RUN_FIELDS)
+            .eq("repository_id", repo["id"])
+            .eq("workspace_id", repo["workspace_id"])
+            .eq("workflow_path", result.workflow_path)
+            .eq("status", "completed")
+            .eq("authority", "trusted")
+            .order("completed_at", desc=True, nullsfirst=False)
+            .order("id", desc=True)
+            .limit(1)
+            .execute()
+        )
+        if history.data:
+            last_run = history.data[0]
+            if last_run.get("record_verdict"):
+                has_unscanned_skill = _has_unscanned_skill(user_db, last_run["id"])
+    return saved_status(
+        connection_status=connection["status"],
+        settings=settings,
+        repo=repo,
+        scanner_version=scanner_version,
+        last_run=last_run,
+        has_unscanned_skill=has_unscanned_skill,
+        has_branch_only_run=False,
+    )
+
+
+def _has_branch_only_run(db, repo: dict) -> bool:
+    return bool(
         db.table("scan_runs")
         .select("id")
         .eq("repository_id", repo["id"])
@@ -267,7 +314,12 @@ def _missing_workflow_problems(db, repo: dict, settings: dict) -> list[ScannerPr
         .execute()
         .data
     )
-    if branch_runs:
+
+
+def _saved_missing_workflow_problems(
+    settings: dict, has_branch_only_run: bool
+) -> list[ScannerProblem]:
+    if has_branch_only_run:
         return [
             ScannerProblem(
                 code="workflow_only_on_branch",
