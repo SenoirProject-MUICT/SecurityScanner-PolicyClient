@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from policydesk_api.core.validation import parse_iso_date, reject_nul_bytes
 
@@ -394,3 +394,46 @@ class PolicyVersionResponse(BaseModel):
     created_by: str | None = None
     created_by_name: str = ""
     created_at: str | None = None
+
+
+class PolicyBulkItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    updated_at: AwareDatetime | None = Field(
+        default=None,
+        alias="updatedAt",
+        description=(
+            "Exact updatedAt from the list. Required for delete and optional for activate "
+            "and deactivate. A mismatch returns changed_since_read without changing the policy."
+        ),
+    )
+
+    @field_validator("updated_at", mode="before")
+    @classmethod
+    def timestamp_string(cls, value):
+        if value is not None and (not isinstance(value, str) or "T" not in value):
+            raise ValueError("Use the policy's updatedAt timestamp.")
+        return value
+
+
+class PolicyBulkInput(PolicyPublishInput):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["activate", "deactivate", "delete"]
+    items: list[PolicyBulkItem] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def validate_selection(self):
+        if len({item.id for item in self.items}) != len(self.items):
+            raise ValueError("Select each policy only once.")
+        if self.action == "delete" and any(item.updated_at is None for item in self.items):
+            raise ValueError("Include updatedAt for every policy to delete.")
+        return self
+
+
+class PolicyBulkResult(BaseModel):
+    id: UUID
+    result: Literal[
+        "changed", "unchanged", "not_found", "not_approved", "changed_since_read", "failed"
+    ]

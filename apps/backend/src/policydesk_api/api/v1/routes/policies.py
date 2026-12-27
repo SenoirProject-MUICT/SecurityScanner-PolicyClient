@@ -8,6 +8,8 @@ from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.schemas.policy import (
     ApprovalDecisionInput,
     ErrorResponse,
+    PolicyBulkInput,
+    PolicyBulkResult,
     PolicyCreateInput,
     PolicyExportInput,
     PolicyPublishInput,
@@ -32,6 +34,14 @@ def create_policy(
     payload: PolicyCreateInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
 ) -> dict:
     return service.create_policy(user, workspace_id, payload)
+
+
+@router.post("/bulk", response_model=list[PolicyBulkResult])
+def bulk_change(
+    payload: PolicyBulkInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
+) -> list[dict]:
+    """Change up to 200 distinct policies. Results follow input order. Only changed items are audited."""
+    return service.bulk_change(user, workspace_id, payload)
 
 
 _EXPORT_RESPONSES: dict[int | str, dict[str, Any]] = {
