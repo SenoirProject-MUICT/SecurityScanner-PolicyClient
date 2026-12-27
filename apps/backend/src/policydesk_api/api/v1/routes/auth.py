@@ -17,7 +17,7 @@ from policydesk_api.core.rate_limit import (
     get_sign_in_limiter,
     too_many_attempts,
 )
-from policydesk_api.services import admission
+from policydesk_api.services import account_proofs, admission
 from policydesk_api.services import device_sessions as sessions
 
 logger = logging.getLogger("policydesk.api.auth")
@@ -256,13 +256,29 @@ def revoke_session(id: UUID, user: CurrentUser) -> None:
 @router.get("/me")
 def get_me(user: CurrentUser) -> dict:
     return {
+        "emailVerified": account_proofs.verified(user),
         "user": {
             "id": user.id,
             "email": user.email,
             "name": user.name,
             "avatarUrl": _own_avatar_url(user.supabase, user.id),
-        }
+        },
     }
+
+
+class ConfirmationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(repr=False)
+
+
+@router.post("/me/email-confirmation", status_code=202)
+def request_confirmation(request: Request, user: CurrentUser) -> dict:
+    return account_proofs.confirm(user, _client_address(request))
+
+
+@router.post("/me/email-confirmation/complete")
+def complete_confirmation(request: Request, user: CurrentUser, payload: ConfirmationInput) -> dict:
+    return account_proofs.confirm(user, _client_address(request), payload.token)
 
 
 @router.patch("/me")

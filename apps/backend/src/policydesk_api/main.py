@@ -59,7 +59,10 @@ async def handle_session_error(request: Request, exc: SessionError):
 @app.exception_handler(RequestValidationError)
 async def handle_validation_error(request: Request, exc: RequestValidationError):
     path = request.url.path.removeprefix(settings.api_prefix)
-    if path.startswith("/auth/me/sessions") or path in ("/auth/sign-in", "/auth/refresh"):
+    if path.startswith(("/auth/me/sessions", "/auth/me/email-confirmation")) or path in (
+        "/auth/sign-in",
+        "/auth/refresh",
+    ):
         return JSONResponse(
             status_code=422, content={"detail": "Invalid request.", "code": "validation_error"}
         )
