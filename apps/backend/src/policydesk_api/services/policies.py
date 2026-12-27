@@ -330,10 +330,9 @@ def _change_blocker(
     """Shared switch and delete rules. A null target status means delete."""
     if not existing:
         return "not_found"
-    if status is None:
-        if updated_at is not None and datetime.fromisoformat(existing["updated_at"]) != updated_at:
-            return "changed_since_read"
-    else:
+    if updated_at is not None and datetime.fromisoformat(existing["updated_at"]) != updated_at:
+        return "changed_since_read"
+    if status is not None:
         if existing["status"] not in APPROVED_STATUSES:
             return "not_approved"
         if existing["status"] == status:
@@ -376,6 +375,7 @@ def bulk_change(user: AuthenticatedUser, workspace_id: str, payload: PolicyBulkI
                 "id": key,
                 "expected_status": row["status"],
                 "expected_at": row["updated_at"],
+                "check_revision": item.updated_at is not None,
                 "target": target,
                 "event": _switch_event(target) if target else None,
                 "activity": activity[0] if activity else None,
@@ -386,6 +386,9 @@ def bulk_change(user: AuthenticatedUser, workspace_id: str, payload: PolicyBulkI
             get_admin_client(), workspace_id, user.id, user.name, changes
         ):
             results[outcome["id"]] = outcome["result"]
+        failed_ids = [key for key in ids if results.get(key) == "failed"]
+        if failed_ids:
+            logger.warning("Bulk policy change failed for policy_ids=%s", failed_ids)
     return [{"id": key, "result": results[key]} for key in ids]
 
 

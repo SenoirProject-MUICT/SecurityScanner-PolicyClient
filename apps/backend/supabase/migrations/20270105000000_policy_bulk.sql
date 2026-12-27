@@ -16,6 +16,9 @@ begin
     raise exception 'Invalid selection';
   end if;
 
+  -- Review settings take FOR UPDATE on the workspace before locking policies.
+  perform 1 from public.workspaces as w where w.id = p_workspace_id for key share;
+
   perform 1 from public.workspace_memberships as m
   where m.workspace_id = p_workspace_id and m.user_id = p_actor_id
     and m.status = 'active' and m.role in ('owner', 'security_admin')
@@ -26,7 +29,8 @@ begin
 
   for item in
     select change.* from jsonb_to_recordset(p_changes) as change(
-      id uuid, expected_status text, expected_at timestamptz, target text, event text, activity text
+      id uuid, expected_status text, expected_at timestamptz, check_revision boolean,
+      target text, event text, activity text
     ) order by change.id
   loop
     id := item.id;
@@ -37,7 +41,7 @@ begin
 
       if not found then
         result := 'not_found';
-      elsif current_policy.status = item.target then
+      elsif not item.check_revision and current_policy.status = item.target then
         result := 'unchanged';
       elsif current_policy.updated_at is distinct from item.expected_at
          or current_policy.status is distinct from item.expected_status then
@@ -66,6 +70,7 @@ begin
         result := 'changed';
       end if;
     exception when others then
+      raise warning 'Bulk policy change failed (SQLSTATE %)', sqlstate;
       result := 'failed';
     end;
     return next;

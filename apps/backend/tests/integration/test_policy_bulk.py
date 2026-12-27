@@ -7,8 +7,11 @@ from tests.integration.test_audit_log import sql
 from tests.integration.test_policy_review import history, promote
 
 
-def bulk(person, ws, action, *policies):
-    items = [{"id": p["id"], "updatedAt": p["updatedAt"]} for p in policies]
+def bulk(person, ws, action, *policies, check_revision=False):
+    items = [{"id": p["id"]} for p in policies]
+    if action == "delete" or check_revision:
+        for item, policy in zip(items, policies, strict=True):
+            item["updatedAt"] = policy["updatedAt"]
     return person.post("/policies/bulk", ws, json={"action": action, "items": items})
 
 
@@ -86,3 +89,19 @@ def test_delete_rechecks_revision_after_the_api_read(team, monkeypatch):
     monkeypatch.setattr(policies, "apply_policy_changes", change_before_lock)
     assert results(bulk(owner, ws, "delete", policy)) == ["changed_since_read"]
     assert [row["id"] for row in rows("policies", ws)] == [policy["id"]]
+
+
+def test_switch_rechecks_supplied_revision_after_concurrent_switch(team, monkeypatch):
+    owner, ws = team.admin, team.workspace
+    policy = owner.policy(ws)
+    apply = policies.apply_policy_changes
+
+    def switch_before_lock(*args):
+        response = owner.patch(f"/policies/{policy['id']}/status", ws, json={"status": "inactive"})
+        assert response.status_code == 200, response.text
+        return apply(*args)
+
+    monkeypatch.setattr(policies, "apply_policy_changes", switch_before_lock)
+    assert results(bulk(owner, ws, "deactivate", policy, check_revision=True)) == [
+        "changed_since_read"
+    ]

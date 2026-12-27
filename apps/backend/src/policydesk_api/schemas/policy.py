@@ -390,7 +390,10 @@ class PolicyBulkItem(BaseModel):
     updated_at: AwareDatetime | None = Field(
         default=None,
         alias="updatedAt",
-        description="Exact updatedAt from the list, required for delete.",
+        description=(
+            "Exact updatedAt from the list. Required for delete and optional for activate "
+            "and deactivate. A mismatch returns changed_since_read without changing the policy."
+        ),
     )
 
     @field_validator("updated_at", mode="before")
