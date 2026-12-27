@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
-import { ArrowLeft, Check, ChevronRight, Ellipsis, Fingerprint, Link2, Pencil, Send, Trash2, Upload, WifiOff } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, CopyPlus, Ellipsis, Fingerprint, Link2, Pencil, Send, Trash2, Upload, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { LoadingStatus } from '@/components/ui/loading-status'
@@ -37,6 +37,8 @@ export type PolicyDetailProps = {
   isBusy: boolean
   announcement: string
   onEdit: () => void
+  /** Missing for people who can't create policies. */
+  onDuplicate?: () => void
   onDelete: () => void
   onToggle: (checked: boolean) => void
   onPublish: () => void
@@ -121,7 +123,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
               {!isPhone && 'Edit'}
             </Button>
           )}
-          <MoreMenu canDelete={canDelete} offline={offline} policy={policy} onCopy={props.onCopy} onDelete={props.onDelete} />
+          <MoreMenu canDelete={canDelete} offline={offline} policy={policy} onCopy={props.onCopy} onDuplicate={props.onDuplicate} onDelete={props.onDelete} />
         </div>
       </header>
 
@@ -198,7 +200,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
   )
 }
 
-function MoreMenu({ policy, canDelete, offline, onCopy, onDelete }: { policy: Policy; canDelete: boolean; offline: boolean; onCopy: (kind: 'link' | 'id') => void; onDelete: () => void }) {
+function MoreMenu({ policy, canDelete, offline, onCopy, onDuplicate, onDelete }: { policy: Policy; canDelete: boolean; offline: boolean; onCopy: (kind: 'link' | 'id') => void; onDuplicate?: () => void; onDelete: () => void }) {
   const isPhone = useIsMobile()
   const [open, setOpen] = useState(false)
   const trigger = <Button variant="outline" size="icon-sm" className="policy-more" aria-label="More actions" title="More actions" onClick={isPhone ? () => setOpen(true) : undefined}><Ellipsis /></Button>
@@ -212,6 +214,7 @@ function MoreMenu({ policy, canDelete, offline, onCopy, onDelete }: { policy: Po
         <div className="policy-actions-rows">
           <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onCopy('link') }}><Link2 aria-hidden="true" />Copy link</button>
           <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onCopy('id') }}><Fingerprint aria-hidden="true" />Copy policy ID</button>
+          {onDuplicate && <button type="button" className="policy-sheet-row" onClick={() => { setOpen(false); onDuplicate() }}><CopyPlus aria-hidden="true" />Duplicate as draft</button>}
           {canDelete && <button type="button" className="policy-sheet-row is-danger" disabled={offline} onClick={() => { setOpen(false); onDelete() }}><Trash2 aria-hidden="true" />Remove policy…</button>}
         </div>
       </SheetContent>
@@ -222,6 +225,7 @@ function MoreMenu({ policy, canDelete, offline, onCopy, onDelete }: { policy: Po
     <DropdownMenuContent align="end">
       <DropdownMenuItem onClick={() => onCopy('link')}><Link2 aria-hidden="true" />Copy link</DropdownMenuItem>
       <DropdownMenuItem onClick={() => onCopy('id')}><Fingerprint aria-hidden="true" />Copy policy ID</DropdownMenuItem>
+      {onDuplicate && <DropdownMenuItem onClick={onDuplicate}><CopyPlus aria-hidden="true" />Duplicate as draft</DropdownMenuItem>}
       {canDelete && <><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive" disabled={offline} onClick={onDelete}><Trash2 aria-hidden="true" />Remove policy…</DropdownMenuItem></>}
     </DropdownMenuContent>
   </DropdownMenu>

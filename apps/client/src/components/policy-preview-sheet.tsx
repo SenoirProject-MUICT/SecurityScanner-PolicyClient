@@ -196,6 +196,12 @@ export function PolicyPreviewSheet({
         return
       }
       setDeletedId((prev) => (prev === requestedId ? null : prev))
+      // This check worked, so an earlier "couldn't check" note no longer holds, whatever we return below.
+      setNote((current) =>
+        current?.policyId === requestedId && current.kind === 'refresh-error'
+          ? null
+          : current,
+      )
       // Do not overwrite the sheet's own toggle note with "Updated just now".
       if (pendingStatusRef.current?.[requestedId]) return
       const ownUpdatedAt = selfUpdatedAtRef.current.get(requestedId)
@@ -208,13 +214,7 @@ export function PolicyPreviewSheet({
             ? current
             : { policyId: requestedId, kind: 'refresh', message: 'Updated just now. This is the newest text.' },
         )
-        return
       }
-      setNote((current) =>
-        current?.policyId === requestedId && current.kind === 'refresh-error'
-          ? null
-          : current,
-      )
     } catch {
       if (refreshSeqRef.current !== seq || activePolicyIdRef.current !== requestedId) return
       setNote((current) =>
