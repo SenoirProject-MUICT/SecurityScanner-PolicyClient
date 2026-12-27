@@ -183,6 +183,31 @@ test.describe('policy preview special cases', () => {
     await expect(dialog).toContainText('Cached readable text.')
   })
 
+  test('drops the refresh failed message after a later check that finds your own change @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('admin', 'Own change policy', 'publish')
+    const page = await team.as('admin')
+    await setMockPolicy(page, id, { description: 'Cached readable text.' })
+    await openPolicies(page, team)
+
+    await rowOf(page, 'Own change policy').focus()
+    await page.keyboard.press('Space')
+    const dialog = page.getByRole('dialog', { name: 'Preview' })
+    await dialog.getByRole('switch').click()
+    await expect(dialog).toContainText('You turned it off just now.')
+
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await page.evaluate(() => sessionStorage.setItem('mock-fail:policies', '1'))
+    await rowOf(page, 'Own change policy').focus()
+    await page.keyboard.press('Space')
+    await expect(dialog).toContainText('Couldn’t check for changes. This text may be old.')
+
+    await page.evaluate(() => sessionStorage.removeItem('mock-fail:policies'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(dialog).not.toContainText('Couldn’t check for changes.')
+  })
+
   test('shows skeleton while the preview data is loading @regression', async ({ team }) => {
     await team.setReview(false)
     await team.createPolicy('admin', 'Loading preview policy', 'publish')

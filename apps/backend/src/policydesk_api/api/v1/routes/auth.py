@@ -10,12 +10,15 @@ from starlette.concurrency import run_in_threadpool
 
 from policydesk_api.api.dependencies import CurrentUser, bearer, verified_account
 from policydesk_api.core.config import get_settings
+from policydesk_api.core.errors import CodedError
 from policydesk_api.core.picture_links import avatar_link
 from policydesk_api.core.rate_limit import (
     get_profile_change_limiter,
     get_sign_in_limiter,
     too_many_attempts,
 )
+from policydesk_api.services import account_passwords as passwords
+from policydesk_api.services import admission
 from policydesk_api.services import device_sessions as sessions
 
 logger = logging.getLogger("policydesk.api.auth")
@@ -73,6 +76,15 @@ class ChangePasswordInput(BaseModel):
         if len(value.encode("utf-8")) > MAX_PASSWORD_UTF8_BYTES:
             raise ValueError(PASSWORD_BYTE_LIMIT_MESSAGE)
         return value
+
+
+class AuthRejection(HTTPException):
+    """An Auth refusal that keeps Supabase's machine code, for routes that map it to their own reply."""
+
+    def __init__(self, status_code: int, detail: str, error_code: str | None, error: str | None):
+        super().__init__(status_code, detail)
+        self.error_code = error_code
+        self.error = error
 
 
 # Upstream answers that mean "wrong credentials"; anything else is not the user's failure.
@@ -179,15 +191,21 @@ async def verify_sign_in(email: str, password: str, request: Request) -> dict:
 
 @router.post("/sign-up")
 async def sign_up(payload: SignUpInput, request: Request) -> dict:
-    data = await _auth_request(
-        "POST",
-        "/signup",
-        json={
-            "email": payload.email,
-            "password": payload.password,
-            "data": {"full_name": payload.name.strip()},
-        },
-    )
+    await _require_open_registration()
+    try:
+        data = await _auth_request(
+            "POST",
+            "/signup",
+            json={
+                "email": payload.email,
+                "password": payload.password,
+                "data": {"full_name": payload.name.strip()},
+            },
+        )
+    except HTTPException:
+        # If registration closed meanwhile, the database refused and Auth only says that it failed.
+        await _require_open_registration()
+        raise
     user = data.get("user") or data
     identities = user.get("identities")
     if isinstance(identities, list) and not identities:
@@ -198,6 +216,17 @@ async def sign_up(payload: SignUpInput, request: Request) -> dict:
     if data.get("access_token"):
         return await _session_with_avatar(data, request)
     return {"user": {**_map_user(user), "avatarUrl": None}, "session": None}
+
+
+async def _require_open_registration() -> None:
+    from starlette.concurrency import run_in_threadpool
+
+    if not await run_in_threadpool(admission.registration_open):
+        raise CodedError(
+            403,
+            "registration_closed",
+            "Registration is closed. Ask your Platform owner for access.",
+        )
 
 
 @router.post("/refresh")
@@ -269,12 +298,13 @@ async def update_me(payload: ProfileInput, user: CurrentUser) -> dict:
 async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -> None:
     """Change the signed-in account's own password.
 
-    The current password is proven the same way sign-in proves it, and only then does the
-    service role update the account. The target is always the signed-in account: the request
-    carries no id, so no other account's password can be reached.
+    This device stays signed in and every other one is signed out: Auth does both when the person's
+    own session changes the password. The current password is checked here first, so nothing changes
+    unchecked even where Auth does not require it. The request carries no id, so no other account's
+    password can be reached.
     """
     if payload.new_password == payload.current_password:
-        raise HTTPException(status_code=400, detail="New password must be different.")
+        raise _password_unchanged()
     settings = get_settings()
     overrides = await _rate_limit_overrides()
     limiter = get_sign_in_limiter()
@@ -287,32 +317,96 @@ async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -
     if wait is not None:
         raise too_many_attempts(wait)
     stamp = limiter.record(key)  # reserved before the await; see sign_in
+    proof = None
     try:
-        proof = await _auth_request(
-            "POST",
-            "/token?grant_type=password",
-            json={"email": user.email, "password": payload.current_password},
+        matches = await run_in_threadpool(
+            passwords.current_password_matches, user.id, payload.current_password
         )
-    except HTTPException as error:
-        if error.status_code not in CREDENTIAL_REJECTIONS:
+        if matches is None:
+            proof = await _password_grant(user.email, payload.current_password)
+        elif not matches:
+            raise _wrong_current_password()
+    except sessions.SessionError as error:
+        if error.code != "current_password_incorrect":
             limiter.release(key, stamp)
-            raise
-        # One generic answer for a wrong current password; nothing else about the account
-        # or the failed attempt is revealed.
-        if error.status_code == 400:
-            raise HTTPException(status_code=400, detail="Current password is incorrect.") from error
         raise
     except BaseException:
         limiter.release(key, stamp)
         raise
     limiter.clear(key)
+    if proof is None and await _change_with_own_session(payload, user.access_token):
+        return
+    await _change_as_administrator(user.id, payload.new_password, proof)
+
+
+async def _password_grant(email: str, password: str) -> dict:
+    """Sign in only to check a password, for a database that cannot check it itself."""
     try:
-        await _admin_auth_request(
-            "PUT", f"/admin/users/{user.id}", json={"password": payload.new_password}
+        return await _auth_request(
+            "POST", "/token?grant_type=password", json={"email": email, "password": password}
         )
-    except BaseException:
-        await discard_session(proof)
+    except HTTPException as error:
+        # One generic answer for a wrong current password; nothing else about the account
+        # or the failed attempt is revealed.
+        if error.status_code == 400:
+            raise _wrong_current_password() from error
         raise
+
+
+async def _change_with_own_session(payload: ChangePasswordInput, access_token: str) -> bool:
+    """False when this Auth wants more than the current password before it will do it."""
+    try:
+        await _auth_request(
+            "PUT",
+            "/user",
+            json={"password": payload.new_password, "current_password": payload.current_password},
+            access_token=access_token,
+        )
+    except AuthRejection as error:
+        if error.error_code == "reauthentication_needed":
+            return False
+        raise _password_refusal(error) from error
+    return True
+
+
+async def _change_as_administrator(user_id: str, new_password: str, proof: dict | None) -> None:
+    """Signs out every device, this one too."""
+    logger.warning("Password change signs out every device user_id=%s", user_id)
+    try:
+        await _admin_auth_request("PUT", f"/admin/users/{user_id}", json={"password": new_password})
+    except BaseException as error:
+        if proof:
+            await discard_session(proof)
+        if isinstance(error, AuthRejection):
+            raise _password_refusal(error) from error
+        raise
+
+
+def _wrong_current_password() -> sessions.SessionError:
+    return sessions.SessionError(
+        400, "current_password_incorrect", "Current password is incorrect."
+    )
+
+
+def _password_unchanged() -> sessions.SessionError:
+    return sessions.SessionError(400, "password_unchanged", "New password must be different.")
+
+
+def _password_refusal(error: AuthRejection) -> HTTPException:
+    """Auth's refusal of a new password, in our own words."""
+    if error.error_code in ("current_password_invalid", "current_password_required"):
+        return _wrong_current_password()
+    if error.error_code == "same_password":
+        return _password_unchanged()
+    if error.error_code in ("session_not_found", "session_expired", "bad_jwt", "user_not_found"):
+        return sessions.invalid_session()
+    if error.status_code == 429:
+        return error
+    return sessions.SessionError(
+        422,
+        "password_rejected",
+        "Choose a different password. This one doesn't meet the password rules.",
+    )
 
 
 async def discard_session(data: dict) -> None:
@@ -387,18 +481,16 @@ async def _admin_auth_request(
         "apikey": settings.supabase_service_role_key,
         "Authorization": f"Bearer {settings.supabase_service_role_key}",
     }
-    async with httpx.AsyncClient(base_url=f"{settings.supabase_url}/auth/v1", timeout=20) as client:
-        response = await client.request(method, path.lstrip("/"), json=json, headers=headers)
+    try:
+        async with httpx.AsyncClient(
+            base_url=f"{settings.supabase_url}/auth/v1", timeout=20
+        ) as client:
+            response = await client.request(method, path.lstrip("/"), json=json, headers=headers)
+    except httpx.RequestError as exc:
+        raise sessions.unavailable() from exc
+    if response.is_server_error:
+        raise sessions.unavailable()
     return _auth_response_data(response)
-
-
-class AuthRejection(HTTPException):
-    """An Auth refusal that keeps Supabase's machine code, for routes that map it to their own reply."""
-
-    def __init__(self, status_code: int, detail: str, error_code: str | None, error: str | None):
-        super().__init__(status_code, detail)
-        self.error_code = error_code
-        self.error = error
 
 
 def _sign_in_refusal(exc: HTTPException) -> sessions.SessionError:

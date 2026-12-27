@@ -16,6 +16,7 @@ dist-ssr
 !.env.example
 
 # Supabase CLI local state (project link and local service versions)
+apps/backend/.fresh-install
 apps/backend/supabase/.temp/
 apps/backend/supabase/.branches/
 supabase/.temp/

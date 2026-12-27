@@ -1,5 +1,7 @@
 """Real Auth logins, application requests and service-only RPCs on a throwaway stack."""
 
+import time
+
 from tests.integration.test_audit_log import sql
 from tests.integration.test_auth_password_change import API, PASSWORD
 
@@ -170,3 +172,20 @@ def test_simultaneous_revoke_others_serializes_by_user(api, person):
             assert output.strip() == "1"
             assert second.result() == ""
     assert sql(f"select id from auth.sessions where user_id = '{ada.id}'") == low
+
+
+def test_a_renewal_whose_answer_was_lost_does_not_sign_the_device_out(api, person):
+    ada = person()
+    _, refresh = login(api, ada)
+    # Auth rotates the token, but the browser never receives the new one.
+    assert api.post(API + "/auth/refresh", json=refresh).status_code == 200
+    time.sleep(11)  # past Auth's 10 second reuse interval
+
+    again = api.post(API + "/auth/refresh", json=refresh)
+
+    assert again.status_code == 200, again.text
+    renewed = again.json()["session"]
+    bearer = {"Authorization": "Bearer " + renewed["accessToken"]}
+    assert api.get(API + "/auth/me", headers=bearer).status_code == 200
+    follow = api.post(API + "/auth/refresh", json={"refreshToken": renewed["refreshToken"]})
+    assert follow.status_code == 200, follow.text

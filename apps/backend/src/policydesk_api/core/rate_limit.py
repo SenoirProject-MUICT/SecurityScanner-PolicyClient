@@ -196,6 +196,15 @@ def get_audit_count_limiter() -> BoundedRateLimiter:
 
 
 @lru_cache
+def get_overview_limiter() -> BoundedRateLimiter:
+    """Overview reads per person and workspace (see `services.overview`)."""
+    settings = get_settings()
+    return BoundedRateLimiter(
+        settings.overview_rate_window_seconds, settings.rate_limit_max_tracked_keys
+    )
+
+
+@lru_cache
 def get_profile_change_limiter() -> BoundedRateLimiter:
     """Changes to one's own profile per person (see `PATCH /auth/me`)."""
     settings = get_settings()

@@ -130,7 +130,7 @@ test.describe('policy detail layout', () => {
     await openPolicy(page, team, id)
     await page.getByRole('button', { name: 'More actions' }).click()
     const rows = page.getByRole('dialog').getByRole('button')
-    await expect(rows).toHaveText(['Copy link', 'Copy policy ID', 'Remove policy…'])
+    await expect(rows).toHaveText(['Copy link', 'Copy policy ID', 'Duplicate as draft', 'Remove policy…'])
     for (const row of await rows.all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(48)
   })
 

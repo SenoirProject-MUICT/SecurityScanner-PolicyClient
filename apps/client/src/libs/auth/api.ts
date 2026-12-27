@@ -1,6 +1,6 @@
 import { apiRequest, ApiRoute, fileUploadForm, HttpMethod } from '@/libs/api/client'
 import { apiSessionStorageKey, clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession } from './session'
-import type { AuthService, AuthUser } from './types'
+import type { AuthService, AuthUser, DevicePage } from './types'
 
 type AuthResult = { user: AuthUser; session: { accessToken: string; refreshToken: string; expiresAt: number } | null }
 
@@ -43,6 +43,15 @@ export const apiAuthService: AuthService = {
   async deleteAvatar() {
     await apiRequest<{ avatarUrl: string | null }>(ApiRoute.me.avatar, { method: HttpMethod.Delete })
     return refreshCurrentUser()
+  },
+  async listDevices(after) {
+    return apiRequest<DevicePage>(ApiRoute.auth.sessions, { params: { limit: 25, ...(after ? { after } : {}) } })
+  },
+  async signOutDevice(sessionId) {
+    await apiRequest<void>(ApiRoute.auth.session(sessionId), { method: HttpMethod.Delete })
+  },
+  async signOutOtherDevices() {
+    await apiRequest<{ revokedCount: number }>(ApiRoute.auth.otherSessions, { method: HttpMethod.Delete })
   },
   async changePassword(currentPassword, newPassword) {
     await apiRequest<void>(ApiRoute.auth.changePassword, { method: HttpMethod.Post, data: { currentPassword, newPassword } })

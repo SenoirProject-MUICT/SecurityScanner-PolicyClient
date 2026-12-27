@@ -72,7 +72,10 @@ def test_wrong_current_passwords_on_the_change_endpoint_are_limited_per_account(
     for _ in range(10):
         response = ada.post("/auth/me/password", json=body)
         assert response.status_code == 400
-        assert response.json() == {"detail": "Current password is incorrect."}
+        assert response.json() == {
+            "detail": "Current password is incorrect.",
+            "code": "current_password_incorrect",
+        }
 
     limited = ada.post("/auth/me/password", json=body)
     assert limited.status_code == 429

@@ -19,6 +19,8 @@ export function useAuthMutations() {
   const changePassword = useMutation({
     mutationKey: authMutationKeys.changePassword(),
     mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) => authService.changePassword(currentPassword, newPassword),
+    // The server signs other devices out with the change, so the list on screen is out of date.
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['auth', 'devices'] }) },
   })
   const signOut = useMutation({
     mutationKey: authMutationKeys.signOut(),

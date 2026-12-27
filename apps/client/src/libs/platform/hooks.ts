@@ -26,12 +26,16 @@ import { isLocalMockPlatform, platformService } from './index'
 import type {
   AuditArea,
   FeatureKey,
+  NewEmailServiceInput,
   PlatformFlag,
   PlatformGithubInfo,
   PlatformGithubManifestInput,
   PlatformMeInfo,
   RateLimitValues,
+  SetActiveEmailInput,
   SetMaintenanceInput,
+  StartEmailTestInput,
+  UpdateEmailServiceInput,
 } from './types'
 
 const ADMIN_STALE_MS = 30_000
@@ -41,6 +45,7 @@ export const platformQueryKeys = {
   me: () => ['platform', 'me'] as const,
   update: () => ['platform', 'update'] as const,
   github: () => ['platform', 'github'] as const,
+  email: () => ['platform', 'email'] as const,
   limits: () => ['platform', 'limits'] as const,
   flags: () => ['platform', 'flags'] as const,
   maintenance: () => ['platform', 'maintenance'] as const,
@@ -58,6 +63,7 @@ export function isForbiddenError(error: unknown): boolean {
 const OWNER_ONLY_KEYS = [
   platformQueryKeys.update(),
   platformQueryKeys.github(),
+  platformQueryKeys.email(),
   platformQueryKeys.limits(),
   platformQueryKeys.flags(),
   platformQueryKeys.maintenance(),
@@ -193,6 +199,101 @@ export function useStartPlatformGithubManifest() {
       void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('github') })
       void queryClient.invalidateQueries({ queryKey: ['github-app-status'] })
       void queryClient.invalidateQueries({ queryKey: ['repository-connections'] })
+    },
+    onError: onForbidden,
+  })
+}
+
+export function usePlatformEmail(enabled = true) {
+  const queryFn = usePlatformQueryFn(platformService.getEmailSettings)
+  return useQuery({
+    queryKey: platformQueryKeys.email(),
+    queryFn,
+    enabled,
+    staleTime: ADMIN_STALE_MS,
+    retry: false,
+  })
+}
+
+export function useCreateEmailService() {
+  const queryClient = useQueryClient()
+  const onForbidden = useNotifyForbidden()
+  return useMutation({
+    gcTime: 0,
+    mutationFn: (input: NewEmailServiceInput) => platformService.createEmailService(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.email() })
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('email') })
+    },
+    onError: onForbidden,
+  })
+}
+
+export function useUpdateEmailService() {
+  const queryClient = useQueryClient()
+  const onForbidden = useNotifyForbidden()
+  return useMutation({
+    gcTime: 0,
+    mutationFn: ({ id, input }: { id: string; input: UpdateEmailServiceInput }) =>
+      platformService.updateEmailService(id, input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.email() })
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('email') })
+    },
+    onError: onForbidden,
+  })
+}
+
+export function useDeleteEmailService() {
+  const queryClient = useQueryClient()
+  const onForbidden = useNotifyForbidden()
+  return useMutation({
+    mutationFn: (id: string) => platformService.deleteEmailService(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.email() })
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('email') })
+    },
+    onError: onForbidden,
+  })
+}
+
+export function useRefreshEmailStatus() {
+  const queryClient = useQueryClient()
+  return useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: platformQueryKeys.email() })
+    void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('email') })
+  }, [queryClient])
+}
+
+export function useStartEmailTest() {
+  const queryClient = useQueryClient()
+  const onForbidden = useNotifyForbidden()
+  return useMutation({
+    gcTime: 0,
+    mutationFn: ({
+      id,
+      input,
+      idempotencyKey,
+    }: {
+      id: string
+      input: StartEmailTestInput
+      idempotencyKey: string
+    }) => platformService.startEmailTest(id, input, idempotencyKey),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('email') })
+    },
+    onError: onForbidden,
+  })
+}
+
+export function useSetActiveEmail() {
+  const queryClient = useQueryClient()
+  const onForbidden = useNotifyForbidden()
+  return useMutation({
+    mutationFn: (input: SetActiveEmailInput) => platformService.setActiveEmail(input),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(platformQueryKeys.email(), updated)
+      void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('email') })
     },
     onError: onForbidden,
   })
