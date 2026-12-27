@@ -1,12 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
 import type { Page, Route } from '@playwright/test'
-import { root } from './env'
 
 /** Fake releases for the update specs: the API's answers in the browser, and GitHub's for the scripts. */
 
-export const installed: string = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version
+export const installed = '1.2.0'
 
 export type FakeRelease = { tag: string; version: string; notes: string; url: string; publishedAt: string; hasMigrations: boolean; breaking: boolean }
 

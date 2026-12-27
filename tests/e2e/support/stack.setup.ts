@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test as setup } from '@playwright/test'
 import { readStack, root } from './env'
+import { installed } from './releases'
 import { ownerMarker, runVerifyScript } from './verify-scripts'
 
 setup('start the verify stack', async () => {
@@ -21,7 +22,11 @@ setup('start the verify stack', async () => {
   mkdirSync(path.dirname(ownerMarker), { recursive: true })
   writeFileSync(ownerMarker, workdir)
   // A production build loads far faster than the dev server's on-demand modules.
-  runVerifyScript('up.sh', { VERIFY_SUPABASE_WORKDIR: workdir, VERIFY_WEB_SERVER: process.env.E2E_DEV_SERVER ? 'dev' : 'preview' })
+  runVerifyScript('up.sh', {
+    VERIFY_SUPABASE_WORKDIR: workdir,
+    VERIFY_WEB_SERVER: process.env.E2E_DEV_SERVER ? 'dev' : 'preview',
+    POLICYDESK_APP_VERSION: installed,
+  })
 })
 
 /** A throwaway Supabase project for this checkout, so the default "policies-client" is never touched. */

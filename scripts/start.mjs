@@ -9,6 +9,7 @@ import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { backend, checkDocker, client, destructiveMigrations, fail, isListening, isLocalUrl, isSet, isWindows, parseEnv, root, runPnpm, runSupabase, settingReader, venvPython } from './lib.mjs'
+import { readVersion } from './version.mjs'
 import { superviseChildren } from './start-children.mjs'
 import { handOver } from './update-handover.mjs'
 import { finishRestart, readStatus, requestFile, takeRequest, updateDir, updaterRunning } from './update-state.mjs'
@@ -225,7 +226,8 @@ async function runApplication() {
   }
 
   // The in-app updater only works from here, on this computer, with the local database.
-  apiEnv = { ...apiEnv, POLICYDESK_UPDATE_DIR: updateDir, POLICYDESK_UPDATE_NODE: process.execPath, POLICYDESK_UPDATE_BLOCKED: lanIp ? 'lan' : hosted ? 'hosted' : '' }
+  const { version } = readVersion(root, process.env.POLICYDESK_APP_VERSION)
+  apiEnv = { ...apiEnv, POLICYDESK_APP_VERSION: version, POLICYDESK_UPDATE_DIR: updateDir, POLICYDESK_UPDATE_NODE: process.execPath, POLICYDESK_UPDATE_BLOCKED: lanIp ? 'lan' : hosted ? 'hosted' : '' }
   const lastUpdate = readStatus()
   const afterUpdate = process.env.POLICYDESK_SUPERVISED && lastUpdate?.state === 'restarting'
   if (['running', 'rollback-failed'].includes(lastUpdate?.state) && !updaterRunning()) {

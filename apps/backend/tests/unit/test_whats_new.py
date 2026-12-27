@@ -8,10 +8,11 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from policydesk_api.api.dependencies import get_current_user
-from policydesk_api.core.version import APP_VERSION
 from policydesk_api.main import app
 from policydesk_api.services import preferences, whats_new
 from tests.unit.conftest import make_user
+
+APP_VERSION = "1.2.0"
 
 
 def _release(version: str, published: str, notes: str = "Notes", name: str = "") -> dict:
@@ -66,6 +67,7 @@ class FakeProfiles:
 @pytest.fixture
 def world(monkeypatch):
     """Installed app version is APP_VERSION; GitHub knows three releases around it."""
+    monkeypatch.setattr(whats_new, "APP_VERSION", APP_VERSION)
     major = int(APP_VERSION.split(".")[0])
     state = SimpleNamespace(
         profiles=FakeProfiles(),
