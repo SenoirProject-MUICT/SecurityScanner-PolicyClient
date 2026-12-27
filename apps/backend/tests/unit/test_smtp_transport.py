@@ -321,6 +321,10 @@ def test_a_failure_says_nothing_about_the_login_key_or_address(relays, caplog, s
         {"from_name": "Zentra\r\nBcc: eve@example.net"},
         {"from_name": "Zentra\u2028Bcc: eve@example.net"},
         {"token": "job\r\nX-Evil: 1"},
+        # An encoded word is decoded into the header, where it can read as a second address.
+        {"to_email": "=?utf-8?q?eve=40example.net=2C?=@example.org"},
+        {"from_email": "=?utf-8?q?eve=40example.net=2C?=@example.com"},
+        {"from_name": "=?utf-8?q?Eve?="},
     ],
 )
 def test_nothing_can_start_a_new_header(changes):

@@ -328,9 +328,14 @@ $$;
 create function public.cancel_old_emails()
 returns trigger language plpgsql set search_path = '' as $$
 begin
-  perform public.close_email(id, 'cancelled', 'configuration_changed')
-  from public.email_outbox
-  where state = 'queued' and generation < new.generation;
+  -- Locked first: a row that a sender claims meanwhile is looked at again once that commits, is no
+  -- longer queued, and keeps its real result.
+  perform public.close_email(waiting.id, 'cancelled', 'configuration_changed')
+  from (
+    select id from public.email_outbox
+    where state = 'queued' and generation < new.generation
+    for update
+  ) as waiting;
   return null;
 end;
 $$;

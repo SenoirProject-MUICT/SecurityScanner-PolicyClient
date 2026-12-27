@@ -2,6 +2,8 @@
 leases, cancellation, retries, limits and who may read the queue.
 """
 
+import json
+import subprocess
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -14,6 +16,7 @@ from policydesk_api.services import email_sender, email_services
 from tests.conftest import clear_caches
 from tests.integration import test_email_services as services_tests
 from tests.integration.conftest import PASSWORD
+from tests.integration.test_disconnected_repositories import psql_command
 from tests.integration.test_email_services import BASE, activate, add, edit, remove, settings
 from tests.support.fake_smtp import HOST, FakeRelay, trusting_context
 
@@ -278,6 +281,26 @@ def test_turning_email_off_drops_what_was_waiting(owner, db, relay):
     )
     assert result(owner, test)["delivery"]["state"] == "cancelled"
     assert send_due(relay) == 0
+
+
+def test_an_email_claimed_as_email_is_turned_off_keeps_its_real_result(owner, db, relay):
+    service = add_relay_service(owner)
+    use(owner, relay, service)
+    job_id = enqueue(db, service)
+    # A sender that has leased the email and not committed yet, while the owner turns email off.
+    claiming = subprocess.Popen(
+        [*psql_command(), "-qtA"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    )
+    claiming.stdin.write("begin; select claim_email(90); select pg_sleep(3); commit;\n")
+    claiming.stdin.close()
+    job = json.loads(claiming.stdout.readline())
+
+    assert activate(owner, None).status_code == 200
+    assert claiming.wait(timeout=30) == 0
+
+    assert job["id"] == job_id
+    assert finish(db, job, "submitted") == "submitted"
+    assert next(row for row in outbox(db) if row["id"] == job_id)["state"] == "submitted"
 
 
 def test_waiting_mail_never_moves_to_the_next_service(owner, db, relay):

@@ -38,6 +38,9 @@ def _mailbox(value: str, name: str = "") -> Address:
         or _has_controls(value)
         or any(char.isspace() or char in _SPECIALS for char in value)
         or _has_controls(name)
+        # "=?" starts an encoded word, which is decoded into the header and can add an address.
+        or "=?" in value
+        or "=?" in name
     ):
         raise ValueError("Not one email address.")
     return Address(display_name=name, username=local, domain=domain)
