@@ -18,7 +18,7 @@ class NotAudited:
 ACTIONS = frozenset(
     """
     policy.created policy.edited policy.submitted policy.approved policy.rejected policy.published
-    policy.moved_to_draft policy.turned_on policy.turned_off policy.deleted
+    policy.moved_to_draft policy.turned_on policy.turned_off policy.deleted policy.exported
     label.created label.edited label.deleted label.merged label.policies_changed
     member.invited member.invite_cancelled member.joined member.invite_declined member.role_changed
     member.disabled member.enabled member.removed member.left member.ownership_transferred
@@ -101,6 +101,7 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     "POST /policies/{policy_id}/approve": ("policy.approved",),
     "POST /policies/{policy_id}/reject": ("policy.rejected",),
     "DELETE /policies/{policy_id}": ("policy.deleted",),
+    "POST /policies/export": ("policy.exported",),
     "POST /labels": ("label.created",),
     "PATCH /labels/{label_id}": ("label.edited",),
     "DELETE /labels/{label_id}": ("label.deleted",),

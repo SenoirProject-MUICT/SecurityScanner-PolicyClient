@@ -158,6 +158,46 @@ def list_policy_label_names(client: Any, workspace_id: str) -> list[str]:
     return [label for row in rows for label in row.get("labels") or []]
 
 
+def list_policy_name_rows(client: Any, workspace_id: str, page_size: int) -> list[dict]:
+    """The id and name of every policy in the workspace."""
+    return fetch_all_rows_by_id(
+        lambda: client.table("policies").select("id,name").eq("workspace_id", workspace_id),
+        page_size,
+    )
+
+
+def list_policy_rows_by_ids(
+    client: Any, workspace_id: str, policy_ids: list[str], page_size: int
+) -> list[dict]:
+    """Those of the given policies that are in this workspace."""
+    return fetch_all_rows_by_id(
+        lambda: (
+            client.table("policies")
+            .select("*")
+            .eq("workspace_id", workspace_id)
+            .in_("id", policy_ids)
+        ),
+        page_size,
+    )
+
+
+def list_approval_event_rows_for(
+    client: Any, workspace_id: str, policy_ids: list[str], page_size: int, max_rows: int
+) -> list[dict]:
+    """The history of the given policies in this workspace, in no useful order. More than
+    ``max_rows`` raises ``TooManyRowsError``."""
+    return fetch_all_rows_by_id(
+        lambda: (
+            client.table("policy_approval_events")
+            .select("*")
+            .eq("workspace_id", workspace_id)
+            .in_("policy_id", policy_ids)
+        ),
+        page_size,
+        max_rows,
+    )
+
+
 def get_policy_row(client: Any, policy_id: str, workspace_id: str) -> dict | None:
     return _maybe_data(
         client.table("policies")

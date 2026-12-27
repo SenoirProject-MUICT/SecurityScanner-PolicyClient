@@ -118,7 +118,16 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Retry-After", "Link", "X-Log-Truncated", "ETag"],
+    expose_headers=[
+        "Retry-After",
+        "Link",
+        "X-Log-Truncated",
+        "ETag",
+        # The policy export's file name and counts.
+        "Content-Disposition",
+        "X-Policy-Count",
+        "X-Policies-Missing",
+    ],
 )
 
 app.include_router(api_router, prefix=settings.api_prefix)
