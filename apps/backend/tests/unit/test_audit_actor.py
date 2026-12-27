@@ -32,6 +32,7 @@ from policydesk_api.core.supabase import create_user_client, get_admin_client
 from policydesk_api.integrations.github import get_github_app
 from policydesk_api.jobs import (
     capture_training,
+    policy_end_reminders,
     purge_notifications,
     reconcile_repositories,
     reconcile_scans,
@@ -437,6 +438,7 @@ def test_the_database_learns_only_whether_a_note_was_written(supabase, note, has
     ("job", "target"),
     [
         (capture_training, "training_capture.process_jobs"),
+        (policy_end_reminders, "send_reminders"),
         (purge_notifications, "purge_expired"),
         (reconcile_repositories, "reconcile_all"),
         (reconcile_scans, "reconcile_all"),

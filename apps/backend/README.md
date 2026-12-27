@@ -138,6 +138,7 @@ If the backend package is installed in the environment, omit `PYTHONPATH=src`.
 | `reconcile_repositories` | Hourly, on the hour |
 | `reconcile_scans` | Daily at 02:20 |
 | `purge_notifications` | Daily at 03:10 |
+| `policy_end_reminders` | Daily at 04:00 |
 
 The runner staggers jobs on startup. After startup or sleep, each daily job picks up its latest missed slot once. The interval jobs begin at their next scheduled boundary and skip older intervals. Repository and scan reconciliation skip quietly until a GitHub App is configured. Training capture skips file fetching without an App and still purges expired text. If the database is unavailable, the runner backs off retries for that job from 5 minutes up to 1 hour. On Ctrl+C or SIGTERM, the runner stops scheduling and gives active jobs up to 30 seconds to finish.
 
