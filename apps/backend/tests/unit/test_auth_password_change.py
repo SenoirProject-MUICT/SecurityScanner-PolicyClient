@@ -267,3 +267,46 @@ def test_a_project_that_asks_to_sign_in_again_keeps_working(client, auth):
 
     assert response.status_code == 204
     assert routes(auth) == [OWN, ADMIN_PATH]
+
+
+@pytest.mark.parametrize(
+    "path, body",
+    [
+        (CHANGE, {"currentPassword": "a-private-value"}),
+        (CHANGE, {"currentPassword": CURRENT, "newPassword": "private"}),
+        (CHANGE, {"current_pass": "a-private-value", "newPassword": NEW}),
+        ("/api/v1/auth/sign-up", {"email": "ada@example.com", "password": "a-private-value"}),
+        ("/api/v1/auth/sign-in", {"password": "a-private-value"}),
+    ],
+)
+def test_validation_errors_do_not_repeat_what_was_sent(client, path, body):
+    response = client.post(path, json=body)
+
+    assert response.status_code == 422
+    assert "private" not in response.text
+    assert '"input"' not in response.text
+
+
+def test_validation_errors_still_name_the_field_and_the_problem(client):
+    response = client.post(CHANGE, json={"currentPassword": CURRENT, "newPassword": "short7"})
+
+    [error] = response.json()["detail"]
+    assert set(error) == {"type", "loc", "msg"}
+    assert error["loc"] == ["body", "newPassword"]
+    assert "8 characters" in error["msg"]
+
+
+@pytest.mark.parametrize("outage", [500, 502, 503, "offline"])
+def test_an_admin_update_auth_cannot_answer_is_temporary(client, auth, outage):
+    cannot_check(auth, "no_function")
+    if outage == "offline":
+        auth.offline.add(ADMIN_PATH)
+    else:
+        auth.answers[ADMIN_PATH] = (outage, "unexpected_failure")
+
+    response = client.post(CHANGE, json=BODY)
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "temporarily_unavailable"
+    # The session made to check the password is still revoked.
+    assert routes(auth) == [GRANT, ADMIN_PATH, ("POST", "/auth/v1/logout")]

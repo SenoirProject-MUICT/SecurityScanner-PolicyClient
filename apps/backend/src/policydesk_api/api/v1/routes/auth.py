@@ -481,8 +481,15 @@ async def _admin_auth_request(
         "apikey": settings.supabase_service_role_key,
         "Authorization": f"Bearer {settings.supabase_service_role_key}",
     }
-    async with httpx.AsyncClient(base_url=f"{settings.supabase_url}/auth/v1", timeout=20) as client:
-        response = await client.request(method, path.lstrip("/"), json=json, headers=headers)
+    try:
+        async with httpx.AsyncClient(
+            base_url=f"{settings.supabase_url}/auth/v1", timeout=20
+        ) as client:
+            response = await client.request(method, path.lstrip("/"), json=json, headers=headers)
+    except httpx.RequestError as exc:
+        raise sessions.unavailable() from exc
+    if response.is_server_error:
+        raise sessions.unavailable()
     return _auth_response_data(response)
 
 
