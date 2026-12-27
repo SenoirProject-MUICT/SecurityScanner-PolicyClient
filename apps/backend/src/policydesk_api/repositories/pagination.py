@@ -35,9 +35,12 @@ def fetch_all_rows(build_query: Callable[[], Any], page_size: int = PAGE_SIZE) -
         offset += page_size
 
 
-def fetch_all_rows_by_id(build_query: Callable[[], Any], page_size: int = PAGE_SIZE) -> list[dict]:
+def fetch_all_rows_by_id(
+    build_query: Callable[[], Any], page_size: int = PAGE_SIZE, max_rows: int | None = None
+) -> list[dict]:
     """Read every matching row, walking the id rather than an offset: a row that arrives between
-    two pages cannot push another one onto a page twice or past the end. Rows come in id order."""
+    two pages cannot push another one onto a page twice or past the end. Rows come in id order.
+    More than ``max_rows`` raises ``TooManyRowsError`` without reading the rest."""
     rows: list[dict] = []
     after: str | None = None
     while True:
@@ -46,6 +49,8 @@ def fetch_all_rows_by_id(build_query: Callable[[], Any], page_size: int = PAGE_S
             query = query.gt("id", after)
         batch = query.execute().data or []
         rows.extend(batch)
+        if max_rows is not None and len(rows) > max_rows:
+            raise TooManyRowsError(max_rows)
         # Only an empty page proves the end: a server may return fewer rows than asked for.
         if not batch:
             return rows

@@ -4,6 +4,7 @@ functions, and the audit entry the migration allows."""
 import json
 
 from tests.integration.test_audit_log import empty, entries, set_role
+from tests.integration.test_label_only_changes import approved, body
 
 
 def export(person, workspace: str, **body):
@@ -30,8 +31,9 @@ def test_approvals_and_their_notes_are_in_the_file_and_the_export_is_recorded(te
     assert response.status_code == 200, response.text
     text = response.text
     assert "## 1. Access reviews\n" in text
-    assert "**Member** asked for approval of version 1" in text
-    assert "**Admin** approved version 1" in text
+    submitter, approver = team.member.id[:8], team.admin.id[:8]
+    assert f"**Member** (account {submitter}) asked for approval of version 1" in text
+    assert f"**Admin** (account {approver}) approved version 1" in text
     assert text.index("Shorter deadline.") < text.index("Agreed.")
     (entry,) = entries(team.workspace)
     assert (entry["action"], entry["category"]) == ("policy.exported", "policies")
@@ -61,3 +63,23 @@ def test_only_the_workspaces_own_owner_and_security_admins_export_its_policies(t
     assert response.headers["x-policies-missing"] == "1"
     assert "Ours" in response.text and "Rival" not in response.text
     assert "Rival" not in json.dumps(entries(team.workspace))
+
+
+def test_every_change_the_database_records_is_named(team):
+    """A labels-only change needs no approval and turning review off returns a policy to draft:
+    neither may read as an unexplained change."""
+    policy = approved(team)
+    path = f"/policies/{policy['id']}"
+    for changes in ({"labels": ["auth", "soc2"]}, {"description": "Stricter rule"}):
+        response = team.admin.put(path, team.workspace, json=body(policy, **changes))
+        assert response.status_code == 200, response.text
+        policy = response.json()
+    team.admin.review(team.workspace, False)
+
+    text = export(team.admin, team.workspace).text
+
+    admin = f"**Admin** (account {team.admin.id[:8]})"
+    assert f"{admin} changed the labels of version 1  \n" in text
+    assert f"{admin} edited the approved policy, now version 2  \n" in text
+    assert f"{admin} moved version 2 back to draft  \n" in text
+    assert " changed version " not in text

@@ -182,9 +182,10 @@ def list_policy_rows_by_ids(
 
 
 def list_approval_event_rows_for(
-    client: Any, workspace_id: str, policy_ids: list[str], page_size: int
+    client: Any, workspace_id: str, policy_ids: list[str], page_size: int, max_rows: int
 ) -> list[dict]:
-    """The history of the given policies in this workspace, in no useful order."""
+    """The history of the given policies in this workspace, in no useful order. More than
+    ``max_rows`` raises ``TooManyRowsError``."""
     return fetch_all_rows_by_id(
         lambda: (
             client.table("policy_approval_events")
@@ -193,6 +194,7 @@ def list_approval_event_rows_for(
             .in_("policy_id", policy_ids)
         ),
         page_size,
+        max_rows,
     )
 
 

@@ -51,7 +51,10 @@ _EXPORT_RESPONSES: dict[int | str, dict[str, Any]] = {
     },
     403: {"model": ErrorResponse, "description": "The caller is not an owner or security admin."},
     404: {"model": ErrorResponse, "description": "There is no policy to export."},
-    413: {"model": ErrorResponse, "description": "More policies than one file holds."},
+    413: {
+        "model": ErrorResponse,
+        "description": "More policies, or more history entries, than one file holds.",
+    },
     429: {
         "model": ErrorResponse,
         "description": "Too many exports. `Retry-After` says when to try again.",

@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     policy_export_limit: int = 5
     policy_export_window_seconds: int = 15 * 60
     policy_export_max_policies: int = 500
+    policy_export_max_history: int = 10_000
     # Counting matching entries (before a download): per person and workspace.
     audit_count_limit: int = 60
     audit_count_window_seconds: int = 60

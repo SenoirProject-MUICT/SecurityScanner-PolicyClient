@@ -2,8 +2,10 @@
 and that nothing a person typed can pass for a heading or an approval. The stand-in database has no
 row security, so a query that forgets the workspace shows up as another workspace's text."""
 
+import re
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -13,13 +15,15 @@ from fastapi.testclient import TestClient
 from markdown_it import MarkdownIt
 
 from policydesk_api.api.dependencies import get_current_user
+from policydesk_api.core.config import get_settings
 from policydesk_api.main import app
 from policydesk_api.services import policy_export as service
 from tests.unit.conftest import make_user
 
 WORKSPACE, OTHER = str(UUID(int=1)), str(UUID(int=2))
-OWNER, ADMIN, REVIEWER, DISABLED, LEFT, STRANGER = (str(UUID(int=n)) for n in range(11, 17))
+OWNER, ADMIN, REVIEWER, DISABLED, LEFT, STRANGER = (str(UUID(int=n << 96)) for n in range(11, 17))
 NOW = datetime(2026, 12, 27, 2, 57, 31, tzinfo=UTC)
+MIGRATIONS = Path(__file__).parents[2] / "supabase" / "migrations"
 
 
 class Query:
@@ -192,7 +196,8 @@ def test_the_file_says_who_made_it(database, user_id, role):
     _, text = export(database, user_id=user_id)
 
     name = "Alex Morgan" if user_id == OWNER else "Priya Shah"
-    assert f"Exported by **{name}** ({role}) on 27 Dec 2026, 02:57 UTC" in text
+    account = user_id[:8]
+    assert f"Exported by **{name}** ({role}, account {account}) on 27 Dec 2026, 02:57 UTC" in text
 
 
 def test_a_person_removed_while_the_file_was_read_gets_nothing(database):
@@ -246,9 +251,10 @@ def test_the_file(database):
         [
             "# Policies of Northwind Security",
             "",
-            "Exported by **Alex Morgan** (Owner) on 27 Dec 2026, 02:57 UTC  ",
+            "Exported by **Alex Morgan** (Owner, account 0000000b) on 27 Dec 2026, 02:57 UTC  ",
             "Contents: 1 policy, every policy in this workspace  ",
-            "All times are in UTC.",
+            "All times are in UTC.  ",
+            "People choose their own names. The account ID identifies the account.",
             "",
             "---",
             "",
@@ -258,7 +264,7 @@ def test_the_file(database):
             "- Severity: High",
             "- Version: 3",
             "- Applies: 1 Feb 2026 to 10 Jan 2027",
-            "- Author: **Priya Shah** (Security admin), 12 Jan 2026",
+            "- Author: **Priya Shah** (Security admin, account 0000000c), 12 Jan 2026",
             "- Last changed: 24 Dec 2026",
             "- Labels: Access control, Audit",
             "",
@@ -271,12 +277,12 @@ def test_the_file(database):
             "",
             "### Approval history",
             "",
-            "- 23 Dec 2026, 03:40: **Priya Shah** asked for approval of version 3  ",
+            "- 23 Dec 2026, 03:40: **Priya Shah** (account 0000000c) asked for approval of version 3  ",
             "  Note:",
             "  ```text",
             "  Shorter deadline.",
             "  ```",
-            "- 24 Dec 2026, 02:15: **Alex Morgan** approved version 3  ",
+            "- 24 Dec 2026, 02:15: **Alex Morgan** (account 0000000b) approved version 3  ",
             "  Note:",
             "  ```text",
             "  Agreed with the system owners.",
@@ -296,7 +302,7 @@ def test_a_policy_with_nothing_optional(database):
     _, text = export(database)
 
     assert "- Applies: No start or end date\n" in text
-    assert "- Author: **Sam Rivera** (Former member), 12 Jan 2026\n" in text
+    assert "- Author: **Sam Rivera** (Former member, account 0000000f), 12 Jan 2026\n" in text
     assert "- Labels: None\n" in text
     assert "### Text\n\nNo text.\n" in text
     assert "### Approval history\n\nNothing recorded.\n" in text
@@ -355,7 +361,9 @@ def test_one_sided_dates(database, values, applies):
         ({"action": "approved", "self_approved": True}, "approved version 2 (their own request)"),
         ({"action": "rejected"}, "sent back version 2"),
         ({"action": "published"}, "published version 2 without approval"),
-        ({"action": "reopened"}, "moved version 2 back to draft"),
+        ({"action": "reopened"}, "edited the approved policy, now version 2"),
+        ({"action": "returned_to_draft"}, "moved version 2 back to draft"),
+        ({"action": "labels_changed"}, "changed the labels of version 2"),
         ({"action": "deactivated"}, "turned off version 2"),
         ({"action": "reactivated"}, "turned on version 2"),
     ],
@@ -365,7 +373,26 @@ def test_every_kind_of_history_line(database, values, words):
 
     _, text = export(database)
 
-    assert f"- 24 Dec 2026, 02:15: **Alex Morgan** {words}\n" in text
+    assert f"- 24 Dec 2026, 02:15: **Alex Morgan** (account 0000000b) {words}\n" in text
+
+
+def allowed_history_actions() -> set[str]:
+    """The actions the database accepts in a policy's history, as the newest migration says."""
+    allowed: set[str] = set()
+    for path in sorted(MIGRATIONS.glob("*.sql")):
+        for statement in re.sub(r"--[^\n]*", "", path.read_text()).split(";"):
+            found = re.search(r"check\s*\(\s*action\s+in\s*\(([^)]*)\)", statement, re.IGNORECASE)
+            if found and "policy_approval_events" in statement:
+                allowed = set(re.findall(r"'(\w+)'", found[1]))
+    return allowed
+
+
+def test_every_action_the_history_can_hold_has_its_words():
+    """An action without words would read as an unexplained change to an auditor."""
+    allowed = allowed_history_actions()
+
+    assert {"submitted", "approved", "labels_changed"} <= allowed
+    assert set(service._ACTION_WORDS) == allowed
 
 
 def test_policies_come_by_name_and_are_numbered(database):
@@ -553,7 +580,7 @@ def test_a_name_cannot_leave_its_line(database, hostile):
     assert sum(child.type == "strong_open" for child in children) == 3
     history = [line for line in text.splitlines() if line.startswith("- 24 Dec")]
     assert len(history) == 1
-    assert history[0].rstrip().endswith("** asked for approval of version 1")
+    assert history[0].rstrip().endswith("** (account 0000000b) asked for approval of version 1")
 
 
 def test_characters_that_reorder_or_hide_text_are_shown(database):
@@ -733,3 +760,119 @@ def test_a_body_that_could_mean_something_else_is_refused(database, client, body
 
     assert post(client, body).status_code == 422
     assert database.recorded == []
+
+
+# Who is who
+
+UNSEEN = ["\u200b", "\ufeff", "\u2060", "\u00ad", "\u180e", "\U000e0041"]
+UNSEEN += ["\u034f", "\u115f", "\u1160", "\u3164", "\uffa0", "\u2800"]
+
+
+def rename_everything(database, name: str) -> None:
+    database.tables["workspaces"][0]["name"] = name
+    database.tables["profiles"] = [{"id": ADMIN, "display_name": name}]
+    policy = database.policy(1, name=name, labels=[name])
+    database.event(policy, actor_name=name)
+
+
+@pytest.mark.parametrize("char", UNSEEN, ids=lambda char: f"U+{ord(char):04X}")
+def test_a_name_of_unseen_characters_is_written_as_code_points(database, char):
+    rename_everything(database, char * 3)
+
+    _, text = export(database)
+
+    shown = f"⟨U+{ord(char):04X}⟩" * 3
+    assert f"# Policies of {shown}\n" in text
+    assert f"## 1. {shown}\n" in text
+    assert f"- Labels: {shown}\n" in text
+    assert f"- Author: **{shown}** (Security admin, account 0000000c)" in text
+    assert f"**{shown}** (account 0000000b) approved" in text
+
+
+@pytest.mark.parametrize("name", ["क्\u200dष", "می\u200cخواهم", "👩\u200d💻 Ops", "ทีม ก่อน"])
+def test_joiners_that_shape_a_name_are_kept(database, name):
+    rename_everything(database, name)
+
+    _, text = export(database)
+
+    assert f"## 1. {name}\n" in text
+    assert f"**{name}** (account 0000000b)" in text
+
+
+def test_a_name_of_joiners_only_is_not_blank(database):
+    rename_everything(database, "\u200d\u200c\u200d")
+
+    _, text = export(database)
+
+    assert "## 1. ⟨U+200D⟩⟨U+200C⟩⟨U+200D⟩\n" in text
+
+
+def test_two_accounts_with_one_name_can_be_told_apart(database):
+    policy = database.policy(1)
+    database.event(policy, actor_id=OWNER)
+    database.event(policy, actor_id=REVIEWER)
+
+    _, text = export(database)
+
+    assert "**Alex Morgan** (account 0000000b) approved" in text
+    assert "**Alex Morgan** (account 0000000d) approved" in text
+
+
+def test_an_account_that_is_not_known_says_so(database):
+    policy = database.policy(1, owner_id=None, created_by="")
+    database.event(policy, actor_id=None, actor_name="")
+
+    _, text = export(database)
+
+    assert "- Author: **Unknown** (Former member, account unknown), 12 Jan 2026\n" in text
+    assert "**Someone** (account unknown) approved version 1\n" in text
+
+
+# How much history one file holds
+
+
+def histories(database, *sizes: int) -> None:
+    for number, size in enumerate(sizes):
+        policy = database.policy(number)
+        for _ in range(size):
+            database.event(policy)
+
+
+def test_one_file_holds_ten_thousand_history_entries():
+    assert get_settings().policy_export_max_history == 10_000
+
+
+def test_history_up_to_the_cap_fits(database, settings_env, monkeypatch):
+    settings_env(policy_export_max_history="5")
+    monkeypatch.setattr(service, "BATCH_SIZE", 1)
+    monkeypatch.setattr(service, "PAGE_SIZE", 2)
+    histories(database, 3, 2)
+
+    _, text = export(database)
+
+    assert text.count(" approved version 1") == 5
+
+
+@pytest.mark.parametrize("sizes", [(6,), (3, 3)], ids=["one policy", "added up"])
+def test_more_history_than_the_cap_is_refused(database, settings_env, monkeypatch, sizes):
+    settings_env(policy_export_max_history="5")
+    monkeypatch.setattr(service, "BATCH_SIZE", 1)
+    histories(database, *sizes)
+
+    error = refused(database)
+
+    assert error.status_code == 413
+    assert error.detail == (
+        "These policies have more than 5 history entries. Add a filter, or select fewer policies."
+    )
+    assert database.recorded == []
+
+
+def test_reading_stops_once_the_cap_is_passed(database, settings_env, monkeypatch):
+    settings_env(policy_export_max_history="3")
+    monkeypatch.setattr(service, "PAGE_SIZE", 2)
+    histories(database, 100)
+
+    refused(database)
+
+    assert database.reads.count("policy_approval_events") == 2
