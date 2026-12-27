@@ -1,0 +1,40 @@
+/* Where you're signed in: one row per device, the sign-out button at its end. */
+.devices { margin-top: 40px; }
+.devices-notice { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--success-text); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.devices-notice:not(:empty) { padding: 4px 0 8px; }
+.devices-notice svg { width: 16px; height: 16px; flex: 0 0 auto; }
+.devices-list { margin: 0; padding: 0; list-style: none; }
+.devices-row { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border-subtle); }
+.devices-icon { width: 18px; height: 18px; flex: 0 0 auto; color: var(--text-muted); }
+.devices-text { display: grid; min-width: 0; flex: 1 1 auto; gap: 2px; }
+.devices-text p { margin: 0; }
+.devices-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--text-primary); font-size: var(--type-base); font-weight: 500; line-height: var(--leading-base); overflow-wrap: anywhere; }
+.devices-here { padding: 0 8px; color: var(--text-muted); border: 1px solid var(--border-default); border-radius: var(--radius-full); font-size: var(--type-xs); font-weight: 400; line-height: var(--leading-sm); white-space: nowrap; }
+.devices-meta { color: var(--text-muted); font-size: var(--type-xs); line-height: var(--leading-xs); }
+.devices-error { margin: 0; color: var(--danger-text); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.devices-row .settings-button { flex: 0 0 auto; }
+.devices-spin { animation: devices-spin 1s linear infinite; }
+@keyframes devices-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .devices-spin { animation: none; } }
+.devices-others, .devices-more { margin-top: 16px; }
+.devices-more { display: flex; }
+.devices-only { margin: 12px 0 0; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.devices-failed h4 { margin: 0; color: var(--text-primary); font-size: var(--type-base); font-weight: 600; line-height: var(--leading-base); }
+.devices-failed p { margin: 4px 0 12px; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
+.devices-failed-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.devices-skeleton-icon { width: 18px; height: 18px; flex: 0 0 auto; border-radius: var(--radius-full); }
+.devices-skeleton-name { width: 130px; height: 12px; border-radius: var(--radius-item); }
+.devices-skeleton-meta { width: 190px; max-width: 100%; height: 12px; margin-top: 6px; border-radius: var(--radius-item); }
+
+/* The question: a close button in the corner, the words from the left. */
+[data-slot="alert-dialog-content"] .devices-confirm-header { place-items: start; padding-right: 32px; text-align: left; }
+.devices-confirm-close { position: absolute; top: 12px; right: 12px; }
+.devices-confirm-handle { display: none; }
+
+/* On a phone the question comes up from the bottom, the red button on top. */
+@media (max-width: 767px) {
+  [data-slot="alert-dialog-content"].devices-confirm { top: auto; bottom: 0; left: 0; width: 100%; max-width: none; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); translate: none; border-radius: var(--radius-surface) var(--radius-surface) 0 0; }
+  [data-slot="alert-dialog-content"] .devices-confirm-header { padding-right: 0; }
+  .devices-confirm-handle { display: block; width: 36px; height: 4px; justify-self: center; background: var(--border-default); border-radius: var(--radius-full); }
+  .devices-confirm-close { display: none; }
+}
