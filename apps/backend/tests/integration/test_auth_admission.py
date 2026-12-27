@@ -254,3 +254,53 @@ def test_existing_account_password_and_session_contract(guarded):
         public.put("user", headers=bearer, json=change | {"current_password": PASSWORD}).status_code
         == 200
     )
+
+
+def test_null_identifiers_return_generic_error(guarded):
+    _, _, rest, _, _ = guarded
+    for field in ("p_user_id", "p_key"):
+        response = rest.post(f"rpc/{RPC}", json=reservation(account()) | {field: None})
+        assert response.status_code == 400
+        assert response.json()["message"] == "Admission unavailable"
+
+
+def test_admission_cleanup_while_off(guarded):
+    admin, _, rest, sql, _ = guarded
+    used = account()
+    pending = reservation(account())
+    consumed = reservation(used)
+    for params in (pending, consumed):
+        assert rest.post(f"rpc/{RPC}", json=params).is_success
+    assert admin.post("admin/users", json=used).is_success
+    keys = f"('{pending['p_key']}', '{consumed['p_key']}')"
+    table = "zentra_admission.reservations"
+    sql(f"""update {table} set expires_at = now() - interval '23 hours',
+        consumed_at = consumed_at - interval '23 hours' where idempotency_key in {keys};""")
+    for params in (pending, consumed):
+        assert rest.post(f"rpc/{RPC}", json=params).status_code == 409
+
+    for role in ("anon", "authenticated"):
+        assert (
+            sql(
+                f"select has_function_privilege('{role}', 'public.purge_auth_admissions()', 'execute');"
+            )
+            == "f"
+        )
+    sql("update zentra_admission.settings set enforced = false;")
+    try:
+        assert rest.post("rpc/purge_auth_admissions", json={}).is_success
+        assert (
+            sql(f"select count(*), count(email) from {table} where idempotency_key in {keys};")
+            == "2|0"
+        )
+        sql(
+            f"update {table} set consumed_at = now() - interval '25 hours' where user_id = '{used['id']}';"
+        )
+        assert rest.post("rpc/purge_auth_admissions", json={}).is_success
+        assert (
+            sql(f"select count(*) from {table} where idempotency_key = '{consumed['p_key']}';")
+            == "0"
+        )
+    finally:
+        sql("update zentra_admission.settings set enforced = true;")
+    assert rest.post(f"rpc/{RPC}", json=pending).status_code == 409
