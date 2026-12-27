@@ -1,5 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent, type SVGProps } from 'react'
-import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, Server, SlidersHorizontal, ToggleRight, UserRound, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Bell, Gauge, History, Info, KeyRound, Mail, Server, SlidersHorizontal, ToggleRight, UserRound, Wrench } from 'lucide-react'
 import { GithubIcon } from '@/components/github-icon'
 
 export type SectionId =
@@ -11,6 +11,7 @@ export type SectionId =
   | 'ownership-offer'
   | 'admin-update'
   | 'admin-github'
+  | 'admin-email'
   | 'admin-server'
   | 'admin-limits'
   | 'admin-flags'
@@ -118,6 +119,17 @@ export const SECTIONS: SectionDef[] = [
       { rowId: 'github-replace', label: 'Replace the GitHub App', keywords: ['replace', 'recreate'] },
     ],
     Component: lazy(() => import('./sections/admin/admin-github-section')),
+  },
+  {
+    id: 'admin-email', label: 'Email', group: 'Administration', Icon: Mail,
+    visibility: 'platform-owner',
+    description: 'The service that sends Zentra’s emails, for every workspace.',
+    keywords: ['email', 'smtp', 'brevo', 'resend', 'ses', 'mail', 'test'],
+    rows: [
+      { rowId: 'email-status', label: 'Email status', keywords: ['connected', 'off', 'https'] },
+      { rowId: 'email-services', label: 'Saved services', keywords: ['brevo', 'resend', 'amazon ses', 'smtp'] },
+    ],
+    Component: lazy(() => import('./sections/admin/admin-email-section')),
   },
   {
     id: 'admin-server', label: 'Server', group: 'Administration', Icon: Server,

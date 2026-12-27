@@ -5,14 +5,22 @@ import type {
   AuditArea,
   AuditEntry,
   AuditPage,
+  EmailServiceItem,
+  EmailSettings,
+  EmailTestResult,
   FeatureKey,
   FeatureMap,
+  NewEmailServiceInput,
   PlatformFlag,
   PlatformMaintenance,
   PlatformService,
   PublicMaintenance,
+  SetActiveEmailInput,
   SetMaintenanceInput,
+  StartEmailTestInput,
+  UpdateEmailServiceInput,
 } from './types'
+import { EMAIL_SERVICE_LIMIT, portTlsMode, presetHost } from './email'
 
 /**
  * LocalStorage-backed mock for VITE_DATA_MODE=mock (used by Playwright mock tests and local demos).
@@ -33,6 +41,33 @@ const MAINT_KEY = 'zentra.mock.platform.maintenance'
 const MAINT_ERR_KEY = 'zentra.mock.platform.maintenance.error'
 const AUDIT_KEY = 'zentra.mock.platform.audit'
 const AUDIT_ERR_KEY = 'zentra.mock.platform.audit.error'
+const EMAIL_KEY = 'zentra.mock.platform.email'
+
+function readEmailSettings(): EmailSettings {
+  const fallback: EmailSettings = {
+    activeServiceId: null,
+    generation: 1,
+    emailLinkState: 'off',
+    lastSentAt: null,
+    failing: null,
+    services: [],
+  }
+  try {
+    const raw = read(EMAIL_KEY)
+    if (!raw) return fallback
+    const parsed = JSON.parse(raw) as Partial<EmailSettings>
+    return {
+      activeServiceId: parsed.activeServiceId ?? null,
+      generation: typeof parsed.generation === 'number' ? parsed.generation : 1,
+      emailLinkState: parsed.emailLinkState ?? (parsed.activeServiceId ? 'available' : 'off'),
+      lastSentAt: parsed.lastSentAt ?? null,
+      failing: parsed.failing ?? null,
+      services: Array.isArray(parsed.services) ? parsed.services : [],
+    }
+  } catch { return fallback }
+}
+
+const mockEmailTests = new Map<string, EmailTestResult>()
 
 type FlagSpec = {
   key: FeatureKey
@@ -298,5 +333,158 @@ export const mockPlatformService: PlatformService = {
     const items = filtered.slice(0, limit)
     const nextBefore = filtered.length > limit ? items[items.length - 1]?.id ?? null : null
     return { items, nextBefore }
+  },
+
+  async getEmailSettings(): Promise<EmailSettings> {
+    await simulateMockLoading()
+    requireOwner()
+    return readEmailSettings()
+  },
+
+  async createEmailService(input: NewEmailServiceInput): Promise<EmailServiceItem> {
+    await simulateMockLoading()
+    const owner = requireOwner()
+    const state = readEmailSettings()
+    if (state.services.length >= EMAIL_SERVICE_LIMIT) {
+      throw new ApiError('Delete a saved service before adding another.', 409, { code: 'service_limit_reached' })
+    }
+    const now = new Date().toISOString()
+    const port = input.port ?? (input.provider === 'resend' ? 465 : 587)
+    const created: EmailServiceItem = {
+      id: `mock-email-${Date.now()}`,
+      provider: input.provider,
+      label: sanitizePlain(input.label),
+      host: input.provider === 'other' ? sanitizePlain(input.host ?? '') : presetHost(input.provider, input.region),
+      port,
+      tlsMode: input.tlsMode ?? portTlsMode(port) ?? 'starttls',
+      region: input.provider === 'ses' ? input.region ?? null : null,
+      fromEmail: sanitizePlain(input.fromEmail),
+      fromName: sanitizePlain(input.fromName),
+      hasSecret: true,
+      revision: 1,
+      createdAt: now,
+      updatedAt: now,
+    }
+    // Mock never persists raw keys or passwords.
+    write(EMAIL_KEY, JSON.stringify({ ...state, services: [...state.services, created] }))
+    appendAudit('email', owner.name, `added ${created.label}`, null)
+    return created
+  },
+
+  async updateEmailService(id: string, input: UpdateEmailServiceInput): Promise<EmailServiceItem> {
+    await simulateMockLoading()
+    const owner = requireOwner()
+    const state = readEmailSettings()
+    const current = state.services.find((item) => item.id === id)
+    if (!current) throw new ApiError('That email service no longer exists.', 404, { code: 'service_not_found' })
+    if (state.activeServiceId === id) {
+      throw new ApiError('This service is in use. Switch or turn off email first.', 409, { code: 'service_active' })
+    }
+    if (current.revision !== input.revision) {
+      throw new ApiError('This service changed. Reload and try again.', 409, { code: 'revision_conflict' })
+    }
+    const port = input.port ?? current.port
+    const updated: EmailServiceItem = {
+      ...current,
+      label: input.label ? sanitizePlain(input.label) : current.label,
+      fromEmail: input.fromEmail ? sanitizePlain(input.fromEmail) : current.fromEmail,
+      fromName: input.fromName ? sanitizePlain(input.fromName) : current.fromName,
+      host: current.provider === 'other'
+        ? (input.host ? sanitizePlain(input.host) : current.host)
+        : presetHost(current.provider, input.region ?? current.region),
+      port,
+      tlsMode: input.tlsMode ?? portTlsMode(port) ?? current.tlsMode,
+      region: current.provider === 'ses' ? (input.region ?? current.region) : null,
+      hasSecret: true,
+      revision: current.revision + 1,
+      updatedAt: new Date().toISOString(),
+    }
+    write(EMAIL_KEY, JSON.stringify({
+      ...state,
+      services: state.services.map((item) => (item.id === id ? updated : item)),
+    }))
+    appendAudit('email', owner.name, `changed ${updated.label}`, null)
+    return updated
+  },
+
+  async deleteEmailService(id: string): Promise<void> {
+    await simulateMockLoading()
+    const owner = requireOwner()
+    const state = readEmailSettings()
+    if (state.activeServiceId === id) {
+      throw new ApiError('This service is in use. Switch or turn off email first.', 409, { code: 'service_active' })
+    }
+    const target = state.services.find((item) => item.id === id)
+    if (!target) return
+    write(EMAIL_KEY, JSON.stringify({ ...state, services: state.services.filter((item) => item.id !== id) }))
+    appendAudit('email', owner.name, `deleted ${target.label}`, null)
+  },
+
+  async startEmailTest(id: string, input: StartEmailTestInput): Promise<EmailTestResult> {
+    await simulateMockLoading()
+    const owner = requireOwner()
+    const state = readEmailSettings()
+    const target = state.services.find((item) => item.id === id)
+    if (!target) throw new ApiError('That email service no longer exists.', 404, { code: 'service_not_found' })
+    const now = new Date().toISOString()
+    const result: EmailTestResult = {
+      id: `mock-test-${Date.now()}`,
+      serviceId: id,
+      revision: input.revision,
+      generation: input.generation,
+      delivery: { state: 'submitted', failureCode: null, updatedAt: now },
+      validUntil: new Date(Date.now() + 10 * 60_000).toISOString(),
+    }
+    mockEmailTests.set(result.id, result)
+    appendAudit('email', owner.name, `sent a test email with ${target.label}`, null)
+    return result
+  },
+
+  async getEmailTest(testId: string): Promise<EmailTestResult> {
+    await simulateMockLoading()
+    requireOwner()
+    const found = mockEmailTests.get(testId)
+    if (!found) throw new ApiError('That test email no longer exists.', 404, { code: 'test_not_found' })
+    return found
+  },
+
+  async setActiveEmail(input: SetActiveEmailInput): Promise<EmailSettings> {
+    await simulateMockLoading()
+    const owner = requireOwner()
+    const state = readEmailSettings()
+    if (state.generation !== input.generation) {
+      throw new ApiError('The email settings changed. Reload and try again.', 409, { code: 'generation_conflict' })
+    }
+    if (input.serviceId === null) {
+      const next: EmailSettings = {
+        ...state,
+        activeServiceId: null,
+        generation: state.generation + 1,
+        emailLinkState: 'off',
+        failing: null,
+      }
+      write(EMAIL_KEY, JSON.stringify(next))
+      appendAudit('email', owner.name, 'turned off email', null)
+      return next
+    }
+    const target = state.services.find((item) => item.id === input.serviceId)
+    if (!target) throw new ApiError('That email service no longer exists.', 404, { code: 'service_not_found' })
+    const previous = state.services.find((item) => item.id === state.activeServiceId)
+    const next: EmailSettings = {
+      ...state,
+      activeServiceId: input.serviceId,
+      generation: state.generation + 1,
+      emailLinkState: 'available',
+      failing: null,
+      lastSentAt: new Date().toISOString(),
+    }
+    write(EMAIL_KEY, JSON.stringify(next))
+    appendAudit(
+      'email',
+      owner.name,
+      previous ? `switched email from ${previous.label} to ${target.label}` : `connected ${target.label}`,
+      null,
+    )
+    return next
   },
 }

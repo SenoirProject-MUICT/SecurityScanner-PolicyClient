@@ -1,0 +1,170 @@
+/* Shared feature status rows (used in Settings > Email and future email-dependent screens). */
+
+.fsr-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fsr-list.is-indented {
+  margin-top: 8px;
+  padding-left: 38px;
+}
+
+.fsr-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 122px;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 36px;
+  padding: 4px 0;
+}
+
+.fsr-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fsr-icon {
+  display: inline-flex;
+  width: 18px;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.fsr-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.fsr-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fsr-name {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.fsr-meta {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.fsr-status-cell {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  width: 122px;
+  flex: 0 0 122px;
+}
+
+.fsr-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.fsr-status svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.fsr-status.is-on {
+  color: var(--success-text);
+}
+
+.fsr-status.is-off,
+.fsr-status.is-neutral {
+  color: var(--text-secondary);
+}
+
+.fsr-status.is-cant-use {
+  color: var(--warning-text);
+}
+
+.fsr-status.is-cant-send {
+  color: var(--danger-text);
+}
+
+.fsr-status-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 4px;
+  margin-left: -4px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: help;
+  text-align: left;
+  transition: background-color 140ms ease;
+}
+
+.fsr-status-btn:hover {
+  background: var(--surface-hover);
+}
+
+.fsr-status-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.fsr-info-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+  flex: 0 0 auto;
+}
+
+.fsr-tip-content {
+  max-width: 270px;
+}
+
+@media (max-width: 767px) {
+  .fsr-list.is-indented {
+    padding-left: 0;
+  }
+
+  .fsr-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    min-height: 40px;
+  }
+
+  .fsr-status-cell {
+    width: auto;
+    flex: 0 0 auto;
+    justify-content: flex-end;
+  }
+
+  .fsr-status-btn {
+    min-height: 40px;
+    padding: 6px 8px;
+    margin-right: -8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fsr-status-btn {
+    transition: none;
+  }
+}
