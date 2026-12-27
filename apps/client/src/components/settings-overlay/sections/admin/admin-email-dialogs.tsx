@@ -40,6 +40,7 @@ import {
   emailFailureReason,
   formatEmailRateLimit,
   getProviderSpec,
+  pollEmailTest,
   portTlsMode,
   presetHost,
   validateEmailServiceDraft,
@@ -50,6 +51,7 @@ import {
   isForbiddenError,
   useCreateEmailService,
   useDeleteEmailService,
+  useRefreshEmailStatus,
   useSetActiveEmail,
   useStartEmailTest,
   useUpdateEmailService,
@@ -66,9 +68,6 @@ import './admin.css'
 import './admin-email.css'
 import '@/components/settings/settings-button.css'
 
-const POLL_INTERVAL_MS = 1000
-const POLL_MAX_ATTEMPTS = 90
-
 function makeIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
@@ -79,34 +78,6 @@ function makeIdempotencyKey(): string {
   bytes[8] = (bytes[8] & 0x3f) | 0x80
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
-}
-
-async function pollEmailTest(
-  initial: EmailTestResult,
-  signal: AbortSignal,
-  onProgress: (result: EmailTestResult) => void,
-): Promise<EmailTestResult | null> {
-  let current = initial
-  onProgress(current)
-  let attempts = 0
-  while (
-    (current.delivery.state === 'queued' || current.delivery.state === 'sending')
-    && attempts < POLL_MAX_ATTEMPTS
-  ) {
-    attempts += 1
-    await new Promise<void>((resolve) => {
-      const timer = window.setTimeout(resolve, POLL_INTERVAL_MS)
-      signal.addEventListener('abort', () => {
-        window.clearTimeout(timer)
-        resolve()
-      }, { once: true })
-    })
-    if (signal.aborted) return null
-    current = await platformService.getEmailTest(current.id)
-    if (signal.aborted) return null
-    onProgress(current)
-  }
-  return current
 }
 
 function mapServerError(error: unknown): {
@@ -173,6 +144,7 @@ function serverSummary(provider: EmailProvider, region: string): string {
 type TestPhase =
   | { kind: 'idle' }
   | { kind: 'running'; state: 'queued' | 'sending' }
+  | { kind: 'pending'; result: EmailTestResult }
   | { kind: 'submitted'; result: EmailTestResult }
   | { kind: 'failed'; result: EmailTestResult }
 
@@ -194,6 +166,7 @@ export function AddEmailServiceDialog({
   const createMutation = useCreateEmailService()
   const testMutation = useStartEmailTest()
   const activeMutation = useSetActiveEmail()
+  const refreshEmailStatus = useRefreshEmailStatus()
   const activeService = settings.services.find((s) => s.id === settings.activeServiceId) ?? null
 
   const [step, setStep] = useState<'pick' | 'details'>(initialProvider ? 'details' : 'pick')
@@ -289,7 +262,6 @@ export function AddEmailServiceDialog({
     const secretCopy = secret
     const usernameCopy = username
     setCurrentPassword('')
-    if (!savedService) setSecret('')
 
     try {
       let target = savedService
@@ -309,6 +281,8 @@ export function AddEmailServiceDialog({
           currentPassword: passwordCopy,
         })
         setSavedService(target)
+        // Clear only after the server has actually saved the service and its key.
+        setSecret('')
       }
 
       const controller = new AbortController()
@@ -325,17 +299,24 @@ export function AddEmailServiceDialog({
         idempotencyKey: makeIdempotencyKey(),
       })
 
-      const finalResult = await pollEmailTest(started, controller.signal, (update) => {
-        if (update.delivery.state === 'queued' || update.delivery.state === 'sending') {
-          setPhase({ kind: 'running', state: update.delivery.state })
-        }
+      const outcome = await pollEmailTest(started, {
+        signal: controller.signal,
+        fetchTest: (testId) => platformService.getEmailTest(testId),
+        onProgress: (update) => {
+          if (update.delivery.state === 'queued' || update.delivery.state === 'sending') {
+            setPhase({ kind: 'running', state: update.delivery.state })
+          }
+        },
       })
-      if (!finalResult) return
+      if (!outcome) return
 
-      if (finalResult.delivery.state === 'submitted') {
-        setPhase({ kind: 'submitted', result: finalResult })
+      refreshEmailStatus()
+      if (outcome.timedOut) {
+        setPhase({ kind: 'pending', result: outcome.result })
+      } else if (outcome.result.delivery.state === 'submitted') {
+        setPhase({ kind: 'submitted', result: outcome.result })
       } else {
-        setPhase({ kind: 'failed', result: finalResult })
+        setPhase({ kind: 'failed', result: outcome.result })
       }
     } catch (error) {
       setPhase({ kind: 'idle' })
@@ -385,11 +366,15 @@ export function AddEmailServiceDialog({
 
   const title = phase.kind === 'submitted'
     ? 'Did the test email arrive?'
-    : phase.kind === 'failed'
-      ? `${savedService?.label ?? spec.name} can’t send email`
-      : step === 'pick'
-        ? 'Add an email service'
-        : `Add ${spec.name}`
+    : phase.kind === 'pending'
+      ? 'Test email is taking longer than expected'
+      : phase.kind === 'failed'
+        ? (phase.result.delivery.state === 'cancelled'
+          ? 'Test email was cancelled'
+          : `${savedService?.label ?? spec.name} can’t send email`)
+        : step === 'pick'
+          ? 'Add an email service'
+          : `Add ${spec.name}`
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) handleClose() }}>
@@ -429,6 +414,28 @@ export function AddEmailServiceDialog({
               </Button>
             </DialogFooter>
           </>
+        ) : phase.kind === 'pending' && savedService ? (
+          <>
+            <DialogHeader>
+              <DialogTitle className="em-dialog-title">
+                <EmailProviderLogo provider={savedService.provider} size={24} />
+                <span>{title}</span>
+              </DialogTitle>
+              <DialogDescription>
+                Zentra is still waiting for the result. It will show on the Email page once the mail server answers.
+              </DialogDescription>
+            </DialogHeader>
+            <p className="adm-muted" style={{ marginTop: 8 }}>
+              {activeService
+                ? `${activeService.label} stays in use.`
+                : 'Email stays off until a test email succeeds.'}
+            </p>
+            <DialogFooter className="mt-5">
+              <Button type="button" className="settings-button settings-button-primary" onClick={handleClose}>
+                Close
+              </Button>
+            </DialogFooter>
+          </>
         ) : phase.kind === 'failed' && savedService ? (
           <>
             <DialogHeader>
@@ -444,7 +451,9 @@ export function AddEmailServiceDialog({
               <FeatureStatusRow
                 icon={<EmailProviderLogo provider={savedService.provider} size={22} />}
                 name={savedService.label}
-                meta={emailFailureReason(phase.result.delivery.failureCode, savedService.label)}
+                meta={phase.result.delivery.state === 'cancelled'
+                  ? 'The test email was cancelled before it finished.'
+                  : emailFailureReason(phase.result.delivery.failureCode, savedService.label)}
                 status="cant-send"
               />
               {activeService && (
@@ -863,7 +872,6 @@ export function EditEmailServiceDialog({
     const secretCopy = secret
     const usernameCopy = username
     setCurrentPassword('')
-    setSecret('')
 
     try {
       const portNum = Number(port.trim())
@@ -883,9 +891,12 @@ export function EditEmailServiceDialog({
           currentPassword: passwordCopy,
         },
       })
+      // Keep the typed key until the save succeeds so retrying a wrong password never drops it.
+      setSecret('')
       onClose()
     } catch (error) {
       if (isForbiddenError(error)) {
+        setSecret('')
         onClose()
         return
       }
@@ -1142,6 +1153,7 @@ export function TestEmailDialog({
 }) {
   const testMutation = useStartEmailTest()
   const activeMutation = useSetActiveEmail()
+  const refreshEmailStatus = useRefreshEmailStatus()
   const activeService = settings.services.find((s) => s.id === settings.activeServiceId) ?? null
   const isSwitch = mode === 'switch' && service.id !== settings.activeServiceId
 
@@ -1193,17 +1205,24 @@ export function TestEmailDialog({
         idempotencyKey: makeIdempotencyKey(),
       })
 
-      const finalResult = await pollEmailTest(started, controller.signal, (update) => {
-        if (update.delivery.state === 'queued' || update.delivery.state === 'sending') {
-          setPhase({ kind: 'running', state: update.delivery.state })
-        }
+      const outcome = await pollEmailTest(started, {
+        signal: controller.signal,
+        fetchTest: (testId) => platformService.getEmailTest(testId),
+        onProgress: (update) => {
+          if (update.delivery.state === 'queued' || update.delivery.state === 'sending') {
+            setPhase({ kind: 'running', state: update.delivery.state })
+          }
+        },
       })
-      if (!finalResult) return
+      if (!outcome) return
 
-      if (finalResult.delivery.state === 'submitted') {
-        setPhase({ kind: 'submitted', result: finalResult })
+      refreshEmailStatus()
+      if (outcome.timedOut) {
+        setPhase({ kind: 'pending', result: outcome.result })
+      } else if (outcome.result.delivery.state === 'submitted') {
+        setPhase({ kind: 'submitted', result: outcome.result })
       } else {
-        setPhase({ kind: 'failed', result: finalResult })
+        setPhase({ kind: 'failed', result: outcome.result })
       }
     } catch (error) {
       setPhase({ kind: 'idle' })
@@ -1297,12 +1316,34 @@ export function TestEmailDialog({
               </Button>
             </DialogFooter>
           </>
+        ) : phase.kind === 'pending' ? (
+          <>
+            <DialogHeader>
+              <DialogTitle className="em-dialog-title">
+                <EmailProviderLogo provider={service.provider} size={24} />
+                <span>Test email is taking longer than expected</span>
+              </DialogTitle>
+              <DialogDescription>
+                Zentra is still waiting for the result. It will show on the Email page once the mail server answers.
+              </DialogDescription>
+            </DialogHeader>
+            {isSwitch && (
+              <p className="adm-muted" style={{ marginTop: 8 }}>
+                {activeService ? `${activeService.label} stays in use.` : 'Email stays off until a test email succeeds.'}
+              </p>
+            )}
+            <DialogFooter className="mt-5">
+              <Button type="button" className="settings-button settings-button-primary" onClick={handleClose}>
+                Close
+              </Button>
+            </DialogFooter>
+          </>
         ) : phase.kind === 'failed' ? (
           <>
             <DialogHeader>
               <DialogTitle className="em-dialog-title">
                 <EmailProviderLogo provider={service.provider} size={24} />
-                <span>{service.label} can’t send email</span>
+                <span>{phase.result.delivery.state === 'cancelled' ? 'Test email was cancelled' : `${service.label} can’t send email`}</span>
               </DialogTitle>
               <DialogDescription>
                 {isSwitch ? 'Zentra didn’t switch.' : 'The test email wasn’t accepted.'}
@@ -1312,7 +1353,9 @@ export function TestEmailDialog({
               <FeatureStatusRow
                 icon={<EmailProviderLogo provider={service.provider} size={22} />}
                 name={service.label}
-                meta={emailFailureReason(phase.result.delivery.failureCode, service.label)}
+                meta={phase.result.delivery.state === 'cancelled'
+                  ? 'The test email was cancelled before it finished.'
+                  : emailFailureReason(phase.result.delivery.failureCode, service.label)}
                 status="cant-send"
               />
               {isSwitch && activeService && (

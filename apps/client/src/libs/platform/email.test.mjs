@@ -6,6 +6,8 @@ import {
   emailFailureReason,
   emailStatusTips,
   formatEmailRateLimit,
+  isLocalEmailHostname,
+  pollEmailTest,
   portTlsMode,
   validateEmailServiceDraft,
 } from './email.ts'
@@ -165,5 +167,78 @@ describe('email service form validation', () => {
     })
     assert.ok(sesErrors.region)
     assert.ok(sesErrors.port)
+  })
+})
+
+describe('localhost HTTPS allowance', () => {
+  it('treats localhost and loopback addresses as allowed, like the server', () => {
+    assert.equal(isLocalEmailHostname('localhost'), true)
+    assert.equal(isLocalEmailHostname('LOCALHOST'), true)
+    assert.equal(isLocalEmailHostname('127.0.0.1'), true)
+    assert.equal(isLocalEmailHostname('127.0.1.1'), true)
+    assert.equal(isLocalEmailHostname('::1'), true)
+    assert.equal(isLocalEmailHostname('[::1]'), true)
+    assert.equal(isLocalEmailHostname('zentra.example.com'), false)
+    assert.equal(isLocalEmailHostname('192.168.1.5'), false)
+    assert.equal(isLocalEmailHostname('10.0.0.1'), false)
+    assert.equal(isLocalEmailHostname(''), false)
+  })
+})
+
+describe('pollEmailTest resilience and timeout', () => {
+  const makeTest = (state) => ({
+    id: 'test-1',
+    serviceId: 'svc-1',
+    revision: 1,
+    generation: 1,
+    delivery: { state, failureCode: null, updatedAt: null },
+    validUntil: state === 'submitted' ? '2026-12-28T06:00:00Z' : null,
+  })
+
+  it('keeps polling through a single transient error and succeeds', async () => {
+    let calls = 0
+    const controller = new globalThis.AbortController()
+    const outcome = await pollEmailTest(makeTest('queued'), {
+      signal: controller.signal,
+      intervalMs: 1,
+      maxAttempts: 5,
+      fetchTest: async () => {
+        calls += 1
+        if (calls === 1) throw new Error('temporary network drop')
+        return makeTest('submitted')
+      },
+      onProgress: () => {},
+    })
+    assert.equal(calls, 2)
+    assert.equal(outcome.timedOut, false)
+    assert.equal(outcome.result.delivery.state, 'submitted')
+  })
+
+  it('returns timedOut=true instead of failing when still queued after max attempts', async () => {
+    const controller = new globalThis.AbortController()
+    const outcome = await pollEmailTest(makeTest('queued'), {
+      signal: controller.signal,
+      intervalMs: 1,
+      maxAttempts: 3,
+      fetchTest: async () => makeTest('sending'),
+      onProgress: () => {},
+    })
+    assert.equal(outcome.timedOut, true)
+    assert.equal(outcome.result.delivery.state, 'sending')
+  })
+
+  it('does not swallow 403 or 404 errors', async () => {
+    const controller = new globalThis.AbortController()
+    const forbidden = Object.assign(new Error('Forbidden'), { status: 403 })
+    await assert.rejects(
+      () => pollEmailTest(makeTest('queued'), {
+        signal: controller.signal,
+        intervalMs: 1,
+        maxAttempts: 5,
+        fetchTest: async () => { throw forbidden },
+        onProgress: () => {},
+      }),
+      /Forbidden/,
+    )
   })
 })

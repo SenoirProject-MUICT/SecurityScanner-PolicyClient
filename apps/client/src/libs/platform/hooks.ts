@@ -257,6 +257,14 @@ export function useDeleteEmailService() {
   })
 }
 
+export function useRefreshEmailStatus() {
+  const queryClient = useQueryClient()
+  return useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: platformQueryKeys.email() })
+    void queryClient.invalidateQueries({ queryKey: platformQueryKeys.audit('email') })
+  }, [queryClient])
+}
+
 export function useStartEmailTest() {
   const queryClient = useQueryClient()
   const onForbidden = useNotifyForbidden()

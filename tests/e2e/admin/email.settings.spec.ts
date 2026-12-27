@@ -1,4 +1,5 @@
 import { expect, test } from '../support/fixtures'
+import { mockUrl } from '../support/env'
 import { openMockWorkspace } from '../support/mock-workspace'
 import { fakePlatformAdmin, type FakeEmailService, type FakeEmailSettingsData } from '../support/admin'
 import { settingsDialog, settingsTab, settingsTabs } from '../support/settings-overlay'
@@ -95,7 +96,57 @@ test.describe('Administration: Email service settings', () => {
     await expect(dialog).toBeVisible()
   })
 
-  test('shows plain-HTTP state with sudo zentra address and no Connect button @smoke', async ({ page }) => {
+  test('shows plain-HTTP state with sudo zentra address and allows Turn off and Delete @smoke', async ({ page }) => {
+    // Run on a non-localhost HTTP origin so the localhost allowance does not mask the 5.4 screen.
+    await page.route('http://zentra.example/**', async (route) => {
+      const req = route.request()
+      const url = req.url()
+      if (url.includes('/api/v1/')) return route.fallback()
+      const response = await route.fetch({ url: url.replace('http://zentra.example', mockUrl) })
+      await route.fulfill({ response })
+    })
+    const admin = await fakePlatformAdmin(page, {
+      email: {
+        activeServiceId: 'svc-brevo',
+        generation: 2,
+        emailLinkState: 'https_required',
+        services: [brevoService(), resendService()],
+      },
+    })
+    await page.addInitScript(() => {
+      window.localStorage.setItem('policy-desk.mock-auth.v1', JSON.stringify({
+        id: 'user-owner',
+        email: 'alex@example.com',
+        name: 'Alex Morgan',
+        avatarUrl: null,
+      }))
+    })
+    await page.goto('http://zentra.example/?settings=admin-email')
+
+    const dialog = settingsDialog(page)
+    await expect(dialog).toContainText('sudo zentra address')
+    await expect(dialog.getByRole('button', { name: 'Connect email' })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Add a service', exact: true })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Use this one' })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Send a test email' })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Edit details' })).toHaveCount(0)
+    const emailTip = dialog.getByRole('button', { name: 'Email: Can’t use' })
+    await emailTip.click()
+    await expect(page.getByRole('tooltip')).toContainText('Email needs HTTPS')
+
+    // Over plain HTTP, turning off and deleting a non-active service still work.
+    await dialog.getByRole('button', { name: 'Delete Resend…' }).click()
+    const deleteDialog = page.getByRole('alertdialog', { name: 'Delete Resend?' })
+    await deleteDialog.getByRole('button', { name: 'Delete Resend' }).click()
+    await expect.poll(() => admin.calls.emailDeletes).toEqual(['svc-resend'])
+
+    await dialog.getByRole('button', { name: 'Turn off email' }).click()
+    const offDialog = page.getByRole('alertdialog', { name: 'Turn off email?' })
+    await offDialog.getByRole('button', { name: 'Turn off email' }).click()
+    await expect.poll(() => admin.calls.emailActiveSets).toEqual([{ serviceId: null, testId: null, generation: 2 }])
+  })
+
+  test('treats http://localhost as allowed like the server even when emailLinkState is https_required @regression', async ({ page }) => {
     await fakePlatformAdmin(page, {
       email: {
         activeServiceId: 'svc-brevo',
@@ -107,11 +158,113 @@ test.describe('Administration: Email service settings', () => {
     await openMockWorkspace(page, { path: '?settings=admin-email', shell: false })
 
     const dialog = settingsDialog(page)
-    await expect(dialog).toContainText('sudo zentra address')
-    await expect(dialog.getByRole('button', { name: 'Connect email' })).toHaveCount(0)
-    const emailTip = dialog.getByRole('button', { name: 'Email: Can’t use' })
-    await emailTip.click()
-    await expect(page.getByRole('tooltip')).toContainText('Email needs HTTPS')
+    await expect(dialog.getByRole('heading', { name: 'In use' })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Send a test email' })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Add a service', exact: true })).toBeVisible()
+  })
+
+  test('edit keeps the typed new key after a wrong password so retry sends it @regression', async ({ page }) => {
+    let attempt = 0
+    const admin = await fakePlatformAdmin(page, {
+      email: connectedState(),
+      updateEmailService: (_id, body) => {
+        attempt += 1
+        if (attempt === 1) {
+          return {
+            status: 400,
+            body: { code: 'current_password_incorrect', detail: 'Current password is incorrect.' },
+          }
+        }
+        return {
+          status: 200,
+          body: resendService({ revision: 3, fromEmail: String(body.fromEmail ?? 'zentra@acme.example') }),
+        }
+      },
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-email', shell: false })
+    const dialog = settingsDialog(page)
+
+    await dialog.getByRole('button', { name: 'Actions for Resend' }).click()
+    await page.getByRole('menuitem', { name: 'Edit details' }).click()
+    const editDialog = page.getByRole('dialog', { name: 'Edit Resend' })
+
+    await editDialog.getByLabel('New API key').fill('fake-new-key-for-retry')
+    await editDialog.getByLabel('Your Zentra password').fill('wrong-pass')
+    await editDialog.getByRole('button', { name: 'Save' }).click()
+
+    await expect(editDialog).toContainText('That password isn’t right.')
+    await expect(editDialog.getByLabel('New API key')).toHaveValue('fake-new-key-for-retry')
+
+    // Re-enter only the password and save again; the new key must still be sent.
+    await editDialog.getByLabel('Your Zentra password').fill('owner-test-pass')
+    await editDialog.getByRole('button', { name: 'Save' }).click()
+    await expect(editDialog).toBeHidden()
+    expect(admin.calls.emailUpdates).toHaveLength(2)
+    expect(admin.calls.emailUpdates[1].body.secret).toBe('fake-new-key-for-retry')
+  })
+
+  test('refreshes email status and nav badge after a test finishes @regression', async ({ page }) => {
+    let pollCalls = 0
+    const admin = await fakePlatformAdmin(page, {
+      email: connectedState(),
+      startEmailTest: (id, body) => ({
+        status: 202,
+        body: {
+          id: 'test-refresh-1',
+          serviceId: id,
+          revision: Number(body.revision ?? 1),
+          generation: Number(body.generation ?? 1),
+          delivery: { state: 'queued', failureCode: null, updatedAt: new Date().toISOString() },
+          validUntil: null,
+        },
+      }),
+      getEmailTest: (testId) => {
+        pollCalls += 1
+        if (pollCalls === 1) {
+          return { status: 503, body: { detail: 'Temporary blip' } }
+        }
+        // Now the backend records the active service as failing.
+        if (admin.state.email) {
+          admin.state.email = {
+            ...admin.state.email,
+            failing: {
+              serviceId: 'svc-brevo',
+              provider: 'brevo',
+              label: 'Brevo',
+              reason: 'auth_failed',
+              since: new Date().toISOString(),
+            },
+          }
+        }
+        return {
+          status: 200,
+          body: {
+            id: testId,
+            serviceId: 'svc-brevo',
+            revision: 1,
+            generation: 3,
+            delivery: { state: 'failed', failureCode: 'auth_failed', updatedAt: new Date().toISOString() },
+            validUntil: null,
+          },
+        }
+      },
+    })
+
+    await openMockWorkspace(page, { path: '?settings=admin-email', shell: false })
+    const dialog = settingsDialog(page)
+    await expect(settingsTabs(page).getByRole('tab', { name: /Email/ })).not.toContainText('Can’t send')
+
+    await dialog.getByRole('button', { name: 'Send a test email' }).click()
+    const testDialog = page.getByRole('dialog', { name: 'Send a test email' })
+    await testDialog.getByLabel('Your Zentra password').fill('owner-test-pass')
+    await testDialog.getByRole('button', { name: 'Send test email' }).click()
+
+    const failedDialog = page.getByRole('dialog', { name: 'Brevo can’t send email' })
+    await expect(failedDialog).toBeVisible()
+    await failedDialog.getByRole('button', { name: 'Close' }).first().click()
+    // Survives the single 503 poll blip AND refreshes /platform/email when finished.
+    await expect(settingsTabs(page).getByRole('tab', { name: /Email/ })).toContainText('Can’t send')
+    await expect(dialog.getByRole('button', { name: 'Brevo: Can’t send' })).toBeVisible()
   })
 
   test('adds a service (Brevo first), validates fields and digits-only port, sends test, and switches @smoke', async ({ page }) => {

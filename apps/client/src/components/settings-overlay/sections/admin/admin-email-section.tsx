@@ -21,6 +21,7 @@ import {
   emailFailureReason,
   emailStatusTips,
   getProviderSpec,
+  isLocalEmailHostname,
 } from '@/libs/platform/email'
 import { formatDateTime, formatShortDate } from '@/libs/platform/format'
 import { isForbiddenError, usePlatformEmail } from '@/libs/platform/hooks'
@@ -189,7 +190,7 @@ function EmailBody({
 }) {
   const activeService = data.services.find((s) => s.id === data.activeServiceId) ?? null
   const otherServices = data.services.filter((s) => s.id !== data.activeServiceId)
-  const isHttp = data.emailLinkState === 'https_required'
+  const isHttp = data.emailLinkState === 'https_required' && !isLocalEmailHostname(window.location.hostname)
   const isFailing = Boolean(activeService && data.failing && data.failing.serviceId === activeService.id)
   const isConnected = Boolean(activeService && !isHttp && !isFailing)
 
@@ -210,6 +211,18 @@ function EmailBody({
           <p className="em-http-note">
             To set up HTTPS, run <code className="adm-code">sudo zentra address</code> on the server.
           </p>
+          {activeService && (
+            <div className="em-actions">
+              <Button
+                type="button"
+                variant="outline"
+                className="settings-button settings-button-danger"
+                onClick={onOpenTurnOff}
+              >
+                Turn off email
+              </Button>
+            </div>
+          )}
         </div>
 
         <div className="em-group is-plain">
@@ -218,6 +231,42 @@ function EmailBody({
           </div>
           <StillWorksRows />
         </div>
+
+        {otherServices.length > 0 && (
+          <div className="em-group">
+            <div className="em-group-head">
+              <h3>Saved services</h3>
+              <p>Saved services can be deleted over http, but changing or testing them needs HTTPS.</p>
+            </div>
+            <ul className="em-saved-list">
+              {otherServices.map((service) => (
+                <li key={service.id} className="em-saved-item">
+                  <EmailProviderLogo provider={service.provider} size={26} />
+                  <div className="em-service-head-main">
+                    <span className="em-service-name">{service.label}</span>
+                    <span className="em-service-meta">
+                      From {service.fromEmail}
+                      {service.createdAt ? ` · Added ${formatShortDate(service.createdAt)}` : ''}
+                    </span>
+                  </div>
+                  <div className="em-saved-actions">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="settings-button settings-button-danger"
+                      aria-label={`Delete ${service.label}…`}
+                      onClick={() => onOpenDelete(service)}
+                    >
+                      <Trash2 aria-hidden="true" strokeWidth={1.75} />
+                      Delete…
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </>
     )
   }

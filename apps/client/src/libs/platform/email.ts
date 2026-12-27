@@ -1,4 +1,4 @@
-import type { EmailProvider, EmailTlsMode } from './types'
+import type { EmailProvider, EmailTestResult, EmailTlsMode } from './types'
 
 export const EMAIL_SERVICE_LIMIT = 20
 
@@ -333,4 +333,83 @@ export function validateEmailServiceDraft(draft: EmailServiceDraft): EmailFormEr
   if (!draft.currentPassword) errors.currentPassword = 'Enter your Zentra password.'
 
   return errors
+}
+
+/**
+ * Matches the backend's `require_https()` loopback check: `localhost`, `::1`, or `127.x.x.x`
+ * count as this computer, so plain HTTP is allowed there.
+ */
+export function isLocalEmailHostname(hostname: string): boolean {
+  const clean = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
+  if (!clean) return false
+  if (clean === 'localhost' || clean === '::1') return true
+  const parts = clean.split('.')
+  if (parts.length !== 4 || parts[0] !== '127') return false
+  return parts.every((part) => /^[0-9]{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255)
+}
+
+export type PollEmailTestOutcome = {
+  result: EmailTestResult
+  timedOut: boolean
+}
+
+function isNonTransientPollError(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('status' in error)) return false
+  const status = (error as { status?: unknown }).status
+  return status === 401 || status === 403 || status === 404
+}
+
+/**
+ * Polls a queued test email until it settles or reaches `maxAttempts`.
+ * Survives brief network/5xx blips (up to `maxConsecutiveErrors` in a row) so a single drop does
+ * not waste one of the owner's 3 hourly test sends. Returns `timedOut: true` if still waiting.
+ */
+export async function pollEmailTest(
+  initial: EmailTestResult,
+  options: {
+    signal: AbortSignal
+    fetchTest: (testId: string) => Promise<EmailTestResult>
+    onProgress: (result: EmailTestResult) => void
+    intervalMs?: number
+    maxAttempts?: number
+    maxConsecutiveErrors?: number
+  },
+): Promise<PollEmailTestOutcome | null> {
+  const intervalMs = options.intervalMs ?? 1000
+  const maxAttempts = options.maxAttempts ?? 90
+  const maxConsecutiveErrors = options.maxConsecutiveErrors ?? 3
+
+  let current = initial
+  let attempts = 0
+  let consecutiveErrors = 0
+  options.onProgress(current)
+
+  while (
+    (current.delivery.state === 'queued' || current.delivery.state === 'sending')
+    && attempts < maxAttempts
+  ) {
+    attempts += 1
+    await new Promise<void>((resolve) => {
+      const timer = globalThis.setTimeout(resolve, intervalMs)
+      options.signal.addEventListener('abort', () => {
+        globalThis.clearTimeout(timer)
+        resolve()
+      }, { once: true })
+    })
+    if (options.signal.aborted) return null
+    try {
+      current = await options.fetchTest(current.id)
+      consecutiveErrors = 0
+      if (options.signal.aborted) return null
+      options.onProgress(current)
+    } catch (error) {
+      if (options.signal.aborted) return null
+      if (isNonTransientPollError(error)) throw error
+      consecutiveErrors += 1
+      if (consecutiveErrors >= maxConsecutiveErrors) throw error
+    }
+  }
+
+  const timedOut = current.delivery.state === 'queued' || current.delivery.state === 'sending'
+  return { result: current, timedOut }
 }
