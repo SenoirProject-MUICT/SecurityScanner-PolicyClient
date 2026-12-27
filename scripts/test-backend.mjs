@@ -38,11 +38,12 @@ function install() {
   if (base.status !== 0) process.exit(base.status ?? 1)
   const stamp = path.join(venv, '.policydesk-test-installed')
   const pyproject = path.join(backend, 'pyproject.toml')
-  const wanted = createHash('sha256').update(readFileSync(pyproject)).digest('hex')
+  const lock = path.join(backend, 'requirements.lock')
+  const wanted = createHash('sha256').update(readFileSync(pyproject)).update(readFileSync(lock)).digest('hex')
   if (existsSync(stamp) && readFileSync(stamp, 'utf8') === wanted) return
   console.log('Installing the backend test dependencies…')
   // Dependency groups need pip 25.1 or newer.
-  for (const install of [['--upgrade', 'pip>=25.1'], ['-e', backend, '--group', `${pyproject}:dev`]]) {
+  for (const install of [['--upgrade', 'pip>=25.1'], ['-e', backend, '--group', `${pyproject}:dev`, '-c', lock]]) {
     const result = spawnSync(venvPython, ['-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', ...install], { cwd: root, stdio: 'inherit' })
     if (result.status !== 0) fail('Installing the backend test dependencies failed. See the messages above.')
   }

@@ -38,7 +38,8 @@ class FakeClock:
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    monkeypatch.setattr(auth_routes.sessions, "require_live", lambda *args, **kwargs: "session")
     app.dependency_overrides[get_current_user] = lambda: make_user("user-1")
     yield TestClient(app)
     app.dependency_overrides.clear()

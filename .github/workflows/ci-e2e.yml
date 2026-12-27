@@ -97,7 +97,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/backend/.venv
-          key: venv-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('apps/backend/pyproject.toml') }}
+          key: venv-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('apps/backend/pyproject.toml', 'apps/backend/requirements.lock') }}
       - name: Install the API
         run: node scripts/install-backend.mjs --if-needed
       - uses: ./.github/actions/docker-login

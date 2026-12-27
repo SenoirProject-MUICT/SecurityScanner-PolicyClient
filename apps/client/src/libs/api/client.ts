@@ -283,5 +283,9 @@ async function requestRefresh(refreshToken: string) {
     const { data } = await http.post<{ session: { accessToken: string; refreshToken: string; expiresAt: number } }>(ApiRoute.auth.refresh, { refreshToken })
     saveApiSession(data.session)
     return data.session
-  } catch { return null }
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === HttpStatus.Unauthorized) return null
+    // Propagate temporary failures without exposing the refresh request body.
+    throw toApiError(error, true)
+  }
 }

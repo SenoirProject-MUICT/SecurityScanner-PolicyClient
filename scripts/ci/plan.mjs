@@ -30,6 +30,7 @@ export function plan({ rules, event, affected = [], labels = [], trusted = true,
   for (const [name, job] of Object.entries(rules.jobs)) {
     const rule = job[trigger]
     let run = rule === 'yes' || (rule === 'trusted' && (!isPr || trusted)) ||
+      (rule.startsWith('modified:') && affected.includes(rule.slice('modified:'.length))) ||
       (rule.startsWith('affected:') && (full || rule.slice(9).split(',').some((project) => affected.includes(project))))
     if (skipE2e && name.startsWith('e2e')) run = false
     if (run && trigger === 'manual' && choice !== 'all' && !job.needs) run = job.choice === '*' || (job.choice ?? '').split(',').includes(choice)

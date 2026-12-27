@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Pencil, Power, PowerOff, Trash2 } from 'lucide-react'
+import { Eye, Pencil, Power, PowerOff, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { PolicyStatusWord } from '@/components/policy-switch'
@@ -23,6 +23,7 @@ export function PolicyActionsSheet({
   pendingStatus,
   now,
   onOpenChange,
+  onPreview,
   onEdit,
   onDelete,
   onToggleStatus,
@@ -35,12 +36,17 @@ export function PolicyActionsSheet({
   pendingStatus?: PolicyToggleStatus
   now: Date
   onOpenChange: (open: boolean) => void
+  onPreview?: (policy: Policy) => void
   onEdit: (policy: Policy) => void
   onDelete: (policy: Policy) => void
   onToggleStatus?: (policy: Policy, next: PolicyToggleStatus) => void
 }) {
   const drag = useRef<{ surface: HTMLElement; startY: number; distance: number; controller: AbortController } | null>(null)
+  const switchingToPreviewRef = useRef(false)
   useEffect(() => () => drag.current?.controller.abort(), [])
+  useEffect(() => {
+    if (policy) switchingToPreviewRef.current = false
+  }, [policy])
 
   function startDrag(event: React.PointerEvent<HTMLDivElement>) {
     if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -71,7 +77,13 @@ export function PolicyActionsSheet({
   }
 
   return <Sheet open={Boolean(policy)} onOpenChange={onOpenChange}>
-    <SheetContent side="bottom" showCloseButton={false} aria-describedby={undefined} className="policy-actions-sheet">
+    <SheetContent
+      side="bottom"
+      showCloseButton={false}
+      aria-describedby={undefined}
+      className="policy-actions-sheet"
+      finalFocus={() => (switchingToPreviewRef.current ? false : true)}
+    >
       <div className="policy-actions-handle" data-slot="policy-sheet-handle" aria-hidden="true" onPointerDown={startDrag} />
       {policy && <>
         <SheetHeader className="policy-actions-head">
@@ -82,6 +94,20 @@ export function PolicyActionsSheet({
           </div>
         </SheetHeader>
         <div className="policy-actions-rows">
+          {onPreview && (
+            <button
+              type="button"
+              className="policy-sheet-row"
+              onClick={() => {
+                switchingToPreviewRef.current = true
+                onOpenChange(false)
+                onPreview(policy)
+              }}
+            >
+              <Eye aria-hidden="true" />
+              <span>Preview</span>
+            </button>
+          )}
           {canToggle && canTogglePolicyOnList(policy, now) && (
             <button
               type="button"

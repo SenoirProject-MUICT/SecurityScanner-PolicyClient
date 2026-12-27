@@ -6,6 +6,7 @@ from fastapi import Depends, Header, HTTPException, Request
 
 from policydesk_api.core.audit_actor import record_user
 from policydesk_api.core.supabase import create_user_client
+from policydesk_api.services import device_sessions as sessions
 from supabase import Client
 
 logger = logging.getLogger("policydesk.api.auth")
@@ -19,22 +20,25 @@ class AuthenticatedUser:
     access_token: str
     supabase: Client
     created_at: str | None = None
+    session_id: str = ""
 
 
-def get_current_user(
-    request: Request, authorization: Annotated[str | None, Header()] = None
-) -> AuthenticatedUser:
+def bearer(authorization: str | None) -> str:
+    if (
+        not authorization
+        or not authorization.lower().startswith("bearer ")
+        or not authorization[7:].strip()
+    ):
+        raise sessions.SessionError(401, "sign_in_required", "Sign in to continue.")
+    return authorization[7:].strip()
+
+
+def verified_account(request: Request, access_token: str):
     request_id = getattr(request.state, "request_id", "unknown")
-    if not authorization or not authorization.lower().startswith("bearer "):
-        logger.warning(
-            "Authentication rejected request_id=%s reason=missing_bearer_token", request_id
-        )
-        raise HTTPException(status_code=401, detail="Sign in to continue.")
-    access_token = authorization[7:].strip()
     try:
         client = create_user_client(access_token)
         response = client.auth.get_user(access_token)
-        user = response.user
+        user = response.user if response else None
     except Exception as error:
         logger.warning(
             "Authentication rejected request_id=%s reason=token_validation_failed error_type=%s upstream_status=%s upstream_code=%s",
@@ -43,14 +47,21 @@ def get_current_user(
             getattr(error, "status", None),
             getattr(error, "code", None),
         )
-        raise HTTPException(
-            status_code=401, detail="Your session is invalid or expired. Sign in again."
-        ) from error
+        status = getattr(error, "status", getattr(error, "status_code", None))
+        if status in (400, 401, 403, 404) or isinstance(error, ValueError):
+            raise sessions.invalid_session() from error
+        raise sessions.unavailable() from error
     if not user:
-        logger.warning("Authentication rejected request_id=%s reason=no_user_for_token", request_id)
-        raise HTTPException(
-            status_code=401, detail="Your session is invalid or expired. Sign in again."
-        )
+        raise sessions.invalid_session()
+    return client, user
+
+
+def get_current_user(
+    request: Request, authorization: Annotated[str | None, Header()] = None
+) -> AuthenticatedUser:
+    access_token = bearer(authorization)
+    client, user = verified_account(request, access_token)
+    session_id = sessions.require_live(access_token, str(user.id))
     record_user(str(user.id))
     metadata = user.user_metadata or {}
     name = metadata.get("full_name") or metadata.get("name") or (user.email or "").split("@")[0]
@@ -59,6 +70,7 @@ def get_current_user(
         email=user.email or "",
         name=str(name or "Policy member"),
         access_token=access_token,
+        session_id=session_id,
         supabase=client,
         created_at=_iso(getattr(user, "created_at", None)),
     )

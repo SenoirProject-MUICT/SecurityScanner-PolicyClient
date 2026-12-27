@@ -31,8 +31,8 @@ function validate(rules) {
   const names = Object.keys(rules.jobs ?? {})
   for (const [name, job] of Object.entries(rules.jobs ?? {})) {
     for (const trigger of TRIGGERS) {
-      if (!/^(yes|no|trusted|affected:[\w,-]+)$/.test(job[trigger] ?? '')) throw new Error(`ci-rules.yml: ${name}.${trigger} must be yes, no, trusted or affected:<projects>`)
-      if (/^affected:/.test(job[trigger]) && trigger !== 'pull_request') throw new Error(`ci-rules.yml: ${name}.${trigger}: affected: only works for pull_request`)
+      if (!/^(yes|no|trusted|(?:affected|modified):[\w,-]+)$/.test(job[trigger] ?? '')) throw new Error(`ci-rules.yml: ${name}.${trigger} must be yes, no, trusted, affected:<projects> or modified:<watch>`)
+      if (/^(affected|modified):/.test(job[trigger]) && trigger !== 'pull_request') throw new Error(`ci-rules.yml: ${name}.${trigger}: path selection only works for pull_request`)
     }
     if (job.needs && !names.includes(job.needs) && job.needs !== 'e2e') throw new Error(`ci-rules.yml: ${name}.needs names an unknown job`)
   }

@@ -343,3 +343,191 @@ def test_bulk_status_change_keeps_confirmations_and_does_not_reask(team):
         if e["action"].startswith("policy.read_confirmation_")
     ]
     assert [e["action"] for e in read_entries] == ["policy.read_confirmation_turned_on"]
+
+
+# --- Request and remind messages (KAN-84) ---
+
+
+def _read_notifications(db, workspace_id: str, policy_id: str | None = None) -> list[dict]:
+    rows = db.select(
+        "notifications",
+        workspace_id=workspace_id,
+        type="workspace.policy_read_required",
+    )
+    if policy_id is None:
+        return rows
+    return [row for row in rows if (row.get("data") or {}).get("policy_id") == policy_id]
+
+
+def _remind(actor, workspace_id: str, policy_id: str):
+    return actor.post(f"/policies/{policy_id}/read-confirmations/remind", workspace_id)
+
+
+def test_request_messages_sent_once_per_version_and_for_active_only(team, person, db):
+    former = person("Former")
+    assert former.join(team.admin.join_code(team.workspace)["code"]).status_code == 200
+    former_row = team.admin.membership_in(team.workspace, former)
+    assert team.admin.members(
+        "set-status", team.workspace, memberId=former_row["id"], status="disabled"
+    ).is_success
+
+    draft = team.admin.policy(team.workspace, name="Draft read policy", status="draft")
+    assert _toggle(team.admin, team.workspace, draft["id"], True).status_code == 200
+    assert _read_notifications(db, team.workspace, draft["id"]) == []
+
+    policy = team.admin.policy(team.workspace, name="Using AI tools at work", description="Ask.")
+    assert _toggle(team.admin, team.workspace, policy["id"], True).status_code == 200
+
+    rows = _read_notifications(db, team.workspace, policy["id"])
+    assert {row["user_id"] for row in rows} == {team.admin.id, team.member.id}
+    assert former.id not in {row["user_id"] for row in rows}
+    sample = rows[0]
+    assert sample["title"] == "Please read “Using AI tools at work” and confirm"
+    assert sample["body"] == "Open the policy, read it, then choose “I have read this”."
+    assert sample["link"] == f"/{team.workspace}/policies/{policy['id']}"
+    assert sample["dedupe_key"] == f"policy-read:{policy['id']}:1"
+
+    # Toggle off and back on, and edit severity only: never sends a second message for version 1.
+    assert _toggle(team.admin, team.workspace, policy["id"], False).status_code == 200
+    assert _toggle(team.admin, team.workspace, policy["id"], True).status_code == 200
+    policy = _edit(team.admin, team.workspace, policy, severity="high")
+    assert len(_read_notifications(db, team.workspace, policy["id"])) == 2
+
+    # Mark admin's version 1 notification read so we can verify read history stays while unread is replaced.
+    admin_v1 = next(row for row in rows if row["user_id"] == team.admin.id)
+    assert db.update(
+        "notifications",
+        {"read_at": "2026-12-27T12:00:00+00:00"},
+        id=admin_v1["id"],
+    ).is_success
+
+    # Editing text creates a new confirmation version (3, since severity bumped version 1 -> 2),
+    # sends one new message per active member, and clears each person's older unread request.
+    policy = _edit(team.admin, team.workspace, policy, description="Updated rule.")
+    assert policy["version"] == 3
+    all_rows = _read_notifications(db, team.workspace, policy["id"])
+    rows_v3 = [row for row in all_rows if row["dedupe_key"] == f"policy-read:{policy['id']}:3"]
+    assert {row["user_id"] for row in rows_v3} == {team.admin.id, team.member.id}
+    unread_rows = [row for row in all_rows if row["read_at"] is None]
+    assert {row["dedupe_key"] for row in unread_rows} == {f"policy-read:{policy['id']}:3"}
+    assert len(unread_rows) == 2
+    assert any(row["id"] == admin_v1["id"] for row in all_rows)
+
+
+def test_new_member_and_muted_preferences(team, person, db):
+    policy = team.admin.policy(team.workspace, name="Security basics", description="Read me.")
+    assert _toggle(team.admin, team.workspace, policy["id"], True).status_code == 200
+
+    newcomer = person("Newcomer")
+    assert newcomer.join(team.admin.join_code(team.workspace)["code"]).status_code == 200
+    newcomer_rows = [
+        row
+        for row in _read_notifications(db, team.workspace, policy["id"])
+        if row["user_id"] == newcomer.id
+    ]
+    assert len(newcomer_rows) == 1
+
+    muted = person("Muted")
+    assert muted.put(
+        "/me/notifications/preferences", json={"app": True, "workspace": False}
+    ).is_success
+    assert muted.join(team.admin.join_code(team.workspace)["code"]).status_code == 200
+    assert not [
+        row
+        for row in _read_notifications(db, team.workspace, policy["id"])
+        if row["user_id"] == muted.id
+    ]
+
+
+def test_remind_is_admin_only_once_a_day_and_handles_concurrency(team, person, db):
+    from concurrent.futures import ThreadPoolExecutor
+
+    outsider = person("Outsider")
+    policy = team.admin.policy(team.workspace, name="Using AI tools at work", description="Ask.")
+    assert _toggle(team.admin, team.workspace, policy["id"], True).status_code == 200
+    assert _confirm(team.admin, team.workspace, policy["id"], 1).status_code == 200
+
+    # Reviewer and outsider cannot remind.
+    assert _remind(team.member, team.workspace, policy["id"]).status_code == 403
+    assert _remind(outsider, team.workspace, policy["id"]).status_code == 403
+
+    # Concurrent clicks send exactly one reminder round (200 + 409).
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(_remind, team.admin, team.workspace, policy["id"]) for _ in range(2)]
+        responses = [f.result() for f in futures]
+
+    statuses = sorted(r.status_code for r in responses)
+    assert statuses == [200, 409], [r.text for r in responses]
+    ok = next(r for r in responses if r.status_code == 200).json()
+    blocked = next(r for r in responses if r.status_code == 409).json()
+    assert ok["remindedCount"] == 1
+    assert ok["pendingCount"] == 1
+    assert ok["nextRemindAt"]
+    assert team.member.id not in str(ok) and team.member.name not in str(ok)
+    assert blocked["detail"]["reason"] == "cooldown"
+    assert blocked["detail"]["nextRemindAt"] == ok["nextRemindAt"]
+
+    reminders = [
+        row
+        for row in _read_notifications(db, team.workspace, policy["id"])
+        if row["dedupe_key"].startswith(f"policy-read-remind:{policy['id']}:1:")
+    ]
+    assert [row["user_id"] for row in reminders] == [team.member.id]
+    assert reminders[0]["title"] == "Reminder: please read “Using AI tools at work”"
+
+    # Once the 24-hour window passes and everyone confirms, remind returns 0 without blocking.
+    assert db.update(
+        "policy_read_reminders",
+        {"last_reminded_at": "2020-01-01T00:00:00+00:00"},
+        policy_id=policy["id"],
+    ).is_success
+    assert _confirm(team.member, team.workspace, policy["id"], 1).status_code == 200
+    done = _remind(team.admin, team.workspace, policy["id"])
+    assert done.status_code == 200, done.text
+    assert done.json()["remindedCount"] == 0
+    assert done.json()["pendingCount"] == 0
+    assert done.json()["nextRemindAt"] is None
+
+
+def test_remind_refuses_off_or_unrequired_policy_and_direct_browser_access(team, db, anon):
+    policy = team.admin.policy(team.workspace, name="Optional policy", description="No read.")
+    assert _remind(team.admin, team.workspace, policy["id"]).status_code == 409
+
+    assert _toggle(team.admin, team.workspace, policy["id"], True).status_code == 200
+    assert (
+        team.admin.patch(
+            f"/policies/{policy['id']}/status", team.workspace, json={"status": "inactive"}
+        ).status_code
+        == 200
+    )
+    assert _remind(team.admin, team.workspace, policy["id"]).status_code == 409
+    assert db.select("policy_read_reminders", order="policy_id", policy_id=policy["id"]) == []
+    assert not team.admin.rest.http.get(
+        "policy_read_reminders", params={"select": "policy_id", "policy_id": f"eq.{policy['id']}"}
+    ).is_success
+    assert not anon.http.get(
+        "policy_read_reminders", params={"select": "policy_id", "policy_id": f"eq.{policy['id']}"}
+    ).is_success
+
+
+def test_release_reminder_slot_and_stale_cleanup_rpc(team, db):
+    policy = team.admin.policy(team.workspace, name="Cleanup check", description="v1.")
+    assert _toggle(team.admin, team.workspace, policy["id"], True).status_code == 200
+
+    first = _remind(team.admin, team.workspace, policy["id"])
+    assert first.status_code == 200, first.text
+    row = db.select("policy_read_reminders", order="policy_id", policy_id=policy["id"])[0]
+    released = db.rpc(
+        "release_policy_read_reminder",
+        {
+            "p_workspace_id": team.workspace,
+            "p_policy_id": policy["id"],
+            "p_reminded_at": row["last_reminded_at"],
+        },
+    )
+    assert released.is_success and released.json() is True
+    assert db.select("policy_read_reminders", order="policy_id", policy_id=policy["id"]) == []
+
+    # Now remind succeeds immediately again.
+    again = _remind(team.admin, team.workspace, policy["id"])
+    assert again.status_code == 200, again.text

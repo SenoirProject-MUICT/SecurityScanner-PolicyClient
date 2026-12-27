@@ -6,6 +6,7 @@
 #   yes                 run
 #   no                  never run
 #   affected:a,b        pull requests only: run if Nx says project a or b changed (label ci:full: run anyway)
+#   modified:name       pull requests only: changed paths in watch, even with ci:full
 #   trusted             run, except for pull requests from forks and Dependabot (read-only token, no secrets)
 # Other keys:
 #   needs: job          also requires that job to run (its decision, not its result)
@@ -42,7 +43,7 @@ jobs:
     manual: yes
     choice: backend
   integration:
-    title: Backend integration tests (two shards)
+    title: Backend integration tests (three shards)
     pull_request: affected:backend,database
     push: no
     schedule: yes
@@ -57,6 +58,13 @@ jobs:
     schedule: yes
     manual: yes
     choice: database
+  packaging:
+    title: Server install (database parity, images and stack)
+    pull_request: modified:packaging
+    push: no
+    schedule: no
+    manual: no
+    why: Only changes to packaging, its tests, migrations, Supabase config, the CLI pin or the Node version.
   e2e_mock:
     title: E2E mock (no database)
     pull_request: affected:e2e
@@ -113,7 +121,9 @@ jobs:
 
 # Files a project's tests read although another project owns them. A change to one makes the project
 # affected for pull requests (scripts/ci/watched-projects.mjs), so its tests run.
+# Comma-separated paths. A trailing slash watches the entire directory.
 watch:
+  packaging: deploy/,.dockerignore,.nvmrc,tests/e2e/company-install/,.github/workflows/ci-packaging.yml,apps/backend/supabase/migrations/,apps/backend/supabase/config.toml,apps/backend/package.json,scripts/ci/fresh-supabase.sh
   backend: apps/client/src/libs/labels/tone.ts
 
 # When notify posts: always, changes (only on failure and on recovery) or never.

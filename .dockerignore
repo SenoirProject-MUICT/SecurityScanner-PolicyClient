@@ -1,0 +1,23 @@
+# Allow list: only what the images in deploy/ copy.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/client
+!apps/backend/package.json
+!apps/backend/pyproject.toml
+!apps/backend/requirements.lock
+!apps/backend/src
+!apps/backend/supabase/config.toml
+!apps/backend/supabase/migrations
+!scripts/version.mjs
+!scripts/version.d.mts
+!scripts/help
+!docs/help
+!deploy
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/__pycache__
+**/.venv

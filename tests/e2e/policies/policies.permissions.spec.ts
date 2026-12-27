@@ -12,13 +12,18 @@ test.describe('policy card actions permissions', () => {
     await expect(page.getByRole('menu')).toHaveCount(0)
   })
 
-  test('a member sees no three-dot button on a phone-sized screen @regression', async ({ team }) => {
+  test('a member sees only Preview in the three-dot menu on a phone-sized screen @regression', async ({ team }) => {
     await team.createPolicy('admin', 'Members cannot manage', 'draft')
     const page = await team.as('member')
     await page.setViewportSize({ width: 390, height: 844 })
     await openPolicies(page, team)
 
-    await expect(policyCard(page, 'Members cannot manage').getByRole('button', { name: /More actions/ })).toHaveCount(0)
+    await policyCard(page, 'Members cannot manage').getByRole('button', { name: 'More actions for Members cannot manage' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Members cannot manage' })
+    await expect(sheet.getByRole('button', { name: 'Preview' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: /Turn (on|off)/ })).toHaveCount(0)
+    await expect(sheet.getByRole('button', { name: 'Edit policy' })).toHaveCount(0)
+    await expect(sheet.getByRole('button', { name: 'Delete policy' })).toHaveCount(0)
   })
 
   test('an admin sees both entry points, so the member assertions are meaningful @regression', async ({ team }) => {

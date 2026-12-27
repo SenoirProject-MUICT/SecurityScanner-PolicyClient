@@ -53,11 +53,19 @@ A test marked `xfail(reason="BUG: …")` describes the correct behaviour of a kn
 
 `tests/integration/test_auth_admission.py` checks Auth `v2.199.0` with the pinned Supabase CLI. It starts a separate project on ports 16320–16324 (`PD_ADMISSION_PORT_BASE`) for the upgrade and enforcement checks. The normal stack keeps its current signup and seed behavior.
 
-At registration cutover, drain account creation, install the live checks for each admission purpose, and move writers to reserved admin creation. Before reopening traffic, set `zentra_admission.settings.enforced` to true as the database owner, disable native signup and anonymous access in `[auth]` (`enable_signup` and `enable_anonymous_sign_ins`), and verify the gateway and Auth settings. Keep traffic closed if verification fails. The separate password change rollout enables `[auth.email] require_current_password` once the writer sends the current password.
+Who may create an account is checked inside Auth's own transaction:
+
+- While `openRegistration` is on and `zentra_admission.settings.enforced` is false, which is every upgraded server, accounts are created as before.
+- With registration off, or enforcement on, Auth can only create an account that holds a reservation, and the reservation is checked again as the account is inserted. The first owner gets one from `POST /api/v1/setup/owner-account` with the setup code, also while registration is closed. Invitations and join codes admit nobody yet.
+- A stored `openRegistration` row that is missing counts as open. A setting that cannot be read refuses the account.
+
+Adding users in the Supabase dashboard or importing them is refused while registration is off.
+
+`enforced` stays false: open sign-up, the setup wizard, the test helpers and seeds still create accounts without a reservation, and invitations and join codes have none yet. `scripts/fresh-install.mjs` stores registration off on a new database; nothing calls it until the setup screens can open registration again.
 
 The hourly `purge_auth_admissions` job runs even when enforcement is off. It removes expired email addresses and keeps used reservations for 24 hours after consumption.
 
-Enforcement blocks ordinary account imports and data-only restores that insert Auth users. Keep traffic closed during an offline restore, pause writers and jobs, and check the enforcement setting before reopening traffic. A database rebuilt from migrations starts with enforcement off.
+Closed registration and enforcement block ordinary account imports and data-only restores that insert Auth users. Keep traffic closed during an offline restore, pause writers and jobs, and check the enforcement setting before reopening traffic. A database rebuilt from migrations starts with enforcement off and registration open.
 
 ## Local development
 
@@ -67,7 +75,15 @@ Follow [Install and run Zentra](../../docs/install.md); from the repository root
 pnpm start
 ```
 
-It creates `apps/backend/.venv`, installs the API with pip, starts local Supabase, fills in missing settings, applies migrations, and runs the API and web client. You can also use `uv sync --project apps/backend` if you prefer uv.
+It creates `apps/backend/.venv`, installs the API with pip, starts local Supabase, fills in missing settings, applies migrations, and runs the API and web client. You can also use `uv sync --project apps/backend` if you prefer uv (it does not read `requirements.lock`).
+
+### Python versions
+
+`requirements.lock` fixes the version of every Python package for `pnpm start`, updates and CI. After changing dependencies in `pyproject.toml`, rewrite it with the command below; versions already in the file stay, and `--upgrade-package <name>` moves one.
+
+```sh
+uv pip compile apps/backend/pyproject.toml --group apps/backend/pyproject.toml:dev --universal --python-version 3.12 --no-annotate --custom-compile-command "see Python versions in apps/backend/README.md" -o apps/backend/requirements.lock
+```
 
 The API is available at `http://127.0.0.1:8000`; interactive docs are at `/docs`. Configure optional settings in `apps/backend/.env` based on `.env.example`. CORS defaults to the Vite development origin.
 
@@ -76,6 +92,22 @@ The client only needs `VITE_API_BASE_URL`; it does not need Supabase credentials
 The Platform owner saves email (SMTP) services under `/api/v1/platform/email`: several can be kept, one is in use, and switching to a service needs a successful test of it. `POST …/services/{id}/tests` (current password, revision, generation and an `Idempotency-Key` header) queues one test email to the signed-in owner's own address, and `GET …/tests/{testId}` says how it went; three an hour. Test emails are the only email sent so far. `GET /platform/email` also answers `lastSentAt` and `failing` (which saved service could not send, and a short reason code) for the service in use. Queued email is delivered by the [job runner](#scheduled-jobs), so it must be running. It connects only to public addresses, checked on every attempt, needs TLS 1.2 or later with a valid certificate before it signs in, and tries at most five times (a test once). The queue keeps addresses encrypted and drops them when an email is sent or dropped; switching or turning email off drops what was waiting. `POLICYDESK_EMAIL_DAILY_LIMIT` (250) and `POLICYDESK_EMAIL_QUEUE_LIMIT` (1000) bound it. Saving or testing a service needs `POLICYDESK_APP_BASE_URL` to be an https address or one on this computer (otherwise `409 https_required`); listing, deleting and turning off work either way. A new server name for an `other` service needs its username and key again. The SMTP login and key are encrypted with `POLICYDESK_EMAIL_ENCRYPTION_KEY` (the join-code key or service role key if unset) and are never returned. Set the dedicated key to a stable random secret and back it up; adding it later keeps saved services readable.
 
 Workspace join codes are hashed for validation and encrypted for owner-only reveal. Set `POLICYDESK_JOIN_CODE_ENCRYPTION_KEY` to a stable random secret in each backend environment; if omitted, the service role key is used to derive the encryption key. Keep this secret stable so previously created codes can still be revealed. Apply the `20261020000000_workspace_join_code_recovery.sql` migration before using code reveal in an existing database. Codes created before the migration cannot be recovered because only their hashes were stored.
+
+## Server installs
+
+A company server sets these; `pnpm start`, tests and CI set none of them and behave as before. A wrong or missing value stops the API at start with a message that names the setting.
+
+| Setting | Meaning |
+| --- | --- |
+| `POLICYDESK_INSTALL_KIND=server` | Turns the API documentation pages (`/docs`, `/redoc`, `/openapi.json`) off and requires the next two settings. |
+| `POLICYDESK_CONNECTION` | `auto`, `files`, `own`, `proxy` or `http`. `http` means not encrypted, so email services cannot be saved. |
+| `POLICYDESK_TRUSTED_WEB_SERVER` | The one IP address of the web server in front of the API. Only its `X-Forwarded-For` and `X-Forwarded-Proto` headers are believed. |
+| `POLICYDESK_APP_BASE_URL`, `POLICYDESK_API_BASE_URL` | The addresses people use: `https://` (`http://` when the connection is `http`), never localhost. |
+| `POLICYDESK_GITHUB_WEBHOOKS` | `true` or `false`. Unset, only `auto` gets a webhook. `own` and `http` never do. |
+
+The web server must send the visitor's address as the last `X-Forwarded-For` value. Start uvicorn with `--no-proxy-headers`, as `scripts/run-backend.mjs` does: the API applies the trusted address itself.
+
+`GET /api/v1/health/ready` needs no sign-in and answers `{"status":"ok"}`, or `503` `{"status":"unavailable"}` when the database does not answer. It also answers during maintenance. The Platform owner reads the install kind, connection type and addresses from `GET /api/v1/platform/server`.
 
 ## Sign-in rate limiting
 

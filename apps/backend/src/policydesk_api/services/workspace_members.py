@@ -15,12 +15,13 @@ from postgrest.exceptions import APIError
 
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
+from policydesk_api.core.errors import CodedError
 from policydesk_api.core.permissions import ASSIGNABLE_ROLES, OWNER, REVIEWER, SECURITY_ADMIN
 from policydesk_api.core.picture_links import banner_fields
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import audit_log
 from policydesk_api.schemas.workspace import WorkspaceAction
-from policydesk_api.services import notifications, workspace_images
+from policydesk_api.services import notifications, policy_reading, workspace_images
 from policydesk_api.services.avatars import add_avatar_urls, avatar_urls_by_user
 
 logger = logging.getLogger("policydesk.api.workspace")
@@ -32,14 +33,6 @@ class AlreadyMemberError(HTTPException):
     def __init__(self, workspace_id: str) -> None:
         super().__init__(status_code=409, detail="You already belong to this workspace.")
         self.workspace_id = workspace_id
-
-
-class CodedError(HTTPException):
-    """A refusal whose body also carries a stable code for the app."""
-
-    def __init__(self, status_code: int, code: str, detail: str) -> None:
-        super().__init__(status_code=status_code, detail=detail)
-        self.code = code
 
 
 # The one owner per workspace cannot be removed or demoted; ownership moves
@@ -314,6 +307,8 @@ def execute_workspace_member_action(
             result.get("user_id"),
             result["status"],
         )
+        if payload.status == "active" and target["status"] != "active" and result.get("user_id"):
+            policy_reading.request_reads_for_member(workspace_id, result["user_id"])
         return {"success": True}
     if payload.action == "remove":
         if target["role"] == OWNER and target["status"] == "active":
@@ -608,6 +603,7 @@ def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> di
         actor_id=user.id,
         data={"name": user.name},
     )
+    policy_reading.request_reads_for_member(join_code["workspace_id"], user.id)
     return {"success": True, "workspaceId": join_code["workspace_id"]}
 
 
@@ -1068,6 +1064,7 @@ def _accept_invite(admin: Any, user: AuthenticatedUser, invite_id: str | None) -
         data={"name": user.name, "answer": "accepted"},
         dedupe_key=f"invite-answered:{invite_id}",
     )
+    policy_reading.request_reads_for_member(accepted["workspace_id"], user.id)
     return {"success": True, "workspaceId": accepted["workspace_id"]}
 
 

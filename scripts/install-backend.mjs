@@ -1,5 +1,5 @@
-// Creates apps/backend/.venv and installs the API into it.
-// With --if-needed it does nothing when pyproject.toml is unchanged since the last install.
+// Creates apps/backend/.venv and installs the API into it, with the versions in requirements.lock.
+// With --if-needed it does nothing when pyproject.toml and the lock are unchanged since the last install.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -7,7 +7,11 @@ import path from 'node:path'
 import { backend, fail, isWindows, root, venv, venvPython } from './lib.mjs'
 
 const stamp = path.join(venv, '.policydesk-installed')
-const wanted = createHash('sha256').update(readFileSync(path.join(backend, 'pyproject.toml'))).digest('hex')
+const lock = path.join(backend, 'requirements.lock')
+const wanted = createHash('sha256')
+  .update(readFileSync(path.join(backend, 'pyproject.toml')))
+  .update(readFileSync(lock))
+  .digest('hex')
 const isRecentPython = (command, args = []) =>
   spawnSync(command, [...args, '-c', 'import sys; sys.exit(sys.version_info < (3, 12))'], { stdio: 'ignore' }).status === 0
 
@@ -35,7 +39,7 @@ if (!usable) {
 console.log('Installing the backend dependencies…')
 // A .venv created by uv has no pip.
 if (spawnSync(venvPython, ['-m', 'pip', '--version'], { stdio: 'ignore' }).status !== 0) run(['-m', 'ensurepip', '--upgrade'])
-run(['-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', '-e', backend])
+run(['-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', '-e', backend, '-c', lock])
 writeFileSync(stamp, wanted)
 
 function run(args) {

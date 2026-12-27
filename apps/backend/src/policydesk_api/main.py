@@ -2,19 +2,25 @@ import logging
 from uuid import uuid4
 
 from fastapi import FastAPI
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 from postgrest.exceptions import APIError
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from policydesk_api.api.api_key_auth import release_unused_quota
 from policydesk_api.api.v1.router import api_router
 from policydesk_api.core.audit_actor import actor_scope
 from policydesk_api.core.body_limit import BodyLimitMiddleware
 from policydesk_api.core.config import get_settings
+from policydesk_api.core.errors import CodedError
 from policydesk_api.core.maintenance_middleware import MaintenanceMiddleware
-from policydesk_api.services.workspace_members import AlreadyMemberError, CodedError
+from policydesk_api.core.update_pause import UpdatePauseMiddleware
+from policydesk_api.services.device_sessions import SessionError
+from policydesk_api.services.workspace_members import AlreadyMemberError
 
 settings = get_settings()
 logger = logging.getLogger("policydesk.api")
@@ -30,11 +36,34 @@ _POSTGREST_ERROR_MAP: dict[str, tuple[int, str]] = {
     "PGRST116": (404, "The requested resource could not be found."),
 }
 
+# A server does not publish its API documentation pages.
+_on_server = settings.install_kind == "server"
+
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
     description="Application API for Zentra workflows.",
+    docs_url=None if _on_server else "/docs",
+    redoc_url=None if _on_server else "/redoc",
+    openapi_url=None if _on_server else "/openapi.json",
 )
+
+
+@app.exception_handler(SessionError)
+async def handle_session_error(request: Request, exc: SessionError):
+    return JSONResponse(
+        status_code=exc.status_code, content={"detail": exc.detail, "code": exc.code}
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_validation_error(request: Request, exc: RequestValidationError):
+    path = request.url.path.removeprefix(settings.api_prefix)
+    if path.startswith("/auth/me/sessions") or path in ("/auth/sign-in", "/auth/refresh"):
+        return JSONResponse(
+            status_code=422, content={"detail": "Invalid request.", "code": "validation_error"}
+        )
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.exception_handler(APIError)
@@ -71,6 +100,8 @@ app.add_middleware(BodyLimitMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.add_middleware(MaintenanceMiddleware)
+# Outside maintenance: during an update the owner, sign-in and GitHub's webhook are refused too.
+app.add_middleware(UpdatePauseMiddleware)
 
 
 @app.middleware("http")
@@ -113,6 +144,8 @@ async def log_request_errors(request: Request, call_next):
             request.url.path,
         )
 
+    if request.url.path.startswith(f"{settings.api_prefix}/auth/"):
+        response.headers["Cache-Control"] = "no-store"
     response.headers["X-Request-ID"] = request_id
     return response
 
@@ -138,3 +171,8 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=settings.api_prefix)
+
+# Added last, so outermost: everything inside sees the visitor's address and scheme as the web
+# server reports them. From any other peer these headers are ignored.
+if settings.trusted_web_server:
+    app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=[settings.trusted_web_server])

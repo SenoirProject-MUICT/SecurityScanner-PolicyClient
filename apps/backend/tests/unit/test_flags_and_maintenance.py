@@ -453,7 +453,7 @@ def test_sign_in_during_maintenance_returns_503_for_non_owner_and_200_for_owner(
         uid = "owner-1" if email == "owner@example.com" else "user-2"
         return {"access_token": "tok", "user": {"id": uid, "email": email}}
 
-    async def fake_session(data):
+    async def fake_session(data, request):
         return {"user": data["user"], "session": {"accessToken": "tok"}}
 
     discarded = []

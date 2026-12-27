@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { ArrowDownUp, Check, ListFilter, Plus, Search, X } from 'lucide-react'
 import { MainPage, MainPageHeader } from '@/components/main-page'
@@ -11,6 +11,7 @@ import { PolicyEntry } from '@/components/policy-entry'
 import { PolicyFilterSheet } from '@/components/policy-filter-sheet'
 import { PolicySchedule } from '@/components/policy-schedule'
 import { PolicyActionsSheet } from '@/components/policy-actions-sheet'
+import { PolicyPreviewSheet, type PolicyToggleResult } from '@/components/policy-preview-sheet'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { useLabels } from '@/libs/labels/hooks'
@@ -53,6 +54,7 @@ export function PoliciesSection({
   onEdit,
   onDelete,
   onToggleStatus,
+  onRefreshPolicies,
 }: {
   policies: Policy[]
   isLoading: boolean
@@ -73,7 +75,8 @@ export function PoliciesSection({
   pendingStatusById?: Readonly<Record<string, PolicyToggleStatus>>
   onEdit: (policy: Policy) => void
   onDelete: (policy: Policy) => void
-  onToggleStatus?: (policy: Policy, next: PolicyToggleStatus) => void
+  onToggleStatus?: (policy: Policy, next: PolicyToggleStatus, options?: { quiet?: boolean }) => Promise<PolicyToggleResult | void> | void
+  onRefreshPolicies?: () => Promise<Policy[] | undefined>
 }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const isMobile = useIsMobile()
@@ -82,9 +85,12 @@ export function PoliciesSection({
   const reviewOn = Boolean(reviewEnabled)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
+  const feedRef = useRef<HTMLDivElement>(null)
+  const previewOriginIdRef = useRef<string | null>(null)
   const [now] = useState(() => new Date())
   const [filterOpen, setFilterOpen] = useState(false)
   const [actionsPolicyId, setActionsPolicyId] = useState<string | null>(null)
+  const [previewState, setPreviewState] = useState<{ policyId: string; anchorIndex: number } | null>(null)
   const [visibleCount, setVisibleCount] = useState(INITIAL_FEED_COUNT)
   const [pinned, setPinned] = useState<{ viewKey: string; ids: string[] } | null>(null)
 
@@ -168,11 +174,34 @@ export function PoliciesSection({
     [actionsPolicyId, policies],
   )
 
-  function handleToggleStatus(policy: Policy, next: PolicyToggleStatus) {
+  function handleToggleStatus(policy: Policy, next: PolicyToggleStatus, options?: { quiet?: boolean }) {
     if (!onToggleStatus) return
     if (!pinnedIds) setPinned({ viewKey, ids: filtered.map((item) => item.id) })
-    onToggleStatus(policy, next)
+    return onToggleStatus(policy, next, options)
   }
+
+  const openPreview = useCallback(
+    (policy: Policy) => {
+      previewOriginIdRef.current = policy.id
+      const index = displayed.findIndex((item) => item.id === policy.id)
+      setPreviewState({ policyId: policy.id, anchorIndex: index >= 0 ? index : 0 })
+    },
+    [displayed],
+  )
+
+  const closePreview = useCallback(() => {
+    setPreviewState(null)
+  }, [])
+
+  const selectPreviewPolicy = useCallback((policyId: string, nextAnchorIndex: number) => {
+    setPreviewState({ policyId, anchorIndex: nextAnchorIndex })
+  }, [])
+
+  const getPreviewReturnFocusElement = useCallback(() => {
+    const id = previewOriginIdRef.current
+    if (!id || !feedRef.current) return null
+    return feedRef.current.querySelector<HTMLElement>(`[data-policy-id="${CSS.escape(id)}"]`)
+  }, [])
 
   const visible = displayed.slice(0, visibleCount)
   const hasMore = visible.length < displayed.length
@@ -526,7 +555,7 @@ export function PoliciesSection({
           onViewPolicies={() => updateDisplayView('list')}
         />
       ) : visible.length > 0 ? (
-        <div className="policy-feed" role="feed" aria-busy="false">
+        <div ref={feedRef} className="policy-feed" role="feed" aria-busy="false">
           {visible.map((policy) => (
             <PolicyEntry
               key={policy.id}
@@ -540,6 +569,7 @@ export function PoliciesSection({
               pendingStatus={pendingStatusById?.[policy.id]}
               isMobile={isMobile}
               onOpen={onOpenPolicy}
+              onPreview={openPreview}
               onEdit={onEdit}
               onDelete={onDelete}
               onMore={(selected) => setActionsPolicyId(selected.id)}
@@ -630,9 +660,31 @@ export function PoliciesSection({
         onOpenChange={(open) => {
           if (!open) setActionsPolicyId(null)
         }}
+        onPreview={openPreview}
         onEdit={onEdit}
         onDelete={onDelete}
         onToggleStatus={handleToggleStatus}
+      />
+
+      <PolicyPreviewSheet
+        policyId={previewState?.policyId ?? null}
+        anchorIndex={previewState?.anchorIndex ?? 0}
+        policies={policies}
+        displayed={displayed}
+        isLoading={isLoading}
+        isMobile={isMobile}
+        canEdit={canEdit}
+        canToggle={canToggle}
+        offline={offline}
+        pendingStatusById={pendingStatusById}
+        now={now}
+        onSelectPolicy={selectPreviewPolicy}
+        onClose={closePreview}
+        onOpenPolicy={onOpenPolicy}
+        onEdit={onEdit}
+        onToggleStatus={(policy, next) => handleToggleStatus(policy, next, { quiet: true })}
+        onRefreshPolicies={onRefreshPolicies}
+        getReturnFocusElement={getPreviewReturnFocusElement}
       />
     </MainPage>
   )
