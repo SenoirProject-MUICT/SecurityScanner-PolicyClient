@@ -196,6 +196,13 @@ def get_audit_count_limiter() -> BoundedRateLimiter:
 
 
 @lru_cache
+def get_search_limiter() -> BoundedRateLimiter:
+    """Workspace searches per person and workspace (see `services.search`)."""
+    settings = get_settings()
+    return BoundedRateLimiter(settings.search_window_seconds, settings.rate_limit_max_tracked_keys)
+
+
+@lru_cache
 def get_profile_change_limiter() -> BoundedRateLimiter:
     """Changes to one's own profile per person (see `PATCH /auth/me`)."""
     settings = get_settings()
