@@ -59,6 +59,6 @@ On Windows you can use the guarded script instead, which needs the [Supabase CLI
 
 The script links the selected project, displays migration history, and previews pending migrations. It asks you to type `APPLY` before applying them. Configure `POLICYDESK_APP_BASE_URL` in the backend environment and add that URL to Supabase Auth's allowed redirect URLs for invitation links.
 
-In the Supabase dashboard, also turn on the Auth setting that requires the current password when a password is changed. Zentra checks the current password itself, so this is a second lock: it stops a signed-in token from setting a new password directly at Supabase Auth.
+In the Supabase dashboard, also turn on the Auth setting that requires the current password when a password is changed. Zentra checks the current password itself; this makes Supabase Auth ask for it too.
 
 The initial migration is a schema baseline. If migration history does not match the schema already in Supabase, stop and reconcile it before applying anything. Do not apply `apps/backend/supabase/schema.sql` and the migrations as separate setup paths.

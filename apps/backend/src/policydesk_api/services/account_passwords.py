@@ -1,7 +1,7 @@
 """Checks an account's current password in the database, without creating a session.
 
 Auth checks it too when its "require current password" setting is on. It offers no way to read that
-setting, and without it Auth saves a new password unchecked, so the API never relies on it.
+setting, so the API always checks for itself.
 """
 
 from postgrest.exceptions import APIError

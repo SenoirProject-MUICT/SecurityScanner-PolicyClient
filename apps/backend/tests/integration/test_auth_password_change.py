@@ -137,7 +137,7 @@ def test_a_long_password_in_thai_is_checked_the_way_auth_checks_it(api, person):
 
 
 def test_auth_itself_requires_the_current_password(person, stack):
-    """The setting in config.toml reached Auth: without it this request changes the password."""
+    """The setting in config.toml reached Auth."""
     ada = person("Ada")
 
     response = httpx.put(
