@@ -90,6 +90,7 @@ ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     # Policies and labels
     # A new policy adds its new label names to the library; an update never creates one.
     "POST /policies": ("policy.created", "label.created"),
+    "POST /policies/bulk": ("policy.turned_on", "policy.turned_off", "policy.deleted"),
     "PUT /policies/{policy_id}": (
         "policy.edited",
         "policy.submitted",

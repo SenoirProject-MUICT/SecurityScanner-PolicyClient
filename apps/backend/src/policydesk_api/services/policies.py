@@ -15,7 +15,7 @@ from policydesk_api.core.permissions import (
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import labels as label_repository
 from policydesk_api.repositories import policies as repository
-from policydesk_api.schemas.policy import MAX_POLICY_LABELS, PolicyEditableFields
+from policydesk_api.schemas.policy import MAX_POLICY_LABELS, PolicyBulkInput, PolicyEditableFields
 from policydesk_api.services import policy_reading
 from policydesk_api.services.avatars import add_avatar_urls
 from policydesk_api.services.creators import add_creator_details
@@ -327,6 +327,74 @@ def reject_policy(
     return _map_policy(policy)
 
 
+def _change_blocker(
+    existing: dict | None, status: str | None, updated_at: datetime | None = None
+) -> str | None:
+    """Shared switch and delete rules. A null target status means delete."""
+    if not existing:
+        return "not_found"
+    if updated_at is not None and datetime.fromisoformat(existing["updated_at"]) != updated_at:
+        return "changed_since_read"
+    if status is not None:
+        if existing["status"] not in APPROVED_STATUSES:
+            return "not_approved"
+        if existing["status"] == status:
+            return "unchanged"
+    return None
+
+
+def _switch_event(status: str) -> str:
+    return "reactivated" if status == "active" else "deactivated"
+
+
+def _require_policy_write(user: AuthenticatedUser, workspace_id: str) -> None:
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_POLICIES)
+
+
+def bulk_change(user: AuthenticatedUser, workspace_id: str, payload: PolicyBulkInput) -> list[dict]:
+    _require_policy_write(user, workspace_id)
+    ids = [str(item.id) for item in payload.items]
+    rows = {
+        row["id"]: row for row in repository.get_bulk_policy_rows(user.supabase, workspace_id, ids)
+    }
+    target = {"activate": "active", "deactivate": "inactive", "delete": None}[payload.action]
+    results = {}
+    changes = []
+    for item in payload.items:
+        key = str(item.id)
+        row = rows.get(key)
+        result = _change_blocker(row, target, item.updated_at)
+        if result is not None:
+            results[key] = result
+            continue
+        assert row is not None
+        activity = (
+            _activity_entries({**row, "status": target}, payload.local_date)
+            if target
+            else ["removed"]
+        )
+        changes.append(
+            {
+                "id": key,
+                "expected_status": row["status"],
+                "expected_at": row["updated_at"],
+                "check_revision": item.updated_at is not None,
+                "target": target,
+                "event": _switch_event(target) if target else None,
+                "activity": activity[0] if activity else None,
+            }
+        )
+    if changes:
+        for outcome in repository.apply_policy_changes(
+            get_admin_client(), workspace_id, user.id, user.name, changes
+        ):
+            results[outcome["id"]] = outcome["result"]
+        failed_ids = [key for key in ids if results.get(key) == "failed"]
+        if failed_ids:
+            logger.warning("Bulk policy change failed for policy_ids=%s", failed_ids)
+    return [{"id": key, "result": results[key]} for key in ids]
+
+
 def set_policy_status(
     user: AuthenticatedUser,
     workspace_id: str,
@@ -336,24 +404,24 @@ def set_policy_status(
 ) -> dict:
     _require_writer(user, workspace_id)
     existing = _get_policy(user, workspace_id, policy_id)
-    if existing["status"] not in APPROVED_STATUSES:
+    result = _change_blocker(existing, status)
+    if result == "not_approved":
         raise HTTPException(
             status_code=409, detail="Only approved policies can be turned on or off."
         )
-    if existing["status"] == status:
+    if result == "unchanged":
         return _map_policy(existing)
     policy = _transition(user, existing, [existing["status"]], {"status": status})
     for activity_type in _activity_entries(policy, local_date):
         _record_activity(user, policy, activity_type)
-    _record_event(user, policy, "reactivated" if status == "active" else "deactivated")
+    _record_event(user, policy, _switch_event(status))
     return _map_policy(policy)
 
 
 def delete_policy(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> None:
-    require_security_admin_or_owner(user.supabase, workspace_id, user.id, WRITE_POLICIES)
+    _require_policy_write(user, workspace_id)
     existing = _get_policy(user, workspace_id, policy_id)
-    deleted = repository.delete_policy_row(get_admin_client(), policy_id, workspace_id)
-    if not deleted:
+    if not repository.delete_policy_row(get_admin_client(), policy_id, workspace_id):
         raise HTTPException(
             status_code=404,
             detail="This policy could not be found. Refresh the page and try again.",

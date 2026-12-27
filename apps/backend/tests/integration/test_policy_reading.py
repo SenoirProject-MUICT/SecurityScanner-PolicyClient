@@ -307,3 +307,37 @@ def test_other_workspace_policy_returns_404(team, person):
         ).status_code
         == 404
     )
+
+
+def test_bulk_status_change_keeps_confirmations_and_does_not_reask(team):
+    policy = team.admin.policy(team.workspace, name="Bulk rule", description="Stay confirmed.")
+    assert _toggle(team.admin, team.workspace, policy["id"], True).status_code == 200
+    assert _confirm(team.member, team.workspace, policy["id"], 1).status_code == 200
+
+    off = team.admin.post(
+        "/policies/bulk",
+        team.workspace,
+        json={"action": "deactivate", "items": [{"id": policy["id"]}]},
+    )
+    assert off.status_code == 200, off.text
+    assert [item["result"] for item in off.json()] == ["changed"]
+
+    on = team.admin.post(
+        "/policies/bulk",
+        team.workspace,
+        json={"action": "activate", "items": [{"id": policy["id"]}]},
+    )
+    assert on.status_code == 200, on.text
+    assert [item["result"] for item in on.json()] == ["changed"]
+
+    listed = _by_id(team.member.get("/policies", team.workspace).json(), policy["id"])
+    assert listed["readConfirmationVersion"] == 1
+    assert listed["readConfirmedVersion"] == 1
+    assert listed["needsReadConfirmation"] is False
+
+    read_entries = [
+        e
+        for e in _audit_actions(team, policy["id"])
+        if e["action"].startswith("policy.read_confirmation_")
+    ]
+    assert [e["action"] for e in read_entries] == ["policy.read_confirmation_turned_on"]
