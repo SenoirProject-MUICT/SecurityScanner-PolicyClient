@@ -21,8 +21,10 @@ from policydesk_api.core.audit_actor import actor_scope
 
 LOG = logging.getLogger("policydesk.jobs")
 BUSY = 75
+STATE_FAILURE = 74
+STATE_ERRORS = (OSError, ValueError, TypeError)
 FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
-GITHUB_JOBS = {"capture_training", "reconcile_repositories", "reconcile_scans"}
+GITHUB_JOBS = {"reconcile_repositories", "reconcile_scans"}
 
 
 @dataclass(frozen=True)
@@ -100,6 +102,19 @@ def job_lock(directory: Path, name: str) -> Generator[bool]:
 def ready(name: str) -> bool:
     from policydesk_api.core.config import get_settings
     from policydesk_api.core.supabase import get_admin_client
+
+    settings = get_settings()
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise DatabaseUnavailable
+    if name in GITHUB_JOBS:
+        return github_ready()
+
+    get_admin_client().table("platform_setup").select("singleton").limit(1).execute()
+    return True
+
+
+def github_ready() -> bool:
+    from policydesk_api.core.config import get_settings
     from policydesk_api.integrations.github import GitHubApp
     from policydesk_api.services.github_app_credentials import (
         StoredAppUnavailable,
@@ -107,21 +122,24 @@ def ready(name: str) -> bool:
         load_stored_app,
     )
 
-    settings = get_settings()
-    if not settings.supabase_url or not settings.supabase_service_role_key:
-        raise DatabaseUnavailable
-    if name in GITHUB_JOBS:
-        # This strict lookup distinguishes an unavailable database from an absent App.
-        try:
-            stored = load_stored_app()
-        except StoredAppUnavailable as error:
-            if error.__cause__ is None:
-                raise
-            raise DatabaseUnavailable from error
-        return GitHubApp(apply_stored_app(settings, stored)).configured
+    # This strict lookup distinguishes an unavailable database from an absent App.
+    try:
+        stored = load_stored_app()
+    except StoredAppUnavailable as error:
+        if error.__cause__ is None:
+            raise
+        raise DatabaseUnavailable from error
+    return GitHubApp(apply_stored_app(get_settings(), stored)).configured
 
-    get_admin_client().table("platform_setup").select("singleton").limit(1).execute()
-    return True
+
+def slot_has_run(previous: str | None, scheduled: str) -> bool:
+    if previous is None:
+        return False
+    last, due = datetime.fromisoformat(previous), datetime.fromisoformat(scheduled)
+    if due.tzinfo is not None:
+        # Older runners stored interval slots in local time. Interpret those before comparing.
+        last = last.astimezone(UTC)
+    return last >= due
 
 
 def _timestamp() -> str:
@@ -164,8 +182,7 @@ def execute(
             return BUSY if scheduled_for else 0
         previous = read_status(directory, name)
         if scheduled_for and (
-            (previous.scheduled_for and previous.scheduled_for >= scheduled_for)
-            or previous.retry_at > wall_time()
+            slot_has_run(previous.scheduled_for, scheduled_for) or previous.retry_at > wall_time()
         ):
             return 0
 
@@ -264,6 +281,9 @@ def cli(name: str, main: Callable[[str | None], int]) -> int:
     except KeyboardInterrupt:
         LOG.warning("job=%s outcome=interrupted", name)
         return 130
+    except STATE_ERRORS as error:
+        LOG.error("job=%s outcome=state_error error_type=%s", name, type(error).__name__)
+        return STATE_FAILURE if args.scheduled_for else 1
     except Exception:
         LOG.error("job=%s outcome=runtime_failure", name)
         return 1

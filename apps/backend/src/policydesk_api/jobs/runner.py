@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable, Generator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event, Thread
 from time import monotonic, sleep
@@ -18,6 +18,7 @@ from policydesk_api.jobs import runtime
 
 POLL_SECONDS = 1
 SHUTDOWN_SECONDS = 30
+STATE_RETRY_SECONDS = 60
 
 
 @dataclass(frozen=True)
@@ -29,11 +30,12 @@ class Job:
 
     def latest_slot(self, now: datetime) -> datetime:
         if self.hour is not None:
+            now = now.replace(tzinfo=None)
             slot = now.replace(hour=self.hour, minute=self.minute or 0, second=0, microsecond=0)
             return slot - timedelta(days=1) if slot > now else slot
         return now.replace(
             minute=now.minute if self.minute is None else self.minute, second=0, microsecond=0
-        )
+        ).astimezone(UTC)
 
 
 JOBS = (
@@ -105,6 +107,10 @@ class Runner:
         self.retry: dict[str, float] = {}
         self.stopping = False
 
+    def _state_error(self, name: str, error: Exception) -> None:
+        runtime.LOG.error("job=%s outcome=state_error error_type=%s", name, type(error).__name__)
+        self.retry[name] = self.elapsed() + STATE_RETRY_SECONDS
+
     def _reap(self) -> None:
         for name, worker in list(self.running.items()):
             code = worker.poll()
@@ -113,9 +119,15 @@ class Runner:
             del self.running[name]
             # The worker may have crashed before it finished writing status or lost a lock race.
             if code != 0:
-                if runtime.record_crash(self.directory, name, worker.pid) or code < 0:
+                retry_seconds = STATE_RETRY_SECONDS if code == runtime.STATE_FAILURE else 15
+                self.retry[name] = self.elapsed() + retry_seconds
+                try:
+                    interrupted = runtime.record_crash(self.directory, name, worker.pid)
+                except runtime.STATE_ERRORS as error:
+                    self._state_error(name, error)
+                    continue
+                if interrupted or code < 0:
                     runtime.LOG.error("job=%s finished outcome=interrupted", name)
-                self.retry[name] = self.elapsed() + 15
 
     def tick(self) -> None:
         self._reap()
@@ -134,9 +146,15 @@ class Runner:
             slot = job.latest_slot(now)
             if job.hour is None and slot <= job.latest_slot(self.started):
                 continue
-            status = runtime.read_status(self.directory, job.name)
             scheduled_for = slot.isoformat()
-            if (status.scheduled_for or "") >= scheduled_for or status.retry_at > now.timestamp():
+            try:
+                status = runtime.read_status(self.directory, job.name)
+                if status.retry_at > now.timestamp() or runtime.slot_has_run(
+                    status.scheduled_for, scheduled_for
+                ):
+                    continue
+            except runtime.STATE_ERRORS as error:
+                self._state_error(job.name, error)
                 continue
             try:
                 self.running[job.name] = self.launch(job.name, scheduled_for)

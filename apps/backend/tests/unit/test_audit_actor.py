@@ -453,6 +453,7 @@ def test_scheduled_jobs_act_as_the_system(supabase, monkeypatch, tmp_path, job, 
     owner, _, name = f"{job.__name__}.{target}".rpartition(".")
     monkeypatch.setattr(f"{owner}.{name}", work)
     if job is capture_training:
+        monkeypatch.setattr(job.runtime, "github_ready", lambda: True)
         monkeypatch.setattr(job.training_capture, "purge_expired", lambda: 0)
 
     assert job.main() == 0

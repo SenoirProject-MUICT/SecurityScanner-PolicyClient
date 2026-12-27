@@ -3,8 +3,11 @@ from policydesk_api.services import training_capture
 
 
 def _work() -> int:
-    training_capture.process_jobs()
-    training_capture.purge_expired()
+    try:
+        if runtime.github_ready():
+            training_capture.process_jobs()
+    finally:
+        training_capture.purge_expired()
     return 0
 
 

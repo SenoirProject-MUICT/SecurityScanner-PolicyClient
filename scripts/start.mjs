@@ -9,6 +9,7 @@ import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { backend, checkDocker, client, destructiveMigrations, fail, isListening, isLocalUrl, isSet, isWindows, parseEnv, root, runPnpm, runSupabase, settingReader, venvPython } from './lib.mjs'
+import { superviseChildren } from './start-children.mjs'
 import { handOver } from './update-handover.mjs'
 import { finishRestart, readStatus, requestFile, takeRequest, updateDir, updaterRunning } from './update-state.mjs'
 
@@ -242,49 +243,39 @@ async function runApplication() {
     jobs,
   ]
 
-  let stopping = false
   let updating = false
-  let running = children.length
-  const stop = (code) => {
-    if (stopping) return
-    stopping = true
-    process.exitCode = code
-    for (const child of children) {
-      if (child.exitCode !== null || !child.pid) continue
+  const group = superviseChildren(children, jobs, {
+    onStop(code) { process.exitCode = code },
+    stopChild(child) {
       if (child === jobs) {
         jobs.stdin.end()
-        continue
+        return
       }
       // Windows has no signals; end the whole tree so the reload worker does not keep the port.
       if (isWindows) spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
       else child.kill('SIGTERM')
-    }
-  }
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(0))
-  for (const child of children) {
-    child.on('error', (error) => { console.error(error.message); stop(1) })
-    child.on('close', () => {
-      stop(1)
-      running -= 1
+    },
+    onClose() {
       // All children, including any draining jobs, must close before the updater can migrate.
-      if (running === 0 && updating) handOver({ apiPort: api.port, appOrigin: new URL(appUrl).origin })
-      else if (running === 0 && !hosted) console.log('\nThe application stopped. Local Supabase is still running; "pnpm stop" stops it and keeps your data.')
-    })
-  }
+      if (updating) handOver({ apiPort: api.port, appOrigin: new URL(appUrl).origin })
+      else if (!hosted) console.log('\nThe application stopped. Local Supabase is still running; "pnpm stop" stops it and keeps your data.')
+    },
+  })
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => group.stop(0))
 
   // The Update button asks through a file; let the API answer the request before stopping it.
   const watcher = setInterval(() => {
-    if (stopping) clearInterval(watcher)
+    if (group.stopping) clearInterval(watcher)
     else if (!lanIp && !hosted && existsSync(requestFile)) {
       clearInterval(watcher)
       step('Updating Zentra')
       updating = true
-      setTimeout(() => stop(0), 1000)
+      setTimeout(() => group.stop(0), 1000)
     }
   }, 1000)
   watcher.unref()
 
-  for (let attempt = 0; attempt < 120 && !stopping; attempt += 1) {
+  for (let attempt = 0; attempt < 120 && !group.stopping; attempt += 1) {
     // The web port is probed on both loopback addresses: "localhost" can resolve differently for Vite and for Node's fetch.
     if (await responds(`http://127.0.0.1:${api.port}/openapi.json`) && await isListening(web.port)) {
       finishRestart()
@@ -302,10 +293,10 @@ async function runApplication() {
     }
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
-  if (stopping) return
+  if (group.stopping) return
   console.warn('\n  The application has not answered yet. Check the messages above.')
   // Stopping makes the parent restore the previous version.
-  if (afterUpdate) stop(1)
+  if (afterUpdate) group.stop(1)
 }
 
 /** While this installation has no Platform owner, print the one-time code the setup wizard asks for.

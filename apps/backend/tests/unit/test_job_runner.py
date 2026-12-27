@@ -1,4 +1,7 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import Mock
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -7,7 +10,10 @@ from policydesk_api.jobs import capture_training, runner, runtime
 
 @pytest.fixture(autouse=True)
 def offline_ready(monkeypatch):
+    original = SimpleNamespace(database=runtime.ready, github=runtime.github_ready)
     monkeypatch.setattr(runtime, "ready", lambda name: True)
+    monkeypatch.setattr(runtime, "github_ready", lambda: True)
+    return original
 
 
 class Clock:
@@ -76,7 +82,7 @@ def test_starts_staggered_then_observes_minute_hour_and_local_daily_times(tmp_pa
     clock.advance(40 * 60)
     scheduler.tick()
     assert names(workers).count("reconcile_repositories") == 1
-    assert workers[-1].slot == "2026-12-28T03:00:00"
+    assert workers[-1].slot == datetime(2026, 12, 28, 3).astimezone(UTC).isoformat()
     clock.advance(10 * 60)
     scheduler.tick()
     assert workers[-1].name == "purge_notifications"
@@ -227,3 +233,117 @@ def test_update_lock_waits_for_running_job_and_excludes_all_entry_points(tmp_pat
                 == runtime.BUSY
             )
         assert capture_training.main() == 0
+
+
+@pytest.mark.parametrize(
+    ("problem", "expected"), [("missing", 0), ("unreadable", 1), ("capture_failed", 1)]
+)
+def test_capture_purges_even_when_github_capture_cannot_run(
+    tmp_path, monkeypatch, offline_ready, problem, expected
+):
+    from policydesk_api.core import config, supabase
+    from policydesk_api.integrations import github
+    from policydesk_api.services import github_app_credentials
+
+    monkeypatch.setattr(runtime, "state_directory", lambda: tmp_path)
+    monkeypatch.setattr(runtime, "ready", offline_ready.database)
+    monkeypatch.setattr(
+        config,
+        "get_settings",
+        lambda: config.Settings(
+            supabase_url="https://fake.invalid", supabase_service_role_key="test"
+        ),
+    )
+    monkeypatch.setattr(supabase, "get_admin_client", Mock())
+    monkeypatch.setattr(
+        github, "GitHubApp", lambda _settings: SimpleNamespace(configured=problem != "missing")
+    )
+
+    def load_stored_app():
+        if problem == "unreadable":
+            raise github_app_credentials.StoredAppUnavailable
+        return None
+
+    def capture():
+        assert problem == "capture_failed"
+        raise RuntimeError("capture failed")
+
+    calls = []
+    monkeypatch.setattr(runtime, "github_ready", offline_ready.github)
+    monkeypatch.setattr(github_app_credentials, "load_stored_app", load_stored_app)
+    monkeypatch.setattr(capture_training.training_capture, "process_jobs", capture)
+    monkeypatch.setattr(
+        capture_training.training_capture, "purge_expired", lambda: calls.append("purge")
+    )
+    assert capture_training.main() == expected
+    assert calls == ["purge"]
+
+
+def test_damaged_status_delays_only_the_affected_job(tmp_path, caplog):
+    scheduler, clock, workers = harness(tmp_path, datetime(2026, 12, 28, 1, 59, 30))
+    broken = tmp_path / "capture_training.json"
+    broken.write_text("{private file contents")
+    clock.advance(30)
+    scheduler.tick()
+    assert "capture_training" not in names(workers)
+    assert "reconcile_repositories" in names(workers)
+    assert "job=capture_training outcome=state_error error_type=JSONDecodeError" in caplog.text
+    assert "private file contents" not in caplog.text
+
+    broken.unlink()
+    clock.advance(1)
+    scheduler.tick()
+    assert "capture_training" not in names(workers)
+    clock.advance(59)
+    scheduler.tick()
+    assert "capture_training" in names(workers)
+
+
+def test_unwritable_crash_status_does_not_block_other_jobs_or_shutdown(
+    tmp_path, monkeypatch, caplog
+):
+    scheduler, clock, workers = harness(tmp_path, datetime(2026, 12, 28, 1, 58, 35))
+    clock.advance(25)
+    scheduler.tick()
+    capture = workers[0]
+    assert capture.name == "capture_training"
+    capture.returncode = -9
+
+    def state_write_denied(directory, name, pid):
+        raise PermissionError("secret path")
+
+    monkeypatch.setattr(runtime, "record_crash", state_write_denied)
+    clock.advance(60)
+    scheduler.tick()
+    assert "reconcile_repositories" in names(workers)
+    assert names(workers).count("capture_training") == 1
+    assert "job=capture_training outcome=state_error error_type=PermissionError" in caplog.text
+
+    scheduler.shutdown(clock.advance, grace=0)
+    assert scheduler.running == {}
+    assert "secret path" not in caplog.text
+
+
+def test_interval_jobs_keep_running_when_local_hour_repeats(tmp_path):
+    zone = ZoneInfo("America/New_York")
+    scheduler, clock, workers = harness(tmp_path, datetime(2026, 11, 1, 1, 58, tzinfo=zone))
+    runtime.execute(
+        "reconcile_repositories", lambda: 0, "2026-11-01T05:00:00+00:00", directory=tmp_path
+    )
+    runtime.execute("capture_training", lambda: 0, "2026-11-01T05:58:00+00:00", directory=tmp_path)
+    clock.time = datetime(2026, 11, 1, 1, 0, tzinfo=zone, fold=1)
+    clock.elapsed = 120
+    scheduler.tick()
+    slots = {worker.name: worker.slot for worker in workers}
+    assert slots["reconcile_repositories"] == "2026-11-01T06:00:00+00:00"
+    assert slots["capture_training"] == "2026-11-01T06:00:00+00:00"
+    assert slots["reconcile_scans"] == "2026-10-31T02:20:00"
+
+
+def test_old_local_interval_slot_is_not_replayed_after_upgrading(tmp_path):
+    time = datetime(2026, 12, 28, 3)
+    runtime.execute("reconcile_repositories", lambda: 0, time.isoformat(), directory=tmp_path)
+    assert runtime.slot_has_run(
+        runtime.read_status(tmp_path, "reconcile_repositories").scheduled_for,
+        time.astimezone(UTC).isoformat(),
+    )
