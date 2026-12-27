@@ -3,7 +3,6 @@ import { authMutationKeys, authQueryKeys } from './query-keys'
 import { authService, type AuthUser } from './index'
 import type { AvatarUploadOptions } from './types'
 import { useAuthStore } from '@/stores/auth-store'
-import { useWorkspaceStore } from '@/stores/workspace-store'
 
 export function useAuthMutations() {
   const queryClient = useQueryClient()
@@ -23,7 +22,7 @@ export function useAuthMutations() {
   const signOut = useMutation({
     mutationKey: authMutationKeys.signOut(),
     mutationFn: authService.signOut,
-    onSuccess: () => { useAuthStore.setState({ user: null }); useWorkspaceStore.getState().resetSelection(); queryClient.clear() },
+    onSuccess: () => { useAuthStore.setState({ user: null }); queryClient.clear() },
   })
   return {
     signIn: (email: string, password: string) => signIn.mutateAsync({ email, password }),
