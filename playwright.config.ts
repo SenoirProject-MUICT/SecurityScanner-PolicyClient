@@ -19,6 +19,7 @@ const mobile = { ...devices['Desktop Chrome'], viewport: { width: 360, height: 7
 
 export default defineConfig<Options>({
   testDir: 'tests/e2e',
+  testIgnore: '**/company-install/**', // Runs against two isolated stacks in ci-packaging.
   fullyParallel: true,
   expect: { timeout: 15_000 },
   timeout: 90_000,
