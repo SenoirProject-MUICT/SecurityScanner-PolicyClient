@@ -188,7 +188,9 @@ def test_only_name_or_text_change_asks_again(team):
     assert _toggle(team.admin, team.workspace, policy["id"], True).status_code == 200
     assert _confirm(team.member, team.workspace, policy["id"], 1).status_code == 200
 
-    # Labels, dates, severity, and off/on do NOT ask again.
+    # Labels, dates, severity, and off/on do NOT ask again. Updates never create labels, so add "Data" first.
+    created_label = team.admin.post("/labels", team.workspace, json={"name": "Data"})
+    assert created_label.status_code == 201, created_label.text
     policy = _edit(team.admin, team.workspace, policy, labels=["Ops", "Data"])
     policy = _edit(team.admin, team.workspace, policy, effectiveFrom="2026-12-01")
     policy = _edit(team.admin, team.workspace, policy, effectiveUntil="2027-12-01")
