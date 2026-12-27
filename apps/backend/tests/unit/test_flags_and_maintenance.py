@@ -141,9 +141,17 @@ def test_set_flag_strips_control_chars_and_invalidates_cache(owner_client, monke
         calls.append((function, params))
         overrides.clear()
         overrides.append(
-            {"key": params["p_key"], "enabled": params["p_enabled"], "updated_at": "2026-12-18T12:00:00Z"}
+            {
+                "key": params["p_key"],
+                "enabled": params["p_enabled"],
+                "updated_at": "2026-12-18T12:00:00Z",
+            }
         )
-        return {"key": params["p_key"], "enabled": params["p_enabled"], "updatedAt": "2026-12-18T12:00:00Z"}
+        return {
+            "key": params["p_key"],
+            "enabled": params["p_enabled"],
+            "updatedAt": "2026-12-18T12:00:00Z",
+        }
 
     monkeypatch.setattr(feature_flags.repository, "rpc", fake_rpc)
 
@@ -178,7 +186,13 @@ def test_maintenance_validation_rejects_empty_too_long_and_past_back_at(owner_cl
 
     empty = client.put(
         "/api/v1/platform/maintenance",
-        json={"enabled": True, "message": "   \x00\n  ", "backAt": None, "note": None, "version": 1},
+        json={
+            "enabled": True,
+            "message": "   \x00\n  ",
+            "backAt": None,
+            "note": None,
+            "version": 1,
+        },
     )
     assert empty.status_code == 422
     assert "message" in empty.json()["detail"]["fields"]
@@ -380,7 +394,7 @@ def test_sign_in_during_maintenance_returns_503_for_non_owner_and_200_for_owner(
         uid = "owner-1" if email == "owner@example.com" else "user-2"
         return {"access_token": "tok", "user": {"id": uid, "email": email}}
 
-    async def fake_session(data):
+    async def fake_session(data, request):
         return {"user": data["user"], "session": {"accessToken": "tok"}}
 
     discarded = []

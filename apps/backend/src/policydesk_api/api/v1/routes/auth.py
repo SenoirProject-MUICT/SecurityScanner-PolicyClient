@@ -1,12 +1,14 @@
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Annotated, Any
+from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from starlette.concurrency import run_in_threadpool
 
-from policydesk_api.api.dependencies import CurrentUser
+from policydesk_api.api.dependencies import CurrentUser, bearer, verified_account
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.picture_links import avatar_link
 from policydesk_api.core.rate_limit import (
@@ -14,6 +16,7 @@ from policydesk_api.core.rate_limit import (
     get_sign_in_limiter,
     too_many_attempts,
 )
+from policydesk_api.services import device_sessions as sessions
 
 logger = logging.getLogger("policydesk.api.auth")
 
@@ -83,8 +86,6 @@ def _client_address(request: Request) -> str:
 
 
 async def _rate_limit_overrides() -> dict:
-    from starlette.concurrency import run_in_threadpool
-
     from policydesk_api.services.administration import effective_limits
 
     return await run_in_threadpool(effective_limits)
@@ -96,8 +97,6 @@ def _apply_window(limiter, values: dict, default: int) -> None:
 
 
 async def _enforce_maintenance_for_session(data: dict) -> None:
-    from starlette.concurrency import run_in_threadpool
-
     from policydesk_api.services import maintenance
 
     state = await run_in_threadpool(maintenance.current_state)
@@ -115,9 +114,16 @@ async def _enforce_maintenance_for_session(data: dict) -> None:
 
 @router.post("/sign-in")
 async def sign_in(payload: SignInInput, request: Request) -> dict:
-    data = await verify_sign_in(payload.email, payload.password, request)
+    try:
+        data = await verify_sign_in(payload.email, payload.password, request)
+    except HTTPException as exc:
+        if exc.status_code in CREDENTIAL_REJECTIONS:
+            raise sessions.SessionError(
+                exc.status_code, "invalid_credentials", "Incorrect email or password."
+            ) from exc
+        raise
     await _enforce_maintenance_for_session(data)
-    return await _session_with_avatar(data)
+    return await _session_with_avatar(data, request)
 
 
 async def verify_sign_in(email: str, password: str, request: Request) -> dict:
@@ -170,7 +176,7 @@ async def verify_sign_in(email: str, password: str, request: Request) -> dict:
 
 
 @router.post("/sign-up")
-async def sign_up(payload: SignUpInput) -> dict:
+async def sign_up(payload: SignUpInput, request: Request) -> dict:
     data = await _auth_request(
         "POST",
         "/signup",
@@ -188,17 +194,42 @@ async def sign_up(payload: SignUpInput) -> dict:
             detail="An account with this email may already exist. Try signing in instead.",
         )
     if data.get("access_token"):
-        return await _session_with_avatar(data)
+        return await _session_with_avatar(data, request)
     return {"user": {**_map_user(user), "avatarUrl": None}, "session": None}
 
 
 @router.post("/refresh")
 async def refresh(payload: RefreshInput) -> dict:
-    data = await _auth_request(
-        "POST", "/token?grant_type=refresh_token", json={"refresh_token": payload.refresh_token}
-    )
+    try:
+        data = await _auth_request(
+            "POST", "/token?grant_type=refresh_token", json={"refresh_token": payload.refresh_token}
+        )
+    except HTTPException as exc:
+        if exc.status_code in (400, 401, 403):
+            raise sessions.invalid_session() from exc
+        raise
     await _enforce_maintenance_for_session(data)
     return await _session_with_avatar(data)
+
+
+@router.get("/me/sessions")
+def list_sessions(
+    user: CurrentUser,
+    after: Annotated[str | None, Query(max_length=256)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> sessions.Page:
+    return sessions.list_devices(user.id, user.session_id, after, limit)
+
+
+@router.delete("/me/sessions/others")
+def revoke_others(user: CurrentUser) -> sessions.Revocation:
+    count = sessions.revoke(user.id, user.session_id, None)
+    return sessions.Revocation(revokedCount=count)
+
+
+@router.delete("/me/sessions/{id}", status_code=204)
+def revoke_session(id: UUID, user: CurrentUser) -> None:
+    sessions.revoke(user.id, user.session_id, id)
 
 
 @router.get("/me")
@@ -292,9 +323,21 @@ async def discard_session(data: dict) -> None:
 
 
 @router.post("/sign-out", status_code=204)
-async def sign_out(authorization: str = Header()) -> None:
-    token = _bearer(authorization)
-    await _auth_request("POST", "/logout", access_token=token)
+async def sign_out(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
+    token = bearer(authorization)
+    try:
+        _, user = await run_in_threadpool(verified_account, request, token)
+    except sessions.SessionError as exc:
+        if exc.status_code == 401:
+            return  # Already expired or revoked.
+        raise
+    # Auth can fall back to global logout when the session claim is absent.
+    sessions.verified_session_id(token, str(user.id))
+    try:
+        await _auth_request("POST", "/logout?scope=local", access_token=token)
+    except HTTPException as exc:
+        if exc.status_code not in (401, 403):
+            raise sessions.unavailable() from exc
 
 
 async def _auth_request(
@@ -306,8 +349,15 @@ async def _auth_request(
     headers = {"apikey": settings.supabase_anon_key}
     if access_token:
         headers["Authorization"] = f"Bearer {access_token}"
-    async with httpx.AsyncClient(base_url=f"{settings.supabase_url}/auth/v1", timeout=20) as client:
-        response = await client.request(method, path.lstrip("/"), json=json, headers=headers)
+    try:
+        async with httpx.AsyncClient(
+            base_url=f"{settings.supabase_url}/auth/v1", timeout=20
+        ) as client:
+            response = await client.request(method, path.lstrip("/"), json=json, headers=headers)
+    except httpx.RequestError as exc:
+        raise sessions.unavailable() from exc
+    if response.is_server_error:
+        raise sessions.unavailable()
     return _auth_response_data(response)
 
 
@@ -368,7 +418,7 @@ def _session(data: dict[str, Any]) -> dict:
     }
 
 
-async def _session_with_avatar(data: dict[str, Any]) -> dict:
+async def _session_with_avatar(data: dict[str, Any], request: Request | None = None) -> dict:
     """A session response that also carries the account's stored avatar, when there is one.
 
     The avatar lookup is best-effort: a database that has not applied the profiles migration yet
@@ -376,6 +426,10 @@ async def _session_with_avatar(data: dict[str, Any]) -> dict:
     """
     result = _session(data)
     token = result["session"]["accessToken"]
+    label = sessions.device_label(request.headers.get("user-agent", "")) if request else None
+    await run_in_threadpool(
+        sessions.require_live, token, result["user"]["id"], label, touch=request is not None
+    )
     user_id = str((data.get("user") or {}).get("id") or "")
     if user_id:
         result["user"]["avatarUrl"] = await _avatar_url_with_token(token, user_id)
@@ -393,12 +447,6 @@ def _map_user(user: dict) -> dict:
         or email.split("@")[0]
         or "Policy member",
     }
-
-
-def _bearer(authorization: str) -> str:
-    if not authorization.lower().startswith("bearer "):
-        raise HTTPException(status_code=401, detail="Sign in to continue.")
-    return authorization[7:].strip()
 
 
 def _own_avatar_url(client: Any, user_id: str) -> str | None:

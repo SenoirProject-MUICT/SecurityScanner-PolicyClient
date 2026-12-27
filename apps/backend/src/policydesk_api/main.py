@@ -2,6 +2,8 @@ import logging
 from uuid import uuid4
 
 from fastapi import FastAPI
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.requests import Request
@@ -14,6 +16,7 @@ from policydesk_api.core.audit_actor import actor_scope
 from policydesk_api.core.body_limit import BodyLimitMiddleware
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.maintenance_middleware import MaintenanceMiddleware
+from policydesk_api.services.device_sessions import SessionError
 from policydesk_api.services.workspace_members import AlreadyMemberError
 
 settings = get_settings()
@@ -35,6 +38,23 @@ app = FastAPI(
     version=settings.app_version,
     description="Application API for Zentra workflows.",
 )
+
+
+@app.exception_handler(SessionError)
+async def handle_session_error(request: Request, exc: SessionError):
+    return JSONResponse(
+        status_code=exc.status_code, content={"detail": exc.detail, "code": exc.code}
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_validation_error(request: Request, exc: RequestValidationError):
+    path = request.url.path.removeprefix(settings.api_prefix)
+    if path.startswith("/auth/me/sessions") or path in ("/auth/sign-in", "/auth/refresh"):
+        return JSONResponse(
+            status_code=422, content={"detail": "Invalid request.", "code": "validation_error"}
+        )
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.exception_handler(APIError)
@@ -106,6 +126,8 @@ async def log_request_errors(request: Request, call_next):
             request.url.path,
         )
 
+    if request.url.path.startswith(f"{settings.api_prefix}/auth/"):
+        response.headers["Cache-Control"] = "no-store"
     response.headers["X-Request-ID"] = request_id
     return response
 
