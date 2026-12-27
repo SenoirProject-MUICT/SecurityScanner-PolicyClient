@@ -134,3 +134,10 @@ test('image bases are pinned and match the versions the tests use', () => {
   const caddy = /caddy:2[\w.-]+@sha256:[a-f0-9]{64}/
   assert.equal(read('deploy/web/Dockerfile').match(caddy)[0], compose.services.router.image.split('/').at(-1))
 })
+
+// AWS's public copy of the official images limits how much a shared address may pull without an account.
+test('official base images come from Docker Hub, where CI can sign in', () => {
+  const bases = ['web', 'api', 'migrate'].flatMap(name =>
+    [...read(`deploy/${name}/Dockerfile`).matchAll(/^FROM (\S+)/gm)].map(match => match[1]))
+  for (const image of [...bases, compose.services.router.image]) assert.match(image, /^docker\.io\/library\//)
+})

@@ -1,5 +1,5 @@
 # Build context: the repository root. The API, the job runner and (later) the mail sender.
-FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+FROM docker.io/library/python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # The API finds the repository root from its own path, so the image keeps the same layout.
 WORKDIR /app/apps/backend

@@ -161,6 +161,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.packaging == 'true'
     uses: ./.github/workflows/ci-packaging.yml
+    # Optional; lets the base image pulls log in to Docker Hub. Empty for forks and Dependabot.
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   e2e:
     name: E2E

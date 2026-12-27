@@ -1,5 +1,5 @@
 # Build context: the repository root. Applies the migrations of this release, then exits.
-FROM public.ecr.aws/docker/library/debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
+FROM docker.io/library/debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 # The version the tests use (apps/backend/package.json), checked against the release's checksums.
 ARG CLI_VERSION=3.5.0
 ARG TARGETARCH

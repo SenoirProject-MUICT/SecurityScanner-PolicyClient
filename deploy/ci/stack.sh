@@ -33,8 +33,21 @@ trap cleanup EXIT
 fail() { echo "::error::$*"; exit 1; }
 step() { echo "== $*"; }
 
+# The registries refuse pulls now and then with "toomanyrequests"; what did arrive is kept, so trying
+# again a little later works. Any other failure stops at once.
+retry_pull() {
+  local attempt
+  for attempt in 1 2 3 4; do
+    if "$@" 2>&1 | tee "$tmp/pull.log"; then return 0; fi
+    if [[ $attempt == 4 ]] || ! grep -qiE 'toomanyrequests|rate exceeded|429 too many' "$tmp/pull.log"; then return 1; fi
+    echo "::warning::Registry limit while pulling images (attempt $attempt of 4); retrying in $((attempt * 30))s"
+    sleep $((attempt * 30))
+  done
+}
+
 step 'Build the images'
-compose build --quiet
+retry_pull compose pull --quiet --ignore-buildable
+retry_pull compose build --quiet
 step 'Start everything and wait until it is healthy'
 compose up -d --wait --wait-timeout 300
 
