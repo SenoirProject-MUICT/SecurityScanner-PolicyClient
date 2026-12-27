@@ -16,10 +16,11 @@ from policydesk_api.api.v1.router import api_router
 from policydesk_api.core.audit_actor import actor_scope
 from policydesk_api.core.body_limit import BodyLimitMiddleware
 from policydesk_api.core.config import get_settings
+from policydesk_api.core.errors import CodedError
 from policydesk_api.core.maintenance_middleware import MaintenanceMiddleware
 from policydesk_api.core.update_pause import UpdatePauseMiddleware
 from policydesk_api.services.device_sessions import SessionError
-from policydesk_api.services.workspace_members import AlreadyMemberError, CodedError
+from policydesk_api.services.workspace_members import AlreadyMemberError
 
 settings = get_settings()
 logger = logging.getLogger("policydesk.api")

@@ -10,12 +10,14 @@ from starlette.concurrency import run_in_threadpool
 
 from policydesk_api.api.dependencies import CurrentUser, bearer, verified_account
 from policydesk_api.core.config import get_settings
+from policydesk_api.core.errors import CodedError
 from policydesk_api.core.picture_links import avatar_link
 from policydesk_api.core.rate_limit import (
     get_profile_change_limiter,
     get_sign_in_limiter,
     too_many_attempts,
 )
+from policydesk_api.services import admission
 from policydesk_api.services import device_sessions as sessions
 
 logger = logging.getLogger("policydesk.api.auth")
@@ -179,15 +181,21 @@ async def verify_sign_in(email: str, password: str, request: Request) -> dict:
 
 @router.post("/sign-up")
 async def sign_up(payload: SignUpInput, request: Request) -> dict:
-    data = await _auth_request(
-        "POST",
-        "/signup",
-        json={
-            "email": payload.email,
-            "password": payload.password,
-            "data": {"full_name": payload.name.strip()},
-        },
-    )
+    await _require_open_registration()
+    try:
+        data = await _auth_request(
+            "POST",
+            "/signup",
+            json={
+                "email": payload.email,
+                "password": payload.password,
+                "data": {"full_name": payload.name.strip()},
+            },
+        )
+    except HTTPException:
+        # If registration closed meanwhile, the database refused and Auth only says that it failed.
+        await _require_open_registration()
+        raise
     user = data.get("user") or data
     identities = user.get("identities")
     if isinstance(identities, list) and not identities:
@@ -198,6 +206,17 @@ async def sign_up(payload: SignUpInput, request: Request) -> dict:
     if data.get("access_token"):
         return await _session_with_avatar(data, request)
     return {"user": {**_map_user(user), "avatarUrl": None}, "session": None}
+
+
+async def _require_open_registration() -> None:
+    from starlette.concurrency import run_in_threadpool
+
+    if not await run_in_threadpool(admission.registration_open):
+        raise CodedError(
+            403,
+            "registration_closed",
+            "Registration is closed. Ask your Platform owner for access.",
+        )
 
 
 @router.post("/refresh")
