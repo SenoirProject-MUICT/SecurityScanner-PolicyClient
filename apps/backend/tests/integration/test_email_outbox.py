@@ -490,7 +490,7 @@ def test_the_queue_is_closed_to_everyone_but_the_server(owner, anon):
             assert response.status_code in (401, 403, 404), (function, response.status_code)
 
 
-def test_invite_rotation_cancels_older_mail(owner, db, relay):
+def test_invite_rotation_cancels_older_mail(owner, db, relay, monkeypatch):
     service = add_relay_service(owner)
     use(owner, relay, service)
     workspace = owner.new_workspace("Team")
@@ -499,6 +499,11 @@ def test_invite_rotation_cancels_older_mail(owner, db, relay):
     response = owner.post(path, json={"email": address, "delivery": "email"})
     assert response.status_code == 201
     item = response.json()
+    assert item["invite"]["delivery"]["service"] == "Other"
+    assert owner.members("list-members", workspace).json()["inviteEmail"] == {
+        "state": "available",
+        "service": "Other",
+    }
     old = outbox(db)[-1]
     assert old["state"] == "queued"
     assert item["inviteUrl"].split("#token=")[1] not in str(old)
@@ -516,3 +521,27 @@ def test_invite_rotation_cancels_older_mail(owner, db, relay):
         content = part.get_content()
         assert result.json()["inviteUrl"] in content
         assert item["inviteUrl"] not in content
+    monkeypatch.setenv("POLICYDESK_APP_BASE_URL", "http://app.test")
+    clear_caches()
+    assert owner.members("list-members", workspace).json()["inviteEmail"] == {
+        "state": "off",
+        "service": None,
+    }
+    assert owner.get(path).json()["items"][0]["delivery"]["service"] == "Other"
+
+
+def test_membership_end_retires_waiting_invitation(owner, db, relay, person):
+    use(owner, relay, add_relay_service(owner))
+    ws = owner.new_workspace("Team")
+    friend = person("Friend")
+    response = owner.post(
+        f"/workspaces/{ws}/email-invites", json={"email": friend.email, "delivery": "email"}
+    )
+    assert response.status_code == 201
+    job = outbox(db)[-1]
+    assert job["state"] == "queued"
+    assert friend.join(owner.join_code(ws)["code"]).is_success
+    assert friend.members("leave-workspace", ws).json() == {"success": True}
+    closed = db.select("email_outbox", id=job["id"])[0]
+    assert closed["state"] == "cancelled" and closed["payload_ciphertext"] is None
+    assert send_due(relay) == 0

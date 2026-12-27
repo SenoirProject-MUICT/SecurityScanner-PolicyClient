@@ -2,9 +2,20 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 
 ACCEPT = "/auth/email-invites/accept"
 INSPECT = "/auth/email-invites/inspect"
+
+
+@pytest.fixture
+def api(settings, github):
+    """Separate test clients must not share the persistent per-address allowance."""
+    from policydesk_api.main import app
+
+    peer = f"2001:db8::{uuid4().hex[:4]}:{uuid4().hex[:4]}"
+    with TestClient(app, client=(peer, 5000)) as client:
+        yield client
 
 
 def issue(team, email):
@@ -203,5 +214,91 @@ def test_rolling_issue_limits(team, dimension, amount, age):
             json={"email": address, "delivery": "copy"},
         )
         assert response.status_code == 429 and response.json()["code"] == "rate_limited"
+        end = 1800 if age == "30 minutes" else 22 * 3600
+        assert end - 30 <= int(response.headers["Retry-After"]) <= end
     finally:
         sql(f"delete from zentra_invites.issues where peer='{marker}'")
+
+
+@pytest.mark.parametrize("leave", [False, True])
+def test_membership_end_closes_personal_links(team, person, db, leave):
+    friend = person("Friend")
+    previous = f"{uuid4()}@example.org"
+    _, current = issue(team, friend.email)
+    _, stored = issue(team, previous)
+    _, unrelated = issue(team, f"{uuid4()}@example.org")
+    assert friend.join(team.admin.join_code(team.workspace)["code"]).is_success
+    row = team.admin.membership_in(team.workspace, friend)
+    assert db.update("workspace_memberships", {"email": previous}, id=row["id"]).is_success
+    result = (
+        friend.members("leave-workspace", team.workspace)
+        if leave
+        else team.admin.members("remove", team.workspace, memberId=row["id"])
+    )
+    assert result.json() == {"success": True}
+    assert friend.post(ACCEPT, json=current).status_code == 404
+    assert friend.post(INSPECT, json=stored).status_code == 404
+    assert friend.post(INSPECT, json=unrelated).is_success
+    assert not db.select("workspace_memberships", workspace_id=team.workspace, user_id=friend.id)
+
+
+@pytest.mark.parametrize("leave", [False, True])
+def test_invitations_follow_inviter_membership(team, person, leave):
+    recipient = person("Recipient")
+    _, proof = issue(team, recipient.email)
+    member = team.admin.membership_in(team.workspace, team.member)["id"]
+    original = team.admin.membership_in(team.workspace, team.admin)["id"]
+    assert team.admin.members(
+        "set-role", team.workspace, memberId=member, role="security_admin"
+    ).is_success
+    assert team.admin.members("transfer-ownership", team.workspace, memberId=member).is_success
+    assert recipient.post(INSPECT, json=proof).is_success
+    result = (
+        team.admin.members("leave-workspace", team.workspace)
+        if leave
+        else team.member.members("remove", team.workspace, memberId=original)
+    )
+    assert result.json() == {"success": True}
+    assert recipient.post(INSPECT, json=proof).status_code == 404
+    assert recipient.post(ACCEPT, json=proof).status_code == 404
+
+
+def test_removal_and_acceptance_together(team, person, db):
+    from threading import Barrier
+
+    friend = person("Friend")
+    _, proof = issue(team, friend.email)
+    assert friend.join(team.admin.join_code(team.workspace)["code"]).is_success
+    member = team.admin.membership_in(team.workspace, friend)["id"]
+    start = Barrier(2)
+
+    def remove():
+        start.wait()
+        return team.admin.members("remove", team.workspace, memberId=member)
+
+    with ThreadPoolExecutor(2) as pool:
+        future = pool.submit(remove)
+        start.wait()
+        answer = friend.post(ACCEPT, json=proof)
+        assert future.result().json() == {"success": True}
+    assert answer.status_code in (200, 404)
+    assert friend.post(ACCEPT, json=proof).status_code == 404
+    assert not db.select("workspace_memberships", workspace_id=team.workspace, user_id=friend.id)
+
+
+def test_owner_only_invitation_fields(team):
+    base = f"/workspaces/{team.workspace}/email-invites"
+    result = team.admin.post(base, json={"email": f"{uuid4()}@example.org", "delivery": "copy"})
+    assert result.json()["invite"]["delivery"]["service"] is None
+    owner = team.admin.members("list-members", team.workspace).json()
+    assert owner["inviteEmail"] == {"state": "off", "service": None}
+    assert owner["emailInvites"]["items"][0]["delivery"]["service"] is None
+    member = team.admin.membership_in(team.workspace, team.member)["id"]
+    for role in ("reviewer", "security_admin"):
+        if role == "security_admin":
+            assert team.admin.members(
+                "set-role", team.workspace, memberId=member, role=role
+            ).is_success
+        data = team.member.members("list-members", team.workspace).json()
+        assert {"inviteEmail", "emailInvites"}.isdisjoint(data)
+        assert team.member.get(base).status_code == 403

@@ -51,3 +51,21 @@ def test_bad_token(token):
     with pytest.raises(HTTPException) as error:
         proof_digest(token)
     assert error.value.status_code == 422
+
+
+def test_openapi_exposes_invitation_delivery_and_retry():
+    from policydesk_api.main import app
+
+    schema = app.openapi()
+    base = "/api/v1/workspaces/{workspaceId}/email-invites"
+    paths = schema["paths"]
+    for path in (
+        base,
+        base + "/{inviteId}/rotate",
+        "/api/v1/auth/email-invites/inspect",
+        "/api/v1/auth/email-invites/accept",
+    ):
+        assert "Retry-After" in paths[path]["post"]["responses"]["429"]["headers"]
+    models = schema["components"]["schemas"]
+    assert "service" in models["InviteDelivery"]["properties"]
+    assert "inviteEmail" in models["MembersReply"]["properties"]

@@ -94,7 +94,9 @@ async def handle_already_member(request: Request, exc: AlreadyMemberError):
 @app.exception_handler(CodedError)
 async def handle_coded_error(request: Request, exc: CodedError):
     return JSONResponse(
-        status_code=exc.status_code, content={"detail": exc.detail, "code": exc.code}
+        headers=exc.headers,
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "code": exc.code},
     )
 
 

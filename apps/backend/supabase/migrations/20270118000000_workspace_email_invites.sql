@@ -170,6 +170,8 @@ create table public.workspace_email_invites (
   cancelled_at timestamptz,
   consumed_at timestamptz,
   redeemer uuid references auth.users on delete set null,
+  -- Snapshot the provider at issuance. A later switch or deletion must not relabel mail.
+  delivery_service text check (delivery_service in ('Brevo','Resend','Amazon SES','Other')),
   job_id uuid references public.email_outbox on delete set null,
   check (cancelled_at is null or consumed_at is null)
 );
@@ -181,11 +183,47 @@ alter table public.workspace_email_invites enable row level security;
 revoke all on public.workspace_email_invites from public, anon, authenticated, service_role;
 grant select on public.workspace_email_invites to service_role;
 
+-- Both removal and leaving delete the membership. A role transfer alone does not.
+-- Retire outstanding links and their queued mail before the deletion commits.
+create function zentra_invites.end_membership()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  current_email text;
+  retired record;
+begin
+  select lower(btrim(email)) into current_email from auth.users where id=old.user_id;
+  for retired in
+    update public.workspace_email_invites
+    set cancelled_at=now()
+    where workspace_id=old.workspace_id and cancelled_at is null and consumed_at is null
+      and (email=lower(btrim(old.email)) or email=current_email or creator=old.user_id)
+    returning id,job_id
+  loop
+    perform public.close_email(retired.job_id,'cancelled','invite_finished');
+    if exists(select from public.workspaces where id=old.workspace_id) then
+      perform public.audit_record(old.workspace_id,'member.invite_cancelled','member',
+        retired.id::text,'','{"role":"reviewer"}');
+    end if;
+  end loop;
+  return null;
+end;
+$$;
+revoke all on function zentra_invites.end_membership() from public, anon, authenticated;
+create trigger end_membership_invitations after delete on public.workspace_memberships
+  for each row execute function zentra_invites.end_membership();
+
 -- One bounded rolling window for successful copy and email issues across API processes.
 create table zentra_invites.issues (
   issued timestamptz not null default now(), actor uuid, destination text, workspace uuid, peer text
 );
 revoke all on zentra_invites.issues from public, anon, authenticated;
+
+create function zentra_invites.service_name(provider text)
+returns text language sql immutable strict set search_path = '' as $$
+  select case provider when 'brevo' then 'Brevo' when 'resend' then 'Resend'
+    when 'ses' then 'Amazon SES' when 'other' then 'Other' end
+$$;
+revoke all on function zentra_invites.service_name(text) from public, anon, authenticated;
 
 create function zentra_invites.item(i public.workspace_email_invites)
 returns jsonb language sql stable set search_path = '' as $$
@@ -194,7 +232,8 @@ returns jsonb language sql stable set search_path = '' as $$
     'status',case when i.cancelled_at is not null then 'cancelled'
                   when i.consumed_at is not null then 'accepted'
                   when i.expires_at <= now() then 'expired' else 'pending' end,
-    'delivery',jsonb_build_object('state',coalesce(j.state,'none'),'failureCode',j.failure_code,
+    'delivery',jsonb_build_object('state',coalesce(j.state,'none'),
+      'service',i.delivery_service,'failureCode',j.failure_code,
       'updatedAt',coalesce(j.finished_at,j.created_at)))
   from (select 1) t left join public.email_outbox j on j.id=i.job_id
 $$;
@@ -212,16 +251,14 @@ declare
   settings public.email_settings;
   job jsonb;
   page_size integer;
+  destination_key text;
+  retry_seconds integer;
   first_member boolean;
   unavailable constant jsonb := '{"status":404,"error":"invite_unavailable"}';
   finished constant jsonb := '{"status":409,"error":"invite_finished"}';
 begin
   if p_action in ('inspect','accept') then
-    if p_action='inspect' then
-      select * into i from public.workspace_email_invites where digest=p_input->>'digest';
-    else
-      select * into i from public.workspace_email_invites where digest=p_input->>'digest' for update;
-    end if;
+    select * into i from public.workspace_email_invites where digest=p_input->>'digest';
     if not found or i.consumed_at is not null or i.cancelled_at is not null
         or i.expires_at <= clock_timestamp() then return unavailable; end if;
     if p_action='inspect' then
@@ -240,6 +277,11 @@ begin
     select * into m from public.workspace_memberships
       where workspace_id=i.workspace_id and (user_id=p_actor or lower(email)=i.email)
       order by (status='disabled') desc, (user_id=p_actor) desc nulls last limit 1 for update;
+    -- Membership deletion locks the member before retiring their invitations. Follow
+    -- that order, then recheck the original digest and lifetime after any wait.
+    select * into i from public.workspace_email_invites where digest=p_input->>'digest' for update;
+    if not found or i.consumed_at is not null or i.cancelled_at is not null
+        or i.expires_at <= clock_timestamp() then return unavailable; end if;
     if m.status='disabled' then return '{"status":403,"error":"membership_disabled"}'; end if;
     if m.user_id is not null and m.user_id<>p_actor then return unavailable; end if;
     perform set_config('zentra.invite_id',i.id::text,true);
@@ -271,7 +313,11 @@ begin
           from public.workspace_email_invites c where c.workspace_id=ws and c.id=(p_input->>'cursor')::uuid))
         order by t.created_at desc,t.id desc limit page_size+1
     ), numbered as (select t,row_number() over(order by (t).created_at desc,(t).id desc) n from page)
-    select jsonb_build_object('items',coalesce(jsonb_agg(zentra_invites.item(t) order by n)
+    select jsonb_build_object('activeService',(
+      select zentra_invites.service_name(s.provider)
+      from public.email_settings e join public.email_services s on e.active_service_id=s.id
+      where e.singleton
+    ),'items',coalesce(jsonb_agg(zentra_invites.item(t) order by n)
       filter(where n<=page_size),'[]'),'nextCursor',case when count(*)>page_size then
       max((t).id::text) filter(where n=page_size) end) from numbered);
   end if;
@@ -305,16 +351,32 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended('zentra.invites',0));
   delete from zentra_invites.issues where issued<=now()-interval '1 day';
-  if (select count(*)>=coalesce((p_input->>'daily')::integer,250) or count(*) filter(where actor=p_actor)>=30
-      or count(*) filter(where workspace=ws)>=50
-      or count(*) filter(where issues.destination=encode(sha256(convert_to(v_email,'UTF8')),'hex'))>=3
-      or count(*) filter(where peer=p_input->>'peer')>=100
-      or count(*) filter(where actor=p_actor and issued>now()-interval '15 min')>=10
-      or count(*) filter(where actor=p_actor and issued>now()-interval '1 hour')>=15
-      or count(*) filter(where workspace=ws and issued>now()-interval '1 hour')>=20
-      or count(*) filter(where issues.destination=encode(sha256(convert_to(v_email,'UTF8')),'hex') and issued>now()-interval '1 hour')>=2
-      or count(*) filter(where peer=p_input->>'peer' and issued>now()-interval '1 hour')>=30
-    from zentra_invites.issues issues) then return '{"status":429,"error":"rate_limited"}'; end if;
+  destination_key := encode(sha256(convert_to(v_email,'UTF8')),'hex');
+  -- For each applicable window, the Nth most recent issue must age out before
+  -- another is allowed. All windows must have room, so report the longest wait.
+  with ranked as (
+    select x.issued + limits.span as clears_at, limits.quota,
+      row_number() over (partition by limits.bucket order by x.issued desc) as position
+    from zentra_invites.issues x
+    cross join lateral (values
+      ('install', true, coalesce((p_input->>'daily')::integer,250), interval '1 day'),
+      ('owner-day', x.actor=p_actor, 30, interval '1 day'),
+      ('owner-hour', x.actor=p_actor, 15, interval '1 hour'),
+      ('owner-burst', x.actor=p_actor, 10, interval '15 minutes'),
+      ('workspace-day', x.workspace=ws, 50, interval '1 day'),
+      ('workspace-hour', x.workspace=ws, 20, interval '1 hour'),
+      ('address-day', x.destination=destination_key, 3, interval '1 day'),
+      ('address-hour', x.destination=destination_key, 2, interval '1 hour'),
+      ('peer-day', x.peer=p_input->>'peer', 100, interval '1 day'),
+      ('peer-hour', x.peer=p_input->>'peer', 30, interval '1 hour')
+    ) as limits(bucket,applies,quota,span)
+    where limits.applies and x.issued>now()-limits.span
+  )
+  select ceil(extract(epoch from max(clears_at)-now()))::integer into retry_seconds
+    from ranked where position=quota;
+  if retry_seconds is not null then
+    return jsonb_build_object('status',429,'error','rate_limited','retry_after',retry_seconds);
+  end if;
   if p_input->>'ciphertext' is not null then
     select * into settings from public.email_settings where singleton for update;
     select * into service from public.email_services where id=settings.active_service_id;
@@ -322,17 +384,21 @@ begin
     job:=public.queue_email('invite',service.id,service.revision,settings.generation,
       p_input->>'ciphertext',p_actor,now()+interval '7 days',3,(p_input->>'daily')::integer,
       (p_input->>'capacity')::integer);
-    if job->>'id' is null then return '{"status":429,"error":"rate_limited"}'; end if;
+    if job->>'id' is null then
+      return jsonb_build_object('status',429,'error','rate_limited','retry_after',job->'retry_after');
+    end if;
   end if;
   insert into zentra_invites.issues(actor,destination,workspace,peer)
-    values(p_actor,encode(sha256(convert_to(v_email,'UTF8')),'hex'),ws,p_input->>'peer');
+    values(p_actor,destination_key,ws,p_input->>'peer');
   perform public.close_email(i.job_id,'cancelled','invite_finished');
   if p_action='create' then
     update public.workspace_email_invites set cancelled_at=now() where id=i.id;
-    insert into public.workspace_email_invites(workspace_id,email,creator,digest,job_id)
-      values(ws,v_email,p_actor,p_input->>'digest',(job->>'id')::uuid) returning * into i;
+    insert into public.workspace_email_invites(workspace_id,email,creator,digest,job_id,delivery_service)
+      values(ws,v_email,p_actor,p_input->>'digest',(job->>'id')::uuid,
+        zentra_invites.service_name(service.provider)) returning * into i;
   else
     update public.workspace_email_invites set digest=p_input->>'digest',creator=p_actor,
+      delivery_service=zentra_invites.service_name(service.provider),
       generation=generation+1,expires_at=now()+interval '7 days',job_id=(job->>'id')::uuid
       where id=i.id returning * into i;
   end if;

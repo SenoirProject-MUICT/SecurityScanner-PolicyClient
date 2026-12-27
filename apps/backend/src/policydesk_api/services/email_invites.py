@@ -78,7 +78,7 @@ def call(action: str, user=None, **params) -> dict:
     except (APIError, httpx.HTTPError):
         raise HTTPException(503, "Invitations are unavailable.") from None
     if code := result.get("error"):
-        raise CodedError(
+        refusal = CodedError(
             result["status"],
             code,
             {
@@ -92,7 +92,21 @@ def call(action: str, user=None, **params) -> dict:
                 "generation_conflict": "Refresh the invitations and try again.",
             }.get(code, "This invitation is unavailable."),
         )
+        if refusal.status_code == 429:
+            refusal.headers = {"Retry-After": str(result["retry_after"])}
+        raise refusal
     return result
+
+
+def member_fields(user, workspace: str) -> dict:
+    page = call("list", user, workspace=workspace, limit=25)
+    service = page.pop("activeService", None)
+    if not get_settings().app_base_url.lower().startswith("https://"):
+        service = None
+    return {
+        "emailInvites": page,
+        "inviteEmail": {"state": "available" if service else "off", "service": service},
+    }
 
 
 def issue(

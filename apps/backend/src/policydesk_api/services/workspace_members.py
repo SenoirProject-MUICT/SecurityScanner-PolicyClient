@@ -104,9 +104,7 @@ def execute_workspace_member_action(
         if is_owner:
             from policydesk_api.services import email_invites
 
-            result["emailInvites"] = email_invites.call(
-                "list", user, workspace=workspace_id, limit=25
-            )
+            result.update(email_invites.member_fields(user, workspace_id))
         return result
     if not is_owner:
         raise HTTPException(status_code=403, detail=MANAGE_MEMBERS)
