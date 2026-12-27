@@ -85,6 +85,14 @@ class EmailServiceChange(_Body):
     current_password: SecretStr = Field(min_length=1, max_length=1024)
 
 
+class TestEmailRequest(_Body):
+    """The recipient is always the signed-in owner's own address, so there is none to give."""
+
+    revision: int = Field(strict=True, ge=1, le=2**31 - 1)
+    generation: int = Field(strict=True, ge=1, le=2**31 - 1)
+    current_password: SecretStr = Field(min_length=1, max_length=1024)
+
+
 class ActiveEmailService(_Body):
     service_id: UUID | None
     test_id: UUID | None = None
