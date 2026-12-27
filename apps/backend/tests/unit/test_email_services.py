@@ -259,6 +259,28 @@ def test_adding_a_dedicated_key_later_keeps_saved_services_readable(client, data
     assert [item["hasSecret"] for item in client.get(BASE).json()["services"]] == [False, False]
 
 
+@pytest.mark.parametrize(
+    "added,entered",
+    [
+        ({"provider": "resend", "username": None}, {}),
+        ({"provider": "brevo"}, {"username": "login@example.com"}),
+    ],
+)
+def test_entering_the_key_again_repairs_a_service_the_server_cannot_read(
+    client, database, settings_env, added, entered
+):
+    service = add(client, brevo(**added))
+    settings_env(supabase_service_role_key="another-service-key")
+
+    response = client.patch(
+        f"{BASE}/services/{service['id']}",
+        json=entered | {"secret": SECRET, "revision": 1, "currentPassword": PASSWORD},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["hasSecret"] is True
+
+
 @pytest.mark.parametrize("method", ["POST", "PATCH"])
 def test_saving_needs_the_current_password(client, database, method):
     service = add(client, brevo())

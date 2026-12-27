@@ -188,7 +188,8 @@ def _username(provider: str, given: str | None, *, saved: bool) -> str | None:
     if provider == "resend":
         if given not in (None, "resend"):
             raise _invalid("Resend always uses the username resend.")
-        return None if saved else "resend"
+        # Stored again on every save, so it is never left under a key the server no longer has.
+        return "resend"
     if given is None and not saved:
         raise _invalid("Enter the SMTP username.")
     return given
