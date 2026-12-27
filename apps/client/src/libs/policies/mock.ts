@@ -136,13 +136,24 @@ export const mockPolicyRepository: PolicyRepository = {
     recordActivityRow(existing, 'removed')
   },
   async setStatus(id, status, workspaceId, localDate) {
+    countMockCall('policy-status')
+    await simulateMockLoading('policy-status')
+    maybeFailStatusMock()
     requireAdmin(workspaceId)
     const existing = findPolicy(readLocalPolicies(), id, workspaceId)
-    if (!approvedStatuses.includes(existing.status)) throw new Error('Only approved policies can be turned on or off.')
+    if (!approvedStatuses.includes(existing.status)) throw new ApiError('Only approved policies can be turned on or off.', 409)
     if (existing.status === status) return existing
     const updated = transition(existing, { status })
     for (const type of activityEntriesFor(updated, localDate)) recordActivityRow(updated, type)
     recordEvent(updated, status === 'active' ? 'reactivated' : 'deactivated')
+    // Lets mock tests verify the cache merge when the real API omits creator metadata.
+    if (shouldStripCreatorFromStatusMock()) {
+      const partial = { ...updated }
+      delete partial.createdByName
+      delete partial.createdByRole
+      delete partial.createdByAvatarUrl
+      return partial
+    }
     return updated
   },
   async publish(id, workspaceId, localDate) {
@@ -244,6 +255,21 @@ function findPolicy(policies: Policy[], id: string, workspaceId: string) {
   if (!policy) throw new Error('This policy could not be found. Refresh the page and try again.')
   return policy
 }
+function shouldStripCreatorFromStatusMock() {
+  try { return Boolean(window.sessionStorage.getItem('mock-partial:policy-status')) } catch { return false }
+}
+
+function maybeFailStatusMock() {
+  let failure: string | null
+  try { failure = window.sessionStorage.getItem('mock-fail:policy-status') } catch { return }
+  if (!failure) return
+  if (failure === 'offline') throw new ApiError('Could not reach Zentra. Check your connection and try again.', 0)
+  if (failure === '403') throw new ApiError('You can’t change policies any more. Ask the workspace owner.', 403)
+  if (failure === '404') throw new ApiError('This policy was deleted.', 404)
+  if (failure === '409') throw new ApiError('Only approved policies can be turned on or off.', 409)
+  throw new Error('The server is not responding. Try again in a moment.')
+}
+
 function transition(existing: Policy, changes: Partial<Policy>) {
   const updated: Policy = { ...existing, ...changes, updatedAt: new Date().toISOString() }
   writeLocalPolicies(readLocalPolicies().map((policy) => policy.id === existing.id ? updated : policy))

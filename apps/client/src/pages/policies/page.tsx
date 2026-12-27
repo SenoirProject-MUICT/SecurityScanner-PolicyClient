@@ -9,18 +9,26 @@ import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { StarterPolicyPicker } from '@/components/starter-policy-picker'
 import type { PolicyStarter } from '@/constants/policy-starters'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
+import { useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '@/libs/api/client'
+import { useOffline } from '@/libs/hooks/use-offline'
 import { usePolicies } from '@/libs/policies/hooks'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
-import type { Policy, PolicyDraftInput } from '@/libs/policies'
+import { formatFullDateKey } from '@/libs/policies/library'
+import { toDateKey, type Policy, type PolicyDraftInput, type PolicyToggleStatus } from '@/libs/policies'
+import { workspaceQueryKeys } from '@/libs/workspaces/query-keys'
 
 export function PoliciesPage() {
-  const { policies, isLoading, error, refetch, create, update, remove, refetchPolicies } = usePolicies()
+  const queryClient = useQueryClient()
+  const { policies, isLoading, error, refetch, create, update, remove, setStatusIfChanged, pendingStatusById, refetchPolicies } = usePolicies()
   const navigate = useWorkspaceNavigate()
   const { role } = useWorkspaceRole()
+  const offline = useOffline()
   const canEdit = canWritePolicies(role)
   const canDelete = canDeletePolicies(role)
   const canCreate = canCreatePolicy(role)
   const canReview = canChangePolicyStatus(role)
+  const canToggle = canChangePolicyStatus(role)
   const [openedHere, setEditorOpen] = useState(false)
   const [starterPickerOpen, setStarterPickerOpen] = useState(false)
   const [starter, setStarter] = useState<PolicyStarter | undefined>()
@@ -122,8 +130,64 @@ export function PoliciesPage() {
     }
   }
 
+  async function toggleStatus(policy: Policy, target: PolicyToggleStatus, options?: { isUndo?: boolean }) {
+    if (!canToggle) return
+    const displayName = formatPolicyDisplayName(policy.name)
+    try {
+      const result = await setStatusIfChanged(policy.id, target)
+      if (result.outcome === 'busy' || result.outcome === 'skipped') return
+      if (result.outcome === 'deleted') {
+        toast.error('This policy was deleted.', { description: displayName })
+        return
+      }
+      const updated = result.policy
+      const turningOn = target === 'active'
+      if (options?.isUndo) {
+        toast.success(turningOn ? 'Policy turned on' : 'Policy turned off', { description: displayName })
+        return
+      }
+      const startsLater = turningOn && updated.effectiveFrom && updated.effectiveFrom > toDateKey(new Date())
+      const title = startsLater
+        ? `Policy turned on. It starts on ${formatFullDateKey(updated.effectiveFrom!)}.`
+        : turningOn
+          ? 'Policy turned on'
+          : 'Policy turned off'
+      const undoTarget: PolicyToggleStatus = turningOn ? 'inactive' : 'active'
+      toast.success(title, {
+        description: displayName,
+        duration: 10_000,
+        action: {
+          label: 'Undo',
+          onClick: () => void toggleStatus(updated, undoTarget, { isUndo: true }),
+        },
+      })
+    } catch (cause) {
+      const status = cause instanceof ApiError ? cause.status : undefined
+      if (status === 409) {
+        toast.error(target === 'active' ? 'Not turned on. It needs approval first.' : 'Not turned off. It needs approval first.', {
+          description: displayName,
+          action: { label: 'Open', onClick: () => navigate(`/policies/${policy.id}`) },
+        })
+        return
+      }
+      if (status === 403) {
+        toast.error('You can’t change policies any more. Ask the workspace owner.', { description: displayName })
+        void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.all() })
+        return
+      }
+      if (status === 404) {
+        toast.error('This policy was deleted.', { description: displayName })
+        return
+      }
+      toast.error(target === 'active' ? 'Still off. Couldn’t save the change.' : 'Still on. Couldn’t save the change.', {
+        description: displayName,
+        action: { label: 'Try again', onClick: () => void toggleStatus(policy, target, options) },
+      })
+    }
+  }
+
   return <>
-    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={openBlankEditor} onOpenStarters={canCreate ? () => setStarterPickerOpen(true) : undefined} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} canReview={canReview} onEdit={setEditing} onDelete={requestDelete} />
+    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={openBlankEditor} onOpenStarters={canCreate ? () => setStarterPickerOpen(true) : undefined} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} canToggle={canToggle} canReview={canReview} offline={offline} pendingStatusById={pendingStatusById} onEdit={setEditing} onDelete={requestDelete} onToggleStatus={(policy, next) => void toggleStatus(policy, next)} />
     <StarterPolicyPicker open={canCreate && starterPickerOpen} onOpenChange={setStarterPickerOpen} onSelect={selectStarter} />
     {/* One editor at a time: each one registers a router blocker for unsaved changes. */}
     {editing
