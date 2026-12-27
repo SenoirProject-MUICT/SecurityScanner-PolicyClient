@@ -20,7 +20,7 @@ async function open(team: import('../support/fixtures').Team) {
 }
 
 test.describe('Workspace settings > Notifications', () => {
-  test('is reachable from the menu without a Soon marker and lists the nine events @smoke', async ({ team }) => {
+  test('is reachable from the menu without a Soon marker and lists the ten events @smoke', async ({ team }) => {
     const page = await team.as('owner')
     await page.goto(settingsPath(team.workspaceId))
     const link = sectionLink(page, 'Notifications')
@@ -28,7 +28,7 @@ test.describe('Workspace settings > Notifications', () => {
     await link.click()
     await expect(page).toHaveURL(/section=notifications$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible()
-    await expect(page.getByRole('group').filter({ has: page.getByRole('switch') })).toHaveCount(9)
+    await expect(page.getByRole('group').filter({ has: page.getByRole('switch') })).toHaveCount(10)
   })
 
   test('resolves each event against its defaults @regression', async ({ team }) => {
@@ -83,6 +83,43 @@ test.describe('Workspace settings > Notifications', () => {
     await sendSwitch(page, 'GitHub sync fails').check()
     await expect(roleBox(page, 'GitHub sync fails', 'Owner')).toBeChecked()
     await expect(roleBox(page, 'GitHub sync fails', 'Security admin')).toBeChecked()
+  })
+
+  test('the end-date reminder row explains who gets it, keeps the author, and locks Reviewers @regression', async ({ team }) => {
+    const page = await open(team)
+    const label = 'A policy is about to end'
+    const reminder = group(page, label)
+    await expect(reminder).toBeVisible()
+    await expect(sendSwitch(page, label)).toBeChecked()
+    await expect(roleBox(page, label, 'Owner')).toBeChecked()
+    await expect(roleBox(page, label, 'Security admin')).toBeChecked()
+    await expect(roleBox(page, label, 'Reviewer')).toBeDisabled()
+    await expect(roleBox(page, label, 'Reviewer')).not.toBeChecked()
+    await expect(reminder).toContainText('Not available for Reviewer')
+    await expect(page.getByText('policy ending soon', { exact: true })).toHaveCount(0)
+  })
+
+  test('the end-date reminder tooltip says when it is sent and that the author still gets it @a11y', async ({ team }) => {
+    const page = await open(team)
+    await focusByKeyboard(page, group(page, 'A policy is about to end').getByRole('button', { name: 'About A policy is about to end' }))
+    const tip = page.getByRole('tooltip').filter({ hasText: 'Sent 14 days and 1 day before a policy ends.' })
+    await expect(tip).toBeVisible()
+    await expect(tip).toContainText('The person who wrote it always gets it, unless they turned off workspace notifications.')
+  })
+
+  test('turning off the end-date reminder saves it off for Owner and Security admin only @regression', async ({ team }) => {
+    const page = await open(team)
+    const label = 'A policy is about to end'
+    await sendSwitch(page, label).uncheck()
+    await expect(roleBox(page, label, 'Owner')).toBeChecked()
+    await expect(roleBox(page, label, 'Security admin')).toBeChecked()
+    await expect(roleBox(page, label, 'Security admin')).toBeDisabled()
+    await save(page).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
+    const stored = await readLocal<Record<string, Record<string, { enabled: boolean; roles: string[] }>>>(page, RULES_KEY)
+    expect(Object.values(stored)[0]['workspace.policy_ending_soon']).toEqual({ enabled: false, roles: ['owner', 'security_admin'] })
+    await page.reload()
+    await expect(sendSwitch(page, label)).not.toBeChecked()
   })
 
   test('an enabled event with nobody chosen blocks Save and points at the event @regression', async ({ team }) => {

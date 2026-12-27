@@ -57,6 +57,7 @@ const CATALOGUE: Array<Pick<WorkspaceRule, 'type' | 'allowedRoles' | 'defaultRol
   { type: 'workspace.pr_needs_attention', allowedRoles: EVERYONE, defaultRoles: ADMINS },
   { type: 'workspace.pr_opened', allowedRoles: EVERYONE, defaultRoles: [] },
   { type: 'workspace.policy_changed', allowedRoles: EVERYONE, defaultRoles: [] },
+  { type: 'workspace.policy_ending_soon', allowedRoles: ADMINS, defaultRoles: ADMINS },
 ]
 
 /** A test can hold a named request back, fail it or forbid it in this tab only (sessionStorage `mock-<flag>:<name>`). */
