@@ -1,5 +1,7 @@
-"""Policy read confirmations ("I have read this", KAN-79)."""
+"""Policy read confirmations and request/remind messages ("I have read this", KAN-79, KAN-84)."""
 
+import logging
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -13,7 +15,17 @@ from policydesk_api.core.permissions import (
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import policies as policy_repo
 from policydesk_api.repositories import policy_reading as reading_repo
+from policydesk_api.services import notifications
 from policydesk_api.services.avatars import add_avatar_urls
+
+logger = logging.getLogger("policydesk.api.policy_reading")
+
+EVENT_TYPE = "workspace.policy_read_required"
+TITLE_LIMIT = 140
+REQUEST_PREFIX = "Please read “"
+REQUEST_SUFFIX = "” and confirm"
+REMINDER_PREFIX = "Reminder: please read “"
+REMINDER_SUFFIX = "”"
 
 POLICY_NOT_FOUND = "This policy could not be found. Refresh the page and try again."
 MANAGE_READ_CONFIRMATIONS = (
@@ -22,6 +34,188 @@ MANAGE_READ_CONFIRMATIONS = (
 VIEW_READ_CONFIRMATIONS = (
     "Only a security admin or the owner can see who has confirmed reading this policy."
 )
+REMIND_READ_CONFIRMATIONS = (
+    "Only a security admin or the owner can remind people to read this policy."
+)
+REMINDED_TODAY = "Reminded today. You can remind them again tomorrow."
+
+
+def _format_title(name: str, prefix: str, suffix: str) -> str:
+    clean = " ".join((name or "").split()) or "Untitled policy"
+    max_length = max(TITLE_LIMIT - len(prefix) - len(suffix), 1)
+    if len(clean) > max_length:
+        clean = clean[: max_length - 1].rstrip() + "…"
+    return f"{prefix}{clean}{suffix}"
+
+
+def format_request_title(name: str) -> str:
+    """Request title matching the approved plan, kept within the 140-character DB limit."""
+    return _format_title(name, REQUEST_PREFIX, REQUEST_SUFFIX)
+
+
+def format_reminder_title(name: str) -> str:
+    """Reminder title matching the approved plan, kept within the 140-character DB limit."""
+    return _format_title(name, REMINDER_PREFIX, REMINDER_SUFFIX)
+
+
+def request_key(policy_id: str, version: int) -> str:
+    """Deduplication key unique per policy and read-confirmation version."""
+    return f"policy-read:{policy_id}:{version}"
+
+
+def reminder_key(policy_id: str, version: int, reminded_at: str) -> str:
+    """Deduplication key scoped to one claimed reminder round."""
+    stamp = int(datetime.fromisoformat(reminded_at).astimezone(UTC).timestamp())
+    return f"policy-read-remind:{policy_id}:{version}:{stamp}"
+
+
+def _clean_policy_name(name: str) -> str:
+    return " ".join((name or "").split()) or "Untitled policy"
+
+
+def request_reads_for_policy(policy: dict | None, *, actor_id: str | None = None) -> int:
+    """Send one request message to every unconfirmed active member for an active required policy.
+
+    Never raises: a failed message must not undo the policy change that caused it.
+    """
+    if (
+        not policy
+        or not policy.get("read_confirmation_required")
+        or policy.get("status") != "active"
+    ):
+        return 0
+    try:
+        admin = get_admin_client()
+        workspace_id = policy["workspace_id"]
+        policy_id = policy["id"]
+        version = int(policy.get("read_confirmation_version") or 1)
+        members = reading_repo.list_active_member_rows(admin, workspace_id)
+        confirmed = reading_repo.list_confirmed_user_ids(admin, workspace_id, policy_id, version)
+        recipients = [
+            member["user_id"]
+            for member in members
+            if member.get("user_id") and member["user_id"] not in confirmed
+        ]
+        if not recipients:
+            return 0
+        name = _clean_policy_name(str(policy.get("name") or ""))
+        return notifications.notify_many(
+            recipients,
+            EVENT_TYPE,
+            {"policy_id": policy_id, "policy": name, "version": version},
+            workspace_id=workspace_id,
+            actor_id=actor_id,
+            dedupe_key=request_key(policy_id, version),
+            title=format_request_title(name),
+        )
+    except Exception:
+        logger.exception(
+            "Read confirmation request failed policy_id=%s workspace_id=%s",
+            policy.get("id"),
+            policy.get("workspace_id"),
+        )
+        return 0
+
+
+def request_reads_for_policies(
+    workspace_id: str, policy_ids: list[str], *, actor_id: str | None = None
+) -> int:
+    """Send request messages for newly active policies, loading active members once.
+
+    Never raises.
+    """
+    if not policy_ids:
+        return 0
+    try:
+        admin = get_admin_client()
+        policies = [
+            policy
+            for policy in reading_repo.list_required_active_policy_rows(
+                admin, workspace_id, policy_ids
+            )
+            if policy.get("status") == "active" and policy.get("read_confirmation_required")
+        ]
+        if not policies:
+            return 0
+        member_ids = [
+            member["user_id"]
+            for member in reading_repo.list_active_member_rows(admin, workspace_id)
+            if member.get("user_id")
+        ]
+        if not member_ids:
+            return 0
+        sent = 0
+        for policy in policies:
+            policy_id = policy["id"]
+            version = int(policy.get("read_confirmation_version") or 1)
+            confirmed = reading_repo.list_confirmed_user_ids(
+                admin, workspace_id, policy_id, version
+            )
+            recipients = [uid for uid in member_ids if uid not in confirmed]
+            if not recipients:
+                continue
+            name = _clean_policy_name(str(policy.get("name") or ""))
+            sent += notifications.notify_many(
+                recipients,
+                EVENT_TYPE,
+                {"policy_id": policy_id, "policy": name, "version": version},
+                workspace_id=workspace_id,
+                actor_id=actor_id,
+                dedupe_key=request_key(policy_id, version),
+                title=format_request_title(name),
+            )
+        return sent
+    except Exception:
+        logger.exception(
+            "Bulk read confirmation requests failed workspace_id=%s",
+            workspace_id,
+        )
+        return 0
+
+
+def request_reads_for_member(workspace_id: str, user_id: str) -> int:
+    """Ask a newly active member to read every active required policy they have not confirmed.
+
+    Never raises.
+    """
+    try:
+        admin = get_admin_client()
+        policies = [
+            policy
+            for policy in reading_repo.list_required_active_policy_rows(admin, workspace_id)
+            if policy.get("status") == "active" and policy.get("read_confirmation_required")
+        ]
+        if not policies:
+            return 0
+        latest_by_policy = _latest_by_key(
+            reading_repo.list_my_confirmation_rows(admin, workspace_id, user_id),
+            "policy_id",
+        )
+        sent = 0
+        for policy in policies:
+            policy_id = policy["id"]
+            version = int(policy.get("read_confirmation_version") or 1)
+            latest = latest_by_policy.get(policy_id)
+            if latest and int(latest.get("policy_version") or 0) == version:
+                continue
+            name = _clean_policy_name(str(policy.get("name") or ""))
+            if notifications.notify(
+                user_id,
+                EVENT_TYPE,
+                {"policy_id": policy_id, "policy": name, "version": version},
+                workspace_id=workspace_id,
+                dedupe_key=request_key(policy_id, version),
+                title=format_request_title(name),
+            ):
+                sent += 1
+        return sent
+    except Exception:
+        logger.exception(
+            "Member read confirmation requests failed workspace_id=%s user_id=%s",
+            workspace_id,
+            user_id,
+        )
+        return 0
 
 
 def _latest_by_key(rows: list[dict], key: str) -> dict[str, dict]:
@@ -110,6 +304,8 @@ def set_read_confirmation_required(
     )
     if not updated:
         raise HTTPException(status_code=404, detail=POLICY_NOT_FOUND)
+    if required:
+        request_reads_for_policy(updated, actor_id=user.id)
     return {
         "policyId": updated["id"],
         "workspaceId": updated["workspace_id"],
@@ -244,4 +440,75 @@ def list_read_confirmations(user: AuthenticatedUser, workspace_id: str, policy_i
         "totalCount": len(confirmed) + len(pending),
         "confirmed": confirmed,
         "pending": pending,
+    }
+
+
+def remind_read_confirmations(user: AuthenticatedUser, workspace_id: str, policy_id: str) -> dict:
+    """Send a once-a-day reminder to unconfirmed active members. Owner/security admin only."""
+    require_security_admin_or_owner(user.supabase, workspace_id, user.id, REMIND_READ_CONFIRMATIONS)
+    claim = reading_repo.claim_policy_read_reminder(
+        get_admin_client(), workspace_id, policy_id, user.id
+    )
+    outcome = claim.get("result")
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail=POLICY_NOT_FOUND)
+    if outcome == "forbidden":
+        raise HTTPException(status_code=403, detail=REMIND_READ_CONFIRMATIONS)
+    if outcome == "not_required":
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "reason": "not_required",
+                "message": "This policy does not ask people to confirm reading it.",
+            },
+        )
+    if outcome == "not_active":
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "reason": "not_active",
+                "message": "This policy is off. You don't need to confirm.",
+            },
+        )
+    if outcome == "cooldown":
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "reason": "cooldown",
+                "nextRemindAt": claim.get("next_remind_at"),
+                "message": REMINDED_TODAY,
+            },
+        )
+    if outcome == "nobody_pending":
+        return {
+            "policyId": policy_id,
+            "workspaceId": workspace_id,
+            "readConfirmationVersion": int(claim.get("read_confirmation_version") or 1),
+            "remindedCount": 0,
+            "pendingCount": 0,
+            "nextRemindAt": claim.get("next_remind_at"),
+        }
+    if outcome != "claimed":
+        raise HTTPException(status_code=500, detail="Couldn’t send the reminder. Try again.")
+
+    version = int(claim.get("read_confirmation_version") or 1)
+    pending_ids = [uid for uid in (claim.get("pending_user_ids") or []) if uid]
+    name = _clean_policy_name(str(claim.get("policy_name") or ""))
+    reminded_at = str(claim["reminded_at"])
+    sent = notifications.notify_many(
+        pending_ids,
+        EVENT_TYPE,
+        {"policy_id": policy_id, "policy": name, "version": version, "reminder": True},
+        workspace_id=workspace_id,
+        actor_id=user.id,
+        dedupe_key=reminder_key(policy_id, version, reminded_at),
+        title=format_reminder_title(name),
+    )
+    return {
+        "policyId": policy_id,
+        "workspaceId": workspace_id,
+        "readConfirmationVersion": version,
+        "remindedCount": sent,
+        "pendingCount": len(pending_ids),
+        "nextRemindAt": claim.get("next_remind_at"),
     }

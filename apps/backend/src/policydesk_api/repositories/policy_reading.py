@@ -94,11 +94,75 @@ def set_read_confirmation_required(
         )
         .eq("id", policy_id)
         .eq("workspace_id", workspace_id)
-        .select("id,workspace_id,read_confirmation_required,read_confirmation_version")
+        .select("id,workspace_id,name,status,read_confirmation_required,read_confirmation_version")
         .maybe_single()
         .execute()
     )
     return response.data if response is not None else None
+
+
+def list_confirmed_user_ids(
+    admin: Any, workspace_id: str, policy_id: str, policy_version: int
+) -> set[str]:
+    """User ids that already confirmed ``policy_version`` of one policy in ``workspace_id``."""
+    rows = fetch_all_rows_by_id(
+        lambda: (
+            admin.table("policy_read_confirmations")
+            .select("id,user_id")
+            .eq("workspace_id", workspace_id)
+            .eq("policy_id", policy_id)
+            .eq("policy_version", policy_version)
+        )
+    )
+    return {row["user_id"] for row in rows if row.get("user_id")}
+
+
+def list_required_active_policy_rows(
+    admin: Any, workspace_id: str, policy_ids: list[str] | None = None
+) -> list[dict]:
+    """Active policies in ``workspace_id`` that require read confirmation."""
+    columns = "id,workspace_id,name,status,read_confirmation_required,read_confirmation_version"
+    if policy_ids is None:
+        return fetch_all_rows_by_id(
+            lambda: (
+                admin.table("policies")
+                .select(columns)
+                .eq("workspace_id", workspace_id)
+                .eq("status", "active")
+                .eq("read_confirmation_required", True)
+            )
+        )
+    unique_ids = sorted({policy_id for policy_id in policy_ids if policy_id})
+    rows: list[dict] = []
+    for offset in range(0, len(unique_ids), 50):
+        batch = unique_ids[offset : offset + 50]
+        rows.extend(
+            admin.table("policies")
+            .select(columns)
+            .eq("workspace_id", workspace_id)
+            .eq("status", "active")
+            .eq("read_confirmation_required", True)
+            .in_("id", batch)
+            .execute()
+            .data
+            or []
+        )
+    return rows
+
+
+def claim_policy_read_reminder(
+    admin: Any, workspace_id: str, policy_id: str, actor_id: str
+) -> dict:
+    response = admin.rpc(
+        "claim_policy_read_reminder",
+        {
+            "p_workspace_id": workspace_id,
+            "p_policy_id": policy_id,
+            "p_actor_id": actor_id,
+        },
+    ).execute()
+    data = response.data
+    return data if isinstance(data, dict) else {}
 
 
 def confirm_policy_read(

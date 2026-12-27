@@ -212,11 +212,48 @@ def notify(
     workspace_id: str | None = None,
     actor_id: str | None = None,
     dedupe_key: str | None = None,
+    title: str | None = None,
     body: str | None = None,
 ) -> bool:
     """Notify one user. True if a row was written; False if it was skipped (unknown type, bad
     input, duplicate) or failed. Never raises."""
-    return _write([user_id], type, data or {}, workspace_id, actor_id, dedupe_key, body=body) > 0
+    return (
+        _write(
+            [user_id],
+            type,
+            data or {},
+            workspace_id,
+            actor_id,
+            dedupe_key,
+            title=title,
+            body=body,
+        )
+        > 0
+    )
+
+
+def notify_many(
+    user_ids: list[str],
+    type: str,
+    data: dict[str, Any] | None = None,
+    *,
+    workspace_id: str | None = None,
+    actor_id: str | None = None,
+    dedupe_key: str | None = None,
+    title: str | None = None,
+    body: str | None = None,
+) -> int:
+    """Notify many users in one batched write. Never raises."""
+    return _write(
+        user_ids,
+        type,
+        data or {},
+        workspace_id,
+        actor_id,
+        dedupe_key,
+        title=title,
+        body=body,
+    )
 
 
 def notify_workspace(
@@ -323,6 +360,7 @@ def _write(
     actor_id: str | None,
     dedupe_key: str | None,
     *,
+    title: str | None = None,
     body: str | None = None,
 ) -> int:
     try:
@@ -331,10 +369,11 @@ def _write(
             raise ValueError(f"unknown notification type {type}")
         if not user_ids:
             return 0
-        users = [str(UUID(user_id)) for user_id in user_ids]
+        users = list(dict.fromkeys(str(UUID(user_id)) for user_id in user_ids))
         workspace = str(UUID(workspace_id)) if workspace_id else None
         actor = str(UUID(actor_id)) if actor_id else None
-        title, default_body, link = render(kind, {**data, "workspace_id": workspace or ""})
+        default_title, default_body, link = render(kind, {**data, "workspace_id": workspace or ""})
+        rendered_title = default_title if title is None else " ".join(title.split())
         rendered_body = default_body if body is None else body
         if link is not None and not LINK_PATTERN.match(link):
             raise ValueError(f"link is not an app-relative path: {link!r}")
@@ -353,7 +392,7 @@ def _write(
                 "workspace_id": workspace,
                 "category": kind.category,
                 "type": type,
-                "title": title,
+                "title": rendered_title,
                 "body": rendered_body,
                 "link": link,
                 "actor_id": actor,

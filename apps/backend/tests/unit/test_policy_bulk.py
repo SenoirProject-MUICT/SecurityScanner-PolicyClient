@@ -83,6 +83,7 @@ def bulk_rows(monkeypatch):
     monkeypatch.setattr(policies, "require_security_admin_or_owner", lambda *_: None)
     monkeypatch.setattr(policies, "get_admin_client", object)
     monkeypatch.setattr(policies.repository, "get_bulk_policy_rows", lambda *_: rows)
+    monkeypatch.setattr(policies.policy_reading, "request_reads_for_policies", lambda *_, **__: 0)
     return rows
 
 
