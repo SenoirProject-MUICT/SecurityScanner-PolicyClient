@@ -25,6 +25,7 @@ from policydesk_api.schemas.policy_reading import (
     PolicyReadConfirmationStateResponse,
     PolicyReadConfirmInput,
     PolicyReadConfirmResponse,
+    PolicyReadRemindResponse,
 )
 from policydesk_api.services import policies as service
 from policydesk_api.services import policy_export
@@ -265,3 +266,15 @@ def list_policy_read_confirmations(
     workspace_id: Annotated[UUID, Query()],
 ) -> dict:
     return reading_service.list_read_confirmations(user, str(workspace_id), str(policy_id))
+
+
+@router.post(
+    "/{policy_id}/read-confirmations/remind",
+    response_model=PolicyReadRemindResponse,
+)
+def remind_policy_read_confirmations(
+    policy_id: UUID,
+    user: CurrentUser,
+    workspace_id: Annotated[UUID, Query()],
+) -> dict:
+    return reading_service.remind_read_confirmations(user, str(workspace_id), str(policy_id))

@@ -34,14 +34,18 @@ class _ServiceClient(Client):
 
 
 @lru_cache
-def get_admin_client() -> Client:
+def get_admin_client(*, session_check: bool = False) -> Client:
     settings = get_settings()
     if not settings.supabase_url or not settings.supabase_service_role_key:
         raise RuntimeError(
             "Supabase URL and service role key are required for workspace administration."
         )
+    # Cache a separate pool for the lookup on every authenticated request.
+    options = ClientOptions(auto_refresh_token=False, persist_session=False)
+    if session_check:
+        options.postgrest_client_timeout = 3
     return _ServiceClient.create(
         settings.supabase_url,
         settings.supabase_service_role_key,
-        options=ClientOptions(auto_refresh_token=False, persist_session=False),
+        options=options,
     )

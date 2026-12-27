@@ -34,6 +34,11 @@ export const mockAuthService: AuthService = {
       failedSignInAttempts.set(normalizedEmail, (failedSignInAttempts.get(normalizedEmail) ?? 0) + 1)
       throw new Error('Enter a valid email and a password with at least 6 characters.')
     }
+    // The API's answer for a right password on an address that is not confirmed yet.
+    if (normalizedEmail.startsWith('unconfirmed')) {
+      failedSignInAttempts.set(normalizedEmail, (failedSignInAttempts.get(normalizedEmail) ?? 0) + 1)
+      throw new ApiError('Confirm your email address first, then sign in.', 400)
+    }
     const user = normalizedEmail === demoUser.email ? demoUser : {
       id: `mock-${simpleHash(normalizedEmail)}`,
       email: normalizedEmail,
