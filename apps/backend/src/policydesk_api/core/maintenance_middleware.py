@@ -16,7 +16,7 @@ def _is_allowlisted(method: str, path: str) -> bool:
     if not path.startswith(prefix):
         return True
     rel = path[len(prefix) :] or "/"
-    if rel == "/health":
+    if rel in {"/health", "/health/ready"}:
         return True
     if method == "GET" and rel == "/maintenance":
         return True

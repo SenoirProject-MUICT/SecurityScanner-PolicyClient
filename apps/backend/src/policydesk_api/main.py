@@ -7,6 +7,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.requests import Request
 from fastapi.responses import JSONResponse
 from postgrest.exceptions import APIError
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from policydesk_api.api.api_key_auth import release_unused_quota
 from policydesk_api.api.v1.router import api_router
@@ -30,10 +31,16 @@ _POSTGREST_ERROR_MAP: dict[str, tuple[int, str]] = {
     "PGRST116": (404, "The requested resource could not be found."),
 }
 
+# A server does not publish its API documentation pages.
+_on_server = settings.install_kind == "server"
+
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
     description="Application API for Zentra workflows.",
+    docs_url=None if _on_server else "/docs",
+    redoc_url=None if _on_server else "/redoc",
+    openapi_url=None if _on_server else "/openapi.json",
 )
 
 
@@ -138,3 +145,8 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=settings.api_prefix)
+
+# Added last, so outermost: everything inside sees the visitor's address and scheme as the web
+# server reports them. From any other peer these headers are ignored.
+if settings.trusted_web_server:
+    app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=[settings.trusted_web_server])

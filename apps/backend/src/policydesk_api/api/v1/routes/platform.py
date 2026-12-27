@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from policydesk_api.api.dependencies import AuthenticatedUser, CurrentUser, PlatformOwner
 from policydesk_api.api.v1.routes.auth import CREDENTIAL_REJECTIONS, discard_session, verify_sign_in
+from policydesk_api.core.config import get_settings
 from policydesk_api.repositories import platform_setup as repository
 from policydesk_api.schemas.repository import StartPlatformGithubAppInput
 from policydesk_api.schemas.update import StartUpdateInput
@@ -96,6 +97,21 @@ def get_platform_me(user: CurrentUser) -> dict:
     return {
         "isPlatformOwner": owner is not None and owner == user.id,
         "setupCompleted": owner is not None,
+    }
+
+
+@router.get("/server")
+def get_server(user: PlatformOwner) -> dict:
+    """How this copy is installed and the addresses it is reached at."""
+    settings = get_settings()
+    return {
+        "installKind": settings.install_kind,
+        "connection": settings.connection,
+        "appUrl": settings.app_base_url.rstrip("/"),
+        "apiUrl": settings.api_base_url.rstrip("/") + settings.api_prefix,
+        "githubApp": github_app_setup.public_addresses(
+            settings.app_base_url, settings.api_base_url
+        ),
     }
 
 

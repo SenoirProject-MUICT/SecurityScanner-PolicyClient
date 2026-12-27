@@ -247,6 +247,62 @@ def test_a_local_api_gets_no_webhook(world, settings_env):
     assert "hook_attributes" not in world.start()["manifest"]
 
 
+@pytest.mark.parametrize(
+    ("connection", "setting", "webhook"),
+    [
+        # Not a server: an HTTPS address gets a webhook unless the setting turns it off.
+        (None, None, True),
+        (None, "true", True),
+        (None, "false", False),
+        # A server: on by default only with an automatic certificate.
+        ("auto", None, True),
+        ("auto", "true", True),
+        ("auto", "false", False),
+        ("files", None, False),
+        ("files", "true", True),
+        ("files", "false", False),
+        ("proxy", None, False),
+        ("proxy", "true", True),
+        ("proxy", "false", False),
+        # GitHub cannot deliver to Zentra's own certificate or to plain HTTP.
+        ("own", None, False),
+        ("own", "true", False),
+        ("own", "false", False),
+        ("http", None, False),
+        ("http", "true", False),
+        ("http", "false", False),
+    ],
+)
+def test_the_webhook_follows_the_setting_and_the_connection_type(
+    world, settings_env, connection, setting, webhook
+):
+    values = {} if setting is None else {"github_webhooks": setting}
+    if connection:
+        scheme = "http" if connection == "http" else "https"
+        values |= {
+            "install_kind": "server",
+            "connection": connection,
+            "trusted_web_server": "172.30.0.2",
+            "app_base_url": f"{scheme}://app.test",
+            "api_base_url": f"{scheme}://api.test",
+        }
+    settings_env(**values)
+
+    manifest = world.start()["manifest"]
+
+    assert ("hook_attributes" in manifest) is webhook
+    assert ("default_events" in manifest) is webhook
+
+
+@pytest.mark.parametrize(
+    "address", ["http://localhost:8000", "https://localhost", "http://api.test"]
+)
+def test_the_setting_cannot_make_an_unreachable_webhook(world, settings_env, address):
+    settings_env(github_webhooks="true", api_base_url=address)
+
+    assert "hook_attributes" not in world.start()["manifest"]
+
+
 @pytest.mark.parametrize("organization", [None, "", "-bad", "a b", "a/../b", "x" * 40, "ev?il=1"])
 def test_start_rejects_a_bad_organization_name(world, organization):
     with pytest.raises(HTTPException) as refused:
