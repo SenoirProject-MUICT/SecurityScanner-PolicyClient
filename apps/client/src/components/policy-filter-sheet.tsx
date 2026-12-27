@@ -269,7 +269,7 @@ export function PolicyFilterSheet({
               Clear all
             </button>
           )}
-          <Button
+          <Button size="page"
             type="button"
             className="primary-action policy-filter-apply"
             onClick={() => handleOpenChange(false)}

@@ -411,7 +411,7 @@ export function LabelsPage() {
   }
   const windowProps = { entry: dialogEntry, isSaving: dialog?.isSaving ?? false, error: dialog?.error ?? '', finalFocus: dialogFocus, onClose: () => { if (!dialog?.isSaving) changeDialog({ open: false }) } }
 
-  const newLabelButton = <Button id="labels-new" className={`primary-action library-new${narrow ? ' labels-new-round' : ''}`} aria-label="New label" onClick={() => setEditor({ mode: 'create' })}><Plus aria-hidden="true" />{!narrow && 'New label'}</Button>
+  const newLabelButton = <Button size="page" id="labels-new" className={`primary-action library-new${narrow ? ' labels-new-round' : ''}`} aria-label="New label" onClick={() => setEditor({ mode: 'create' })}><Plus aria-hidden="true" />{!narrow && 'New label'}</Button>
 
   // Wide, the form takes the right half; narrow, it is a sheet over whatever is on screen.
   const formProps = { sheet: narrow, onCancel: cancelEditor, onOpenExisting: openExisting }

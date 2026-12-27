@@ -201,7 +201,7 @@ export function OverviewPage() {
     <div className="ov-header-actions">
       <PeriodControl value={periodDays} onChange={changePeriod} />
       {canCreate && <span className="section-heading ov-create-wrap">
-        <Button className="primary-action ov-create" aria-label="Create policy" onClick={() => { setStarter(undefined); setEditorOpen(true) }}><Plus aria-hidden="true" data-icon="inline-start" /><span className="ov-create-label">Create policy</span></Button>
+        <Button size="page" className="primary-action ov-create" aria-label="Create policy" onClick={() => { setStarter(undefined); setEditorOpen(true) }}><Plus aria-hidden="true" data-icon="inline-start" /><span className="ov-create-label">Create policy</span></Button>
       </span>}
     </div>
   </header>

@@ -146,7 +146,7 @@ export function JoinCodes() {
         <SelectTrigger aria-label="Code expires after" className="team-expiry"><SelectValue /></SelectTrigger>
         <SelectContent alignItemWithTrigger={false} side="top">{Object.entries(expiryNames).map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}</SelectContent>
       </Select>
-      <Button ref={createRef} className="primary-action" focusableWhenDisabled disabled={creating} onClick={() => void create()}>{creating ? 'Creating…' : <><Plus data-icon="inline-start" /> Create join code</>}</Button>
+      <Button size="page" ref={createRef} className="primary-action" focusableWhenDisabled disabled={creating} onClick={() => void create()}>{creating ? 'Creating…' : <><Plus data-icon="inline-start" /> Create join code</>}</Button>
     </div>
     {/* Keep the confirmation inside the dialog or sheet so Base UI can manage the modal stack. */}
     <AlertDialog open={Boolean(revokeTarget)} onOpenChange={(next) => { if (!next && !revoking) setRevokeTarget(null) }}>

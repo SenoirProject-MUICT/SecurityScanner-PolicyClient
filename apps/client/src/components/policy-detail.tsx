@@ -247,8 +247,8 @@ export function PolicyStatusBar({ policy, view, offline, isStatusUpdating, isBus
     <div className="policy-status-control">
       {control.kind === 'switch' && <Switch checked={saving ? policy.status !== 'active' : control.checked} disabled={disabled} aria-label="Applies to AI checks" aria-describedby="policy-status-description" onCheckedChange={onToggle} />}
       {control.kind === 'edit-dates' && <Button variant="outline" disabled={disabled} onClick={onEdit}>Edit dates</Button>}
-      {control.kind === 'publish' && <Button className="primary-action" disabled={disabled} onClick={onPublish}><Upload data-icon="inline-start" /> Publish</Button>}
-      {control.kind === 'submit' && <Button className="primary-action" disabled={disabled} onClick={onSubmit}><Send data-icon="inline-start" /> {control.label}</Button>}
+      {control.kind === 'publish' && <Button size="page" className="primary-action" disabled={disabled} onClick={onPublish}><Upload data-icon="inline-start" /> Publish</Button>}
+      {control.kind === 'submit' && <Button size="page" className="primary-action" disabled={disabled} onClick={onSubmit}><Send data-icon="inline-start" /> {control.label}</Button>}
       {control.kind === 'retry' && <Button variant="outline" onClick={onRetrySettings}>Try again</Button>}
       {control.kind === 'decide' && <div className="policy-status-buttons">
         <Button variant="outline" className="approval-reject" disabled={disabled} onClick={onReject}>Reject…</Button>

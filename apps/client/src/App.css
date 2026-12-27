@@ -369,7 +369,8 @@ button { -webkit-tap-highlight-color: transparent; }
 .section-heading h1 { margin: 0; color: var(--text-primary); font-size: clamp(26px, 3vw, 34px); font-weight: 600; letter-spacing: -1.3px; line-height: 1.15; }
 .section-description { max-width: 620px; margin: 8px 0 0; color: var(--text-muted); font-size: 14px; line-height: 1.55; }
 .section-action { display: flex; flex: 0 0 auto; align-items: center; }
-.primary-action { height: 36px; gap: 7px; padding: 0 13px; color: #fff; background: #3c7655; border: 1px solid #3c7655; border-radius: 8px; box-shadow: 0 2px 4px rgb(42 82 57 / 8%); font-size: 12px; font-weight: 500; }
+/* Colour only: the Button `size` decides how big it is. */
+.primary-action { color: #fff; background: #3c7655; border: 1px solid #3c7655; box-shadow: 0 2px 4px rgb(42 82 57 / 8%); }
 .primary-action:hover { background: var(--green-dark); }
 .app-footer { display: flex; width: min(100% - 56px, 1260px); min-height: 48px; align-items: center; justify-content: space-between; gap: 18px; margin: 0 auto; color: var(--text-muted); border-top: 1px solid var(--line); font-size: 12px; }
 .app-footer > span, .app-footer a { display: inline-flex; align-items: center; gap: 7px; }
@@ -517,7 +518,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .draft-tags .skill-chip button { display: grid; width: 13px; height: 13px; place-items: center; padding: 0; color: var(--text-muted); background: transparent; border: 0; cursor: pointer; }
 .draft-actions { display: flex; align-items: center; gap: 7px; padding-top: 3px; border-top: 1px solid var(--border-subtle); }
 .draft-actions .primary-action { height: 31px; font-size: 12px; }
-.draft-actions > button:last-child { height: 30px; gap: 5px; padding: 0 8px; color: var(--text-muted); font-size: 11px; }
+.draft-actions > button:last-child { height: 31px; gap: 5px; padding: 0 8px; color: var(--text-muted); font-size: 12px; }
 .assistant-disclaimer { display: block; margin-top: 8px; color: var(--text-muted); font-size: 10px; line-height: 1.5; }
 .saved-message { align-items: center; padding: 10px 12px; background: var(--success-surface); border: 1px solid var(--border-default); border-radius: 9px; }
 .saved-message .assistant-message-avatar { color: var(--success-text); background: var(--success-surface); }

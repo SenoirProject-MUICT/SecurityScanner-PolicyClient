@@ -266,7 +266,7 @@ export function PoliciesSection({
         actions={!isLoading && !loadError && canCreate && !isEmptyLibrary && (
           <Button
             className="primary-action library-new"
-            size={isMobile ? 'icon' : 'default'}
+            size={isMobile ? 'icon' : 'page'}
             aria-label="New policy"
             onClick={onCreate}
           >

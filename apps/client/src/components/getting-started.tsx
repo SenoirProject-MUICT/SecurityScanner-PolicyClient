@@ -58,7 +58,7 @@ export function GettingStarted({ workspaceName, isOwner, canCreate, onCreatePoli
           <StepMark />
           <h2>Add your first policy</h2>
           <p>A rule your team agrees to follow.</p>
-          <Button className="primary-action" onClick={() => onCreatePolicy()}><Plus data-icon="inline-start" /> Create policy</Button>
+          <Button size="page" className="primary-action" onClick={() => onCreatePolicy()}><Plus data-icon="inline-start" /> Create policy</Button>
           <details ref={examples}>
             <summary><span>Start from an example</span><ChevronDown aria-hidden="true" /></summary>
             <ul>
