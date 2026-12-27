@@ -157,6 +157,39 @@ def list_policy_label_names(client: Any, workspace_id: str) -> list[str]:
     return [label for row in rows for label in row.get("labels") or []]
 
 
+def get_bulk_policy_rows(client: Any, workspace_id: str, ids: list[str]) -> list[dict]:
+    # Keep PostgREST URLs small and never load the policy bodies.
+    rows = []
+    for start in range(0, len(ids), 50):
+        rows.extend(
+            client.table("policies")
+            .select("id,status,updated_at,effective_from")
+            .eq("workspace_id", workspace_id)
+            .in_("id", ids[start : start + 50])
+            .execute()
+            .data
+        )
+    return rows
+
+
+def apply_policy_changes(
+    client: Any, workspace_id: str, actor_id: str, actor_name: str, changes: list[dict]
+) -> list[dict]:
+    return (
+        client.rpc(
+            "apply_policy_changes",
+            {
+                "p_workspace_id": workspace_id,
+                "p_actor_id": actor_id,
+                "p_actor_name": actor_name,
+                "p_changes": changes,
+            },
+        )
+        .execute()
+        .data
+    )
+
+
 def get_policy_row(client: Any, policy_id: str, workspace_id: str) -> dict | None:
     return _maybe_data(
         client.table("policies")
