@@ -1,14 +1,14 @@
-import json
+from os import getenv
 from pathlib import Path
 
 
 def _read_version() -> str:
-    # The app version lives in one place: package.json at the repository root.
+    if version := getenv("POLICYDESK_APP_VERSION", "").strip().removeprefix("v"):
+        return version
     try:
-        return json.loads((Path(__file__).parents[5] / "package.json").read_text("utf-8"))[
-            "version"
-        ]
-    except (OSError, ValueError, KeyError, IndexError):
+        version = (Path(__file__).parents[5] / "VERSION").read_text("utf-8").strip()
+        return version.removeprefix("v") or "0.0.0"
+    except (OSError, IndexError, UnicodeError):
         return "0.0.0"
 
 

@@ -13,14 +13,14 @@ test.skip(process.platform === 'win32', 'The stand-in Python is a shell script.'
 
 type Copy = { dir: string; app: string; github: Awaited<ReturnType<typeof serveReleases>> }
 
-const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim()
+const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=e2e', '-c', 'user.email=e2e@example.com', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgSign=false', ...args], { cwd, encoding: 'utf8' }).trim()
 
 function write(dir: string, file: string, text: string) {
   mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
   writeFileSync(path.join(dir, file), text)
 }
 
-const manifest = (version: string) => JSON.stringify({ name: 'fixture', private: true, version, scripts: { 'install:all': 'node check-install.mjs', build: 'node -e ""' } }, null, 2)
+const manifest = JSON.stringify({ name: 'fixture', private: true, version: '0.1.0', scripts: { 'install:all': 'node check-install.mjs', build: 'node -e ""' } }, null, 2)
 
 // v0.2.0 is good. v0.3.0 fails to install. v0.4.0 is a tag without a published release.
 async function makeCopy(): Promise<Copy> {
@@ -32,16 +32,15 @@ async function makeCopy(): Promise<Copy> {
   write(seed, 'apps/backend/src/keep', '')
   write(seed, 'apps/client/keep', '')
   write(seed, 'check-install.mjs', '')
-  write(seed, 'package.json', manifest('0.1.0'))
+  write(seed, 'package.json', manifest)
   execFileSync('pnpm', ['install'], { cwd: seed, stdio: 'ignore' })
   git(seed, 'init', '-q', '--initial-branch=main')
   git(seed, 'add', '-A')
   git(seed, 'commit', '-qm', 'release 0.1.0')
   git(seed, 'tag', 'v0.1.0')
   for (const [version, check] of [['0.2.0', ''], ['0.3.0', 'process.exit(1)\n'], ['0.4.0', '']]) {
-    write(seed, 'package.json', manifest(version))
     write(seed, 'check-install.mjs', check)
-    git(seed, 'commit', '-qam', `release ${version}`)
+    git(seed, 'commit', '--allow-empty', '-qam', `release ${version}`)
     git(seed, 'tag', '-a', `v${version}`, '-m', version)
   }
   execFileSync('git', ['clone', '-q', '--bare', seed, remote])
@@ -73,7 +72,8 @@ function update(app: string, ...args: string[]) {
   })
 }
 
-const version = (app: string) => JSON.parse(readFileSync(path.join(app, 'package.json'), 'utf8')).version
+const head = (app: string) => git(app, 'rev-parse', 'HEAD')
+const taggedCommit = (app: string, tag: string) => git(app, 'rev-parse', `${tag}^{commit}`)
 
 let copy: Copy
 test.beforeEach(async () => { copy = await makeCopy() })
@@ -87,12 +87,24 @@ test.describe('Updating from the terminal', () => {
   test('reports and installs the latest release, leaving settings alone @smoke', async () => {
     const settings = readFileSync(path.join(copy.app, 'apps/backend/.env'), 'utf8')
     expect((await update(copy.app, '--check')).output).toContain('Update available: v0.1.0 → v0.2.0')
-    expect(version(copy.app)).toBe('0.1.0')
+    expect(head(copy.app)).toBe(taggedCommit(copy.app, 'v0.1.0'))
     const result = await update(copy.app)
     expect(result.output).toContain('Updated to v0.2.0')
     expect(result.code).toBe(0)
-    expect(version(copy.app)).toBe('0.2.0')
+    expect(head(copy.app)).toBe(taggedCommit(copy.app, 'v0.2.0'))
     expect(readFileSync(path.join(copy.app, 'apps/backend/.env'), 'utf8')).toBe(settings)
+  })
+
+  test('does not offer a release already in the current branch @regression', async () => {
+    git(copy.app, 'reset', '-q', '--hard', 'v0.2.0')
+    git(copy.app, 'commit', '-qm', 'Development after the release', '--allow-empty')
+
+    const check = await update(copy.app, '--check')
+    expect(check.code).toBe(0)
+    expect(check.output).toContain('v0.2.0 is up to date.')
+    const result = await update(copy.app, '--version', 'v0.2.0')
+    expect(result.code).toBe(1)
+    expect(result.output).toContain('This copy is newer than v0.2.0.')
   })
 
   test('puts the previous version back when installing fails @regression', async () => {
@@ -100,7 +112,7 @@ test.describe('Updating from the terminal', () => {
     expect(result.output).toContain('"Install dependencies" failed')
     expect(result.output).toContain('v0.1.0 was restored')
     expect(result.code).toBe(1)
-    expect(version(copy.app)).toBe('0.1.0')
+    expect(head(copy.app)).toBe(taggedCommit(copy.app, 'v0.1.0'))
     expect(git(copy.app, 'symbolic-ref', '--short', 'HEAD')).toBe('main')
   })
 })
@@ -112,14 +124,14 @@ test.describe('Refusing to update', () => {
     expect(result.output).toContain('local changes')
     expect(result.output).toContain('notes.txt')
     expect(result.code).toBe(1)
-    expect(version(copy.app)).toBe('0.1.0')
+    expect(head(copy.app)).toBe(taggedCommit(copy.app, 'v0.1.0'))
     expect(existsSync(path.join(copy.app, 'notes.txt'))).toBe(true)
   })
 
   test('to a tag that is not a published release @regression', async () => {
     const result = await update(copy.app, '--version', 'v0.4.0')
     expect(result.output).toContain('is not a published release of example/fork')
-    expect(version(copy.app)).toBe('0.1.0')
+    expect(head(copy.app)).toBe(taggedCommit(copy.app, 'v0.1.0'))
   })
 
   test('when GitHub cannot be reached @regression', async () => {
@@ -127,7 +139,7 @@ test.describe('Refusing to update', () => {
     const result = await update(copy.app, '--version', 'v0.2.0')
     expect(result.output).toContain('Could not reach GitHub')
     expect(result.code).toBe(1)
-    expect(version(copy.app)).toBe('0.1.0')
+    expect(head(copy.app)).toBe(taggedCommit(copy.app, 'v0.1.0'))
   })
 
   test('a folder that is not a git clone @regression', async () => {
