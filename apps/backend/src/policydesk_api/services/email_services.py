@@ -128,18 +128,20 @@ def _render(row: dict) -> dict:
 
 
 def overview() -> dict:
-    state = _database(repository.state)
-    if not state["active_service_id"]:
+    saved = _database(repository.overview)
+    active_id = saved["active_service_id"]
+    services = [_render(row) for row in saved["services"]]
+    if not any(item["id"] == active_id and item["hasSecret"] for item in services):
         link_state = "off"
     elif get_settings().app_base_url.lower().startswith("https://"):
         link_state = "available"
     else:
         link_state = "https_required"
     return {
-        "activeServiceId": state["active_service_id"],
-        "generation": state["generation"],
+        "activeServiceId": active_id,
+        "generation": saved["generation"],
         "emailLinkState": link_state,
-        "services": [_render(row) for row in _database(repository.services)],
+        "services": services,
     }
 
 

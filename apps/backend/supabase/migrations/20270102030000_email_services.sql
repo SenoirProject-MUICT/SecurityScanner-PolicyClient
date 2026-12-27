@@ -195,12 +195,30 @@ begin
 end;
 $$;
 
+-- The pointer and the list come from one statement, so the service in use is always in the list.
+create function public.read_email_settings()
+returns jsonb language sql stable set search_path = '' as $$
+  select jsonb_build_object(
+    'active_service_id', settings.active_service_id,
+    'generation', settings.generation,
+    'services', coalesce(
+      (select jsonb_agg(to_jsonb(service) order by service.created_at, service.id)
+       from public.email_services as service),
+      '[]'::jsonb
+    )
+  )
+  from public.email_settings as settings
+  where settings.singleton;
+$$;
+
 revoke execute on function
+  public.read_email_settings(),
   public.save_email_service(uuid, text, uuid, integer, jsonb),
   public.delete_email_service(uuid, text, uuid),
   public.set_active_email_service(uuid, text, uuid, uuid, integer)
 from public, anon, authenticated;
 grant execute on function
+  public.read_email_settings(),
   public.save_email_service(uuid, text, uuid, integer, jsonb),
   public.delete_email_service(uuid, text, uuid),
   public.set_active_email_service(uuid, text, uuid, uuid, integer)

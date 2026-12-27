@@ -33,12 +33,14 @@ class FakeDatabase:
         self.settings = {"active_service_id": None, "generation": 1}
         self.calls: list[tuple[str, dict]] = []
         self.result: dict | None = None
+        self.after_a_read = lambda: None
 
-    def state(self):
-        return dict(self.settings)
+    def _read(self, value):
+        self.after_a_read()
+        return value
 
-    def services(self):
-        return list(self.rows.values())
+    def overview(self):
+        return self._read({**self.settings, "services": list(self.rows.values())})
 
     def service(self, service_id):
         return self.rows.get(service_id)
@@ -70,7 +72,7 @@ def database(monkeypatch, settings_env):
         app_base_url="https://zentra.example.com",
     )
     fake = FakeDatabase()
-    for name in ("state", "services", "service", "rpc"):
+    for name in ("overview", "service", "rpc"):
         monkeypatch.setattr(repository, name, getattr(fake, name))
     return fake
 
@@ -435,10 +437,39 @@ def test_turning_on_and_off_is_one_checked_call(client, database):
 def test_email_links_wait_for_a_service_and_https(
     client, database, settings_env, base_url, active, expected
 ):
+    service = add(client, brevo())
     settings_env(app_base_url=base_url)
-    database.settings["active_service_id"] = str(uuid.uuid4()) if active else None
+    database.settings["active_service_id"] = service["id"] if active else None
 
     assert client.get(BASE).json()["emailLinkState"] == expected
+
+
+@pytest.mark.parametrize("base_url", ["https://zentra.example.com", "http://203.0.113.5"])
+def test_email_links_are_off_when_the_service_in_use_cannot_be_read(
+    client, database, settings_env, base_url
+):
+    service = add(client, brevo())
+    database.settings["active_service_id"] = service["id"]
+
+    settings_env(app_base_url=base_url, supabase_service_role_key="another-service-key")
+
+    answer = client.get(BASE).json()
+    assert (answer["activeServiceId"], answer["emailLinkState"]) == (service["id"], "off")
+
+
+def test_the_service_in_use_is_always_among_the_services_answered(client, database):
+    service = add(client, brevo())
+    database.settings["active_service_id"] = service["id"]
+
+    def another_owner_turns_email_off_and_deletes_it():
+        database.settings["active_service_id"] = None
+        database.rows.clear()
+
+    database.after_a_read = another_owner_turns_email_off_and_deletes_it
+
+    answer = client.get(BASE).json()
+
+    assert answer["activeServiceId"] in [item["id"] for item in answer["services"]] + [None]
 
 
 def test_a_database_failure_says_nothing_about_what_was_sent(client, database, monkeypatch, caplog):

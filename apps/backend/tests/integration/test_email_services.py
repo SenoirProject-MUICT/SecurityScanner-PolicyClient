@@ -136,6 +136,7 @@ def test_client_roles_cannot_read_or_change_email_settings(owner, db, anon, who)
         assert rest.http.get(table).status_code in (401, 403, 404), table
     assert rest.update("email_settings", {"generation": 99}, singleton="true").status_code >= 400
     calls = {
+        "read_email_settings": {},
         "save_email_service": {
             "p_actor": owner.id,
             "p_name": "Ada",

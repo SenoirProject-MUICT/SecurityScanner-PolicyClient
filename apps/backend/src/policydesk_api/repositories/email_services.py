@@ -3,14 +3,9 @@ from typing import cast
 from policydesk_api.core.supabase import get_admin_client
 
 
-def state() -> dict:
-    query = get_admin_client().table("email_settings").select("active_service_id,generation")
-    return cast(dict, query.single().execute().data)
-
-
-def services() -> list[dict]:
-    query = get_admin_client().table("email_services").select("*")
-    return cast(list[dict], query.order("created_at").order("id").execute().data)
+def overview() -> dict:
+    """The active pointer, generation and saved services, as they were at one moment."""
+    return rpc("read_email_settings")
 
 
 def service(service_id: str) -> dict | None:
