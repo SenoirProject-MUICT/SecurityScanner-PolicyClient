@@ -119,7 +119,7 @@ async def sign_in(payload: SignInInput, request: Request) -> dict:
     except HTTPException as exc:
         if exc.status_code in CREDENTIAL_REJECTIONS:
             raise sessions.SessionError(
-                exc.status_code, "invalid_credentials", "Incorrect email or password."
+                exc.status_code, "invalid_credentials", "Invalid login credentials"
             ) from exc
         raise
     await _enforce_maintenance_for_session(data)
@@ -286,7 +286,7 @@ async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -
         raise too_many_attempts(wait)
     stamp = limiter.record(key)  # reserved before the await; see sign_in
     try:
-        await _auth_request(
+        proof = await _auth_request(
             "POST",
             "/token?grant_type=password",
             json={"email": user.email, "password": payload.current_password},
@@ -304,9 +304,13 @@ async def change_own_password(payload: ChangePasswordInput, user: CurrentUser) -
         limiter.release(key, stamp)
         raise
     limiter.clear(key)
-    await _admin_auth_request(
-        "PUT", f"/admin/users/{user.id}", json={"password": payload.new_password}
-    )
+    try:
+        await _admin_auth_request(
+            "PUT", f"/admin/users/{user.id}", json={"password": payload.new_password}
+        )
+    except BaseException:
+        await discard_session(proof)
+        raise
 
 
 async def discard_session(data: dict) -> None:
@@ -328,16 +332,17 @@ async def sign_out(request: Request, authorization: Annotated[str | None, Header
     try:
         _, user = await run_in_threadpool(verified_account, request, token)
     except sessions.SessionError as exc:
-        if exc.status_code == 401:
-            return  # Already expired or revoked.
+        if getattr(exc.__cause__, "code", None) == "session_not_found":
+            return
         raise
     # Auth can fall back to global logout when the session claim is absent.
     sessions.verified_session_id(token, str(user.id))
     try:
         await _auth_request("POST", "/logout?scope=local", access_token=token)
     except HTTPException as exc:
-        if exc.status_code not in (401, 403):
-            raise sessions.unavailable() from exc
+        if exc.status_code in (400, 401, 403):
+            raise sessions.invalid_session() from exc
+        raise sessions.unavailable() from exc
 
 
 async def _auth_request(
@@ -358,6 +363,14 @@ async def _auth_request(
         raise sessions.unavailable() from exc
     if response.is_server_error:
         raise sessions.unavailable()
+    if path == "/logout?scope=local" and response.status_code in (401, 403):
+        # The session may have ended between verification and logout.
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        if isinstance(body, dict) and body.get("error_code") == "session_not_found":
+            return {}
     return _auth_response_data(response)
 
 
@@ -427,9 +440,16 @@ async def _session_with_avatar(data: dict[str, Any], request: Request | None = N
     result = _session(data)
     token = result["session"]["accessToken"]
     label = sessions.device_label(request.headers.get("user-agent", "")) if request else None
-    await run_in_threadpool(
-        sessions.require_live, token, result["user"]["id"], label, touch=request is not None
-    )
+    try:
+        await run_in_threadpool(
+            sessions.require_live, token, result["user"]["id"], label, touch=request is not None
+        )
+    except sessions.SessionError:
+        if request is not None:
+            # Never send a grant without a valid session claim to local logout.
+            sessions.verified_session_id(token, result["user"]["id"])
+            await discard_session(data)
+        raise
     user_id = str((data.get("user") or {}).get("id") or "")
     if user_id:
         result["user"]["avatarUrl"] = await _avatar_url_with_token(token, user_id)

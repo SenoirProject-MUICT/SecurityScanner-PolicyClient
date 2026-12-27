@@ -3,7 +3,7 @@ import { createBrowserRouter, isRouteErrorResponse, Navigate, Outlet, replace, u
 import { RouterProvider } from 'react-router/dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
-import { initializeAuthStore, useAuth } from '@/stores/auth-store'
+import { initializeAuthStore, useAuth, useAuthStore } from '@/stores/auth-store'
 import { AppShell } from '@/components/app-shell'
 import { WorkspaceLoading } from '@/components/workspace-loading'
 import { useWorkspaceRole, useWorkspaces } from '@/libs/workspaces/hooks'
@@ -134,8 +134,9 @@ function RouteErrorPage() {
 }
 
 function AuthRoot() {
+  const unavailable = useAuthStore(state => state.unavailable)
   useEffect(() => { void initializeAuthStore() }, [])
-  return <SetupGate><Outlet /></SetupGate>
+  return <SetupGate>{unavailable ? <RouteErrorPage /> : <Outlet />}</SetupGate>
 }
 
 /**

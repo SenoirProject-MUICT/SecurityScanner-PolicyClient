@@ -8,15 +8,10 @@ export const apiAuthService: AuthService = {
   hasStoredSession: () => readApiSession() !== null,
   async getCurrentUser() {
     if (!readApiSession()) return null
-    try {
-      const { user } = await apiRequest<{ user: AuthUser }>(ApiRoute.auth.me)
-      notifyApiAuthChange(user)
-      return user
-    } catch (error) {
-      clearApiSession()
-      notifyApiAuthChange(null)
-      throw error
-    }
+    // apiRequest handles a definitive refusal after attempting refresh.
+    const { user } = await apiRequest<{ user: AuthUser }>(ApiRoute.auth.me)
+    notifyApiAuthChange(user)
+    return user
   },
   async signIn(email, password) {
     const result = await apiRequest<AuthResult>(ApiRoute.auth.signIn, { method: HttpMethod.Post, data: { email, password } }, false)

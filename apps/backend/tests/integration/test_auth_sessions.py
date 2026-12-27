@@ -105,3 +105,20 @@ def test_legacy_activity_expiry_and_rpc_permissions(api, person, anon, db):
         is None
     )
     assert ada.get(PATH).status_code == 200
+
+
+def test_refresh_then_retry_really_signs_out(api, person):
+    ada = person()
+    _, refresh = login(api, ada)
+    # A refused bearer requires refresh, even if Auth rejects it before reading the session.
+    refused = api.post(API + "/auth/sign-out", headers={"Authorization": "Bearer expired"})
+    assert refused.status_code == 401
+    renewed = api.post(API + "/auth/refresh", json=refresh).json()["session"]
+    headers = {"Authorization": "Bearer " + renewed["accessToken"]}
+    assert api.post(API + "/auth/sign-out", headers=headers).status_code == 204
+    assert api.get(API + "/auth/me", headers=headers).status_code == 401
+    assert (
+        api.post(API + "/auth/refresh", json={"refreshToken": renewed["refreshToken"]}).status_code
+        == 401
+    )
+    assert ada.get(PATH).status_code == 200

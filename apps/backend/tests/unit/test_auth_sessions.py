@@ -7,6 +7,7 @@ import jwt
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from supabase_auth.errors import AuthApiError
 
 from policydesk_api.api import dependencies
 from policydesk_api.api.v1.routes import auth
@@ -24,12 +25,12 @@ def token(**claims):
 
 @pytest.fixture
 def api(monkeypatch):
-    state = SimpleNamespace(calls=[], auth=[], live=True, verified=True, rows=[])
+    state = SimpleNamespace(calls=[], auth=[], live=True, refusal=None, rows=[])
 
     def get_user(bearer):
         state.auth.append(bearer)
-        if not state.verified:
-            raise HTTPException(401)
+        if state.refusal:
+            raise AuthApiError("Rejected", 403, state.refusal)
         user = SimpleNamespace(id=USER, user_metadata={}, email="ada@example.com")
         return SimpleNamespace(user=user)
 
@@ -82,7 +83,7 @@ def test_invalid_claims_never_reach_service_role(api, bearer):
 
 
 def test_rejected_bearer_cannot_choose_a_session(api):
-    api.verified = False
+    api.refusal = "bad_jwt"
     assert api.client.delete(DEVICES + "/others").status_code == 401
     assert not api.calls
 
@@ -133,7 +134,7 @@ def test_sign_out_is_local_and_idempotent(api, monkeypatch):
 
     async def logout(method, path, *, access_token):
         calls.append((method, path, access_token))
-        raise HTTPException(403)
+        return {}
 
     monkeypatch.setattr(auth, "_auth_request", logout)
     url = AUTH + "/sign-out"
@@ -161,6 +162,44 @@ def test_sign_out_does_not_report_success_on_auth_outage(api, monkeypatch):
 
 
 def test_sign_out_allows_a_revoked_bearer(api):
-    api.verified = False
+    api.refusal = "session_not_found"
     assert api.client.post(AUTH + "/sign-out").status_code == 204
     assert not api.calls
+
+
+def test_expired_bearer_requires_refresh_for_sign_out(api):
+    api.refusal = "bad_jwt"
+    result = api.client.post(AUTH + "/sign-out")
+    assert result.status_code == 401
+    assert result.json()["code"] == "session_invalid"
+
+
+@pytest.mark.parametrize("path", ["/sign-in", "/sign-up", "/refresh"])
+def test_failed_check_discards_only_new_grants(api, monkeypatch, path):
+    calls = []
+
+    async def grant(method, url, *, json=None, access_token=None):
+        if access_token:
+            calls.append((url, access_token))
+        return {"user": {"id": USER}, "access_token": token(), "refresh_token": "refresh"}
+
+    monkeypatch.setattr(auth, "_auth_request", grant)
+    api.live = False
+    body = {"email": "ada@example.com", "password": "valid-password", "name": "Ada"}
+    if path == "/refresh":
+        body = {"refreshToken": "refresh"}
+    result = api.client.post(AUTH + path, json=body)
+    assert result.status_code == 401
+    assert calls == ([] if path == "/refresh" else [("/logout?scope=local", token())])
+
+
+def test_sign_in_keeps_the_client_credential_message(api, monkeypatch):
+    async def refuse(*args, **kwargs):
+        raise HTTPException(400, "upstream details")
+
+    monkeypatch.setattr(auth, "_auth_request", refuse)
+    response = api.client.post(
+        AUTH + "/sign-in", json={"email": "ada@example.com", "password": "short"}
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Invalid login credentials", "code": "invalid_credentials"}
