@@ -438,6 +438,24 @@ test.describe('Administration: Email service settings', () => {
     await expect(dialog.getByRole('button', { name: 'Try again' })).toBeVisible()
   })
 
+  test('a failing email trailer check does not disturb other settings pages or retry in a loop @regression', async ({ page }) => {
+    let emailRequests = 0
+    await fakePlatformAdmin(page, {
+      email: () => {
+        emailRequests += 1
+        return { status: 503, body: { code: 'temporarily_unavailable', detail: 'Email settings are unavailable.' } }
+      },
+    })
+    await openMockWorkspace(page, { path: '?settings=admin-update', shell: false })
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByRole('heading', { level: 2, name: 'App update' })).toBeVisible()
+    const emailTab = settingsTabs(page).getByRole('tab', { name: /Email/ })
+    await expect(emailTab).toBeVisible()
+    await expect(emailTab).not.toContainText('Off')
+    await expect(emailTab).not.toContainText('Can’t send')
+    expect(emailRequests).toBe(1)
+  })
+
   test('works cleanly on phones with 40px status tooltip tap targets @mobile', async ({ page }) => {
     await fakePlatformAdmin(page, {
       email: {

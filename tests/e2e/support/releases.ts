@@ -107,6 +107,16 @@ export async function fakeUpdateOwner(page: Page) {
         checkedAt: '2026-12-18T09:12:00Z',
       })
     }
+    if (pathname === '/api/v1/platform/email' && method === 'GET') {
+      return answer(route, {
+        activeServiceId: null,
+        generation: 1,
+        emailLinkState: 'off',
+        lastSentAt: null,
+        failing: null,
+        services: [],
+      })
+    }
     if (pathname === '/api/v1/platform/maintenance' && method === 'GET') {
       return answer(route, {
         enabled: false,
