@@ -424,13 +424,43 @@ def _target_login(target: Target, organization: str | None) -> str | None:
     return organization
 
 
-def _manifest(name: str, app_url: str, api_url: str) -> dict:
+def _webhook_url(api: str) -> str | None:
+    """Where GitHub sends changes. None means no webhook: Zentra then checks every hour."""
+    settings = get_settings()
+    wanted = settings.github_webhooks
+    if wanted is None:
+        wanted = settings.install_kind != "server" or settings.connection == "auto"
+    host = urlsplit(api)
+    # GitHub cannot deliver to Zentra's own certificate or over plain HTTP, and it rejects a webhook
+    # URL it cannot reach, so a local API is created without one.
+    if (
+        not wanted
+        or settings.connection in {"own", "http"}
+        or host.scheme != "https"
+        or host.hostname in {"localhost", "127.0.0.1", "::1"}
+    ):
+        return None
+    return f"{api}/api/v1/integrations/github/webhook"
+
+
+def public_addresses(app_url: str, api_url: str) -> dict:
+    """The addresses a GitHub App needs: given to GitHub in the manifest, and shown to the
+    Platform owner to paste there when the server's address changes."""
     api = api_url.rstrip("/")
+    return {
+        "homepageUrl": app_url.rstrip("/"),
+        "callbackUrl": f"{api}/api/v1/integrations/github/callback",
+        "webhookUrl": _webhook_url(api),
+    }
+
+
+def _manifest(name: str, app_url: str, api_url: str) -> dict:
+    addresses = public_addresses(app_url, api_url)
     manifest: dict = {
         "name": name[:APP_NAME_MAX],
-        "url": app_url.rstrip("/"),
-        "redirect_url": f"{api}/api/v1/integrations/github/app/callback",
-        "callback_urls": [f"{api}/api/v1/integrations/github/callback"],
+        "url": addresses["homepageUrl"],
+        "redirect_url": f"{api_url.rstrip('/')}/api/v1/integrations/github/app/callback",
+        "callback_urls": [addresses["callbackUrl"]],
         "request_oauth_on_install": True,
         # Always public: each workspace owner installs it on their own account or organization. A private App
         # can only be installed on the account it is registered under.
@@ -451,13 +481,8 @@ def _manifest(name: str, app_url: str, api_url: str) -> dict:
             "actions": "write",
         },
     }
-    # GitHub rejects webhook URLs it cannot reach, so a local API is created without one.
-    host = urlsplit(api)
-    if host.scheme == "https" and host.hostname not in {"localhost", "127.0.0.1", "::1"}:
-        manifest["hook_attributes"] = {
-            "url": f"{api}/api/v1/integrations/github/webhook",
-            "active": True,
-        }
+    if addresses["webhookUrl"]:
+        manifest["hook_attributes"] = {"url": addresses["webhookUrl"], "active": True}
         manifest["default_events"] = [
             "pull_request",
             "check_run",

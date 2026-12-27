@@ -13,7 +13,7 @@ const python = existsSync(venvPython) ? venvPython : process.platform === 'win32
 const run = (command, args, cwd = backend) => spawnSync(command, args, { cwd, stdio: 'inherit' }).status ?? 1
 const tool = (name, ...args) => {
   if (spawnSync(python, ['-m', name, '--version'], { stdio: 'ignore' }).status !== 0) {
-    console.error(`${name} is not installed. Run: ${python} -m pip install --group apps/backend/pyproject.toml:dev`)
+    console.error(`${name} is not installed. Run: ${python} -m pip install --group apps/backend/pyproject.toml:dev -c apps/backend/requirements.lock`)
     process.exit(1)
   }
   return run(python, ['-m', name, ...args])

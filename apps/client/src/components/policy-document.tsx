@@ -221,6 +221,17 @@ function AuthorByline({
   )
 }
 
+/** Safe plain-text renderer shared by the policy page and the preview sheet. */
+export function PolicyPlainText({
+  text,
+  className = 'policy-text-body',
+}: {
+  text: string
+  className?: string
+}) {
+  return <p className={className}>{text}</p>
+}
+
 function ExpandableText({ text, initialExpanded }: { text: string; initialExpanded: boolean }) {
   const canFold = shouldFoldText(text)
   const [expanded, setExpanded] = useState(initialExpanded)
@@ -240,7 +251,7 @@ function ExpandableText({ text, initialExpanded }: { text: string; initialExpand
   return (
     <div className="policy-docu-text-wrap">
       <div className={folded ? 'policy-text-fold' : undefined}>
-        <p className="policy-text-body">{text}</p>
+        <PolicyPlainText text={text} />
       </div>
       <div className="policy-fold-acts">
         {canFold && (

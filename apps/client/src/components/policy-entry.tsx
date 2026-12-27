@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react'
-import { ArrowUpRight, Ellipsis, Pencil, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, Eye, Pencil, Trash2 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -30,6 +30,7 @@ export function PolicyEntry({
   pendingStatus,
   isMobile,
   onOpen,
+  onPreview,
   onEdit,
   onDelete,
   onMore,
@@ -46,6 +47,7 @@ export function PolicyEntry({
   pendingStatus?: PolicyToggleStatus
   isMobile: boolean
   onOpen: (policy: Policy) => void
+  onPreview?: (policy: Policy) => void
   onEdit: (policy: Policy) => void
   onDelete: (policy: Policy) => void
   onMore: (policy: Policy) => void
@@ -71,15 +73,22 @@ export function PolicyEntry({
     onOpen(policy)
   }
 
+  function preview() {
+    onPreview?.(policy)
+  }
+
   function handleToggle(targetPolicy: Policy, next: PolicyToggleStatus) {
     onToggleStatus?.(targetPolicy, next)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.target !== event.currentTarget) return
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (event.key === 'Enter') {
       event.preventDefault()
       open()
+    } else if (event.key === ' ') {
+      event.preventDefault()
+      preview()
     }
     if (canManage) openMenuFromKeyboard(event)
   }
@@ -111,6 +120,7 @@ export function PolicyEntry({
   const body = (
     <article
       className={`policy-entry${lifecycle === 'draft' ? ' is-draft' : ''}${yourTurn ? ' is-turn' : ''}${isMobile ? ' is-mobile' : ''}`}
+      data-policy-id={policy.id}
       role="link"
       tabIndex={0}
       aria-label={displayName}
@@ -168,7 +178,7 @@ export function PolicyEntry({
         onKeyDown={(event) => event.stopPropagation()}
       >
         {isMobile ? (
-          canManage && (
+          (canManage || Boolean(onPreview)) && (
             <button
               type="button"
               className="policy-entry-more"
@@ -181,6 +191,18 @@ export function PolicyEntry({
           )
         ) : (
           <>
+            {onPreview && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Preview ${displayName}`}
+                title="Preview"
+                onClick={preview}
+              >
+                <Eye aria-hidden="true" />
+              </Button>
+            )}
             {!isPendingTurn && canEdit && (
               <Button
                 type="button"
