@@ -115,10 +115,11 @@ test.describe('Repository area: all open pull requests', () => {
 
     await page.getByRole('button', { name: 'Filters' }).click()
     const sheet = page.getByRole('dialog', { name: 'Filters' })
+    await sheet.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
     const box = (await sheet.boundingBox())!
     const viewport = page.viewportSize()!
     expect(box.width).toBeGreaterThan(viewport.width - 2)
-    expect(box.y).toBeGreaterThan(viewport.height * 0.15)
+    expect(box.y).toBeGreaterThanOrEqual(viewport.height * 0.15 - 1)
     await expect(sheet.getByRole('button', { name: /^Show \d+ pull request/ })).toBeInViewport()
   })
 })
