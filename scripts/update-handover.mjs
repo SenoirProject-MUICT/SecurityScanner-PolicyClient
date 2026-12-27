@@ -1,4 +1,4 @@
-// Runs when the app's Update button is used: `pnpm start` has stopped the API and web client, so run
+// Runs when the app's Update button is used: `pnpm start` has stopped the API, jobs runner and web client, so run
 // the updater and then the updated `pnpm start`. The first `pnpm start` stays as a small parent, so
 // Ctrl+C keeps working however many updates follow. Keep this contract between versions: a supervised
 // start exits with 75 to ask for another update, and calls finishRestart() once it is ready.

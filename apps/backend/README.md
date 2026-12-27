@@ -120,6 +120,31 @@ Conversion runs in a child process without the server's environment variables, o
 
 Images are stored in the public `avatars` and `workspace-banners` Supabase Storage buckets under unguessable uuid names, written only with the service role, and the previous objects are deleted on replace. `20261214000000_profile_and_workspace_images.sql` creates the buckets, `public.profiles`, and `workspaces.banner_url`; `20270101000000_banner_placeholder.sql` adds the placeholder. Apply them with this API version. Rollback: delete the two buckets' objects and rows in `storage`, drop `workspaces.banner_url` and `workspaces.banner_placeholder`, and drop `public.profiles`.
 
+## Scheduled jobs
+
+`pnpm start` launches the job runner alongside the API and web client, including in LAN mode. In-app updates let jobs drain and hold their locks during local migrations and database restoration. Remove any old cron entries once the runner is enabled.
+
+For a standalone or container deployment, run this from `apps/backend` with the API's Python environment and settings:
+
+```sh
+PYTHONPATH=src python -m policydesk_api.jobs.runner
+```
+
+If the backend package is installed in the environment, omit `PYTHONPATH=src`.
+
+| Module | Server-local schedule |
+| --- | --- |
+| `capture_training` | Every minute |
+| `reconcile_repositories` | Hourly, on the hour |
+| `reconcile_scans` | Daily at 02:20 |
+| `purge_notifications` | Daily at 03:10 |
+
+The runner staggers jobs on startup. After startup or sleep, each daily job picks up its latest missed slot once. The interval jobs begin at their next scheduled boundary and skip older intervals. Repository and scan reconciliation skip quietly until a GitHub App is configured. Training capture skips file fetching without an App and still purges expired text. If the database is unavailable, the runner backs off retries for that job from 5 minutes up to 1 hour. On Ctrl+C or SIGTERM, the runner stops scheduling and gives active jobs up to 30 seconds to finish.
+
+Run `python -m policydesk_api.jobs.<module>` with the same environment to run one job manually. It skips if another process holds that job's lock. The runner uses OS file locks so a crashed process cannot leave a stale lock. Every runner and manual command for the same database must use the same state directory on a filesystem that shares OS locks. By default it is grouped by Supabase URL under `$XDG_STATE_HOME/zentra/jobs` (or `~/.local/state/zentra/jobs`), and under `%LOCALAPPDATA%\zentra\jobs` on Windows. Run cron entries under the same OS user and settings as the runner. For containers, set `POLICYDESK_JOBS_STATE_DIR` to an absolute path on a shared volume and use a UID that can access the same files. Keep that directory private and persistent across restarts.
+
+For health checks, read `<module>.json` in that directory. Each file contains the most recent attempt's outcome and UTC timestamps, the last scheduled slot in UTC for interval jobs or server-local time for daily jobs, and any retry deadline as a Unix timestamp. The files are replaced atomically and contain no credentials or job data. Lifecycle logs report job names and outcomes. Manual commands return 1 on failure.
+
 ## GitHub repository integration
 
 Apply `20261022000000_repository_integrations.sql`, `20261023000000_repository_linking.sql`, `20261024000000_repository_connection_sync.sql`, and `20261025120000_pull_request_actions.sql` before using the routes above.
@@ -204,11 +229,7 @@ Until an owner approves, the installation keeps its old permissions.
 
 ### Keeping data current
 
-Webhooks deliver changes as they happen. GitHub cannot reach a local API, so without a public URL data changes only on **Sync now** or reconciliation. Webhooks can also be missed, so schedule reconciliation. It re-syncs every active connection and exits with status 1 if any connection failed. Run it hourly, for example with cron from `apps/backend`:
-
-```sh
-0 * * * * cd /path/to/apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.reconcile_repositories
-```
+Webhooks deliver changes as they happen. GitHub cannot reach a local API, so without a public URL data changes on **Sync now** or during [scheduled reconciliation](#scheduled-jobs). Reconciliation re-syncs each active connection and reports a failure if any connection failed.
 
 ### Going to production
 
@@ -226,7 +247,7 @@ Webhooks deliver changes as they happen. GitHub cannot reach a local API, so wit
 
 **Database:** apply every file in `supabase/migrations/` in filename order. A database that predates repository integration needs `20261022000000_repository_integrations.sql`, `20261023000000_repository_linking.sql`, `20261024000000_repository_connection_sync.sql`, and `20261025120000_pull_request_actions.sql`.
 
-**Reconciliation:** schedule the job above hourly, with the same settings as the API, and alert when it exits with status 1.
+**Reconciliation:** run the [scheduled jobs runner](#scheduled-jobs) with the same settings as the API and monitor its outcomes.
 
 **Rotating secrets:**
 
@@ -260,15 +281,11 @@ Then set these backend settings:
 
 ### Scanner reconciliation
 
-Schedule the scanner reconciliation job nightly in the API environment. It repairs
+The scheduled runner reconciles scans nightly. It repairs
 workflow deliveries from the last seven days across active linked repositories.
 Opening a pull request also checks its current head in the background, at most once
 per repository and head every five minutes. Each reconciliation checks up to the
 five most recent attempts per workflow run.
-
-```cron
-20 2 * * * cd /path/to/apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.reconcile_scans
-```
 
 ### Scanner review decision events
 
@@ -295,12 +312,7 @@ the review, scan or repository, so it survives the repository being removed or t
 Editing a finished review updates the same sample and adds a history entry. Only evidence
 from a trusted scan is captured.
 
-File text is fetched afterwards, one job per sample. Schedule the capture job every minute
-or two in the API environment. It also purges expired text:
-
-```cron
-* * * * * cd /path/to/apps/backend && PYTHONPATH=src .venv/bin/python -m policydesk_api.jobs.capture_training
-```
+The scheduled capture job fetches file text afterwards, one job per sample, and purges expired text.
 
 Each file is read at the scan's head commit through the GitHub App installation and kept
 only if its SHA-256 matches the scan's recorded hash. A mismatch, a missing or oversized

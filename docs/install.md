@@ -28,7 +28,7 @@ pnpm start
 2. starts the local Supabase database in Docker;
 3. writes any missing settings to `apps/backend/.env` and `apps/client/.env` (values already there are never changed, and keys are never printed);
 4. applies pending database migrations;
-5. runs the API and the web client.
+5. runs the API, web client and [scheduled jobs](../apps/backend/README.md#scheduled-jobs).
 
 The first run downloads packages and about 1.5 GB of Docker images, so give it several minutes. It is ready when you see:
 
@@ -88,7 +88,7 @@ It prints the address to open, for example `http://192.168.1.20:5173`.
 
 | To | Run | Your data |
 | --- | --- | --- |
-| Stop the API and web client | Ctrl+C in the `pnpm start` terminal | kept (the database keeps running) |
+| Stop the API, web client and jobs | Ctrl+C in the `pnpm start` terminal | kept (the database keeps running) |
 | Stop the database too | `pnpm stop` | kept |
 | Start again | `pnpm start` | |
 | Update to the latest release | the **Update** button in the app, or `pnpm update-app` | kept ([details](updating.md)) |

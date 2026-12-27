@@ -1,6 +1,6 @@
 // `pnpm start`: install what is missing, start local Supabase, write missing settings into the .env
-// files, apply pending migrations, then run the API and the web client. Safe to run every time.
-// An apps/backend/.env that points at a hosted Supabase is respected: the database is never touched.
+// files, apply pending migrations, then run the API, scheduled jobs and web client. Safe to run every time.
+// An apps/backend/.env that points at a hosted Supabase is respected: no database migrations are applied.
 // `--lan` also serves the web client and API to this network; the database stays on this computer.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -9,6 +9,7 @@ import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { backend, checkDocker, client, destructiveMigrations, fail, isListening, isLocalUrl, isSet, isWindows, parseEnv, root, runPnpm, runSupabase, settingReader, venvPython } from './lib.mjs'
+import { superviseChildren } from './start-children.mjs'
 import { handOver } from './update-handover.mjs'
 import { finishRestart, readStatus, requestFile, takeRequest, updateDir, updaterRunning } from './update-state.mjs'
 
@@ -18,7 +19,7 @@ if (options.help) {
 
   --lan           Also serve the web client and API to your network, for phones and other computers
   --lan-ip <ip>   Like --lan, using this address of this computer
-  --setup-only    Install, configure and start the database, but do not run the API and web client`)
+  --setup-only    Install, configure and start the database, but do not run the API, scheduled jobs or web client`)
   process.exit(0)
 }
 const addresses = lanAddresses()
@@ -232,50 +233,49 @@ async function runApplication() {
   }
   takeRequest()
 
-  step('Starting the API and the web client (Ctrl+C to stop)')
+  step('Starting the API, scheduled jobs and web client (Ctrl+C to stop)')
+  const jobs = spawn(venvPython, ['-m', 'policydesk_api.jobs.runner', '--stop-on-stdin-close'], {
+    cwd: backend, stdio: ['pipe', 'inherit', 'inherit'], env: { ...apiEnv, PYTHONPATH: path.join(backend, 'src') },
+  })
   const children = [
     spawn(venvPython, ['-m', 'uvicorn', 'policydesk_api.main:app', '--app-dir', 'src', '--reload', '--reload-dir', 'src', '--no-proxy-headers', '--host', apiHost, '--port', api.port], { cwd: backend, stdio: 'inherit', env: apiEnv }),
     spawn(process.execPath, [vite, ...webArgs, '--port', web.port, '--strictPort', '--clearScreen', 'false'], { cwd: client, stdio: 'inherit', env: webEnv }),
+    jobs,
   ]
 
-  let stopping = false
   let updating = false
-  let running = children.length
-  const stop = (code) => {
-    if (stopping) return
-    stopping = true
-    process.exitCode = code
-    for (const child of children) {
-      if (child.exitCode !== null || !child.pid) continue
+  const group = superviseChildren(children, jobs, {
+    onStop(code) { process.exitCode = code },
+    stopChild(child) {
+      if (child === jobs) {
+        jobs.stdin.end()
+        return
+      }
       // Windows has no signals; end the whole tree so the reload worker does not keep the port.
       if (isWindows) spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
       else child.kill('SIGTERM')
-    }
-  }
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(0))
-  for (const child of children) {
-    child.on('error', (error) => { console.error(error.message); stop(1) })
-    child.on('close', () => {
-      stop(1)
-      running -= 1
-      if (running === 0 && updating) handOver({ apiPort: api.port, appOrigin: new URL(appUrl).origin })
-      else if (running === 0 && !hosted) console.log('\nThe application stopped. Local Supabase is still running; "pnpm stop" stops it and keeps your data.')
-    })
-  }
+    },
+    onClose() {
+      // All children, including any draining jobs, must close before the updater can migrate.
+      if (updating) handOver({ apiPort: api.port, appOrigin: new URL(appUrl).origin })
+      else if (!hosted) console.log('\nThe application stopped. Local Supabase is still running; "pnpm stop" stops it and keeps your data.')
+    },
+  })
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => group.stop(0))
 
   // The Update button asks through a file; let the API answer the request before stopping it.
   const watcher = setInterval(() => {
-    if (stopping) clearInterval(watcher)
+    if (group.stopping) clearInterval(watcher)
     else if (!lanIp && !hosted && existsSync(requestFile)) {
       clearInterval(watcher)
       step('Updating Zentra')
       updating = true
-      setTimeout(() => stop(0), 1000)
+      setTimeout(() => group.stop(0), 1000)
     }
   }, 1000)
   watcher.unref()
 
-  for (let attempt = 0; attempt < 120 && !stopping; attempt += 1) {
+  for (let attempt = 0; attempt < 120 && !group.stopping; attempt += 1) {
     // The web port is probed on both loopback addresses: "localhost" can resolve differently for Vite and for Node's fetch.
     if (await responds(`http://127.0.0.1:${api.port}/openapi.json`) && await isListening(web.port)) {
       finishRestart()
@@ -293,10 +293,10 @@ async function runApplication() {
     }
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
-  if (stopping) return
+  if (group.stopping) return
   console.warn('\n  The application has not answered yet. Check the messages above.')
   // Stopping makes the parent restore the previous version.
-  if (afterUpdate) stop(1)
+  if (afterUpdate) group.stop(1)
 }
 
 /** While this installation has no Platform owner, print the one-time code the setup wizard asks for.
