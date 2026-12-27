@@ -9,6 +9,8 @@ export COMPOSE_PROJECT_NAME="zentra-stack-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 # shellcheck source=deploy/ci/env.sh
 source deploy/ci/env.sh
 export ZENTRA_UPDATE_DIR="$tmp/update" ZENTRA_CERT_DIR="$tmp/certs"
+# The runner's own proxy holds port 443 of 127.0.0.2, so "every address" cannot be taken here.
+export ZENTRA_BIND_ADDRESS=127.0.0.1
 mkdir "$ZENTRA_CERT_DIR"
 # As the installer will: the API (user 10001) may write requests, the helper (root) writes status.
 sudo install -d -o 10001 -g 10001 -m 0750 "$ZENTRA_UPDATE_DIR"
@@ -48,9 +50,6 @@ retry_pull() {
 step 'Build the images'
 retry_pull compose pull --quiet db auth storage rest router
 retry_pull compose build --quiet
-step 'Ports 80 and 443 are free on this runner'
-holders=$(sudo ss -Hltnp '( sport = :80 or sport = :443 )')
-[[ -z $holders ]] || fail "Something already listens: $holders"
 step 'Start everything and wait until it is healthy'
 compose up -d --wait --wait-timeout 300
 

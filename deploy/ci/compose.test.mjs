@@ -168,3 +168,11 @@ test('a registry limit is retried, any other pull failure is not', () => {
   assert.match('toomanyrequests: Rate exceeded', limit)
   assert.doesNotMatch('pull access denied for zentra-api, repository does not exist', limit)
 })
+
+// GitHub's runner keeps port 443 of one loopback address for itself, so CI binds 127.0.0.1 only.
+test('the direct ports listen everywhere unless one address is chosen', () => {
+  for (const port of load('deploy/compose.ports.yml').services.web.ports) {
+    assert.match(port, /^\$\{ZENTRA_BIND_ADDRESS:-0\.0\.0\.0\}:/)
+  }
+  assert.match(read('deploy/ci/stack.sh'), /ZENTRA_BIND_ADDRESS=127\.0\.0\.1/)
+})
