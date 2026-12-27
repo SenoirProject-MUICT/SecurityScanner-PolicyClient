@@ -14,7 +14,7 @@ from policydesk_api.core.audit_actor import actor_scope
 from policydesk_api.core.body_limit import BodyLimitMiddleware
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.maintenance_middleware import MaintenanceMiddleware
-from policydesk_api.services.workspace_members import AlreadyMemberError
+from policydesk_api.services.workspace_members import AlreadyMemberError, CodedError
 
 settings = get_settings()
 logger = logging.getLogger("policydesk.api")
@@ -50,6 +50,13 @@ async def handle_postgrest_error(request: Request, exc: APIError):
 async def handle_already_member(request: Request, exc: AlreadyMemberError):
     return JSONResponse(
         status_code=409, content={"detail": exc.detail, "workspaceId": exc.workspace_id}
+    )
+
+
+@app.exception_handler(CodedError)
+async def handle_coded_error(request: Request, exc: CodedError):
+    return JSONResponse(
+        status_code=exc.status_code, content={"detail": exc.detail, "code": exc.code}
     )
 
 

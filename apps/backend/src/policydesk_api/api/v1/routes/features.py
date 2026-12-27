@@ -9,4 +9,6 @@ router = APIRouter(tags=["features"])
 @router.get("/features")
 def get_features(user: CurrentUser) -> dict[str, bool]:
     """Return active feature flags as booleans for any signed-in user."""
-    return feature_flags.get_features()
+    return feature_flags.get_features() | {
+        "canCreateWorkspace": feature_flags.can_create_workspace(user.id)
+    }
