@@ -42,7 +42,7 @@ jobs:
     manual: yes
     choice: backend
   integration:
-    title: Backend integration tests (two shards)
+    title: Backend integration tests (three shards)
     pull_request: affected:backend,database
     push: no
     schedule: yes
