@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     audit_export_limit: int = 5
     audit_export_window_seconds: int = 10 * 60
     audit_export_max_rows: int = 50_000
+    # Policy exports for auditors: per person and workspace in a window, and the most in one file.
+    policy_export_limit: int = 5
+    policy_export_window_seconds: int = 15 * 60
+    policy_export_max_policies: int = 500
     # Counting matching entries (before a download): per person and workspace.
     audit_count_limit: int = 60
     audit_count_window_seconds: int = 60

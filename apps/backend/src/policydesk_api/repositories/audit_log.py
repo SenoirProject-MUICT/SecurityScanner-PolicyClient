@@ -52,12 +52,14 @@ def record_join_code_reveal(admin: Any, workspace_id: str, code_id: str) -> None
     ).execute()
 
 
-def record_export(admin: Any, workspace_id: str, name: str, details: dict) -> None:
+def record_export(
+    admin: Any, workspace_id: str, name: str, details: dict, action: str = "audit.exported"
+) -> None:
     admin.rpc(
         "record_audit_event",
         {
             "p_workspace_id": workspace_id,
-            "p_action": "audit.exported",
+            "p_action": action,
             "p_target_type": "workspace",
             "p_target_id": workspace_id,
             "p_target_label": name,
