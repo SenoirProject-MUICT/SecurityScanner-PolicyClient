@@ -1,4 +1,11 @@
 export type AuthUser = { id: string; email: string; name: string; avatarUrl: string | null; emailVerified?: boolean }
+export type AuthEmailLinkState = 'available' | 'off' | 'https_required'
+export type AuthCapabilities = {
+  registration: 'open' | 'inviteOrCode'
+  registrationPolicyAvailable: boolean
+  emailLinkState: AuthEmailLinkState
+  passwordRecovery: 'email' | 'contactPlatformOwner'
+}
 /** `signal` stops the upload; `onProgress` hears how much has been sent, from 0 to 1. */
 export type AvatarUploadOptions = { signal?: AbortSignal; onProgress?: (sent: number) => void }
 
@@ -11,6 +18,7 @@ export type AuthService = {
   /** Whether this device holds a sign-in. Reads storage only; the server may still reject it. */
   hasStoredSession(): boolean
   getCurrentUser(): Promise<AuthUser | null>
+  getCapabilities(): Promise<AuthCapabilities>
   signIn(email: string, password: string): Promise<AuthUser>
   signUp(email: string, password: string, name: string): Promise<AuthUser | null>
   updateProfile(name: string): Promise<AuthUser>

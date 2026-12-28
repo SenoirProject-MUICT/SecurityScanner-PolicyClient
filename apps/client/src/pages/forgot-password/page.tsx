@@ -11,11 +11,13 @@ import { WaitingIllustration } from '@/components/illustrations/waiting-illustra
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingStatus } from '@/components/ui/loading-status'
 import { authService } from '@/libs/auth'
+import { useAuthCapabilities } from '@/libs/auth/hooks'
 import {
   formatCooldown,
   getApiErrorMeta,
-  isPlainHttpEnvironment,
   nextCooldownWindow,
   rateLimitWaitText,
 } from '@/libs/auth/account-proofs'
@@ -35,7 +37,8 @@ function initialEmailFromState(state: unknown): string {
 export function ForgotPasswordPage() {
   const location = useLocation()
   const navigate = useNavigate()
-  const plainHttp = isPlainHttpEnvironment()
+  const capabilities = useAuthCapabilities()
+  const noEmailRecovery = capabilities.data?.passwordRecovery === 'contactPlatformOwner'
 
   const [sentEmail, setSentEmail] = useState<string | null>(null)
   const [cooldownEnd, setCooldownEnd] = useState<number>(0)
@@ -64,8 +67,8 @@ export function ForgotPasswordPage() {
   }, [cooldownEnd])
 
   useEffect(() => {
-    if (plainHttp || sentEmail) headingRef.current?.focus()
-  }, [plainHttp, sentEmail])
+    if (noEmailRecovery || sentEmail) headingRef.current?.focus()
+  }, [noEmailRecovery, sentEmail])
 
   async function requestLink(email: string, isResend = false) {
     setError('')
@@ -105,7 +108,19 @@ export function ForgotPasswordPage() {
     }
   }
 
-  if (plainHttp) {
+  if (capabilities.isLoading) {
+    return (
+      <AuthSplitLayout footer="">
+        <LoadingStatus className="invite-page-skeleton" label="Loading password reset">
+          <Skeleton className="h-7 w-56 max-w-full" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-10 w-full mt-2" />
+        </LoadingStatus>
+      </AuthSplitLayout>
+    )
+  }
+
+  if (noEmailRecovery) {
     return (
       <AuthSplitLayout footer="">
         <div className="recovery-state">

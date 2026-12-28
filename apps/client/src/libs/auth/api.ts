@@ -1,6 +1,6 @@
 import { apiRequest, ApiRoute, fileUploadForm, HttpMethod } from '@/libs/api/client'
 import { apiSessionStorageKey, clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession } from './session'
-import type { AuthService, AuthUser, DevicePage } from './types'
+import type { AuthCapabilities, AuthService, AuthUser, DevicePage } from './types'
 
 type AuthResult = { user: AuthUser; emailVerified?: boolean; session: { accessToken: string; refreshToken: string; expiresAt: number } | null }
 type MeResult = { user: AuthUser; emailVerified?: boolean }
@@ -18,6 +18,9 @@ export const apiAuthService: AuthService = {
     const user = mergeEmailVerified(data)
     notifyApiAuthChange(user)
     return user
+  },
+  async getCapabilities() {
+    return apiRequest<AuthCapabilities>(ApiRoute.auth.capabilities, {}, false)
   },
   async signIn(email, password) {
     const result = await apiRequest<AuthResult>(ApiRoute.auth.signIn, { method: HttpMethod.Post, data: { email, password } }, false)

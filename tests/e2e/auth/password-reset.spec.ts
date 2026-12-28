@@ -1,5 +1,4 @@
 import { expect, test } from '../support/fixtures'
-import { mockUrl } from '../support/env'
 
 const VALID_HEX_TOKEN = 'a'.repeat(64)
 
@@ -46,25 +45,53 @@ test.describe('forgotten password and reset link', () => {
     await expect(page.getByRole('button', { name: /Send again in (1:00|0:59)/ })).toBeDisabled()
   })
 
-  test('without email over plain http shows no field and points to the platform owner @regression', async ({ page, mode }) => {
-    test.skip(mode !== 'mock', 'uses mocked plain-http origin')
-    await page.route('http://zentra.example/**', async (route) => {
-      const url = route.request().url()
-      if (url.includes('/api/')) return route.abort()
-      const response = await route.fetch({ url: url.replace('http://zentra.example', mockUrl) })
-      await route.fulfill({ response })
+  test('uses auth capabilities to show no-email screen and falls back to the form on error @regression', async ({ page, mode }) => {
+    test.skip(mode !== 'mock', 'uses mock auth capabilities')
+    await page.goto('/login')
+    await page.evaluate(() => {
+      localStorage.setItem('zentra.mock.auth.capabilities', JSON.stringify({
+        registration: 'open',
+        registrationPolicyAvailable: true,
+        emailLinkState: 'off',
+        passwordRecovery: 'contactPlatformOwner',
+      }))
+      localStorage.removeItem('zentra.mock.auth.capabilities.error')
     })
-    await page.goto('http://zentra.example/forgot-password')
+
+    await page.goto('/forgot-password')
     await expect(page.getByRole('heading', { name: 'You can’t reset your password by email' })).toBeVisible()
     await expect(page.getByText('Ask your platform owner for a one-time reset link.')).toBeVisible()
     await expect(page.getByLabel('Email address')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Back to sign in' })).toBeVisible()
 
-    // Dead link over plain http omits "Get a new link".
-    await page.goto('http://zentra.example/reset-password')
+    // Dead link omits "Get a new link" when passwordRecovery is contactPlatformOwner.
+    await page.goto('/reset-password')
     await expect(page.getByRole('heading', { name: 'This reset link doesn’t work any more' })).toBeVisible()
+    await expect(page.getByText('Ask your platform owner for a new link.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Get a new link' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Back to sign in' })).toBeVisible()
+
+    // https_required also maps to contactPlatformOwner.
+    await page.evaluate(() => {
+      localStorage.setItem('zentra.mock.auth.capabilities', JSON.stringify({
+        registration: 'open',
+        registrationPolicyAvailable: true,
+        emailLinkState: 'https_required',
+        passwordRecovery: 'contactPlatformOwner',
+      }))
+    })
+    await page.goto('/forgot-password')
+    await expect(page.getByRole('heading', { name: 'You can’t reset your password by email' })).toBeVisible()
+
+    // If GET /auth/capabilities fails, keep the normal form usable instead of showing a false "no email".
+    await page.evaluate(() => {
+      localStorage.removeItem('zentra.mock.auth.capabilities')
+      localStorage.setItem('zentra.mock.auth.capabilities.error', '1')
+    })
+    await page.goto('/forgot-password')
+    await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
+    await expect(page.getByLabel('Email address')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Send reset link' })).toBeVisible()
   })
 
   test('strips the fragment token, stores nothing on disk, makes no external requests, validates errors, and signs out after reset @smoke @a11y', async ({ page, mode }) => {

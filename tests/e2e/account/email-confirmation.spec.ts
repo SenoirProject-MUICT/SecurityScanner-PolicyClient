@@ -129,6 +129,42 @@ test.describe('confirm email address', () => {
     const dialog = settingsDialog(page)
     await expect(dialog.getByText('Confirmation emails')).toBeVisible()
     await expect(dialog.getByText('Can’t use')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Connect email' })).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Send confirmation email' })).toHaveCount(0)
+  })
+
+  test('shows Can’t use row without clicking for non-owners from capabilities @regression', async ({ page, mode }) => {
+    test.skip(mode !== 'mock', 'uses mock auth capabilities')
+    await page.addInitScript(() => {
+      localStorage.setItem('zentra.mock.auth.emailVerified', '0')
+      localStorage.setItem('zentra.mock.auth.capabilities', JSON.stringify({
+        registration: 'open',
+        registrationPolicyAvailable: true,
+        emailLinkState: 'off',
+        passwordRecovery: 'contactPlatformOwner',
+      }))
+    })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByText('Confirmation emails')).toBeVisible()
+    await expect(dialog.getByText('Can’t use')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Connect email' })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Send confirmation email' })).toHaveCount(0)
+  })
+
+  test('keeps confirmation button usable when capabilities fails and still handles 409 email_unavailable @regression', async ({ page, mode }) => {
+    test.skip(mode !== 'mock', 'uses mock auth capabilities error')
+    await page.addInitScript(() => {
+      localStorage.setItem('zentra.mock.auth.emailVerified', '0')
+      localStorage.setItem('zentra.mock.auth.capabilities.error', '1')
+      localStorage.setItem('zentra.mock.emailConfirm.error', 'email_unavailable')
+    })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
+    const dialog = settingsDialog(page)
+    const sendBtn = dialog.getByRole('button', { name: 'Send confirmation email' })
+    await expect(sendBtn).toBeVisible()
+    await sendBtn.click()
+    await expect(dialog.getByText('Confirmation emails')).toBeVisible()
+    await expect(dialog.getByText('Can’t use')).toBeVisible()
   })
 })

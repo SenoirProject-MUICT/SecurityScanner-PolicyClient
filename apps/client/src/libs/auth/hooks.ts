@@ -1,10 +1,20 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { authMutationKeys, authQueryKeys } from './query-keys'
 import { authService, type AuthUser } from './index'
 import type { AvatarUploadOptions } from './types'
 import { useAuthStore } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { clearPendingInviteToken, preservePendingInviteTokenOnce } from '@/libs/workspaces/email-invites'
+
+export function useAuthCapabilities(enabled = true) {
+  return useQuery({
+    queryKey: authQueryKeys.capabilities(),
+    queryFn: () => authService.getCapabilities(),
+    enabled,
+    staleTime: 30_000,
+    retry: false,
+  })
+}
 
 export function useAuthMutations() {
   const queryClient = useQueryClient()

@@ -69,8 +69,8 @@ export default function AdminPasswordResetsSection() {
 
   const emailSettings = emailQuery.data
   const emailFailing = Boolean(emailSettings?.failing)
-  const emailAvailable = !plainHttp && emailSettings?.emailLinkState === 'available' && !emailFailing
-  const emailReason = plainHttp || emailSettings?.emailLinkState === 'https_required'
+  const emailAvailable = emailSettings?.emailLinkState === 'available' && !emailFailing
+  const emailReason = emailSettings?.emailLinkState === 'https_required'
     ? 'https_required'
     : emailFailing
       ? 'failing'

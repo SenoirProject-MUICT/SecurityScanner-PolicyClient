@@ -13,12 +13,14 @@ import { UnpluggedIllustration } from '@/components/illustrations/unplugged-illu
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingStatus } from '@/components/ui/loading-status'
 import { authService } from '@/libs/auth'
+import { useAuthCapabilities } from '@/libs/auth/hooks'
 import {
   clearProofHashFromUrl,
   getApiErrorMeta,
   installNoReferrerMeta,
-  isPlainHttpEnvironment,
   rateLimitWaitText,
   readProofTokenFromHash,
 } from '@/libs/auth/account-proofs'
@@ -73,7 +75,8 @@ export function ResetPasswordPage() {
 function ResetPasswordInner() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const plainHttp = isPlainHttpEnvironment()
+  const capabilities = useAuthCapabilities()
+  const noEmailRecovery = capabilities.data?.passwordRecovery === 'contactPlatformOwner'
 
   // Token lives strictly in component memory — never in localStorage, sessionStorage, logs, or query cache.
   const [token, setToken] = useState<string | null>(() => captureResetToken())
@@ -178,6 +181,17 @@ function ResetPasswordInner() {
   }
 
   if (outcome.kind === 'dead') {
+    if (capabilities.isLoading) {
+      return (
+        <AuthSplitLayout footer="">
+          <LoadingStatus className="invite-page-skeleton" label="Loading reset options">
+            <Skeleton className="h-7 w-56 max-w-full" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-10 w-full mt-2" />
+          </LoadingStatus>
+        </AuthSplitLayout>
+      )
+    }
     return (
       <AuthSplitLayout footer="">
         <div className="recovery-state">
@@ -185,14 +199,14 @@ function ResetPasswordInner() {
             kind="not-found"
             illustration={<LostPageIllustration />}
             title="This reset link doesn’t work any more"
-            description={plainHttp
+            description={noEmailRecovery
               ? 'Each link works once and only for a short time. Your password hasn’t changed. Ask your platform owner for a new link.'
               : 'Each link works once and only for a short time. Your password hasn’t changed.'}
             headingRef={headingRef}
-            action={plainHttp
+            action={noEmailRecovery
               ? { label: 'Back to sign in', onClick: () => navigate('/login', { replace: true }) }
               : { label: 'Get a new link', onClick: () => navigate('/forgot-password', { replace: true }) }}
-            secondaryAction={plainHttp ? undefined : { label: 'Back to sign in', href: '/login' }}
+            secondaryAction={noEmailRecovery ? undefined : { label: 'Back to sign in', href: '/login' }}
           />
         </div>
       </AuthSplitLayout>
@@ -209,10 +223,10 @@ function ResetPasswordInner() {
             title={outcome.kind === 'rejected' ? 'Choose a different password' : 'Couldn’t save your new password'}
             description={outcome.message}
             headingRef={headingRef}
-            action={plainHttp
+            action={noEmailRecovery
               ? { label: 'Back to sign in', onClick: () => navigate('/login', { replace: true }) }
               : { label: 'Get a new link', onClick: () => navigate('/forgot-password', { replace: true }) }}
-            secondaryAction={plainHttp ? undefined : { label: 'Back to sign in', href: '/login' }}
+            secondaryAction={noEmailRecovery ? undefined : { label: 'Back to sign in', href: '/login' }}
           />
         </div>
       </AuthSplitLayout>
@@ -230,7 +244,7 @@ function ResetPasswordInner() {
             description={outcome.message}
             headingRef={headingRef}
             action={{ label: 'Sign in', onClick: () => navigate('/login', { replace: true }) }}
-            secondaryAction={plainHttp ? undefined : { label: 'Get a new link', href: '/forgot-password' }}
+            secondaryAction={noEmailRecovery ? undefined : { label: 'Get a new link', href: '/forgot-password' }}
           />
         </div>
       </AuthSplitLayout>

@@ -1,4 +1,4 @@
-import type { AuthService, AuthUser, Device } from './types'
+import type { AuthCapabilities, AuthEmailLinkState, AuthService, AuthUser, Device } from './types'
 import { failMockRequest, failMockUpload, simulateMockLoading, simulateMockUpload } from '@/libs/mock-delay'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from './password'
 import { ApiError } from '@/libs/api/client'
@@ -7,6 +7,8 @@ import { DEFAULT_MAINTENANCE_MESSAGE, useMaintenanceStore } from '@/stores/maint
 const storageKey = 'policy-desk.mock-auth.v1'
 const devicesKey = 'zentra.mock.devices'
 const emailVerifiedKey = 'zentra.mock.auth.emailVerified'
+const capabilitiesKey = 'zentra.mock.auth.capabilities'
+const capabilitiesErrorKey = 'zentra.mock.auth.capabilities.error'
 const passwordResetErrorKey = 'zentra.mock.passwordReset.error'
 const emailConfirmErrorKey = 'zentra.mock.emailConfirm.error'
 const DEVICE_PAGE_SIZE = 25
@@ -30,6 +32,40 @@ const avatarLimits = { maxBytes: 10 * 1024 * 1024 }
 export const mockAuthService: AuthService = {
   hasStoredSession: () => readSession() !== null,
   async getCurrentUser() { await simulateMockLoading('auth-current-user'); return readSession() },
+  async getCapabilities(): Promise<AuthCapabilities> {
+    await simulateMockLoading('auth-capabilities')
+    if (window.localStorage.getItem(capabilitiesErrorKey) === '1') {
+      throw new ApiError('Capabilities are unavailable.', 503)
+    }
+    const override = window.localStorage.getItem(capabilitiesKey)
+    if (override) {
+      try {
+        const parsed = JSON.parse(override) as Partial<AuthCapabilities>
+        const emailLinkState: AuthEmailLinkState = parsed.emailLinkState === 'off' || parsed.emailLinkState === 'https_required' ? parsed.emailLinkState : 'available'
+        return {
+          registration: parsed.registration === 'inviteOrCode' ? 'inviteOrCode' : 'open',
+          registrationPolicyAvailable: parsed.registrationPolicyAvailable ?? true,
+          emailLinkState,
+          passwordRecovery: parsed.passwordRecovery ?? (emailLinkState === 'available' ? 'email' : 'contactPlatformOwner'),
+        }
+      } catch { /* fall through to email settings / default */ }
+    }
+    const rawEmail = window.localStorage.getItem('zentra.mock.platform.email')
+    let emailLinkState: AuthEmailLinkState = 'available'
+    if (rawEmail) {
+      try {
+        const parsed = JSON.parse(rawEmail) as { activeServiceId?: string | null; emailLinkState?: string }
+        if (parsed.emailLinkState === 'https_required') emailLinkState = 'https_required'
+        else if (!parsed.activeServiceId || parsed.emailLinkState !== 'available') emailLinkState = 'off'
+      } catch { /* ignore malformed mock email config */ }
+    }
+    return {
+      registration: 'open',
+      registrationPolicyAvailable: true,
+      emailLinkState,
+      passwordRecovery: emailLinkState === 'available' ? 'email' : 'contactPlatformOwner',
+    }
+  },
   async signIn(email, password) {
     const normalizedEmail = email.trim().toLocaleLowerCase()
     if ((failedSignInAttempts.get(normalizedEmail) ?? 0) >= MOCK_FAILURE_LIMIT) throw rateLimitError()

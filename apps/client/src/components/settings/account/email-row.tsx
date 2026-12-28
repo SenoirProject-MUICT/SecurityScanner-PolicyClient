@@ -2,15 +2,16 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { CheckCircle2, MailCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { FeatureStatusRow } from '@/components/settings/feature-status-row'
 import { authService, type AuthUser } from '@/libs/auth'
+import { useAuthCapabilities } from '@/libs/auth/hooks'
 import {
   formatCooldown,
   getApiErrorMeta,
-  isPlainHttpEnvironment,
+  nextCooldownWindow,
   rateLimitWaitText,
-  RESEND_COOLDOWN_SECONDS,
 } from '@/libs/auth/account-proofs'
 import { emailStatusTips, getProviderSpec, type EmailUnavailableReason } from '@/libs/platform/email'
 import { usePlatformEmail, usePlatformRole } from '@/libs/platform/hooks'
@@ -23,7 +24,7 @@ export function EmailRow({ user }: { user: AuthUser }) {
   const platformRole = usePlatformRole()
   const isPlatformOwner = platformRole.isPlatformOwner
   const emailQuery = usePlatformEmail(isPlatformOwner && !user.emailVerified)
-  const plainHttp = isPlainHttpEnvironment()
+  const capabilitiesQuery = useAuthCapabilities(!isPlatformOwner && !user.emailVerified)
 
   const [sent, setSent] = useState(false)
   const [sending, setSending] = useState(false)
@@ -61,10 +62,16 @@ export function EmailRow({ user }: { user: AuthUser }) {
 
   const emailSettings = emailQuery.data
   const ownerFailing = isPlatformOwner && Boolean(emailSettings?.failing)
-  const ownerUnavailable = isPlatformOwner && emailSettings !== undefined && emailSettings.emailLinkState !== 'available'
-  const unavailable = plainHttp || ownerFailing || ownerUnavailable || serverUnavailable
+  const linkState = isPlatformOwner
+    ? emailSettings?.emailLinkState
+    : capabilitiesQuery.data?.emailLinkState
+  const checkingStatus = isPlatformOwner
+    ? emailQuery.isLoading
+    : capabilitiesQuery.isLoading
+  const stateUnavailable = linkState !== undefined && linkState !== 'available'
+  const unavailable = ownerFailing || stateUnavailable || serverUnavailable
 
-  const unavailableReason: EmailUnavailableReason = plainHttp || emailSettings?.emailLinkState === 'https_required'
+  const unavailableReason: EmailUnavailableReason = linkState === 'https_required'
     ? 'https_required'
     : ownerFailing
       ? 'failing'
@@ -93,10 +100,10 @@ export function EmailRow({ user }: { user: AuthUser }) {
     setError('')
     try {
       await authService.requestEmailConfirmation()
-      const current = Date.now()
+      const window = nextCooldownWindow()
       setSent(true)
-      setNowMs(current)
-      setCooldownEnd(current + RESEND_COOLDOWN_SECONDS * 1000)
+      setNowMs(window.now)
+      setCooldownEnd(window.end)
       setAnnouncement('A new confirmation email was sent.')
     } catch (cause) {
       const meta = getApiErrorMeta(cause)
@@ -119,7 +126,12 @@ export function EmailRow({ user }: { user: AuthUser }) {
       <div>
         <p className="account-email-value">{user.email}</p>
         <span className="sr-only" role="status">{announcement}</span>
-        {unavailable ? (
+        {checkingStatus && !serverUnavailable ? (
+          <div className="account-email-status-block" aria-busy="true">
+            <span className="sr-only">Checking email status</span>
+            <Skeleton className="h-4 w-40" />
+          </div>
+        ) : unavailable ? (
           <div className="account-email-status-block">
             <ul className="fsr-list">
               <FeatureStatusRow
