@@ -22,7 +22,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   initialize: () => {
     if (!initialization) {
       initialization = (async () => {
+        let receivedAuthUpdate = false
         authService.subscribe((user) => {
+          receivedAuthUpdate = true
           const previousUser = useAuthStore.getState().user
           if (!user || (previousUser && previousUser.id !== user.id)) clearRecentSearches()
           if (previousUser && previousUser.id !== user?.id) {
@@ -39,9 +41,11 @@ export const useAuthStore = create<AuthState>((set) => ({
             retry: false,
             networkMode: 'always',
           })
-          set({ user })
+          if (!receivedAuthUpdate) set({ user })
         } catch {
-          set({ user: null, unavailable: authService.hasStoredSession() && !useMaintenanceStore.getState().active })
+          if (!receivedAuthUpdate) {
+            set({ user: null, unavailable: authService.hasStoredSession() && !useMaintenanceStore.getState().active })
+          }
         } finally { set({ isLoading: false }) }
       })()
     }

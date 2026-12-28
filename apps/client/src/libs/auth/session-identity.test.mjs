@@ -111,3 +111,19 @@ test('same-tab opaque token renewal stays valid while explicit save bumps epoch'
   guard.recordSave('new-login', { isRefresh: false })
   assert.equal(guard.isSame(snapshot), false)
 })
+
+for (const [change, currentToken, expected] of [
+  ['sign-out', null, false],
+  ['another account', LOGIN_B, false],
+  ['another login for the same account', LOGIN_A_NEW_SESSION, false],
+  ['renewal of the same login', LOGIN_A_2, true],
+]) {
+  test(`a pending refresh sees ${change} before the storage event arrives`, () => {
+    let storedToken = LOGIN_A_1
+    const guard = createSessionGuard(() => storedToken)
+    const snapshot = guard.capture()
+
+    storedToken = currentToken
+    assert.equal(guard.isSame(snapshot), expected)
+  })
+}
