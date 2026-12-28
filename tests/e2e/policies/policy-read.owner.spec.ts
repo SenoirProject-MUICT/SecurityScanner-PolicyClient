@@ -372,8 +372,12 @@ test.describe('policy read confirmation for the Owner', () => {
     })
 
     // Hold the initial report GET (captured with required=false) open while we turn the switch on.
-    await page.evaluate(() => sessionStorage.setItem('mock-delay:policy-read-list', '1500'))
+    await page.evaluate(() => {
+      sessionStorage.setItem('mock-calls:policy-read-list', '0')
+      sessionStorage.setItem('mock-delay:policy-read-list', '4000')
+    })
     await openPolicy(page, team, id)
+    await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policy-read-list') || '0'))).toBe(1)
 
     const askSwitch = page.getByRole('switch', { name: 'Ask everyone to read this' })
     await expect(askSwitch).toBeVisible()
@@ -383,6 +387,8 @@ test.describe('policy read confirmation for the Owner', () => {
     await dialog.getByRole('button', { name: 'Ask people' }).click()
 
     await expect(askSwitch).toBeChecked()
+    // Proves cancel-before-invalidate aborted the initial GET and sent a second report request.
+    await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policy-read-list') || '0'))).toBeGreaterThanOrEqual(2)
     await expect(page.getByText('0 of 3 people')).toBeVisible()
     await page.getByRole('button', { name: 'See who has not' }).click()
     const sheet = page.getByRole('dialog', { name: 'Who has read this' })
@@ -402,18 +408,54 @@ test.describe('policy read confirmation for the Owner', () => {
     })
 
     // Hold the initial report GET (captured with status=inactive) open while we turn the policy on.
-    await page.evaluate(() => sessionStorage.setItem('mock-delay:policy-read-list', '1500'))
+    await page.evaluate(() => {
+      sessionStorage.setItem('mock-calls:policy-read-list', '0')
+      sessionStorage.setItem('mock-delay:policy-read-list', '4000')
+    })
     await openPolicy(page, team, id)
+    await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policy-read-list') || '0'))).toBe(1)
 
     const statusSwitch = page.getByRole('switch', { name: 'Applies to AI checks' })
     await expect(statusSwitch).not.toBeChecked()
     await statusSwitch.click()
     await expect(statusSwitch).toBeChecked()
 
+    // Proves cancel-before-invalidate aborted the initial GET and sent a second report request.
+    await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policy-read-list') || '0'))).toBeGreaterThanOrEqual(2)
     await expect(page.getByText('0 of 3 people')).toBeVisible()
     await page.getByRole('button', { name: 'See who has not' }).click()
     const sheet = page.getByRole('dialog', { name: 'Who has read this' })
     await expect(sheet.getByRole('button', { name: 'Remind 3 people' })).toBeVisible()
+  })
+
+  test('confirming a read while the initial report is still loading cancels the stale read and updates the count @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('owner', 'Access reviews every quarter', 'publish')
+    const page = await team.as('owner')
+    await setMockPolicy(page, id, {
+      description: 'Check access every quarter.',
+      version: 3,
+      readConfirmationRequired: true,
+      readConfirmationVersion: 3,
+    })
+
+    await page.evaluate(() => {
+      sessionStorage.setItem('mock-calls:policy-read-list', '0')
+      sessionStorage.setItem('mock-delay:policy-read-list', '4000')
+    })
+    await openPolicy(page, team, id)
+    await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policy-read-list') || '0'))).toBe(1)
+
+    await page.getByRole('button', { name: 'I have read this' }).click()
+    await expect(page.getByText('Saved. You read version 3.')).toBeVisible()
+
+    // Proves cancel-before-invalidate aborted the initial GET and sent a second report request.
+    await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('mock-calls:policy-read-list') || '0'))).toBeGreaterThanOrEqual(2)
+    await expect(page.getByText('1 of 3 people')).toBeVisible()
+    await page.getByRole('button', { name: 'See who has not' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Who has read this' })
+    await expect(sheet.getByRole('heading', { name: /Read\s+1/ })).toBeVisible()
+    await expect(sheet.getByRole('heading', { name: /Not yet\s+2/ })).toBeVisible()
   })
 })
 
