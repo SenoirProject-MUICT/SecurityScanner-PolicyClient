@@ -68,7 +68,8 @@ export function mockScanAgain(request: ReviewRequest, scan: ScanRun): ScanAgainR
 }
 
 export function mockScans(request: ReviewRequest): ScanRun[] {
-  if (request.number !== 131 || mockScenario('scans') === 'none') return []
+  const mode = mockScenario('scans') ?? (request.number === 214 ? 'scan-error' : null)
+  if ((request.number !== 131 && request.number !== 214) || mode === 'none') return []
   const trusted: components['schemas']['ScanRun'] = {
     id: 'mock-trusted-scan', repository_id: request.repositoryId, merge_request_id: request.id,
     provider_run_id: 48, run_attempt: 1, pr_number: request.number, head_sha: request.headSha,
@@ -80,7 +81,6 @@ export function mockScans(request: ReviewRequest): ScanRun[] {
     policy_version: null, policy_hash: null, content_hash: null, created_at: request.updatedAt,
     started_at: request.updatedAt, completed_at: request.updatedAt, superseded_at: null, is_current_trusted: true,
   }
-  const mode = mockScenario('scans')
   if (mode === 'scan-error' || mode === 'scan-error-with-findings' || mode === 'scan-blocked') {
     const scenario = mockScenario('scan-again')
     const older = scenario === 'run_too_old' ? new Date(Date.now() - 31 * 86_400_000).toISOString() : new Date().toISOString()
