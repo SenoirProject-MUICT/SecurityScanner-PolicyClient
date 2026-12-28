@@ -15,6 +15,7 @@ IMPORTANT_MAX_DURATION = timedelta(days=14)
 _HEADLINE_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 _DETAILS_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _WHITESPACE_RE = re.compile(r"\s")
+_HIDDEN_FORMAT_RE = re.compile(r"[\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]")
 
 AnnouncementLevel = Literal["normal", "important"]
 AnnouncementScope = Literal["workspace", "platform"]
@@ -40,7 +41,7 @@ def _reject_surrogates(value: str) -> None:
 
 def validate_headline(value: str) -> str:
     _reject_surrogates(value)
-    if _HEADLINE_CONTROL_RE.search(value):
+    if _HEADLINE_CONTROL_RE.search(value) or _HIDDEN_FORMAT_RE.search(value):
         raise ValueError("Headline must be a single line of plain text.")
     cleaned = value.strip()
     if not cleaned:
@@ -53,7 +54,7 @@ def validate_headline(value: str) -> str:
 def validate_details(value: str) -> str:
     _reject_surrogates(value)
     normalized = value.replace("\r\n", "\n").replace("\r", "\n")
-    if _DETAILS_CONTROL_RE.search(normalized):
+    if _DETAILS_CONTROL_RE.search(normalized) or _HIDDEN_FORMAT_RE.search(normalized):
         raise ValueError("Details contain unsupported control characters.")
     cleaned = normalized.strip()
     if len(cleaned) > DETAILS_MAX:
@@ -70,7 +71,12 @@ def validate_https_link(value: str | None) -> str | None:
         return None
     if len(cleaned) > LINK_MAX:
         raise ValueError(f"Link must be {LINK_MAX} characters or fewer.")
-    if _HEADLINE_CONTROL_RE.search(cleaned) or _WHITESPACE_RE.search(cleaned) or "\\" in cleaned:
+    if (
+        _HEADLINE_CONTROL_RE.search(cleaned)
+        or _WHITESPACE_RE.search(cleaned)
+        or _HIDDEN_FORMAT_RE.search(cleaned)
+        or "\\" in cleaned
+    ):
         raise ValueError("Link must be a valid https:// address without spaces.")
     if not cleaned.startswith("https://"):
         raise ValueError("Link must start with https://.")

@@ -21,10 +21,12 @@ create table public.announcements (
     char_length(headline) between 1 and 90
     and headline = btrim(headline)
     and headline !~ E'[\\x01-\\x1f\\x7f]'
+    and headline !~ E'[\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]'
   ),
   details text not null default '' check (
     char_length(details) <= 1000
     and details !~ E'[\\x01-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]'
+    and details !~ E'[\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]'
   ),
   link_url text check (
     link_url is null
@@ -32,6 +34,7 @@ create table public.announcements (
       char_length(link_url) <= 2048
       and link_url ~ E'^https://[^/?#@[:space:]\\\\]+($|[/?#])'
       and link_url !~ E'[\\x01-\\x1f\\x7f[:space:]\\\\]'
+      and link_url !~ E'[\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]'
     )
   ),
   starts_at timestamptz not null,
@@ -39,7 +42,10 @@ create table public.announcements (
   ended_at timestamptz,
   version integer not null default 1 check (version >= 1),
   created_by uuid references auth.users(id) on delete set null,
-  created_by_name text not null check (char_length(created_by_name) <= 120),
+  created_by_name text not null check (
+    char_length(created_by_name) <= 120
+    and created_by_name !~ E'[\\u061c\\u200b-\\u200f\\u202a-\\u202e\\u2060\\u2066-\\u2069\\ufeff]'
+  ),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   updated_by uuid references auth.users(id) on delete set null,
@@ -161,9 +167,18 @@ begin
     if new.id is distinct from old.id
       or new.workspace_id is distinct from old.workspace_id
       or new.created_at is distinct from old.created_at
-      or new.created_by is distinct from old.created_by
     then
       raise exception 'Announcement identity and scope cannot change.'
+        using errcode = 'check_violation';
+    end if;
+
+    if new.created_by is distinct from old.created_by
+      and new.headline is not distinct from old.headline
+      and new.details is not distinct from old.details
+      and new.link_url is not distinct from old.link_url
+      and new.version is not distinct from old.version
+    then
+      raise exception 'Announcement author changes only with content or version.'
         using errcode = 'check_violation';
     end if;
 
@@ -181,6 +196,22 @@ begin
   elsif new.version <> 1 then
     raise exception 'New announcements must start at version 1.'
       using errcode = 'check_violation';
+  end if;
+
+  if tg_op = 'INSERT' and new.workspace_id is not null and new.ended_at is null then
+    perform pg_advisory_xact_lock(
+      hashtextextended('zentra.announcements:' || new.workspace_id::text, 0)
+    );
+    if (
+      select count(*)
+      from public.announcements a
+      where a.workspace_id = new.workspace_id
+        and a.ended_at is null
+        and a.ends_at > now()
+    ) >= 20 then
+      raise exception 'This workspace already has 20 active or scheduled announcements.'
+        using errcode = 'program_limit_exceeded';
+    end if;
   end if;
 
   if new.level = 'important' and new.ended_at is null then
@@ -543,8 +574,16 @@ revoke all on function public.list_platform_announcement_recipient_ids(uuid, int
 grant execute on function public.list_platform_announcement_recipient_ids(uuid, integer)
   to service_role;
 
+-- Partial index for scoped deletion of bell notifications belonging to one announcement.
+create index notifications_announcement_id_idx
+  on public.notifications ((data ->> 'announcement_id'))
+  where type in ('app.announcement', 'workspace.announcement');
+
 -- Removes bell notifications belonging to a deleted announcement without touching notification services.
-create function public.delete_announcement_notifications(p_announcement_id uuid)
+create function public.delete_announcement_notifications(
+  p_announcement_id uuid,
+  p_workspace_id uuid default null
+)
 returns integer
 language sql
 security definer
@@ -552,14 +591,21 @@ set search_path = ''
 as $$
   with removed as (
     delete from public.notifications
-    where type in ('app.announcement', 'workspace.announcement')
+    where (
+        (p_workspace_id is null and type = 'app.announcement' and workspace_id is null)
+        or (
+          p_workspace_id is not null
+          and type = 'workspace.announcement'
+          and workspace_id = p_workspace_id
+        )
+      )
       and data ->> 'announcement_id' = p_announcement_id::text
     returning 1
   )
   select count(*)::integer from removed;
 $$;
 
-revoke all on function public.delete_announcement_notifications(uuid)
+revoke all on function public.delete_announcement_notifications(uuid, uuid)
   from public, anon, authenticated;
-grant execute on function public.delete_announcement_notifications(uuid)
+grant execute on function public.delete_announcement_notifications(uuid, uuid)
   to service_role;

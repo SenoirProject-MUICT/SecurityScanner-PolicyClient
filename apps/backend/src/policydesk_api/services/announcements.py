@@ -9,6 +9,9 @@ route and review pass can inspect them in one place:
 """
 
 import logging
+import math
+import threading
+import unicodedata
 from datetime import UTC, datetime
 from typing import Any
 
@@ -23,9 +26,11 @@ from policydesk_api.core.permissions import (
     require_owner,
     require_reviewer_or_above,
 )
+from policydesk_api.core.rate_limit import get_announcement_write_limiter
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import announcements as repo
 from policydesk_api.schemas.announcements import (
+    _HIDDEN_FORMAT_RE,
     AnnouncementCreateInput,
     AnnouncementUpdateInput,
     validate_window,
@@ -39,8 +44,14 @@ WORKSPACE_WRITE_FORBIDDEN = "Only the workspace owner can manage announcements."
 WORKSPACE_CONFIRMATIONS_FORBIDDEN = "Only the workspace owner can see who confirmed."
 PLATFORM_FORBIDDEN = "Only the Platform owner can manage server-wide announcements."
 IMPORTANT_CONFLICT = "Another important announcement is already scheduled during this time."
+WORKSPACE_LIMIT_DETAIL = (
+    "This workspace already has 20 active or scheduled announcements. End or delete one first."
+)
+WRITES_PER_HOUR = 20
 BELL_TITLE_LIMIT = 140
 BELL_BODY_LIMIT = 280
+_RESERVED_WORKSPACE_AUTHOR_TERMS = ("platformowner", "administrator", "zentra")
+_write_lock = threading.Lock()
 
 
 # --- Authorization (single place) ---
@@ -150,17 +161,77 @@ def present_announcement(
     }
 
 
-def _author_display_name(admin: Any, user_id: str, *, scope: str) -> str:
-    """Use the account's explicit display name, never falling back to an email address."""
-    found = repo.get_profile_display_name(admin, user_id)
-    if found:
-        return found[:120]
-    return "Platform owner" if scope == "platform" else "Workspace owner"
+def sanitize_workspace_author_name(raw: str | None) -> str:
+    """Keep workspace announcement author names plain and distinct from server-wide wording."""
+    if not raw or _HIDDEN_FORMAT_RE.search(raw):
+        return "Workspace owner"
+    head = raw.split(",", 1)[0]
+    cleaned = " ".join(head.split())
+    if not cleaned:
+        return "Workspace owner"
+    decomposed = unicodedata.normalize("NFKD", cleaned).casefold()
+    folded = "".join(
+        ch
+        for ch in decomposed
+        if not unicodedata.category(ch).startswith(("M", "P", "S", "Z", "C"))
+    )
+    if any(term in folded for term in _RESERVED_WORKSPACE_AUTHOR_TERMS):
+        return "Workspace owner"
+    return cleaned[:120]
+
+
+def _author_display_name(admin: Any, user: AuthenticatedUser, *, scope: str) -> str:
+    """Use the account's explicit display name, never falling back to an email prefix."""
+    fallback = "Platform owner" if scope == "platform" else "Workspace owner"
+    found = repo.get_profile_display_name(admin, user.id)
+    if not found or _HIDDEN_FORMAT_RE.search(found):
+        return fallback
+    cleaned = " ".join(found.split())
+    if not cleaned:
+        return fallback
+    email_local = (user.email or "").split("@", 1)[0].strip().casefold()
+    if email_local and cleaned.casefold() == email_local:
+        return fallback
+    if scope == "workspace":
+        return sanitize_workspace_author_name(cleaned)
+    return cleaned[:120]
+
+
+def _write_scope_key(workspace_id: str | None) -> str:
+    return "platform" if workspace_id is None else f"workspace:{workspace_id}"
+
+
+def _reserve_write_slot(scope_key: str) -> float:
+    with _write_lock:
+        limiter = get_announcement_write_limiter()
+        wait = limiter.retry_after(scope_key, WRITES_PER_HOUR)
+        if wait is None:
+            return limiter.record(scope_key)
+    minutes = math.ceil(wait / 60)
+    label = (
+        "server-wide announcements"
+        if scope_key == "platform"
+        else "announcements in this workspace"
+    )
+    raise CodedError(
+        429,
+        "too_many_announcements",
+        f"You reached the hourly limit for {label}. Try again in {minutes} "
+        f"minute{'' if minutes == 1 else 's'}.",
+        retry_after=wait,
+    )
+
+
+def _release_write_slot(scope_key: str, stamp: float | None) -> None:
+    if stamp is not None:
+        get_announcement_write_limiter().release(scope_key, stamp)
 
 
 def _handle_db_error(error: APIError) -> None:
     if error.code == "23P01":
         raise CodedError(409, "important_announcement_conflict", IMPORTANT_CONFLICT) from error
+    if error.code == "54000":
+        raise CodedError(409, "announcement_limit_reached", WORKSPACE_LIMIT_DETAIL) from error
     if error.code == "23514":
         raise HTTPException(
             status_code=422, detail="Announcement details violate a rule."
@@ -172,15 +243,16 @@ def _handle_db_error(error: APIError) -> None:
 
 
 def format_bell_title(*, scope: str, level: str, actor_name: str, headline: str) -> str:
-    clean_actor = " ".join(actor_name.split())
     clean_headline = " ".join(headline.split())
     if scope == "platform":
+        clean_actor = " ".join(actor_name.split()) or "Platform owner"
         prefix = (
             f"Important announcement from {clean_actor}, platform owner: "
             if level == "important"
             else f"Announcement from {clean_actor}, platform owner: "
         )
     else:
+        clean_actor = sanitize_workspace_author_name(actor_name)
         prefix = (
             f"Important announcement from {clean_actor}: "
             if level == "important"
@@ -269,9 +341,11 @@ def _notify_announcement(row: dict, *, actor_id: str, now: datetime | None = Non
         return 0
 
 
-def _delete_bell_notifications(admin: Any, announcement_id: str) -> None:
+def _delete_bell_notifications(
+    admin: Any, announcement_id: str, *, workspace_id: str | None
+) -> None:
     try:
-        repo.delete_announcement_notifications(admin, announcement_id)
+        repo.delete_announcement_notifications(admin, announcement_id, workspace_id=workspace_id)
     except Exception:
         logger.exception(
             "Announcement bell notification cleanup failed announcement_id=%s", announcement_id
@@ -307,7 +381,7 @@ def _build_create_values(
         "ends_at": _iso(payload.ends_at),
         "version": 1,
         "created_by": user.id,
-        "created_by_name": _author_display_name(admin, user.id, scope=scope),
+        "created_by_name": _author_display_name(admin, user, scope=scope),
         "updated_by": user.id,
     }
 
@@ -380,8 +454,24 @@ def _apply_update(
     if not updates:
         return existing
 
+    if any(field in updates for field in ("headline", "details", "link_url", "version")):
+        scope = "platform" if workspace_id is None else "workspace"
+        updates["created_by"] = user.id
+        updates["created_by_name"] = _author_display_name(admin, user, scope=scope)
+
+    starts_at_became_active = (
+        previous_state == "scheduled"
+        and ends_at > now
+        and starts_at <= now
+        and existing.get("ended_at") is None
+    )
+    counts_toward_limit = reconfirm or starts_at_became_active
+    scope_key = _write_scope_key(workspace_id)
+    slot = _reserve_write_slot(scope_key) if counts_toward_limit else None
+
     expected_version = int(existing["version"])
     updates["updated_by"] = user.id
+    updated: dict | None = None
     try:
         updated = repo.update_announcement(
             admin,
@@ -392,10 +482,15 @@ def _apply_update(
             expected_version=expected_version,
         )
     except APIError as error:
+        _release_write_slot(scope_key, slot)
         _handle_db_error(error)
         raise  # pragma: no cover
+    except Exception:
+        _release_write_slot(scope_key, slot)
+        raise
 
     if updated is None:
+        _release_write_slot(scope_key, slot)
         refreshed = (
             repo.get_platform_announcement(admin, existing["id"])
             if workspace_id is None
@@ -497,11 +592,17 @@ def create_workspace_announcement(
     require_workspace_announcement_writer(user, workspace_id)
     admin = get_admin_client()
     values = _build_create_values(admin, user, payload, workspace_id=workspace_id)
+    scope_key = _write_scope_key(workspace_id)
+    slot = _reserve_write_slot(scope_key)
     try:
         created = repo.insert_announcement(admin, values)
     except APIError as error:
+        _release_write_slot(scope_key, slot)
         _handle_db_error(error)
         raise  # pragma: no cover
+    except Exception:
+        _release_write_slot(scope_key, slot)
+        raise
     _notify_announcement(created, actor_id=user.id)
     return present_announcement(created, None, _now())
 
@@ -547,7 +648,7 @@ def delete_workspace_announcement(
     deleted = repo.delete_announcement(admin, announcement_id, workspace_id=workspace_id)
     if not deleted:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    _delete_bell_notifications(admin, announcement_id)
+    _delete_bell_notifications(admin, announcement_id, workspace_id=workspace_id)
 
 
 def get_workspace_confirmations(
@@ -634,11 +735,17 @@ def create_platform_announcement(user: AuthenticatedUser, payload: AnnouncementC
     require_platform_announcement_manager(user)
     admin = get_admin_client()
     values = _build_create_values(admin, user, payload, workspace_id=None)
+    scope_key = _write_scope_key(None)
+    slot = _reserve_write_slot(scope_key)
     try:
         created = repo.insert_announcement(admin, values)
     except APIError as error:
+        _release_write_slot(scope_key, slot)
         _handle_db_error(error)
         raise  # pragma: no cover
+    except Exception:
+        _release_write_slot(scope_key, slot)
+        raise
     _notify_announcement(created, actor_id=user.id)
     return present_announcement(created, None, _now())
 
@@ -677,7 +784,7 @@ def delete_platform_announcement(user: AuthenticatedUser, announcement_id: str) 
     deleted = repo.delete_announcement(admin, announcement_id, workspace_id=None)
     if not deleted:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    _delete_bell_notifications(admin, announcement_id)
+    _delete_bell_notifications(admin, announcement_id, workspace_id=None)
 
 
 def get_platform_confirmations(user: AuthenticatedUser, announcement_id: str) -> dict:
@@ -700,7 +807,9 @@ def get_platform_confirmations(user: AuthenticatedUser, announcement_id: str) ->
 # --- Signed-in person endpoints ---
 
 
-def list_current_announcements(user: AuthenticatedUser, *, workspace_id: str | None = None) -> dict:
+def list_current_announcements(
+    user: AuthenticatedUser, *, workspace_id: str | None = None, limit: int = 50
+) -> dict:
     if workspace_id is not None:
         require_workspace_announcement_reader(user, workspace_id)
         workspace_ids = [workspace_id]
@@ -708,11 +817,12 @@ def list_current_announcements(user: AuthenticatedUser, *, workspace_id: str | N
         workspace_ids = repo.list_user_active_workspace_ids(user.supabase, user.id)
 
     now = _now()
-    rows = repo.list_active_announcements_for_user(
+    bounded_limit = max(1, min(limit, 50))
+    summaries = repo.list_active_announcement_summaries_for_user(
         user.supabase, workspace_ids=workspace_ids, now_iso=_iso(now)
     )
     # Platform owner's first, then Important before Normal, then newest start first.
-    rows.sort(
+    summaries.sort(
         key=lambda r: (
             0 if r.get("workspace_id") is None else 1,
             0 if r["level"] == "important" else 1,
@@ -720,8 +830,11 @@ def list_current_announcements(user: AuthenticatedUser, *, workspace_id: str | N
             r["id"],
         )
     )
+    top_ids = [row["id"] for row in summaries[:bounded_limit]]
+    rows_by_id = {row["id"]: row for row in repo.list_announcements_by_ids(user.supabase, top_ids)}
+    rows = [rows_by_id[aid] for aid in top_ids if aid in rows_by_id]
     receipts = _latest_receipts_by_announcement(
-        repo.list_my_receipts(user.supabase, user.id, [row["id"] for row in rows])
+        repo.list_my_receipts(user.supabase, user.id, top_ids)
     )
     return {"items": [present_announcement(row, receipts.get(row["id"]), now) for row in rows]}
 

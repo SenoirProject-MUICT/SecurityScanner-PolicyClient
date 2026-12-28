@@ -453,7 +453,8 @@ def test_role_isolation_removed_member_and_direct_db_rights(team, person, anon, 
     assert sec_admin.rest.rpc("list_platform_announcement_recipient_ids", {}).status_code == 403
     assert (
         sec_admin.rest.rpc(
-            "delete_announcement_notifications", {"p_announcement_id": ann_id}
+            "delete_announcement_notifications",
+            {"p_announcement_id": ann_id, "p_workspace_id": team.workspace},
         ).status_code
         == 403
     )
@@ -707,3 +708,114 @@ def test_starting_scheduled_announcement_early_sends_one_bell_per_member(team, p
         assert {n["dedupe_key"] for n in plat_notes} == {f"announcement:{plat_id}:1"}
     finally:
         assert plat_owner.delete(f"/platform/announcements/{plat_id}").status_code == 204
+
+
+def test_workspace_cap_of_20_unended_announcements(team, db):
+    created_ids = []
+    for i in range(20):
+        resp = db.insert(
+            "announcements",
+            {
+                "workspace_id": team.workspace,
+                "level": "normal",
+                "headline": f"Notice {i}",
+                "starts_at": _iso(_now() - timedelta(minutes=5)),
+                "ends_at": _iso(_now() + timedelta(days=5)),
+                "created_by_name": "Alex",
+            },
+        )
+        assert resp.status_code == 201, resp.text
+        created_ids.append(resp.json()[0]["id"])
+
+    # 21st hits 409 cap (hourly API limit is not exhausted yet)
+    over = _create_ws(team.admin, team.workspace, level="normal", headline="Notice 21")
+    assert over.status_code == 409, over.text
+    assert over.json()["code"] == "announcement_limit_reached"
+
+    # Ending one frees a slot
+    end_resp = team.admin.post(f"/workspaces/{team.workspace}/announcements/{created_ids[0]}/end")
+    assert end_resp.status_code == 200, end_resp.text
+    ok = _create_ws(team.admin, team.workspace, level="normal", headline="Notice 21 ok")
+    assert ok.status_code == 201, ok.text
+
+
+def test_db_rejects_bidi_and_zero_width_and_accepts_thai_and_emoji(team, db):
+    ok = _create_ws(
+        team.admin,
+        team.workspace,
+        level="normal",
+        headline="ประกาศสำคัญ 🔧",
+        details="ปิดปรับปรุงระบบวันที่ 30 ธันวาคม 🎉",
+    )
+    assert ok.status_code == 201, ok.text
+    assert (
+        db.insert(
+            "announcements",
+            {
+                "workspace_id": team.workspace,
+                "level": "normal",
+                "headline": "bad\u202eheadline",
+                "starts_at": _iso(_now()),
+                "ends_at": _iso(_now() + timedelta(days=1)),
+                "created_by_name": "Alex",
+            },
+        ).status_code
+        == 400
+    )
+    assert (
+        db.insert(
+            "announcements",
+            {
+                "workspace_id": team.workspace,
+                "level": "normal",
+                "headline": "good headline",
+                "details": "bad\u200bdetails",
+                "starts_at": _iso(_now()),
+                "ends_at": _iso(_now() + timedelta(days=1)),
+                "created_by_name": "Alex",
+            },
+        ).status_code
+        == 400
+    )
+
+
+def test_rewrite_after_ownership_transfer_updates_author(team, person, db):
+    created = _create_ws(team.admin, team.workspace, level="normal", headline="Original notice")
+    assert created.status_code == 201, created.text
+    ann_id = created.json()["id"]
+    assert db.select("announcements", id=ann_id)[0]["created_by"] == team.admin.id
+
+    new_owner = person("Taylor Brooks")
+    code = team.admin.join_code(team.workspace)["code"]
+    assert new_owner.join(code).status_code == 200
+    membership = team.admin.membership_in(team.workspace, new_owner)
+    transfer = team.admin.members("transfer-ownership", team.workspace, memberId=membership["id"])
+    assert transfer.status_code == 200, transfer.text
+
+    edited = new_owner.patch(
+        f"/workspaces/{team.workspace}/announcements/{ann_id}",
+        json={"headline": "Updated by new owner"},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["createdByName"] == "Taylor Brooks"
+    assert db.select("announcements", id=ann_id)[0]["created_by"] == new_owner.id
+
+
+def test_delete_announcement_notifications_is_scoped_by_workspace(team, person, db):
+    other = person("Other")
+    other_ws = other.new_workspace("Other Workspace")
+
+    a1 = _create_ws(team.admin, team.workspace, level="normal", headline="WS A notice").json()
+    a2 = _create_ws(other, other_ws, level="normal", headline="WS B notice").json()
+    assert db.select("notifications", workspace_id=other_ws, type="workspace.announcement")
+
+    # Deleting A's announcement with A's workspace_id must leave B's notifications untouched
+    assert (
+        team.admin.delete(f"/workspaces/{team.workspace}/announcements/{a1['id']}").status_code
+        == 204
+    )
+    assert (
+        db.select("notifications", workspace_id=team.workspace, type="workspace.announcement") == []
+    )
+    assert db.select("notifications", workspace_id=other_ws, type="workspace.announcement")
+    assert other.delete(f"/workspaces/{other_ws}/announcements/{a2['id']}").status_code == 204

@@ -175,9 +175,10 @@ def get_platform_announcement_confirmations(
 def list_current_announcements(
     user: CurrentUser,
     workspace_id: Annotated[UUID | None, Query(alias="workspaceId")] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 50,
 ) -> dict:
     return service.list_current_announcements(
-        user, workspace_id=str(workspace_id) if workspace_id else None
+        user, workspace_id=str(workspace_id) if workspace_id else None, limit=limit
     )
 
 

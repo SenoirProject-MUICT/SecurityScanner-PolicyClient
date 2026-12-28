@@ -686,7 +686,7 @@ def test_repository_paginates_active_announcements_and_receipts():
         for i in range(1050)
     ]
     client = FakeClient({"announcements": ann_rows, "announcement_receipts": receipt_rows})
-    fetched = repo.list_active_announcements_for_user(
+    fetched = repo.list_active_announcement_summaries_for_user(
         client, workspace_ids=[WS_A], now_iso=NOW.isoformat()
     )
     assert len(fetched) == 1100
@@ -930,3 +930,235 @@ def test_starting_scheduled_announcement_early_notifies_once(fake_memberships, m
     assert len(sent) == 2
     assert sent[1]["event_type"] == "app.announcement"
     assert sent[1]["dedupe_key"] == f"announcement:{ANN_ID}:1"
+
+
+def test_thai_and_emoji_allowed_while_bidi_and_zero_width_rejected():
+    valid = AnnouncementCreateInput(
+        level="normal",
+        headline="ประกาศสำคัญ: อัปเดตระบบ 🔧✅",
+        details="ขอแจ้งปิดปรับปรุงชั่วคราว วันที่ 30 ธันวาคม 🎉\nขอบคุณครับ",
+        linkUrl="https://status.example.com/update",
+        startsAt=NOW,
+        endsAt=NOW + timedelta(days=3),
+    )
+    assert "ประกาศสำคัญ" in valid.headline
+    assert "🔧✅" in valid.headline
+    assert "🎉" in valid.details
+
+    bad_chars = [
+        "\u061c",
+        "\u200b",
+        "\u200c",
+        "\u200d",
+        "\u200e",
+        "\u200f",
+        "\u202e",
+        "\u2066",
+        "\u2069",
+        "\u2060",
+        "\ufeff",
+    ]
+    for ch in bad_chars:
+        with pytest.raises(ValidationError):
+            AnnouncementCreateInput(
+                level="normal",
+                headline=f"Hello{ch}world",
+                endsAt=NOW + timedelta(days=1),
+            )
+        with pytest.raises(ValidationError):
+            AnnouncementCreateInput(
+                level="normal",
+                headline="Valid headline",
+                details=f"Bad{ch}details",
+                endsAt=NOW + timedelta(days=1),
+            )
+        with pytest.raises(ValidationError):
+            AnnouncementCreateInput(
+                level="normal",
+                headline="Valid headline",
+                linkUrl=f"https://example.com/{ch}path",
+                endsAt=NOW + timedelta(days=1),
+            )
+
+
+@pytest.mark.parametrize(
+    ("raw_name", "expected"),
+    [
+        ("Alex Morgan", "Alex Morgan"),
+        ("สมชาย ใจดี", "สมชาย ใจดี"),
+        ("Alex, platform owner", "Alex"),
+        ("Alex Morgan platform owner", "Workspace owner"),
+        ("Ｐｌａｔｆｏｒｍ-Ｏｗｎｅｒ", "Workspace owner"),
+        ("Z.e.n.t.r.a", "Workspace owner"),
+        ("System Administrator", "Workspace owner"),
+        ("Alex\u202eMorgan", "Workspace owner"),
+        ("Alex\u200bMorgan", "Workspace owner"),
+    ],
+)
+def test_workspace_author_name_guard_and_bell_wording(raw_name: str, expected: str):
+    assert service.sanitize_workspace_author_name(raw_name) == expected
+    ws_title = service.format_bell_title(
+        scope="workspace", level="important", actor_name=raw_name, headline="Heads up"
+    )
+    assert ws_title == f"Important announcement from {expected}: Heads up"
+
+
+def test_platform_bell_title_keeps_approved_wording():
+    title = service.format_bell_title(
+        scope="platform", level="important", actor_name="Maya Chen", headline="Maintenance"
+    )
+    assert title == "Important announcement from Maya Chen, platform owner: Maintenance"
+
+
+def test_author_name_falls_back_when_matching_email_local_part(fake_memberships, monkeypatch):
+    captured: dict = {}
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    monkeypatch.setattr(service.repo, "get_profile_display_name", lambda _admin, _uid: "alex.m")
+    monkeypatch.setattr(
+        service.repo,
+        "insert_announcement",
+        lambda _admin, values: captured.update(values) or {**_row(), **values, "id": ANN_ID},
+    )
+    monkeypatch.setattr(service, "_notify_announcement", lambda *_args, **_kwargs: 0)
+
+    ws_user = AuthenticatedUser(
+        id=OWNER_ID,
+        email="Alex.M@company.example",
+        name="alex.m",
+        access_token="token",
+        supabase=object(),
+    )
+    service.create_workspace_announcement(
+        ws_user,
+        WS_A,
+        AnnouncementCreateInput(
+            level="normal", headline="Notice", endsAt=datetime.now(UTC) + timedelta(days=2)
+        ),
+    )
+    assert captured["created_by_name"] == "Workspace owner"
+
+    plat_user = AuthenticatedUser(
+        id=PLATFORM_OWNER_ID,
+        email="Alex.M@company.example",
+        name="alex.m",
+        access_token="token",
+        supabase=object(),
+    )
+    service.create_platform_announcement(
+        plat_user,
+        AnnouncementCreateInput(
+            level="normal", headline="Server notice", endsAt=datetime.now(UTC) + timedelta(days=2)
+        ),
+    )
+    assert captured["created_by_name"] == "Platform owner"
+
+
+def test_edit_updates_author_only_when_content_or_version_changes(fake_memberships, monkeypatch):
+    captured_updates: list[dict] = []
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    monkeypatch.setattr(service.repo, "get_profile_display_name", lambda _admin, _uid: "New Owner")
+    monkeypatch.setattr(service.repo, "list_my_receipts", lambda *_args: [])
+    monkeypatch.setattr(service, "_notify_announcement", lambda *_args, **_kwargs: 0)
+    old_id = str(uuid4())
+    existing = _row(
+        created_by=old_id,
+        created_by_name="Old Owner",
+        starts_at=(datetime.now(UTC) - timedelta(hours=1)).isoformat(),
+        ends_at=(datetime.now(UTC) + timedelta(days=2)).isoformat(),
+    )
+    monkeypatch.setattr(service.repo, "get_workspace_announcement", lambda *_args: existing)
+
+    def fake_update(_admin, _id, values, **_kwargs):
+        captured_updates.append(dict(values))
+        return {**existing, **values}
+
+    monkeypatch.setattr(service.repo, "update_announcement", fake_update)
+
+    # EndsAt-only edit keeps original author
+    service.update_workspace_announcement(
+        _user(OWNER_ID),
+        WS_A,
+        ANN_ID,
+        AnnouncementUpdateInput(endsAt=datetime.now(UTC) + timedelta(days=4)),
+    )
+    assert "created_by" not in captured_updates[-1]
+    assert "created_by_name" not in captured_updates[-1]
+
+    # Content edit reassigns author to editor
+    service.update_workspace_announcement(
+        _user(OWNER_ID),
+        WS_A,
+        ANN_ID,
+        AnnouncementUpdateInput(headline="New headline"),
+    )
+    assert captured_updates[-1]["created_by"] == OWNER_ID
+    assert captured_updates[-1]["created_by_name"] == "New Owner"
+
+
+def test_hourly_write_limit_applies_per_workspace_and_platform(fake_memberships, monkeypatch):
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    monkeypatch.setattr(service.repo, "get_profile_display_name", lambda _admin, _uid: "Alex")
+    monkeypatch.setattr(
+        service.repo,
+        "insert_announcement",
+        lambda _admin, values: {**_row(), **values, "id": str(uuid4())},
+    )
+    monkeypatch.setattr(service, "_notify_announcement", lambda *_args, **_kwargs: 0)
+
+    payload = AnnouncementCreateInput(
+        level="normal", headline="Note", endsAt=datetime.now(UTC) + timedelta(days=2)
+    )
+    for _ in range(20):
+        service.create_workspace_announcement(_user(OWNER_ID), WS_A, payload)
+
+    with pytest.raises(CodedError) as exc:
+        service.create_workspace_announcement(_user(OWNER_ID), WS_A, payload)
+    assert exc.value.status_code == 429
+    assert exc.value.headers and "Retry-After" in exc.value.headers
+
+    # Platform scope has its own independent bucket
+    created = service.create_platform_announcement(_user(PLATFORM_OWNER_ID), payload)
+    assert created["scope"] == "platform"
+
+
+def test_current_announcements_reads_summaries_first_and_caps_full_rows(
+    fake_memberships, monkeypatch
+):
+    now = datetime.now(UTC)
+    summaries = [
+        {
+            "id": f"ann-{i:03d}",
+            "workspace_id": WS_A if i > 0 else None,
+            "level": "important" if i == 0 else "normal",
+            "starts_at": (now - timedelta(minutes=i)).isoformat(),
+        }
+        for i in range(60)
+    ]
+    fetched_ids: list[str] = []
+    monkeypatch.setattr(service.repo, "list_user_active_workspace_ids", lambda *_args: [WS_A])
+    monkeypatch.setattr(
+        service.repo,
+        "list_active_announcement_summaries_for_user",
+        lambda *_args, **_kwargs: summaries,
+    )
+
+    def fake_by_ids(_client, ids: list[str]):
+        fetched_ids.extend(ids)
+        return [
+            _row(
+                id=aid,
+                workspace_id=None if aid == "ann-000" else WS_A,
+                level="important" if aid == "ann-000" else "normal",
+                starts_at=(now - timedelta(minutes=int(aid.split("-")[1]))).isoformat(),
+            )
+            for aid in ids
+        ]
+
+    monkeypatch.setattr(service.repo, "list_announcements_by_ids", fake_by_ids)
+    monkeypatch.setattr(service.repo, "list_my_receipts", lambda *_args: [])
+
+    result = service.list_current_announcements(_user(REVIEWER_ID), limit=10)
+    assert len(fetched_ids) == 10
+    assert len(result["items"]) == 10
+    assert result["items"][0]["id"] == "ann-000"
+    assert result["items"][0]["scope"] == "platform"

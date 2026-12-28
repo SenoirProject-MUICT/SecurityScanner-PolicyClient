@@ -62,17 +62,19 @@ def list_platform_announcements(
     )
 
 
-def list_active_announcements_for_user(
+SUMMARY_COLUMNS = "id,workspace_id,level,starts_at"
+
+
+def list_active_announcement_summaries_for_user(
     client: Any, *, workspace_ids: list[str] | None, now_iso: str
 ) -> list[dict]:
-    """Active announcements visible to the caller: server-wide plus selected active workspaces."""
+    """Lightweight metadata for active announcements visible to the caller, paginated across batches."""
     rows: list[dict] = []
-    # Always fetch all active platform announcements without PostgREST's 1000-row cap.
     rows.extend(
         fetch_all_rows_by_id(
             lambda: (
                 client.table("announcements")
-                .select(COLUMNS)
+                .select(SUMMARY_COLUMNS)
                 .is_("workspace_id", "null")
                 .is_("ended_at", "null")
                 .lte("starts_at", now_iso)
@@ -87,7 +89,7 @@ def list_active_announcements_for_user(
                 fetch_all_rows_by_id(
                     lambda batch=batch: (
                         client.table("announcements")
-                        .select(COLUMNS)
+                        .select(SUMMARY_COLUMNS)
                         .in_("workspace_id", batch)
                         .is_("ended_at", "null")
                         .lte("starts_at", now_iso)
@@ -95,6 +97,19 @@ def list_active_announcements_for_user(
                     )
                 )
             )
+    return rows
+
+
+def list_announcements_by_ids(client: Any, announcement_ids: list[str]) -> list[dict]:
+    if not announcement_ids:
+        return []
+    rows: list[dict] = []
+    unique_ids = sorted(set(announcement_ids))
+    for offset in range(0, len(unique_ids), ID_BATCH_SIZE):
+        batch = unique_ids[offset : offset + ID_BATCH_SIZE]
+        rows.extend(
+            client.table("announcements").select(COLUMNS).in_("id", batch).execute().data or []
+        )
     return rows
 
 
@@ -303,8 +318,11 @@ def list_platform_recipient_ids(
     return [str(item) for item in (response.data or []) if item]
 
 
-def delete_announcement_notifications(admin: Any, announcement_id: str) -> int:
+def delete_announcement_notifications(
+    admin: Any, announcement_id: str, *, workspace_id: str | None
+) -> int:
     response = admin.rpc(
-        "delete_announcement_notifications", {"p_announcement_id": announcement_id}
+        "delete_announcement_notifications",
+        {"p_announcement_id": announcement_id, "p_workspace_id": workspace_id},
     ).execute()
     return int(response.data or 0)
