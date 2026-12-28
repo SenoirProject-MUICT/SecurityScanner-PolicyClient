@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PolicyEntry } from '@/components/policy-entry'
+import { PolicyExport } from '@/components/policy-export'
 import { PolicyFilterSheet } from '@/components/policy-filter-sheet'
 import { PolicySchedule } from '@/components/policy-schedule'
 import { PolicyActionsSheet } from '@/components/policy-actions-sheet'
@@ -37,6 +38,7 @@ const INITIAL_FEED_COUNT = 30
 const FEED_STEP = 30
 
 export function PoliciesSection({
+  workspaceId = '',
   policies,
   isLoading,
   loadError,
@@ -48,6 +50,7 @@ export function PoliciesSection({
   canEdit,
   canDelete,
   canToggle = false,
+  canExport = false,
   canReview = canCreate,
   offline = false,
   pendingStatusById,
@@ -57,6 +60,7 @@ export function PoliciesSection({
   onToggleStatus,
   onRefreshPolicies,
 }: {
+  workspaceId?: string
   policies: Policy[]
   isLoading: boolean
   loadError: string
@@ -70,6 +74,8 @@ export function PoliciesSection({
   canDelete: boolean
   /** Owners and security admins can turn approved policies on or off. */
   canToggle?: boolean
+  /** Owners and security admins can export policies to Markdown. */
+  canExport?: boolean
   /** Only writers/admins see Your turn. */
   canReview?: boolean
   offline?: boolean
@@ -331,6 +337,20 @@ export function PoliciesSection({
   const showAppliedLine = !isLoading && !loadError && (isFiltered || sort !== 'updated-desc')
   const countWord = displayed.length === 1 ? 'policy' : 'policies'
   const headerCount = isLoading || loadError ? '—' : displayed.length
+  const exportFiltered = isFiltered || tab === 'turn'
+  const exportFilterLabels = exportFiltered
+    ? [
+        ...(tab === 'turn' ? ['Your turn'] : []),
+        ...(selectedStatus ? [stateLabel] : []),
+        ...selectedSeverities.map((severity) => `${severityLabel[severity]} severity`),
+        ...selectedLabels,
+        ...selectedAuthors.map((authorId) => authorById.get(authorId)?.name ?? 'Member'),
+        ...(query ? [`“${query}”`] : []),
+      ]
+    : []
+  const exportPolicyIds = exportFiltered ? displayed.map((policy) => policy.id) : undefined
+  const showExportButton = !isLoading && !loadError && canExport && Boolean(workspaceId) && policies.length > 0
+  const showNewButton = !isLoading && !loadError && canCreate && !isEmptyLibrary
 
   return (
     <MainPage className="policy-library">
@@ -338,16 +358,30 @@ export function PoliciesSection({
         title="Policies"
         countTestId="policy-library-count"
         count={<>{headerCount}{!isLoading && !loadError && <span className="sr-only"> {countWord}</span>}</>}
-        actions={!isLoading && !loadError && canCreate && !isEmptyLibrary && (
-          <Button
-            className="primary-action library-new"
-            size={isMobile ? 'icon' : 'page'}
-            aria-label="New policy"
-            onClick={onCreate}
-          >
-            <Plus aria-hidden="true" />
-            {!isMobile && 'New policy'}
-          </Button>
+        actions={(showExportButton || showNewButton) && (
+          <>
+            {showExportButton && (
+              <PolicyExport
+                workspaceId={workspaceId}
+                count={displayed.length}
+                policyIds={exportPolicyIds}
+                filterLabels={exportFilterLabels}
+                disabled={displayed.length === 0}
+                onChangeFilters={() => setFilterOpen(true)}
+              />
+            )}
+            {showNewButton && (
+              <Button
+                className="primary-action library-new"
+                size={isMobile ? 'icon' : 'page'}
+                aria-label="New policy"
+                onClick={onCreate}
+              >
+                <Plus aria-hidden="true" />
+                {!isMobile && 'New policy'}
+              </Button>
+            )}
+          </>
         )}
       />
 

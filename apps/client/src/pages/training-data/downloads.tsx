@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { StateNotice, StateView } from '@/components/state-view/state-view'
+import { saveBlob } from '@/libs/api/download'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { formatDateTime } from '@/libs/platform/format'
 import { trainingApi, trainingKey, type DownloadFormat, type TrainingFilters, type TrainingSummary } from '@/libs/training-data/api'
@@ -76,15 +77,9 @@ export function TrainingDownloads({ workspaceId, userId, filters, summary, names
 }
 
 function saveDownload(blob: Blob, format: DownloadFormat) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
   const date = new Date().toISOString().slice(0, 10)
-  link.href = url
-  link.download = format === 'csv' ? `training-data-${date}.csv` : `training-data-${format}-${date}.jsonl`
-  document.body.append(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  const name = format === 'csv' ? `training-data-${date}.csv` : `training-data-${format}-${date}.jsonl`
+  saveBlob(blob, name)
 }
 
 function DownloadHistory({ workspaceId, userId, names, open, onOpenChange, restoreFocus }: {

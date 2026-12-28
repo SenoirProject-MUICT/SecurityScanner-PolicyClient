@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { useWorkspaceRole } from '@/libs/workspaces/hooks'
-import { canChangePolicyStatus, canCreatePolicy, canDeletePolicies, canWritePolicies } from '@/libs/workspaces/permissions'
+import { useWorkspaceStore } from '@/stores/workspace-store'
+import { canChangePolicyStatus, canCreatePolicy, canDeletePolicies, canExportPolicies, canWritePolicies } from '@/libs/workspaces/permissions'
 import { toast } from 'sonner'
 import { PoliciesSection } from '@/components/policies-section'
 import type { PolicyToggleResult } from '@/components/policy-preview-sheet'
@@ -24,6 +25,7 @@ export function PoliciesPage() {
   const queryClient = useQueryClient()
   const { policies, isLoading, error, refetch, create, update, remove, setStatusIfChanged, pendingStatusById, refetchPolicies } = usePolicies()
   const navigate = useWorkspaceNavigate()
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { role } = useWorkspaceRole()
   const offline = useOffline()
   const canEdit = canWritePolicies(role)
@@ -31,6 +33,7 @@ export function PoliciesPage() {
   const canCreate = canCreatePolicy(role)
   const canReview = canChangePolicyStatus(role)
   const canToggle = canChangePolicyStatus(role)
+  const canExport = canExportPolicies(role)
   const [openedHere, setEditorOpen] = useState(false)
   const [starterPickerOpen, setStarterPickerOpen] = useState(false)
   const [starter, setStarter] = useState<PolicyStarter | undefined>()
@@ -210,7 +213,7 @@ export function PoliciesPage() {
   }, [refetchPolicies])
 
   return <>
-    <PoliciesSection policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={openBlankEditor} onOpenStarters={canCreate ? () => setStarterPickerOpen(true) : undefined} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} canToggle={canToggle} canReview={canReview} offline={offline} pendingStatusById={pendingStatusById} onEdit={setEditing} onDuplicate={canCreate ? setDuplicating : undefined} onDelete={requestDelete} onToggleStatus={(policy, next, options) => toggleStatus(policy, next, options)} onRefreshPolicies={refreshPolicies} />
+    <PoliciesSection workspaceId={workspaceId} policies={policies} isLoading={isLoading} loadError={error} onRetry={() => void refetch()} onOpenPolicy={(policy) => navigate(`/policies/${policy.id}`)} onCreate={openBlankEditor} onOpenStarters={canCreate ? () => setStarterPickerOpen(true) : undefined} canCreate={canCreate} canEdit={canEdit} canDelete={canDelete} canToggle={canToggle} canExport={canExport} canReview={canReview} offline={offline} pendingStatusById={pendingStatusById} onEdit={setEditing} onDuplicate={canCreate ? setDuplicating : undefined} onDelete={requestDelete} onToggleStatus={(policy, next, options) => toggleStatus(policy, next, options)} onRefreshPolicies={refreshPolicies} />
     <StarterPolicyPicker open={canCreate && starterPickerOpen} onOpenChange={setStarterPickerOpen} onSelect={selectStarter} />
     {/* One editor at a time: each one registers a router blocker for unsaved changes. */}
     {duplicating && canCreate

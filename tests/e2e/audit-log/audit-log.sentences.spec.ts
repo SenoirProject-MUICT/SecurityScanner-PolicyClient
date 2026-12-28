@@ -30,6 +30,9 @@ const sentences: [string, Record<string, unknown>, string][] = [
   ['policy.turned_on', {}, 'Mina turned on X'],
   ['policy.turned_off', {}, 'Mina turned off X'],
   ['policy.deleted', {}, 'Mina deleted the policy X'],
+  ['policy.exported', { count: 12, total: 12, selection: 'all', missing: 0 }, 'Mina exported 12 policies'],
+  ['policy.exported', { count: 1, total: 12, selection: 'picked', missing: 0 }, 'Mina exported 1 policy of 12'],
+  ['policy.exported', { count: 11, total: 12, selection: 'picked', missing: 1 }, 'Mina exported 11 policies of 12'],
   ['label.created', {}, 'Mina created the label X'],
   ['label.edited', {}, 'Mina edited the label X'],
   ['label.deleted', { policy_count: 3 }, 'Mina deleted the label X, changing 3 policies'],
@@ -174,6 +177,20 @@ test.describe('Audit log sentences', () => {
     expect(rows('member.renamed', change({ name: 'Mina S' }, { name: 'Mina Sato' }))).toEqual([{ label: 'Name', before: 'Mina S', after: 'Mina Sato' }])
     expect(rows('github.connected', { account: 'fern', approved_by: 'octocat' })).toEqual([{ label: 'Account', value: 'fern' }, { label: 'Approved by', value: 'octocat' }])
     expect(rows('audit.exported', { rows: 8, filters: {} })).toEqual([{ label: 'Entries', value: '8' }])
+    expect(say(entry('audit.exported'))).toBe('Mina downloaded entries from the audit log')
+    expect(say(entry('policy.exported'))).toBe('Mina exported policies')
+    expect(detailRows(entry('policy.exported', { details: { count: 12, total: 12, selection: 'all', missing: 0 } }))).toEqual([
+      { label: 'Exported', value: '12' },
+      { label: 'Total in workspace', value: '12' },
+      { label: 'Which policies', value: 'All policies' },
+    ])
+    expect(detailRows(entry('policy.exported', { details: { count: 11, total: 12, selection: 'picked', missing: 1 } }))).toEqual([
+      { label: 'Exported', value: '11' },
+      { label: 'Total in workspace', value: '12' },
+      { label: 'Which policies', value: 'Filtered or selected' },
+      { label: 'Deleted meanwhile', value: '1' },
+    ])
+    expect(aboutLink(entry('policy.exported', { target: { type: 'workspace', id: 'w1', label: 'Northwind Security' } }))).toBeNull()
     expect(say(entry('review.decision_edited', { details: change({ decision: 'risky' }, { decision: 'safe' }) }))).toBe('Mina changed the decision on X to safe')
     // Any entry that GitHub caused may carry the delivery it came with; only the details show it.
     expect(rows('member.disabled', { delivery_id: '72d3-11' })).toEqual([{ label: 'GitHub delivery', value: '72d3-11' }])
