@@ -139,9 +139,17 @@ def sync_new_connection(connection: dict) -> None:
     try:
         sync_connection(connection)
     except GitHubError as error:
-        logger.warning("First import failed connection_id=%s error=%s", connection["id"], error)
-    except Exception:
-        logger.exception("First import crashed connection_id=%s", connection["id"])
+        logger.warning(
+            "First import failed connection_id=%s error_type=%s",
+            connection["id"],
+            type(error).__name__,
+        )
+    except Exception as error:
+        logger.error(
+            "First import crashed connection_id=%s error_type=%s",
+            connection["id"],
+            getattr(error, "code", None) or type(error).__name__,
+        )
         repository.update_connection_sync(
             get_admin_client(),
             connection["id"],
@@ -199,14 +207,18 @@ def reconcile_all() -> dict[str, int]:
         except GitHubError as error:
             failed += 1
             logger.warning(
-                "Reconciliation failed connection_id=%s installation_id=%s error=%s",
+                "Reconciliation failed connection_id=%s installation_id=%s error_type=%s",
                 connection["id"],
                 connection["installation_id"],
-                error,
+                type(error).__name__,
             )
-        except Exception:
+        except Exception as error:
             failed += 1
-            logger.exception("Reconciliation crashed connection_id=%s", connection["id"])
+            logger.error(
+                "Reconciliation crashed connection_id=%s error_type=%s",
+                connection["id"],
+                getattr(error, "code", None) or type(error).__name__,
+            )
     return {"connections": len(connections), "failed": failed}
 
 
@@ -243,9 +255,9 @@ def _mirror_repositories(admin: Any, app: GitHubApp, connection: dict) -> list[d
         visible = app.list_installation_repositories(connection["installation_id"])
     except GitHubError as error:
         logger.warning(
-            "Left repositories with their workspace connection_id=%s error=%s",
+            "Left repositories with their workspace connection_id=%s error_type=%s",
             connection["id"],
-            error,
+            type(error).__name__,
         )
         return saved["repositories"]  # the next sync decides
     still_here = [repo.id for repo in visible if repo.id in saved["held"]]

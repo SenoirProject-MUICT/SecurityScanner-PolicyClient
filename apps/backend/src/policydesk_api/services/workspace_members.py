@@ -16,12 +16,12 @@ from postgrest.exceptions import APIError
 from policydesk_api.api.dependencies import AuthenticatedUser
 from policydesk_api.core.config import get_settings
 from policydesk_api.core.errors import CodedError
-from policydesk_api.core.permissions import ASSIGNABLE_ROLES, OWNER, REVIEWER, SECURITY_ADMIN
+from policydesk_api.core.permissions import ASSIGNABLE_ROLES, OWNER, SECURITY_ADMIN
 from policydesk_api.core.picture_links import banner_fields
 from policydesk_api.core.supabase import get_admin_client
 from policydesk_api.repositories import audit_log
 from policydesk_api.schemas.workspace import WorkspaceAction
-from policydesk_api.services import notifications, policy_reading, workspace_images
+from policydesk_api.services import notifications, policy_reading, registration, workspace_images
 from policydesk_api.services.avatars import add_avatar_urls
 
 logger = logging.getLogger("policydesk.api.workspace")
@@ -53,7 +53,7 @@ OWNER_CANNOT_LEAVE = (
 
 
 def execute_workspace_member_action(
-    payload: WorkspaceAction, user: AuthenticatedUser
+    payload: WorkspaceAction, user: AuthenticatedUser, peer: str = "unknown"
 ) -> dict[str, Any]:
     admin = get_admin_client()
     if payload.action == "list-workspaces":
@@ -61,7 +61,7 @@ def execute_workspace_member_action(
     if payload.action == "create-workspace":
         return _create_workspace(admin, user, payload.name)
     if payload.action == "join-workspace":
-        return _join_workspace(admin, user, payload.code)
+        return _join_workspace(user, payload.code, peer)
     if payload.action == "list-invites":
         return {"invites": []}
     if payload.action == "accept-invite":
@@ -207,7 +207,7 @@ def execute_workspace_member_action(
             .insert(
                 {
                     "workspace_id": workspace_id,
-                    "code_hash": _hash_code(code),
+                    "code_hash": registration.join_code_hash(code),
                     "code_ciphertext": ciphertext,
                     "created_by": user.id,
                     "expires_at": expires_at,
@@ -519,135 +519,23 @@ def _creation_unavailable(reason: str | None) -> CodedError:
     )
 
 
-def _join_workspace(admin: Any, user: AuthenticatedUser, code: str | None) -> dict:
-    code_hash = _hash_code(code or "")
+def _join_workspace(user: AuthenticatedUser, code: str | None, peer: str) -> dict:
+    code_hash = registration.join_code_hash(code or "")
     if not code_hash:
         raise HTTPException(status_code=422, detail="Enter a valid workspace join code.")
-    join_code = _maybe_data(
-        admin.table("workspace_join_codes")
-        .select("id,workspace_id,expires_at,revoked_at")
-        .eq("code_hash", code_hash)
-        .maybe_single()
-        .execute()
-    )
-    if (
-        not join_code
-        or join_code["revoked_at"]
-        or datetime.fromisoformat(join_code["expires_at"].replace("Z", "+00:00"))
-        <= datetime.now(UTC)
-    ):
-        raise HTTPException(status_code=404, detail="This join code is invalid or has expired.")
-    existing = _maybe_data(
-        admin.table("workspace_memberships")
-        .select("id,status")
-        .eq("workspace_id", join_code["workspace_id"])
-        .eq("user_id", user.id)
-        .maybe_single()
-        .execute()
-    )
-    if existing and existing["status"] == "active":
-        raise AlreadyMemberError(join_code["workspace_id"])
-    if existing and existing["status"] == "disabled":
-        raise HTTPException(
-            status_code=403, detail="Your access to this workspace is disabled. Contact the owner."
+    result = registration.join(user, code_hash, peer)
+    if error := result.get("error"):
+        if error == "already_member":
+            raise AlreadyMemberError(result["workspaceId"])
+        raise registration.refusal(
+            error,
+            result.get("retry_after"),
+            "This join code is invalid or has expired."
+            if error == "admission_unavailable"
+            else None,
         )
-    active = (
-        admin.table("workspace_memberships")
-        .select("id,is_default")
-        .eq("user_id", user.id)
-        .eq("status", "active")
-        .execute()
-        .data
-        or []
-    )
-    is_default = not any(row["is_default"] for row in active)
-    email = user.email.strip().lower()
-    invited = (
-        _maybe_data(
-            admin.table("workspace_memberships")
-            .select("id")
-            .eq("workspace_id", join_code["workspace_id"])
-            .eq("email", email)
-            .eq("status", "invited")
-            .maybe_single()
-            .execute()
-        )
-        if email
-        else None
-    )
-    try:
-        _write_join_membership(admin, join_code["workspace_id"], user, email, invited, is_default)
-    except APIError as error:
-        if error.code != "23505":
-            raise
-        current = _maybe_data(
-            admin.table("workspace_memberships")
-            .select("id,status")
-            .eq("workspace_id", join_code["workspace_id"])
-            .eq("user_id", user.id)
-            .maybe_single()
-            .execute()
-        )
-        if current and current["status"] == "disabled":
-            raise HTTPException(
-                status_code=403,
-                detail="Your access to this workspace is disabled. Contact the owner.",
-            ) from error
-        if current and current["status"] == "active":
-            raise AlreadyMemberError(join_code["workspace_id"]) from error
-        if is_default:
-            try:
-                _write_join_membership(
-                    admin, join_code["workspace_id"], user, email, invited, False
-                )
-            except APIError as retry_error:
-                if retry_error.code == "23505":
-                    raise AlreadyMemberError(join_code["workspace_id"]) from retry_error
-                raise
-        else:
-            raise AlreadyMemberError(join_code["workspace_id"]) from error
-    notifications.notify_workspace(
-        join_code["workspace_id"],
-        "workspace.member_joined",
-        actor_id=user.id,
-        data={"name": user.name},
-    )
-    policy_reading.request_reads_for_member(join_code["workspace_id"], user.id)
-    return {"success": True, "workspaceId": join_code["workspace_id"]}
-
-
-def _write_join_membership(
-    admin: Any,
-    workspace_id: str,
-    user: AuthenticatedUser,
-    email: str,
-    invited: dict | None,
-    is_default: bool,
-) -> None:
-    values = {
-        "user_id": user.id,
-        "email": email,
-        "display_name": user.name,
-        "role": REVIEWER,
-        "status": "active",
-        "is_default": is_default,
-        "updated_at": datetime.now(UTC).isoformat(),
-    }
-    if invited:
-        updated = (
-            admin.table("workspace_memberships")
-            .update(values)
-            .eq("id", invited["id"])
-            .eq("status", "invited")
-            .execute()
-            .data
-        )
-        if not updated:
-            raise AlreadyMemberError(workspace_id)
-    else:
-        admin.table("workspace_memberships").insert(
-            {**values, "workspace_id": workspace_id}
-        ).execute()
+    registration.welcome(result["workspaceId"], user.id, user.name, None)
+    return {"success": True, "workspaceId": result["workspaceId"]}
 
 
 def _resolve_user_workspaces(admin: Any, user: AuthenticatedUser) -> list[dict]:
@@ -1010,13 +898,6 @@ def _uuid(value: str | None, message: str) -> str:
     ):
         raise HTTPException(status_code=400, detail=message)
     return value
-
-
-def _hash_code(code: str) -> str:
-    normalized = re.sub(r"[^A-Z0-9]", "", code.strip().upper())
-    if not re.fullmatch(r"PD[A-F0-9]{24}", normalized):
-        return ""
-    return hashlib.sha256(normalized.encode()).hexdigest()
 
 
 def _join_code_cipher() -> Fernet:

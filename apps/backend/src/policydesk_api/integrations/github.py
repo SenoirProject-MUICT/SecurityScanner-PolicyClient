@@ -710,6 +710,30 @@ class GitHubApp:
         ) from failure
 
 
+def _rate_limit_error(
+    response: httpx.Response, *, retry_verb: str = "Sync again"
+) -> GitHubRateLimited:
+    retry = response.headers.get("retry-after", "")
+    exhausted = response.headers.get("x-ratelimit-remaining") == "0"
+    reset = response.headers.get("x-ratelimit-reset", "")
+    if retry.isdecimal():
+        seconds = int(retry)
+    elif exhausted and reset.isdecimal():
+        # Only the primary limit resets at this time; a secondary limit asks for at least a minute.
+        seconds = int(reset) - int(time.time())
+    else:
+        seconds = 60
+    minutes = max(1, round(seconds / 60))
+    wait = (
+        f"in about {minutes} minute{'s' if minutes != 1 else ''}"
+        if retry.isdecimal() or reset.isdecimal()
+        else "in a few minutes"
+    )
+    return GitHubRateLimited(
+        f"GitHub's rate limit was reached. {retry_verb} {wait}.", max(1, seconds)
+    )
+
+
 def _raise_for_status(response: httpx.Response) -> httpx.Response:
     if response.is_success:
         return response
@@ -720,23 +744,7 @@ def _raise_for_status(response: httpx.Response) -> httpx.Response:
         status == 403
         and (exhausted or retry.isdecimal() or "rate limit" in _error_message(response).lower())
     ):
-        reset = response.headers.get("x-ratelimit-reset", "")
-        if retry.isdecimal():
-            seconds = int(retry)
-        elif exhausted and reset.isdecimal():
-            # Only the primary limit resets at this time; a secondary limit asks for at least a minute.
-            seconds = int(reset) - int(time.time())
-        else:
-            seconds = 60
-        minutes = max(1, round(seconds / 60))
-        wait = (
-            f"in about {minutes} minute{'s' if minutes != 1 else ''}"
-            if retry.isdecimal() or reset.isdecimal()
-            else "in a few minutes"
-        )
-        raise GitHubRateLimited(
-            f"GitHub's rate limit was reached. Sync again {wait}.", max(1, seconds)
-        )
+        raise _rate_limit_error(response)
     if status == 404:
         raise GitHubNotFound(
             "GitHub could not find this resource, or the app no longer has access to it."

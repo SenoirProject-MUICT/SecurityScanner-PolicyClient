@@ -111,7 +111,11 @@ def start(
             admin, nonce, user.id, workspace_id, now + timedelta(seconds=STATE_TTL_SECONDS)
         )
     except Exception as error:
-        logger.exception("Could not record a GitHub App setup state workspace_id=%s", workspace_id)
+        logger.error(
+            "Could not record a GitHub App setup state workspace_id=%s error_type=%s",
+            workspace_id,
+            getattr(error, "code", None) or type(error).__name__,
+        )
         raise HTTPException(
             status_code=503, detail="GitHub setup could not be started. Try again."
         ) from error
@@ -166,7 +170,10 @@ def start_for_platform(
     try:
         repository.insert_platform_setup_state(get_admin_client(), nonce, user.id, expires)
     except Exception as error:
-        logger.exception("Could not record a GitHub App setup state origin=setup")
+        logger.error(
+            "Could not record a GitHub App setup state origin=setup error_type=%s",
+            getattr(error, "code", None) or type(error).__name__,
+        )
         raise HTTPException(
             status_code=503, detail="GitHub setup could not be started. Try again."
         ) from error
@@ -254,7 +261,11 @@ def complete(code: str | None, state: str | None, error: str | None) -> SetupOut
             created = app.convert_manifest(code)
             row = _credentials_row(created, data)
         except GitHubError as failure:
-            logger.warning("GitHub App creation failed workspace_id=%s: %s", workspace_id, failure)
+            logger.warning(
+                "GitHub App creation failed workspace_id=%s error_type=%s",
+                workspace_id,
+                type(failure).__name__,
+            )
             raise SetupRejected("github_error", workspace_id) from failure
         repository.save_credentials_row(admin, row)
         get_github_app.cache_clear()
@@ -281,8 +292,12 @@ def complete(code: str | None, state: str | None, error: str | None) -> SetupOut
             "GitHub App setup stopped: the stored App cannot be read workspace_id=%s", workspace_id
         )
         return SetupOutcome("error", workspace_id=workspace_id, reason="github_error")
-    except Exception:
-        logger.exception("GitHub App setup failed workspace_id=%s", workspace_id)
+    except Exception as error:
+        logger.error(
+            "GitHub App setup failed workspace_id=%s error_type=%s",
+            workspace_id,
+            getattr(error, "code", None) or type(error).__name__,
+        )
         return SetupOutcome("error", workspace_id=workspace_id, reason="github_error")
 
 
@@ -324,7 +339,10 @@ def _complete_for_platform(data: dict, code: str | None, error: str | None) -> S
         try:
             row = _credentials_row(get_github_app().convert_manifest(code), data)
         except GitHubError as failure:
-            logger.warning("GitHub App creation failed origin=setup: %s", failure)
+            logger.warning(
+                "GitHub App creation failed origin=setup error_type=%s",
+                type(failure).__name__,
+            )
             return _setup_outcome("github_error")
         except SetupRejected:
             logger.warning("GitHub App creation refused origin=setup: owner mismatch")
@@ -334,8 +352,11 @@ def _complete_for_platform(data: dict, code: str | None, error: str | None) -> S
         get_github_app.cache_clear()
         logger.info("GitHub App connected origin=setup app_id=%s", row["app_id"])
         return _setup_outcome("connected")
-    except Exception:
-        logger.exception("GitHub App setup failed origin=setup")
+    except Exception as error:
+        logger.error(
+            "GitHub App setup failed origin=setup error_type=%s",
+            getattr(error, "code", None) or type(error).__name__,
+        )
         return _setup_outcome("github_error")
 
 

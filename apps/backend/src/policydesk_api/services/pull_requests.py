@@ -270,7 +270,9 @@ def _store_if_changed(target: Target, overview: Overview) -> bool:
             return True
         except GitHubError as error:
             logger.warning(
-                "Could not refresh pull request request_id=%s error=%s", row["id"], error
+                "Could not refresh pull request request_id=%s error_type=%s",
+                row["id"],
+                type(error).__name__,
             )
     elif overview.checks_state != row.get("checks_state"):
         repository.update_request_checks_state(

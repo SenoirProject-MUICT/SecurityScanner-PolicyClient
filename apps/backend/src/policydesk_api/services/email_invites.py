@@ -5,32 +5,19 @@ import hashlib
 import hmac
 import re
 import secrets
-from urllib.parse import urlsplit
 
 import httpx
 from fastapi import HTTPException
 from postgrest.exceptions import APIError
 
-from policydesk_api.core.config import get_settings
+from policydesk_api.core.config import get_settings, parse_app_origin
 from policydesk_api.core.errors import CodedError
 from policydesk_api.repositories import email_services as repository
 from policydesk_api.services import email_services, notifications, policy_reading
 
 
 def origin() -> str:
-    url = urlsplit(get_settings().app_base_url)
-    if (
-        url.scheme not in ("http", "https")
-        or not url.hostname
-        or url.username is not None
-        or url.path not in ("", "/")
-        or url.query
-        or url.fragment
-        or "\\" in url.netloc
-        or any(c.isspace() for c in url.netloc)
-    ):
-        raise ValueError("Invalid app address.")
-    return f"{url.scheme}://{url.netloc}"
+    return parse_app_origin(get_settings().app_base_url, schemes=("http", "https"))
 
 
 def _token(payload: dict) -> str:
@@ -101,7 +88,9 @@ def call(action: str, user=None, **params) -> dict:
 def member_fields(user, workspace: str) -> dict:
     page = call("list", user, workspace=workspace, limit=25)
     service = page.pop("activeService", None)
-    if not get_settings().app_base_url.lower().startswith("https://"):
+    try:
+        parse_app_origin(get_settings().app_base_url, schemes=("https",))
+    except ValueError:
         service = None
     return {
         "emailInvites": page,
