@@ -1,6 +1,7 @@
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleMinus, CircleSlash, CircleX, Clock, ExternalLink, LoaderCircle } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { compareNames } from '@/libs/format'
 import { cn } from '@/libs/utils'
 import { formatDuration } from '@/libs/repositories/format'
 import { CHECKS_MIN_HEIGHT } from '@/libs/repositories/layout'
@@ -69,11 +70,11 @@ function groupStages(checks: PullRequestCheck[]): Stage[] {
   for (const check of checks) bySource.set(check.source || 'Other', [...(bySource.get(check.source || 'Other') ?? []), check])
   return [...bySource.entries()]
     .map(([name, members]) => {
-      const sorted = [...members].sort((a, b) => started(a) - started(b) || a.name.localeCompare(b.name))
+      const sorted = [...members].sort((a, b) => started(a) - started(b) || compareNames(a.name, b.name))
       const status = severity.find((key) => sorted.some((check) => check.status === key)) ?? 'neutral'
       return { name, checks: sorted, status, done: sorted.filter((check) => check.status !== 'queued' && check.status !== 'in_progress').length }
     })
-    .sort((a, b) => started(a.checks[0]) - started(b.checks[0]) || a.name.localeCompare(b.name))
+    .sort((a, b) => started(a.checks[0]) - started(b.checks[0]) || compareNames(a.name, b.name))
 }
 
 function durationOf(check: PullRequestCheck, now: number) {

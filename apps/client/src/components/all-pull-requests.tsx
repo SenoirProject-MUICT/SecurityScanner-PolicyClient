@@ -11,6 +11,7 @@ import { PullRequestEntry } from '@/components/pull-request-entry'
 import { PullRequestFilterSheet } from '@/components/pull-request-filter-sheet'
 import { StateView } from '@/components/state-view/state-view'
 import { useSlashFocus } from '@/components/use-slash-focus'
+import { compareNames } from '@/libs/format'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { useReviewRequests } from '@/libs/repositories/hooks'
 import { CHECKS_FILTER_OPTIONS, EMPTY_FILTERS, applyFilters, groupPullRequests, readFilters, repositoryName, sheetFilterCount, writeFilters, type PullRequestFilters } from '@/libs/repositories/pull-request-groups'
@@ -41,8 +42,8 @@ export function AllPullRequests({ state, linkedRepositoryIds, isImporting, syncK
   useSlashFocus(searchRef)
 
   const linked = useMemo(() => all.filter((request) => linkedRepositoryIds.includes(request.repositoryId)), [all, linkedRepositoryIds])
-  const repositories = useMemo(() => [...new Set(linked.map((request) => repositoryName(request, sharedNames)))].sort((a, b) => a.localeCompare(b)), [linked, sharedNames])
-  const authors = useMemo(() => [...new Set(linked.map((request) => request.author.login))].sort((a, b) => a.localeCompare(b)), [linked])
+  const repositories = useMemo(() => [...new Set(linked.map((request) => repositoryName(request, sharedNames)))].sort(compareNames), [linked, sharedNames])
+  const authors = useMemo(() => [...new Set(linked.map((request) => request.author.login))].sort(compareNames), [linked])
   const visible = useMemo(() => applyFilters(linked, filters, sharedNames), [linked, filters, sharedNames])
   const groups = useMemo(() => state === 'open' ? groupPullRequests(visible) : [], [state, visible])
   const filterCount = sheetFilterCount(filters)

@@ -8,7 +8,7 @@ import {
   POLICY_EXPORT_INCOMPLETE_MESSAGE,
   verifyExportComplete,
 } from './export'
-import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyBulkRequest, PolicyBulkResult, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyReadConfirmResult, PolicyRepository, PolicyToggleStatus, PolicyVersion } from './types'
+import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyBulkRequest, PolicyBulkResult, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyReadConfirmationSettingResult, PolicyReadConfirmationsReport, PolicyReadConfirmResult, PolicyReadRemindResult, PolicyRepository, PolicyToggleStatus, PolicyVersion } from './types'
 
 export const apiPolicyRepository: PolicyRepository = {
   list(workspaceId) {
@@ -78,6 +78,23 @@ export const apiPolicyRepository: PolicyRepository = {
     return apiRequest<PolicyReadConfirmResult>(
       `${ApiRoute.policies.confirmRead(id)}?${queryString({ workspace_id: workspaceId })}`,
       { method: HttpMethod.Post, data: { expectedVersion } },
+    )
+  },
+  setReadConfirmation(id, workspaceId, required) {
+    return apiRequest<PolicyReadConfirmationSettingResult>(
+      `${ApiRoute.policies.readConfirmation(id)}?${queryString({ workspace_id: workspaceId })}`,
+      { method: HttpMethod.Patch, data: { required } },
+    )
+  },
+  listReadConfirmations(id, workspaceId) {
+    return apiRequest<PolicyReadConfirmationsReport>(
+      `${ApiRoute.policies.readConfirmations(id)}?${queryString({ workspace_id: workspaceId })}`,
+    )
+  },
+  remindReadConfirmations(id, workspaceId) {
+    return apiRequest<PolicyReadRemindResult>(
+      `${ApiRoute.policies.remindReadConfirmations(id)}?${queryString({ workspace_id: workspaceId })}`,
+      { method: HttpMethod.Post },
     )
   },
   bulkChange(workspaceId: string, input: PolicyBulkRequest): Promise<PolicyBulkResult[]> {

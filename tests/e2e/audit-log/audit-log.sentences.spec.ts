@@ -94,6 +94,11 @@ const sentences: [string, Record<string, unknown>, string][] = [
   ['workspace.self_approval_changed', { enabled: true }, 'Mina allowed people deciding on their own pull requests'],
   ['workspace.self_approval_changed', { enabled: false }, 'Mina stopped people deciding on their own pull requests'],
   ['workspace.notification_rules_changed', {}, 'Mina changed the notification rules'],
+  ['announcement.created', {}, 'Mina posted an announcement'],
+  ['announcement.edited', {}, 'Mina edited an announcement'],
+  ['announcement.edited', { reconfirm: true }, 'Mina edited an announcement and asked everyone to confirm again'],
+  ['announcement.ended', {}, 'Mina ended an announcement'],
+  ['announcement.deleted', {}, 'Mina deleted an announcement'],
   ['audit.exported', { rows: 23, filters: { category: 'labels' } }, 'Mina downloaded 23 entries from the audit log'],
   ['member.renamed', change({ name: 'Mina S' }, { name: 'Mina Sato' }), 'Mina changed their name from Mina S to Mina Sato'],
 ]

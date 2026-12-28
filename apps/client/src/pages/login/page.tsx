@@ -134,7 +134,7 @@ export function LoginPage() {
               />
               {errors.password && <FieldError id="login-password-error">{errors.password.message}</FieldError>}
             </Field>
-            {!isCreating && <button type="button" className="forgot-link" onClick={() => setMessage('Password recovery is not available yet. Contact your workspace administrator.')}>Forgot password?</button>}
+            {!isCreating && <button type="button" className="forgot-link" onClick={() => navigate('/forgot-password', { state: { email: form.getValues('email').trim() } })}>Forgot password?</button>}
             <Button type="submit" className="login-submit" disabled={isSubmitting}>{isSubmitting ? 'One moment…' : isCreating ? 'Create account' : 'Sign in'}<ArrowRight size={15} /></Button>
           </form>
           <p className="login-help">Connecting a tool? <Link to="/help/api">Read the API guide</Link></p>

@@ -1,4 +1,4 @@
-export type AuditArea = 'update' | 'github' | 'email' | 'limits' | 'owner' | 'flags' | 'maintenance'
+export type AuditArea = 'update' | 'github' | 'email' | 'limits' | 'owner' | 'flags' | 'maintenance' | 'accounts'
 
 export type FeatureKey = 'draftWithAi' | 'notifications'
 export type FeatureMap = Record<FeatureKey, boolean>
@@ -256,6 +256,18 @@ export type SetActiveEmailInput = {
   generation: number
 }
 
+export type CreatePasswordResetLinkInput = {
+  currentPassword: string
+  email: string
+  note?: string | null
+}
+
+export type PasswordResetLinkResult = {
+  id: string
+  resetUrl: string | null
+  expiresAt: string
+}
+
 export interface PlatformService {
   getFlags(): Promise<PlatformFlag[]>
   setFlag(key: FeatureKey, enabled: boolean, note?: string | null): Promise<PlatformFlag>
@@ -271,6 +283,7 @@ export interface PlatformService {
   startEmailTest(id: string, input: StartEmailTestInput, idempotencyKey: string): Promise<EmailTestResult>
   getEmailTest(testId: string): Promise<EmailTestResult>
   setActiveEmail(input: SetActiveEmailInput): Promise<EmailSettings>
+  createPasswordResetLink(input: CreatePasswordResetLinkInput, idempotencyKey: string): Promise<PasswordResetLinkResult>
 }
 
 export type PlatformServer = {

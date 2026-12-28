@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react'
+import { compareNames, compareText, formatMonthDayYear, formatMonthLong, formatMonthYear, formatWeekdayShort } from '@/libs/format'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,7 +16,7 @@ import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { Select } from '@base-ui/react/select'
 import { popupMotion } from '@/libs/popup-motion'
 
-const WEEKDAYS = Array.from({ length: 7 }, (_, index) => new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(new Date(2024, 0, index + 7)))
+const WEEKDAYS = Array.from({ length: 7 }, (_, index) => formatWeekdayShort(new Date(2024, 0, index + 7)))
 
 export function PolicySchedule({ isLoading = false, announceLoading = true, variant = 'default', onViewPolicies, policies: providedPolicies }: { isLoading?: boolean; announceLoading?: boolean; variant?: 'default' | 'page'; onViewPolicies?: () => void; policies?: Policy[] }) {
   const { policies: workspacePolicies } = usePolicies()
@@ -36,10 +37,10 @@ export function PolicySchedule({ isLoading = false, announceLoading = true, vari
   const lastDay = toDateKey(visibleDays[visibleDays.length - 1])
   const scheduledPolicies = policies
     .filter((policy) => (policy.effectiveFrom || policy.effectiveUntil) && overlapsMonth(policy, firstDay, lastDay))
-    .sort((left, right) => (left.effectiveFrom ?? firstDay).localeCompare(right.effectiveFrom ?? firstDay) || left.name.localeCompare(right.name))
-  const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(monthStart)
+    .sort((left, right) => compareText(left.effectiveFrom ?? firstDay, right.effectiveFrom ?? firstDay) || compareNames(left.name, right.name))
+  const monthLabel = formatMonthYear(monthStart)
   const years = Array.from({ length: 21 }, (_, index) => today.getFullYear() - 10 + index)
-  const months = Array.from({ length: 12 }, (_, index) => ({ value: String(index), label: new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2024, index, 1)) }))
+  const months = Array.from({ length: 12 }, (_, index) => ({ value: String(index), label: formatMonthLong(new Date(2024, index, 1)) }))
   const selectMonth = (month: string | null) => { if (month !== null) setViewMonth(new Date(viewMonth.getFullYear(), Number(month), 1)) }
   const selectYear = (year: string | null) => { if (year !== null) setViewMonth(new Date(Number(year), viewMonth.getMonth(), 1)) }
   const shiftMonth = (amount: number) => setViewMonth(new Date(viewMonth.getFullYear(), viewMonth.getMonth() + amount, 1))
@@ -106,7 +107,7 @@ function getWeekSegments(week: Date[], policies: Policy[]) {
     const rangeEnd = policy.effectiveUntil && policy.effectiveUntil < weekEnd ? policy.effectiveUntil : weekEnd
     if (rangeStart > rangeEnd) return []
     return [{ policy, start: differenceInDays(parseDateKey(rangeStart), week[0]), end: differenceInDays(parseDateKey(rangeEnd), week[0]) + 1 }]
-  }).sort((left, right) => left.start - right.start || left.end - right.end || left.policy.name.localeCompare(right.policy.name))
+  }).sort((left, right) => left.start - right.start || left.end - right.end || compareNames(left.policy.name, right.policy.name))
 
   const trackEnds: number[] = []
   return ranges.map((range) => {
@@ -125,7 +126,7 @@ function addDays(date: Date, days: number) { const next = new Date(date); next.s
 function parseDateKey(value: string) { const [year, month, day] = value.split('-').map(Number); return new Date(year, month - 1, day) }
 function differenceInDays(left: Date, right: Date) { return Math.round((left.getTime() - right.getTime()) / 86400000) }
 function formatDateRange(from: string | null, until: string | null) { return `${from ? formatShort(parseDateKey(from)) : 'Any date'} – ${until ? formatShort(parseDateKey(until)) : 'No end'}` }
-function formatShort(date: Date) { return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(date) }
+function formatShort(date: Date) { return formatMonthDayYear(date) }
 
 function ScheduleSelect({ ariaLabel, value, items, onChange }: { ariaLabel: string; value: string; items: { value: string; label: string }[]; onChange: (value: string | null) => void }) {
   const selected = items.find((item) => item.value === value)?.label ?? value

@@ -6,7 +6,7 @@
 #   yes                 run
 #   no                  never run
 #   affected:a,b        pull requests only: run if Nx says project a or b changed (label ci:full: run anyway)
-#   modified:name       pull requests only: changed paths in watch, even with ci:full
+#   modified:name       pull requests and pushes to main: changed paths in watch, even with ci:full
 #   trusted             run, except for pull requests from forks and Dependabot (read-only token, no secrets)
 # Other keys:
 #   needs: job          also requires that job to run (its decision, not its result)
@@ -61,7 +61,8 @@ jobs:
   packaging:
     title: Server install (database parity, images and stack)
     pull_request: modified:packaging
-    push: no
+    # On main too: its runs fill the image cache that pull requests restore.
+    push: modified:packaging
     schedule: no
     manual: no
     why: Only changes to packaging, its tests, migrations, Supabase config, the CLI pin or the Node version.
@@ -120,10 +121,11 @@ jobs:
     why: Runs in ci-notify.yml via workflow_run; skipped quietly when DISCORD_WEBHOOK_URL is not set.
 
 # Files a project's tests read although another project owns them. A change to one makes the project
-# affected for pull requests (scripts/ci/watched-projects.mjs), so its tests run.
+# affected for pull requests (and for pushes to main, where it decides modified: rules) through
+# scripts/ci/watched-projects.mjs, so its tests run.
 # Comma-separated paths. A trailing slash watches the entire directory.
 watch:
-  packaging: deploy/,.dockerignore,.nvmrc,tests/e2e/company-install/,.github/workflows/ci-packaging.yml,apps/backend/supabase/migrations/,apps/backend/supabase/config.toml,apps/backend/package.json,scripts/ci/fresh-supabase.sh
+  packaging: deploy/,.dockerignore,.nvmrc,tests/e2e/company-install/,.github/workflows/ci-packaging.yml,.github/actions/setup-node/,apps/backend/supabase/migrations/,apps/backend/supabase/config.toml,apps/backend/package.json,scripts/ci/fresh-supabase.sh,scripts/ci/playwright-deps.mjs
   backend: apps/client/src/libs/labels/tone.ts
 
 # When notify posts: always, changes (only on failure and on recovery) or never.

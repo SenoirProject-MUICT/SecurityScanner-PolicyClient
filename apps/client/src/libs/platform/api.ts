@@ -4,6 +4,7 @@ import { UpdateRefused, type UpdateJob } from '@/libs/updates/api'
 import type {
   AuditArea,
   CreatedOwnerTransfer,
+  CreatePasswordResetLinkInput,
   EmailServiceItem,
   EmailSettings,
   EmailTestResult,
@@ -12,6 +13,7 @@ import type {
   GithubAppHealth,
   NewEmailServiceInput,
   OwnershipOffer,
+  PasswordResetLinkResult,
   PlatformAuditPage,
   PlatformFlag,
   PlatformGithubInfo,
@@ -181,6 +183,16 @@ export const setActivePlatformEmail = (input: SetActiveEmailInput) =>
     data: input,
   })
 
+export const createPlatformPasswordResetLink = (
+  input: CreatePasswordResetLinkInput,
+  idempotencyKey: string,
+) =>
+  apiRequest<PasswordResetLinkResult>(ApiRoute.platform.passwordResetLinks, {
+    method: HttpMethod.Post,
+    data: input.note ? { currentPassword: input.currentPassword, email: input.email, note: input.note } : { currentPassword: input.currentPassword, email: input.email },
+    headers: { 'Idempotency-Key': idempotencyKey },
+  })
+
 export const apiPlatformService: PlatformService = {
   getFlags: getPlatformFlags,
   setFlag: putPlatformFlag,
@@ -196,4 +208,5 @@ export const apiPlatformService: PlatformService = {
   startEmailTest: startPlatformEmailTest,
   getEmailTest: getPlatformEmailTest,
   setActiveEmail: setActivePlatformEmail,
+  createPasswordResetLink: createPlatformPasswordResetLink,
 }

@@ -1,3 +1,4 @@
+import { formatMonthDayYear, formatMonthDayYearTime, relativeTimeLong } from '../format/index.ts'
 import { getPolicyLifecycle } from './status'
 import type { Policy, PolicyApprovalEvent } from './types'
 
@@ -37,7 +38,7 @@ function parseDay(value: string) {
 
 export function formatDay(value: string) {
   const date = parseDay(value)
-  return Number.isNaN(date.getTime()) ? 'recently' : new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date)
+  return Number.isNaN(date.getTime()) ? 'recently' : formatMonthDayYear(date)
 }
 
 export function formatAppliesWhen(policy: Pick<Policy, 'effectiveFrom' | 'effectiveUntil'>) {
@@ -109,20 +110,10 @@ export function getPolicyStatusView(policy: Policy, events: PolicyApprovalEvent[
 
 export function formatDateTime(value: string) {
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? 'Recently' : new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date)
+  return Number.isNaN(date.getTime()) ? 'Recently' : formatMonthDayYearTime(date)
 }
 
 export function formatRelative(value: string, now = new Date()) {
-  const then = new Date(value)
-  if (Number.isNaN(then.getTime())) return 'recently'
-  const minutes = Math.floor((now.getTime() - then.getTime()) / 60000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
-  const days = Math.floor(hours / 24)
-  if (days === 1) return 'yesterday'
-  if (days < 7) return `${days} days ago`
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(then)
+  return relativeTimeLong(value, now)
 }
 

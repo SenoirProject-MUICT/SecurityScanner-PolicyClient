@@ -71,6 +71,19 @@ jobs:
           # Plus the projects whose tests read a file of another project (ci-rules.yml "watch:").
           watched=$(git diff --no-renames --name-only "$NX_BASE" "$NX_HEAD" | node scripts/ci/watched-projects.mjs)
           echo "affected=$(jq -c --argjson watched "$watched" '. + $watched | unique' <<<"$affected")" >> "$GITHUB_OUTPUT"
+      # Push to main: Nx is not run; only the watched paths of ci-rules.yml (modified:) mark a project.
+      - id: changed
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            files=$(git diff --no-renames --name-only "$BEFORE" "$HEAD")
+          else
+            files=$(git ls-files)
+          fi
+          echo "affected=$(printf '%s\n' "$files" | node scripts/ci/watched-projects.mjs)" >> "$GITHUB_OUTPUT"
       # The labels shown on the pull request (Client changes, ...). Not used to decide anything.
       - id: labels
         if: github.event_name == 'pull_request'
@@ -88,7 +101,7 @@ jobs:
       - id: plan
         env:
           EVENT_NAME: ${{ github.event_name }}
-          AFFECTED: ${{ steps.projects.outputs.affected }}
+          AFFECTED: ${{ steps.projects.outputs.affected || steps.changed.outputs.affected }}
           # Labels people set on the pull request: ci:full and ci:skip-e2e.
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}

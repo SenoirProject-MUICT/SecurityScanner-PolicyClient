@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
+export function selectInputFromStart(input: HTMLInputElement) {
+  input.setSelectionRange(0, input.value.length, 'backward')
+  input.scrollLeft = 0
+  window.requestAnimationFrame(() => { input.scrollLeft = 0 })
+}
+
 function canCopyText() {
   return typeof navigator !== 'undefined' && globalThis.isSecureContext !== false
     && typeof navigator.clipboard?.writeText === 'function'
@@ -60,7 +66,8 @@ export function useCopyText({ target, onSelect, onCopyChange, delay = 3000 }: Co
     }
     if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
       node.focus()
-      node.select()
+      if (node instanceof HTMLInputElement) selectInputFromStart(node)
+      else node.select()
       setSelected({ node })
     } else {
       const selection = window.getSelection()

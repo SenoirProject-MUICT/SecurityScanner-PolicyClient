@@ -41,6 +41,43 @@ export type PolicyReadConfirmResult = {
   alreadyConfirmed: boolean
 }
 
+export type PolicyReadConfirmationSettingResult = {
+  policyId: string
+  workspaceId: string
+  required: boolean
+  readConfirmationVersion: number
+}
+
+export type PolicyReaderEntry = {
+  userId: string
+  displayName: string
+  role: string
+  avatarUrl: string | null
+  confirmedVersion: number | null
+  confirmedAt: string | null
+}
+
+export type PolicyReadConfirmationsReport = {
+  policyId: string
+  workspaceId: string
+  required: boolean
+  status: PolicyStatus
+  readConfirmationVersion: number
+  confirmedCount: number
+  totalCount: number
+  confirmed: PolicyReaderEntry[]
+  pending: PolicyReaderEntry[]
+}
+
+export type PolicyReadRemindResult = {
+  policyId: string
+  workspaceId: string
+  readConfirmationVersion: number
+  remindedCount: number
+  pendingCount: number
+  nextRemindAt: string | null
+}
+
 /** A stored snapshot of one policy version, newest first from the versions endpoint. */
 export type PolicyVersion = {
   id: string
@@ -117,5 +154,8 @@ export type PolicyRepository = {
   getVersion(id: string, version: number, workspaceId: string): Promise<PolicyVersion>
   export(workspaceId: string, input: PolicyExportRequest, signal?: AbortSignal): Promise<PolicyExportFile>
   confirmRead(id: string, workspaceId: string, expectedVersion: number): Promise<PolicyReadConfirmResult>
+  setReadConfirmation(id: string, workspaceId: string, required: boolean): Promise<PolicyReadConfirmationSettingResult>
+  listReadConfirmations(id: string, workspaceId: string): Promise<PolicyReadConfirmationsReport>
+  remindReadConfirmations(id: string, workspaceId: string): Promise<PolicyReadRemindResult>
   bulkChange(workspaceId: string, input: PolicyBulkRequest): Promise<PolicyBulkResult[]>
 }

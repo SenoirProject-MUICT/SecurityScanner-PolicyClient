@@ -1,6 +1,6 @@
 import { Database, ExternalLink, TriangleAlert } from 'lucide-react'
-import dayjs from 'dayjs'
 import { Badge } from '@/components/ui/badge'
+import { formatDayMonthYear } from '@/libs/format'
 import type { Release } from '@/libs/updates/api'
 import { Markdown } from '@/libs/updates/markdown'
 import './updates.css'
@@ -23,7 +23,7 @@ function ReleaseEntry({ release, installed }: { release: Release; installed: boo
   return <article className="release-entry" aria-label={`Version ${release.version}`}>
     <header>
       <h3>v{release.version}</h3>
-      {release.publishedAt && <time dateTime={release.publishedAt}>{dayjs(release.publishedAt).format('D MMM YYYY')}</time>}
+      {release.publishedAt && <time dateTime={release.publishedAt}>{formatDayMonthYear(release.publishedAt)}</time>}
       {installed && <Badge variant="outline">Installed</Badge>}
       {release.breaking && <Badge variant="destructive"><TriangleAlert aria-hidden="true" />Breaking changes</Badge>}
       {release.hasMigrations && <Badge variant="secondary"><Database aria-hidden="true" />Database changes</Badge>}

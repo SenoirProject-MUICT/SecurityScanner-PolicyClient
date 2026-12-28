@@ -57,12 +57,13 @@ test.describe('loading an empty workspace', () => {
     const workspaceId = await startInWorkspace(page, mode)
     await failPolicies(page, mode, workspaceId)
     await page.reload()
-    await expect(heading(page, 'Could not load overview')).toBeVisible()
-    // Settled: nothing on the error screen may send the page back to loading.
+    await expect(page.locator('.ov-policies')).toContainText('Policies could not load.')
+    // Settled: nothing on the error screen may send the page back to onboarding or reload setup.
     await forget(page)
     await page.waitForTimeout(4000)
-    expect(await shown(page)).toEqual({})
-    await expect(heading(page, 'Could not load overview')).toBeVisible()
+    expect((await shown(page)).onboarding).toBeUndefined()
+    expect((await shown(page)).setupLoading).toBeUndefined()
+    await expect(page.locator('.ov-policies')).toContainText('Policies could not load.')
   })
 })
 
@@ -197,7 +198,7 @@ async function recordSetupHeadings(page: Page) {
 const setupHeadings = (page: Page) => page.evaluate(() => (window as { setupHeadings?: string[] }).setupHeadings!)
 const shown = (page: Page) => page.evaluate(() => (window as { shown?: Shown }).shown!)
 const forget = (page: Page) => page.evaluate(() => { (window as { shown?: Shown }).shown = {} })
-const recentlyUpdated = (page: Page) => page.getByText('Recently updated', { exact: true })
+const recentlyUpdated = (page: Page) => page.getByRole('heading', { name: /^(Needs you|Good to know)/ })
 
 async function switchWorkspace(page: Page, name: string) {
   await page.getByRole('link', { name: 'Overview' }).first().click()

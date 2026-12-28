@@ -1,5 +1,6 @@
+import { formatMonthDayYear } from '../format/index.ts'
+
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
-const mediumDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
 export const MIN_EFFECTIVE_YEAR = 1900
 export const MAX_EFFECTIVE_YEAR = 2100
@@ -14,7 +15,7 @@ export function parseDateKey(value: string): Date | undefined {
 
 export function formatDateKey(value: string) {
   const date = parseDateKey(value)
-  return date ? mediumDate.format(date) : ''
+  return date ? formatMonthDayYear(date) : ''
 }
 
 export function daysInRange(from: string, until: string) {

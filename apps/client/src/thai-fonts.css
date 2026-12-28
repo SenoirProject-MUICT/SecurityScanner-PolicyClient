@@ -1,0 +1,58 @@
+/* Anuphan for Thai pages. The file is the Thai subset of the Google Fonts release
+   (Anuphan v6, variable weight 100-700, SIL Open Font License 1.1; see
+   assets/fonts/OFL.txt). unicode-range limits the download to Thai characters, and the
+   family is only named under :lang(th), so an English page requests nothing. */
+@font-face {
+  font-family: "Anuphan";
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url("./assets/fonts/anuphan-thai-wght.woff2") format("woff2");
+  unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC;
+}
+
+/* Thai pages: Anuphan first, then today's UI list (--font-ui in index.css). Set once on the
+   root and inherited, so headings, buttons, inputs and portals all use it without a star rule.
+   --font-sans points Tailwind's .font-sans at the same family. --font-mono keeps the monospace
+   stack with Anuphan in front: Latin stays monospace, Thai characters use Anuphan. */
+html:lang(th) {
+  font-family: "Anuphan", var(--font-ui);
+  --font-sans: "Anuphan", var(--font-ui);
+  --font-mono: "Anuphan", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  line-height: 1.6;
+
+  /* Thai letters stack vowels and tone marks above and below the base (ปี่, ผู้, สิทธิ์), so the
+     English-tuned scale is given more room while the page is Thai. */
+  --leading-xs: 20px;
+  --leading-sm: 22px;
+  --leading-base: 24px;
+  --leading-md: 28px;
+  --leading-lg: 32px;
+  --leading-xl: 40px;
+}
+
+/* Monospace places that do not read --font-mono. Each override only raises specificity over the
+   component's own monospace stack; the family list still comes from the variable above. */
+html:lang(th) :is(code, pre),
+html:lang(th) :is(.adm-code, .adm-mono, .adm-log, .invite-link-input, .api-key-prefix, .api-key-secret-value, .api-key-menu-end, .setup-term, .setup-code),
+html:lang(th) .join-code-field input,
+html:lang(th) :is(.workspace-search-field, .workspace-search-footer) kbd,
+html:lang(th) .try-it :is(.keyrow input, .code3, .status .t) {
+  font-family: var(--font-mono);
+}
+
+/* The help pages set one code font variable of their own. */
+html:lang(th) .help-article {
+  --code-font: var(--font-mono);
+}
+
+/* Headings are tighter than body text in English; Thai needs the room and no negative tracking. */
+html:lang(th) :is(h1, h2, h3, h4, h5, h6, [data-slot="card-title"], [data-slot="dialog-title"], [data-slot="alert-dialog-title"]) {
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+
+/* The login hero rolls words inside a box only as tall as its English line height. */
+html:lang(th) .login-story-content h1 .login-rolling-words {
+  height: 1.4em;
+}

@@ -96,10 +96,10 @@ for (const theme of themes) {
       await expectThreeToOne(page.locator('#login-email'), 'email input')
     })
 
-    test(`the overview period control border reaches 3:1 @a11y`, async ({ page }) => {
+    test(`the overview date control border reaches 3:1 @a11y`, async ({ page }) => {
       await openApp(page, '', { theme })
       await expect(page.getByRole('heading', { name: /^Good/ })).toBeVisible()
-      await expectThreeToOne(page.locator('.ov-period'), 'period control')
+      await expectThreeToOne(page.locator('.date-control-trigger'), 'date control')
     })
 
     test(`an unchecked switch reaches 3:1 @a11y`, async ({ page }) => {
@@ -111,7 +111,7 @@ for (const theme of themes) {
 
     test(`the policy editor’s timing choice reaches 3:1 @a11y`, async ({ page }) => {
       await openApp(page, '', { theme })
-      await expect(page.getByText('Recently updated', { exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: /^Needs you/ })).toBeVisible()
       await page.getByRole('button', { name: 'New policy' }).first().click()
       const timing = page.locator('.policy-timing-options')
       await expect(timing).toBeVisible()

@@ -25,6 +25,47 @@ class NotificationType:
 OWNER = ("owner",)
 ADMINS = ("owner", "security_admin")
 EVERYONE = ("owner", "security_admin", "reviewer")
+TITLE_LIMIT = 140
+
+# Keys allowed to be stored on notifications and neutral notification_events.
+# Never add policy text, code, file names, findings, evidence, pull request titles,
+# rejection reasons, email addresses, secrets, tokens or webhook addresses.
+SAFE_DATA_KEYS = frozenset(
+    {
+        "workspace_id",
+        "workspace_name",
+        "repository_id",
+        "repository",
+        "number",
+        "merge_request_id",
+        "scan_run_id",
+        "review_id",
+        "policy_id",
+        "policy",
+        "end_date",
+        "effective_until",
+        "days_before",
+        "version",
+        "when",
+        "name",
+        "actor",
+        "role",
+        "answer",
+        "reminder",
+        "channel",
+        "service",
+        "announcement_id",
+        "announcement_version",
+        "level",
+    }
+)
+
+# Events recorded in notification_events for future channels (Slack, Discord, email)
+# that intentionally do not create personal in-Zentra bell rows.
+EVENT_ONLY_CATEGORIES: dict[str, str] = {
+    "workspace.policy_published": "workspace",
+    "workspace.policy_deactivated": "workspace",
+}
 
 CATALOGUE: dict[str, NotificationType] = {
     "app.update_available": NotificationType(
@@ -41,6 +82,12 @@ CATALOGUE: dict[str, NotificationType] = {
     ),
     "app.release_published": NotificationType(
         "app", "What's new in Zentra {version}", None, "/?settings=whats-new"
+    ),
+    "app.announcement": NotificationType(
+        "app",
+        "{title}",
+        None,
+        "/?settings=announcements",
     ),
     "workspace.invitation_received": NotificationType(
         "workspace",
@@ -102,7 +149,7 @@ CATALOGUE: dict[str, NotificationType] = {
         "workspace",
         "The GitHub connection needs to be reconnected",
         "Only the Owner can reconnect it.",
-        "/{workspace_id}/settings",
+        "/{workspace_id}/workspace-management?section=integrations",
         OWNER,
         OWNER,
     ),
@@ -110,32 +157,46 @@ CATALOGUE: dict[str, NotificationType] = {
         "workspace",
         "A security review was assigned to you",
         None,
-        "/{workspace_id}",
+        "/{workspace_id}/security-reviews/{review_id}",
         personal=True,
     ),
-    "workspace.pr_needs_attention": NotificationType(
+    "workspace.scan_blocked": NotificationType(
         "workspace",
-        "Pull request #{number} in {repository} needs review",
-        None,
-        "/{workspace_id}/repositories",
+        "A scan blocked pull request #{number} in {repository}",
+        "The scan check failed on GitHub. A new commit starts a new scan.",
+        "/{workspace_id}/repositories/{repository_id}/{merge_request_id}",
         EVERYONE,
         ADMINS,
     ),
-    "workspace.pr_opened": NotificationType(
+    "workspace.policy_changed": NotificationType(
         "workspace",
-        "New pull request #{number} in {repository}",
+        "{name} changed the policy “{policy}”",
         None,
-        "/{workspace_id}/repositories",
+        "/{workspace_id}/policies/{policy_id}",
         EVERYONE,
         (),
     ),
-    "workspace.policy_changed": NotificationType(
+    "workspace.policy_waiting_approval": NotificationType(
         "workspace",
-        "{name} updated the policy “{policy}”",
+        "The policy “{policy}” needs your approval",
         None,
-        "/{workspace_id}/policies",
-        EVERYONE,
-        (),
+        "/{workspace_id}/policies/{policy_id}",
+        ADMINS,
+        ADMINS,
+    ),
+    "workspace.policy_approved": NotificationType(
+        "workspace",
+        "{name} approved your policy “{policy}”",
+        None,
+        "/{workspace_id}/policies/{policy_id}",
+        personal=True,
+    ),
+    "workspace.policy_rejected": NotificationType(
+        "workspace",
+        "{name} rejected your policy “{policy}”",
+        "The reason stays in Zentra.",
+        "/{workspace_id}/policies/{policy_id}",
+        personal=True,
     ),
     "workspace.policy_ending_soon": NotificationType(
         "workspace",
@@ -150,6 +211,13 @@ CATALOGUE: dict[str, NotificationType] = {
         "Please read “{policy}” and confirm",
         "Open the policy, read it, then choose “I have read this”.",
         "/{workspace_id}/policies/{policy_id}",
+        personal=True,
+    ),
+    "workspace.announcement": NotificationType(
+        "workspace",
+        "{title}",
+        None,
+        "/{workspace_id}/settings?section=announcements",
         personal=True,
     ),
     "account.password_changed": NotificationType(
@@ -175,9 +243,26 @@ class _Safe(dict):
         return ""
 
 
+def _clean_text(value: str) -> str:
+    return " ".join(value.split())
+
+
+def _truncate(text: str, limit: int = TITLE_LIMIT) -> str:
+    if len(text) <= limit:
+        return text
+    if limit <= 1:
+        return text[:limit]
+    return text[: limit - 1].rstrip() + "…"
+
+
 def render(kind: NotificationType, data: dict) -> tuple[str, str | None, str | None]:
     """Title, body and link for one event. Missing names fall back to 'A member' / empty."""
     values = _Safe({"name": "A member", "actor": "A member", **data})
-    title = " ".join(kind.title.format_map(values).split())
+    if "{policy}" in kind.title and isinstance(values.get("policy"), str):
+        policy_name = _clean_text(str(values["policy"])) or "Untitled policy"
+        without_policy = _clean_text(kind.title.format_map(_Safe({**values, "policy": ""})))
+        max_policy = max(TITLE_LIMIT - len(without_policy), 1)
+        values["policy"] = _truncate(policy_name, max_policy)
+    title = _truncate(_clean_text(kind.title.format_map(values)), TITLE_LIMIT)
     link = kind.link.format_map(values) if kind.link else None
     return title, kind.body, link

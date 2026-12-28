@@ -1,3 +1,4 @@
+import { selectInputFromStart } from '@/libs/hooks/use-copy-text'
 import { useRef } from 'react'
 import { CopyButton } from '@/components/ui/copy-button'
 import { Input } from '@/components/ui/input'
@@ -15,7 +16,7 @@ export function InviteLinkField({ url }: { url: string }) {
           value={url}
           spellCheck={false}
           className="invite-link-input"
-          onFocus={(event) => { event.currentTarget.select() }}
+          onFocus={(event) => { selectInputFromStart(event.currentTarget) }}
         />
         <CopyButton variant="outline" size="default" className="invite-link-button" content={url}
           selectTarget={inputRef} selectionLabel="link" selectLabel="Select link" copiedLabel="Copied"

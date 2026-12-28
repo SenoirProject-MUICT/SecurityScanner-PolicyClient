@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { compareNames } from '@/libs/format'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import type { TrainingFilters } from '@/libs/training-data/api'
 import { ListFilter } from 'lucide-react'
@@ -65,7 +66,7 @@ function FilterForm({ filters, names, optionsFailed, onApply }: {
 function FilterSelect({ label, any, value, options, onChange }: {
   label: string; any: string; value?: string | null; options: Map<string, string>; onChange: (value: string) => void
 }) {
-  const sorted = [...options].sort(([, first], [, second]) => first.localeCompare(second))
+  const sorted = [...options].sort(([, first], [, second]) => compareNames(first, second))
   return <label>{label}
     <select className="training-select" value={value ?? ''} onChange={(event) => onChange(event.target.value)}>
       <option value="">{any}</option>

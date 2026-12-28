@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { DisconnectDialog } from '@/components/github/disconnect-dialog'
 import { GithubReturnDialog } from '@/components/github/github-return-dialog'
 import { useOpenSettings } from '@/components/shell/open-settings'
+import { formatMonthDayYear } from '@/libs/format'
 import { usePlatformRole } from '@/libs/platform/hooks'
 import { safeHttpsUrl } from '@/libs/platform/urls'
 import { useGithubAppStatus, useRepositoryConnectionActions, useRepositoryConnections } from '@/libs/repositories/hooks'
@@ -17,7 +18,6 @@ import './github-connection.css'
 import '@/components/settings/settings-button.css'
 
 const buttonClass = 'settings-button settings-button-sm'
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const connectLabel = (isConnecting: boolean, idle: string) => isConnecting
   ? <><LoaderCircle className="app-settings-spin" aria-hidden="true" data-icon="inline-start" />Opening GitHub…</>
   : idle
@@ -164,7 +164,7 @@ function AccountLine({ connection, manageUrl, canManage, onDisconnect }: Account
       </div>
       <div className="gh-account-meta">
         <span className={`app-settings-status ${isSuspended ? 'is-warning' : 'is-success'}`}><i aria-hidden="true" />{isSuspended ? 'Suspended on GitHub' : 'Connected'}</span>
-        {isSuspended ? ' · ' : ` since ${dateFormat.format(new Date(connection.connectedAt))} · `}
+        {isSuspended ? ' · ' : ` since ${formatMonthDayYear(connection.connectedAt)} · `}
         {linked === 0 ? 'No repositories linked yet' : `${linked} ${linked === 1 ? 'repository' : 'repositories'}`}
       </div>
       {canManage && manageUrl && <a className="gh-account-link" href={manageUrl} target="_blank" rel="noopener noreferrer" aria-label={`${manageLabel} ${login} on GitHub, opens in a new tab`}>{manageLabel} on GitHub <ExternalLink aria-hidden="true" /></a>}

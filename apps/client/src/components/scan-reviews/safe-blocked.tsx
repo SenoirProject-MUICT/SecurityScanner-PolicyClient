@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { formatDisjunction } from '@/libs/format'
 import { usePullRequestActions } from '@/libs/repositories/hooks'
 import { scanReviewKeys } from '@/libs/scan-reviews/hooks'
 import { useWorkspaceMembers, useWorkspacePermissions } from '@/libs/workspaces/hooks'
@@ -9,13 +10,11 @@ import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import type { ReviewApproval } from '@/libs/scan-reviews/types'
 
-const list = new Intl.ListFormat('en', { type: 'disjunction' })
-
 /** One plain explanation of why this person cannot mark the review safe, and what to do about it. */
 export function SafeBlocked({ approval, requestId, nameOf }: { approval: ReviewApproval; requestId: string | null; nameOf: (id: string | null) => string }) {
   const others = approval.eligible_reviewer_ids.map(nameOf)
   if (approval.reason === 'own_pull_request') return others.length
-    ? <p>You opened this pull request, so you can’t mark it safe. {list.format(others)} can.</p>
+    ? <p>You opened this pull request, so you can’t mark it safe. {formatDisjunction(others)} can.</p>
     : <NobodyElse />
   if (approval.reason === 'author_unknown') return <p>Zentra couldn’t read who opened this pull request, so it can’t be marked safe yet. Reload to try again.</p>
   return <>

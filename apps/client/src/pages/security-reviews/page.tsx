@@ -11,6 +11,7 @@ import { StateView } from '@/components/state-view/state-view'
 import { AssigneeMenu } from '@/components/scan-reviews/assignee-menu'
 import { ReviewEntry } from '@/components/scan-reviews/review-entry'
 import { ReviewFilterSheet, type ReviewFilters } from '@/components/scan-reviews/review-filter-sheet'
+import { compareText, formatCount } from '@/libs/format'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { usePageBreadcrumb } from '@/libs/hooks/page-breadcrumb'
 import { reviewTabs, severityLabel, isReviewSeverity, type ReviewTab } from '@/libs/scan-reviews/format'
@@ -44,7 +45,7 @@ export function SecurityReviewsPage() {
   const visible = useMemo(() => {
     const list = tab === 'mine' ? open.reviews.filter((review) => review.assignee_id === me) : source.reviews
     const matches = list.filter((review) => (!filters.repo || review.repository_id === filters.repo) && (!filters.reviewer || (tab === 'done' ? review.decided_by : review.assignee_id) === filters.reviewer) && (!filters.severity || review.suggested_severity === filters.severity))
-    return [...matches].sort((a, b) => tab === 'done' ? (b.decided_at ?? '').localeCompare(a.decided_at ?? '') : a.created_at.localeCompare(b.created_at))
+    return [...matches].sort((a, b) => tab === 'done' ? compareText(b.decided_at ?? '', a.decided_at ?? '') : compareText(a.created_at, b.created_at))
   }, [tab, open.reviews, source.reviews, me, filters.repo, filters.reviewer, filters.severity])
   // Reviews of a disconnected repository wait outside these lists; one line says where.
   const holding = context.disconnected.filter((repo) => repo.open_review_count)
@@ -103,7 +104,7 @@ export function SecurityReviewsPage() {
       : error && !visible.length ? <StateView kind="error" size="section" title="Couldn’t load security reviews" description={error} action={{ label: 'Try again', onClick: retry }} />
       : visible.length === 0 ? <EmptyState tab={tab} filtered={applied.length > 0} onAll={() => update({ tab: 'open' })} onClear={() => update({ repo: '', reviewer: '', severity: '' })} />
       : <section aria-label={reviewTabs.find((item) => item.value === tab)?.label}>
-        {incomplete && <p role="status" className="mb-2 text-[length:var(--type-sm)] text-muted-foreground">Showing the newest {source.reviews.length.toLocaleString()} reviews. Older ones aren’t loaded, so counts and filters cover only these.</p>}
+        {incomplete && <p role="status" className="mb-2 text-[length:var(--type-sm)] text-muted-foreground">Showing the newest {formatCount(source.reviews.length)} reviews. Older ones aren’t loaded, so counts and filters cover only these.</p>}
         {error && <p role="alert" className="mb-2 text-[length:var(--type-sm)] text-[var(--danger-text)]">Couldn’t refresh. Showing what was loaded earlier. <button type="button" className="underline" onClick={retry}>Try again</button></p>}
         <div role="list" aria-label="Security reviews">{visible.map((review) => <div role="listitem" key={review.id}>{renderEntry(review)}</div>)}</div>
       </section>}

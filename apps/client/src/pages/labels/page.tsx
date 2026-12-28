@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/libs/api/client'
+import { compareText } from '@/libs/format'
 import { useLabels } from '@/libs/labels/hooks'
 import { ChoosePoliciesSheet } from './choose-policies-sheet'
 import { labelColor } from '@/libs/labels/tone'
@@ -42,7 +43,7 @@ const NARROW = 860
 function sortEntries(entries: LabelEntry[], sort: Sort) {
   // Entries arrive sorted by name, and sorting is stable, so ties stay by name.
   if (sort === 'used') return entries.toSorted((a, b) => b.policies.length - a.policies.length)
-  if (sort === 'newest') return entries.toSorted((a, b) => (b.record?.createdAt ?? '').localeCompare(a.record?.createdAt ?? ''))
+  if (sort === 'newest') return entries.toSorted((a, b) => compareText(b.record?.createdAt ?? '', a.record?.createdAt ?? ''))
   return entries
 }
 

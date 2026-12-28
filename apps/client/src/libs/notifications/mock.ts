@@ -1,32 +1,11 @@
 import { failMockRequest, simulateMockLoading } from '@/libs/mock-delay'
 import { ApiError } from '@/libs/api/client'
 import { getMockWorkspaceAccess } from '@/libs/workspaces/mock'
+import { demoNotifications } from './demo'
 import type { AppNotification, NotificationPreferences, NotificationRepository, PreferencesInput, RuleInput, RuleRole, WorkspaceRule } from './types'
 
 /** Mock mode keeps one person's notifications in localStorage (a test can write it directly). */
 export const MOCK_NOTIFICATIONS_KEY = 'policy-desk.mock-notifications.v1'
-
-const MINUTE = 60_000
-const HOUR = 60 * MINUTE
-const DAY = 24 * HOUR
-
-function demoData(): AppNotification[] {
-  const now = Date.now()
-  const make = (n: number, ago: number, values: Partial<AppNotification> & Pick<AppNotification, 'title' | 'category' | 'type'>): AppNotification => ({
-    id: `demo-${n}`, body: null, link: null, workspace: null, createdAt: new Date(now - ago).toISOString(), readAt: null, ...values,
-  })
-  const acme = { id: 'demo-workspace', name: 'Acme Security' }
-  return [
-    make(1, 4 * MINUTE, { category: 'workspace', type: 'workspace.pr_needs_attention', title: 'Pull request #142 in acme/payments-api needs review', body: 'Scanner verdict: 2 findings need a decision.', link: '/repositories', workspace: acme }),
-    make(2, HOUR, { category: 'workspace', type: 'workspace.github_sync_failed', title: 'GitHub sync failed for acme/web', body: 'The GitHub App can no longer read this repository. Reconnect it in Repositories.', link: '/repositories', workspace: acme }),
-    make(3, 2 * HOUR, { category: 'workspace', type: 'workspace.invitation_received', title: 'Pim invited you to Northwind Platform as Reviewer', link: '/' }),
-    make(4, 26 * HOUR, { category: 'app', type: 'app.update_available', title: 'Zentra 2.4.0 is available', body: 'Start the update from Settings > Administration > App update.', link: '/?settings=admin-update' }),
-    make(5, 27 * HOUR, { category: 'workspace', type: 'workspace.member_joined', title: 'Nok joined the workspace', link: '/workspace-management?section=members', workspace: acme, readAt: new Date(now - 20 * HOUR).toISOString() }),
-    make(6, 4 * DAY, { category: 'account', type: 'account.password_changed', title: 'Your password was changed', body: "If this wasn't you, reset your password now.", link: '/settings', readAt: new Date(now - 4 * DAY).toISOString() }),
-    make(7, 9 * DAY, { category: 'app', type: 'app.release_published', title: "What's new in Zentra 2.3", link: '/?settings=whats-new', readAt: new Date(now - 8 * DAY).toISOString() }),
-    make(8, 12 * DAY, { category: 'workspace', type: 'workspace.member_role_changed', title: 'Mali made Arun a Reviewer', link: '/workspace-management?section=members', workspace: acme, readAt: new Date(now - 11 * DAY).toISOString() }),
-  ]
-}
 
 function read(): AppNotification[] {
   try {
@@ -34,7 +13,7 @@ function read(): AppNotification[] {
     if (raw) return JSON.parse(raw) as AppNotification[]
   } catch { /* fall through to the default */ }
   // Under automation a test chooses what exists; a person trying mock mode sees sample items.
-  return navigator.webdriver ? [] : demoData()
+  return navigator.webdriver ? [] : demoNotifications()
 }
 
 function save(items: AppNotification[]) { window.localStorage.setItem(MOCK_NOTIFICATIONS_KEY, JSON.stringify(items)) }
@@ -48,16 +27,16 @@ const ADMINS: RuleRole[] = ['owner', 'security_admin']
 const OWNER: RuleRole[] = ['owner']
 /** Mirrors the server's catalogue for the configurable events (allowed and default roles). */
 const CATALOGUE: Array<Pick<WorkspaceRule, 'type' | 'allowedRoles' | 'defaultRoles'>> = [
-  { type: 'workspace.member_joined', allowedRoles: EVERYONE, defaultRoles: OWNER },
-  { type: 'workspace.member_left', allowedRoles: EVERYONE, defaultRoles: OWNER },
-  { type: 'workspace.invitation_answered', allowedRoles: OWNER, defaultRoles: OWNER },
-  { type: 'workspace.member_role_changed', allowedRoles: EVERYONE, defaultRoles: OWNER },
-  { type: 'workspace.github_sync_failed', allowedRoles: EVERYONE, defaultRoles: ADMINS },
-  { type: 'workspace.github_connection_lost', allowedRoles: OWNER, defaultRoles: OWNER },
-  { type: 'workspace.pr_needs_attention', allowedRoles: EVERYONE, defaultRoles: ADMINS },
-  { type: 'workspace.pr_opened', allowedRoles: EVERYONE, defaultRoles: [] },
+  { type: 'workspace.scan_blocked', allowedRoles: EVERYONE, defaultRoles: ADMINS },
+  { type: 'workspace.policy_waiting_approval', allowedRoles: ADMINS, defaultRoles: ADMINS },
   { type: 'workspace.policy_changed', allowedRoles: EVERYONE, defaultRoles: [] },
   { type: 'workspace.policy_ending_soon', allowedRoles: ADMINS, defaultRoles: ADMINS },
+  { type: 'workspace.github_sync_failed', allowedRoles: EVERYONE, defaultRoles: ADMINS },
+  { type: 'workspace.member_joined', allowedRoles: EVERYONE, defaultRoles: OWNER },
+  { type: 'workspace.member_left', allowedRoles: EVERYONE, defaultRoles: OWNER },
+  { type: 'workspace.member_role_changed', allowedRoles: EVERYONE, defaultRoles: OWNER },
+  { type: 'workspace.invitation_answered', allowedRoles: OWNER, defaultRoles: OWNER },
+  { type: 'workspace.github_connection_lost', allowedRoles: OWNER, defaultRoles: OWNER },
 ]
 
 /** A test can hold a named request back, fail it or forbid it in this tab only (sessionStorage `mock-<flag>:<name>`). */

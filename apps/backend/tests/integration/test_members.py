@@ -288,14 +288,12 @@ def test_a_legacy_invited_row_is_not_auto_claimed_on_sign_up(team, person, db):
     assert newcomer.members("list-workspaces").json()["workspaces"] == []
     assert db.select("workspace_memberships", id=row_id)[0]["status"] == "invited"
 
-    # Joining with an owner-shared join code activates them as a reviewer, not security admin.
+    # A join code makes a reviewer. The address is unproven, so the old row is not theirs to take.
     assert newcomer.join(team.admin.join_code(team.workspace)["code"]).status_code == 200
-    updated = db.select("workspace_memberships", id=row_id)[0]
-    assert (updated["status"], updated["role"], updated["user_id"]) == (
-        "active",
-        "reviewer",
-        newcomer.id,
-    )
+    [joined] = db.select("workspace_memberships", workspace_id=team.workspace, user_id=newcomer.id)
+    assert (joined["status"], joined["role"], joined["email"]) == ("active", "reviewer", None)
+    assert joined["id"] != row_id and joined["invited_by"] is None
+    assert db.select("workspace_memberships", id=row_id)[0]["status"] == "invited"
 
 
 @pytest.mark.parametrize("other_local", ["jane_doe", "%"])

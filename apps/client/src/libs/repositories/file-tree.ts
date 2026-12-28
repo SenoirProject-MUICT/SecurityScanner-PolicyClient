@@ -1,3 +1,4 @@
+import { compareNames } from '../format/index.ts'
 import type { ChangedFile } from './types'
 
 export type FileTreeFolderNode = {
@@ -31,7 +32,7 @@ type MutableFolder = {
 
 function sortFolder(folder: MutableFolder): FileTreeNode[] {
   const folderNodes: FileTreeFolderNode[] = [...folder.folders.values()]
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => compareNames(a.name, b.name))
     .map((child) => ({
       kind: 'folder',
       name: child.name,
@@ -41,7 +42,7 @@ function sortFolder(folder: MutableFolder): FileTreeNode[] {
       additions: child.additions,
       deletions: child.deletions,
     }))
-  const fileNodes = [...folder.files].sort((a, b) => a.name.localeCompare(b.name))
+  const fileNodes = [...folder.files].sort((a, b) => compareNames(a.name, b.name))
   return [...folderNodes, ...fileNodes]
 }
 

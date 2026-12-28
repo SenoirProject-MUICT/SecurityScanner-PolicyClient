@@ -8,10 +8,10 @@ import httpx
 from policydesk_api.integrations.github import (
     GitHubApp,
     GitHubError,
-    GitHubRateLimited,
     GitHubRefused,
     GitHubResultUnknown,
     _error_message,
+    _rate_limit_error,
 )
 from policydesk_api.integrations.github_scans import GitHubScans
 
@@ -75,7 +75,7 @@ class GitHubReviews(GitHubScans):
         status = response.status_code
         if status == 201:
             return
-        if not 400 <= status < 500:
+        if not 400 <= status < 500 or status == 408:
             raise GitHubResultUnknown(unknown)
         message = _error_message(response)
         if (
@@ -83,7 +83,7 @@ class GitHubReviews(GitHubScans):
             or response.headers.get("x-ratelimit-remaining") == "0"
             or "rate limit" in message.lower()
         ):
-            raise GitHubRateLimited("GitHub's rate limit was reached. Try again in a few minutes.")
+            raise _rate_limit_error(response, retry_verb="Try again")
         raise GitHubRefused(status, message)
 
 

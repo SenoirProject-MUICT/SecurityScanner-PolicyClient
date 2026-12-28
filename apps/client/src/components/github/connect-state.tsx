@@ -8,6 +8,7 @@ import { UnpluggedIllustration } from '@/components/illustrations/unplugged-illu
 import { WaitingIllustration } from '@/components/illustrations/waiting-illustration'
 import { useOpenSettings } from '@/components/shell/open-settings'
 import { BRAND } from '@/constants/brand'
+import { formatDisjunction } from '@/libs/format'
 import { usePlatformRole } from '@/libs/platform/hooks'
 import { useGithubAppVisibility } from '@/libs/repositories/hooks'
 import type { GithubCallbackReason } from '@/libs/repositories/callback'
@@ -88,7 +89,7 @@ function NotOwner() {
   const names = members.filter((member) => member.role === 'owner' && member.status === 'active' && member.name && !member.name.includes('@')).map((member) => member.name)
   if (isLoading) return null
   return <StateView kind="empty" illustration={<WaitingIllustration />} title="GitHub isn’t connected yet"
-    description={`Only a workspace owner can connect it. ${names.length ? `Ask ${new Intl.ListFormat('en', { type: 'disjunction' }).format(names)}.` : 'Ask one to connect it.'}`} />
+    description={`Only a workspace owner can connect it. ${names.length ? `Ask ${formatDisjunction(names)}.` : 'Ask one to connect it.'}`} />
 }
 
 function NoApp({ canManage }: { canManage: boolean }) {

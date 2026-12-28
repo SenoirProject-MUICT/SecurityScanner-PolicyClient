@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/compone
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { saveBlob } from '@/libs/api/download'
+import { formatCount } from '@/libs/format'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { exportPolicies, toDateKey } from '@/libs/policies'
 import {
@@ -256,7 +257,7 @@ export function PolicyExportContent({
         ? {
             kind: 'too_many_policies',
             title: 'Too many policies for one file',
-            detail: `${count.toLocaleString('en-US')} policies match. One file holds up to ${POLICY_EXPORT_MAX_POLICIES}.`,
+            detail: `${formatCount(count)} policies match. One file holds up to ${POLICY_EXPORT_MAX_POLICIES}.`,
             hint: 'Add a filter, or select the policies you need.',
           }
         : null
@@ -282,7 +283,7 @@ export function PolicyExportContent({
       : null
   const busy = exportMutation.isPending
   const blocked = inlineFailure?.kind === 'rate_limited' || inlineFailure?.kind === 'forbidden'
-  const heading = count === 1 ? 'Export 1 policy' : `Export ${count.toLocaleString('en-US')} policies`
+  const heading = count === 1 ? 'Export 1 policy' : `Export ${formatCount(count)} policies`
   const scopeText =
     filterLabels.length > 0
       ? `One Markdown file with every policy that matches: ${filterLabels.join(', ')}.`

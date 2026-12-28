@@ -25,6 +25,7 @@ test.describe('Administration: visibility and access', () => {
       'Server',
       'Rate limits',
       'Feature flags',
+      'Password resets',
       /Maintenance/,
       'Platform owner',
     ])

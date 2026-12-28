@@ -9,6 +9,7 @@ import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SettingsRow } from '@/components/settings/settings-row'
+import { useFocusInOnOpen } from '@/components/settings/use-focus-in-on-open'
 import { useAuthMutations } from '@/libs/auth/hooks'
 import { isPasswordWithinByteLimit, MIN_PASSWORD_LENGTH, PASSWORD_BYTE_LIMIT_MESSAGE } from '@/libs/auth/password'
 import { isSignInRateLimited, signInRetryText } from '@/libs/auth/rate-limit'
@@ -62,6 +63,7 @@ export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirt
   const [visible, setVisible] = useState({ current: false, next: false, confirm: false })
   const closeTimer = useRef<number | undefined>(undefined)
   const shouldFocusTrigger = useRef(false)
+  const formRef = useRef<HTMLFormElement>(null)
   const form = useForm<PasswordValues>({
     resolver: zodResolver(passwordSchema),
     defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
@@ -73,11 +75,7 @@ export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirt
 
   useEffect(() => { onDirtyChange(open && hasValues) }, [open, hasValues, onDirtyChange])
   useEffect(() => () => window.clearTimeout(closeTimer.current), [])
-  useEffect(() => {
-    if (!open) return
-    const frame = window.requestAnimationFrame(() => document.getElementById('password-current')?.focus())
-    return () => window.cancelAnimationFrame(frame)
-  }, [open])
+  useFocusInOnOpen(open, formRef, 'password-current')
   useEffect(() => {
     if (open || !showIdle || !shouldFocusTrigger.current) return
     shouldFocusTrigger.current = false
@@ -168,7 +166,7 @@ export function PasswordRow({ onDirtyChange, onChanged }: { onDirtyChange: (dirt
         >Change password</Button>
       </div>}
       <CollapsibleContent id="account-password-panel" className="settings-password-panel">
-        <form className="settings-password-form" onSubmit={(event) => void form.handleSubmit(submit)(event)} onKeyDown={onFormKeyDown} noValidate>
+        <form ref={formRef} className="settings-password-form" onSubmit={(event) => void form.handleSubmit(submit)(event)} onKeyDown={onFormKeyDown} noValidate>
           {serverError && <div id="password-server-error" role="alert" className="settings-form-alert">
             <strong>{serverError.title}</strong>{' '}
             <span>{serverError.body}</span>

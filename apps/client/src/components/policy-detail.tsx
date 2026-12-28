@@ -14,7 +14,7 @@ import { Switch } from '@/components/ui/switch'
 import { PolicyDocument } from '@/components/policy-document'
 import { PolicySpine } from '@/components/policy-spine'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
-import type { Policy, PolicyApprovalEvent, PolicyReadConfirmResult } from '@/libs/policies'
+import type { Policy, PolicyApprovalEvent, PolicyReadConfirmationsReport, PolicyReadConfirmResult } from '@/libs/policies'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import type { PolicyStatusView } from '@/libs/policies/status-view'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
@@ -35,6 +35,13 @@ export type PolicyDetailProps = {
   initialExpanded?: boolean
   canEdit: boolean
   canDelete: boolean
+  canManageReadConfirmation?: boolean
+  readReport?: PolicyReadConfirmationsReport
+  readReportLoading?: boolean
+  readReportError?: boolean
+  isReadSettingUpdating?: boolean
+  onSetReadConfirmation?: (required: boolean) => void
+  onOpenReaders?: () => void
   offline: boolean
   isStatusUpdating: boolean
   isBusy: boolean
@@ -81,6 +88,13 @@ export function PolicyDetail(props: PolicyDetailProps) {
     historyError,
     currentUserId,
     canEdit,
+    canManageReadConfirmation: props.canManageReadConfirmation,
+    readReport: props.readReport,
+    readReportLoading: props.readReportLoading,
+    readReportError: props.readReportError,
+    isReadSettingUpdating: props.isReadSettingUpdating,
+    onSetReadConfirmation: props.onSetReadConfirmation,
+    onOpenReaders: props.onOpenReaders,
     offline,
     isStatusUpdating: props.isStatusUpdating,
     isBusy: props.isBusy,

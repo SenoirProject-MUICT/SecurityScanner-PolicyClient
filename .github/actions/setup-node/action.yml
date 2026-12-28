@@ -1,5 +1,5 @@
 name: Set up Node and dependencies
-description: pnpm and Node (versions from package.json and .nvmrc) with a cached store, plus the Playwright browser on request.
+description: pnpm and Node (versions from package.json and .nvmrc) with a cached store, plus the Playwright browser and its system packages on request.
 inputs:
   browser:
     description: Set to "true" to install Chromium for Playwright.
@@ -23,7 +23,23 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+    # The apt packages, keyed by runner image, architecture and Playwright version. The script
+    # installs the cached .deb files with dpkg; on a miss it runs the Playwright command and caches
+    # what apt downloaded for the next job.
+    - if: inputs.browser == 'true'
+      id: deps-key
+      shell: bash
+      run: |
+        image_os="${ImageOS:-unknown}"
+        image_version="${ImageVersion:-$(sed -n 's/^VERSION_ID="\(.*\)"$/\1/p' /etc/os-release)}"
+        arch="$(dpkg --print-architecture)"
+        echo "key=playwright-deps-${image_os}-${image_version}-${arch}-${{ steps.playwright.outputs.version }}" >> "$GITHUB_OUTPUT"
+    - if: inputs.browser == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/playwright-deps
+        key: ${{ steps.deps-key.outputs.key }}
     # Tests are headless, so only the headless shell is needed.
     - if: inputs.browser == 'true'
       shell: bash
-      run: pnpm exec playwright install --with-deps --only-shell chromium
+      run: node scripts/ci/playwright-deps.mjs

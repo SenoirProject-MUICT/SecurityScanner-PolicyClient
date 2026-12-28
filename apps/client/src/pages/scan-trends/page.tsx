@@ -11,6 +11,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 import { dayStart, DEFAULT_CHART_RANGE } from '@/libs/dates'
 import { useDateRangeParams } from '@/libs/dates/use-date-range-params'
 import { apiHistoryRepository } from '@/libs/disconnected-history/api'
+import { compareNames, formatLongDayMonthYear } from '@/libs/format'
 import { useDisconnectedRepositories } from '@/libs/disconnected-history/hooks'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { useRepositoryConnections } from '@/libs/repositories/hooks'
@@ -97,7 +98,7 @@ export function ScanTrendsPage() {
     else updated.delete('risk')
     return updated
   })
-  const filterOptions = [...options.values()].sort((a, b) => a.name.localeCompare(b.name))
+  const filterOptions = [...options.values()].sort((a, b) => compareNames(a.name, b.name))
   const counts = new Map(filterCounts?.map((repo) => [repo.repository_id, repo.total]))
   const scannerStatuses = useScannerStatuses(filterOpen && filterCounts
     ? connectedOptions.filter(({ id }) => !counts.get(id))
@@ -157,7 +158,7 @@ export function ScanTrendsPage() {
       action={{ label: 'Try again', onClick: () => void query.refetch() }} />}
     {data && !checkingHistory && (data.range.before_workspace_start
       ? <StateView headingLevel={2} kind="no-results" title="Before this workspace started"
-        description={started ? `${workspace?.name ?? 'This workspace'} started on ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long' }).format(started)}.` : undefined}
+        description={started ? `${workspace?.name ?? 'This workspace'} started on ${formatLongDayMonthYear(started)}.` : undefined}
         action={{ label: 'Show last 30 days', onClick: () => setSelection(DEFAULT_CHART_RANGE) }} />
       : emptyWorkspace
         ? <StateView headingLevel={2} kind="empty" title="No scans yet" description="Trends start with your first scans."

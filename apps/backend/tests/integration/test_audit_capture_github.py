@@ -33,6 +33,7 @@ from tests.support.keys import app_key
 
 # The events each table's capture triggers must fire on.
 CAPTURED = {
+    "announcements": {"insert", "update", "delete"},
     "api_keys": {"insert", "update", "delete"},
     "github_app_credentials": {"insert", "update"},
     "policies": {"insert", "update", "delete"},
@@ -57,6 +58,7 @@ EXEMPT = {
     "github_app_setup_states": "One-time links; creating the App is what is recorded.",
     "merge_request_files": "A mirror of GitHub.",
     "merge_requests": "A mirror of GitHub. Merging, closing and reopening are recorded by the server.",
+    "notification_events": "Neutral event records for notifications; the underlying change is what is recorded.",
     "notifications": "Messages to one person.",
     "policy_activity": "The policy history; the change to the policy itself is what is recorded.",
     "policy_approval_events": "The review history; the change to the policy itself is what is recorded.",
