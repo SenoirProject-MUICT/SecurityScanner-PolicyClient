@@ -69,10 +69,13 @@ describe('email service failure copy', () => {
 })
 
 describe('inviteRateLimitMessage', () => {
-  it('formats Retry-After seconds into rounded minutes', () => {
+  it('formats Retry-After seconds into rounded minutes, hours, or tomorrow', () => {
     assert.equal(inviteRateLimitMessage(480), 'Too many invitations. Try again in 8 minutes.')
     assert.equal(inviteRateLimitMessage(45), 'Too many invitations. Try again in 1 minute.')
     assert.equal(inviteRateLimitMessage(61), 'Too many invitations. Try again in 2 minutes.')
+    assert.equal(inviteRateLimitMessage(3600), 'Too many invitations. Try again in 1 hour.')
+    assert.equal(inviteRateLimitMessage(7200), 'Too many invitations. Try again in 2 hours.')
+    assert.equal(inviteRateLimitMessage(86400), 'Too many invitations. Try again tomorrow.')
   })
 
   it('falls back when Retry-After is missing', () => {

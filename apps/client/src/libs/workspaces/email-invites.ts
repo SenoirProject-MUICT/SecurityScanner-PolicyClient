@@ -108,6 +108,13 @@ export function inviteEmailFailureCopy(
 
 export function inviteRateLimitMessage(retryAfterSeconds?: number): string {
   if (typeof retryAfterSeconds === 'number' && Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+    if (retryAfterSeconds >= 20 * 3600) {
+      return 'Too many invitations. Try again tomorrow.'
+    }
+    if (retryAfterSeconds >= 3600) {
+      const hours = Math.max(1, Math.ceil(retryAfterSeconds / 3600))
+      return `Too many invitations. Try again in ${hours} ${hours === 1 ? 'hour' : 'hours'}.`
+    }
     const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60))
     return `Too many invitations. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
   }
