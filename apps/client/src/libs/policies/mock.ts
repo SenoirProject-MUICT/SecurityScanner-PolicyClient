@@ -65,16 +65,21 @@ export const mockPolicyRepository: PolicyRepository = {
   async list(workspaceId) {
     countMockCall('policies')
     await simulateMockLoading('policies')
-    // Lets a test see the load-error state; read from this tab's sessionStorage only.
-    if (window.sessionStorage.getItem('mock-fail:policies')) {
-      countMockCall('policies-failed')
-      throw new Error('The server didn’t respond. Check your connection and try again.')
+    try {
+      // Lets a test see the load-error state; read from this tab's sessionStorage only.
+      if (window.sessionStorage.getItem('mock-fail:policies')) {
+        countMockCall('policies-failed')
+        throw new Error('The server didn’t respond. Check your connection and try again.')
+      }
+      const access = getMockWorkspaceAccess(workspaceId)
+      if (!access.user || !access.role) throw new Error('You are not an active member of this workspace.')
+      // Data saved before review became optional may still be waiting for review.
+      if (!isReviewEnabled(workspaceId)) returnMockPoliciesToDraft(workspaceId, { id: '', name: 'Zentra' }, 'Policy review is now optional and is off for this workspace.')
+      return readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId)
+    } finally {
+      // Lets a test wait until a list request has finished answering, not only started.
+      countMockCall('policies-done')
     }
-    const access = getMockWorkspaceAccess(workspaceId)
-    if (!access.user || !access.role) throw new Error('You are not an active member of this workspace.')
-    // Data saved before review became optional may still be waiting for review.
-    if (!isReviewEnabled(workspaceId)) returnMockPoliciesToDraft(workspaceId, { id: '', name: 'Zentra' }, 'Policy review is now optional and is off for this workspace.')
-    return readLocalPolicies().filter((policy) => policy.workspaceId === workspaceId)
   },
   async create({ pickedLabels = [], ...input }: PolicyInput) {
     // Lets a test see a slow or failed save; read from this tab's sessionStorage only.
