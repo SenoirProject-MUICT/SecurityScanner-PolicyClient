@@ -127,10 +127,21 @@ def sync_connection(connection: dict) -> None:
 
 def notify_connection_lost(connection: dict) -> None:
     day = datetime.now(UTC).date().isoformat()
-    notifications.notify_workspace(
-        connection["workspace_id"],
+    workspace_id = connection["workspace_id"]
+    dedupe_key = f"gh-conn-lost:{connection['id']}:{day}"
+    event_id = notifications.record_event(
         "workspace.github_connection_lost",
-        dedupe_key=f"gh-conn-lost:{connection['id']}:{day}",
+        workspace_id=workspace_id,
+        subject_type="connection",
+        subject_id=str(connection["id"]),
+        link=f"/{workspace_id}/settings",
+        dedupe_key=dedupe_key,
+    )
+    notifications.notify_workspace(
+        workspace_id,
+        "workspace.github_connection_lost",
+        dedupe_key=dedupe_key,
+        event_id=event_id,
     )
 
 
@@ -276,11 +287,27 @@ def _sync_repository(admin: Any, app: GitHubApp, connection: dict, repository_ro
         return
     _set_sync_status(admin, repository_row, "failed", failure)
     day = datetime.now(UTC).date().isoformat()
+    workspace_id = connection["workspace_id"]
+    dedupe_key = f"gh-sync-failed:{repository_row['id']}:{day}"
+    event_data = {
+        "repository_id": str(repository_row["id"]),
+        "repository": repository_row["full_name"],
+    }
+    event_id = notifications.record_event(
+        "workspace.github_sync_failed",
+        workspace_id=workspace_id,
+        subject_type="repository",
+        subject_id=str(repository_row["id"]),
+        link=f"/{workspace_id}/repositories/{repository_row['id']}",
+        data=event_data,
+        dedupe_key=dedupe_key,
+    )
     notifications.notify_workspace(
-        connection["workspace_id"],
+        workspace_id,
         "workspace.github_sync_failed",
         data={"repository": repository_row["full_name"]},
-        dedupe_key=f"gh-sync-failed:{repository_row['id']}:{day}",
+        dedupe_key=dedupe_key,
+        event_id=event_id,
     )
 
 

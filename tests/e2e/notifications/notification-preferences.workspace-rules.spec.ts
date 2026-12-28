@@ -65,14 +65,14 @@ test.describe('Workspace settings > Notifications', () => {
   test('Save changes sends the edits, says Saved and survives a reload @regression', async ({ team }) => {
     const page = await open(team)
     await roleBox(page, 'A member joins', 'Security admin').check()
-    await sendSwitch(page, 'A pull request is opened').check()
-    await roleBox(page, 'A pull request is opened', 'Reviewer').check()
+    await sendSwitch(page, 'A policy is changed').check()
+    await roleBox(page, 'A policy is changed', 'Reviewer').check()
     await save(page).click()
     await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
     await page.reload()
     await expect(roleBox(page, 'A member joins', 'Security admin')).toBeChecked()
-    await expect(sendSwitch(page, 'A pull request is opened')).toBeChecked()
-    await expect(roleBox(page, 'A pull request is opened', 'Reviewer')).toBeChecked()
+    await expect(sendSwitch(page, 'A policy is changed')).toBeChecked()
+    await expect(roleBox(page, 'A policy is changed', 'Reviewer')).toBeChecked()
   })
 
   test('turning an event off keeps its recipients in the draft @regression', async ({ team }) => {

@@ -194,3 +194,52 @@ def upsert_rules(admin: Any, rows: list[dict]) -> None:
     admin.table("workspace_notification_rules").upsert(
         rows, on_conflict="workspace_id,event_type"
     ).execute()
+
+
+def record_event(
+    admin: Any,
+    *,
+    event_type: str,
+    category: str,
+    workspace_id: str | None = None,
+    subject_type: str | None = None,
+    subject_id: str | None = None,
+    actor_id: str | None = None,
+    link: str | None = None,
+    data: dict[str, Any] | None = None,
+    dedupe_key: str | None = None,
+    cooldown_seconds: int | None = None,
+) -> str | None:
+    """Atomically write one neutral event row and return its id, or None if suppressed."""
+    response = admin.rpc(
+        "record_notification_event",
+        {
+            "p_type": event_type,
+            "p_category": category,
+            "p_workspace_id": workspace_id,
+            "p_subject_type": subject_type,
+            "p_subject_id": subject_id,
+            "p_actor_id": actor_id,
+            "p_link": link,
+            "p_data": data or {},
+            "p_dedupe_key": dedupe_key,
+            "p_cooldown_seconds": cooldown_seconds,
+        },
+    ).execute()
+    return str(response.data) if response.data else None
+
+
+def claim_scan_blocked_event(
+    admin: Any, repository_id: str, provider_run_id: int, run_attempt: int
+) -> dict[str, Any] | None:
+    """Claim a neutral blocked-PR event if the scan satisfies all notification rules."""
+    response = admin.rpc(
+        "claim_scan_blocked_event",
+        {
+            "p_repository_id": repository_id,
+            "p_provider_run_id": provider_run_id,
+            "p_run_attempt": run_attempt,
+        },
+    ).execute()
+    rows = response.data or []
+    return rows[0] if rows else None

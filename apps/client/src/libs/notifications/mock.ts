@@ -17,7 +17,7 @@ function demoData(): AppNotification[] {
   })
   const acme = { id: 'demo-workspace', name: 'Acme Security' }
   return [
-    make(1, 4 * MINUTE, { category: 'workspace', type: 'workspace.pr_needs_attention', title: 'Pull request #142 in acme/payments-api needs review', body: 'Scanner verdict: 2 findings need a decision.', link: '/repositories', workspace: acme }),
+    make(1, 4 * MINUTE, { category: 'workspace', type: 'workspace.scan_blocked', title: 'A scan blocked pull request #142 in acme/payments-api', body: 'The scan check failed on GitHub. A new commit starts a new scan.', link: '/repositories', workspace: acme }),
     make(2, HOUR, { category: 'workspace', type: 'workspace.github_sync_failed', title: 'GitHub sync failed for acme/web', body: 'The GitHub App can no longer read this repository. Reconnect it in Repositories.', link: '/repositories', workspace: acme }),
     make(3, 2 * HOUR, { category: 'workspace', type: 'workspace.invitation_received', title: 'Pim invited you to Northwind Platform as Reviewer', link: '/' }),
     make(4, 26 * HOUR, { category: 'app', type: 'app.update_available', title: 'Zentra 2.4.0 is available', body: 'Start the update from Settings > Administration > App update.', link: '/?settings=admin-update' }),
@@ -54,10 +54,10 @@ const CATALOGUE: Array<Pick<WorkspaceRule, 'type' | 'allowedRoles' | 'defaultRol
   { type: 'workspace.member_role_changed', allowedRoles: EVERYONE, defaultRoles: OWNER },
   { type: 'workspace.github_sync_failed', allowedRoles: EVERYONE, defaultRoles: ADMINS },
   { type: 'workspace.github_connection_lost', allowedRoles: OWNER, defaultRoles: OWNER },
-  { type: 'workspace.pr_needs_attention', allowedRoles: EVERYONE, defaultRoles: ADMINS },
-  { type: 'workspace.pr_opened', allowedRoles: EVERYONE, defaultRoles: [] },
+  { type: 'workspace.scan_blocked', allowedRoles: EVERYONE, defaultRoles: ADMINS },
   { type: 'workspace.policy_changed', allowedRoles: EVERYONE, defaultRoles: [] },
   { type: 'workspace.policy_ending_soon', allowedRoles: ADMINS, defaultRoles: ADMINS },
+  { type: 'workspace.policy_waiting_approval', allowedRoles: ADMINS, defaultRoles: ADMINS },
 ]
 
 /** A test can hold a named request back, fail it or forbid it in this tab only (sessionStorage `mock-<flag>:<name>`). */
