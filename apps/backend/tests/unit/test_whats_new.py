@@ -211,11 +211,15 @@ def test_routes_need_no_workspace_and_reject_bad_bodies(world):
     try:
         client = TestClient(app)
         assert client.get("/api/v1/me/whats-new").status_code == 200
-        assert client.put("/api/v1/me/whats-new", json={"version": "not-a-version"}).status_code == 422
+        assert (
+            client.put("/api/v1/me/whats-new", json={"version": "not-a-version"}).status_code == 422
+        )
         assert client.put("/api/v1/me/whats-new", json={"version": APP_VERSION}).json() == {
             "lastReadVersion": APP_VERSION
         }
-        assert client.put("/api/v1/me/preferences", json={"checksLabel": "bogus"}).status_code == 422
+        assert (
+            client.put("/api/v1/me/preferences", json={"checksLabel": "bogus"}).status_code == 422
+        )
         assert client.put("/api/v1/me/preferences", json={"checksLabel": "pipeline"}).json() == {
             "checksLabel": "pipeline"
         }

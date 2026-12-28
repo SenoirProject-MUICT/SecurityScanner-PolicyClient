@@ -12,6 +12,14 @@ create table zentra_joins.code_failures (
 create index code_failures_peer on zentra_joins.code_failures (peer, at_time);
 create index code_failures_time on zentra_joins.code_failures (at_time);
 
+-- Accounts and people each join code has let in during the last day.
+create table zentra_joins.code_uses (
+  code_hash text not null,
+  at_time timestamptz not null default clock_timestamp()
+);
+create index code_uses_code on zentra_joins.code_uses (code_hash, at_time);
+create index code_uses_time on zentra_joins.code_uses (at_time);
+
 -- Links mailed to someone who has no account yet. Holding one proves the address, because it is
 -- only ever sent there.
 create table zentra_joins.email_proofs (
@@ -54,6 +62,7 @@ begin
 
   delete from zentra_joins.code_failures where at_time <= statement_timestamp() - interval '1 day';
   delete from zentra_joins.email_proofs where created_at <= statement_timestamp() - interval '1 day';
+  delete from zentra_joins.code_uses where at_time <= statement_timestamp() - interval '1 day';
 end;
 $$;
 
@@ -70,6 +79,18 @@ begin
   for share;
   return found_workspace;
 end;
+$$;
+
+-- Seconds until a code that has let in 50 within a day may be used again, or nothing.
+-- Callers hold the join code lock until their own use is written.
+create function zentra_joins.used_up(p_hash text) returns integer
+language sql set search_path = ''
+as $$
+  select case when count(*) >= 50 then
+    greatest(1, ceil(extract(epoch from min(at_time) + interval '1 day' - clock_timestamp()))::integer)
+  end
+  from zentra_joins.code_uses
+  where code_hash = p_hash and at_time > clock_timestamp() - interval '1 day';
 $$;
 
 -- Check a code and count it when wrong. Each address has its own allowance. Past the total for
@@ -105,6 +126,10 @@ begin
     insert into zentra_joins.code_failures (peer) values (p_peer);
     return '{"error":"admission_unavailable"}';
   end if;
+  wait := zentra_joins.used_up(p_hash);
+  if wait is not null then
+    return jsonb_build_object('error', 'rate_limited', 'retry_after', wait);
+  end if;
   return jsonb_build_object('workspace', found_workspace);
 end;
 $$;
@@ -122,7 +147,7 @@ $$;
 
 -- The one way a code or an account-creating link adds a Reviewer.
 create function zentra_joins.add_reviewer(
-  p_workspace uuid, p_user uuid, p_email text, p_name text, p_invited_by uuid
+  p_workspace uuid, p_user uuid, p_email text, p_name text, p_invited_by uuid, p_proven boolean
 ) returns text
 language plpgsql set search_path = ''
 as $$
@@ -148,11 +173,14 @@ begin
     select 1 from public.workspace_memberships
     where user_id = p_user and status = 'active' and is_default
   );
-  if m.status = 'invited' then
+  -- An old invitation found by address is taken over only by someone who has shown it is theirs.
+  -- One already tied to this account stays its only row here.
+  if m.status = 'invited' and (p_proven or m.user_id = p_user) then
     update public.workspace_memberships
       set user_id = p_user, email = nullif(p_email, ''), display_name = p_name, role = 'reviewer',
           status = 'active', is_default = first_workspace,
-          invited_by = coalesce(p_invited_by, invited_by), updated_at = now()
+          invited_by = case when p_proven then coalesce(p_invited_by, invited_by) end,
+          updated_at = now()
       where id = m.id;
   else
     -- An address another membership still holds is not copied onto the new one.
@@ -203,7 +231,8 @@ begin
   if v_proof is not null then
     select * into proof from zentra_joins.email_proofs
       where digest = v_proof and kind = v_purpose and consumed_at is null
-        and expires_at > clock_timestamp();
+        and expires_at > clock_timestamp()
+        and generation = (select generation from public.email_settings where singleton);
     if not found then
       return '{"error":"registration_link_unavailable"}';
     end if;
@@ -268,6 +297,7 @@ declare
   v_workspace uuid;
   v_invited_by uuid;
   v_job uuid;
+  v_generation integer;
 begin
   -- No client metadata or confirmation flags. Auth fills those later in this transaction.
   select * into admission from zentra_admission.reservations
@@ -295,9 +325,18 @@ begin
       if not public.registration_open() then
         raise exception 'Admission required' using errcode = '42501';
       end if;
-    elsif admission.purpose = 'join' then
+    end if;
+    -- The same order as registration_email: mail settings first, then join codes.
+    if admission.proof_digest is not null then
+      select generation into v_generation from public.email_settings where singleton for share;
+    end if;
+    if admission.purpose = 'join' then
+      perform pg_advisory_xact_lock(hashtextextended('zentra.join_codes', 0));
       v_workspace := zentra_joins.live_code(admission.credential_digest);
-    else
+      if zentra_joins.used_up(admission.credential_digest) is not null then
+        raise exception 'Admission required' using errcode = '42501';
+      end if;
+    elsif admission.purpose = 'invite' then
       select * into invite from public.workspace_email_invites
         where digest = admission.credential_digest and email = v_email and cancelled_at is null
           and consumed_at is null and expires_at > clock_timestamp()
@@ -312,7 +351,7 @@ begin
     if admission.proof_digest is not null then
       update zentra_joins.email_proofs set consumed_at = clock_timestamp()
         where digest = admission.proof_digest and kind = admission.purpose and email = v_email
-          and consumed_at is null and expires_at > clock_timestamp()
+          and consumed_at is null and expires_at > clock_timestamp() and generation = v_generation
         returning * into proof;
       if not found then
         raise exception 'Admission required' using errcode = '42501';
@@ -336,8 +375,12 @@ begin
       perform set_config('request.jwt.claim.sub', new.id::text, true);
       perform set_config('zentra.invite_id', coalesce(invite.id::text, ''), true);
       if zentra_joins.add_reviewer(v_workspace, new.id, v_email,
-          coalesce(admission.display_name, ''), v_invited_by) <> 'joined' then
+          coalesce(admission.display_name, ''), v_invited_by,
+          invite.id is not null or admission.proof_digest is not null) <> 'joined' then
         raise exception 'Admission required' using errcode = '42501';
+      end if;
+      if admission.purpose = 'join' then
+        insert into zentra_joins.code_uses (code_hash) values (admission.credential_digest);
       end if;
       perform set_config('request.jwt.claim.sub', '', true);
       perform set_config('zentra.invite_id', '', true);
@@ -376,8 +419,10 @@ begin
     return answer;
   end if;
   outcome := zentra_joins.add_reviewer(
-    (answer->>'workspace')::uuid, p_user, v_email, p_name, null);
+    (answer->>'workspace')::uuid, p_user, v_email, p_name, null,
+    (public.account_email_status(p_user, v_email)->>'verified')::boolean);
   if outcome = 'joined' then
+    insert into zentra_joins.code_uses (code_hash) values (p_hash);
     return jsonb_build_object('workspaceId', answer->>'workspace');
   end if;
   return jsonb_build_object(
@@ -462,7 +507,8 @@ as $$
   select jsonb_build_object(
     'admission', case kind when 'join' then 'joinCode' else 'open' end, 'expiresAt', expires_at)
   from zentra_joins.email_proofs
-  where digest = p_digest and consumed_at is null and expires_at > clock_timestamp();
+  where digest = p_digest and consumed_at is null and expires_at > clock_timestamp()
+    and generation = (select generation from public.email_settings where singleton);
 $$;
 revoke all on function public.registration_link(text) from public, anon, authenticated;
 grant execute on function public.registration_link(text) to service_role;

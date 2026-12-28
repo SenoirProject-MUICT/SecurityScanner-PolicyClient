@@ -186,6 +186,31 @@ def test_a_disabled_address_does_not_come_back_as_a_new_account(api, team, db, c
     assert members(db, team, email)[0]["status"] == "disabled"
 
 
+def reserve(db, kind, email, user_id, credential, **extra) -> dict:
+    values = {
+        "purpose": kind,
+        "email": email,
+        "name": "Nina",
+        "credential": credential,
+        "peer": "test",
+        "userId": user_id,
+        "key": str(uuid.uuid4()),
+    } | extra
+    response = db.rpc("account_admission", {"p_action": "reserve", "p_input": values})
+    assert response.is_success, response.text
+    return response.json()
+
+
+def admin_create(stack, email: str, user_id: str) -> httpx.Response:
+    headers = {"apikey": stack.service_key, "Authorization": f"Bearer {stack.service_key}"}
+    return httpx.post(
+        f"{stack.url}/auth/v1/admin/users",
+        headers=headers,
+        json={"id": user_id, "email": email, "password": PASSWORD, "email_confirm": True},
+        timeout=20,
+    )
+
+
 @pytest.mark.parametrize("kind", ["invite", "join"])
 def test_a_credential_that_ends_before_the_insert_leaves_no_account(
     api, team, db, stack, closed, kind
@@ -198,31 +223,10 @@ def test_a_credential_that_ends_before_the_insert_leaves_no_account(
     else:
         credential = registration.join_code_hash(team.admin.join_code(team.workspace)["code"])
         end = "update public.workspace_join_codes set revoked_at = now() where code_hash = "
-    reserved = db.rpc(
-        "account_admission",
-        {
-            "p_action": "reserve",
-            "p_input": {
-                "purpose": kind,
-                "email": email,
-                "name": "Nina",
-                "credential": credential,
-                "peer": "test",
-                "userId": user_id,
-                "key": str(uuid.uuid4()),
-            },
-        },
-    )
-    assert reserved.json() == {}, reserved.text
+    assert reserve(db, kind, email, user_id, credential) == {}
     sql(f"{end}'{credential}';")
 
-    headers = {"apikey": stack.service_key, "Authorization": f"Bearer {stack.service_key}"}
-    created = httpx.post(
-        f"{stack.url}/auth/v1/admin/users",
-        headers=headers,
-        json={"id": user_id, "email": email, "password": PASSWORD, "email_confirm": True},
-        timeout=20,
-    )
+    created = admin_create(stack, email, user_id)
 
     assert not created.is_success
     assert accounts(email) == 0 and members(db, team, email) == []
@@ -302,6 +306,60 @@ def test_a_mailed_link_proves_the_address_once(api, team, db, owner, person, clo
     assert me.json()["emailVerified"] is True
     again = api.post("/api/v1/auth/registration-email/inspect", json={"token": token})
     assert again.status_code == 404
+
+
+def test_a_link_from_earlier_mail_settings_no_longer_works(api, team, db, stack, owner, closed):  # noqa: F811
+    turn_on(owner, db, add(owner))
+    assert db.delete("email_outbox", purpose="registration").is_success
+    sql("delete from zentra_joins.email_proofs;")
+    code = team.admin.join_code(team.workspace)["code"]
+    email, user_id = address(), str(uuid.uuid4())
+    assert ask(api, email, kind="joinCode", code=code).status_code == 202
+    token = mailed_token(db)
+    reserved = reserve(
+        db,
+        "join",
+        email,
+        user_id,
+        registration.join_code_hash(code),
+        proof=registration.proof_digest(token),
+    )
+    assert reserved == {}
+
+    sql("update public.email_settings set generation = generation + 1 where singleton;")
+
+    assert not admin_create(stack, email, user_id).is_success
+    assert accounts(email) == 0
+    inspect = api.post("/api/v1/auth/registration-email/inspect", json={"token": token})
+    assert inspect.status_code == 404
+    response = with_code(api, email, code, emailProofToken=token)
+    assert response.json()["code"] == "registration_link_unavailable"
+
+
+def use_up(code: str, times: int = 50) -> None:
+    sql(
+        "insert into zentra_joins.code_uses (code_hash) "
+        f"select '{registration.join_code_hash(code)}' from generate_series(1, {times});"
+    )
+
+
+def test_one_code_admits_a_limited_number_each_day(api, team, person, db, stack, request):
+    friend = person("Sam")
+    request.getfixturevalue("closed")
+    code = team.admin.join_code(team.workspace)["code"]
+    use_up(code, 49)
+    email, user_id = address(), str(uuid.uuid4())
+    held = reserve(db, "join", email, user_id, registration.join_code_hash(code))
+    assert held == {}
+    assert with_code(api, address(), code).status_code == 201
+
+    # The fiftieth use is spent: the guard, a new account and a signed-in person all wait.
+    assert not admin_create(stack, email, user_id).is_success and accounts(email) == 0
+    for response in (with_code(api, address(), code), friend.join(code)):
+        assert (response.status_code, response.json()["code"]) == (429, "rate_limited")
+        assert int(response.headers["Retry-After"]) > 0
+    other = team.admin.join_code(team.workspace)["code"]
+    assert friend.join(other).status_code == 200
 
 
 def test_sign_up_links_use_at_most_half_of_the_days_emails(db, owner):  # noqa: F811

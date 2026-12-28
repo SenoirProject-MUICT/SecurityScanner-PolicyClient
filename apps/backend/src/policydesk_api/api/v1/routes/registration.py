@@ -35,7 +35,11 @@ class RegisterInput(auth.SignUpInput):
 
 def _peer(request: Request, bucket: str, limit: int) -> str:
     address = request.client.host if request.client else "unknown"
-    reserve(get_sign_in_limiter(), f"{bucket}:{address}", limit, "Too many tries. Try again later.")
+    try:
+        reserve(get_sign_in_limiter(), f"{bucket}:{address}", limit, "")
+    except HTTPException as error:
+        wait = int((error.headers or {})["Retry-After"])
+        raise registration.refusal("rate_limited", wait) from error
     return address
 
 

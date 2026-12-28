@@ -416,3 +416,20 @@ def test_unreadable_email_settings_refuse_rather_than_read_as_off(backend, path)
     assert refusal(response) == (503, "temporarily_unavailable")
     assert "secret" not in response.text
     assert backend.calls == [] and backend.admin == []
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "allowed"),
+    [
+        ("/auth/sign-up", JOIN, 30),
+        ("/auth/registration-email/inspect", {"token": PROOF}, 60),
+    ],
+)
+def test_the_limit_per_caller_address_names_itself(backend, path, body, allowed):
+    for _ in range(allowed):
+        assert post(path, body).status_code != 429
+
+    response = post(path, body)
+
+    assert refusal(response) == (429, "rate_limited")
+    assert int(response.headers["Retry-After"]) > 0

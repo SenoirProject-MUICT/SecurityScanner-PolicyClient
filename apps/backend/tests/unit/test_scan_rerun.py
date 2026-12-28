@@ -292,7 +292,10 @@ REFUSALS = {
     "too_many_runs": ("run_limit", lambda w: set_run(w, run_attempt=51)),
     "running": ("already_running", lambda w: set_run(w, status="queued")),
     "other_commit": ("run_missing", lambda w: set_run(w, head_sha="d" * 40)),
-    "workflow_off": ("workflow_off", lambda w: setattr(w.github, "workflow_state", "disabled_manually")),
+    "workflow_off": (
+        "workflow_off",
+        lambda w: setattr(w.github, "workflow_state", "disabled_manually"),
+    ),
     "no_permission": ("permission_missing", lambda w: w.github.permissions.pop("actions")),
     "github_down": ("github_unavailable", lambda w: setattr(w.github, "down", True)),
 }
@@ -332,7 +335,11 @@ def test_missing_permission_links_to_where_it_is_accepted(world):
     [
         (403, "Resource not accessible by integration", "permission_missing"),
         (403, "This workflow is already running", "already_running"),
-        (403, "Unable to retry this workflow run because it was created over a month ago", "run_too_old"),
+        (
+            403,
+            "Unable to retry this workflow run because it was created over a month ago",
+            "run_too_old",
+        ),
         (403, "You've reached the maximum number of re-runs", "run_limit"),
         (422, "Workflow is disabled", "workflow_off"),
         (422, "Something else", "github_refused"),
@@ -350,12 +357,13 @@ def test_a_refusal_from_github_is_named_and_recorded_as_failed(world, status, me
 
 
 @pytest.mark.parametrize(
-    "answer", [
+    "answer",
+    [
         httpx.ReadTimeout("slow"),
         httpx.DecodingError("unreadable"),
         httpx.Response(500),
         httpx.Response(200, json={}),
-    ]
+    ],
 )
 def test_no_clear_answer_is_never_reported_as_not_started(world, answer):
     world.github.rerun = answer

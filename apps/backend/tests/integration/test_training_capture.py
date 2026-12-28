@@ -47,8 +47,12 @@ def capture(db, scanner_workspace):  # noqa: F811
     assert db.update("repositories", {"is_linked": True}, id=repo).is_success
     # Marking safe needs a linked GitHub account that is not the pull request author's.
     for github_id, person in enumerate((owner, admin), start=9001):
-        link = {"user_id": person.id, "github_user_id": github_id, "github_login": "octo",
-                "access_token": "sealed"}
+        link = {
+            "user_id": person.id,
+            "github_user_id": github_id,
+            "github_login": "octo",
+            "access_token": "sealed",
+        }
         assert db.insert("github_user_links", link).is_success
 
     def scan(run_id, *, pr, files=None, severity="high", categories=None, head=None):

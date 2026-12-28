@@ -14,8 +14,12 @@ def queue(db, request):
     assert db.update("repositories", {"is_linked": True}, id=repo).is_success
     # Marking safe needs a linked GitHub account that is not the pull request author's.
     for github_id, person in enumerate((owner, admin), start=9001):
-        link = {"user_id": person.id, "github_user_id": github_id, "github_login": "octo",
-                "access_token": "sealed"}
+        link = {
+            "user_id": person.id,
+            "github_user_id": github_id,
+            "github_login": "octo",
+            "access_token": "sealed",
+        }
         assert db.insert("github_user_links", link).is_success
 
     def scan(
@@ -64,7 +68,9 @@ def queue(db, request):
         )
         assert response.is_success, response.text
         if pr is not None:  # a test that already named an author keeps it
-            db.insert("scan_pull_authors", {"repository_id": repo, "pr_number": pr, "author_id": 9000})
+            db.insert(
+                "scan_pull_authors", {"repository_id": repo, "pr_number": pr, "author_id": 9000}
+            )
         return db.select("scan_runs", repository_id=repo, provider_run_id=run_id)[0]["id"]
 
     return owner, reviewer, admin, outsider, workspace, scan
