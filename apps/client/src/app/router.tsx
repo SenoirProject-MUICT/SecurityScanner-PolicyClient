@@ -46,6 +46,7 @@ const router = createBrowserRouter([
 ] },
 { element: <AuthRoot />, errorElement: <RouteErrorPage />, HydrateFallback: WorkspaceLoading, children: [
   { path: '/login', lazy: async () => ({ Component: (await import('@/pages/login/page')).LoginPage }) },
+  { path: '/invite', lazy: async () => ({ Component: (await import('@/pages/invite/page')).InvitePage }) },
   { path: '/maintenance', element: <MaintenancePage standalone /> },
   { element: <ProtectedLayout />, children: [
     { index: true, element: null },

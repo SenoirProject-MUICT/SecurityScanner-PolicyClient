@@ -21,7 +21,7 @@ ACTIONS = frozenset(
     policy.moved_to_draft policy.turned_on policy.turned_off policy.deleted policy.exported
     policy.read_confirmation_turned_on policy.read_confirmation_turned_off
     label.created label.edited label.deleted label.merged label.policies_changed
-    member.invited member.invite_cancelled member.joined member.invite_declined member.role_changed
+    member.invited member.invite_rotated member.invite_cancelled member.joined member.invite_declined member.role_changed
     member.disabled member.enabled member.removed member.left member.ownership_transferred
     member.account_relinked member.renamed
     join_code.created join_code.revealed join_code.revoked
@@ -51,7 +51,7 @@ MEMBER_ACTIONS: dict[str, tuple[str, ...] | NotAudited] = {
     "create-workspace": ("workspace.created",),
     "join-workspace": ("member.joined",),
     "list-invites": NotAudited("Reads only."),
-    "accept-invite": ("member.joined",),
+    "accept-invite": NotAudited("Retired."),
     "decline-invite": ("member.invite_declined",),
     "leave-workspace": ("member.left",),
     "list-members": NotAudited("Reads only."),
@@ -61,7 +61,7 @@ MEMBER_ACTIONS: dict[str, tuple[str, ...] | NotAudited] = {
     "reveal-join-code": ("join_code.revealed",),
     "create-join-code": ("join_code.created",),
     "revoke-join-code": ("join_code.revoked",),
-    "invite": ("member.invited",),
+    "invite": NotAudited("Retired."),
     "transfer-ownership": ("member.ownership_transferred",),
     "set-role": ("member.role_changed",),
     "set-status": ("member.disabled", "member.enabled", "member.account_relinked"),
@@ -70,6 +70,11 @@ MEMBER_ACTIONS: dict[str, tuple[str, ...] | NotAudited] = {
 
 ROUTES: dict[str, tuple[str, ...] | NotAudited] = {
     # Accounts and sessions
+    "POST /auth/email-invites/inspect": NotAudited("Reads only."),
+    "POST /auth/email-invites/accept": ("member.joined",),
+    "POST /workspaces/{workspaceId}/email-invites": ("member.invited",),
+    "POST /workspaces/{workspaceId}/email-invites/{inviteId}/rotate": ("member.invite_rotated",),
+    "DELETE /workspaces/{workspaceId}/email-invites/{inviteId}": ("member.invite_cancelled",),
     "POST /auth/sign-in": _SESSION,
     "POST /auth/sign-up": NotAudited("Creates an account, which is in no workspace yet."),
     "POST /auth/refresh": _SESSION,

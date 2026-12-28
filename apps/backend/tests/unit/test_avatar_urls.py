@@ -218,8 +218,11 @@ class MembersAdmin:
 
 def test_member_list_carries_each_members_picture_and_no_extra_profile_data(monkeypatch):
     from policydesk_api.schemas.workspace import WorkspaceAction
+    from policydesk_api.services import email_invites
     from policydesk_api.services import workspace_members as service
 
+    page = {"items": [], "nextCursor": None}
+    monkeypatch.setattr(email_invites, "call", lambda *args, **kwargs: page)
     admin = MembersAdmin(
         members=[
             {"id": "m0", "user_id": "u1", "email": "a@x.test", "display_name": "Ada"},
@@ -235,6 +238,7 @@ def test_member_list_carries_each_members_picture_and_no_extra_profile_data(monk
 
     result = service.execute_workspace_member_action(payload, SimpleNamespace(id="u1"))
 
+    assert result["emailInvites"] == page
     assert [member["avatar_url"] for member in result["members"]] == [
         LINK,
         None,

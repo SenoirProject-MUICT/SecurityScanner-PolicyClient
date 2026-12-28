@@ -1,6 +1,6 @@
-import { apiRequest, ApiError, ApiRoute, fileUploadForm, HttpMethod } from '@/libs/api/client'
+import { apiRequest, ApiError, ApiRoute, fileUploadForm, HttpMethod, queryString } from '@/libs/api/client'
 import { WorkspaceAccessDeniedError } from './errors'
-import type { CreatedWorkspaceJoinCode, WorkspaceBanner, WorkspaceInvite, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceOption, WorkspaceRole } from './types'
+import type { AcceptedEmailInvite, CreatedWorkspaceJoinCode, EmailInvitePage, InspectedEmailInvite, InviteEmailAvailability, IssuedEmailInvite, WorkspaceBanner, WorkspaceJoinCode, WorkspaceMember, WorkspaceMemberService, WorkspaceOption, WorkspaceRole } from './types'
 
 type FunctionMember = { id: string; workspace_id: string; user_id: string | null; email: string | null; display_name: string; avatar_url?: string | null; role: WorkspaceRole; status: WorkspaceMember['status']; is_default: boolean; created_at: string }
 
@@ -14,15 +14,6 @@ export const apiWorkspaceMemberService: WorkspaceMemberService = {
       throw error
     }
   },
-  async listInvites() {
-    const data = await invoke<{ invites: WorkspaceInvite[] }>({ action: 'list-invites' })
-    return data.invites ?? []
-  },
-  async acceptInvite(inviteId) {
-    const data = await invoke<{ success: boolean; workspaceId: string }>({ action: 'accept-invite', inviteId })
-    return data.workspaceId
-  },
-  async declineInvite(inviteId) { await invoke({ action: 'decline-invite', inviteId }) },
   async createWorkspace(name) { return (await invoke<{ workspace: { workspaceId: string } }>({ action: 'create-workspace', name })).workspace.workspaceId },
   async joinWorkspace(code) { return (await invoke<{ workspaceId?: string }>({ action: 'join-workspace', code })).workspaceId },
   async updateWorkspace(workspaceId, name) { await invoke({ action: 'update-workspace', workspaceId, name }) },
@@ -40,10 +31,48 @@ export const apiWorkspaceMemberService: WorkspaceMemberService = {
   },
   async deleteBanner(workspaceId) { await apiRequest<void>(ApiRoute.workspaces.banner(workspaceId), { method: HttpMethod.Delete }) },
   async listMembers(workspaceId) {
-    const data = await invoke<{ members: FunctionMember[]; canManage: boolean }>({ action: 'list-members', workspaceId })
-    return { members: data.members.map(mapMember), canManage: data.canManage }
+    const data = await invoke<{ members: FunctionMember[]; canManage: boolean; emailInvites?: EmailInvitePage; inviteEmail?: InviteEmailAvailability }>({ action: 'list-members', workspaceId })
+    return {
+      members: data.members.map(mapMember),
+      canManage: data.canManage,
+      emailInvites: data.emailInvites,
+      inviteEmail: data.inviteEmail,
+    }
   },
-  async invite(workspaceId, email) { await invoke({ action: 'invite', workspaceId, email }) },
+  async listEmailInvites(workspaceId, { cursor = null, limit = 20 } = {}) {
+    const params: Record<string, string> = { limit: String(limit) }
+    if (cursor) params.cursor = cursor
+    return apiRequest<EmailInvitePage>(`${ApiRoute.workspaces.emailInvites(workspaceId)}${queryString(params)}`)
+  },
+  async createEmailInvite(workspaceId, email, delivery) {
+    return apiRequest<IssuedEmailInvite>(ApiRoute.workspaces.emailInvites(workspaceId), {
+      method: HttpMethod.Post,
+      data: { email: email.trim(), delivery },
+    })
+  },
+  async rotateEmailInvite(workspaceId, inviteId, delivery, expectedGeneration) {
+    return apiRequest<IssuedEmailInvite>(ApiRoute.workspaces.rotateEmailInvite(workspaceId, inviteId), {
+      method: HttpMethod.Post,
+      data: { delivery, expectedGeneration },
+    })
+  },
+  async cancelEmailInvite(workspaceId, inviteId) {
+    await apiRequest<void>(ApiRoute.workspaces.cancelEmailInvite(workspaceId, inviteId), {
+      method: HttpMethod.Delete,
+    })
+  },
+  async inspectEmailInvite(token) {
+    return apiRequest<InspectedEmailInvite>(ApiRoute.auth.inspectEmailInvite, {
+      method: HttpMethod.Post,
+      data: { token },
+    }, false)
+  },
+  async acceptEmailInvite(token) {
+    return apiRequest<AcceptedEmailInvite>(ApiRoute.auth.acceptEmailInvite, {
+      method: HttpMethod.Post,
+      data: { token },
+    }, true)
+  },
   async listJoinCodes(workspaceId) {
     const data = await invoke<{ joinCodes: Array<{ id: string; workspace_id: string; expires_at: string; created_at: string; revoked_at: string | null; code_available: boolean }> }>({ action: 'list-join-codes', workspaceId })
     return data.joinCodes.map((code): WorkspaceJoinCode => ({ id: code.id, workspaceId: code.workspace_id, expiresAt: code.expires_at, createdAt: code.created_at, revokedAt: code.revoked_at, codeAvailable: code.code_available }))

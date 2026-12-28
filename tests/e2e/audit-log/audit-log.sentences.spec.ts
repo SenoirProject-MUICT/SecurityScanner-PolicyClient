@@ -39,6 +39,7 @@ const sentences: [string, Record<string, unknown>, string][] = [
   ['label.merged', { into: 'Y', policy_count: 1 }, 'Mina merged the label X into Y, changing 1 policy'],
   ['label.policies_changed', { added: 2, removed: 1 }, 'Mina added the label X to 2 policies and removed it from 1'],
   ['member.invited', { role: 'reviewer' }, 'Mina invited someone as Reviewer'],
+  ['member.invite_rotated', {}, 'Mina made a new invitation link'],
   ['member.invite_cancelled', {}, 'Mina cancelled an invitation'],
   ['member.joined', { invited: true }, 'Mina joined the workspace by invitation'],
   ['member.joined', { invited: false }, 'Mina joined the workspace with a join code'],
