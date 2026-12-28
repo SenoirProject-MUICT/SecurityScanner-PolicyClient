@@ -263,7 +263,7 @@
 }
 
 .ov-scans .ov-lks {
-  margin-top: 2px;
+  margin-top: 8px;
 }
 
 .ov-scans .ov-lks .chart-toggle {
@@ -737,6 +737,10 @@
   .ov-more,
   .ov-link {
     min-height: 44px;
+  }
+
+  .ov-scans .ov-lks {
+    margin-top: 4px;
   }
 
   .ov-scans .ov-lks .chart-toggle {
