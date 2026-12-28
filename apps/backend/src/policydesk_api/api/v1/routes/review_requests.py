@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Query
 from policydesk_api.api.dependencies import CurrentUser
 from policydesk_api.schemas.counts import ReviewRequestCounts
 from policydesk_api.schemas.repository import MergeInput
-from policydesk_api.services import pull_requests, scan_reconciliation
+from policydesk_api.services import pull_requests, scan_reconciliation, scan_rerun
 from policydesk_api.services import review_requests as service
 
 router = APIRouter(prefix="/review-requests", tags=["review requests"])
@@ -69,6 +69,14 @@ def merge_pull_request(
     request_id: str, payload: MergeInput, user: CurrentUser, workspace_id: str = Query(min_length=1)
 ) -> dict:
     return pull_requests.merge(user, workspace_id, request_id, payload)
+
+
+@router.post("/{request_id}/scan-again", status_code=202)
+def scan_pull_request_again(
+    request_id: str, user: CurrentUser, workspace_id: str = Query(min_length=1)
+) -> dict:
+    """Ask GitHub to run the latest scan's workflow run again. There is no request body."""
+    return scan_rerun.scan_again(user, workspace_id, request_id)
 
 
 @router.post("/{request_id}/close")

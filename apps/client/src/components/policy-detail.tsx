@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch'
 import { PolicyDocument } from '@/components/policy-document'
 import { PolicySpine } from '@/components/policy-spine'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
-import type { Policy, PolicyApprovalEvent } from '@/libs/policies'
+import type { Policy, PolicyApprovalEvent, PolicyReadConfirmResult } from '@/libs/policies'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import type { PolicyStatusView } from '@/libs/policies/status-view'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
@@ -48,6 +48,8 @@ export type PolicyDetailProps = {
   onRetrySettings: () => void
   onRetryHistory: () => void
   onCopy: (kind: 'link' | 'id') => void
+  onConfirmRead?: (policyId: string, expectedVersion: number) => Promise<PolicyReadConfirmResult>
+  onRefreshPolicies?: () => Promise<Policy[] | undefined>
 }
 
 export function PolicyDetail(props: PolicyDetailProps) {
@@ -143,6 +145,8 @@ export function PolicyDetail(props: PolicyDetailProps) {
           offline={offline}
           initialExpanded={initialExpanded}
           onEdit={props.onEdit}
+          onConfirmRead={props.onConfirmRead}
+          onRefreshPolicies={props.onRefreshPolicies}
           mobileTimeline={
             isPhone ? (
               <PolicySpine

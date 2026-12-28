@@ -45,6 +45,10 @@ ALLOWED = {
         {"audit_category"},
         "KAN-79: adds policy.read_confirmation_turned_on and policy.read_confirmation_turned_off (built on PR #306).",
     ),
+    "20270120000000_scan_again_audit.sql": (
+        {"audit_category", "record_audit_event"},
+        "KAN-102: adds scanner.rerun_requested: its category, and that the server may record it.",
+    ),
 }
 
 

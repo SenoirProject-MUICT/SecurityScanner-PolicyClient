@@ -1,5 +1,6 @@
 import { roleLabels } from '@/libs/workspaces/permissions'
 import { daysInRange } from './effective-dates'
+import { needsPolicyReadConfirmation } from './read-confirmation'
 import { policySeverity } from './severity'
 import { getPolicyLifecycle, isPolicyApproved, toDateKey } from './status'
 import type { Policy, PolicySeverity } from './types'
@@ -77,30 +78,52 @@ export function getAuthorShortRoleLabel(policy: Pick<Policy, 'createdByRole'>): 
   return roleLabels[policy.createdByRole] ?? null
 }
 
-export function getYourTurnReason(
-  policy: Policy,
-  options: { reviewEnabled: boolean; now?: Date },
-): string | null {
-  const now = options.now ?? new Date()
-  if (options.reviewEnabled) {
-    if (policy.status === 'pending') return `Your turn: approve v${policy.version}`
-    if (policy.status === 'rejected') return 'Your turn: changes requested'
-  }
-  const lifecycle = getPolicyLifecycle(policy, now)
-  if (lifecycle === 'active' && policy.effectiveUntil) {
-    const todayKey = toDateKey(now)
-    const daysLeft = daysInRange(todayKey, policy.effectiveUntil) - 1
-    if (daysLeft >= 0 && daysLeft <= 14) {
-      if (daysLeft === 0) return 'Your turn: ends today'
-      if (daysLeft === 1) return 'Your turn: ends tomorrow'
-      return `Your turn: ends in ${daysLeft} days`
-    }
-  }
-  return null
+export type YourTurnReason = {
+  kind: 'review' | 'read' | 'ending'
+  label: string
 }
 
-export function isYourTurn(policy: Policy, options: { reviewEnabled: boolean; now?: Date }): boolean {
-  return getYourTurnReason(policy, options) !== null
+export function getYourTurnReasons(
+  policy: Policy,
+  options: { reviewEnabled: boolean; canReview?: boolean; now?: Date },
+): YourTurnReason[] {
+  const now = options.now ?? new Date()
+  const canReview = options.canReview ?? true
+  const reasons: YourTurnReason[] = []
+  if (canReview) {
+    if (options.reviewEnabled) {
+      if (policy.status === 'pending') reasons.push({ kind: 'review', label: `Your turn: approve v${policy.version}` })
+      else if (policy.status === 'rejected') reasons.push({ kind: 'review', label: 'Your turn: changes requested' })
+    }
+    const lifecycle = getPolicyLifecycle(policy, now)
+    if (lifecycle === 'active' && policy.effectiveUntil) {
+      const todayKey = toDateKey(now)
+      const daysLeft = daysInRange(todayKey, policy.effectiveUntil) - 1
+      if (daysLeft >= 0 && daysLeft <= 14) {
+        if (daysLeft === 0) reasons.push({ kind: 'ending', label: 'Your turn: ends today' })
+        else if (daysLeft === 1) reasons.push({ kind: 'ending', label: 'Your turn: ends tomorrow' })
+        else reasons.push({ kind: 'ending', label: `Your turn: ends in ${daysLeft} days` })
+      }
+    }
+  }
+  if (needsPolicyReadConfirmation(policy)) {
+    reasons.push({ kind: 'read', label: 'Your turn: read and confirm' })
+  }
+  return reasons
+}
+
+export function getYourTurnReason(
+  policy: Policy,
+  options: { reviewEnabled: boolean; canReview?: boolean; now?: Date },
+): string | null {
+  return getYourTurnReasons(policy, options)[0]?.label ?? null
+}
+
+export function isYourTurn(
+  policy: Policy,
+  options: { reviewEnabled: boolean; canReview?: boolean; now?: Date },
+): boolean {
+  return getYourTurnReasons(policy, options).length > 0
 }
 
 export function getPolicyExcerpt(description: string): string {
@@ -233,14 +256,16 @@ export function filterAndSortPolicies(
     severities: string[]
     sort: PolicySortKey
     reviewEnabled: boolean
+    canReview?: boolean
     now?: Date
   },
 ): Policy[] {
   const now = options.now ?? new Date()
+  const canReview = options.canReview ?? true
   const search = options.query.trim().toLocaleLowerCase()
 
   const filtered = policies.filter((policy) => {
-    if (options.tab === 'turn' && !isYourTurn(policy, { reviewEnabled: options.reviewEnabled, now })) return false
+    if (options.tab === 'turn' && !isYourTurn(policy, { reviewEnabled: options.reviewEnabled, canReview, now })) return false
     if (options.status && getPolicyLifecycle(policy, now) !== options.status) return false
     if (options.labels.length > 0 && !options.labels.some((label) => policy.labels.includes(label))) return false
     if (options.severities.length > 0 && !options.severities.includes(policySeverity(policy))) return false

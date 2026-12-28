@@ -18,6 +18,7 @@ NOT_A_MEMBER = "You are not an active member of this workspace."
 WRITE_POLICIES = "Only a security admin or the owner can change policies."
 WRITE_LABELS = "Only a security admin or the owner can manage labels."
 WRITE_PULL_REQUESTS = "Only a security admin or the owner can change pull requests."
+SCAN_AGAIN = "Only a security admin or the owner can scan again."
 PLATFORM_OWNER = "Only the Platform owner can do this."
 WRITE_DECISIONS = (
     "Only a security admin or the owner can approve, reject, or turn policies on and off."
@@ -68,6 +69,17 @@ def _rows():
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
         ),
         (
+            # Allowed roles get as far as finding that this pull request was never scanned.
+            "POST /review-requests/{request}/scan-again",
+            ("post", "/review-requests/{request}/scan-again"),
+            {
+                OWNER: (409, "There is no scan to run again."),
+                SECURITY_ADMIN: (409, "There is no scan to run again."),
+                REVIEWER: (403, SCAN_AGAIN),
+                STRANGER: (403, NOT_A_MEMBER),
+            },
+        ),
+        (
             "GET /review-requests",
             ("get", "/review-requests"),
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
@@ -97,6 +109,16 @@ def _rows():
             (
                 "get",
                 "/workspaces/{workspace}/overview/dates",
+                None,
+                {"from": "2026-12-01", "to": "2026-12-10", "time_zone": "UTC"},
+            ),
+            {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
+        ),
+        (
+            "GET /workspaces/{workspace}/scans/trends",
+            (
+                "get",
+                "/workspaces/{workspace}/scans/trends",
                 None,
                 {"from": "2026-12-01", "to": "2026-12-10", "time_zone": "UTC"},
             ),

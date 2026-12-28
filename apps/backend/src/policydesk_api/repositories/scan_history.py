@@ -4,6 +4,7 @@ Every read runs with the caller's client, so row-level security limits it to the
 hides reviews from people who may not see them.
 """
 
+from datetime import datetime
 from typing import Any
 
 from policydesk_api.repositories.pagination import fetch_all_rows
@@ -128,3 +129,73 @@ def _with_outcome(query: Any, outcome: ReviewOutcomeFilter | None) -> Any:
     if outcome == "open":
         return query.is_("scan_reviews.decision", "null").is_("scan_reviews.superseded_at", "null")
     return query
+
+
+def fetch_scan_trends(
+    admin: Any,
+    workspace_id: str,
+    *,
+    from_utc: datetime,
+    to_utc: datetime,
+    time_zone: str,
+    unit: str,
+    prev_from_utc: datetime | None,
+    prev_to_utc: datetime | None,
+    repository_ids: list[str] | None,
+    include_reviews: bool,
+) -> dict | None:
+    """Service-only RPC for Scan trends; caller must verify workspace membership and role first."""
+    return (
+        admin.rpc(
+            "scan_trends",
+            {
+                "p_workspace_id": workspace_id,
+                "p_from": from_utc.isoformat(),
+                "p_to": to_utc.isoformat(),
+                "p_time_zone": time_zone,
+                "p_unit": unit,
+                "p_prev_from": prev_from_utc.isoformat() if prev_from_utc else None,
+                "p_prev_to": prev_to_utc.isoformat() if prev_to_utc else None,
+                "p_repository_ids": repository_ids,
+                "p_include_reviews": include_reviews,
+            },
+        )
+        .execute()
+        .data
+    )
+
+
+def latest_scan(client: Any, repository_id: str, pr_number: int) -> dict | None:
+    """The pull request's newest attempt, in GitHub's order rather than the order of import."""
+    rows = (
+        client.table("scan_runs")
+        .select("head_sha,provider_run_id,run_attempt,workflow_path,status,advisory_reason")
+        .eq("repository_id", repository_id)
+        .eq("pr_number", pr_number)
+        .order("provider_run_id", desc=True)
+        .order("run_attempt", desc=True)
+        .limit(1)
+        .execute()
+        .data
+    )
+    return rows[0] if rows else None
+
+
+def list_blocked_attempts(client: Any, repository_id: str, head_shas: list[str]) -> list[dict]:
+    """Every blocked scan of these commits, on whichever pull request."""
+    return fetch_all_rows(
+        lambda: (
+            client.table("scan_runs")
+            .select("head_sha,provider_run_id,run_attempt,status,completed_at")
+            .eq("repository_id", repository_id)
+            .eq("verdict", "block")
+            .in_("head_sha", head_shas)
+            .order("id")
+        )
+    )
+
+
+def list_rerun_requesters(admin: Any, workspace_id: str, request_id: str) -> list[dict]:
+    """Who GitHub accepted "Scan again" from: run, attempt and name. The log is closed to us."""
+    params = {"p_workspace_id": workspace_id, "p_request_id": request_id}
+    return fetch_all_rows(lambda: admin.rpc("scan_rerun_requesters", params))
