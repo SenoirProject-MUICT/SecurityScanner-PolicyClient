@@ -119,4 +119,12 @@ test('copy helpers match the approved plan word for word', () => {
     bulkUnknownOutcomeMessage('activate', 1),
     'The policy may be turned on. We loaded the list again. Check it first.',
   )
+  assert.equal(
+    bulkUnknownOutcomeMessage('delete', 3, true),
+    'Some of the 3 policies may be deleted. We couldn’t load the list again. Refresh the page to check.',
+  )
+  assert.equal(
+    bulkUnknownOutcomeMessage('activate', 1, true),
+    'The policy may be turned on. We couldn’t load the list again. Refresh the page to check.',
+  )
 })

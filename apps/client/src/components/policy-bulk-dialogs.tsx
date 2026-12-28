@@ -78,8 +78,12 @@ export function PolicyBulkDialogs({
           <AlertDialogHeader>
             <AlertDialogTitle>Zentra didn’t answer</AlertDialogTitle>
             <AlertDialogDescription>
-              {unknownOutcome && bulkUnknownOutcomeMessage(unknownOutcome.action, unknownOutcome.count)}
-              {unknownOutcome?.refreshFailed && ' We couldn’t load the list again. Refresh the page to check.'}
+              {unknownOutcome &&
+                bulkUnknownOutcomeMessage(
+                  unknownOutcome.action,
+                  unknownOutcome.count,
+                  unknownOutcome.refreshFailed,
+                )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -77,6 +77,7 @@ export function PolicySelectionBar({
   }
 
   function handleExportDone() {
+    switchingToExportRef.current = false
     setExportOpen(false)
     onExportDone?.()
   }

@@ -54,6 +54,13 @@ test.describe('select policies on phones', () => {
     ])
     expect(await readFile(await download.path(), 'utf8')).toContain('Mobile rule one')
 
+    // Wait for export sheet to close, then open Actions sheet and cancel to verify focus returns to Actions.
+    await expect(exportSheet).toBeHidden()
+    await dock.getByRole('button', { name: 'Actions' }).click()
+    await page.getByRole('dialog', { name: '2 policies selected' }).getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByRole('dialog', { name: '2 policies selected' })).toBeHidden()
+    await expect(dock.getByRole('button', { name: 'Actions' })).toBeFocused()
+
     // Now turn off both from the Actions sheet.
     await dock.getByRole('button', { name: 'Actions' }).click()
     await page.getByRole('dialog', { name: '2 policies selected' }).getByRole('button', { name: 'Turn off' }).click()

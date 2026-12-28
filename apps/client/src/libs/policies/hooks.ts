@@ -178,8 +178,9 @@ export function usePolicies() {
       if (!workspaceId) throw new Error('Choose a workspace before changing policies.')
       return bulkChangePolicies(workspaceId, { ...input, localDate: localToday() })
     },
-    onSettled: async () => {
-      await Promise.all([
+    onSettled: () => {
+      // Never block mutateAsync on paused query invalidations when the browser goes offline.
+      void Promise.all([
         queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }),
         refreshActivity(),
         queryClient.invalidateQueries({ queryKey: ['audit-log'] }),

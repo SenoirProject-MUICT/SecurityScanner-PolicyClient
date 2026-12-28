@@ -119,4 +119,78 @@ test.describe('bulk policy partial failures and errors', () => {
     await expect(page.getByText('You can’t change policies any more. Ask the workspace owner.')).toBeVisible()
     await expect(bar(page)).toBeHidden()
   })
+
+  test('shows only the failed-reload message when reloading the list fails after an unknown outcome @regression', async ({ team }) => {
+    await team.setReview(false)
+    await team.createPolicy('admin', 'Stale unknown policy', 'publish')
+    const page = await team.as('admin')
+    await openPolicies(page, team)
+
+    await selectButton(page).click()
+    await rowCheckbox(page, 'Stale unknown policy').click()
+    await bar(page).getByRole('button', { name: 'Delete' }).click()
+    await page.evaluate(() => {
+      sessionStorage.setItem('mock-fail:policy-bulk', 'offline')
+      sessionStorage.setItem('mock-fail:policies', '1')
+    })
+    await page.getByRole('alertdialog', { name: 'Delete 1 policy?' }).getByRole('button', { name: 'Delete 1 policy' }).click()
+
+    const failDialog = page.getByRole('alertdialog', { name: 'Zentra didn’t answer' })
+    await expect(failDialog).toContainText('The policy may be deleted. We couldn’t load the list again. Refresh the page to check.')
+    await expect(failDialog).not.toContainText('We loaded the list again')
+    await expect(failDialog).not.toContainText('Check it first')
+  })
+
+  test('stops Deleting… and shows Zentra didn’t answer when the browser goes offline during the request @regression', async ({ team }) => {
+    await team.setReview(false)
+    await team.createPolicy('admin', 'Offline during delete', 'publish')
+    const page = await team.as('admin')
+    await openPolicies(page, team)
+
+    await page.evaluate(() => {
+      sessionStorage.setItem('mock-delay:policy-bulk', '600')
+      sessionStorage.setItem('mock-fail:policy-bulk', 'offline')
+    })
+
+    await selectButton(page).click()
+    await rowCheckbox(page, 'Offline during delete').click()
+    await bar(page).getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('alertdialog', { name: 'Delete 1 policy?' }).getByRole('button', { name: 'Delete 1 policy' }).click()
+    await expect(bar(page)).toContainText('Deleting 1 policy…')
+
+    // Really drop the browser offline while the bulk request is in flight.
+    await page.context().setOffline(true)
+
+    const failDialog = page.getByRole('alertdialog', { name: 'Zentra didn’t answer' })
+    await expect(failDialog).toBeVisible({ timeout: 5000 })
+    await expect(failDialog).toContainText('We couldn’t load the list again. Refresh the page to check.')
+    await expect(failDialog).not.toContainText('We loaded the list again')
+    await expect(page.getByText('Deleting 1 policy…')).toHaveCount(0)
+    await failDialog.getByRole('button', { name: 'Go to the list' }).click()
+    await expect(failDialog).toBeHidden()
+    await expect(bar(page)).toBeHidden()
+  })
+
+  test('finishes and exits Deleting… when the browser goes offline right after a successful change @regression', async ({ team }) => {
+    await team.setReview(false)
+    await team.createPolicy('admin', 'Offline after success', 'publish')
+    const page = await team.as('admin')
+    await openPolicies(page, team)
+
+    await page.evaluate(() => {
+      sessionStorage.setItem('mock-delay:policy-bulk', '600')
+    })
+
+    await selectButton(page).click()
+    await rowCheckbox(page, 'Offline after success').click()
+    await bar(page).getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('alertdialog', { name: 'Delete 1 policy?' }).getByRole('button', { name: 'Delete 1 policy' }).click()
+    await expect(bar(page)).toContainText('Deleting 1 policy…')
+
+    // Go really offline right before the successful bulk response triggers list refresh/invalidation.
+    await page.context().setOffline(true)
+
+    await expect(page.getByText('1 policy deleted. Couldn’t refresh the list.')).toBeVisible({ timeout: 5000 })
+    await expect(bar(page)).toBeHidden({ timeout: 5000 })
+  })
 })

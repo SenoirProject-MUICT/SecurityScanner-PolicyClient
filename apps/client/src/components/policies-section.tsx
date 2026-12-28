@@ -349,6 +349,27 @@ export function PoliciesSection({
     setBulkConfirm({ action, policies: selectedPolicies })
   }
 
+  async function refreshPoliciesOrFail(): Promise<boolean> {
+    if (!onRefreshPolicies) return false
+    // TanStack Query pauses refetches while offline; treat that as a failed refresh instead of hanging.
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return true
+    return new Promise<boolean>((resolve) => {
+      let settled = false
+      const finish = (failed: boolean) => {
+        if (settled) return
+        settled = true
+        window.removeEventListener('offline', onOffline)
+        resolve(failed)
+      }
+      const onOffline = () => finish(true)
+      window.addEventListener('offline', onOffline, { once: true })
+      onRefreshPolicies().then(
+        () => finish(false),
+        () => finish(true),
+      )
+    })
+  }
+
   async function runBulkAction(action: PolicyBulkAction, targets: Policy[]) {
     if (!onBulkChange || targets.length === 0 || bulkBusyAction) return
     setBulkConfirm(null)
@@ -362,13 +383,14 @@ export function PoliciesSection({
         items: targets.map((policy) => ({ id: policy.id, updatedAt: policy.updatedAt })),
       })
       const summary = summarizeBulkResults(results)
-      await onRefreshPolicies?.().catch(() => undefined)
+      const refreshFailed = await refreshPoliciesOrFail()
       setBulkLiveMessage(bulkLiveSummary(action, summary.changedCount, summary.failed.length))
 
       if (summary.failed.length === 0) {
         const message = bulkDoneMessage(action, summary.changedCount, summary.notFoundCount)
-        if (summary.changedCount > 0) toast.success(message)
-        else toast(message)
+        const fullMessage = refreshFailed ? `${message}. Couldn’t refresh the list.` : message
+        if (summary.changedCount > 0) toast.success(fullMessage)
+        else toast(fullMessage)
         exitSelectMode({ restoreFocus: true })
         return
       }
@@ -378,11 +400,12 @@ export function PoliciesSection({
       for (const item of summary.failed) {
         nextErrors[item.id] = bulkFailureRowText(action, item.result)
       }
+      const partialMessage = bulkPartialNotice(action, summary.changedCount, summary.failed.length, summary.notFoundCount)
       setSelectedIdSet(failedIds)
       setBulkErrorsById(nextErrors)
       setBulkNotice({
         kind: 'error',
-        message: bulkPartialNotice(action, summary.changedCount, summary.failed.length, summary.notFoundCount),
+        message: refreshFailed ? `${partialMessage} Couldn’t refresh the list.` : partialMessage,
       })
       requestAnimationFrame(() => {
         const firstFailed = feedRef.current?.querySelector<HTMLElement>('[role="checkbox"][aria-checked="true"]')
@@ -393,7 +416,7 @@ export function PoliciesSection({
       if (status === 403) {
         toast.error(POLICY_BULK_FORBIDDEN_MESSAGE)
         void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.all() })
-        void onRefreshPolicies?.().catch(() => undefined)
+        void refreshPoliciesOrFail()
         exitSelectMode({ restoreFocus: true })
         return
       }
@@ -401,12 +424,7 @@ export function PoliciesSection({
         toast.error(cause instanceof Error ? cause.message : 'Could not change these policies.')
         return
       }
-      let refreshFailed = false
-      try {
-        await onRefreshPolicies?.()
-      } catch {
-        refreshFailed = true
-      }
+      const refreshFailed = await refreshPoliciesOrFail()
       setBulkUnknown({ action, count: targets.length, refreshFailed })
     } finally {
       setBulkBusyAction(null)

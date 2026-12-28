@@ -161,10 +161,15 @@ export function bulkFailureRowText(
   return `${prefix}: Zentra couldn’t save it`
 }
 
-export function bulkUnknownOutcomeMessage(action: PolicyBulkAction, count: number): string {
+export function bulkUnknownOutcomeMessage(
+  action: PolicyBulkAction,
+  count: number,
+  refreshFailed = false,
+): string {
   const verb = actionPresent(action)
-  if (count === 1) {
-    return `The policy may ${verb}. We loaded the list again. Check it first.`
+  const lead = count === 1 ? `The policy may ${verb}.` : `Some of the ${count} policies may ${verb}.`
+  if (refreshFailed) {
+    return `${lead} We couldn’t load the list again. Refresh the page to check.`
   }
-  return `Some of the ${count} policies may ${verb}. We loaded the list again. Check it first.`
+  return `${lead} We loaded the list again. Check it first.`
 }
