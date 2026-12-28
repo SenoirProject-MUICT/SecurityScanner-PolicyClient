@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import {
-  MANIFEST, cachedDebs, downloadedDebs, manifestText, notInstalled, parsePackages,
+  MANIFEST, cachedDebs, downloadedDebs, dpkgArgs, manifestText, notInstalled, parsePackages,
 } from './playwright-deps.mjs'
 
 // The shape printed by `playwright install-deps --dry-run chromium` (Playwright 1.56.1).
@@ -75,6 +75,15 @@ test('downloadedDebs keeps new files and files written again, not old ones', () 
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('dpkgArgs lets a cached package break the older one on the image and never prompts', () => {
+  const args = dpkgArgs(['/cache/a_1_all.deb', '/cache/b_1_amd64.deb'])
+  assert.equal(args[0], '-i')
+  assert.ok(args.includes('--auto-deconfigure'))
+  assert.ok(args.includes('--force-confdef'))
+  assert.ok(args.includes('--force-confold'))
+  assert.deepEqual(args.slice(-2), ['/cache/a_1_all.deb', '/cache/b_1_amd64.deb'])
 })
 
 test('notInstalled reports packages that are absent or only unpacked', () => {

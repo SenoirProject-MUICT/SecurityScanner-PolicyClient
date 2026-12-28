@@ -79,6 +79,15 @@ export function notInstalled(packages, queryOutput) {
   return packages.filter((name) => statuses.get(name) !== 'install ok installed')
 }
 
+/**
+ * dpkg arguments for cached files. --auto-deconfigure is needed when a cached package breaks the
+ * older one on the runner image (libasound2-data breaks libasound2t64); the conffile flags keep
+ * dpkg from asking questions in CI.
+ */
+export function dpkgArgs(files) {
+  return ['-i', '--auto-deconfigure', '--force-confdef', '--force-confold', ...files]
+}
+
 /** .deb files in dir that were downloaded during this run: new names, or an old name written again. */
 export function downloadedDebs(dir, before, startedAt) {
   let names
@@ -149,14 +158,16 @@ function main() {
   }
 
   const files = packages.length ? cachedDebs(cacheDir) : null
+  let cachedAttemptFailed = false
   if (files) {
     console.log(`playwright-deps: installing ${files.length} cached .deb files from ${cacheDir}.`)
-    const install = run('sudo', ['dpkg', '-i', ...files])
+    const install = run('sudo', ['dpkg', ...dpkgArgs(files)])
     const problem = install.status === 0 ? verifyInstalled(packages) : 'dpkg -i failed'
     if (problem === null) {
       const browser = playwright(['install', '--only-shell', 'chromium'])
       process.exit(browser.status ?? 1)
     }
+    cachedAttemptFailed = true
     console.log(`playwright-deps: the cached packages did not install cleanly (${problem}); using the fallback.`)
     run('sudo', ['dpkg', '--configure', '-a'])
   } else if (packages.length) {
@@ -164,6 +175,10 @@ function main() {
   }
 
   writeAptConf()
+  if (cachedAttemptFailed) {
+    // Repair anything the cached attempt left half-configured before Playwright runs apt.
+    if (run('sudo', ['apt-get', 'update']).status === 0) run('sudo', ['apt-get', 'install', '-f', '-y'])
+  }
   const startedAt = Date.now()
   let before = new Set()
   try {
