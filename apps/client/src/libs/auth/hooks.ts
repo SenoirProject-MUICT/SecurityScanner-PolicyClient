@@ -4,6 +4,7 @@ import { authService, type AuthUser } from './index'
 import type { AvatarUploadOptions } from './types'
 import { useAuthStore } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { clearPendingInviteToken, preservePendingInviteTokenOnce } from '@/libs/workspaces/email-invites'
 
 export function useAuthMutations() {
   const queryClient = useQueryClient()
@@ -22,10 +23,18 @@ export function useAuthMutations() {
     // The server signs other devices out with the change, so the list on screen is out of date.
     onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ['auth', 'devices'] }) },
   })
-  const signOut = useMutation({
+  const signOut = useMutation<void, Error, { keepInviteToken?: boolean } | undefined>({
     mutationKey: authMutationKeys.signOut(),
-    mutationFn: authService.signOut,
-    onSuccess: () => { useAuthStore.setState({ user: null }); useWorkspaceStore.getState().resetSelection(); queryClient.clear() },
+    mutationFn: (options) => {
+      if (options?.keepInviteToken) preservePendingInviteTokenOnce()
+      return authService.signOut()
+    },
+    onSuccess: (_, options) => {
+      if (!options?.keepInviteToken) clearPendingInviteToken()
+      useAuthStore.setState({ user: null })
+      useWorkspaceStore.getState().resetSelection()
+      queryClient.clear()
+    },
   })
   return {
     signIn: (email: string, password: string) => signIn.mutateAsync({ email, password }),

@@ -51,19 +51,56 @@ export type WorkspaceJoinCode = {
   codeAvailable: boolean
 }
 
-/** A pending invitation for the signed-in account, as listed by `list-invites`. */
-export type WorkspaceInvite = {
-  inviteId: string
+export type EmailInviteServiceName = 'Brevo' | 'Resend' | 'Amazon SES' | 'Other'
+export type EmailInviteDeliveryState = 'none' | 'queued' | 'sending' | 'submitted' | 'failed' | 'cancelled'
+export type EmailInviteStatus = 'pending' | 'expired' | 'cancelled' | 'accepted'
+
+export type EmailInviteDelivery = {
+  state: EmailInviteDeliveryState
+  failureCode: string | null
+  updatedAt: string | null
+  service?: EmailInviteServiceName | null
+}
+
+/** A personal invitation link record owned by a workspace. Never carries the secret token. */
+export type EmailInvite = {
+  id: string
   workspaceId: string
+  email: string
+  role: 'reviewer'
+  generation: number
+  createdAt: string
+  expiresAt: string
+  status: EmailInviteStatus
+  delivery: EmailInviteDelivery
+}
+
+export type EmailInvitePage = {
+  items: EmailInvite[]
+  nextCursor: string | null
+}
+
+export type InviteEmailAvailability = {
+  state: 'off' | 'available'
+  service: EmailInviteServiceName | null
+}
+
+export type IssuedEmailInvite = {
+  invite: EmailInvite
+  inviteUrl: string
+}
+
+export type InspectedEmailInvite = {
+  role: 'reviewer'
+  expiresAt: string
   workspaceName: string
-  /** Display name of the admin who sent it, or an empty string when unknown. */
-  invitedBy: string
-  invitedByAvatarUrl?: string | null
-  /** The workspace's banner, shown as its avatar. */
-  workspaceBannerUrl?: string | null
-  workspaceBannerIconUrl?: string | null
-  workspaceBannerPlaceholder?: string | null
-  invitedAt: string
+  inviterName: string
+  maskedEmail: string
+}
+
+export type AcceptedEmailInvite = {
+  success: true
+  workspaceId: string
 }
 
 export type CreatedWorkspaceJoinCode = WorkspaceJoinCode & { code: string }
@@ -73,9 +110,6 @@ export type AssignableRole = Exclude<WorkspaceRole, 'owner'>
 
 export type WorkspaceMemberService = {
   listWorkspaces(user: { id: string; email: string; name: string }): Promise<WorkspaceOption[]>
-  listInvites(): Promise<WorkspaceInvite[]>
-  acceptInvite(inviteId: string): Promise<string>
-  declineInvite(inviteId: string): Promise<void>
   createWorkspace(name: string): Promise<string>
   joinWorkspace(code: string): Promise<string | undefined>
   updateWorkspace(workspaceId: string, name: string): Promise<void>
@@ -84,8 +118,18 @@ export type WorkspaceMemberService = {
   leaveWorkspace(workspaceId: string): Promise<void>
   uploadBanner(workspaceId: string, files: BannerFiles, options?: BannerUploadOptions): Promise<WorkspaceBanner>
   deleteBanner(workspaceId: string): Promise<void>
-  listMembers(workspaceId: string): Promise<{ members: WorkspaceMember[]; canManage: boolean }>
-  invite(workspaceId: string, email: string): Promise<void>
+  listMembers(workspaceId: string): Promise<{
+    members: WorkspaceMember[]
+    canManage: boolean
+    emailInvites?: EmailInvitePage
+    inviteEmail?: InviteEmailAvailability
+  }>
+  listEmailInvites(workspaceId: string, options?: { cursor?: string | null; limit?: number }): Promise<EmailInvitePage>
+  createEmailInvite(workspaceId: string, email: string, delivery: 'email' | 'copy'): Promise<IssuedEmailInvite>
+  rotateEmailInvite(workspaceId: string, inviteId: string, delivery: 'email' | 'copy', expectedGeneration: number): Promise<IssuedEmailInvite>
+  cancelEmailInvite(workspaceId: string, inviteId: string): Promise<void>
+  inspectEmailInvite(token: string): Promise<InspectedEmailInvite>
+  acceptEmailInvite(token: string): Promise<AcceptedEmailInvite>
   listJoinCodes(workspaceId: string): Promise<WorkspaceJoinCode[]>
   createJoinCode(workspaceId: string, expiresInDays: number): Promise<CreatedWorkspaceJoinCode>
   revealJoinCode(workspaceId: string, codeId: string): Promise<string>

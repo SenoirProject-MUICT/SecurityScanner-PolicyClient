@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router'
-import { ArrowUpRight, Check, ChevronsUpDown, CircleHelp, History, KeyRound, LayoutGrid, Mail, Settings, UserPlus } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronsUpDown, CircleHelp, History, KeyRound, LayoutGrid, Settings, UserPlus } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { bannerIcon } from '@/libs/picture'
 import { helpLinkProps } from '@/components/shell/help-link'
@@ -21,7 +21,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useSidebar } from '@/components/ui/sidebar'
 import { InviteDialog } from '@/components/workspace/invite-dialog'
-import { useWorkspaceInvites, useWorkspaceMembers } from '@/libs/workspaces/hooks'
+import { useWorkspaceMembers } from '@/libs/workspaces/hooks'
 import { canManageApiKeys, canManageMembers, roleLabels } from '@/libs/workspaces/permissions'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import { useWhatsNew } from '@/libs/releases/hooks'
@@ -46,15 +46,14 @@ type WorkspaceMenuProps = {
  */
 export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelectWorkspace, onCloseDrawer }: WorkspaceMenuProps) {
   const { state, isMobile } = useSidebar()
-  const { invites } = useWorkspaceInvites()
-  const { members, invite, isMutating } = useWorkspaceMembers()
+  const { members, inviteEmail, createEmailInvite, rotateEmailInvite, refetch, isMutating } = useWorkspaceMembers()
   const [open, setOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [query, setQuery] = useState('')
   const current = workspaces.find((workspace) => workspace.id === workspaceId)
   const role = current?.role ? roleLabels[current.role] : 'Member'
-  const meta = `${role}${members.length ? ` · ${members.length} ${members.length === 1 ? 'member' : 'members'}` : ''}`
-  const inviteCount = invites.length
+  const activeMemberCount = members.filter((member) => member.status !== 'invited').length
+  const meta = `${role}${activeMemberCount ? ` · ${activeMemberCount} ${activeMemberCount === 1 ? 'member' : 'members'}` : ''}`
   // Inviting and opening settings belong to the owner; nobody else sees either entry.
   const canInvite = canManageMembers(current?.role)
   const canAccessApiKeys = canManageApiKeys(current?.role)
@@ -96,13 +95,12 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
       <strong className="shell-workspace-name" title={workspaceName}>{workspaceName}</strong>
       <span className="shell-workspace-meta">{meta}</span>
     </span>
-    {inviteCount > 0 && <span className="shell-invite-pill" aria-hidden="true">{inviteCount > 9 ? '9+' : inviteCount}</span>}
     <ChevronsUpDown className="shell-chevron" aria-hidden="true" strokeWidth={1.75} />
   </>
-  const triggerLabel = `Workspace menu, currently ${workspaceName}${inviteCount ? `, ${inviteCount} pending ${inviteCount === 1 ? 'invitation' : 'invitations'}` : ''}`
+  const triggerLabel = `Workspace menu, currently ${workspaceName}`
 
   const shared = {
-    workspaceId, workspaceName, current, meta, workspaces, query, setQuery, inviteCount, canInvite, canAccessApiKeys,
+    workspaceId, workspaceName, current, meta, workspaces, query, setQuery, canInvite, canAccessApiKeys,
     selectWorkspace, startInvite, closeDrawer, openWhatsNew, available, unread,
   }
 
@@ -120,7 +118,7 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
         <MobileWorkspaceMenu {...shared} />
       </SheetContent>
     </Sheet>
-    <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} workspaceName={workspaceName} busy={isMutating} invite={invite} />
+    <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} workspaceName={workspaceName} busy={isMutating} inviteEmail={inviteEmail} createInvite={createEmailInvite} rotateInvite={rotateEmailInvite} onEmailUnavailable={() => { void refetch() }} />
   </>
 
   return <>
@@ -155,9 +153,6 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
           </DropdownMenuRadioGroup>
           {workspaces.length > 6 && filter(workspaces, query).length === 0 && <p className="shell-menu-empty">No workspaces match “{query}”</p>}
         </DropdownMenuGroup>
-        {inviteCount > 0 && <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to="/" onClick={closeDrawer} />}>
-          <Mail aria-hidden="true" strokeWidth={1.75} />Invitations<span className="shell-menu-end" aria-hidden="true">{inviteCount}</span>
-        </DropdownMenuLinkItem>}
         <DropdownMenuSeparator />
         {canAccessApiKeys && <DropdownMenuLinkItem className="shell-menu-row" closeOnClick render={<NavLink to={withWorkspaceId('/api-keys', workspaceId)} onClick={closeDrawer} />}>
           <KeyRound aria-hidden="true" strokeWidth={1.75} />API keys
@@ -167,7 +162,7 @@ export function WorkspaceMenu({ workspaceId, workspaceName, workspaces, onSelect
         </DropdownMenuLinkItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} workspaceName={workspaceName} busy={isMutating} invite={invite} />
+    <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} workspaceName={workspaceName} busy={isMutating} inviteEmail={inviteEmail} createInvite={createEmailInvite} rotateInvite={rotateEmailInvite} onEmailUnavailable={() => { void refetch() }} />
   </>
 }
 
@@ -179,7 +174,6 @@ type SharedProps = {
   workspaces: WorkspaceOption[]
   query: string
   setQuery: (value: string) => void
-  inviteCount: number
   canInvite: boolean
   canAccessApiKeys: boolean
   selectWorkspace: (workspaceId: string) => void
@@ -220,7 +214,7 @@ function WorkspaceFilter({ many, query, setQuery, onPickFirst }: { many: boolean
   />
 }
 
-function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, workspaces, query, setQuery, inviteCount, canInvite, canAccessApiKeys, selectWorkspace, startInvite, closeDrawer, openWhatsNew, available, unread }: SharedProps) {
+function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, workspaces, query, setQuery, canInvite, canAccessApiKeys, selectWorkspace, startInvite, closeDrawer, openWhatsNew, available, unread }: SharedProps) {
   const rows = filter(workspaces, query)
   return <div className="shell-sheet-body">
     <WorkspaceMenuHeader name={workspaceName} meta={meta} bannerUrl={current && bannerIcon(current)} action={canInvite && <button type="button" className="shell-menu-icon-action" aria-label="Invite people" onClick={startInvite}><UserPlus aria-hidden="true" strokeWidth={1.75} /></button>} />
@@ -248,9 +242,6 @@ function MobileWorkspaceMenu({ workspaceId, workspaceName, current, meta, worksp
       </button>)}
     </div>
     {workspaces.length > 6 && rows.length === 0 && <p className="shell-menu-empty">No workspaces match “{query}”</p>}
-    {inviteCount > 0 && <NavLink className="shell-sheet-row" to="/" onClick={closeDrawer}>
-      <Mail aria-hidden="true" strokeWidth={1.75} />Invitations<span className="shell-menu-end" aria-hidden="true">{inviteCount}</span>
-    </NavLink>}
     <div className="shell-menu-divider" />
     {canAccessApiKeys && <NavLink className="shell-sheet-row" to={withWorkspaceId('/api-keys', workspaceId)} onClick={closeDrawer}>
       <KeyRound aria-hidden="true" strokeWidth={1.75} />API keys

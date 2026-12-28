@@ -51,6 +51,7 @@ const samples: Sample[] = [
   [mina, 'label.deleted', 'legacy', { policy_count: 3 }],
   [mina, 'label.policies_changed', 'compliance', { added: 4, removed: 1 }],
   [owen, 'member.invited', '', { role: 'reviewer' }],
+  [owen, 'member.invite_rotated', '', { role: 'reviewer' }],
   [owen, 'member.invite_cancelled', '', { role: 'reviewer' }],
   [zentra, 'member.invite_declined', '', { role: 'reviewer' }],
   [jonas, 'member.left', 'Jonas Okafor', { role: 'security_admin' }],

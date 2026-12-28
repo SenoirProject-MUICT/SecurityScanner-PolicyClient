@@ -1,10 +1,10 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { workspaceMutationKeys, workspaceQueryKeys } from './query-keys'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import { createWorkspace, deleteWorkspace, leaveWorkspace as leaveWorkspaceRequest, uploadWorkspaceBanner, deleteWorkspaceBanner, inviteWorkspaceMember, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, transferWorkspaceOwnership, updateWorkspace, acceptWorkspaceInvite, declineWorkspaceInvite, listWorkspaceInvites, type WorkspaceMemberStatus, type AssignableRole } from './index'
+import { createWorkspace, deleteWorkspace, leaveWorkspace as leaveWorkspaceRequest, uploadWorkspaceBanner, deleteWorkspaceBanner, joinWorkspace, listWorkspaceJoinCodes, listWorkspaceMembers, listWorkspaces, removeWorkspaceMember, revokeWorkspaceJoinCode, setWorkspaceMemberRole, setWorkspaceMemberStatus, createWorkspaceJoinCode, revealWorkspaceJoinCode, transferWorkspaceOwnership, updateWorkspace, listEmailInvites, createEmailInvite, rotateEmailInvite, cancelEmailInvite, type WorkspaceMemberStatus, type AssignableRole, type EmailInvite, type InviteEmailAvailability } from './index'
 import { WorkspaceAccessDeniedError } from './errors'
 import type { BannerFiles, BannerUploadOptions, WorkspaceBanner, WorkspaceOption } from './types'
 import {
@@ -129,59 +129,29 @@ export function useWorkspaces() {
   }
 }
 
-/**
- * The signed-in account's pending invitations. A failure here is reported, never thrown: the
- * setup and picker screens must still let someone create or join a workspace.
- */
-export function useWorkspaceInvites() {
-  const queryClient = useQueryClient()
-  const { user } = useAuth()
-  const userId = user?.id ?? ''
-  const invitesQuery = useQuery({
-    queryKey: workspaceQueryKeys.invites(userId),
-    queryFn: listWorkspaceInvites,
-    enabled: Boolean(user),
-    retry: 1,
-    refetchOnWindowFocus: true,
-  })
-  // Accepting changes the workspace list too; declining only removes an invitation.
-  const refresh = () => Promise.all([
-    queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.invites(userId) }),
-    queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(userId) }),
-  ])
-  const acceptMutation = useMutation({
-    mutationKey: workspaceMutationKeys.acceptInvite(),
-    mutationFn: ({ inviteId }: { inviteId: string; open?: OpenWorkspace }) => acceptWorkspaceInvite(inviteId),
-    // Open the accepted workspace before the list changes: otherwise the account briefly has a
-    // workspace while still on "/", and the picker replaces setup until navigation catches up.
-    onSuccess: async (workspaceId, { open }) => {
-      await open?.(workspaceId)
-      await refresh()
-    },
-  })
-  const declineMutation = useMutation({ mutationKey: workspaceMutationKeys.declineInvite(), mutationFn: (inviteId: string) => declineWorkspaceInvite(inviteId), onSuccess: refresh })
-  const pendingInviteId = acceptMutation.isPending ? acceptMutation.variables?.inviteId : declineMutation.isPending ? declineMutation.variables : ''
-  return {
-    invites: invitesQuery.data ?? [],
-    isLoading: Boolean(user) && invitesQuery.isPending,
-    error: invitesQuery.error instanceof Error ? invitesQuery.error.message : '',
-    refetch: invitesQuery.refetch,
-    refresh,
-    acceptInvite: (inviteId: string, open?: OpenWorkspace) => acceptMutation.mutateAsync({ inviteId, open }),
-    declineInvite: declineMutation.mutateAsync,
-    isAccepting: acceptMutation.isPending,
-    isDeclining: declineMutation.isPending,
-    pendingInviteId,
-  }
-}
-
 export function useWorkspaceMembers() {
   const queryClient = useQueryClient()
   const { user } = useAuth()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const membersQuery = useQuery({ queryKey: workspaceQueryKeys.members(workspaceId), queryFn: () => listWorkspaceMembers(workspaceId), enabled: Boolean(workspaceId) })
   const invalidate = () => queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.members(workspaceId) })
-  const inviteMutation = useMutation({ mutationKey: workspaceMutationKeys.invite(workspaceId), mutationFn: ({ email }: { email: string }) => inviteWorkspaceMember(workspaceId, email), onSuccess: invalidate })
+  const [pendingInviteWrites, setPendingInviteWrites] = useState(0)
+  // Run create/rotate OUTSIDE React Query's MutationCache so returned invite URLs are never cached.
+  async function runInviteWrite<T>(work: () => Promise<T>): Promise<T> {
+    setPendingInviteWrites((count) => count + 1)
+    try {
+      const issued = await work()
+      await invalidate()
+      return issued
+    } finally {
+      setPendingInviteWrites((count) => Math.max(0, count - 1))
+    }
+  }
+  const cancelInviteMutation = useMutation({
+    mutationKey: workspaceMutationKeys.cancelEmailInvite(workspaceId),
+    mutationFn: (inviteId: string) => cancelEmailInvite(workspaceId, inviteId),
+    onSuccess: invalidate,
+  })
   const roleMutation = useMutation({ mutationKey: workspaceMutationKeys.changeRole(workspaceId), mutationFn: ({ memberId, role }: { memberId: string; role: AssignableRole }) => setWorkspaceMemberRole(workspaceId, memberId, role), onSuccess: invalidate })
   const statusMutation = useMutation({ mutationKey: workspaceMutationKeys.changeStatus(workspaceId), mutationFn: ({ memberId, status }: { memberId: string; status: Exclude<WorkspaceMemberStatus, 'invited'> }) => setWorkspaceMemberStatus(workspaceId, memberId, status), onSuccess: invalidate })
   const removeMutation = useMutation({ mutationKey: workspaceMutationKeys.removeMember(workspaceId), mutationFn: removeWorkspaceMember.bind(null, workspaceId), onSuccess: invalidate })
@@ -196,18 +166,31 @@ export function useWorkspaceMembers() {
       void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list(user?.id ?? '') })
     },
   })
+  const emailInvites: EmailInvite[] = membersQuery.data?.emailInvites?.items ?? []
+  const emailInvitesNextCursor = membersQuery.data?.emailInvites?.nextCursor ?? null
+  const inviteEmail: InviteEmailAvailability = membersQuery.data?.inviteEmail ?? { state: 'off', service: null }
+  const loadMoreEmailInvites = useCallback(
+    (cursor: string) => listEmailInvites(workspaceId, { cursor, limit: 20 }),
+    [workspaceId],
+  )
   return {
     members: membersQuery.data?.members ?? [],
     canManage: membersQuery.data?.canManage ?? false,
+    emailInvites,
+    emailInvitesNextCursor,
+    inviteEmail,
     isLoading: Boolean(workspaceId) && membersQuery.isPending,
     error: membersQuery.error instanceof Error ? membersQuery.error.message : '',
     refetch: membersQuery.refetch,
-    invite: (email: string) => inviteMutation.mutateAsync({ email }),
+    loadMoreEmailInvites,
+    createEmailInvite: (email: string, delivery: 'email' | 'copy') => runInviteWrite(() => createEmailInvite(workspaceId, email, delivery)),
+    rotateEmailInvite: (inviteId: string, delivery: 'email' | 'copy', expectedGeneration: number) => runInviteWrite(() => rotateEmailInvite(workspaceId, inviteId, delivery, expectedGeneration)),
+    cancelEmailInvite: (inviteId: string) => cancelInviteMutation.mutateAsync(inviteId),
     changeRole: (memberId: string, role: AssignableRole) => roleMutation.mutateAsync({ memberId, role }),
     changeStatus: (memberId: string, status: Exclude<WorkspaceMemberStatus, 'invited'>) => statusMutation.mutateAsync({ memberId, status }),
     remove: removeMutation.mutateAsync,
     transferOwnership: (memberId: string) => transferMutation.mutateAsync({ memberId }),
-    isMutating: inviteMutation.isPending || roleMutation.isPending || statusMutation.isPending || removeMutation.isPending || transferMutation.isPending,
+    isMutating: pendingInviteWrites > 0 || cancelInviteMutation.isPending || roleMutation.isPending || statusMutation.isPending || removeMutation.isPending || transferMutation.isPending,
   }
 }
 

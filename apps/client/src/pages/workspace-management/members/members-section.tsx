@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { AlertCircle, MailPlus, Search, UsersRound, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -8,10 +8,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceMembers, useWorkspaces } from '@/libs/workspaces/hooks'
-import type { AssignableRole, WorkspaceMember } from '@/libs/workspaces'
-import { InviteDialog } from '@/components/workspace/invite-dialog'
+import type { AssignableRole, EmailInvite, WorkspaceMember } from '@/libs/workspaces'
+import { isOpenInvite } from '@/libs/workspaces/email-invites'
+import { InviteDialog, type InviteDialogResult } from '@/components/workspace/invite-dialog'
 import { SettingsSection } from '@/components/settings/settings-section'
 import { SettingsPageHeader } from '../settings-page-header'
+import { InvitationsSection } from './invitations-section'
 import { JoinCodes } from './join-codes'
 import { MemberRow } from './member-row'
 import './members.css'
@@ -30,23 +32,60 @@ export function MembersSection(props: MembersSectionProps) {
 function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersSectionProps) {
   const { user } = useAuth()
   const { workspaces, selectedWorkspaceId, error: workspaceError } = useWorkspaces()
-  const { members, canManage, isLoading, isMutating, error, invite, changeRole, changeStatus, remove } = useWorkspaceMembers()
+  const {
+    members,
+    canManage,
+    emailInvites,
+    emailInvitesNextCursor,
+    inviteEmail,
+    isLoading,
+    isMutating,
+    error,
+    refetch,
+    loadMoreEmailInvites,
+    createEmailInvite,
+    rotateEmailInvite,
+    cancelEmailInvite,
+    changeRole,
+    changeStatus,
+    remove,
+  } = useWorkspaceMembers()
   const [filter, setFilter] = useState('')
   const [actionError, setActionError] = useState('')
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   // The confirmation stays rendered while it closes, so its text must outlive the state that opens it.
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [dialogResult, setDialogResult] = useState<InviteDialogResult | null>(null)
+  const [retainedInvites, setRetainedInvites] = useState<EmailInvite[]>([])
   const inviteButtonRef = useRef<HTMLButtonElement>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
+  const dialogReturnFocusRef = useRef<HTMLElement | null>(null)
 
   const selectedName = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)?.name
   const workspaceName = selectedName ? displayWorkspaceName(selectedName) : 'this workspace'
-  const activeCount = members.filter((member) => member.status === 'active').length
-  const invitedCount = members.filter((member) => member.status === 'invited').length
+  // Invited people live in their own Invitations section, never in the People list.
+  const peopleMembers = members.filter((member) => member.status !== 'invited')
+  const openEmailInvites = emailInvites.filter(isOpenInvite)
+  const openEmailSet = new Set(openEmailInvites.map((invite) => invite.email.toLowerCase()))
+  const legacyInvites = members.filter((member) => member.status === 'invited' && !openEmailSet.has(member.email.toLowerCase()))
+  const activeCount = peopleMembers.filter((member) => member.status === 'active').length
+  const openInviteCount = openEmailInvites.length + legacyInvites.length
   const query = filter.trim().toLowerCase()
-  const shown = query ? members.filter((member) => `${member.name} ${member.email}`.toLowerCase().includes(query)) : members
+  const shown = query ? peopleMembers.filter((member) => `${member.name} ${member.email}`.toLowerCase().includes(query)) : peopleMembers
 
   const isSelf = (member: WorkspaceMember) => member.userId === user?.id
+  const clearDialogResult = useCallback(() => { setDialogResult(null) }, [])
+  const forgetRetained = useCallback((inviteId: string) => {
+    setRetainedInvites((current) => current.filter((item) => item.id !== inviteId))
+  }, [])
+  const handleCreateEmailInvite = useCallback(async (email: string, delivery: 'email' | 'copy') => {
+    // Keep current page rows visible so adding a new invitation never pushes the last loaded row out of view.
+    setRetainedInvites((current) => {
+      const seen = new Set(current.map((item) => item.id))
+      return [...current, ...emailInvites.filter((item) => !seen.has(item.id))]
+    })
+    return createEmailInvite(email, delivery)
+  }, [createEmailInvite, emailInvites])
 
   async function run(work: () => Promise<unknown>, done: string, failed: string) {
     setActionError('')
@@ -77,7 +116,7 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
     if (action === 'demote') await setRole(member, 'reviewer')
     else if (action === 'deactivate') await setStatus(member, 'disabled')
     else {
-      const removed = await run(() => remove(member.id), member.status === 'invited' ? 'Invitation cancelled' : 'Member removed', member.status === 'invited' ? 'Could not cancel invitation' : 'Could not remove member')
+      const removed = await run(() => remove(member.id), 'Member removed', 'Could not remove member')
       // The row that opened the dialog is gone, so focus moves to a control that is still there.
       if (removed) returnFocusRef.current = inviteButtonRef.current
       else return
@@ -87,13 +126,13 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
 
   const copy = confirmation && confirmationCopy(confirmation, isSelf(confirmation.member), workspaceName)
 
-  const people = `${activeCount} ${activeCount === 1 ? 'person' : 'people'}${invitedCount ? ` · ${invitedCount} invited` : ''}`
+  const people = `${activeCount} ${activeCount === 1 ? 'person' : 'people'}${openInviteCount ? `, ${openInviteCount} invited` : ''}`
   return <div className="members-section">
     <SettingsPageHeader
       title="Members"
       description="People who can open this workspace and what they can change."
       meta={<span aria-live="polite">{isLoading ? '' : people}</span>}
-      actions={canManage && <Button size="page" ref={inviteButtonRef} className="primary-action team-invite-button" onClick={() => setInviteOpen(true)}><MailPlus data-icon="inline-start" />Invite people</Button>}
+      actions={canManage && <Button size="page" ref={inviteButtonRef} className="primary-action team-invite-button" onClick={() => { dialogReturnFocusRef.current = inviteButtonRef.current; setDialogResult(null); setInviteOpen(true) }}><MailPlus data-icon="inline-start" />Invite people</Button>}
     />
 
     {error && <Alert variant="destructive" className="team-alert"><AlertCircle /><AlertDescription>{error}</AlertDescription></Alert>}
@@ -126,15 +165,52 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
         : <div className="team-empty">
             {query
               ? <><strong>No members match “{filter.trim()}”</strong><Button variant="outline" onClick={() => setFilter('')}>Clear filter</Button></>
-              : <><UsersRound aria-hidden="true" /><strong>No members found</strong><span>Invite a teammate to start sharing this workspace.</span>{canManage && <Button variant="outline" onClick={() => setInviteOpen(true)}>Invite a member</Button>}</>}
+              : <><UsersRound aria-hidden="true" /><strong>No members found</strong><span>Invite a teammate to start sharing this workspace.</span>{canManage && <Button variant="outline" onClick={() => { dialogReturnFocusRef.current = inviteButtonRef.current; setDialogResult(null); setInviteOpen(true) }}>Invite a member</Button>}</>}
           </div>}
     </SettingsSection>
+
+    {canManage && <SettingsSection id="invitations" title="Invitations" description="People who haven’t joined yet. “Copy new link” ends the old link." headingTabIndex={-1}>
+      <InvitationsSection
+        invites={emailInvites}
+        retainedInvites={retainedInvites}
+        legacyInvites={legacyInvites}
+        nextCursor={emailInvitesNextCursor}
+        inviteEmail={inviteEmail}
+        isLoading={isLoading}
+        busy={isMutating}
+        loadMore={loadMoreEmailInvites}
+        rotateInvite={rotateEmailInvite}
+        cancelInvite={cancelEmailInvite}
+        cancelLegacyInvite={remove}
+        onForgetRetained={forgetRetained}
+        refetch={refetch}
+        fallbackFocusRef={inviteButtonRef}
+        onEmailUnavailable={() => { void refetch() }}
+        onShowIssued={(kind, issued, trigger) => {
+          dialogReturnFocusRef.current = trigger ?? inviteButtonRef.current
+          setDialogResult({ kind, issued })
+          setInviteOpen(true)
+        }}
+      />
+    </SettingsSection>}
 
     {canManage && <SettingsSection id="join-codes" title="Join codes" description="Anyone with an active code can join as a Reviewer until it expires." headingTabIndex={-1}>
       <div className="members-join-codes"><JoinCodes /></div>
     </SettingsSection>}
 
-    <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} workspaceName={workspaceName} busy={isMutating} invite={invite} />
+    <InviteDialog
+      open={inviteOpen}
+      onOpenChange={setInviteOpen}
+      workspaceName={workspaceName}
+      busy={isMutating}
+      inviteEmail={inviteEmail}
+      createInvite={handleCreateEmailInvite}
+      rotateInvite={rotateEmailInvite}
+      initialResult={dialogResult}
+      onClearInitialResult={clearDialogResult}
+      onEmailUnavailable={() => { void refetch() }}
+      returnFocus={() => dialogReturnFocusRef.current ?? inviteButtonRef.current ?? true}
+    />
 
     <AlertDialog open={confirmOpen} onOpenChange={(open) => { if (!open && !isMutating) setConfirmOpen(false) }}>
       <AlertDialogContent finalFocus={() => returnFocusRef.current ?? true}>
@@ -152,7 +228,6 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
 function confirmationCopy({ action, member }: Confirmation, self: boolean, workspaceName: string) {
   if (action === 'demote') return { title: 'Make yourself a Reviewer?', description: 'You will no longer be able to manage policies, labels or code review. The workspace owner has to promote you back.', cancel: 'Cancel', confirm: 'Become a Reviewer', busy: 'Updating…' }
   if (action === 'deactivate') return { title: 'Deactivate yourself?', description: `You will lose access to ${workspaceName}. The workspace owner has to reactivate you.`, cancel: 'Cancel', confirm: 'Deactivate myself', busy: 'Deactivating…' }
-  if (member.status === 'invited') return { title: 'Cancel this invitation?', description: `${member.email} will no longer be able to join ${workspaceName} with it. You can invite them again later.`, cancel: 'Keep invitation', confirm: 'Cancel invitation', busy: 'Cancelling…' }
   return {
     title: self ? 'Remove yourself?' : 'Remove this member?',
     description: self ? `You will lose access to ${workspaceName}. The workspace owner has to invite you again.` : `${member.email} will lose access to ${workspaceName}. You can invite them again later.`,

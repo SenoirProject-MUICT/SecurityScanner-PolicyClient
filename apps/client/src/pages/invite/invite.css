@@ -1,0 +1,67 @@
+.invite-page-skeleton {
+  display: grid;
+  gap: 12px;
+}
+
+/* Vertically center illustration states (3.4, 3.5, 3.13) in the right panel; keep 3.3 as is. */
+.login-form-wrap:has(.invite-state) {
+  margin-block: auto;
+}
+
+.login-form-wrap:has(.invite-state) + .login-legal {
+  margin-top: 0;
+}
+
+.invite-state .state-view {
+  min-height: 0;
+  padding: 0;
+}
+
+/* Keep programmatic heading focus for screen readers without drawing a box on a non-interactive title. */
+.invite-state .state-view-title:focus,
+.invite-state .state-view-title:focus-visible {
+  outline: none;
+}
+
+.invite-state .state-view-actions {
+  margin-top: 8px;
+}
+
+.invite-state .state-view-actions [data-slot="button"] {
+  height: 38px;
+  padding-inline: 16px;
+}
+
+.invite-state.is-danger .state-view-actions [data-slot="button"] {
+  color: var(--danger-confirm-text);
+  background: var(--danger-confirm-surface);
+  border-color: var(--danger-confirm-surface);
+}
+
+.invite-state.is-danger .state-view-actions [data-slot="button"]:hover {
+  background: var(--danger-hover);
+  border-color: var(--danger-hover);
+}
+
+.invite-state-alert {
+  margin-bottom: 16px;
+}
+
+@media (max-width: 767px) {
+  .invite-state .state-view-actions {
+    flex-direction: column;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .invite-state .state-view-actions [data-slot="button"] {
+    width: 100%;
+    height: 48px;
+    font-size: 15px;
+  }
+
+  .invite-state .state-view-link {
+    min-height: 44px;
+    justify-content: center;
+  }
+}

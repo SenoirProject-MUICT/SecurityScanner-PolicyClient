@@ -119,6 +119,7 @@ function isCredentialPath(path: string): boolean {
     || pathname.startsWith(`${ApiRoute.apiKeys.collection}/`)
     || pathname === ApiRoute.platform.emailServices
     || pathname.startsWith(`${ApiRoute.platform.emailServices}/`)
+    || pathname.includes('/email-invites')
   )
 }
 
