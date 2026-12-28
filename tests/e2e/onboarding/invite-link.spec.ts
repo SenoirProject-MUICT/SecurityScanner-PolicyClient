@@ -246,7 +246,7 @@ test.describe('invite link landing page', () => {
       sessionStorage.setItem(inviteKey, token)
     }, { key: mockKeys.auth, inviteKey: INVITE_SESSION_KEY, token })
     await page.goto('/')
-    await page.waitForLoadState('domcontentloaded')
+    await expect(page.getByText('Signed in as riley@example.com')).toBeVisible()
     await page.evaluate((key) => {
       const nextUser = { id: 'mock-other', name: 'Other Person', email: 'other@example.com' }
       localStorage.setItem(key, JSON.stringify(nextUser))
