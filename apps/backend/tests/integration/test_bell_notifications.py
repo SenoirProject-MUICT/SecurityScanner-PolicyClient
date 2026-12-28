@@ -393,6 +393,8 @@ def test_blocked_scan_alerts_after_stale_pr_head_catches_up(db, scanner_workspac
             "target_branch": "main",
             "head_sha": old_head,
             "base_sha": "0" * 40,
+            "provider_created_at": _now(hours=-1),
+            "provider_updated_at": _now(hours=-1),
         },
     )
     assert mr.is_success, mr.text
@@ -441,6 +443,8 @@ def test_blocked_scan_alerts_after_stale_pr_head_catches_up(db, scanner_workspac
             "target_branch": "main",
             "head_sha": "3" * 40,
             "base_sha": "0" * 40,
+            "provider_created_at": _now(hours=-26),
+            "provider_updated_at": _now(hours=-26),
         },
     )
     assert old_mr.is_success, old_mr.text
