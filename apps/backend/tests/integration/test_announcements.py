@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 
@@ -785,7 +786,7 @@ def test_rewrite_after_ownership_transfer_updates_author(team, person, db):
     ann_id = created.json()["id"]
     assert db.select("announcements", id=ann_id)[0]["created_by"] == team.admin.id
 
-    new_owner = person("Taylor Brooks")
+    new_owner = person("Taylor Brooks", email=f"taylor-{uuid4().hex[:12]}@example.com")
     code = team.admin.join_code(team.workspace)["code"]
     assert new_owner.join(code).status_code == 200
     membership = team.admin.membership_in(team.workspace, new_owner)

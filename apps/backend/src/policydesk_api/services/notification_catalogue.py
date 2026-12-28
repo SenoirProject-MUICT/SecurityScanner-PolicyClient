@@ -54,6 +54,9 @@ SAFE_DATA_KEYS = frozenset(
         "reminder",
         "channel",
         "service",
+        "announcement_id",
+        "announcement_version",
+        "level",
     }
 )
 

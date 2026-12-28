@@ -1162,3 +1162,19 @@ def test_current_announcements_reads_summaries_first_and_caps_full_rows(
     assert len(result["items"]) == 10
     assert result["items"][0]["id"] == "ann-000"
     assert result["items"][0]["scope"] == "platform"
+
+
+def test_notification_safe_data_preserves_announcement_id():
+    cleaned = notifications._safe_data(
+        {
+            "announcement_id": ANN_ID,
+            "announcement_version": 2,
+            "level": "important",
+            "title": "Should not be stored in data",
+        }
+    )
+    assert cleaned == {
+        "announcement_id": ANN_ID,
+        "announcement_version": 2,
+        "level": "important",
+    }
