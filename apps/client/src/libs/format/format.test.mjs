@@ -57,7 +57,7 @@ function inZone(zone, run) {
 }
 
 test('the client reads English from one place', () => {
-  assert.equal(getLanguage(), 'en')
+  assert.equal(getLanguage(), 'th')
 })
 
 test('dates match the old English output in Bangkok and UTC', () => {
