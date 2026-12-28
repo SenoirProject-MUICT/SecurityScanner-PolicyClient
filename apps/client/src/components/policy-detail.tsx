@@ -108,7 +108,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
     onReject: props.onReject,
     onRetrySettings: props.onRetrySettings,
     onRetryHistory: props.onRetryHistory,
-    onCopyId: () => copyValue('id'),
+    onCopyId: () => void idCopy.copy(policy.id),
     policyIdTarget: idText,
     selectPolicyId: idCopy.selectMode,
     policyIdSelected: idCopy.selected,
