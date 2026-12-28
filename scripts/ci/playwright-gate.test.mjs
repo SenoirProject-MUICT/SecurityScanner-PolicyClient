@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { SHARDS } from './e2e-shards.mjs'
 import { collectFailures, matchFailures } from './playwright-gate.mjs'
 
 const passing = { title: 'opens settings', qualified: '[mock] settings.spec.ts › opens settings', outcome: 'expected' }
@@ -66,7 +67,9 @@ test('the CLI requires every enabled mock shard and a successful lookup when nee
   assert.match(run().stderr, /shard mock-1/)
   writeShard(1, report({ ...other, outcome: 'expected' }), 0)
   assert.match(run().stderr, /shard mock-2/)
-  writeShard(2, report({ ...passing, qualified: '[mock] third.spec.ts › passes' }), 0)
+  for (let index = 2; index < SHARDS.mock; index++) {
+    writeShard(index, report({ ...passing, qualified: `[mock] shard-${index}.spec.ts › passes` }), 0)
+  }
   assert.equal(run().status, 1)
   writeFileSync(join(cwd, 'flaky-issues.json'), JSON.stringify([[issue(failure.qualified)]]))
   const accepted = run()

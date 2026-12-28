@@ -10,7 +10,7 @@ from policydesk_api.core import smtp_transport
 from policydesk_api.core.smtp_transport import SendFailed, Server
 from policydesk_api.jobs.runtime import LOG
 from policydesk_api.repositories import email_outbox as repository
-from policydesk_api.services import account_proofs, email_services
+from policydesk_api.services import account_proofs, email_invites, email_services
 from policydesk_api.services.email_messages import compose
 
 # One attempt takes at most 25 seconds, so a lease never ends under a sender that is still working.
@@ -46,6 +46,15 @@ def send_next(transport=smtp_transport.send) -> bool:
     return True
 
 
+def _link(purpose: str, payload: dict) -> str | None:
+    """The private link an email carries, built only from the configured app address."""
+    if purpose == "invite":
+        return email_invites.invite_link(payload)
+    if purpose == "email_confirmation":
+        return account_proofs.confirmation_link(payload)
+    return None
+
+
 def _attempt(job: dict, transport) -> SendFailed | None:
     service = job["service"]
     credentials = email_services.decrypt_credentials(service)
@@ -59,9 +68,7 @@ def _attempt(job: dict, transport) -> SendFailed | None:
             from_email=service["from_email"],
             from_name=service["from_name"],
             to_email=payload["to"],
-            link=account_proofs.confirmation_link(payload)
-            if job["purpose"] == "email_confirmation"
-            else None,
+            link=_link(job["purpose"], payload),
         )
     except ValueError:
         return SendFailed("recipient_rejected", retry=False, service_fault=False)

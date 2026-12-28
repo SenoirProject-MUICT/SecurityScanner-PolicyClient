@@ -220,161 +220,36 @@ def test_renaming_and_deleting_the_workspace(team, db):
         assert db.select(table, workspace_id=team.workspace) == []
 
 
-def test_an_invite_waits_for_the_invited_person_to_accept_it(team, person, db):
+def test_legacy_invitation_needs_a_new_link(team, person, db):
     friend = person("Friend")
-    team.admin.policy(team.workspace)
-
-    response = team.admin.members(
-        "invite", team.workspace, email=friend.email.upper(), role="admin"
-    )
-
-    member = response.json()["member"]
-    # The role an owner asks for is never honoured: invited people join as reviewers.
-    assert (member["status"], member["role"], member["user_id"]) == (
-        "invited",
-        "reviewer",
-        friend.id,
-    )
-    assert db.select("workspace_memberships", id=member["id"])[0]["invited_by"] == team.admin.id
-    # A pending invitation grants no access through the API or RLS.
-    assert friend.members("list-workspaces").json()["workspaces"] == []
-    assert friend.get("/policies", team.workspace).status_code == 403
-    assert friend.members("list-members", team.workspace).status_code == 403
-    assert friend.rest.select("policies", workspace_id=team.workspace) == []
-    # A second invitation while one is pending is a conflict.
-    assert team.admin.members("invite", team.workspace, email=friend.email).status_code == 409
-    # The invited person still shows in the member list, as an invitation to cancel.
-    listed = team.admin.members("list-members", team.workspace).json()["members"]
-    assert next(row for row in listed if row["user_id"] == friend.id)["status"] == "invited"
+    result = team.admin.members("invite", team.workspace, email=friend.email)
+    assert result.status_code == 410 and result.json()["code"] == "invitation_link_required"
+    row = legacy(team, friend, db)
+    assert friend.members("list-invites").json() == {"invites": []}
+    assert friend.members("accept-invite", inviteId=row).status_code == 410
+    assert friend.members("decline-invite", inviteId=row).is_success
+    assert not db.select("workspace_memberships", id=row)
 
 
-def test_the_invited_person_lists_and_accepts_their_invitation(team, person, db):
-    friend = person("Friend")
-    team.admin.members("invite", team.workspace, email=friend.email)
-
-    listed = friend.members("list-invites").json()["invites"]
-    assert [(row["workspaceId"], row["workspaceName"], row["invitedBy"]) for row in listed] == [
-        (team.workspace, "Team", team.admin.name)
-    ]
-    assert listed[0]["invitedAt"]
-
-    accepted = friend.members("accept-invite", inviteId=listed[0]["inviteId"])
-
-    assert accepted.json() == {"success": True, "workspaceId": team.workspace}
-    assert friend.members("list-invites").json()["invites"] == []
-    membership = db.select("workspace_memberships", workspace_id=team.workspace, user_id=friend.id)[
-        0
-    ]
-    assert friend.members("list-workspaces").json()["workspaces"] == [
+def legacy(team, friend, db):
+    response = db.insert(
+        "workspace_memberships",
         {
-            "workspaceId": team.workspace,
-            "name": "Team",
-            "bannerUrl": None,
-            "bannerIconUrl": None,
-            "bannerPlaceholder": None,
+            "workspace_id": team.workspace,
+            "email": friend.email,
+            "user_id": friend.id,
             "role": "reviewer",
-            "isDefault": True,
-            "canLeave": True,
-            "memberCount": 3,
-            "policyCount": 0,
-            "lastActivityAt": membership["created_at"],
-        }
-    ]
-    assert friend.get("/policies", team.workspace).status_code == 200
-
-
-def test_accepting_keeps_an_existing_default_workspace(team, person):
-    friend = person("Friend")
-    own = friend.new_workspace("Own")
-    team.admin.members("invite", team.workspace, email=friend.email)
-    invite = friend.members("list-invites").json()["invites"][0]
-
-    accepted = friend.members("accept-invite", inviteId=invite["inviteId"])
-
-    assert accepted.status_code == 200
-    by_id = {
-        row["workspaceId"]: row for row in friend.members("list-workspaces").json()["workspaces"]
-    }
-    assert by_id[own]["isDefault"] is True
-    assert by_id[team.workspace]["isDefault"] is False
-
-
-def test_accepting_twice_conflicts_once(team, person, db):
-    friend = person("Friend")
-    team.admin.members("invite", team.workspace, email=friend.email)
-    invite = friend.members("list-invites").json()["invites"][0]["inviteId"]
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        first = pool.submit(friend.members, "accept-invite", inviteId=invite)
-        second = pool.submit(friend.members, "accept-invite", inviteId=invite)
-        statuses = sorted([first.result().status_code, second.result().status_code])
-
-    assert statuses == [200, 409]
-    rows = db.select("workspace_memberships", workspace_id=team.workspace, user_id=friend.id)
-    assert [(row["status"], row["role"]) for row in rows] == [("active", "reviewer")]
-
-
-def test_only_the_invited_account_can_see_or_accept_the_invitation(team, person):
-    friend, stranger = person("Friend"), person("Stranger")
-    team.admin.members("invite", team.workspace, email=friend.email)
-    invite = friend.members("list-invites").json()["invites"][0]["inviteId"]
-
-    assert stranger.members("list-invites").json()["invites"] == []
-    assert stranger.members("accept-invite", inviteId=invite).status_code == 404
-    assert stranger.members("decline-invite", inviteId=invite).status_code == 404
-    assert len(friend.members("list-invites").json()["invites"]) == 1
-
-
-def test_an_admin_can_cancel_an_invitation_and_send_it_again(team, person, db):
-    friend = person("Friend")
-    team.admin.members("invite", team.workspace, email=friend.email)
-    invite = friend.members("list-invites").json()["invites"][0]["inviteId"]
-
-    cancelled = team.admin.members(
-        "remove", team.workspace, memberId=team.admin.membership_in(team.workspace, friend)["id"]
+            "status": "invited",
+            "is_default": False,
+        },
     )
-    assert cancelled.status_code == 200
-    assert friend.members("accept-invite", inviteId=invite).status_code == 404
-    assert friend.members("list-invites").json()["invites"] == []
-
-    # A cancelled invitation can be sent again, and then accepted.
-    assert team.admin.members("invite", team.workspace, email=friend.email).status_code == 200
-    fresh = friend.members("list-invites").json()["invites"][0]["inviteId"]
-    assert friend.members("accept-invite", inviteId=fresh).status_code == 200
-    assert friend.get("/policies", team.workspace).status_code == 200
+    assert response.is_success
+    return response.json()[0]["id"]
 
 
-def test_declining_removes_the_invitation_and_it_can_be_sent_again(team, person, db):
+def test_an_admin_cannot_grant_access_to_a_pending_invitation_directly(team, person, db):
     friend = person("Friend")
-    team.admin.members("invite", team.workspace, email=friend.email)
-    invite = friend.members("list-invites").json()["invites"][0]
-
-    assert friend.members("decline-invite", inviteId=invite["inviteId"]).json() == {"success": True}
-    assert friend.members("list-invites").json()["invites"] == []
-    assert db.select("workspace_memberships", workspace_id=team.workspace, user_id=friend.id) == []
-
-    assert team.admin.members("invite", team.workspace, email=friend.email).status_code == 200
-    again = friend.members("list-invites").json()["invites"][0]["inviteId"]
-    assert friend.members("accept-invite", inviteId=again).status_code == 200
-
-
-def test_joining_with_a_code_activates_a_pending_invitation(team, person):
-    friend = person("Friend")
-    team.admin.members("invite", team.workspace, email=friend.email, role="admin")
-    invite = friend.members("list-invites").json()["invites"][0]["inviteId"]
-
-    assert friend.join(team.admin.join_code(team.workspace)["code"]).status_code == 200
-
-    workspaces = friend.members("list-workspaces").json()["workspaces"]
-    assert [(row["workspaceId"], row["role"]) for row in workspaces] == [
-        (team.workspace, "reviewer")
-    ]
-    assert friend.members("accept-invite", inviteId=invite).status_code == 409
-
-
-def test_an_admin_cannot_grant_access_to_a_pending_invitation_directly(team, person):
-    friend = person("Friend")
-    team.admin.members("invite", team.workspace, email=friend.email)
+    legacy(team, friend, db)
     membership = team.admin.membership_in(team.workspace, friend)
 
     assert (
@@ -390,31 +265,6 @@ def test_an_admin_cannot_grant_access_to_a_pending_invitation_directly(team, per
         == 409
     )
     assert friend.members("list-workspaces").json()["workspaces"] == []
-
-
-def test_inviting_an_unregistered_email_is_refused_without_creating_an_account(
-    team, db, stack, api
-):
-    email = f"new-{uuid.uuid4().hex[:10]}@example.com"
-
-    response = team.admin.members("invite", team.workspace, email=email, role="member")
-
-    assert response.status_code == 404
-    assert "join code" in response.json()["detail"].lower()
-    assert db.select("workspace_memberships", workspace_id=team.workspace, email=email) == []
-
-    # No passwordless Auth account was pre-created, so the person can still sign up normally.
-    headers = {"apikey": stack.service_key, "Authorization": f"Bearer {stack.service_key}"}
-    users = httpx.get(
-        f"{stack.url}/auth/v1/admin/users", params={"per_page": 1000}, headers=headers, timeout=20
-    ).json()["users"]
-    assert all((user.get("email") or "").lower() != email for user in users)
-
-    signed_up = api.post(
-        "/api/v1/auth/sign-up",
-        json={"email": email, "password": "integration-test-password", "name": "New Teammate"},
-    )
-    assert signed_up.status_code == 200, signed_up.text
 
 
 def test_a_legacy_invited_row_is_not_auto_claimed_on_sign_up(team, person, db):

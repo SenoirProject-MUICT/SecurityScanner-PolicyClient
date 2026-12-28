@@ -1,8 +1,5 @@
 """Error handling (CORS on 500s, PostgREST error mapping) and input validation."""
 
-from types import SimpleNamespace
-from unittest.mock import MagicMock
-
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -15,7 +12,6 @@ from policydesk_api.schemas.policy import ApprovalDecisionInput, PolicyInput
 from policydesk_api.schemas.workspace import WorkspaceAction
 from policydesk_api.services import labels as labels_service
 from policydesk_api.services import review_requests as review_requests_service
-from policydesk_api.services import workspace_members as members_service
 from tests.unit.conftest import make_user
 
 ORIGIN = "http://localhost:5173"
@@ -164,39 +160,3 @@ def test_review_request_non_uuid_returns_404():
             "not-a-uuid",
         )
     assert exc.value.status_code == 404
-
-
-def test_concurrent_duplicate_invite_returns_409(monkeypatch):
-    select_chain = MagicMock()
-    select_chain.select.return_value = select_chain
-    select_chain.eq.return_value = select_chain
-    select_chain.limit.return_value = select_chain
-    select_chain.execute.return_value = SimpleNamespace(data=[])
-
-    insert_chain = MagicMock()
-    insert_chain.select.return_value = insert_chain
-    insert_chain.single.return_value = insert_chain
-    insert_chain.execute.side_effect = _api_error("23505", "duplicate key value")
-
-    table_mock = MagicMock()
-    table_mock.select.side_effect = select_chain.select
-    table_mock.insert.return_value = insert_chain
-
-    admin = MagicMock()
-    admin.table.return_value = table_mock
-
-    monkeypatch.setattr(
-        members_service,
-        "_find_auth_user",
-        lambda _email: {
-            "id": "user-2",
-            "email": "dup@example.com",
-            "email_confirmed_at": "2026-01-01T00:00:00Z",
-        },
-    )
-
-    with pytest.raises(HTTPException) as exc:
-        members_service._invite(
-            admin, "00000000-0000-0000-0000-000000000001", make_user(), "dup@example.com"
-        )
-    assert exc.value.status_code == 409
