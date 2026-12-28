@@ -68,10 +68,11 @@ export function PolicyDetail(props: PolicyDetailProps) {
   const isPhone = useIsMobile()
   const idText = useRef<HTMLElement>(null)
   const idCopy = useCopyText({ target: idText, onCopyChange: (copied) => { if (copied) toast.success('Policy ID copied') } })
+  const menuIdCopy = useCopyText({ onCopyChange: (copied) => { if (copied) toast.success('Policy ID copied') } })
   const linkCopy = useCopyText({ onCopyChange: (copied) => { if (copied) toast.success('Link copied') } })
   function copyValue(kind: 'link' | 'id') {
     if (kind === 'link') void linkCopy.copy(window.location.href)
-    else void idCopy.copy(policy.id)
+    else void menuIdCopy.copy(policy.id)
   }
   const disabled = offline || props.isBusy
   const hasDockAction =
@@ -117,6 +118,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
     <div className={`policy-page${hasDockAction ? ' has-phone-dock' : ''}`}>
       {linkCopy.dialogValue !== null && <CopySelectionDialog value={linkCopy.dialogValue} label="link" title="Link to this policy" onClose={linkCopy.closeDialog} />}
       {idCopy.dialogValue !== null && <CopySelectionDialog value={idCopy.dialogValue} label="policy ID" title="Policy ID" onClose={idCopy.closeDialog} />}
+      {menuIdCopy.dialogValue !== null && <CopySelectionDialog value={menuIdCopy.dialogValue} label="policy ID" title="Policy ID" onClose={menuIdCopy.closeDialog} />}
       {offline && (
         <div className="policy-offline" role="status">
           <WifiOff aria-hidden="true" />
@@ -153,7 +155,7 @@ export function PolicyDetail(props: PolicyDetailProps) {
               {!isPhone && 'Edit'}
             </Button>
           )}
-          <MoreMenu canDelete={canDelete} offline={offline} policy={policy} onCopy={copyValue} showLink={linkCopy.selectMode} showId={idCopy.selectMode} onDuplicate={props.onDuplicate} onDelete={props.onDelete} />
+          <MoreMenu canDelete={canDelete} offline={offline} policy={policy} onCopy={copyValue} showLink={linkCopy.selectMode} showId={menuIdCopy.selectMode} onDuplicate={props.onDuplicate} onDelete={props.onDelete} />
         </div>
       </header>
 
