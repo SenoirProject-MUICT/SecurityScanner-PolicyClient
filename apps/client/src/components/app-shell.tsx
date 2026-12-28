@@ -6,7 +6,7 @@ import { navigationGroups } from '@/constants/navigation'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { usePolicySearch } from '@/components/policy-search'
+import { useWorkspaceSearch } from '@/components/workspace-search'
 import { Search } from 'lucide-react'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
@@ -40,7 +40,7 @@ function AppLayout() {
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === selectedWorkspaceId)
   const routeTitle = getRouteTitle(location.pathname)
   const trail = useBreadcrumbTrail()
-  const search = usePolicySearch()
+  const search = useWorkspaceSearch()
   const topbarSearchRef = useRef<HTMLButtonElement>(null)
   function switchWorkspace(workspaceId: string) {
     // The route blocker can't undo enterWorkspace, so stop before the edit is thrown away.
@@ -85,7 +85,7 @@ function AppLayout() {
             </Breadcrumb>
           </div>
           <div className="topbar-bell"><NotificationBell layout="topbar" workspaceId={selectedWorkspaceId} /></div>
-          <button ref={topbarSearchRef} type="button" className="topbar-search" aria-label="Search policies" onClick={() => search.show()} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
+          <button ref={topbarSearchRef} type="button" className="topbar-search" aria-label="Search Zentra" onClick={() => search.show()} onPointerEnter={search.preload} onFocus={search.preload}><Search aria-hidden="true" strokeWidth={1.75} /></button>
         </header>
         <UpdateDialogs />
         <ScrollArea className="app-panel-scroll-root" viewportClassName="app-panel-scroll" viewportProps={{ style: { overflowX: 'hidden' } }}>
