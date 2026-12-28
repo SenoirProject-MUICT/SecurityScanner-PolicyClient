@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ChevronDown, LockOpen } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { CopyTextField } from '@/components/ui/copy-text-field'
@@ -12,9 +13,7 @@ export function ConnectionNotice({ before }: { before: 'code' | 'owner' | 'sign-
       <p className="mt-px text-pretty text-[var(--text-secondary)]">{before === 'code'
         ? 'Others on this network can read the code and the password you choose next.'
         : 'Others on this network can read your password and everything you open.'}</p>
-      <CollapsibleTrigger className="group mt-0.5 inline-flex min-h-11 items-center gap-[5px] text-[13px] font-medium underline decoration-[var(--border-control)] underline-offset-3 sm:min-h-[30px]">
-        What you can do <ChevronDown aria-hidden="true" className="size-3.5 group-aria-expanded:rotate-180" />
-      </CollapsibleTrigger>
+      <ConnectionHelpTrigger>What you can do</ConnectionHelpTrigger>
       <CollapsibleContent className="py-1 text-[var(--text-secondary)]">
         {before === 'sign-in' ? <ul className="list-disc space-y-1 pl-4">
           <li>Use a password you don’t use anywhere else.</li>
@@ -28,4 +27,10 @@ export function ConnectionNotice({ before }: { before: 'code' | 'owner' | 'sign-
       </CollapsibleContent>
     </div>
   </Collapsible>
+}
+
+export function ConnectionHelpTrigger({ children }: { children: ReactNode }) {
+  return <CollapsibleTrigger className="group mt-0.5 inline-flex min-h-11 items-center gap-[5px] text-[13px] font-medium text-[var(--text-primary)] underline decoration-[var(--border-control)] underline-offset-3 sm:min-h-[30px]">
+    {children} <ChevronDown aria-hidden="true" className="size-3.5 group-aria-expanded:rotate-180" />
+  </CollapsibleTrigger>
 }

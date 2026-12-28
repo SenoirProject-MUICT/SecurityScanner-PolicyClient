@@ -17,7 +17,6 @@ import { InviteLinkField } from '@/components/workspace/invite-link-field'
 import {
   createIdempotencyKey,
   getApiErrorMeta,
-  isPlainHttpEnvironment,
   rateLimitWaitText,
 } from '@/libs/auth/account-proofs'
 import { emailStatusTips, getProviderSpec } from '@/libs/platform/email'
@@ -43,7 +42,6 @@ export default function AdminPasswordResetsSection() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const emailQuery = usePlatformEmail()
-  const plainHttp = isPlainHttpEnvironment()
 
   const [targetEmail, setTargetEmail] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')

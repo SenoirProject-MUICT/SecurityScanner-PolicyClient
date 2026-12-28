@@ -1,6 +1,6 @@
-import { CircleHelp, LockKeyhole, LockOpen, Monitor } from 'lucide-react'
+import { Copy, KeyRound, LockKeyhole, LockOpen, Mail, Monitor } from 'lucide-react'
 import { CopyTextField } from '@/components/ui/copy-text-field'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { FeatureStatusRow } from '@/components/settings/feature-status-row'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { StateView } from '@/components/state-view/state-view'
 import { ADDRESS_COMMAND, isUnencryptedPage, UNENCRYPTED_OWNER_TEXT } from '@/libs/platform/connection'
@@ -16,10 +16,10 @@ const certificateNotes = {
 }
 
 const disabledFeatures = [
-  ['API keys', 'API keys need encryption. Until then, Zentra refuses them.'],
-  ['Email', 'Email needs encryption, so the key of your email service stays secret.'],
-  ['Copy buttons', 'Browsers block copying here. Use “Select text” instead.'],
-]
+  [KeyRound, 'API keys', 'API keys need encryption. Until then, Zentra refuses them.'],
+  [Mail, 'Email', 'Email needs encryption, so the key of your email service stays secret.'],
+  [Copy, 'Copy buttons', 'Browsers block copying here. Use “Select text” instead.'],
+] as const
 
 export default function AdminServerSection() {
   const server = usePlatformServer()
@@ -51,28 +51,22 @@ export default function AdminServerSection() {
         </div>}
       </SettingsRow>
       {unencrypted && <SettingsRow label="Off until then" help="These come back by themselves once Zentra is encrypted.">
-        <ul className="grid w-full gap-2 text-sm">
-          {disabledFeatures.map(([name, tip]) => <li key={name} className="flex items-center gap-1.5">
-            {name}
-            <Tooltip>
-              <TooltipTrigger className="inline-flex min-h-6 items-center rounded text-muted-foreground" aria-label={`Why can’t I use ${name}?`}>
-                <CircleHelp className="size-3.5" aria-hidden="true" />
-              </TooltipTrigger>
-              <TooltipContent>{tip}</TooltipContent>
-            </Tooltip>
-            <span className="ml-auto text-muted-foreground">Can’t use</span>
-          </li>)}
+        <ul className="fsr-list w-full">
+          {disabledFeatures.map(([Icon, name, tip]) => <FeatureStatusRow key={name}
+            icon={<Icon strokeWidth={1.75} />} name={name} status="cant-use" tip={tip} />)}
         </ul>
       </SettingsRow>}
       <SettingsRow rowId="zentra-address" label="Zentra address" help={data.installKind === 'trial' ? 'What you open in the browser.' : 'What people open in the browser.'}>
-        <CopyTextField value={data.appUrl} label="address" />
+        <div className="grid w-full min-w-0 gap-1.5">
+          <CopyTextField value={data.appUrl} label="address" />
+          {address !== data.appUrl && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+            You opened Zentra at {address}. Links that Zentra makes use the address above.
+          </p>}
+        </div>
       </SettingsRow>
       <SettingsRow rowId="api-address" label="API address" help="What your tools connect to.">
         <CopyTextField value={data.apiUrl} label="address" />
       </SettingsRow>
-      {address !== data.appUrl && <p className="mt-3 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-        You opened Zentra at {address}. Links that Zentra makes use the address above.
-      </p>}
     </>}
   </>
 }

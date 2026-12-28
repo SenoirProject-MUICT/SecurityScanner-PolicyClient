@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ConnectionHelpTrigger } from '@/components/connection-notice'
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { CopyTextField } from '@/components/ui/copy-text-field'
 import { isCompanyServer } from '@/libs/setup/install'
 import { SetupFrame } from './setup-frame'
@@ -28,9 +28,9 @@ export function SetupUnreachable({ retrying, onRetry }: { retrying: boolean; onR
         {stillOffline && 'Still no answer. Ask the person who looks after your Zentra server.'}
       </div>
       <Collapsible className="mt-3">
-        <CollapsibleTrigger className="setup-link">I look after the server<ChevronDown aria-hidden="true" className="size-3.5" /></CollapsibleTrigger>
+        <ConnectionHelpTrigger>I look after the server</ConnectionHelpTrigger>
         <CollapsibleContent>
-          <div className="setup-help grid gap-2">
+          <div className="grid gap-2 py-1 text-[13.5px] leading-normal text-[var(--text-secondary)]">
             <p>See what is running:</p>
             <CopyTextField label="command" value="sudo zentra status" />
             <p>Start Zentra:</p>

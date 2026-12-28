@@ -29,7 +29,11 @@ test.describe('unencrypted address', () => {
     await expect(dialog.getByText('http://company.example', { exact: true })).toBeVisible()
     await expect(dialog.getByText('http://company.example/api/v1', { exact: true })).toBeVisible()
     await expect(dialog.getByText('Not encrypted', { exact: true })).toBeVisible()
-    await expect(dialog.getByText(/You opened Zentra at http:\/\/zentra\.test/)).toBeVisible()
+    const alternateAddress = /You opened Zentra at http:\/\/zentra\.test/
+    await expect(dialog.locator('#settings-row-zentra-address').getByText(alternateAddress)).toBeVisible()
+    const emailStatus = dialog.getByRole('button', { name: 'Email: Can’t use' })
+    await emailStatus.click()
+    await expect(page.getByRole('tooltip')).toHaveText('Email needs encryption, so the key of your email service stays secret.')
   })
 })
 
