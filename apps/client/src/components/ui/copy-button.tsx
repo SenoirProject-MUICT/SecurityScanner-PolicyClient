@@ -1,8 +1,9 @@
+import { useCopyText } from '@/libs/hooks/use-copy-text'
 import type { ComponentProps, RefObject } from 'react'
 import { CheckIcon, CopyIcon, TextSelect } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
-import { CopySelectionDialog, CopySelectionHint, useCopyText } from './copy-selection'
+import { CopySelectionDialog, CopySelectionHint } from './copy-selection'
 
 type ButtonProps = ComponentProps<typeof Button>
 
@@ -38,7 +39,7 @@ export function CopyButton({
   }
 
   return <>
-    <Button type="button" {...props} size={size} data-slot="copy-button" onClick={handleClick}
+    <Button type="button" {...props} size={size} data-slot="copy-button" data-copied={copied || undefined} onClick={handleClick}
       aria-label={control.selectMode ? selectLabel : copied && copiedLabel ? copiedLabel : props['aria-label']}
       title={control.selectMode ? selectLabel : props.title}>
       <AnimatePresence mode="wait" initial={false}>

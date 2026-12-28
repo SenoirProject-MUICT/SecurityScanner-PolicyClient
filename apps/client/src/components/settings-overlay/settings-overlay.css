@@ -56,6 +56,11 @@
 .so-section-head h2:focus { outline: none; }
 .so-section-head p { margin: 4px 0 28px; color: var(--text-muted); font-size: 14px; }
 .so-content-inner .settings-row { grid-template-columns: 200px minmax(0, 1fr); }
+.so-content-inner .so-server-failed { min-height: 0; align-items: flex-start; gap: 0; padding: 24px 0; text-align: left; }
+.so-server-failed .state-view-media { display: none; }
+.so-server-failed .state-view-header { align-items: flex-start; gap: 4px; }
+.so-server-failed .state-view-title { font-size: 15px; }
+.so-server-failed .state-view-actions { margin-top: 14px; }
 .so-lede { margin: -16px 0 24px; color: var(--text-muted); font-size: 14px; }
 .so-link { color: var(--text-primary); text-underline-offset: 3px; }
 .so-tabular { font-variant-numeric: tabular-nums; }

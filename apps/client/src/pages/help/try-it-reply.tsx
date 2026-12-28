@@ -1,4 +1,5 @@
-import { CopySelectionDialog, useCopyText } from '@/components/ui/copy-selection'
+import { useCopyText } from '@/libs/hooks/use-copy-text'
+import { CopySelectionDialog } from '@/components/ui/copy-selection'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'

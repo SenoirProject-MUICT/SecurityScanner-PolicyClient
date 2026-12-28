@@ -1,5 +1,6 @@
+import { useCopyText } from '@/libs/hooks/use-copy-text'
 import { toast } from 'sonner'
-import { CopySelectionDialog, useCopyText } from '@/components/ui/copy-selection'
+import { CopySelectionDialog } from '@/components/ui/copy-selection'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
@@ -93,7 +94,9 @@ export function PolicyDetail(props: PolicyDetailProps) {
     onRetrySettings: props.onRetrySettings,
     onRetryHistory: props.onRetryHistory,
     onCopyId: () => copyValue('id'),
-    policyIdCopy: { target: idText, selectMode: idCopy.selectMode, selected: idCopy.selected },
+    policyIdTarget: idText,
+    selectPolicyId: idCopy.selectMode,
+    policyIdSelected: idCopy.selected,
   }
 
   return (

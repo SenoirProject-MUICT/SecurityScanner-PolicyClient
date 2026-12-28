@@ -1,10 +1,9 @@
 import { CircleHelp, LockKeyhole, LockOpen, Monitor } from 'lucide-react'
 import { CopyTextField } from '@/components/ui/copy-text-field'
-import { addressCommand, unencryptedOwnerText } from '@/components/connection-notice'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SettingsRow } from '@/components/settings/settings-row'
 import { StateView } from '@/components/state-view/state-view'
-import { isUnencryptedPage } from '@/libs/platform/connection'
+import { ADDRESS_COMMAND, isUnencryptedPage, UNENCRYPTED_OWNER_TEXT } from '@/libs/platform/connection'
 import { usePlatformServer } from '@/libs/platform/hooks'
 import { SectionHeader } from '../../section-header'
 import { sectionById } from '../../sections'
@@ -26,25 +25,26 @@ export default function AdminServerSection() {
   const server = usePlatformServer()
   const address = window.location.origin
   const unencrypted = isUnencryptedPage()
+  const loopbackHttp = window.location.protocol === 'http:' && !unencrypted
   const data = server.data
   const certificate = data?.connection && data.connection !== 'http' ? certificateNotes[data.connection] : null
 
   return <>
     <SectionHeader section={sectionById('admin-server')} />
     {!data ? server.isError ? (
-      <StateView kind="error" size="section" headingLevel={3} illustration={false} className="[&_.state-view-media]:hidden"
+      <StateView kind="error" size="section" headingLevel={3} illustration={false} className="so-server-failed"
         title="Couldn’t load the server details" description="Check your connection and try again."
         action={{ label: 'Try again', busy: server.isFetching, onClick: () => void server.refetch() }} />
     ) : <div className="so-skeleton" aria-busy="true"><span className="sr-only">Loading</span><i /><i /><i /></div> : <>
       <SettingsRow label="Connection">
         {unencrypted ? <div className="grid gap-2 text-sm text-muted-foreground">
           <span className="flex items-center gap-1.5 font-semibold text-[var(--warning-text)]"><LockOpen className="size-4" aria-hidden="true" />Not encrypted</span>
-          <p>{unencryptedOwnerText}</p>
+          <p>{UNENCRYPTED_OWNER_TEXT}</p>
           <p>To turn on encryption, run this on the server:</p>
-          <CopyTextField value={addressCommand} label="command" />
-        </div> : data.installKind === 'trial' ? <div className="grid gap-1 text-sm text-muted-foreground">
+          <CopyTextField value={ADDRESS_COMMAND} label="command" />
+        </div> : data.installKind === 'trial' || loopbackHttp ? <div className="grid gap-1 text-sm text-muted-foreground">
           <span className="flex items-center gap-1.5 font-semibold text-foreground"><Monitor className="size-4" aria-hidden="true" />This computer only</span>
-          <p>Nobody else can open this Zentra.</p>
+          {data.installKind === 'trial' && <p>Nobody else can open this Zentra.</p>}
         </div> : <div className="grid gap-1 text-sm text-muted-foreground">
           <span className="flex items-center gap-1.5 font-semibold text-[var(--success-text)]"><LockKeyhole className="size-4" aria-hidden="true" />Encrypted</span>
           {certificate && <p>{certificate}</p>}

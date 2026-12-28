@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ArrowUpCircle, TriangleAlert, LoaderCircle, LockOpen } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { unencryptedOwnerText } from '@/components/connection-notice'
 import { Button } from '@/components/ui/button'
-import { isUnencryptedPage } from '@/libs/platform/connection'
+import { isUnencryptedPage, UNENCRYPTED_OWNER_TEXT } from '@/libs/platform/connection'
 import { usePlatformRole } from '@/libs/platform/hooks'
 import { useAuth } from '@/stores/auth-store'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -224,7 +223,7 @@ function UnencryptedCard({ storageKey, layout, onCloseDrawer }: { storageKey: st
 
   const card = <aside className="shell-card" aria-label="Not encrypted">
     <h4 className="flex items-center gap-1.5 text-[var(--warning-text)]"><LockOpen aria-hidden="true" className="size-4 shrink-0" />Not encrypted</h4>
-    <p>{unencryptedOwnerText}</p>
+    <p>{UNENCRYPTED_OWNER_TEXT}</p>
     <div className="shell-card-actions is-split">
       <Button type="button" variant="outline" size="sm" onClick={showSettings}>Show me how</Button>
       <button type="button" className="shell-card-link" onClick={dismiss}>Got it</button>

@@ -6,9 +6,13 @@ import { enterSetupCode, openSetup } from '../support/setup'
 
 test.skip(({ mode }) => mode !== 'mock', 'Uses the mock client at local and company addresses.')
 
-test('localhost setup has no warning @regression', async ({ page }) => {
+test('localhost setup and sign-in have no warning @regression', async ({ page }) => {
   await openSetup(page)
   await expect(page.getByRole('heading', { name: 'Enter your setup code' })).toBeVisible()
+  await expect(page.getByText('Not encrypted', { exact: true })).toHaveCount(0)
+  await page.evaluate(() => localStorage.setItem('zentra.mock.setup', 'done'))
+  await page.goto('/login')
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
   await expect(page.getByText('Not encrypted', { exact: true })).toHaveCount(0)
 })
 
@@ -53,6 +57,20 @@ test.describe('unencrypted company address', () => {
     await page.reload()
     await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Got it', exact: true })).toHaveCount(0)
+
+    await page.evaluate(() => {
+      const authKey = 'policy-desk.mock-auth.v1'
+      const workspacesKey = 'policy-desk.mock-workspaces.v1'
+      const previous = JSON.parse(localStorage.getItem(authKey) ?? '{}')
+      const account = { ...previous, id: 'another-platform-owner' }
+      const workspace = JSON.parse(localStorage.getItem(workspacesKey) ?? '{}')
+      workspace.members = workspace.members.map((member: { userId: string }) =>
+        member.userId === previous.id ? { ...member, userId: account.id } : member)
+      localStorage.setItem(authKey, JSON.stringify(account))
+      localStorage.setItem(workspacesKey, JSON.stringify(workspace))
+    })
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Got it', exact: true })).toBeVisible()
 
     const otherAddress = 'http://other-zentra.test'
     await serveCompanyAddress(page, otherAddress)

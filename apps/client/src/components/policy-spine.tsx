@@ -53,7 +53,9 @@ export type PolicySpineProps = {
   onRetrySettings: () => void
   onRetryHistory: () => void
   onCopyId: () => void
-  policyIdCopy: { target: React.RefObject<HTMLElement | null>; selectMode: boolean; selected: boolean }
+  policyIdTarget: React.RefObject<HTMLElement | null>
+  selectPolicyId: boolean
+  policyIdSelected: boolean
   /** Show workflow action buttons inside the spine nodes (desktop). Phone uses the bottom dock. */
   showNodeActions?: boolean
   /** Include the "now" block at the top (desktop). Phone renders a compact summary under the byline. */
@@ -131,7 +133,9 @@ export function PolicySpine({
   onRetrySettings,
   onRetryHistory,
   onCopyId,
-  policyIdCopy,
+  policyIdTarget,
+  selectPolicyId,
+  policyIdSelected,
   showNodeActions = true,
   showNow = true,
   showFacts = true,
@@ -537,19 +541,19 @@ export function PolicySpine({
           <div>
             <div className="policy-facts-k">Policy ID</div>
             <div className="policy-facts-id">
-              <code ref={policyIdCopy.target} title={policy.id} className="select-text [overflow-wrap:anywhere]">{policy.id}</code>
+              <code ref={policyIdTarget} title={policy.id} className="select-text [overflow-wrap:anywhere]">{policy.id}</code>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={policyIdCopy.selectMode ? 'Select text' : 'Copy policy ID'}
-                title={policyIdCopy.selectMode ? 'Select text' : undefined}
+                aria-label={selectPolicyId ? 'Select text' : 'Copy policy ID'}
+                title={selectPolicyId ? 'Select text' : undefined}
                 onClick={onCopyId}
               >
-                {policyIdCopy.selectMode ? <TextSelect aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                {selectPolicyId ? <TextSelect aria-hidden="true" /> : <Copy aria-hidden="true" />}
               </Button>
             </div>
-            <CopySelectionHint label="policy ID" selected={policyIdCopy.selected} />
+            <CopySelectionHint label="policy ID" selected={policyIdSelected} />
           </div>
         </div>
       )}

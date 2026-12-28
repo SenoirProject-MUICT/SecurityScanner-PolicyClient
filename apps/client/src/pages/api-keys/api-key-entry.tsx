@@ -1,4 +1,5 @@
-import { CopySelectionDialog, useCopyText } from '@/components/ui/copy-selection'
+import { useCopyText } from '@/libs/hooks/use-copy-text'
+import { CopySelectionDialog } from '@/components/ui/copy-selection'
 import { useState } from 'react'
 import { Ban, Clock, Copy, MoreHorizontal, TextSelect, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'

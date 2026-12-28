@@ -1,4 +1,5 @@
-import { CopySelectionDialog, useCopyText } from '@/components/ui/copy-selection'
+import { useCopyText } from '@/libs/hooks/use-copy-text'
+import { CopySelectionDialog } from '@/components/ui/copy-selection'
 import type { MouseEvent, ReactNode } from 'react'
 import { Link2, TextSelect } from 'lucide-react'
 import { Link } from 'react-router'

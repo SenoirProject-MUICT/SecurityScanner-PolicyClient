@@ -27,20 +27,31 @@ for (const phone of [false, true]) {
 test.describe('a link that is not displayed', () => {
   test.use({ baseURL: companyHttp })
 
-  test('opens the help link in a small window and selects it @regression', async ({ page }) => {
-    await serveCompanyAddress(page, companyHttp)
-    await page.goto('/help/api')
-    await page.getByRole('link', { name: 'Select text', exact: true }).first().click()
+  for (const phone of [false, true]) {
+    test(`opens the help link in a small window and selects it @regression${phone ? ' @mobile' : ''}`, async ({ page }) => {
+      if (phone) await page.setViewportSize({ width: 390, height: 844 })
+      await serveCompanyAddress(page, companyHttp)
+      await page.goto('/help/api')
+      await page.getByRole('link', { name: 'Select text', exact: true }).first().click()
 
-    const dialog = page.getByRole('dialog', { name: 'Link to this section' })
-    const field = dialog.getByRole('textbox', { name: 'link' })
-    await expect(field).toHaveValue(/http:\/\/zentra\.test\/help\/api#.+/)
-    await expect.poll(() => field.evaluate((target: HTMLTextAreaElement) =>
-      target.value.slice(target.selectionStart, target.selectionEnd))).toMatch(/^http:\/\/zentra\.test\/help\/api#.+/)
-    await expect(dialog.getByRole('status')).toContainText('The link is selected.')
-    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
-    await expect(dialog).toBeHidden()
-  })
+      const dialog = page.getByRole('dialog', { name: 'Link to this section' })
+      const field = dialog.getByRole('textbox', { name: 'link' })
+      await expect(field).toHaveValue(/http:\/\/zentra\.test\/help\/api#.+/)
+      await expect.poll(() => field.evaluate((target: HTMLTextAreaElement) =>
+        target.value.slice(target.selectionStart, target.selectionEnd))).toMatch(/^http:\/\/zentra\.test\/help\/api#.+/)
+      await expect(dialog.getByRole('status')).toContainText(phone
+        ? 'The link is selected. Touch and hold it, then tap Copy.'
+        : 'The link is selected. Press Ctrl+C, or ⌘C on a Mac.')
+      if (phone) {
+        await expect.poll(async () => {
+          const bounds = await dialog.boundingBox()
+          return bounds ? Math.round(bounds.y + bounds.height) : null
+        }).toBe(844)
+      }
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+      await expect(dialog).toBeHidden()
+    })
+  }
 })
 
 test.describe('an encrypted page', () => {
