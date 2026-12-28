@@ -144,3 +144,8 @@ export function canAccessTrainingData(role: WorkspaceRole | null | undefined): b
 export function canReadAuditLog(role: WorkspaceRole | null | undefined): boolean {
   return isWriter(role)
 }
+
+/** Exporting workspace policies to a Markdown file: security admins and the owner. */
+export function canExportPolicies(role: WorkspaceRole | null | undefined): boolean {
+  return isWriter(role)
+}

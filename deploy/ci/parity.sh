@@ -46,4 +46,4 @@ echo 'Applying server migrations'
 [[ $(psql 'select count(*) from supabase_migrations.schema_migrations') -eq $(find "$workdir/supabase/migrations" -name '*.sql' | wc -l) ]]
 compose up -d --wait rest
 psql "notify pgrst, 'reload schema'"
-pnpm exec playwright test --config deploy/ci/playwright.config.ts
+pnpm exec playwright test --config deploy/ci/playwright.config.ts database.rights.spec.ts

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { ApiError } from '@/libs/api/client'
+import { saveBlob } from '@/libs/api/download'
 import { activeFilters, apiQuery, type AuditFilters } from '@/libs/audit-log/filters'
 import { auditKey, useAuditCount } from '@/libs/audit-log/hooks'
 import { auditRepository } from '@/libs/audit-log/index'
@@ -46,14 +47,7 @@ export function DownloadBox({ disabled, onChangeFilters, ...props }: Props) {
 }
 
 function save(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  document.body.append(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  saveBlob(blob, name)
 }
 
 const failure = (error: Error) => {
