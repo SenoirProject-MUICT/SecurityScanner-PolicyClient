@@ -121,6 +121,52 @@ test.describe('Overview states', () => {
     await expect(scans).not.toContainText('Connect GitHub to see scans')
   })
 
+  test('no GitHub with failing scans shows scan error and retry instead of Connect GitHub @regression', async ({ page }) => {
+    await openOverview(page, {
+      overviewScenario: 'no-github',
+      storage: { [MOCK_KEYS.repositories]: '{}' },
+      session: { 'mock-fail:overview-dates': '1' },
+    })
+
+    const scans = page.locator('.ov-scans')
+    await expect(scans).toContainText('Scans could not load.')
+    await expect(scans.getByRole('button', { name: 'Try again' })).toBeVisible()
+    await expect(scans).not.toContainText('Connect GitHub to see scans')
+  })
+
+  test('no scanner set up with failing scans shows scan error and retry instead of No scans yet @regression', async ({ page }) => {
+    await openOverview(page, {
+      overviewScenario: 'no-scans',
+      session: { 'mock-fail:overview-dates': '1' },
+    })
+
+    const scans = page.locator('.ov-scans')
+    await expect(scans).toContainText('Scans could not load.')
+    await expect(scans.getByRole('button', { name: 'Try again' })).toBeVisible()
+    await expect(scans).not.toContainText('No scans yet')
+  })
+
+  test('unavailable workspace settings shows error and retry instead of No policies yet when only policy is pending @regression', async ({ page }) => {
+    const seed = buildMockSeed('rich')
+    const pendingOnly = (JSON.parse(seed.storage[MOCK_KEYS.policies]) as Array<Record<string, unknown>>)
+      .filter((item) => item.id === 'shared-policy-vendor')
+    expect(pendingOnly).toHaveLength(1)
+
+    await openOverview(page, {
+      storage: { [MOCK_KEYS.policies]: JSON.stringify(pendingOnly) },
+      session: { 'mock-fail:workspace-settings': '1' },
+    })
+
+    const policies = page.locator('.ov-policies')
+    await expect(policies.locator('h2')).toContainText('1')
+    await expect(policies).toContainText('Policy approval settings could not load.')
+    await expect(policies).not.toContainText('No policies yet')
+
+    await page.evaluate(() => sessionStorage.removeItem('mock-fail:workspace-settings'))
+    await policies.getByRole('button', { name: 'Try again' }).click()
+    await expect(policies).toContainText('Waiting for approval')
+  })
+
   test('loading state shows skeletons with Loading your overview status @regression', async ({ page }) => {
     await seedOverview(page, { session: { 'mock-delay:overview-now': '1200', 'mock-delay:overview-dates': '1200' } })
     await expect(page.locator('.overview-page').getByRole('status')).toContainText(/Loading your overview/i)

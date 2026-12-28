@@ -148,7 +148,7 @@ export function OverviewPage() {
     refetch: refetchPolicies,
     create,
   } = usePolicies()
-  const { reviewEnabled, reviewStatus } = useWorkspaceSettings()
+  const { reviewEnabled, reviewStatus, refetch: refetchSettings } = useWorkspaceSettings()
   const reviewOn = Boolean(reviewEnabled)
 
   const timeZone = useMemo(() => getBrowserTimeZone(), [])
@@ -274,6 +274,7 @@ export function OverviewPage() {
     void refetchNow()
     void refetchDates()
     void refetchPolicies()
+    void refetchSettings()
   }
 
   // Push history entries so Back returns to the previous date range.
@@ -335,7 +336,7 @@ export function OverviewPage() {
     )
   }
 
-  const partialError = Boolean(nowError || datesError || policiesError)
+  const partialError = Boolean(nowError || datesError || policiesError || reviewStatus === 'unavailable')
   const subtitle = (() => {
     if (nowLoading && !nowData) return null
     if (isReviewer) return 'You can read everything here. Nothing needs you.'
@@ -353,8 +354,9 @@ export function OverviewPage() {
     (repo) => repo.scanner.status !== 'not_set_up' || repo.scanner.last_run !== null,
   )
   const hasRetainedScans = Boolean(datesData && (datesData.scans.total > 0 || datesData.scans.untrusted_count > 0))
-  const showConnectGithub = Boolean(nowData) && !hasGithub && !hasRetainedScans
-  const hasNoScansYet = hasGithub && !hasAnyScannerSetUp && !hasRetainedScans
+  const datesConfirmedEmpty = Boolean(datesData && !datesError && !hasRetainedScans)
+  const showConnectGithub = Boolean(nowData) && !hasGithub && datesConfirmedEmpty
+  const hasNoScansYet = hasGithub && !hasAnyScannerSetUp && datesConfirmedEmpty
 
   const visibleNeeds = showAllNeeds ? needRows : needRows.slice(0, MAX_NEEDS_VISIBLE)
   const hiddenNeedsCount = Math.max(0, needRows.length - MAX_NEEDS_VISIBLE)
@@ -415,7 +417,18 @@ export function OverviewPage() {
       </div>
 
       <div className="ov-block-body">
-        {showConnectGithub ? (
+        {datesLoading && !datesData ? (
+          <div aria-hidden="true">
+            <Skeleton className="ov-skel-sub" />
+            <Skeleton className="ov-skel-chart" />
+          </div>
+        ) : datesError && !datesData ? (
+          <StateNotice
+            kind="error"
+            message="Scans could not load."
+            action={{ label: 'Try again', onClick: () => void refetchDates() }}
+          />
+        ) : showConnectGithub ? (
           <StateView
             kind="empty"
             size="section"
@@ -441,17 +454,6 @@ export function OverviewPage() {
                   : withWorkspaceId('/repositories', workspaceId),
               }
               : undefined}
-          />
-        ) : datesLoading && !datesData ? (
-          <div aria-hidden="true">
-            <Skeleton className="ov-skel-sub" />
-            <Skeleton className="ov-skel-chart" />
-          </div>
-        ) : datesError && !datesData ? (
-          <StateNotice
-            kind="error"
-            message="Scans could not load."
-            action={{ label: 'Try again', onClick: () => void refetchDates() }}
           />
         ) : datesData ? (
           <ScansContent
@@ -593,6 +595,12 @@ export function OverviewPage() {
           kind="error"
           message="Policies could not load."
           action={{ label: 'Try again', onClick: () => void refetchPolicies() }}
+        />
+      ) : reviewStatus === 'unavailable' ? (
+        <StateNotice
+          kind="error"
+          message="Policy approval settings could not load."
+          action={{ label: 'Try again', onClick: () => void refetchSettings() }}
         />
       ) : (
         <PoliciesChart parts={policyParts} workspaceId={workspaceId} />
@@ -846,9 +854,18 @@ function ScansContent({
   const startedDate = dayStart(range.workspace_started_date)
   const startedLabel = startedDate ? shortDay(startedDate, now) : range.workspace_started_date
 
+  const refreshErrorNotice = error ? (
+    <StateNotice
+      kind="error"
+      message={error.message}
+      action={{ label: 'Try again', onClick: error.onRetry }}
+    />
+  ) : null
+
   if (range.before_workspace_start) {
     return (
       <>
+        {refreshErrorNotice}
         <p className="ov-none">
           <StatusLabel kind="off">{`Before ${workspaceName} started, ${startedLabel}`}</StatusLabel>
         </p>
@@ -862,6 +879,7 @@ function ScansContent({
   if (scans.total === 0) {
     return (
       <>
+        {refreshErrorNotice}
         <p className="ov-none">
           <StatusLabel kind="off">
             {scans.untrusted_count > 0 ? 'No confirmed scans on these dates' : 'No scans on these dates'}
@@ -925,6 +943,7 @@ function ScansContent({
     }))
     return (
       <>
+        {refreshErrorNotice}
         <ChartLegend label="Scans totals" items={legendItems} />
         <ul className="ov-fs">
           {scans.recent.map((item) => (
