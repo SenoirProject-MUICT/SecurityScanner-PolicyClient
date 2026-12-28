@@ -1,5 +1,7 @@
+import { useCopyText } from '@/libs/hooks/use-copy-text'
+import { CopySelectionDialog } from '@/components/ui/copy-selection'
 import { useState } from 'react'
-import { Ban, Clock, Copy, MoreHorizontal, RefreshCw } from 'lucide-react'
+import { Ban, Clock, Copy, MoreHorizontal, TextSelect, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -54,15 +56,13 @@ export function ApiKeyEntry({
   const info = describeApiKey(apiKey, now)
   const creator = resolveCreatorName(apiKey.createdBy, memberNames)
 
-  async function copyPrefix() {
-    try {
-      await navigator.clipboard.writeText(apiKey.prefix)
-      toast.success('Copied prefix', { description: apiKey.prefix })
-    } catch {
-      toast.error('Could not copy prefix. Select it and copy manually.')
-    } finally {
-      setSheetOpen(false)
-    }
+  const prefixCopy = useCopyText({ onCopyChange: (copied) => {
+    if (copied) toast.success('Copied prefix', { description: apiKey.prefix })
+  } })
+  const CopyIcon = prefixCopy.selectMode ? TextSelect : Copy
+  function copyPrefix() {
+    setSheetOpen(false)
+    void prefixCopy.copy(apiKey.prefix)
   }
 
   const creatorNode = creator.unavailable ? (
@@ -142,8 +142,8 @@ export function ApiKeyEntry({
                       </span>
                     </button>
                     <button type="button" className="api-key-menu-row" onClick={() => void copyPrefix()}>
-                      <Copy aria-hidden="true" />
-                      <span>Copy prefix</span>
+                      <CopyIcon aria-hidden="true" />
+                      <span>{prefixCopy.selectMode ? 'Select text' : 'Copy prefix'}</span>
                       <span className="api-key-menu-end">{apiKey.prefix}</span>
                     </button>
                     <div className="my-1 border-t border-(--border-subtle)" />
@@ -190,8 +190,8 @@ export function ApiKeyEntry({
                   </span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void copyPrefix()}>
-                  <Copy aria-hidden="true" />
-                  <span>Copy prefix</span>
+                  <CopyIcon aria-hidden="true" />
+                  <span>{prefixCopy.selectMode ? 'Select text' : 'Copy prefix'}</span>
                   <span className="ml-auto font-mono text-xs text-muted-foreground">{apiKey.prefix}</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -249,6 +249,8 @@ export function ApiKeyEntry({
           <span>{info.staleMessage}</span>
         </p>
       )}
+      {prefixCopy.dialogValue !== null && <CopySelectionDialog value={prefixCopy.dialogValue} label="start of the key"
+        title="Start of this API key" onClose={prefixCopy.closeDialog} />}
     </li>
   )
 }

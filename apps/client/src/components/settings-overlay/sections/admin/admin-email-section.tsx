@@ -209,7 +209,7 @@ function EmailBody({
           </ul>
           <EmailFeatureRows available={false} reason="https_required" audience="owner" indented />
           <p className="em-http-note">
-            To set up HTTPS, run <code className="adm-code">sudo zentra address</code> on the server.
+            To turn on encryption, run <code className="adm-code">sudo zentra address</code> on the server.
           </p>
           {activeService && (
             <div className="em-actions">
@@ -236,7 +236,7 @@ function EmailBody({
           <div className="em-group">
             <div className="em-group-head">
               <h3>Saved services</h3>
-              <p>Saved services can be deleted over http, but changing or testing them needs HTTPS.</p>
+              <p>Saved services can be deleted over http, but changing or testing them needs encryption.</p>
             </div>
             <ul className="em-saved-list">
               {otherServices.map((service) => (

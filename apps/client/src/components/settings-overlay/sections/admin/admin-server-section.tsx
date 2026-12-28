@@ -1,19 +1,72 @@
-import { CopyButton } from '@/components/ui/copy-button'
+import { Copy, KeyRound, LockKeyhole, LockOpen, Mail, Monitor } from 'lucide-react'
+import { CopyTextField } from '@/components/ui/copy-text-field'
+import { FeatureStatusRow } from '@/components/settings/feature-status-row'
 import { SettingsRow } from '@/components/settings/settings-row'
-import { apiBaseUrl } from '@/libs/api/client'
-import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
+import { StateView } from '@/components/state-view/state-view'
+import { ADDRESS_COMMAND, isUnencryptedPage, UNENCRYPTED_OWNER_TEXT } from '@/libs/platform/connection'
+import { usePlatformServer } from '@/libs/platform/hooks'
 import { SectionHeader } from '../../section-header'
 import { sectionById } from '../../sections'
 
+const certificateNotes = {
+  auto: 'The certificate renews by itself.',
+  files: 'Your company’s own certificate.',
+  own: 'Zentra’s own certificate. Browsers show a warning the first time.',
+  proxy: 'Your company’s proxy takes care of it.',
+}
+
+const disabledFeatures = [
+  [KeyRound, 'API keys', 'API keys need encryption. Until then, Zentra refuses them.'],
+  [Mail, 'Email', 'Email needs encryption, so the key of your email service stays secret.'],
+  [Copy, 'Copy buttons', 'Browsers block copying here. Use “Select text” instead.'],
+] as const
+
 export default function AdminServerSection() {
-  const address = new URL(apiBaseUrl, window.location.origin).href
-  const isProd = useRuntimeModeStore((state) => state.isProd)
+  const server = usePlatformServer()
+  const address = window.location.origin
+  const unencrypted = isUnencryptedPage()
+  const loopbackHttp = window.location.protocol === 'http:' && !unencrypted
+  const data = server.data
+  const certificate = data?.connection && data.connection !== 'http' ? certificateNotes[data.connection] : null
+
   return <>
     <SectionHeader section={sectionById('admin-server')} />
-    <SettingsRow rowId="api-address" label="API address" help={isProd ? 'This is where Zentra sends requests.' : 'Your demo data stays in this browser.'}>
-      {isProd
-        ? <div className="so-inline"><code className="min-w-0 [overflow-wrap:anywhere]">{address}</code><CopyButton content={address} variant="outline" aria-label="Copy API address" /></div>
-        : <span className="so-status is-warning">Local demo mode</span>}
-    </SettingsRow>
+    {!data ? server.isError ? (
+      <StateView kind="error" size="section" headingLevel={3} illustration={false} className="so-server-failed"
+        title="Couldn’t load the server details" description="Check your connection and try again."
+        action={{ label: 'Try again', busy: server.isFetching, onClick: () => void server.refetch() }} />
+    ) : <div className="so-skeleton" aria-busy="true"><span className="sr-only">Loading</span><i /><i /><i /></div> : <>
+      <SettingsRow label="Connection">
+        {unencrypted ? <div className="grid gap-2 text-sm text-muted-foreground">
+          <span className="flex items-center gap-1.5 font-semibold text-[var(--warning-text)]"><LockOpen className="size-4" aria-hidden="true" />Not encrypted</span>
+          <p>{UNENCRYPTED_OWNER_TEXT}</p>
+          <p>To turn on encryption, run this on the server:</p>
+          <CopyTextField value={ADDRESS_COMMAND} label="command" />
+        </div> : data.installKind === 'trial' || loopbackHttp ? <div className="grid gap-1 text-sm text-muted-foreground">
+          <span className="flex items-center gap-1.5 font-semibold text-foreground"><Monitor className="size-4" aria-hidden="true" />This computer only</span>
+          {data.installKind === 'trial' && <p>Nobody else can open this Zentra.</p>}
+        </div> : <div className="grid gap-1 text-sm text-muted-foreground">
+          <span className="flex items-center gap-1.5 font-semibold text-[var(--success-text)]"><LockKeyhole className="size-4" aria-hidden="true" />Encrypted</span>
+          {certificate && <p>{certificate}</p>}
+        </div>}
+      </SettingsRow>
+      {unencrypted && <SettingsRow label="Off until then" help="These come back by themselves once Zentra is encrypted.">
+        <ul className="fsr-list w-full">
+          {disabledFeatures.map(([Icon, name, tip]) => <FeatureStatusRow key={name}
+            icon={<Icon strokeWidth={1.75} />} name={name} status="cant-use" tip={tip} />)}
+        </ul>
+      </SettingsRow>}
+      <SettingsRow rowId="zentra-address" label="Zentra address" help={data.installKind === 'trial' ? 'What you open in the browser.' : 'What people open in the browser.'}>
+        <div className="grid w-full min-w-0 gap-1.5">
+          <CopyTextField value={data.appUrl} label="address" />
+          {address !== data.appUrl && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+            You opened Zentra at {address}. Links that Zentra makes use the address above.
+          </p>}
+        </div>
+      </SettingsRow>
+      <SettingsRow rowId="api-address" label="API address" help="What your tools connect to.">
+        <CopyTextField value={data.apiUrl} label="address" />
+      </SettingsRow>
+    </>}
   </>
 }

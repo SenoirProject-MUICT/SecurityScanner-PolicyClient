@@ -59,15 +59,15 @@ describe('safe failure reasons', () => {
 })
 
 describe('shared email status tips for owners and other people', () => {
-  it('gives owner action tips when email is off or needs HTTPS', () => {
+  it('gives owner action tips when email is off or needs encryption', () => {
     const offOwner = emailStatusTips('off', 'owner')
     assert.match(offOwner.invitations, /invite link/i)
     assert.match(offOwner.resets, /reset link/i)
     assert.match(offOwner.confirmations, /sign in/i)
 
     const httpOwner = emailStatusTips('https_required', 'owner')
-    assert.match(httpOwner.email, /HTTPS/i)
-    assert.match(httpOwner.invitations, /HTTPS/i)
+    assert.equal(httpOwner.email, 'This Zentra uses http. Email needs encryption.')
+    assert.equal(httpOwner.invitations, 'Email needs encryption. Share an invite link instead.')
   })
 
   it('tells other people to ask their platform owner without leaking who', () => {

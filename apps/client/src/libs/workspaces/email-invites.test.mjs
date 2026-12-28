@@ -9,7 +9,9 @@ import {
   inviteEmailFailureBadge,
   inviteEmailFailureCopy,
   inviteEmailServiceName,
+  inviteLongDate,
   inviteRateLimitMessage,
+  inviteShortDate,
   isMaskedEmailMismatch,
   preservePendingInviteTokenOnce,
   readInviteTokenFromHash,
@@ -31,6 +33,20 @@ describe('readInviteTokenFromHash', () => {
     assert.equal(readInviteTokenFromHash('#token=short'), null)
     assert.equal(readInviteTokenFromHash(`#token=${'A'.repeat(42)}!`), null)
     assert.equal(readInviteTokenFromHash(`#${VALID_TOKEN}`), null)
+  })
+})
+
+describe('invite dates use the shared format helpers', () => {
+  it('shows short and long dates, adding the year only for another year', () => {
+    const current = new Date().getFullYear()
+    const earlier = current - 1
+    const noon = (year) => `${year}-12-27T12:00:00Z`
+    assert.equal(inviteShortDate(noon(current)), 'Dec 27')
+    assert.equal(inviteShortDate(noon(earlier)), `Dec 27, ${earlier}`)
+    assert.equal(inviteLongDate(noon(current)), 'December 27')
+    assert.equal(inviteLongDate(noon(earlier)), `December 27, ${earlier}`)
+    assert.equal(inviteShortDate('not a date'), '')
+    assert.equal(inviteLongDate('not a date'), '')
   })
 })
 

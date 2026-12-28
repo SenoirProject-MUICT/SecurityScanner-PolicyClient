@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ChevronRight, Columns2, ExternalLink, Rows2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -123,20 +123,21 @@ function ChangedFileBox({ file, view, requestUrl, open, onToggle }: { file: Chan
   const [limit, setLimit] = useState(PAGE_LINES)
   const [loadHuge, setLoadHuge] = useState(false)
   const lines = useMemo(() => (file.patch === null ? 0 : countPatchLines(file.patch)), [file.patch])
+  const pathText = useRef<HTMLSpanElement>(null)
   const huge = lines > HUGE_FILE_LINES && !loadHuge
   return <Collapsible open={open} onOpenChange={onToggle} className="overflow-hidden border-y bg-card text-card-foreground sm:rounded-[var(--radius-surface,0.75rem)] sm:border" style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.max(lines, 3) * 20 + 48}px` }}>
-    <div className="flex min-h-12 items-center gap-2 bg-[var(--surface-subtle)] pr-2 text-sm sm:min-h-11">
+    <div className="flex min-h-12 flex-wrap items-center gap-2 bg-[var(--surface-subtle)] pr-2 text-sm sm:min-h-11">
       <CollapsibleTrigger className="flex min-h-12 min-w-0 flex-1 items-center gap-2 px-3 text-left focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:min-h-11">
         <ChevronRight aria-hidden="true" className={cn('size-4 shrink-0 transition-transform duration-[var(--motion-fast,120ms)] motion-reduce:transition-none', open && 'rotate-90')} />
         <span className="min-w-0 flex-1 truncate font-mono text-[13px]" title={file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}>
-          {file.previousPath ? <><span className="text-muted-foreground">{file.previousPath}</span> → {file.path}</> : file.path}
+          {file.previousPath && <><span className="text-muted-foreground">{file.previousPath}</span> → </>}<span ref={pathText} className="select-text">{file.path}</span>
         </span>
         <span className="shrink-0 rounded border px-1.5 text-xs leading-5 text-muted-foreground">{changedFileStatusMeta[file.status].label}</span>
         {isGenerated(file) && <span className="shrink-0 rounded border px-1.5 text-xs leading-5 text-muted-foreground">Generated</span>}
         <span className="shrink-0 font-mono text-xs font-medium text-[var(--success-text)]">+{file.additions}</span>
         <span className="shrink-0 font-mono text-xs font-medium text-[var(--danger-text)]">−{file.deletions}</span>
       </CollapsibleTrigger>
-      <CopyButton content={file.path} variant="ghost" size="icon-sm" aria-label={`Copy path ${file.path}`} className="size-11 sm:size-8" />
+      <CopyButton selectTarget={pathText} selectionLabel="file name" hintClassName="basis-full px-3 pb-2 text-xs text-muted-foreground" content={file.path} variant="ghost" size="icon-sm" aria-label={`Copy path ${file.path}`} className="size-11 sm:size-8" />
     </div>
     <CollapsibleContent className="border-t">
       {file.patch === null

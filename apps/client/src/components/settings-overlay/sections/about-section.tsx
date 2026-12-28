@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
@@ -25,13 +26,14 @@ function useApiHealth(enabled: boolean) {
 
 export default function AboutSection() {
   const isProd = useRuntimeModeStore((state) => state.isProd)
+  const version = useRef<HTMLSpanElement>(null)
   const health = useApiHealth(isProd)
   const openSettings = useOpenSettings()
   return <>
     <SectionHeader section={sectionById('about')} />
     <SettingsSection id="about-zentra" headingLevel="h3" title="This installation" description="Zentra, policy review for pull requests.">
       <SettingsRow rowId="version" label="Version" help="Zentra, policy review for pull requests.">
-        <div className="so-inline"><span className="so-tabular">{APP_BUILD_LABEL}</span><CopyButton content={APP_BUILD_LABEL} variant="outline" aria-label="Copy version" /></div>
+        <div className="so-inline flex-wrap"><span ref={version} className="so-tabular select-text">{APP_BUILD_LABEL}</span><CopyButton content={APP_BUILD_LABEL} selectTarget={version} selectionLabel="version" variant="outline" aria-label="Copy version" hintClassName="basis-full text-xs text-muted-foreground" /></div>
       </SettingsRow>
       <SettingsRow rowId="server" label="Server status" help="Sign-in and data go through the Zentra API.">
         {isProd

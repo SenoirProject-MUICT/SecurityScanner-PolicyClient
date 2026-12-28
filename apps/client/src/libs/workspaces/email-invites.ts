@@ -1,4 +1,5 @@
 import type { EmailInvite, EmailInviteServiceName } from './types'
+import { formatMonthDayAutoYear, formatMonthDayLongAutoYear } from '../format/index.ts'
 
 export const INVITE_TOKEN_SESSION_KEY = 'zentra.pending-invite-token'
 export const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -62,17 +63,7 @@ export function clearPendingInviteToken(): void {
   }
 }
 
-/** True when served over plain http on a non-loopback host (so email and clipboard copy are blocked). */
-export function isPlainHttpInviteEnvironment(): boolean {
-  if (typeof window === 'undefined') return false
-  if (window.location.protocol !== 'http:') return false
-  const clean = window.location.hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
-  if (!clean) return false
-  if (clean === 'localhost' || clean === '::1') return false
-  const parts = clean.split('.')
-  if (parts.length !== 4 || parts[0] !== '127') return true
-  return !parts.every((part) => /^[0-9]{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255)
-}
+export { isUnencryptedPage as isPlainHttpInviteEnvironment } from '../platform/connection.ts'
 
 /** Display masked email addresses using two dots, matching the approved design. */
 export function formatMaskedEmail(maskedEmail: string): string {
@@ -160,23 +151,11 @@ export function isInviteExpired(invite: EmailInvite): boolean {
 }
 
 export function inviteShortDate(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
-  })
+  return formatMonthDayAutoYear(iso)
 }
 
 export function inviteLongDate(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleDateString(undefined, {
-    month: 'long',
-    day: 'numeric',
-    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
-  })
+  return formatMonthDayLongAutoYear(iso)
 }
 
 export function inviteDayLabel(iso: string): string {

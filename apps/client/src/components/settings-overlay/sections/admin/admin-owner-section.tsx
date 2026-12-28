@@ -1,3 +1,5 @@
+import { CopyTextField } from '@/components/ui/copy-text-field'
+import { isCompanyServer } from '@/libs/setup/install'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -240,9 +242,12 @@ export default function AdminOwnerSection() {
               </div>
             )}
           </div>
-          <p className="adm-muted-sm">
+          {isCompanyServer ? <div className="grid gap-2">
+            <p className="adm-muted-sm">Lost access to this account? Someone with access to the server can run:</p>
+            <CopyTextField value="sudo zentra reset-owner" label="command" />
+          </div> : <p className="adm-muted-sm">
             Lost access to this account? Someone with server access can run <code className="adm-code">pnpm reset-platform-owner</code>.
-          </p>
+          </p>}
         </SettingsSection>
       </>
     )}

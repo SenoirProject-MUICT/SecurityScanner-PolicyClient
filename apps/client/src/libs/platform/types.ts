@@ -285,3 +285,10 @@ export interface PlatformService {
   setActiveEmail(input: SetActiveEmailInput): Promise<EmailSettings>
   createPasswordResetLink(input: CreatePasswordResetLinkInput, idempotencyKey: string): Promise<PasswordResetLinkResult>
 }
+
+export type PlatformServer = {
+  installKind: 'trial' | 'server'
+  connection: 'auto' | 'files' | 'own' | 'proxy' | 'http' | null
+  appUrl: string
+  apiUrl: string
+}

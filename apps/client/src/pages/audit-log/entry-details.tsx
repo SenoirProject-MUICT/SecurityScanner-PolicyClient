@@ -1,3 +1,5 @@
+import { useCopyText } from '@/libs/hooks/use-copy-text'
+import { CopySelectionDialog } from '@/components/ui/copy-selection'
 import { ArrowRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatExact } from '@/libs/audit-log/dates'
@@ -16,14 +18,8 @@ export function EntryDetails({ id, entry, onSearch }: { id: string; entry: Audit
   const note = leftOutNote(entry)
   const about = aboutLink(entry)
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}${withWorkspaceId(`/audit-log?entry=${encodeURIComponent(entry.id)}`, workspaceId)}`)
-      toast.success('Link copied')
-    } catch {
-      toast.error('The link couldn’t be copied')
-    }
-  }
+  const link = `${window.location.origin}${withWorkspaceId(`/audit-log?entry=${encodeURIComponent(entry.id)}`, workspaceId)}`
+  const linkCopy = useCopyText({ onCopyChange: (copied) => { if (copied) toast.success('Link copied') } })
 
   return <div id={id} className="audit-details">
     <dl>
@@ -46,7 +42,8 @@ export function EntryDetails({ id, entry, onSearch }: { id: string; entry: Audit
     <div className="audit-links">
       <EntryLink entry={entry} />
       {about && <button type="button" className="audit-link" onClick={() => onSearch(about.q)}>{about.label}</button>}
-      <button type="button" className="audit-link" onClick={() => void copyLink()}>Copy link to this entry</button>
+      <button type="button" className="audit-link" onClick={() => void linkCopy.copy(link)}>{linkCopy.selectMode ? 'Select text' : 'Copy link to this entry'}</button>
+      {linkCopy.dialogValue !== null && <CopySelectionDialog value={linkCopy.dialogValue} label="link" title="Link to this entry" onClose={linkCopy.closeDialog} />}
     </div>
   </div>
 }
