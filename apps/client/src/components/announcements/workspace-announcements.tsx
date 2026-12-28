@@ -25,6 +25,7 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
   const [advance, setAdvance] = useState(0)
   const [now, setNow] = useState(Date.now)
   const inspected = useRef<string | undefined>(undefined)
+  const readerTitle = useRef<HTMLHeadingElement>(null)
   const client = useQueryClient()
   const currentKey = announcementKeys.current(workspaceId)
   const current = useQuery({
@@ -132,20 +133,26 @@ export function WorkspaceAnnouncements({ workspaceId, children }: { workspaceId:
       : null)}
     <span role="status" className="sr-only">{line && `Important announcement: ${line.headline}. `}{note && `Announcement: ${note.headline}.`}</span>
     <Dialog open={dialogOpen} disablePointerDismissal={Boolean(canAcknowledge && shown?.level === 'important')} onOpenChange={(isOpen) => { if (!isOpen && !receipt.isPending) { receipt.reset(); close() } }}>
-      <DialogContent className="announcement-dialog announcement-reader sm:max-w-[640px]" showCloseButton={!canAcknowledge || shown?.level !== 'important'}>
+      <DialogContent className="announcement-dialog announcement-reader sm:max-w-[640px]" initialFocus={readerTitle} showCloseButton={!canAcknowledge || shown?.level !== 'important'}>
         {shown ? <>
-          {shown.level === 'important' && <div className="announcement-reader-header"><AnnouncementIllustration /><span className="announcement-level"><Megaphone aria-hidden="true" />Important</span></div>}
-          <DialogTitle className="announcement-title">{shown.headline}</DialogTitle>
-          <DialogDescription className="sr-only">Announcement from {announcementSource(shown)}</DialogDescription>
-          <AnnouncementContent item={shown} />
-          {canAcknowledge && shown.level === 'important' && <p className="announcement-quiet">{shown.scope === 'workspace' ? 'The workspace owner sees who has confirmed.' : 'The platform owner sees how many people have confirmed.'}</p>}
-          {receipt.isError && receipt.variables?.id === shown.id && <p className="announcement-error" role="alert">Couldn’t save your response. {error}</p>}
-          {canAcknowledge && <Button className="w-full" aria-disabled={receipt.isPending} onClick={() => { if (!receipt.isPending) receipt.mutate(shown) }}>{shown.level === 'important' ? 'I have read this' : 'Got it'}</Button>}
-        </> : <>
-          <DialogTitle>Announcement</DialogTitle>
+          <div className="announcement-reader-body">
+            {shown.level === 'important' && <div className="announcement-reader-header"><AnnouncementIllustration /><span className="announcement-level"><Megaphone aria-hidden="true" />Important</span></div>}
+            <DialogTitle ref={readerTitle} tabIndex={-1} className="announcement-title">{shown.headline}</DialogTitle>
+            <DialogDescription className="sr-only">Announcement from {announcementSource(shown)}</DialogDescription>
+            <AnnouncementContent item={shown} />
+          </div>
+          {canAcknowledge && <footer className="announcement-reader-footer">
+            <div>
+              {shown.level === 'important' && <p className="announcement-quiet">{shown.scope === 'workspace' ? 'The workspace owner sees who has confirmed.' : 'The platform owner sees how many people have confirmed.'}</p>}
+              {receipt.isError && receipt.variables?.id === shown.id && <p className="announcement-error" role="alert">Couldn’t save your response. {error}</p>}
+            </div>
+            <Button aria-disabled={receipt.isPending} onClick={() => { if (!receipt.isPending) receipt.mutate(shown) }}>{shown.level === 'important' ? 'I have read this' : 'Got it'}</Button>
+          </footer>}
+        </> : <div className="announcement-reader-body">
+          <DialogTitle ref={readerTitle} tabIndex={-1}>Announcement</DialogTitle>
           <DialogDescription>{detail.isError ? 'This announcement couldn’t be opened.' : 'Loading announcement.'}</DialogDescription>
           {detail.isError && <Button variant="outline" onClick={() => void detail.refetch()}>Try again</Button>}
-        </>}
+        </div>}
       </DialogContent>
     </Dialog>
   </>

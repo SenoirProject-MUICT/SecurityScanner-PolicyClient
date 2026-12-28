@@ -1,6 +1,7 @@
-import { Clock, Megaphone } from 'lucide-react'
+import { CalendarDays, ExternalLink } from 'lucide-react'
 import { formatShortDateTime } from '@/libs/format'
-import { announcementLink, announcementSource } from '@/libs/announcements/selection'
+import { announcementLink } from '@/libs/announcements/selection'
+import { getInitials } from '@/libs/utils'
 import type { Announcement } from '@/libs/announcements/types'
 
 type Content = Pick<Announcement, 'scope' | 'createdByName' | 'details' | 'linkUrl' | 'endsAt'>
@@ -9,10 +10,13 @@ export function AnnouncementContent({ item, showLink = true }: { item: Content; 
   const link = showLink ? announcementLink(item.linkUrl) : null
   return <>
     {item.details && <p className="announcement-text">{item.details}</p>}
-    {link && <a className="announcement-link" href={link} target="_blank" rel="noopener noreferrer">{link}<span className="sr-only"> (opens in a new tab)</span></a>}
+    {link && <a className="announcement-link" href={link} target="_blank" rel="noopener noreferrer">{link} <ExternalLink aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span></a>}
     <p className="announcement-meta">
-      <span><Megaphone aria-hidden="true" />{announcementSource(item)}</span>
-      {item.endsAt && <span><Clock aria-hidden="true" />Until {formatShortDateTime(item.endsAt)}</span>}
+      <span>
+        <span className="announcement-avatar" aria-hidden="true">{getInitials(item.createdByName)}</span>
+        <span><strong>{item.createdByName}</strong>, {item.scope === 'platform' ? 'platform owner' : 'owner'}</span>
+      </span>
+      {item.endsAt && <span><CalendarDays aria-hidden="true" />Until {formatShortDateTime(item.endsAt)}</span>}
     </p>
   </>
 }

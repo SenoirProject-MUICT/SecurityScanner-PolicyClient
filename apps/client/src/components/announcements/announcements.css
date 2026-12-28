@@ -20,7 +20,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0.75rem;
+  gap: 1rem;
   min-height: 52px;
   padding: 8px 16px;
   background: var(--text-primary);
@@ -38,9 +38,10 @@
   overflow-wrap: anywhere;
 }
 
+.announcement-line-text > strong { font-size: 15px; }
 .announcement-line-text > span { opacity: 0.8; }
-.announcement-line button { background: transparent; color: inherit; border-color: currentColor; }
-.announcement-line button:hover { background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; }
+.announcement-line button { background: var(--surface-canvas); color: var(--text-primary); border-color: transparent; height: 34px; padding-inline: 16px; }
+.announcement-line button:hover { background: var(--surface-panel); color: var(--text-primary); }
 
 .announcement-level,
 .announcement-confirmed,
@@ -69,7 +70,14 @@
 }
 
 .announcement-note-illustration { width: 100%; }
-.announcement-reader-header { display: flex; align-items: flex-start; flex-direction: column; gap: 8px; }
+.announcement-reader { padding: 0; gap: 0; }
+.announcement-reader-body { display: grid; gap: 12px; padding: 30px 40px; }
+.announcement-reader-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.announcement-reader-body .announcement-title { font-size: 26px; outline: none; }
+.announcement-reader-body .announcement-text, .announcement-reader-body .announcement-link { font-size: 16px; line-height: 1.55; }
+.announcement-reader-body .announcement-meta { margin-top: 8px; }
+.announcement-reader-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 40px; border-top: 1px solid var(--border-default); }
+.announcement-reader-footer button { min-height: 42px; padding-inline: 20px; flex-shrink: 0; }
 .announcement-reader-header .illo { width: 116px; }
 .announcement-note h2 { font-size: 1.2rem; font-weight: 600; overflow-wrap: anywhere; }
 .announcement-note .announcement-text,
@@ -82,6 +90,9 @@
 .announcement-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .announcement-link { color: var(--text-primary); text-decoration: underline; text-underline-offset: 0.15em; overflow-wrap: anywhere; }
 .announcement-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; overflow-wrap: anywhere; }
+.announcement-link svg { display: inline-block; width: 0.85em; height: 0.85em; vertical-align: baseline; }
+.announcement-avatar { display: inline-grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--primary) 14%, transparent); color: var(--text-primary); font-size: 0.65rem; }
+.announcement-meta strong { color: var(--text-primary); font-weight: 600; }
 .announcement-meta, .announcement-quiet, .announcement-fields small { color: var(--text-secondary); font-size: var(--type-sm); }
 .announcement-error { color: var(--danger-text); overflow-wrap: anywhere; }
 .announcement-shell-loading { padding: 24px; }
@@ -122,6 +133,10 @@
   .announcement-note { grid-template-columns: 64px minmax(0, 1fr); align-items: start; padding: 12px 16px; gap: 8px 12px; }
   .announcement-note .announcement-actions { grid-column: 2; justify-content: end; }
   .announcement-reader-header .illo { width: 98px; }
+  .announcement-reader-body { padding: 18px 22px 22px; }
+  .announcement-reader-body .announcement-title { font-size: 22px; }
+  .announcement-reader-footer { flex-direction: column; align-items: stretch; padding: 14px 20px 20px; }
+  .announcement-reader-footer button { min-height: 48px; }
   .announcement-actions button, .announcement-line button { min-height: 44px; }
   .announcement-group li, .announcement-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
