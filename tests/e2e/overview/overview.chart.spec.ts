@@ -5,17 +5,17 @@ import { MOCK_KEYS } from '../support/seed-mock'
 test.skip(({ mode }) => mode !== 'mock', 'The Overview chart is driven by the mock client seed.')
 
 const chart = (page: Parameters<typeof openOverview>[0]) => page.locator('.ov-changes')
-const dayButton = (page: Parameters<typeof openOverview>[0], offsetDays: number) => chart(page).locator(`button.ov-chart-day[data-day="${dayKey(offsetDays)}"]`)
+const dayButton = (page: Parameters<typeof openOverview>[0], offsetDays: number) => chart(page).locator(`button.chart-column[data-key="${dayKey(offsetDays)}"]`)
 
 test.describe('Overview policy changes chart', () => {
   test('each day stacks segment counts that add up to the day total @smoke @regression', async ({ page }) => {
     await openOverview(page, { storage: controlledChartStorage(), period: 7 })
 
-    const days = chart(page).locator('button.ov-chart-day')
+    const days = chart(page).locator('button.chart-column')
     await expect(days).toHaveCount(7)
 
     const data = await days.evaluateAll((buttons) => buttons.map((button) => ({
-      day: button.getAttribute('data-day'),
+      day: button.getAttribute('data-key'),
       total: Number(button.getAttribute('data-total')),
       counts: ['active', 'draft', 'scheduled', 'inactive'].map((category) => Number(button.getAttribute(`data-${category}`))),
     })))
@@ -35,7 +35,7 @@ test.describe('Overview policy changes chart', () => {
     // The rendered stacked segments of each day carry the same values as the day's data.
     for (const offset of [0, -1, -3]) {
       const key = dayKey(offset)
-      const segments = await chart(page).locator(`.ov-chart-segment[data-segment-day="${key}"]`).evaluateAll((rects) => rects.map((rect) => ({
+      const segments = await chart(page).locator(`.chart-column[data-key="${key}"] .chart-segment`).evaluateAll((rects) => rects.map((rect) => ({
         category: rect.getAttribute('data-segment-category'),
         value: Number(rect.getAttribute('data-segment-value')),
       })))
@@ -70,7 +70,7 @@ test.describe('Overview policy changes chart', () => {
     await expect(tooltip).toContainText(fullDayLabel(0))
     await expect(tooltip).toContainText('5 changes')
     for (const [category, count] of [['active', 2], ['draft', 1], ['scheduled', 0], ['inactive', 2]] as const) {
-      await expect(tooltip.locator(`.ov-day-detail-row[data-category="${category}"]`)).toHaveText(new RegExp(`${count}$`))
+      await expect(tooltip.locator(`.chart-detail-row[data-category="${category}"]`)).toHaveText(new RegExp(`${count}$`))
     }
 
     // Arrow keys move between days and update both focus and the tooltip.
@@ -114,8 +114,8 @@ test.describe('Overview policy changes chart', () => {
     await expect(table).toBeVisible()
     await expect(table.locator('tbody tr')).toHaveCount(7)
     const rows = await table.locator('tbody tr').evaluateAll((items) => items.map((row) => Array.from(row.querySelectorAll('th, td')).map((cell) => cell.textContent?.trim())))
-    const buttons = await chart(page).locator('button.ov-chart-day').evaluateAll((items) => items.map((button) => ({
-      day: button.getAttribute('data-day'),
+    const buttons = await chart(page).locator('button.chart-column').evaluateAll((items) => items.map((button) => ({
+      day: button.getAttribute('data-key'),
       label: button.getAttribute('aria-label')?.split(':')[0],
       total: Number(button.getAttribute('data-total')),
       active: Number(button.getAttribute('data-active')),
@@ -137,28 +137,28 @@ test.describe('Overview policy changes chart', () => {
 
     const period = page.getByRole('radiogroup', { name: 'Period' })
     await expect(period.getByRole('radio', { name: '7 days' })).toHaveAttribute('aria-checked', 'true')
-    await expect(chart(page).locator('button.ov-chart-day')).toHaveCount(7)
-    await expect(chart(page).locator('.recharts-xAxis .recharts-cartesian-axis-tick')).toHaveCount(7)
+    await expect(chart(page).locator('button.chart-column')).toHaveCount(7)
+    await expect(chart(page).locator('.chart-tick')).toHaveCount(7)
 
     await period.getByRole('radio', { name: '30 days' }).click()
     await expect(page).toHaveURL(/[?&]period=30/)
     await expect(period.getByRole('radio', { name: '30 days' })).toHaveAttribute('aria-checked', 'true')
-    await expect(chart(page).locator('button.ov-chart-day')).toHaveCount(30)
+    await expect(chart(page).locator('button.chart-column')).toHaveCount(30)
     // Labels every 5 days keep a month readable, with thin bars.
-    const ticks30 = chart(page).locator('.recharts-xAxis .recharts-cartesian-axis-tick')
+    const ticks30 = chart(page).locator('.chart-tick')
     expect(await ticks30.count()).toBeGreaterThanOrEqual(4)
     expect(await ticks30.count()).toBeLessThanOrEqual(8)
-    const barWidths = await chart(page).locator('.ov-chart-segment').evaluateAll((rects) => rects.map((rect) => Number(rect.getAttribute('width'))))
+    const barWidths = await chart(page).locator('.chart-segment').evaluateAll((rects) => rects.map((rect) => rect.getBoundingClientRect().width))
     expect(Math.max(...barWidths)).toBeLessThanOrEqual(10)
 
     await page.reload()
     await expect(page.getByRole('radio', { name: '30 days' })).toHaveAttribute('aria-checked', 'true')
-    await expect(chart(page).locator('button.ov-chart-day')).toHaveCount(30)
+    await expect(chart(page).locator('button.chart-column')).toHaveCount(30)
 
     await page.getByRole('radio', { name: '90 days' }).click()
     await expect(page).toHaveURL(/[?&]period=90/)
-    await expect(chart(page).locator('button.ov-chart-day')).toHaveCount(90)
-    const ticks90 = chart(page).locator('.recharts-xAxis .recharts-cartesian-axis-tick')
+    await expect(chart(page).locator('button.chart-column')).toHaveCount(90)
+    const ticks90 = chart(page).locator('.chart-tick')
     expect(await ticks90.count()).toBeLessThanOrEqual(8)
   })
 
@@ -169,7 +169,7 @@ test.describe('Overview policy changes chart', () => {
     })
 
     await expect(chart(page)).toContainText('No policy changes in the last 30 days.')
-    await expect(chart(page).locator('button.ov-chart-day')).toHaveCount(0)
+    await expect(chart(page).locator('button.chart-column')).toHaveCount(0)
     await expect(page.locator('.ov-stat[data-stat="changes"] .ov-stat-value')).toHaveText('0')
   })
 

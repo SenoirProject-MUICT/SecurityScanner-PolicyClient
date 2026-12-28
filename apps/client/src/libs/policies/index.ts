@@ -1,9 +1,9 @@
 import { mockPolicyRepository } from './mock'
 import { apiPolicyRepository } from './api'
 import { useRuntimeModeStore } from '@/stores/runtime-mode-store'
-import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyToggleStatus, PolicyUpdateInput, PolicyVersion } from './types'
+import type { Policy, PolicyActivity, PolicyApprovalEvent, PolicyBulkRequest, PolicyBulkResult, PolicyExportFile, PolicyExportRequest, PolicyInput, PolicyToggleStatus, PolicyUpdateInput, PolicyVersion } from './types'
 
-export type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyDraftInput, PolicyExportFile, PolicyExportRequest, PolicyFields, PolicyInput, PolicySeverity, PolicyStatus, PolicySubmitStatus, PolicyToggleStatus, PolicyUpdateInput, PolicyVersion } from './types'
+export type { Policy, PolicyActivity, PolicyActivityType, PolicyApprovalAction, PolicyApprovalEvent, PolicyBulkAction, PolicyBulkFailure, PolicyBulkItem, PolicyBulkRequest, PolicyBulkResult, PolicyBulkResultCode, PolicyDraftInput, PolicyExportFile, PolicyExportRequest, PolicyFields, PolicyInput, PolicySeverity, PolicyStatus, PolicySubmitStatus, PolicyToggleStatus, PolicyUpdateInput, PolicyVersion } from './types'
 export { POLICY_SEVERITIES, policySeverity } from './severity'
 export { getPolicyLifecycle, isPolicyApproved, policyLifecycleLabels, toDateKey } from './status'
 
@@ -24,3 +24,4 @@ export const listPolicyActivity = (workspaceId: string): Promise<PolicyActivity[
 export const listPolicyVersions = (id: string, workspaceId: string): Promise<PolicyVersion[]> => repository.listVersions(id, workspaceId)
 export const getPolicyVersion = (id: string, version: number, workspaceId: string): Promise<PolicyVersion> => repository.getVersion(id, version, workspaceId)
 export const exportPolicies = (workspaceId: string, input: PolicyExportRequest, signal?: AbortSignal): Promise<PolicyExportFile> => repository.export(workspaceId, input, signal)
+export const bulkChangePolicies = (workspaceId: string, input: PolicyBulkRequest): Promise<PolicyBulkResult[]> => repository.bulkChange(workspaceId, input)

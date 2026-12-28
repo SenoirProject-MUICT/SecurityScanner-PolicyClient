@@ -86,21 +86,21 @@ test.describe('Overview page', () => {
     const period = page.getByRole('radiogroup', { name: 'Period' })
     await expect(period.getByRole('radio', { name: '7 days' })).toHaveAttribute('aria-checked', 'true')
     await expect(page.locator('.ov-stat[data-stat="changes"] .ov-stat-label')).toHaveText('Changes, last 7 days')
-    await expect(page.locator('.ov-changes .ov-chart-day')).toHaveCount(7)
+    await expect(page.locator('.ov-changes .chart-column')).toHaveCount(7)
 
     await period.getByRole('radio', { name: '30 days' }).click()
     await expect(page).toHaveURL(/[?&]period=30/)
     await expect(page.locator('.ov-stat[data-stat="changes"] .ov-stat-label')).toHaveText('Changes, last 30 days')
     await expect(page.locator('.ov-stat[data-stat="changes"] .ov-stat-value')).toHaveText('12')
     await expect(page.locator('.ov-stat[data-stat="changes"] .ov-stat-note')).toContainText('+12 vs the 30 days before')
-    await expect(page.locator('.ov-changes .ov-chart-day')).toHaveCount(30)
+    await expect(page.locator('.ov-changes .chart-column')).toHaveCount(30)
 
     await page.reload()
     await expect(period.getByRole('radio', { name: '30 days' })).toHaveAttribute('aria-checked', 'true')
-    await expect(page.locator('.ov-changes .ov-chart-day')).toHaveCount(30)
+    await expect(page.locator('.ov-changes .chart-column')).toHaveCount(30)
 
     await period.getByRole('radio', { name: '90 days' }).click()
-    await expect(page.locator('.ov-changes .ov-chart-day')).toHaveCount(90)
+    await expect(page.locator('.ov-changes .chart-column')).toHaveCount(90)
     await expect(page.locator('.ov-stat[data-stat="changes"] .ov-stat-label')).toHaveText('Changes, last 90 days')
   })
 

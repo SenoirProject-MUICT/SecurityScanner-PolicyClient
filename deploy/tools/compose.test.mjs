@@ -1,0 +1,131 @@
+import { spawnSync } from 'node:child_process'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { test } from 'node:test'
+import fs from 'node:fs'
+import { verifyRelease } from './verify.mjs'
+import { folder, releaseFolder } from './fixtures.mjs'
+import { runCompose } from './compose.mjs'
+import { ensureSecrets, readSecrets, writeSettings } from './config.mjs'
+
+const refused = code => error => error.code === code
+
+function server(t, connection = 'auto', address = 'a.company.com') {
+  const etcDir = folder(t)
+  writeSettings(etcDir, { address, connection, trustedProxy: connection === 'proxy' ? '172.18.0.1' : undefined })
+  ensureSecrets(etcDir)
+  const releaseDir = releaseFolder(t)
+  const release = verifyRelease({ dir: releaseDir, tag: 'v1.4.0', run: () => ({ status: 0 }) })
+  return { etcDir, releaseDir, release }
+}
+const record = (calls, result = {}) => (file, args, options) => {
+  calls.push({ file, args, options })
+  return { status: 0, stdout: '', stderr: '', ...result }
+}
+
+test('Compose is started without a shell, with fixed arguments and a clean environment', t => {
+  const where = server(t)
+  const calls = []
+  process.env.SITE_URL = 'https://evil.example'
+  t.after(() => delete process.env.SITE_URL)
+  runCompose({ ...where, action: 'up', run: record(calls) })
+
+  const [{ file, args, options }] = calls
+  assert.equal(file, 'docker')
+  const at = name => path.join(where.releaseDir, name)
+  const etc = name => path.join(where.etcDir, name)
+  assert.deepEqual(args, ['compose', '--project-name', 'zentra', '--project-directory', where.releaseDir,
+    '--env-file', etc('settings.env'), '--env-file', etc('secrets.env'), '--env-file', at('images.env'),
+    '--file', at('compose.yml'), '--file', at('compose.ports.yml'),
+    'up', '--quiet-pull', '--detach', '--wait', '--wait-timeout', '600', '--no-build', '--remove-orphans'])
+  assert.equal(options.shell, undefined)
+  // A variable in the environment would win over the settings files.
+  assert.deepEqual(Object.keys(options.env).sort(), ['DOCKER_HOST', 'HOME', 'PATH'])
+  // No secret in the command line or the environment.
+  const seen = JSON.stringify([args, options.env])
+  for (const value of Object.values(readSecrets(where.etcDir))) assert.ok(!seen.includes(value))
+})
+
+test('behind a company proxy the proxy file is used', t => {
+  const where = server(t, 'proxy')
+  const calls = []
+  runCompose({ ...where, action: 'stop', run: record(calls) })
+  assert.ok(calls[0].args.includes(path.join(where.releaseDir, 'compose.proxy.yml')))
+  assert.ok(!calls[0].args.includes(path.join(where.releaseDir, 'compose.ports.yml')))
+})
+
+test('only known actions and services, and data is never removed', t => {
+  const where = server(t)
+  const calls = []
+  for (const action of ['check', 'pull', 'up', 'stop', 'down', 'status', 'logs']) {
+    runCompose({ ...where, action, run: record(calls) })
+  }
+  for (const { args } of calls) {
+    for (const word of ['--volumes', '-v', 'rm', 'exec', 'run']) assert.ok(!args.includes(word), word)
+  }
+  runCompose({ ...where, action: 'logs', service: 'api', run: record(calls) })
+  assert.equal(calls.at(-1).args.at(-1), 'api')
+  for (const [action, service] of [['exec'], ['constructor'], ['logs', '--follow'], ['logs', 'nope'], ['up', 'api']]) {
+    assert.throws(() => runCompose({ ...where, action, service, run: () => assert.fail('ran') }),
+      refused('bad-command'), `${action} ${service}`)
+  }
+})
+
+test('secrets are removed from output and errors', t => {
+  const where = server(t)
+  const { DB_PASSWORD, SERVICE_ROLE_KEY } = readSecrets(where.etcDir)
+  const leak = `bad url postgres://x:${DB_PASSWORD}@db and ${SERVICE_ROLE_KEY}`
+  assert.equal(runCompose({ ...where, action: 'logs', run: record([], { stdout: leak }) }),
+    'bad url postgres://x:[secret]@db and [secret]')
+  assert.throws(() => runCompose({ ...where, action: 'up', run: record([], { status: 1, stderr: leak }) }), error => {
+    assert.equal(error.code, 'compose-failed')
+    assert.match(error.message, /up.*exit code 1.*logs/)
+    assert.ok(!(error.message + error.stack + JSON.stringify(error)).includes(DB_PASSWORD))
+    return true
+  })
+  assert.throws(() => runCompose({ ...where, action: 'up', run: record([], { status: null, error: new Error('ENOENT') }) }),
+    refused('compose-failed'))
+})
+
+test('nothing is started without settings and secrets', t => {
+  const where = { etcDir: folder(t), releaseDir: folder(t) }
+  assert.throws(() => runCompose({ ...where, action: 'up', run: () => assert.fail('ran') }), refused('not-set-up'))
+  assert.throws(() => runCompose({ ...server(t), releaseDir: '--help', action: 'up', run: () => assert.fail('ran') }),
+    refused('bad-command'))
+})
+
+test('unsigned releases and changes after verification cannot reach Docker', t => {
+  const where = { ...server(t), action: 'up', run: () => assert.fail('ran') }
+  assert.throws(() => runCompose({ ...where, release: { ...where.release } }), refused('signature'))
+  fs.writeFileSync(path.join(where.releaseDir, 'compose.yml'), 'changed')
+  assert.throws(() => runCompose(where), refused('changed-file'))
+})
+
+test('progress beyond the default spawn buffer cannot interrupt pull or up', t => {
+  const where = server(t)
+  for (const action of ['pull', 'up']) {
+    const calls = []
+    const run = (file, args, options) => {
+      calls.push({ args, options })
+      return spawnSync(process.execPath, ['-e', `
+        for (const stream of [process.stdout, process.stderr]) stream.write('x'.repeat(2 * 1024 * 1024))
+      `], options)
+    }
+    assert.equal(runCompose({ ...where, action, run }), '')
+    assert.ok(calls[0].args.includes(action === 'pull' ? '--quiet' : '--quiet-pull'))
+    assert.deepEqual(calls[0].options.stdio, ['ignore', 'ignore', 'ignore'])
+  }
+})
+
+test('Compose failures identify the action and next step without raw diagnostics', t => {
+  const where = server(t)
+  for (const [action, result, reason] of [
+    ['pull', { status: 1 }, /pull.*exit code 1.*registry/],
+    ['check', { status: null, error: { code: 'ENOENT' } }, /Docker.*not found/],
+    ['logs', { status: null, error: { code: 'ENOBUFS' } }, /output.*limit/],
+  ]) {
+    const run = record([], { ...result, stderr: 'private detail' })
+    assert.throws(() => runCompose({ ...where, action, run }), error =>
+      error.code === 'compose-failed' && reason.test(error.message) && !error.message.includes('private detail'))
+  }
+})

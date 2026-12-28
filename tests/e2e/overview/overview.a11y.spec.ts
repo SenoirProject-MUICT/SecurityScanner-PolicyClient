@@ -31,7 +31,7 @@ test.describe('Overview accessibility', () => {
     for (const row of await page.locator('.ov-attention-row').all()) {
       expect((await row.getAttribute('aria-label')) ?? (await row.textContent())).toBeTruthy()
     }
-    for (const day of await page.locator('.ov-chart-day').all()) {
+    for (const day of await page.locator('.chart-column').all()) {
       await expect(day).toHaveAccessibleName(/\d+ changes?(:|$)/)
     }
   })
@@ -42,7 +42,7 @@ test.describe('Overview accessibility', () => {
     const targets = [
       { key: 'period', selector: '.ov-period-option[aria-checked="true"]', outlineOn: '.ov-period-option' },
       { key: 'create', selector: 'button.ov-create', outlineOn: 'button.ov-create' },
-      { key: 'change-day', selector: '.ov-chart-day[tabindex="0"]', outlineOn: '.ov-chart-day[tabindex="0"]' },
+      { key: 'change-day', selector: '.chart-column[tabindex="0"]', outlineOn: '.chart-column[tabindex="0"]' },
       { key: 'table-toggle', selector: '.ov-text-toggle', outlineOn: '.ov-text-toggle' },
       { key: 'status-row', selector: '.ov-status-row', outlineOn: '.ov-status-row' },
       { key: 'attention-row', selector: '.ov-attention-row', outlineOn: '.ov-attention-row' },
@@ -72,7 +72,7 @@ test.describe('Overview accessibility', () => {
 
   test('keyboard users can read each chart day and open the table alternative @a11y', async ({ page }) => {
     await openOverview(page)
-    const days = page.locator('.ov-chart-day')
+    const days = page.locator('.chart-column')
     const count = await days.count()
     await days.nth(count - 1).focus()
     await expect(days.nth(count - 1)).toBeFocused()

@@ -2320,19 +2320,19 @@ select:disabled,
    * space inside the overlay. The same toast element is moved (not remounted), so it is neither
    * lost nor announced again.
    */
-  body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]) [data-sonner-toaster] {
+  body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"], .sel-dock) [data-sonner-toaster] {
     top: calc(12px + env(safe-area-inset-top)) !important;
     right: 64px !important;
     bottom: auto !important;
     left: 0 !important;
     width: auto !important;
   }
-  body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]) [data-sonner-toaster] [data-sonner-toast] {
+  body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"], .sel-dock) [data-sonner-toaster] [data-sonner-toast] {
     top: 0;
     bottom: auto;
     --lift: 1;
   }
-  body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]) [data-sonner-toaster] [data-sonner-toast]:not([data-mounted="true"]) {
+  body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"], .sel-dock) [data-sonner-toaster] [data-sonner-toast]:not([data-mounted="true"]) {
     --y: translateY(-100%) !important;
   }
 }
