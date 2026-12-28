@@ -12,6 +12,7 @@ export const policyMutationKeys = {
   create: (workspaceId: string) => ['policies', 'create', workspaceId] as const,
   update: (workspaceId: string) => ['policies', 'update', workspaceId] as const,
   remove: (workspaceId: string) => ['policies', 'delete', workspaceId] as const,
+  bulk: (workspaceId: string) => ['policies', 'bulk', workspaceId] as const,
   setStatus: (workspaceId: string) => ['policies', 'status', workspaceId] as const,
   publish: (workspaceId: string) => ['policies', 'publish', workspaceId] as const,
   submit: (workspaceId: string) => ['policies', 'submit', workspaceId] as const,
