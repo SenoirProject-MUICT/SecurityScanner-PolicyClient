@@ -3,6 +3,7 @@ import { useMaintenanceStore } from './maintenance-store'
 import { queryClient } from '@/libs/api/query-client'
 import { authQueryKeys } from '@/libs/auth/query-keys'
 import { authService, type AuthUser } from '@/libs/auth'
+import { clearRecentSearches } from '@/libs/search/recent'
 import { clearPendingInviteToken, consumePreservedPendingInviteToken } from '@/libs/workspaces/email-invites'
 
 type AuthState = {
@@ -23,6 +24,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       initialization = (async () => {
         authService.subscribe((user) => {
           const previousUser = useAuthStore.getState().user
+          if (!user || (previousUser && previousUser.id !== user.id)) clearRecentSearches()
           if (previousUser && previousUser.id !== user?.id) {
             queryClient.clear()
             if (!consumePreservedPendingInviteToken()) clearPendingInviteToken()

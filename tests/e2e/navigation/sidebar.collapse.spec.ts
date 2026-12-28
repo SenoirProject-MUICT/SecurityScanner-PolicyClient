@@ -37,7 +37,7 @@ test.describe('Collapsing to icons', () => {
     await sidebarToggle(page).click()
     await workspaceMenuButton(page).hover()
     await expect(tooltip(page, 'E2E workspace')).toBeVisible()
-    await page.getByRole('button', { name: 'Search policies' }).hover()
+    await page.getByRole('button', { name: 'Search Zentra' }).hover()
     await expect(tooltip(page, 'Search')).toBeVisible()
     await page.getByRole('button', { name: 'New policy' }).hover()
     await expect(tooltip(page, 'New policy')).toBeVisible()

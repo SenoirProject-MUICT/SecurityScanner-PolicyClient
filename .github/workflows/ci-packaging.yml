@@ -40,5 +40,6 @@ jobs:
       - uses: ./.github/actions/setup-node
         with:
           browser: 'true'
-      - run: docker build --tag zentra-tools:ci deploy/tools
+      - run: docker build --tag zentra-tools:ci -f deploy/tools/Dockerfile deploy
       - run: bash deploy/ci/stack.sh
+      - run: bash deploy/ci/install.sh

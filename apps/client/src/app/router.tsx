@@ -20,6 +20,8 @@ import { WhatsNewHost } from '@/components/whats-new/whats-new-host'
 import { usePreferencesStore } from '@/stores/preferences-store'
 import { useWhatsNew } from '@/libs/releases/hooks'
 import { useFeature, useFeatures } from '@/libs/features/hooks'
+import { usePlatformRole } from '@/libs/platform/hooks'
+import { pruneRecentSearches } from '@/libs/search/recent'
 import { SetupGate } from '@/components/setup/setup-gate'
 import { MaintenancePage } from '@/components/maintenance/maintenance-page'
 import { useMaintenanceStore } from '@/stores/maintenance-store'
@@ -50,6 +52,7 @@ const router = createBrowserRouter([
     { index: true, element: null },
     { path: ':workspaceId', element: <AppShell />, children: [
       { index: true, lazy: async () => ({ Component: (await import('@/pages/overview/page')).OverviewPage }) },
+      { path: 'scan-trends', lazy: async () => ({ Component: (await import('@/pages/scan-trends/page')).ScanTrendsPage }) },
       { path: 'policies', lazy: async () => ({ Component: (await import('@/pages/policies/page')).PoliciesPage }) },
       { path: 'policies/:policyId', lazy: async () => ({ Component: (await import('@/pages/policy-detail/page')).PolicyDetailPage }) },
       { path: 'labels', lazy: async () => ({ Component: (await import('@/pages/labels/page')).LabelsPage }) },
@@ -288,7 +291,31 @@ function ProtectedLayout() {
   const maintenanceActive = useMaintenanceStore((state) => state.active)
   useEffect(() => { if (userId) void usePreferencesStore.getState().load(userId) }, [userId])
   useWhatsNew() // starts the read-state request early, so the gear dot is ready when the shell is
-  useFeatures() // prefetches feature flags for sidebar and notifications
+  const featuresQuery = useFeatures() // prefetches feature flags for sidebar and notifications
+  const platformRole = usePlatformRole(Boolean(userId))
+
+  useEffect(() => {
+    if (!userId || isWorkspaceLoading || workspaceError) return
+    const allowedWorkspaceIds = workspaces.map((workspace) => workspace.id)
+    const rolesByWorkspace: Record<string, WorkspaceRole> = {}
+    for (const workspace of workspaces) rolesByWorkspace[workspace.id] = workspace.role
+    pruneRecentSearches(window.localStorage, userId, {
+      allowedWorkspaceIds,
+      rolesByWorkspace,
+      ...(platformRole.isFetched && !platformRole.isError ? { isPlatformOwner: platformRole.isPlatformOwner } : {}),
+      ...(featuresQuery.isSuccess ? { draftWithAiEnabled: Boolean(featuresQuery.data?.draftWithAi) } : {}),
+    })
+  }, [
+    userId,
+    isWorkspaceLoading,
+    workspaceError,
+    workspaces,
+    platformRole.isFetched,
+    platformRole.isError,
+    platformRole.isPlatformOwner,
+    featuresQuery.isSuccess,
+    featuresQuery.data,
+  ])
 
   if (maintenanceActive) return <MaintenancePage />
   if (!user && !isLoading) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />

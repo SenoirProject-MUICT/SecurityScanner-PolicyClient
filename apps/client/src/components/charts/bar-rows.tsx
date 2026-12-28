@@ -31,11 +31,13 @@ export type BarRowsProps = ChartStateProps & {
   table?: boolean
   onTableChange?: (table: boolean) => void
   hideToggle?: boolean
+  selection?: { key: string | null; onSelect: (key: string) => void }
+  hideBeforeLabel?: boolean
   footer?: ReactNode
 }
 
 /** One row per thing: name, bar, number. */
-export function BarRows({ label, headings, rows, max, beforeLabel, little, loading, error, empty, table, onTableChange, hideToggle, footer }: BarRowsProps) {
+export function BarRows({ label, headings, rows, max, beforeLabel, little, loading, error, empty, table, onTableChange, hideToggle, selection, hideBeforeLabel, footer }: BarRowsProps) {
   const id = useId()
   const [showTable, toggleTable] = useTableView(table, onTableChange)
   const top = max ?? rows.reduce((most, row) => Math.max(most, row.value, row.before ?? 0), 1)
@@ -56,7 +58,7 @@ export function BarRows({ label, headings, rows, max, beforeLabel, little, loadi
         {little.content}
         <p className="chart-note">{little.note}</p>
       </> : <>
-        {before && <p className="chart-before-key"><span className="chart-mark" aria-hidden="true" />{beforeLabel}</p>}
+        {before && !hideBeforeLabel && <p className="chart-before-key"><span className="chart-mark" aria-hidden="true" />{beforeLabel}</p>}
         {showTable ? <ChartTable
           id={`${id}-table`}
           label={label}
@@ -65,8 +67,8 @@ export function BarRows({ label, headings, rows, max, beforeLabel, little, loadi
         /> : <ul className={cn('chart-rows', before && 'has-before')} style={room} aria-label={label}>
           {rows.map((row) => {
             const change = row.value - (row.before ?? row.value)
-            return <li key={row.key} data-row={row.key}>
-              {row.href ? <a className="chart-row-name" href={row.href}>{row.name}</a> : <span className="chart-row-name">{row.name}</span>}{' '}
+            const content = <>
+              {row.href && !selection ? <a className="chart-row-name" href={row.href}>{row.name}</a> : <span className="chart-row-name">{row.name}</span>}{' '}
               <span className="chart-track">
                 <span className="chart-bar-area" aria-hidden="true">
                   {row.value > 0 && <span className={`chart-bar chart-fill-${row.tone}`} style={{ '--share': share(row.value) } as CSSProperties} />}
@@ -80,6 +82,10 @@ export function BarRows({ label, headings, rows, max, beforeLabel, little, loadi
                   <span className="sr-only"> {formatCount(Math.abs(change))} {change > 0 ? 'more' : 'fewer'} than before</span>
                 </>}
               </span>}
+            </>
+            return <li key={row.key} data-row={row.key}>
+              {selection ? <button type="button" className="chart-row-select" aria-pressed={selection.key === row.key}
+                onClick={() => selection.onSelect(row.key)}>{content}</button> : content}
             </li>
           })}
         </ul>}

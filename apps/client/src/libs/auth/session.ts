@@ -1,3 +1,5 @@
+import { clearRecentSearches } from '@/libs/search/recent'
+
 export type ApiSession = { accessToken: string; refreshToken: string; expiresAt: number }
 
 export const apiSessionStorageKey = 'policy-desk.api-auth.v1'
@@ -14,5 +16,8 @@ export function readApiSession(): ApiSession | null {
 }
 
 export function saveApiSession(session: ApiSession) { window.localStorage.setItem(apiSessionStorageKey, JSON.stringify(session)) }
-export function clearApiSession() { window.localStorage.removeItem(apiSessionStorageKey) }
+export function clearApiSession() {
+  window.localStorage.removeItem(apiSessionStorageKey)
+  clearRecentSearches()
+}
 export function notifyApiAuthChange(user: import('./types').AuthUser | null) { window.dispatchEvent(new CustomEvent('policy-desk:api-auth', { detail: user })) }
