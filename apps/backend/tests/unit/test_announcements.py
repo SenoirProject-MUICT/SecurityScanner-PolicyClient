@@ -852,3 +852,81 @@ def test_patch_rejects_ends_at_in_the_past(fake_memberships, monkeypatch):
             )
         assert exc.value.status_code == 422
     assert updated is False
+
+
+def test_starting_scheduled_announcement_early_notifies_once(fake_memberships, monkeypatch):
+    sent: list[dict] = []
+    now = datetime.now(UTC)
+    future_start = (now + timedelta(days=2)).isoformat()
+    earlier_future = now + timedelta(days=1)
+    future_end = (now + timedelta(days=5)).isoformat()
+    started_row = _row(starts_at=(now - timedelta(minutes=1)).isoformat(), ends_at=future_end)
+    state = {"row": _row(starts_at=future_start, ends_at=future_end)}
+
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    monkeypatch.setattr(service.repo, "get_workspace_announcement", lambda *_args: state["row"])
+    monkeypatch.setattr(service.repo, "get_platform_announcement", lambda *_args: state["row"])
+    monkeypatch.setattr(service.repo, "list_my_receipts", lambda *_args: [])
+    monkeypatch.setattr(
+        service.repo,
+        "list_active_member_rows",
+        lambda _admin, _ws: [{"user_id": REVIEWER_ID}],
+    )
+    monkeypatch.setattr(
+        service.repo,
+        "list_platform_recipient_ids",
+        lambda _admin, **_kwargs: [REVIEWER_ID],
+    )
+    monkeypatch.setattr(
+        service.notifications,
+        "notify_many",
+        lambda user_ids, event_type, data, **kwargs: (
+            sent.append({"user_ids": user_ids, "event_type": event_type, **kwargs}) or len(user_ids)
+        ),
+    )
+
+    def fake_update(_admin, _id, values, **_kwargs):
+        state["row"] = {**state["row"], **values}
+        return state["row"]
+
+    monkeypatch.setattr(service.repo, "update_announcement", fake_update)
+
+    # Clearing startsAt to null leaves it scheduled -> no bell
+    service.update_workspace_announcement(
+        _user(OWNER_ID), WS_A, ANN_ID, AnnouncementUpdateInput(startsAt=None)
+    )
+    assert sent == []
+
+    # Moving startsAt earlier but still in the future -> no bell
+    service.update_workspace_announcement(
+        _user(OWNER_ID), WS_A, ANN_ID, AnnouncementUpdateInput(startsAt=earlier_future)
+    )
+    assert sent == []
+
+    # Moving startsAt to now/past without requireReconfirm -> exactly one bell
+    service.update_workspace_announcement(
+        _user(OWNER_ID),
+        WS_A,
+        ANN_ID,
+        AnnouncementUpdateInput(startsAt=now - timedelta(minutes=1), requireReconfirm=False),
+    )
+    assert len(sent) == 1
+    assert sent[0]["dedupe_key"] == f"announcement:{ANN_ID}:1"
+
+    # A later edit without requireReconfirm while already active -> no second bell
+    state["row"] = started_row
+    service.update_workspace_announcement(
+        _user(OWNER_ID), WS_A, ANN_ID, AnnouncementUpdateInput(headline="Tweaked")
+    )
+    assert len(sent) == 1
+
+    # Same for platform announcement moved from scheduled to active
+    state["row"] = _row(workspace_id=None, starts_at=future_start, ends_at=future_end)
+    service.update_platform_announcement(
+        _user(PLATFORM_OWNER_ID),
+        ANN_ID,
+        AnnouncementUpdateInput(startsAt=now - timedelta(minutes=1), requireReconfirm=False),
+    )
+    assert len(sent) == 2
+    assert sent[1]["event_type"] == "app.announcement"
+    assert sent[1]["dedupe_key"] == f"announcement:{ANN_ID}:1"

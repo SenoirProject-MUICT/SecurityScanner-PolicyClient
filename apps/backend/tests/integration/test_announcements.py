@@ -630,3 +630,80 @@ def test_patch_rejects_past_ends_at_without_audit_entry(team):
         if e["action"].startswith("announcement.")
     ]
     assert [e["action"] for e in audit] == ["announcement.created"]
+
+
+def test_starting_scheduled_announcement_early_sends_one_bell_per_member(team, person, db):
+    now = _now()
+    created = _create_ws(
+        team.admin,
+        team.workspace,
+        level="normal",
+        headline="Scheduled start test",
+        startsAt=_iso(now + timedelta(days=2)),
+        endsAt=_iso(now + timedelta(days=5)),
+    )
+    assert created.status_code == 201, created.text
+    ann_id = created.json()["id"]
+    assert (
+        db.select("notifications", workspace_id=team.workspace, type="workspace.announcement") == []
+    )
+
+    # Moving startsAt earlier while still in the future sends no bell
+    still_future = team.admin.patch(
+        f"/workspaces/{team.workspace}/announcements/{ann_id}",
+        json={"startsAt": _iso(now + timedelta(days=1))},
+    )
+    assert still_future.status_code == 200, still_future.text
+    assert still_future.json()["state"] == "scheduled"
+    assert (
+        db.select("notifications", workspace_id=team.workspace, type="workspace.announcement") == []
+    )
+
+    # Moving startsAt to now (without requireReconfirm) sends exactly one bell per active member
+    started = team.admin.patch(
+        f"/workspaces/{team.workspace}/announcements/{ann_id}",
+        json={"startsAt": _iso(now - timedelta(minutes=1)), "requireReconfirm": False},
+    )
+    assert started.status_code == 200, started.text
+    assert started.json()["state"] == "active"
+    notes = db.select("notifications", workspace_id=team.workspace, type="workspace.announcement")
+    assert {n["user_id"] for n in notes} == {team.admin.id, team.member.id}
+    assert len(notes) == 2
+    assert {n["dedupe_key"] for n in notes} == {f"announcement:{ann_id}:1"}
+
+    # A later edit without requireReconfirm sends no second bell
+    edited = team.admin.patch(
+        f"/workspaces/{team.workspace}/announcements/{ann_id}",
+        json={"headline": "Updated active headline", "requireReconfirm": False},
+    )
+    assert edited.status_code == 200, edited.text
+    notes_after = db.select(
+        "notifications", workspace_id=team.workspace, type="workspace.announcement"
+    )
+    assert len(notes_after) == 2
+
+    # Same for a scheduled platform announcement moved to now
+    plat_owner = person("Platform")
+    make_platform_owner(plat_owner)
+    plat = _create_platform(
+        plat_owner,
+        level="normal",
+        headline="Scheduled platform test",
+        startsAt=_iso(now + timedelta(days=2)),
+        endsAt=_iso(now + timedelta(days=5)),
+    )
+    assert plat.status_code == 201, plat.text
+    plat_id = plat.json()["id"]
+    try:
+        assert db.select("notifications", type="app.announcement") == []
+        plat_started = plat_owner.patch(
+            f"/platform/announcements/{plat_id}",
+            json={"startsAt": _iso(now - timedelta(minutes=1)), "requireReconfirm": False},
+        )
+        assert plat_started.status_code == 200, plat_started.text
+        assert plat_started.json()["state"] == "active"
+        plat_notes = db.select("notifications", type="app.announcement")
+        assert team.member.id in {n["user_id"] for n in plat_notes}
+        assert {n["dedupe_key"] for n in plat_notes} == {f"announcement:{plat_id}:1"}
+    finally:
+        assert plat_owner.delete(f"/platform/announcements/{plat_id}").status_code == 204

@@ -206,11 +206,11 @@ def format_bell_body(details: str) -> str | None:
     return cleaned[: BELL_BODY_LIMIT - 1].rstrip() + "…"
 
 
-def _notify_announcement(row: dict, *, actor_id: str) -> int:
+def _notify_announcement(row: dict, *, actor_id: str, now: datetime | None = None) -> int:
     """Deliver a bell notification for an active announcement version. Never fails the caller."""
     try:
         # Scheduled announcements stay silent until the scheduled job (B4) sends them at starts_at.
-        if announcement_state(row) != "active":
+        if announcement_state(row, now) != "active":
             return 0
         admin = get_admin_client()
         workspace_id = row.get("workspace_id")
@@ -321,7 +321,8 @@ def _apply_update(
     workspace_id: str | None,
 ) -> dict:
     now = _now()
-    if announcement_state(existing, now) == "ended":
+    previous_state = announcement_state(existing, now)
+    if previous_state == "ended":
         raise CodedError(409, "announcement_ended", "Ended announcements cannot be edited.")
 
     fields = payload.model_fields_set
@@ -409,8 +410,9 @@ def _apply_update(
             "announcement_version_conflict",
             "This announcement was updated. Refresh and try again.",
         )
-    if reconfirm:
-        _notify_announcement(updated, actor_id=user.id)
+    became_active = previous_state == "scheduled" and announcement_state(updated, now) == "active"
+    if reconfirm or became_active:
+        _notify_announcement(updated, actor_id=user.id, now=now)
     return updated
 
 
