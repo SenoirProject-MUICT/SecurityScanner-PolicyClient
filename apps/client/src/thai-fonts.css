@@ -1,0 +1,52 @@
+/* Anuphan for Thai pages. The file is the Thai subset of the Google Fonts release
+   (Anuphan v6, variable weight 100-700, SIL Open Font License 1.1; see
+   assets/fonts/OFL.txt). unicode-range limits the download to Thai characters, and the
+   family is only named under :lang(th), so an English page requests nothing. */
+@font-face {
+  font-family: "Anuphan";
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url("./assets/fonts/anuphan-thai-wght.woff2") format("woff2");
+  unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC;
+}
+
+/* Thai pages: Anuphan first, then the same font list English uses today. Every element is
+   covered so Thai text never falls back to a looped system font; code keeps monospace for
+   Latin, with Anuphan for any Thai inside it. */
+:lang(th),
+html:lang(th) * {
+  font-family: "Anuphan", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+
+html:lang(th) code,
+html:lang(th) kbd,
+html:lang(th) pre,
+html:lang(th) samp {
+  font-family: "Anuphan", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+}
+
+/* Thai letters stack vowels and tone marks above and below the base (ปี่, ผู้, สิทธิ์), so the
+   English-tuned scale and tracking are given more room while the page is Thai. */
+html:lang(th) {
+  line-height: 1.6;
+  --leading-xs: 20px;
+  --leading-sm: 22px;
+  --leading-base: 24px;
+  --leading-md: 28px;
+  --leading-lg: 32px;
+  --leading-xl: 40px;
+}
+
+html:lang(th) * {
+  letter-spacing: normal !important;
+}
+
+html:lang(th) :is(h1, h2, h3, h4, h5, h6, [data-slot="card-title"], [data-slot="dialog-title"], [data-slot="alert-dialog-title"]) {
+  line-height: 1.4 !important;
+}
+
+/* The login hero rolls words inside a box only as tall as its English line height. */
+html:lang(th) .login-story-content h1 .login-rolling-words {
+  height: 1.4em;
+}
