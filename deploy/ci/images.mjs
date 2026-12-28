@@ -4,6 +4,7 @@
 // CLI:
 //   node deploy/ci/images.mjs list              one pinned reference per line
 //   node deploy/ci/images.mjs key               the cache key for those references
+//   node deploy/ci/images.mjs restore-keys      the restore keys, one per line
 //   node deploy/ci/images.mjs override <file>   write the compose override that uses the local tags
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -24,12 +25,19 @@ export function pinnedImages(text) {
   })
 }
 
+const hashOf = images => createHash('sha256').update(images.map((image) => image.ref).join('\n') + '\n').digest('hex')
+
 // A bad saved copy is dropped by changing the version; otherwise the key changes only when a pinned
 // reference changes (version or digest), never with the date.
 export const CACHE_VERSION = 'v1'
 export function cacheKey(images) {
-  const hash = createHash('sha256').update(images.map((image) => image.ref).join('\n') + '\n').digest('hex')
-  return `server-images-${CACHE_VERSION}-${hash}`
+  return `server-images-${CACHE_VERSION}-${hashOf(images)}`
+}
+
+// The same version's prefix first, then the unversioned key of a copy saved before the version
+// prefix was added, so that copy seeds the new key once (stack.sh checks its image IDs like any hit).
+export function restoreKeys(images) {
+  return [`server-images-${CACHE_VERSION}-`, `server-images-${hashOf(images)}`]
 }
 
 // Docker's classic image store loses the registry digest on load, so compose cannot match the pinned
@@ -48,9 +56,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const images = read()
   if (command === 'list') console.log(images.map((image) => image.ref).join('\n'))
   else if (command === 'key') console.log(cacheKey(images))
+  else if (command === 'restore-keys') console.log(restoreKeys(images).join('\n'))
   else if (command === 'override' && target) writeFileSync(target, overrideYaml(images))
   else {
-    console.error('usage: images.mjs list | key | override <file>')
+    console.error('usage: images.mjs list | key | restore-keys | override <file>')
     process.exit(1)
   }
 }

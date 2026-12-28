@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
-import { cacheKey, overrideYaml, pinnedImages } from './images.mjs'
+import { cacheKey, overrideYaml, pinnedImages, restoreKeys } from './images.mjs'
 
 const compose = readFileSync(new URL('../compose.yml', import.meta.url), 'utf8')
 const services = ['db', 'auth', 'storage', 'rest', 'router']
@@ -30,6 +30,12 @@ test('the cache key is built from the pinned references only', () => {
     const changed = compose.replace(image.ref, image.ref.replace(/[a-f0-9]{64}$/, '0'.repeat(64)))
     assert.notEqual(cacheKey(pinnedImages(changed)), key, image.service)
   }
+  // The version prefix's own restore key cannot bring an older version's copy back; the
+  // unversioned one only matches a copy saved before the prefix was added.
+  assert.deepEqual(restoreKeys(images), [
+    'server-images-v1-',
+    `server-images-${key.slice('server-images-v1-'.length)}`,
+  ])
 })
 
 test('the override points the pinned services at the loaded images only', () => {
@@ -48,6 +54,7 @@ test('the command line prints the list, the key and writes the override', () => 
   const images = pinnedImages(compose)
   assert.deepEqual(run('list').stdout.trim().split('\n'), images.map((image) => image.ref))
   assert.equal(run('key').stdout.trim(), cacheKey(images))
+  assert.deepEqual(run('restore-keys').stdout.trim().split('\n'), restoreKeys(images))
   const file = fileURLToPath(new URL('override.images.yml', import.meta.url))
   try {
     const result = run('override', file)
