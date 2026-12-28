@@ -222,15 +222,17 @@ def test_only_one_important_at_a_time_per_scope_including_concurrency(team, pers
         endsAt=_iso(end),
     )
     assert plat.status_code == 201, plat.text
-
-    # Workspace can also have multiple Normal announcements at the same time
-    n1 = _create_ws(
-        team.admin, team.workspace, level="normal", startsAt=_iso(start), endsAt=_iso(end)
-    )
-    n2 = _create_ws(
-        team.admin, team.workspace, level="normal", startsAt=_iso(start), endsAt=_iso(end)
-    )
-    assert n1.status_code == 201 and n2.status_code == 201
+    try:
+        # Workspace can also have multiple Normal announcements at the same time
+        n1 = _create_ws(
+            team.admin, team.workspace, level="normal", startsAt=_iso(start), endsAt=_iso(end)
+        )
+        n2 = _create_ws(
+            team.admin, team.workspace, level="normal", startsAt=_iso(start), endsAt=_iso(end)
+        )
+        assert n1.status_code == 201 and n2.status_code == 201
+    finally:
+        assert owner.delete(f"/platform/announcements/{plat.json()['id']}").status_code == 204
 
 
 def test_platform_owner_sees_only_numbers_and_cannot_access_workspace(team, person):
@@ -252,33 +254,35 @@ def test_platform_owner_sees_only_numbers_and_cannot_access_workspace(team, pers
     created = _create_platform(plat_owner, level="important", headline=secret, details="Only meta")
     assert created.status_code == 201, created.text
     ann_id = created.json()["id"]
+    try:
+        # Members across workspaces see it
+        assert any(a["id"] == ann_id for a in team.member.get("/me/announcements").json()["items"])
+        assert any(a["id"] == ann_id for a in outsider.get("/me/announcements").json()["items"])
 
-    # Members across workspaces see it
-    assert any(a["id"] == ann_id for a in team.member.get("/me/announcements").json()["items"])
-    assert any(a["id"] == ann_id for a in outsider.get("/me/announcements").json()["items"])
+        # Member confirms
+        assert (
+            team.member.post(
+                f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}
+            ).status_code
+            == 200
+        )
 
-    # Member confirms
-    assert (
-        team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1}).status_code
-        == 200
-    )
-
-    # Platform owner sees ONLY numbers
-    report = plat_owner.get(f"/platform/announcements/{ann_id}/confirmations")
-    assert report.status_code == 200, report.text
-    data = report.json()
-    assert set(data.keys()) == {
-        "announcementId",
-        "version",
-        "level",
-        "confirmedCount",
-        "totalUsers",
-    }
-    assert data["confirmedCount"] == 1
-    assert data["totalUsers"] >= 2
-
-    # Delete & verify platform audit log holds no text
-    assert plat_owner.delete(f"/platform/announcements/{ann_id}").status_code == 204
+        # Platform owner sees ONLY numbers
+        report = plat_owner.get(f"/platform/announcements/{ann_id}/confirmations")
+        assert report.status_code == 200, report.text
+        data = report.json()
+        assert set(data.keys()) == {
+            "announcementId",
+            "version",
+            "level",
+            "confirmedCount",
+            "totalUsers",
+        }
+        assert data["confirmedCount"] == 1
+        assert data["totalUsers"] >= 2
+    finally:
+        # Delete & verify platform audit log holds no text
+        assert plat_owner.delete(f"/platform/announcements/{ann_id}").status_code == 204
     audit = _platform_audit()
     assert any(e["action"] == "announcement.created" for e in audit)
     assert any(e["action"] == "announcement.deleted" for e in audit)
