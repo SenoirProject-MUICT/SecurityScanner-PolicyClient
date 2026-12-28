@@ -52,47 +52,24 @@
 .ov-warn { color: var(--danger-text); font-weight: 500; }
 
 /* Policy changes chart. */
-.ov-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0; margin: 14px 0 0; color: var(--text-secondary); font-size: var(--type-xs); line-height: var(--leading-xs); list-style: none; }
-.ov-legend li { display: inline-flex; align-items: center; gap: 6px; }
-.ov-legend strong { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
-.ov-swatch { display: inline-block; width: 11px; height: 11px; flex: 0 0 auto; border-radius: 3px; }
-.ov-swatch-active { background-color: var(--success-text); }
-.ov-swatch-draft { background-color: var(--warning-text); background-image: repeating-linear-gradient(45deg, transparent 0 2px, var(--ov-pattern-ink) 2px 3.6px); }
-.ov-swatch-scheduled { background-color: var(--info-text); background-image: radial-gradient(var(--ov-pattern-ink) 1.1px, transparent 1.2px); background-size: 4px 4px; }
-.ov-swatch-inactive { background-color: var(--text-muted); background-image: repeating-linear-gradient(0deg, transparent 0 2px, var(--ov-pattern-ink) 2px 3px); }
-
-.ov-pattern-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
-.ov-chart-plot { position: relative; height: 210px; margin-top: 8px; }
-.ov-chart-canvas { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; }
-.ov-chart-canvas .recharts-cartesian-axis-tick_text { font-size: 11px; }
-.ov-chart-stage { position: absolute; top: 8px; right: 4px; bottom: 24px; left: 30px; }
-.ov-chart-days { display: flex; width: 100%; height: 100%; }
-.ov-chart-day { position: relative; flex: 1 1 0; min-width: 0; padding: 0; margin: 0; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
-.ov-chart-day:hover { background: color-mix(in srgb, var(--surface-selected) 20%, transparent); }
-.ov-chart-day.is-active { background: color-mix(in srgb, var(--surface-selected) 28%, transparent); }
-.ov-chart-day:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; background: color-mix(in srgb, var(--surface-selected) 24%, transparent); }
-
-.ov-chart-tooltip { position: absolute; top: 2px; z-index: 2; display: grid; gap: 4px; padding: 8px 10px; transform: translateX(-50%); color: var(--text-primary); background: var(--surface-raised); border: 1px solid var(--border-default); border-radius: var(--radius-control); box-shadow: var(--shadow-popover); font-size: var(--type-xs); line-height: var(--leading-xs); white-space: nowrap; pointer-events: none; }
-.ov-chart-tooltip.is-start { transform: none; }
-.ov-chart-tooltip.is-end { transform: translateX(-100%); }
-.ov-day-detail-head { color: var(--text-secondary); }
-.ov-day-detail-head strong { color: var(--text-primary); font-weight: 600; }
-.ov-day-detail-rows { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--text-secondary); }
-.ov-day-detail-row { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.ov-day-detail-row strong { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
-.ov-chart-day-detail { display: none; gap: 4px; margin-top: 8px; padding: 10px 12px; color: var(--text-primary); background: var(--surface-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); font-size: var(--type-xs); line-height: var(--leading-xs); }
-
-.ov-text-toggle { display: inline-flex; min-height: 36px; align-items: center; padding: 0; margin-top: 10px; color: var(--text-secondary); background: transparent; border: 0; font: inherit; font-size: var(--type-sm); font-weight: 500; line-height: var(--leading-sm); text-decoration: underline; text-decoration-color: var(--border-control); text-underline-offset: 3px; cursor: pointer; }
+/* The chart itself is components/charts. These rules keep the look it has on this page. */
+.ov-policy-chart { gap: 0; }
+.ov-policy-chart .chart-legend { gap: 6px 16px; margin-top: 14px; }
+.ov-policy-chart .chart-plot { height: 178px; margin: 16px 4px 24px 30px; }
+.ov-policy-chart .chart-grid { background: repeating-linear-gradient(90deg, var(--border-subtle) 0 3px, transparent 3px 7px); }
+.ov-policy-chart .chart-column:hover { background: color-mix(in srgb, var(--surface-selected) 20%, transparent); }
+.ov-policy-chart .chart-column.is-active { background: color-mix(in srgb, var(--surface-selected) 28%, transparent); }
+.ov-policy-chart .chart-segment { height: var(--share); min-height: 0; margin-top: 0; border-radius: 2px; }
+.ov-policy-chart .chart-tooltip { top: 10px; }
+.chart-fill-policy-active { background-color: var(--success-text); }
+.chart-fill-policy-draft { background-color: var(--warning-text); background-image: repeating-linear-gradient(45deg, transparent 0 2px, var(--ov-pattern-ink) 2px 3.6px); }
+.chart-fill-policy-scheduled { background-color: var(--info-text); background-image: radial-gradient(var(--ov-pattern-ink) 1.1px, transparent 1.2px); background-size: 4px 4px; }
+.chart-fill-policy-inactive { background-color: var(--text-muted); background-image: repeating-linear-gradient(0deg, transparent 0 2px, var(--ov-pattern-ink) 2px 3px); }
+.ov-text-toggle { display: inline-flex; width: fit-content; min-height: 36px; align-items: center; padding: 0; margin-top: 10px; color: var(--text-secondary); background: transparent; border: 0; font: inherit; font-size: var(--type-sm); font-weight: 500; line-height: var(--leading-sm); text-decoration: underline; text-decoration-color: var(--border-control); text-underline-offset: 3px; cursor: pointer; }
 .ov-text-toggle:hover { color: var(--text-primary); }
 .ov-text-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
-.ov-changes-table-wrap { max-width: 100%; margin-top: 6px; overflow-x: auto; }
-.ov-changes-table { width: 100%; border-collapse: collapse; font-size: var(--type-xs); line-height: var(--leading-xs); font-variant-numeric: tabular-nums; }
-.ov-changes-table th, .ov-changes-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
-.ov-changes-table th:first-child { text-align: left; }
-.ov-changes-table thead th { color: var(--text-muted); font-weight: 500; }
-.ov-changes-table tbody th { color: var(--text-secondary); font-weight: 500; }
-.ov-changes-table tfoot th, .ov-changes-table tfoot td { color: var(--text-primary); font-weight: 600; border-bottom: 0; }
-
+.ov-policy-chart .chart-table-wrap { margin-top: 6px; }
+.ov-policy-chart .chart-table th, .ov-policy-chart .chart-table td { padding: 6px 8px; white-space: nowrap; }
 .ov-chart-empty { margin-top: 14px; padding: 24px 0; }
 .ov-empty-title { margin: 0; color: var(--text-primary); font-size: var(--type-base); font-weight: 500; line-height: var(--leading-base); }
 .ov-empty-note { margin: 6px 0 0; color: var(--text-muted); font-size: var(--type-sm); line-height: var(--leading-sm); }
@@ -201,16 +178,15 @@
   .ov-link { min-height: 44px; }
 
   .ov-changes .ov-section-head { flex-direction: column; align-items: flex-start; gap: 4px; }
-  .ov-chart-plot { height: 150px; }
+  .ov-policy-chart .chart-plot { height: 118px; }
   .ov-skel-legend { margin-top: 10px; }
   .ov-skel-chart { height: 150px; }
   .ov-skel-toggle { height: 44px; margin-top: 6px; }
   .ov-skel-busiest { width: 120px; }
   .ov-status-skeleton { gap: 2px; }
-  .ov-legend { margin-top: 10px; }
-  .ov-chart-tooltip { display: none; }
-  .ov-chart-day-detail { display: grid; }
   .ov-text-toggle { min-height: 44px; margin-top: 6px; }
+  .ov-policy-chart .chart-legend { margin-top: 10px; }
+  .ov-policy-chart .chart-detail { margin-top: 8px; }
 
   .ov-attention-list:not(.is-expanded) > li:nth-child(n + 4) { display: none; }
   .ov-attention-more { display: inline-flex; min-height: 44px; align-items: center; padding: 0; margin-top: 2px; color: var(--text-primary); background: transparent; border: 0; font: inherit; font-size: var(--type-sm); font-weight: 500; text-decoration: underline; text-decoration-color: var(--border-control); text-underline-offset: 3px; cursor: pointer; }
