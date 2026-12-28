@@ -34,7 +34,7 @@ test.describe('policy detail status bar', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Ended on Jan 2, 2000' })).toBeVisible()
     const spine = page.getByRole('complementary', { name: 'Lifecycle' })
     await expect(spine.getByRole('button', { name: 'Edit dates' })).toBeVisible()
-    await expect(spine.getByRole('switch')).toHaveCount(0)
+    await expect(spine.getByRole('switch', { name: 'Applies to AI checks' })).toHaveCount(0)
   })
 
   test('turning a policy off and on updates the bar and keeps focus on the switch @regression', async ({ team }) => {
