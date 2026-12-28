@@ -8,6 +8,7 @@ import type { BucketUnit, ScanBucket, VerdictCounts } from '@/components/charts/
 type DateSpan = { from: string; to: string }
 export type Counts = Record<string, number>
 export type Bucket<T = Counts> = Pick<ScanBucket, 'start' | 'end' | 'hour'> & { counts: T }
+export type TotalBucket<T = Counts> = Bucket<T> & { total: number }
 export type TrendRepository = { repository_id: string; repository_name: string; disconnected: boolean; total: number; counts: VerdictCounts }
 export type RecentScan = {
   id: string
@@ -15,39 +16,65 @@ export type RecentScan = {
   repository_name: string
   pr_number: number | null
   pr_title: string | null
+  head_sha: string
   verdict: keyof VerdictCounts
   completed_at: string
+  finding_count_total: number | null
+  severity_counts: Counts
 }
+export type SeverityTotals = { critical: number; high: number; medium: number; low: number; info: number }
+export type ReviewOutcomeCounts = { safe: number; open: number; risky: number }
 export type ScanTrends = {
   mockHasHistory?: boolean
   range: DateSpan & {
+    time_zone: string
+    days: number
     unit: BucketUnit
+    workspace_started_at: string
     workspace_started_date: string
+    effective_from: string | null
     before_workspace_start: boolean
     cut_at_workspace_start: boolean
     previous: DateSpan | null
   }
+  repository_ids: string[]
   results: {
     total: number
     counts: VerdictCounts
     untrusted_count: number
     buckets: ScanBucket[]
     recent: RecentScan[]
-    previous: { counts: VerdictCounts; total: number; untrusted_count: number } | null
+    previous: (DateSpan & { counts: VerdictCounts; total: number; untrusted_count: number }) | null
   }
-  severity: { total: number; counts: Counts; buckets: Bucket[]; previous: { counts: Counts } | null }
+  severity: {
+    total: number
+    counts: SeverityTotals
+    buckets: TotalBucket<SeverityTotals>[]
+    previous: (DateSpan & { total: number; counts: SeverityTotals }) | null
+  }
   risk_types: {
-    items: { key: string; count: number; previous_count: number | null }[]
+    items: {
+      key: string
+      count: number
+      finding_count: number
+      previous_count: number | null
+      previous_finding_count: number | null
+    }[]
     buckets: Bucket[]
   }
   repositories: TrendRepository[]
-  reviews: { total: number; counts: Counts; buckets: Bucket[]; median_wait_seconds: number | null } | null
+  reviews: {
+    total: number
+    counts: ReviewOutcomeCounts
+    buckets: TotalBucket<ReviewOutcomeCounts>[]
+    median_wait_seconds: number | null
+  } | null
 }
 
 export type RepositoryOption = { id: string; name: string; disconnected?: boolean }
 export const quantity = (count: number, word: string) => `${formatCount(count)} ${word}${count === 1 ? '' : 's'}`
 export const production = useRuntimeModeStore.getState().isProd
-export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
 export function useScanTrends({
   workspaceId, range, ids, reviews, repositoriesReady, repositories, enabled = true,

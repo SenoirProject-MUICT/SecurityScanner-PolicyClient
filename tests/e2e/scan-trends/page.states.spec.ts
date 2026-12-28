@@ -93,8 +93,11 @@ test.describe('scan trends states', () => {
     test(`shows the action for ${heading} @regression`, async ({ page }) => {
       await openTrends(page, scenario ? '' : '?repository=hr-assistant', scenario)
       await expect(page.getByRole('heading', { name: heading })).toBeVisible()
-      const control = page.getByRole(action === 'Add the scanner' ? 'link' : 'button', { name: action })
+      const control = page.getByRole('button', { name: action })
       await expect(control).toBeVisible()
+      if (action === 'Add the scanner') {
+        await expect(control).toHaveAttribute('href', /\/repositories$/)
+      }
       if (scenario === 'error') {
         await page.evaluate(() => sessionStorage.removeItem('mock-scenario:scan-trends'))
         await control.click()
@@ -111,8 +114,8 @@ test('keeps newer dates when a slower request finishes @regression', async ({ pa
   await openTrends(page)
   await page.getByRole('button', { name: 'Filter', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: /payments-api/ })).toBeVisible()
-  await expect(page.getByRole('status', { name: 'Loading scan trends' })).toBeAttached()
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('status', { name: 'Loading scan trends' })).toBeVisible()
   await page.evaluate(() => sessionStorage.removeItem('mock-delay:scan-trends'))
   await page.getByRole('button', { name: /Last 30 days/ }).click()
   await page.getByRole('button', { name: /^Last 90 days/ }).click()
@@ -129,7 +132,18 @@ test('opens the trends endpoint through the workspace shell @smoke', async ({ te
   const page = await team.as('reviewer')
   const trendsResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/scans/trends'))
   await page.goto(`/${team.workspaceId}/scan-trends`)
-  expect((await trendsResponse).ok()).toBeTruthy()
+  const response = await trendsResponse
+  expect(response.ok()).toBeTruthy()
+  const payload = await response.json()
+  expect(payload.reviews).toBeNull()
+  expect(payload.range).toMatchObject({ unit: 'day', before_workspace_start: false })
+  expect(payload).toMatchObject({
+    repository_ids: [],
+    results: { total: 0, untrusted_count: 0, recent: [] },
+    severity: { total: 0 },
+    risk_types: { items: [] },
+    repositories: [],
+  })
   await expect(page.getByRole('heading', { name: 'No scans yet' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Add the scanner' })).toHaveCount(0)
+  await expect(page.getByText('Add the scanner', { exact: true })).toHaveCount(0)
 })

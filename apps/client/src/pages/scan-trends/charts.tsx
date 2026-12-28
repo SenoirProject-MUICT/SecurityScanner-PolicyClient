@@ -14,14 +14,14 @@ import { dayStart, formatClock, formatRangeWords, shortDay } from '@/libs/dates'
 import { verdictLabels } from '@/libs/repositories/scanner'
 import { DEFAULT_RISK_TYPES } from '@/libs/scan-reviews/defaults'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
-import { quantity, type Bucket, type Counts, type ScanTrends } from './data'
+import { quantity, type Bucket, type Counts, type ReviewOutcomeCounts, type ScanTrends, type SeverityTotals } from './data'
 
-const severitySeries: ChartSeries[] = [
+const severitySeries: Array<ChartSeries & { key: keyof SeverityTotals }> = [
   { key: 'critical', label: 'Critical', tone: 's1' }, { key: 'high', label: 'High', tone: 's2' },
   { key: 'medium', label: 'Medium', tone: 's3' }, { key: 'low', label: 'Low', tone: 's4' },
   { key: 'info', label: 'Info', tone: 'draft' },
 ]
-const reviewSeries: ChartSeries[] = [
+const reviewSeries: Array<ChartSeries & { key: keyof ReviewOutcomeCounts }> = [
   { key: 'safe', label: 'Safe', tone: 'allow' }, { key: 'open', label: 'Still open', tone: 'review' },
   { key: 'risky', label: 'Risky', tone: 'block' },
 ]
@@ -73,7 +73,7 @@ export function TrendsCharts({ data, now, workspaceId, risk, setRisk, showReview
   const series = resultsSeries.filter(({ key }) => key !== 'nothing_to_scan' || results.counts.nothing_to_scan > 0)
     .map((item) => ({ ...item, previous: results.previous?.counts[item.key as keyof typeof results.counts] }))
   const selectedName = risk ? riskName(risk) : ''
-  const shownSeries = risk ? [{ key: risk, label: selectedName, tone: 'later', previous: chosen?.previous_count }] : series
+  const shownSeries = risk ? [{ key: risk, label: selectedName, tone: 'later', previous: chosen?.previous_count ?? undefined }] : series
   const shownBuckets = risk ? riskTypes.buckets : results.buckets
   const label = risk ? `Scans with ${selectedName.toLowerCase()}` : 'Finished scans'
   const subtitle = risk ? `${formatCount(chosen?.count ?? 0)} of ${quantity(results.total, 'scan')}` : quantity(results.total, 'scan')
@@ -85,7 +85,7 @@ export function TrendsCharts({ data, now, workspaceId, risk, setRisk, showReview
   const reviewsSubtitle = review ? formatCount(review.total) : ''
   const severitySubtitle = quantity(severity.total, 'finding')
   const reviewNote = review && review.total > 0 && <p className="trends-notes trends-review-notes">
-    {review.median_wait_seconds !== null && <span><Hourglass />Typical wait <b>{waitTime(review.median_wait_seconds)}</b></span>}
+    {review.median_wait_seconds !== null && <span><Hourglass aria-hidden="true" />Typical wait <b>{waitTime(review.median_wait_seconds)}</b></span>}
     <span><CircleDot aria-hidden="true" />Started on these dates, status now</span>
   </p>
   const reviewsChart = review && (plain || !review.total
@@ -103,7 +103,7 @@ export function TrendsCharts({ data, now, workspaceId, risk, setRisk, showReview
       <ChartSection name="Results" count={subtitle} action={!few && (!risk || Boolean(chosen?.count))
         && <ChartTableToggle open={table} onToggle={() => setTable(!table)} />}>
         {risk && <div className="trends-applied"><button type="button" aria-label={`Remove ${selectedName}`} onClick={() => setRisk(null)}>
-          {selectedName}<X />
+          {selectedName}<X aria-hidden="true" />
         </button></div>}
         {few ? <>
           {!risk && !showCompact && <ChartLegend label="Finished scan totals" items={series.map((item) => ({ ...item, value: results.counts[item.key as keyof typeof results.counts] }))} />}
@@ -124,9 +124,9 @@ export function TrendsCharts({ data, now, workspaceId, risk, setRisk, showReview
         </> : <ColumnChart label={label} noun={['scan', 'scans']} unit={range.unit} series={shownSeries}
           columns={scanColumns(range.unit, shownBuckets, now)} empty="No scans with this risk type" table={table} onTableChange={setTable} hideToggle />}
         <p className="trends-notes">
-          {before && <span><ArrowUp /><ArrowDown />Against {formatRangeWords(before.from, before.to, now)}</span>}
-          {!before && !range.cut_at_workspace_start && range.unit !== 'hour' && !showCompact && <span><History />Nothing earlier to compare</span>}
-          {range.cut_at_workspace_start && cut && <span><History />Workspace started {shortDay(cut, now)}</span>}
+          {before && <span><ArrowUp aria-hidden="true" /><ArrowDown aria-hidden="true" />Against {formatRangeWords(before.from, before.to, now)}</span>}
+          {!before && !range.cut_at_workspace_start && range.unit !== 'hour' && !showCompact && <span><History aria-hidden="true" />Nothing earlier to compare</span>}
+          {range.cut_at_workspace_start && cut && <span><History aria-hidden="true" />Workspace started {shortDay(cut, now)}</span>}
         </p>
       </ChartSection>
     </div>
@@ -148,10 +148,12 @@ export function TrendsCharts({ data, now, workspaceId, risk, setRisk, showReview
           }))} empty="None found" hideToggle />
       </ChartSection>
       <ChartSection name="By repository">
-        <SplitRows label="By repository" nameHeading="Repository" series={scanSeries()} rows={repositories} legendCounts={false} hideToggle />
+        <SplitRows label="By repository" nameHeading="Repository"
+          series={data.repositories.some((repo) => repo.counts.nothing_to_scan > 0) ? resultsSeries : scanSeries()}
+          rows={repositories} legendCounts={false} hideToggle />
       </ChartSection>
     </div>
-    {!showCompact && <p className="trends-footer"><GitBranch />Each commit counts once.
+    {(!showCompact || results.untrusted_count > 0) && <p className="trends-footer"><GitBranch aria-hidden="true" />Each commit counts once.
       {results.untrusted_count > 0 && ` ${formatCount(results.untrusted_count)} unconfirmed ${results.untrusted_count === 1 ? 'result is' : 'results are'} left out.`}
     </p>}
   </>
