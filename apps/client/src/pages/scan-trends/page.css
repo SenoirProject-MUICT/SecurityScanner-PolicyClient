@@ -1,0 +1,78 @@
+.scan-trends-page { min-width: 0; }
+.trends-header, .trends-controls, .trends-chart-heading, .trends-notes, .trends-footer, .trends-applied {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.trends-header { justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 24px; }
+.trends-header h1 { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -.015em; }
+.trends-filter-trigger {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 10px;
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  font-size: var(--type-base);
+  line-height: var(--leading-base);
+  cursor: pointer;
+}
+.trends-filter-trigger:hover, .trends-filter-trigger[aria-expanded="true"] { border-color: var(--brand); }
+.trends-filter-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.trends-filter-trigger svg { width: 16px; height: 16px; flex: none; color: var(--text-muted); }
+.trends-section { padding: 24px 0; border-top: 1px solid var(--border-subtle); }
+.trends-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; }
+.trends-chart { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.trends-chart-heading { justify-content: space-between; flex-wrap: wrap; min-height: 32px; }
+.trends-chart-heading h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.trends-chart-heading small { margin-left: 6px; color: var(--text-muted); font-weight: 400; font-size: 14px; }
+.trends-chart-heading .chart-toggle { margin: 0; font-size: var(--type-sm); }
+.trends-plot .chart-plot { height: 170px; }
+.trends-results .chart-plot { height: 210px; }
+.trends-notes, .trends-footer { flex-wrap: wrap; gap: 8px 16px; font-size: var(--type-xs); color: var(--text-muted); }
+.trends-notes:empty { display: none; }
+.trends-notes span, .trends-footer { display: flex; align-items: center; gap: 4px; }
+.trends-notes svg, .trends-footer svg, .trends-applied svg { width: 14px; height: 14px; flex: none; }
+.trends-notes b { color: var(--text-secondary); font-weight: 600; }
+.trends-footer { border-top: 1px solid var(--border-subtle); padding-top: 16px; }
+.trends-applied { flex-wrap: wrap; margin-bottom: 12px; }
+.trends-chart .trends-applied { margin: 0; }
+.trends-applied button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border-subtle); font-size: var(--type-sm); overflow-wrap: anywhere; }
+.trends-applied button:hover { background: var(--surface-hover); }
+.trends-applied .trends-clear { border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.trends-scans { display: grid; margin: 0; padding: 0; list-style: none; font-size: var(--type-sm); }
+.trends-scans li { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1fr) auto; align-items: baseline; gap: 8px 14px; padding: 9px 0; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.trends-scans li > span:last-child { color: var(--text-muted); }
+.trends-scans a { width: fit-content; font-weight: 500; }
+.trends-scans a:hover { text-decoration: underline; }
+.trends-scans time::before { content: ' · '; }
+.trends-tall-skeleton { height: 210px; }
+.trends-plot-skeleton { height: 190px; }
+.trends-row-skeleton { height: 22px; }
+.trends-filter-sheet { display: flex; flex-direction: column; gap: 20px; padding: 24px; }
+.trends-filter-sheet fieldset { display: grid; align-content: start; gap: 4px; min-width: 0; overflow: auto; }
+.trends-filter-sheet legend { margin-bottom: 6px; font-weight: 600; }
+.trends-filter-sheet label { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: var(--type-sm); overflow-wrap: anywhere; }
+.trends-filter-sheet input { width: 16px; height: 16px; flex: none; accent-color: var(--primary); }
+.trends-filter-sheet small { display: block; color: var(--text-muted); }
+.trends-option-count { margin-left: auto; flex-shrink: 0; color: var(--text-muted); }
+.trends-filter-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; }
+@media (max-width: 767px) {
+  .scan-trends-page { padding-inline: 6px; }
+  .trends-header { align-items: stretch; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+  .trends-header h1 { font-size: 20px; line-height: 28px; }
+  .trends-controls { flex-direction: column; align-items: stretch; }
+  .trends-controls button { min-height: 44px; }
+  .trends-review-notes { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .trends-section { padding: 22px 0; }
+  .trends-pair { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .trends-pair > :nth-child(2) { border-top: 1px solid var(--border-subtle); padding-top: 22px; }
+  .trends-scans li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .trends-filter-sheet { max-height: 88svh; padding: 12px 20px 24px; border-radius: 18px 18px 0 0; }
+  .trends-filter-sheet label, .trends-filter-actions button, .trends-applied button { min-height: 44px; }
+  .trends-filter-actions button { flex: 1; }
+}
