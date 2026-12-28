@@ -426,7 +426,11 @@ def bulk_change(user: AuthenticatedUser, workspace_id: str, payload: PolicyBulkI
         elif target == "inactive":
             for key in ids:
                 if results.get(key) == "changed" and key in rows:
-                    _record_policy_neutral_event(user, rows[key], "workspace.policy_deactivated")
+                    _record_policy_neutral_event(
+                        user,
+                        {**rows[key], "workspace_id": workspace_id},
+                        "workspace.policy_deactivated",
+                    )
     return [{"id": key, "result": results[key]} for key in ids]
 
 

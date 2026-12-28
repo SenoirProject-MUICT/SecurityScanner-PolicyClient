@@ -266,6 +266,7 @@ def test_active_policy_edit_uses_one_hour_cooldown_and_skips_labels_only(monkeyp
         {"name": "b"},
         {"name": "c"},
     ]
+
     def save_labels(client, policy_id, workspace_id, version, expected, labels, **kw):
         fake_repo.rows[policy_id]["labels"] = labels
         return dict(fake_repo.rows[policy_id])
@@ -332,13 +333,16 @@ def test_policy_deactivation_and_publish_emit_neutral_events_without_bell(monkey
     policies.bulk_change(
         actor, ws, PolicyBulkInput(action="activate", items=[{"id": str(uuid4())}])
     )
-    # Use a real policy id so the lookup matches.
+    # Simulate get_bulk_policy_rows omitting workspace_id to guard against KeyError.
     p_id = str(uuid4())
     fake_repo.rows[p_id] = {**fake_repo.rows[draft["id"]], "id": p_id, "status": "active"}
     fake_repo.apply_policy_changes = lambda *a, **kw: [{"id": p_id, "result": "changed"}]
-    fake_repo.get_bulk_policy_rows = lambda *a, **kw: [dict(fake_repo.rows[p_id])]
+    fake_repo.get_bulk_policy_rows = lambda *a, **kw: [
+        {"id": p_id, "status": "active", "updated_at": "2026-01-01T00:00:00+00:00"}
+    ]
     policies.bulk_change(actor, ws, PolicyBulkInput(action="deactivate", items=[{"id": p_id}]))
     assert [e["type"] for e in events] == ["workspace.policy_deactivated"]
+    assert events[0]["workspace_id"] == ws
     assert ws_notices == []
 
 
