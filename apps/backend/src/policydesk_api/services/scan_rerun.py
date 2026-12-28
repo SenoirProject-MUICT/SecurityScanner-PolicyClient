@@ -167,7 +167,9 @@ def _count_one(workspace_id: str) -> float | None:
     )
 
 
-def scan_again(user: AuthenticatedUser, workspace_id: str, request_id: str) -> dict:
+def scan_again(
+    user: AuthenticatedUser, workspace_id: str, request_id: str, expected_head_sha: str
+) -> dict:
     require_security_admin_or_owner(user.supabase, workspace_id, user.id, FORBIDDEN)
     request = (
         integrations.get_review_request_row(user.supabase, request_id, workspace_id)
@@ -186,7 +188,7 @@ def scan_again(user: AuthenticatedUser, workspace_id: str, request_id: str) -> d
         try:
             counted = _count_one(workspace_id)
             try:
-                started = _start(user, request)
+                started = _start(user, request, expected_head_sha)
                 asked = "started"
             except CodedError as error:
                 asked = "unknown" if error.code == "no_answer" else None
@@ -200,7 +202,7 @@ def scan_again(user: AuthenticatedUser, workspace_id: str, request_id: str) -> d
     return {"startedBy": name, **started}
 
 
-def _start(user: AuthenticatedUser, request: dict) -> dict:
+def _start(user: AuthenticatedUser, request: dict, expected_head_sha: str) -> dict:
     admin, workspace_id = get_admin_client(), request["workspace_id"]
     repo = integrations.get_repository_row(admin, request["repository_id"], workspace_id)
     connection = (
@@ -216,6 +218,8 @@ def _start(user: AuthenticatedUser, request: dict) -> dict:
         raise _refuse("pr_closed")
     if not scan:
         raise _refuse("no_scan")
+    if scan["head_sha"] != expected_head_sha:
+        raise _refuse("head_changed")
     if scan["status"] == "pending":
         raise _refuse("already_running")
     # A fork stays a fork and a changed target stays changed. The workflow reasons of an earlier

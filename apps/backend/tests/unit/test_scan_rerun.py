@@ -12,11 +12,14 @@ from uuid import uuid4
 import httpx
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
+from policydesk_api.api.dependencies import get_current_user
 from policydesk_api.core.config import Settings
 from policydesk_api.core.errors import CodedError
 from policydesk_api.core.rate_limit import get_scan_again_limiter
 from policydesk_api.integrations.github import GitHubApp
+from policydesk_api.main import app
 from policydesk_api.services import scan_rerun
 from policydesk_api.services.scanner_setup_files import render_workflow
 from tests.support.keys import app_key
@@ -191,7 +194,7 @@ class World:
 
     def press(self, name: str = "Alex", workspace: str = "ws", request: str = REQUEST_ID) -> dict:
         user = SimpleNamespace(id=name, name=name, supabase=None)
-        return scan_rerun.scan_again(user, workspace, request)
+        return scan_rerun.scan_again(user, workspace, request, HEAD)
 
     def refused(self, **kwargs) -> CodedError:
         with pytest.raises(CodedError) as caught:
@@ -211,6 +214,41 @@ def world(monkeypatch):
     yield World(monkeypatch)
     scan_rerun.reset()
     get_scan_again_limiter.cache_clear()
+
+
+@pytest.fixture
+def rerun_client(monkeypatch, world):
+    user = SimpleNamespace(id="Alex", name="Alex", supabase=None)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: user)
+    return TestClient(app, base_url="http://localhost")
+
+
+@pytest.mark.parametrize("payload", [None, {}, {"headSha": "c" * 7}])
+def test_route_requires_the_full_confirmed_head(rerun_client, world, payload):
+    response = rerun_client.post(
+        f"/api/v1/review-requests/{REQUEST_ID}/scan-again?workspace_id=ws", json=payload
+    )
+
+    assert response.status_code == 422
+    assert world.github.reruns == 0
+    assert world.admin.entries == []
+
+
+def test_route_refuses_if_a_newer_commit_finished_before_confirmation(rerun_client, world):
+    newer = "d" * 40
+    set_scan(world, head_sha=newer)
+    set_pull(world, head={"sha": newer, "repo": {"id": 45}})
+    set_run(world, head_sha=newer)
+    world.github.files[newer] = WORKFLOW
+
+    response = rerun_client.post(
+        f"/api/v1/review-requests/{REQUEST_ID}/scan-again?workspace_id=ws", json={"headSha": HEAD}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "head_changed"
+    assert world.github.reruns == 0
+    assert world.admin.entries == []
 
 
 def test_it_asks_github_to_run_the_latest_run_again_and_records_who(world):
@@ -292,7 +330,10 @@ REFUSALS = {
     "too_many_runs": ("run_limit", lambda w: set_run(w, run_attempt=51)),
     "running": ("already_running", lambda w: set_run(w, status="queued")),
     "other_commit": ("run_missing", lambda w: set_run(w, head_sha="d" * 40)),
-    "workflow_off": ("workflow_off", lambda w: setattr(w.github, "workflow_state", "disabled_manually")),
+    "workflow_off": (
+        "workflow_off",
+        lambda w: setattr(w.github, "workflow_state", "disabled_manually"),
+    ),
     "no_permission": ("permission_missing", lambda w: w.github.permissions.pop("actions")),
     "github_down": ("github_unavailable", lambda w: setattr(w.github, "down", True)),
 }
@@ -332,7 +373,11 @@ def test_missing_permission_links_to_where_it_is_accepted(world):
     [
         (403, "Resource not accessible by integration", "permission_missing"),
         (403, "This workflow is already running", "already_running"),
-        (403, "Unable to retry this workflow run because it was created over a month ago", "run_too_old"),
+        (
+            403,
+            "Unable to retry this workflow run because it was created over a month ago",
+            "run_too_old",
+        ),
         (403, "You've reached the maximum number of re-runs", "run_limit"),
         (422, "Workflow is disabled", "workflow_off"),
         (422, "Something else", "github_refused"),
@@ -350,12 +395,13 @@ def test_a_refusal_from_github_is_named_and_recorded_as_failed(world, status, me
 
 
 @pytest.mark.parametrize(
-    "answer", [
+    "answer",
+    [
         httpx.ReadTimeout("slow"),
         httpx.DecodingError("unreadable"),
         httpx.Response(500),
         httpx.Response(200, json={}),
-    ]
+    ],
 )
 def test_no_clear_answer_is_never_reported_as_not_started(world, answer):
     world.github.rerun = answer

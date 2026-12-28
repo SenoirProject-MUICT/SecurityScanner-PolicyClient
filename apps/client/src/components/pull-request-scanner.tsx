@@ -135,7 +135,7 @@ export function PullRequestScanner({ request, scans, current, defaultBranch, can
     setFailure(undefined)
     try {
       const result = await scanAgain(request, target)
-      track({ ...result, at: Date.now() })
+      track({ ...result, at: Date.now() }, result.headSha)
       setTarget(undefined)
       refreshScan()
     } catch (error) {
@@ -234,8 +234,11 @@ function ScannerRun({ request, scan, defaultBranch, reviewStatus, job, historica
 }) {
   const advisory = scan.authority === 'advisory'
   const count = scan.finding_count_total
-  const showFindings = scan.status === 'completed' && scan.verdict !== 'error'
-  const findings = useScanFindings(request.workspaceId, count !== 0 && showFindings ? scan.id : undefined)
+  const completed = scan.status === 'completed'
+  const readFindings = completed && count !== 0
+  const findings = useScanFindings(request.workspaceId, readFindings ? scan.id : undefined)
+  const showFindings = completed && (scan.verdict !== 'error' || (count ?? 0) > 0 || scan.findings_truncated
+    || (readFindings && (findings.isPending || findings.isError || Boolean(findings.data?.length))))
   const verdict = scan.verdict ?? (scan.status === 'scanning' ? 'scanning' : undefined)
   const files = new Map<string, ScanFinding[]>()
   for (const finding of findings.data ?? []) {

@@ -25,6 +25,7 @@ test.describe('Scan again', () => {
       const scan = await openScan(page)
       const start = scan.getByRole('button', { name: 'Scan again' })
       await expect(start).toBeVisible({ timeout: 5_000 })
+      await expect(scan.getByRole('heading', { name: /findings/i })).toBeHidden()
       await start.click()
       const dialog = page.getByRole('dialog', { name: 'Scan again?' })
       await expect(dialog.getByText('Uses GitHub Actions minutes', { exact: true })).toBeVisible()
@@ -146,6 +147,21 @@ test.describe('Scan again', () => {
     await expect(scan.getByRole('heading', { name: /Security scan.*Allowed/i })).toBeVisible()
     await expect(scan.getByText('1 earlier run', { exact: true })).toBeVisible()
     await expect(scan.getByText(uncertain, { exact: true })).toBeHidden()
+  })
+
+  test('shows annotations from a completed error scan and retains them in history @regression', async ({ page, team }) => {
+    await team.as('admin')
+    await connectMock(page, team.workspaceId)
+    const scan = await openScan(page, '', 'scan-error-with-findings')
+    const finding = 'The heading can be clearer.'
+    await expect(scan.getByText(finding, { exact: true })).toBeVisible({ timeout: 5_000 })
+
+    await scan.getByRole('button', { name: 'Scan again' }).click()
+    await page.getByRole('dialog', { name: 'Scan again?' }).getByRole('button', { name: 'Scan again' }).click()
+    await expect(scan.getByRole('heading', { name: /Security scan.*Allowed/i })).toBeVisible()
+    await scan.getByText('Run #48 · Attempt 1', { exact: true }).click()
+    const earlier = scan.getByRole('article').filter({ has: page.getByRole('heading', { name: /Earlier security scan.*Scan error/i }) })
+    await expect(earlier.getByText(finding, { exact: true })).toBeVisible()
   })
 
   test('keeps the earlier blocked result when a rerun allows the same commit @regression', async ({ page, team }) => {

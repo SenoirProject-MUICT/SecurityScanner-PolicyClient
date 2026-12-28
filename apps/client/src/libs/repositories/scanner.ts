@@ -44,13 +44,8 @@ async function mockRead<T>(name: string, read: () => T) {
 const scope = (workspaceId: string) => queryString({ workspace_id: workspaceId })
 const requestPath = (id: string) => `/review-requests/${encodeURIComponent(id)}`
 
-export type ScanAgainResult = {
-  headSha: string
-  runId: number
-  attempt: number
-  url: string
-  startedBy: string
-}
+type ScanAgainPost = paths['/api/v1/review-requests/{request_id}/scan-again']['post']
+export type ScanAgainResult = ScanAgainPost['responses'][202]['content']['application/json']
 
 export type ScanAgainFollow = Pick<ScanAgainResult, 'runId' | 'attempt' | 'url'> & {
   at: number
@@ -64,8 +59,10 @@ export function scanRunUrl(request: ReviewRequest, runId: number) {
 
 export function scanAgain(request: ReviewRequest, scan: ScanRun) {
   if (!production) return mockRead('scan-again', () => mockScanAgain(request, scan))
+  const data: ScanAgainPost['requestBody']['content']['application/json'] = { headSha: scan.head_sha }
   return apiRequest<ScanAgainResult>(`${requestPath(request.id)}/scan-again?${scope(request.workspaceId)}`, {
     method: 'POST',
+    data,
     retryUnauthorized: false,
   })
 }
@@ -204,8 +201,8 @@ export function useScanAgainFollow(request: ReviewRequest | undefined, headSha =
     queryFn: skipToken,
     initialData: null,
   })
-  const follow = useCallback((next: ScanAgainFollow | null) => {
-    client.setQueryData(['scan-again-follow', workspaceId, requestId, headSha], next)
+  const follow = useCallback((next: ScanAgainFollow | null, targetHeadSha = headSha) => {
+    client.setQueryData(['scan-again-follow', workspaceId, requestId, targetHeadSha], next)
   }, [client, workspaceId, requestId, headSha])
   return { data, follow }
 }

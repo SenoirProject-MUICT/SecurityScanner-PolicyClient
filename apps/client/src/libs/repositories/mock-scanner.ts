@@ -81,16 +81,16 @@ export function mockScans(request: ReviewRequest): ScanRun[] {
     started_at: request.updatedAt, completed_at: request.updatedAt, superseded_at: null, is_current_trusted: true,
   }
   const mode = mockScenario('scans')
-  if (mode === 'scan-error' || mode === 'scan-blocked') {
+  if (mode === 'scan-error' || mode === 'scan-error-with-findings' || mode === 'scan-blocked') {
     const scenario = mockScenario('scan-again')
     const older = scenario === 'run_too_old' ? new Date(Date.now() - 31 * 86_400_000).toISOString() : new Date().toISOString()
     const original: ScanRun = {
       ...trusted,
       started_at: older,
       run_attempt: scenario === 'run_limit' ? 51 : 1,
-      verdict: mode === 'scan-error' ? 'error' : 'block',
-      reasons: mode === 'scan-error' ? ['Intent analysis did not answer.'] : ['Changes need attention.'],
-      severity_counts: {}, category_counts: {}, finding_count_total: 0,
+      verdict: mode === 'scan-blocked' ? 'block' : 'error',
+      reasons: mode !== 'scan-blocked' ? ['Intent analysis did not answer.'] : ['Changes need attention.'],
+      severity_counts: {}, category_counts: {}, finding_count_total: mode === 'scan-error-with-findings' ? null : 0,
     }
     if (scenario === 'base_changed' || scenario === 'workflow_changed' || scenario === 'fork') {
       return [{ ...original, advisory_reason: scenario, authority: 'advisory', is_current_trusted: false }]
@@ -102,7 +102,7 @@ export function mockScans(request: ReviewRequest): ScanRun[] {
     return [rerun, ...(rerun.earlierAttempts ?? [])].map((attempt, index): ScanRun => ({
       ...original, id: `mock-rerun-scan-${attempt.attempt}`, run_attempt: attempt.attempt,
       status: index === 0 && !done ? 'scanning' : 'completed',
-      verdict: index === 0 && !done ? null : 'allow', reasons: [], is_current_trusted: index === 0,
+      verdict: index === 0 && !done ? null : 'allow', reasons: [], finding_count_total: 0, is_current_trusted: index === 0,
       blocked_before: mode === 'scan-blocked', requested_by_name: attempt.startedBy,
       started_at: new Date(attempt.at).toISOString(),
     })).concat({ ...original, is_current_trusted: false })
