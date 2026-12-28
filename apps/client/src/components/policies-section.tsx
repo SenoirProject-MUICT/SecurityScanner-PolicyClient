@@ -30,6 +30,7 @@ import {
   bulkPartialNotice,
   POLICY_BULK_FORBIDDEN_MESSAGE,
   summarizeBulkResults,
+  withBulkRefreshFailed,
   type PolicyBulkAction,
   type PolicyBulkRequest,
   type PolicyBulkResult,
@@ -396,7 +397,7 @@ export function PoliciesSection({
 
       if (summary.failed.length === 0) {
         const message = bulkDoneMessage(action, summary.changedCount, summary.notFoundCount)
-        const fullMessage = refreshFailed ? `${message}. Couldn’t refresh the list.` : message
+        const fullMessage = refreshFailed ? withBulkRefreshFailed(message) : message
         if (summary.changedCount > 0) toast.success(fullMessage)
         else toast(fullMessage)
         exitSelectMode({ restoreFocus: true })
@@ -413,7 +414,7 @@ export function PoliciesSection({
       setBulkErrorsById(nextErrors)
       setBulkNotice({
         kind: 'error',
-        message: refreshFailed ? `${partialMessage} Couldn’t refresh the list.` : partialMessage,
+        message: refreshFailed ? withBulkRefreshFailed(partialMessage) : partialMessage,
       })
       requestAnimationFrame(() => {
         const firstFailed = feedRef.current?.querySelector<HTMLElement>('[role="checkbox"][aria-checked="true"]')

@@ -11,6 +11,7 @@ import {
   POLICY_BULK_MAX,
   summarizeBulkResults,
   validateBulkInput,
+  withBulkRefreshFailed,
 } from './bulk.ts'
 
 test('POLICY_BULK_MAX is 200', () => {
@@ -126,5 +127,28 @@ test('copy helpers match the approved plan word for word', () => {
   assert.equal(
     bulkUnknownOutcomeMessage('activate', 1, true),
     'The policy may be turned on. We couldn’t load the list again. Refresh the page to check.',
+  )
+})
+
+test('withBulkRefreshFailed never adds a second full stop', () => {
+  assert.equal(
+    withBulkRefreshFailed(bulkDoneMessage('delete', 0, 2)),
+    'Those policies were already deleted. Couldn’t refresh the list.',
+  )
+  assert.equal(
+    withBulkRefreshFailed(bulkDoneMessage('delete', 0, 1)),
+    'That policy was already deleted. Couldn’t refresh the list.',
+  )
+  assert.equal(
+    withBulkRefreshFailed(bulkDoneMessage('activate', 0, 0)),
+    'Those policies were already on. Couldn’t refresh the list.',
+  )
+  assert.equal(
+    withBulkRefreshFailed(bulkDoneMessage('delete', 2, 1)),
+    '2 policies deleted. 1 was already deleted. Couldn’t refresh the list.',
+  )
+  assert.equal(
+    withBulkRefreshFailed(bulkDoneMessage('activate', 3)),
+    '3 policies turned on. Couldn’t refresh the list.',
   )
 })
