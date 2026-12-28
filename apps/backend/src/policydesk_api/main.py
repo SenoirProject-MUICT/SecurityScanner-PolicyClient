@@ -124,12 +124,14 @@ async def log_request_errors(request: Request, call_next):
         # Whatever this request writes, background tasks included, is recorded as its caller's.
         with actor_scope(request_id):
             response = await call_next(request)
-    except Exception:
-        logger.exception(
-            "Unhandled request error request_id=%s method=%s path=%s",
+    except Exception as error:
+        # Only the code/type: exception messages can quote request values or database rows.
+        logger.error(
+            "Unhandled request error request_id=%s method=%s path=%s error_type=%s",
             request_id,
             request.method,
             request.url.path,
+            getattr(error, "code", None) or type(error).__name__,
         )
         return JSONResponse(
             status_code=500,

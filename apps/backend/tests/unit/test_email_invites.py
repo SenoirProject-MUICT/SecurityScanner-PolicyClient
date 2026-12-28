@@ -69,3 +69,29 @@ def test_openapi_exposes_invitation_delivery_and_retry():
     models = schema["components"]["schemas"]
     assert "service" in models["InviteDelivery"]["properties"]
     assert "inviteEmail" in models["MembersReply"]["properties"]
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "https://example.org/subpath",
+        "https://example.org?a=1",
+        "https://example.org#frag",
+        "https://user@example.org",
+        "https://example.org\\evil",
+        "https://example.org ",
+    ],
+)
+def test_member_fields_hide_email_service_for_invalid_https_origin(monkeypatch, bad_url):
+    from policydesk_api.services import email_invites as invites
+
+    monkeypatch.setattr(invites, "get_settings", lambda: SimpleNamespace(app_base_url=bad_url))
+    monkeypatch.setattr(
+        invites, "call", lambda *args, **kwargs: {"activeService": "Brevo", "items": []}
+    )
+
+    result = invites.member_fields(make_user("owner"), "ws-1")
+
+    assert result["inviteEmail"] == {"state": "off", "service": None}
+    with pytest.raises(ValueError):
+        invites.origin()

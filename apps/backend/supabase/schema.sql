@@ -688,6 +688,9 @@ declare
   v_target public.workspace_memberships%rowtype;
   v_result public.workspace_memberships%rowtype;
 begin
+  -- Lock the workspace row first, matching enforce_workspace_owner() and other membership functions.
+  perform 1 from public.workspaces where id = p_workspace_id for update;
+
   select * into v_actor
   from public.workspace_memberships
   where workspace_id = p_workspace_id and user_id = p_actor_id
@@ -710,8 +713,6 @@ begin
   if v_target.id = v_actor.id then
     raise exception 'You already own this workspace.' using errcode = 'insufficient_privilege';
   end if;
-
-  perform 1 from public.workspaces where id = p_workspace_id for update;
 
   perform set_config('policydesk.ownership_transfer', p_workspace_id::text, true);
 
