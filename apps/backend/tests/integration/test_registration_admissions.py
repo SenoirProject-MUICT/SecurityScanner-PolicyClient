@@ -151,8 +151,10 @@ def test_an_ended_code_creates_nothing(api, team, closed, ended):
     assert accounts(email) == 0
 
 
-def test_an_existing_account_is_not_touched(api, team, person, closed):
+def test_an_existing_account_is_not_touched(api, team, person, request):
     friend = person("Sam")
+    # Closed only now: the account that already exists has to be made first.
+    request.getfixturevalue("closed")
     code = team.admin.join_code(team.workspace)["code"]
 
     response = with_code(api, friend.email, code)
