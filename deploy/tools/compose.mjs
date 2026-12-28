@@ -4,7 +4,12 @@ import { complete, readSecrets, readSettings, writeImages } from './config.mjs'
 import { checkFiles, fail } from './release.mjs'
 import { cleanEnv, isVerified } from './verify.mjs'
 
+const start = ['up', '--quiet-pull', '--detach', '--wait', '--wait-timeout', '600', '--no-build']
 const actions = {
+  private: [...start, 'api'],
+  mark: ['exec', '-T', '-u', 'postgres', 'db', 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c',
+    "insert into public.feature_flags (key, enabled) values ('openRegistration', false) on conflict (key) do update set enabled = false"],
+  code: ['exec', '-T', 'api', 'python', '-m', 'policydesk_api.platform_cli', 'setup-code'],
   check: ['config', '--quiet'],
   pull: ['pull', '--quiet'],
   up: ['up', '--quiet-pull', '--detach', '--wait', '--wait-timeout', '600', '--no-build', '--remove-orphans'],
@@ -50,7 +55,7 @@ export function runCompose({ etcDir, releaseDir, release, action, service, run =
     '--file', path.join(releaseDir, overlay), ...actions[action]]
   if (service) args.push(service)
   // A pull can generate unbounded progress output even without a terminal.
-  const capture = action === 'logs' || action === 'status'
+  const capture = ['logs', 'status', 'code'].includes(action)
   const result = run('docker', args, {
     env: { ...cleanEnv, DOCKER_HOST: 'unix:///var/run/docker.sock' },
     encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', capture ? 'pipe' : 'ignore', 'ignore'],

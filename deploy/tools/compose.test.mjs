@@ -129,3 +129,12 @@ test('Compose failures identify the action and next step without raw diagnostics
       error.code === 'compose-failed' && reason.test(error.message) && !error.message.includes('private detail'))
   }
 })
+
+test('private startup runs through the API before web and writes the registration flag', t => {
+  const where = server(t)
+  const calls = []
+  for (const action of ['private', 'mark', 'code']) runCompose({ ...where, action, run: record(calls) })
+  assert.equal(calls[0].args.at(-1), 'api')
+  assert.match(calls[1].args.at(-1), /openRegistration.*false/)
+  assert.deepEqual(calls[2].args.slice(-4), ['python', '-m', 'policydesk_api.platform_cli', 'setup-code'])
+})
