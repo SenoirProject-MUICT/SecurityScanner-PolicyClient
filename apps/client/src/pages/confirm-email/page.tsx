@@ -20,7 +20,7 @@ import {
   readProofTokenFromHash,
   setPendingConfirmToken,
 } from '@/libs/auth/account-proofs'
-import { useAuth, useAuthStore } from '@/stores/auth-store'
+import { useAuth } from '@/stores/auth-store'
 import '@/pages/forgot-password/recovery.css'
 
 type ConfirmOutcome =
@@ -45,29 +45,63 @@ function captureConfirmToken(): string | null {
 }
 
 export function ConfirmEmailPage() {
+  const { user, isLoading: authLoading } = useAuth()
   const location = useLocation()
-  const [hashVersion, setHashVersion] = useState(0)
+  const navigate = useNavigate()
+  const [captured, setCaptured] = useState<{ token: string | null; version: number; hash: string }>(() => ({
+    token: captureConfirmToken(),
+    version: 0,
+    hash: location.hash,
+  }))
+
+  // Adjust state during render when React Router receives a new fragment on the same route.
+  if (location.hash && location.hash !== captured.hash) {
+    setCaptured({
+      token: readProofTokenFromHash(location.hash),
+      version: captured.version + 1,
+      hash: location.hash,
+    })
+  }
 
   useEffect(() => installNoReferrerMeta(), [])
 
   useEffect(() => {
+    if (!location.hash) return
+    const nextToken = readProofTokenFromHash(location.hash)
+    if (nextToken) setPendingConfirmToken(nextToken)
+    else clearPendingConfirmToken()
+    clearProofHashFromUrl()
+    // Wait until auth resolves so clearing the hash never cancels the signed-out redirect to /login.
+    if (authLoading) return
+    if (!user && nextToken) {
+      navigate('/login', { replace: true, state: { from: '/confirm-email' } })
+    } else {
+      navigate(`${location.pathname}${location.search}`, { replace: true })
+    }
+  }, [authLoading, user, location.hash, location.pathname, location.search, navigate])
+
+  useEffect(() => {
     const onHashChange = () => {
-      if (window.location.hash) setHashVersion((version) => version + 1)
+      if (window.location.hash) {
+        const rawHash = window.location.hash
+        const nextToken = captureConfirmToken()
+        setCaptured((current) => ({ token: nextToken, version: current.version + 1, hash: rawHash }))
+        navigate(`${location.pathname}${location.search}`, { replace: true })
+      }
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
-  }, [])
+  }, [location.pathname, location.search, navigate])
 
-  return <ConfirmEmailInner key={`${location.key}:${hashVersion}`} />
+  return <ConfirmEmailInner key={captured.version} token={captured.token} />
 }
 
-function ConfirmEmailInner() {
+function ConfirmEmailInner({ token }: { token: string | null }) {
   const { user, isLoading: authLoading } = useAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
   // Token lives strictly in memory — never in localStorage, sessionStorage, logs, or query cache.
-  const [token] = useState<string | null>(() => captureConfirmToken())
   const [outcome, setOutcome] = useState<ConfirmOutcome>(() => (token ? { kind: 'ready' } : { kind: 'dead' }))
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState('')
@@ -84,9 +118,8 @@ function ConfirmEmailInner() {
     try {
       const result = await authService.completeEmailConfirmation(token)
       clearPendingConfirmToken()
-      if (result.emailVerified && user) {
-        useAuthStore.setState({ user: { ...user, emailVerified: true } })
-        await queryClient.invalidateQueries({ queryKey: authQueryKeys.current() })
+      if (result.emailVerified) {
+        void queryClient.invalidateQueries({ queryKey: authQueryKeys.current() })
       }
       setOutcome({ kind: 'done' })
     } catch (cause) {
@@ -128,7 +161,7 @@ function ConfirmEmailInner() {
     )
   }
 
-  if (!user && token) {
+  if (!user && token && outcome.kind === 'ready' && !confirming) {
     return <Navigate to="/login" replace state={{ from: '/confirm-email' }} />
   }
 
@@ -149,6 +182,25 @@ function ConfirmEmailInner() {
     )
   }
 
+  if (outcome.kind === 'done') {
+    return (
+      <AuthSplitLayout footer="">
+        <div className="recovery-state">
+          <StateView
+            kind="done"
+            illustration={<CaughtUpIllustration />}
+            title="Your email address is confirmed"
+            description={user
+              ? `If you forget your password, you can now get a reset link at ${user.email}.`
+              : 'If you forget your password, you can now get a reset link by email.'}
+            headingRef={headingRef}
+            action={{ label: user ? 'Open Zentra' : 'Sign in', onClick: () => dismissTo(user ? '/' : '/login') }}
+          />
+        </div>
+      </AuthSplitLayout>
+    )
+  }
+
   if (outcome.kind === 'dead' || !user) {
     return (
       <AuthSplitLayout footer="">
@@ -160,23 +212,6 @@ function ConfirmEmailInner() {
             description="It works once, for 30 minutes, and only for the account that asked for it. You can send a new one in Settings, under Account."
             headingRef={headingRef}
             action={{ label: 'Open account settings', onClick: () => dismissTo(user ? '/?settings=account' : '/login') }}
-          />
-        </div>
-      </AuthSplitLayout>
-    )
-  }
-
-  if (outcome.kind === 'done') {
-    return (
-      <AuthSplitLayout footer="">
-        <div className="recovery-state">
-          <StateView
-            kind="done"
-            illustration={<CaughtUpIllustration />}
-            title="Your email address is confirmed"
-            description={`If you forget your password, you can now get a reset link at ${user.email}.`}
-            headingRef={headingRef}
-            action={{ label: 'Open Zentra', onClick: () => dismissTo('/') }}
           />
         </div>
       </AuthSplitLayout>

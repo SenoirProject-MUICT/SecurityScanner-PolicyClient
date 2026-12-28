@@ -57,29 +57,54 @@ function captureResetToken(): string | null {
 
 export function ResetPasswordPage() {
   const location = useLocation()
-  const [hashVersion, setHashVersion] = useState(0)
+  const navigate = useNavigate()
+  const [captured, setCaptured] = useState<{ token: string | null; version: number; hash: string }>(() => ({
+    token: captureResetToken(),
+    version: 0,
+    hash: location.hash,
+  }))
+
+  // Adjust state during render when React Router receives a new fragment on the same route.
+  if (location.hash && location.hash !== captured.hash) {
+    setCaptured({
+      token: readProofTokenFromHash(location.hash),
+      version: captured.version + 1,
+      hash: location.hash,
+    })
+  }
 
   useEffect(() => installNoReferrerMeta(), [])
 
   useEffect(() => {
+    if (!location.hash) return
+    clearProofHashFromUrl()
+    navigate(`${location.pathname}${location.search}`, { replace: true })
+  }, [location.hash, location.pathname, location.search, navigate])
+
+  useEffect(() => {
     const onHashChange = () => {
-      if (window.location.hash) setHashVersion((version) => version + 1)
+      if (window.location.hash) {
+        const rawHash = window.location.hash
+        const nextToken = captureResetToken()
+        setCaptured((current) => ({ token: nextToken, version: current.version + 1, hash: rawHash }))
+        navigate(`${location.pathname}${location.search}`, { replace: true })
+      }
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
-  }, [])
+  }, [location.pathname, location.search, navigate])
 
-  return <ResetPasswordInner key={`${location.key}:${hashVersion}`} />
+  return <ResetPasswordInner key={captured.version} initialToken={captured.token} />
 }
 
-function ResetPasswordInner() {
+function ResetPasswordInner({ initialToken }: { initialToken: string | null }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const capabilities = useAuthCapabilities()
   const noEmailRecovery = capabilities.data?.passwordRecovery === 'contactPlatformOwner'
 
   // Token lives strictly in component memory — never in localStorage, sessionStorage, logs, or query cache.
-  const [token, setToken] = useState<string | null>(() => captureResetToken())
+  const [token, setToken] = useState<string | null>(initialToken)
   const [outcome, setOutcome] = useState<PageOutcome>(() => (token ? { kind: 'form' } : { kind: 'dead' }))
   const [formError, setFormError] = useState('')
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -114,12 +139,14 @@ function ResetPasswordInner() {
       const meta = getApiErrorMeta(cause)
       if (meta.code === 'reset_unavailable' || meta.status === 404) {
         setToken(null)
+        form.reset()
         setOutcome({ kind: 'dead' })
         return
       }
       if (meta.code === 'password_rejected') {
         // The server already used up the link when Auth rejected the password.
         setToken(null)
+        form.reset()
         setOutcome({
           kind: 'rejected',
           message: meta.message || 'This password doesn’t meet the password rules. Ask for a new link and choose a different one.',
@@ -129,15 +156,17 @@ function ResetPasswordInner() {
       if (meta.code === 'reset_outcome_unknown') {
         // Do NOT retry automatically. Drop the token so it cannot be re-submitted accidentally.
         setToken(null)
+        form.reset()
         setOutcome({
           kind: 'unknown',
           message: 'We couldn’t check if your new password was saved. Try to sign in with it. If that doesn’t work, ask for a new link.',
         })
         return
       }
-      if (meta.code === 'temporarily_unavailable' || meta.status === 503) {
+      if (meta.code === 'temporarily_unavailable') {
         // Auth refused with a non-weak error; the link is used up.
         setToken(null)
+        form.reset()
         setOutcome({
           kind: 'unavailable',
           message: meta.message || 'We couldn’t save your new password. Try again later with a new link.',

@@ -167,4 +167,30 @@ test.describe('confirm email address', () => {
     await expect(dialog.getByText('Confirmation emails')).toBeVisible()
     await expect(dialog.getByText('Can’t use')).toBeVisible()
   })
+
+  test('shows neither Not confirmed yet nor a button when emailVerified is unknown, and ignores refresh failure or cross-tab sign-out after confirm @regression', async ({ page, mode }) => {
+    test.skip(mode !== 'mock', 'uses mock auth service')
+    await page.addInitScript(() => {
+      if (localStorage.getItem('zentra.mock.auth.emailVerified') === null) {
+        localStorage.setItem('zentra.mock.auth.emailVerified', 'unknown')
+      }
+    })
+    await openMockWorkspace(page, { path: '?settings=account', shell: false })
+    const dialog = settingsDialog(page)
+    await expect(dialog.getByText('alex@example.com', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('Not confirmed yet')).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: /Send confirmation|Send again/ })).toHaveCount(0)
+
+    // Cross-tab sign-out while confirming must not restore the old user, yet confirmation succeeds.
+    await page.evaluate(() => {
+      localStorage.setItem('zentra.mock.auth.emailVerified', '0')
+      localStorage.setItem('zentra.mock.emailConfirm.signOutDuringComplete', '1')
+    })
+    await page.goto(`/confirm-email#token=${VALID_HEX_TOKEN}`)
+    await expect(page.getByRole('heading', { name: 'Confirm your email address?' })).toBeVisible()
+    await expect(page.evaluate(() => window.location.hash)).resolves.toBe('')
+    await page.getByRole('button', { name: 'Confirm address' }).click()
+    await expect(page.getByRole('heading', { name: 'Your email address is confirmed' })).toBeVisible()
+    await expect(page.evaluate(() => localStorage.getItem('policy-desk.mock-auth.v1'))).resolves.toBeNull()
+  })
 })

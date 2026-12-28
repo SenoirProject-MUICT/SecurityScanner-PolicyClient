@@ -32,7 +32,14 @@ const avatarLimits = { maxBytes: 10 * 1024 * 1024 }
 
 export const mockAuthService: AuthService = {
   hasStoredSession: () => readSession() !== null,
-  async getCurrentUser() { await simulateMockLoading('auth-current-user'); return readSession() },
+  async getCurrentUser() {
+    await simulateMockLoading('auth-current-user')
+    const session = readSession()
+    if (!session) return null
+    const flag = window.localStorage.getItem(emailVerifiedKey)
+    if (flag === 'unknown') return session
+    return { ...session, emailVerified: flag === '1' }
+  },
   async getCapabilities(): Promise<AuthCapabilities> {
     await simulateMockLoading('auth-capabilities')
     if (window.localStorage.getItem(capabilitiesErrorKey) === '1') {
@@ -209,8 +216,13 @@ export const mockAuthService: AuthService = {
       }
     }
     window.localStorage.setItem(emailVerifiedKey, '1')
+    if (window.localStorage.getItem('zentra.mock.emailConfirm.signOutDuringComplete') === '1') {
+      window.localStorage.removeItem('zentra.mock.emailConfirm.signOutDuringComplete')
+      writeSession(null)
+      notify(null)
+      return { emailVerified: true }
+    }
     const updated = { ...current, emailVerified: true }
-    writeSession(updated)
     notify(updated)
     return { emailVerified: true }
   },
@@ -243,6 +255,9 @@ export const mockAuthService: AuthService = {
     }
     if (forced === 'temporarily_unavailable') {
       throw new ApiError('We couldn’t save your new password. Try again later with a new link.', 503, { code: 'temporarily_unavailable' })
+    }
+    if (forced === 'generic_503') {
+      throw new ApiError('Server temporarily unavailable. Try again.', 503, { code: 'service_error' })
     }
     if (forced === 'reset_outcome_unknown') {
       throw new ApiError('We couldn’t check if your new password was saved. Try to sign in with it. If that doesn’t work, ask for a new link.', 503, { code: 'reset_outcome_unknown' })
@@ -313,13 +328,7 @@ function readFileAsDataUrl(file: File) {
 function readSession(): AuthUser | null {
   try {
     const stored = window.localStorage.getItem(storageKey)
-    if (!stored) return null
-    const parsed = JSON.parse(stored) as AuthUser
-    const verifiedFlag = window.localStorage.getItem(emailVerifiedKey)
-    if (verifiedFlag !== null && parsed.emailVerified === undefined) {
-      return { ...parsed, emailVerified: verifiedFlag === '1' }
-    }
-    return parsed
+    return stored ? JSON.parse(stored) as AuthUser : null
   } catch { return null }
 }
 /** Until a test seeds others, the demo account is signed in here only. */

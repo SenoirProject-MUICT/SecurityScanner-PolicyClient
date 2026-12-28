@@ -186,6 +186,16 @@ test.describe('forgotten password and reset link', () => {
     await page.getByRole('button', { name: 'Save new password' }).click()
     await expect(page.getByRole('alert')).toContainText('already being changed')
     await expect(page.getByRole('button', { name: 'Save new password' })).toBeVisible()
+
+    // Generic 503 (not code=temporarily_unavailable) keeps the link usable.
+    await page.goto('/login')
+    await page.evaluate(() => localStorage.setItem('zentra.mock.passwordReset.error', 'generic_503'))
+    await page.goto(`/reset-password#token=${VALID_HEX_TOKEN}`)
+    await page.getByLabel('New password', { exact: true }).fill('StrongPass123!')
+    await page.getByLabel('New password again').fill('StrongPass123!')
+    await page.getByRole('button', { name: 'Save new password' }).click()
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save new password' })).toBeVisible()
   })
 
   test('fits phone 390px viewport with 44px tap targets @mobile @a11y', async ({ page, mode }) => {

@@ -27,18 +27,22 @@ export const apiAuthService: AuthService = {
     if (!result.session) throw new Error('No active session was returned. Try signing in again.')
     saveApiSession(result.session)
     notifyApiAuthChange(result.user)
-    return result.user
+    return tryRefreshCurrentUser(result.user)
   },
   async signUp(email, password, name) {
     const result = await apiRequest<AuthResult>(ApiRoute.auth.signUp, { method: HttpMethod.Post, data: { email, password, name } }, false)
-    if (result.session) saveApiSession(result.session)
-    notifyApiAuthChange(result.session ? result.user : null)
-    return result.session ? result.user : null
+    if (!result.session) {
+      notifyApiAuthChange(null)
+      return null
+    }
+    saveApiSession(result.session)
+    notifyApiAuthChange(result.user)
+    return tryRefreshCurrentUser(result.user)
   },
   async updateProfile(name) {
     const { user } = await apiRequest<{ user: AuthUser }>(ApiRoute.auth.me, { method: HttpMethod.Patch, data: { name } })
     notifyApiAuthChange(user)
-    return user
+    return tryRefreshCurrentUser(user)
   },
   async uploadAvatar(file, { signal, onProgress } = {}) {
     await apiRequest<{ avatarUrl: string }>(ApiRoute.me.avatar, {
@@ -71,7 +75,7 @@ export const apiAuthService: AuthService = {
   async completeEmailConfirmation(token) {
     const result = await apiRequest<{ emailVerified: boolean }>(ApiRoute.auth.emailConfirmationComplete, { method: HttpMethod.Post, data: { token } })
     if (result.emailVerified && readApiSession()) {
-      await refreshCurrentUser()
+      try { await refreshCurrentUser() } catch { /* confirmation already succeeded */ }
     }
     return result
   },
@@ -111,4 +115,9 @@ async function refreshCurrentUser(): Promise<AuthUser> {
   const user = mergeEmailVerified(data)
   notifyApiAuthChange(user)
   return user
+}
+
+/** Re-read /auth/me to pick up emailVerified without failing the call that already succeeded. */
+async function tryRefreshCurrentUser(fallback: AuthUser): Promise<AuthUser> {
+  try { return await refreshCurrentUser() } catch { return fallback }
 }

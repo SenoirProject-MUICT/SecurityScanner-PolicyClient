@@ -23,8 +23,9 @@ export function EmailRow({ user }: { user: AuthUser }) {
   const location = useLocation()
   const platformRole = usePlatformRole()
   const isPlatformOwner = platformRole.isPlatformOwner
-  const emailQuery = usePlatformEmail(isPlatformOwner && !user.emailVerified)
-  const capabilitiesQuery = useAuthCapabilities(!isPlatformOwner && !user.emailVerified)
+  const emailUnknown = user.emailVerified === undefined
+  const emailQuery = usePlatformEmail(isPlatformOwner && user.emailVerified === false)
+  const capabilitiesQuery = useAuthCapabilities(!isPlatformOwner && user.emailVerified === false)
 
   const [sent, setSent] = useState(false)
   const [sending, setSending] = useState(false)
@@ -46,7 +47,7 @@ export function EmailRow({ user }: { user: AuthUser }) {
     return () => window.clearInterval(timer)
   }, [cooldownEnd])
 
-  if (user.emailVerified) {
+  if (user.emailVerified === true) {
     return (
       <SettingsRow rowId="email" label="Email" help="Confirmed for password resets.">
         <div>
@@ -56,6 +57,14 @@ export function EmailRow({ user }: { user: AuthUser }) {
             <span>Confirmed</span>
           </p>
         </div>
+      </SettingsRow>
+    )
+  }
+
+  if (emailUnknown) {
+    return (
+      <SettingsRow rowId="email" label="Email" help="Confirm it so you can reset your password.">
+        <p className="account-email-value">{user.email}</p>
       </SettingsRow>
     )
   }
