@@ -15,7 +15,7 @@ from policydesk_api.integrations.github import (
     GitHubUnavailable,
 )
 from policydesk_api.repositories import repository_integrations as repository
-from policydesk_api.services import repository_sync, scan_checks, scan_import
+from policydesk_api.services import notifications, repository_sync, scan_checks, scan_import
 
 logger = logging.getLogger(__name__)
 MAX_RECENT_ATTEMPTS = 5
@@ -58,65 +58,74 @@ def import_runs(
     since = (datetime.now(UTC) - timedelta(days=7)).date()
     # Commits and workflows with a failed run: an older result of one must not stand in for it.
     failed: set[tuple] = set()
-    for run in client.runs(head_sha=head_sha, created=f">={since.isoformat()}"):
-        run_id, latest_attempt = run.get("id"), run.get("run_attempt")
-        if type(run_id) is not int or type(latest_attempt) is not int:
-            continue
-        subject = (run.get("head_sha"), run.get("path"))
-        if subject in failed:
-            continue
-        known = (
-            admin.table("scan_runs")
-            .select("run_attempt,record_retry_until")
-            .eq("repository_id", repo["id"])
-            .eq("workspace_id", repo["workspace_id"])
-            .eq("provider_run_id", run_id)
-            .eq("status", "completed")
-            .execute()
-            .data
-        )
-        now = datetime.now(UTC)
-        terminal = {
-            row["run_attempt"]
-            for row in cast(list[dict], known)
-            if row["record_retry_until"] is None
-            or datetime.fromisoformat(row["record_retry_until"]) <= now
-        }
-        for attempt in range(latest_attempt, max(0, latest_attempt - MAX_RECENT_ATTEMPTS), -1):
-            if attempt in terminal or (
-                attempt == latest_attempt and run.get("status") != "completed"
-            ):
+    # Defer blocked-PR checks until all earlier attempts in this batch are stored.
+    blocked_attempts: list[tuple[int, int]] = []
+    try:
+        for run in client.runs(head_sha=head_sha, created=f">={since.isoformat()}"):
+            run_id, latest_attempt = run.get("id"), run.get("run_attempt")
+            if type(run_id) is not int or type(latest_attempt) is not int:
                 continue
-            try:
-                try:
-                    candidate = run if attempt == latest_attempt else client.run(run_id, attempt)
-                except GitHubNotFound:
+            subject = (run.get("head_sha"), run.get("path"))
+            if subject in failed:
+                continue
+            known = (
+                admin.table("scan_runs")
+                .select("run_attempt,record_retry_until")
+                .eq("repository_id", repo["id"])
+                .eq("workspace_id", repo["workspace_id"])
+                .eq("provider_run_id", run_id)
+                .eq("status", "completed")
+                .execute()
+                .data
+            )
+            now = datetime.now(UTC)
+            terminal = {
+                row["run_attempt"]
+                for row in cast(list[dict], known)
+                if row["record_retry_until"] is None
+                or datetime.fromisoformat(row["record_retry_until"]) <= now
+            }
+            for attempt in range(latest_attempt, max(0, latest_attempt - MAX_RECENT_ATTEMPTS), -1):
+                if attempt in terminal or (
+                    attempt == latest_attempt and run.get("status") != "completed"
+                ):
                     continue
-                recognized = scan_import.import_run(
-                    admin,
-                    client,
-                    repo,
-                    settings,
-                    candidate,
-                    source="reconciliation",
-                )
-            except Exception as error:
-                if isinstance(error, GitHubServerError):
-                    if server_errors is not None:
-                        server_errors.append(error)
-                elif isinstance(error, STOPS_THE_PASS):
-                    raise
-                failed.add(subject)
-                logger.warning(
-                    "Scan run import failed repository_id=%s run_id=%s attempt=%s error_type=%s",
-                    repo["id"],
-                    run_id,
-                    attempt,
-                    type(error).__name__,
-                )
-                break
-            if recognized is False:
-                break
+                try:
+                    try:
+                        candidate = (
+                            run if attempt == latest_attempt else client.run(run_id, attempt)
+                        )
+                    except GitHubNotFound:
+                        continue
+                    recognized = scan_import.import_run(
+                        admin,
+                        client,
+                        repo,
+                        settings,
+                        candidate,
+                        source="reconciliation",
+                        notify_blocked=blocked_attempts,
+                    )
+                except Exception as error:
+                    if isinstance(error, GitHubServerError):
+                        if server_errors is not None:
+                            server_errors.append(error)
+                    elif isinstance(error, STOPS_THE_PASS):
+                        raise
+                    failed.add(subject)
+                    logger.warning(
+                        "Scan run import failed repository_id=%s run_id=%s attempt=%s error_type=%s",
+                        repo["id"],
+                        run_id,
+                        attempt,
+                        type(error).__name__,
+                    )
+                    break
+                if recognized is False:
+                    break
+    finally:
+        for run_id, attempt in reversed(blocked_attempts):
+            notifications.notify_scan_blocked(repo["id"], run_id, attempt)
     return len(failed)
 
 

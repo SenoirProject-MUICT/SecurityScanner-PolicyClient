@@ -134,7 +134,7 @@ def notify_connection_lost(connection: dict) -> None:
         workspace_id=workspace_id,
         subject_type="connection",
         subject_id=str(connection["id"]),
-        link=f"/{workspace_id}/settings",
+        link=f"/{workspace_id}/workspace-management?section=integrations",
         dedupe_key=dedupe_key,
     )
     notifications.notify_workspace(

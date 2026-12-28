@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from policydesk_api.schemas.policy import PolicyBulkInput, PolicyInput, PolicyUpdateInput
 from policydesk_api.services import notification_catalogue as catalogue
-from policydesk_api.services import notifications, policies, scan_import
+from policydesk_api.services import notifications, policies, repository_sync, scan_import
 from tests.unit.conftest import make_user
 from tests.unit.test_policy_status_rules import FakePolicyRepository
 
@@ -102,6 +102,12 @@ def test_catalogue_copy_and_direct_subject_links():
         {"workspace_id": ws_id, "review_id": review_id},
     )
     assert link == f"/{ws_id}/security-reviews/{review_id}"
+
+    _, _, link = catalogue.render(
+        catalogue.CATALOGUE["workspace.github_connection_lost"],
+        {"workspace_id": ws_id},
+    )
+    assert link == f"/{ws_id}/workspace-management?section=integrations"
 
 
 def test_long_policy_names_and_titles_stay_within_database_limit():
@@ -328,11 +334,30 @@ def test_policy_deactivation_and_publish_emit_neutral_events_without_bell(monkey
     assert personal_notices == []
 
     events.clear()
-    fake_repo.apply_policy_changes = lambda *a, **kw: [{"id": draft["id"], "result": "changed"}]
-    fake_repo.get_bulk_policy_rows = lambda *a, **kw: [dict(fake_repo.rows[draft["id"]])]
+    changed_id, unchanged_id, failed_id = str(uuid4()), str(uuid4()), str(uuid4())
+    fake_repo.get_bulk_policy_rows = lambda *a, **kw: [
+        {"id": changed_id, "status": "inactive", "updated_at": "2026-01-01T00:00:00+00:00"},
+        {"id": unchanged_id, "status": "active", "updated_at": "2026-01-01T00:00:00+00:00"},
+        {"id": failed_id, "status": "inactive", "updated_at": "2026-01-01T00:00:00+00:00"},
+    ]
+    fake_repo.apply_policy_changes = lambda *a, **kw: [
+        {"id": changed_id, "result": "changed"},
+        {"id": failed_id, "result": "failed"},
+    ]
     policies.bulk_change(
-        actor, ws, PolicyBulkInput(action="activate", items=[{"id": str(uuid4())}])
+        actor,
+        ws,
+        PolicyBulkInput(
+            action="activate",
+            items=[{"id": changed_id}, {"id": unchanged_id}, {"id": failed_id}],
+        ),
     )
+    assert [e["type"] for e in events] == ["workspace.policy_published"]
+    assert events[0]["subject_id"] == changed_id
+    assert events[0]["workspace_id"] == ws
+    assert ws_notices == []
+
+    events.clear()
     # Simulate get_bulk_policy_rows omitting workspace_id to guard against KeyError.
     p_id = str(uuid4())
     fake_repo.rows[p_id] = {**fake_repo.rows[draft["id"]], "id": p_id, "status": "active"}
@@ -344,6 +369,32 @@ def test_policy_deactivation_and_publish_emit_neutral_events_without_bell(monkey
     assert [e["type"] for e in events] == ["workspace.policy_deactivated"]
     assert events[0]["workspace_id"] == ws
     assert ws_notices == []
+
+
+def test_github_connection_lost_event_links_to_integrations(monkeypatch):
+    ws_id, conn_id = str(uuid4()), str(uuid4())
+    events = []
+    notices = []
+
+    monkeypatch.setattr(
+        repository_sync.notifications,
+        "record_event",
+        lambda event_type, **kwargs: events.append({"type": event_type, **kwargs}) or "ev-1",
+    )
+    monkeypatch.setattr(
+        repository_sync.notifications,
+        "notify_workspace",
+        lambda workspace_id, event_type, **kwargs: (
+            notices.append({"workspace_id": workspace_id, "type": event_type, **kwargs}) or 1
+        ),
+    )
+
+    repository_sync.notify_connection_lost({"id": conn_id, "workspace_id": ws_id})
+
+    expected_link = f"/{ws_id}/workspace-management?section=integrations"
+    assert events[0]["link"] == expected_link
+    assert events[0]["type"] == "workspace.github_connection_lost"
+    assert notices[0]["event_id"] == "ev-1"
 
 
 def test_scan_blocked_notifier_links_to_pr_or_scan_and_excludes_private_fields(monkeypatch):

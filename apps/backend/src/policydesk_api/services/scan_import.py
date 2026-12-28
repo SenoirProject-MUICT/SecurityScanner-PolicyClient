@@ -437,6 +437,7 @@ def import_run(
     *,
     source: str,
     active_check_id: int | None = None,
+    notify_blocked: list[tuple[int, int]] | None = None,
 ) -> bool | None:
     """Store one attempt of a scanner workflow run.
 
@@ -583,7 +584,10 @@ def import_run(
     if shared:
         scan_reviews.queue_shared_check(admin, repo["id"], run_id, attempt)
     if complete and values.get("verdict") == "block" and values.get("authority") == "trusted":
-        notifications.notify_scan_blocked(repo["id"], run_id, attempt)
+        if notify_blocked is not None:
+            notify_blocked.append((run_id, attempt))
+        else:
+            notifications.notify_scan_blocked(repo["id"], run_id, attempt)
     return True
 
 

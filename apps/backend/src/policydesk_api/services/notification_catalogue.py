@@ -140,7 +140,7 @@ CATALOGUE: dict[str, NotificationType] = {
         "workspace",
         "The GitHub connection needs to be reconnected",
         "Only the Owner can reconnect it.",
-        "/{workspace_id}/settings",
+        "/{workspace_id}/workspace-management?section=integrations",
         OWNER,
         OWNER,
     ),

@@ -420,6 +420,13 @@ def bulk_change(user: AuthenticatedUser, workspace_id: str, payload: PolicyBulkI
         if target == "active":
             changed_ids = [key for key in ids if results.get(key) == "changed"]
             if changed_ids:
+                for key in changed_ids:
+                    if key in rows:
+                        _record_policy_neutral_event(
+                            user,
+                            {**rows[key], "workspace_id": workspace_id},
+                            "workspace.policy_published",
+                        )
                 policy_reading.request_reads_for_policies(
                     workspace_id, changed_ids, actor_id=user.id
                 )

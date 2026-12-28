@@ -244,3 +244,54 @@ def test_github_failing_or_unreachable_is_told_apart_from_one_bad_resource(monke
 
     with pytest.raises(GitHubUnavailable):
         app._send("GET", "https://api.github.test/x", {})
+
+
+def test_reconciliation_defers_blocked_notifications_until_earlier_attempts_are_stored(monkeypatch):
+    admin, client = Mock(), Mock()
+    # Newest blocked rerun (attempt 2) arrives before its earlier passing attempt (attempt 1).
+    latest_run = {
+        "id": 10,
+        "run_attempt": 2,
+        "status": "completed",
+        "head_sha": "a" * 40,
+        "path": "w",
+    }
+    earlier_run = {
+        "id": 10,
+        "run_attempt": 1,
+        "status": "completed",
+        "head_sha": "a" * 40,
+        "path": "w",
+    }
+    client.runs.return_value = [latest_run]
+    client.run.return_value = earlier_run
+    chain = admin.table.return_value.select.return_value
+    chain.eq.return_value = chain
+    chain.execute.return_value.data = []
+
+    timeline = []
+
+    def import_run(_admin, _client, _repo, _settings, run, *, source, notify_blocked=None, **_):
+        timeline.append(("import", run["id"], run["run_attempt"]))
+        assert source == "reconciliation"
+        assert notify_blocked is not None
+        if run["run_attempt"] == 2:
+            notify_blocked.append((run["id"], run["run_attempt"]))
+        return True
+
+    def notify_blocked(repo_id, run_id, attempt):
+        timeline.append(("notify", repo_id, run_id, attempt))
+        return True
+
+    monkeypatch.setattr(scan_reconciliation, "get_admin_client", lambda: admin)
+    monkeypatch.setattr(scan_reconciliation.scan_import, "github_scans", lambda *_: client)
+    monkeypatch.setattr(scan_reconciliation.scan_import, "scanner_settings", lambda *_: {})
+    monkeypatch.setattr(scan_reconciliation.scan_import, "import_run", import_run)
+    monkeypatch.setattr(scan_reconciliation.notifications, "notify_scan_blocked", notify_blocked)
+
+    assert scan_reconciliation.import_runs({}, {"id": "repo", "workspace_id": "w"}) == 0
+    assert timeline == [
+        ("import", 10, 2),
+        ("import", 10, 1),
+        ("notify", "repo", 10, 2),
+    ]
