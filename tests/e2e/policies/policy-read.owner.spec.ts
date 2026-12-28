@@ -83,7 +83,7 @@ test.describe('policy read confirmation for the Owner', () => {
     await askSwitch.click()
     const askDialog = page.getByRole('alertdialog')
     await expect(askDialog.getByRole('heading', { name: 'Ask everyone to read this policy?' })).toBeVisible()
-    await expect(askDialog.getByText('3 people get a notification now. New members are asked when they join.')).toBeVisible()
+    await expect(askDialog.getByText('3 people have not read version 3 yet. They are asked in Zentra. New members are asked when they join.')).toBeVisible()
     await expect(askDialog.getByText('If the text changes, everyone is asked again.')).toBeVisible()
 
     // Delay the server call so we can verify the switch does NOT flip optimistically.
@@ -273,6 +273,120 @@ test.describe('policy read confirmation for the Owner', () => {
     await page.getByRole('textbox', { name: /Summary/i }).fill('New updated policy text for version 2.')
     await page.getByRole('button', { name: /Save|Publish/i }).first().click()
     await expect(page.getByText('0 of 3 people')).toBeVisible()
+  })
+
+  test('on, off, on again counts only unconfirmed people and handles singular, nobody left, and report error @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('owner', 'Access reviews every quarter', 'publish')
+    const page = await team.as('owner')
+    await setMockPolicy(page, id, {
+      description: 'Check access every quarter.',
+      version: 3,
+      readConfirmationRequired: true,
+      readConfirmationVersion: 3,
+    })
+
+    const members = await getMockMemberIds(page, team.workspaceId)
+    await seedMockReadConfirmation(page, {
+      workspaceId: team.workspaceId,
+      policyId: id,
+      userId: members[0]!.userId,
+      policyVersion: 3,
+      confirmedAt: new Date().toISOString(),
+    })
+
+    // On -> Off -> On with 1 already read (2 left).
+    await openPolicy(page, team, id)
+    await expect(page.getByText('1 of 3 people')).toBeVisible()
+    const askSwitch = page.getByRole('switch', { name: 'Ask everyone to read this' })
+    await askSwitch.click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Stop asking' }).click()
+    await expect(askSwitch).not.toBeChecked()
+
+    await askSwitch.click()
+    let dialog = page.getByRole('alertdialog')
+    await expect(dialog.getByText('2 people have not read version 3 yet. They are asked in Zentra. New members are asked when they join.')).toBeVisible()
+    await expect(dialog.getByText('If the text changes, everyone is asked again.')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Ask 2 people' })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+    // Singular (1 person left).
+    await seedMockReadConfirmation(page, {
+      workspaceId: team.workspaceId,
+      policyId: id,
+      userId: members[1]!.userId,
+      policyVersion: 3,
+      confirmedAt: new Date().toISOString(),
+    })
+    await page.reload()
+    await expect(askSwitch).not.toBeChecked()
+    await askSwitch.click()
+    dialog = page.getByRole('alertdialog')
+    await expect(dialog.getByText('1 person has not read version 3 yet. They are asked in Zentra. New members are asked when they join.')).toBeVisible()
+    await expect(dialog.getByText('If the text changes, everyone is asked again.')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Ask 1 person' })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+    // Nobody left (all 3 read version 3).
+    await seedMockReadConfirmation(page, {
+      workspaceId: team.workspaceId,
+      policyId: id,
+      userId: members[2]!.userId,
+      policyVersion: 3,
+      confirmedAt: new Date().toISOString(),
+    })
+    await page.reload()
+    await expect(askSwitch).not.toBeChecked()
+    await askSwitch.click()
+    dialog = page.getByRole('alertdialog')
+    await expect(dialog.getByText('Everyone has read version 3. New members are asked when they join.')).toBeVisible()
+    await expect(dialog.getByText('If the text changes, everyone is asked again.')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Turn on' })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Turn on' }).click()
+    await expect(askSwitch).toBeChecked()
+    await expect(page.getByText('3 of 3 people')).toBeVisible()
+
+    // Report failed while switch is off: no number, button says "Ask people".
+    await askSwitch.click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Stop asking' }).click()
+    await expect(askSwitch).not.toBeChecked()
+    await page.evaluate(() => sessionStorage.setItem('mock-fail:policy-read-list', '1'))
+    await page.reload()
+    await expect(askSwitch).not.toBeChecked()
+    await askSwitch.click()
+    dialog = page.getByRole('alertdialog')
+    await expect(dialog.getByRole('button', { name: 'Ask people' })).toBeVisible()
+    await expect(dialog.getByText(/\d+ people/)).toHaveCount(0)
+    await expect(dialog.getByText('If the text changes, everyone is asked again.')).toBeVisible()
+  })
+
+  test('enabling while the initial report is still loading cancels the stale read and shows the Remind footer @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('owner', 'Access reviews every quarter', 'publish')
+    const page = await team.as('owner')
+    await setMockPolicy(page, id, {
+      description: 'Check access every quarter.',
+      version: 3,
+      readConfirmationRequired: false,
+      readConfirmationVersion: 3,
+    })
+
+    // Hold the initial report GET (captured with required=false) open while we turn the switch on.
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:policy-read-list', '1500'))
+    await openPolicy(page, team, id)
+
+    const askSwitch = page.getByRole('switch', { name: 'Ask everyone to read this' })
+    await expect(askSwitch).toBeVisible()
+    await askSwitch.click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog.getByRole('button', { name: 'Ask people' })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Ask people' }).click()
+
+    await expect(askSwitch).toBeChecked()
+    await expect(page.getByText('0 of 3 people')).toBeVisible()
+    await page.getByRole('button', { name: 'See who has not' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Who has read this' })
+    await expect(sheet.getByRole('button', { name: 'Remind 3 people' })).toBeVisible()
   })
 })
 

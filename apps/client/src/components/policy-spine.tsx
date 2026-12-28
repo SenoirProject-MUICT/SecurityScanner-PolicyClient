@@ -11,7 +11,7 @@ import { SeverityWord } from '@/components/scan-reviews/severity'
 import { policySeverity } from '@/libs/policies'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
 import { getPolicyLifecycle, type Policy, type PolicyApprovalAction, type PolicyApprovalEvent, type PolicyReadConfirmationsReport } from '@/libs/policies'
-import { READ_CONFIRMATION_COPY } from '@/libs/policies/read-confirmation'
+import { READ_CONFIRMATION_COPY, readConfirmationVersion } from '@/libs/policies/read-confirmation'
 import { formatAppliesWhen, formatDateTime, formatDay, formatRelative, type PolicyStatusView } from '@/libs/policies/status-view'
 
 const NOTE_FOLD_CHARS = 220
@@ -161,7 +161,9 @@ export function PolicySpine({
   const lifecycle = getPolicyLifecycle(policy)
   const readRequired = Boolean(policy.readConfirmationRequired)
   const isActivePolicy = policy.status === 'active'
-  const readTotalCount = readReport?.totalCount ?? null
+  const currentReadVersion = readConfirmationVersion(policy)
+  const matchingReadReport = readReport && readReport.readConfirmationVersion === currentReadVersion ? readReport : undefined
+  const readPendingCount = matchingReadReport ? matchingReadReport.pending.length : null
   const formatPeople = (count: number) => (count === 1 ? '1 person' : `${count} people`)
   const disabled = offline || isBusy
   const saving = isStatusUpdating
@@ -573,9 +575,11 @@ export function PolicySpine({
                   <AlertDialogHeader>
                     <AlertDialogTitle>Ask everyone to read this policy?</AlertDialogTitle>
                     <AlertDialogDescription>
-                      {readTotalCount !== null
-                        ? `${formatPeople(readTotalCount)} ${readTotalCount === 1 ? 'gets' : 'get'} a notification now. New members are asked when they join.`
-                        : 'Everyone gets a notification now. New members are asked when they join.'}
+                      {readPendingCount === null
+                        ? `People who have not read version ${currentReadVersion} yet are asked in Zentra. New members are asked when they join.`
+                        : readPendingCount === 0
+                          ? `Everyone has read version ${currentReadVersion}. New members are asked when they join.`
+                          : `${formatPeople(readPendingCount)} ${readPendingCount === 1 ? 'has' : 'have'} not read version ${currentReadVersion} yet. They are asked in Zentra. New members are asked when they join.`}
                     </AlertDialogDescription>
                     <AlertDialogDescription>
                       If the text changes, everyone is asked again.
@@ -590,7 +594,11 @@ export function PolicySpine({
                         onSetReadConfirmation(true)
                       }}
                     >
-                      {readTotalCount !== null ? `Ask ${formatPeople(readTotalCount)}` : 'Ask everyone'}
+                      {readPendingCount === null
+                        ? 'Ask people'
+                        : readPendingCount === 0
+                          ? 'Turn on'
+                          : `Ask ${formatPeople(readPendingCount)}`}
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>

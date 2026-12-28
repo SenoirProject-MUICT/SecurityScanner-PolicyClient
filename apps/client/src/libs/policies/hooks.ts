@@ -246,9 +246,12 @@ export function usePolicies() {
             )
           : current,
       )
+      const reportKey = policyQueryKeys.readConfirmations(workspaceId, result.policyId)
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }),
-        queryClient.invalidateQueries({ queryKey: policyQueryKeys.readConfirmations(workspaceId, result.policyId) }),
+        queryClient
+          .cancelQueries({ queryKey: reportKey })
+          .then(() => queryClient.invalidateQueries({ queryKey: reportKey })),
         refreshActivity(),
       ])
     },
