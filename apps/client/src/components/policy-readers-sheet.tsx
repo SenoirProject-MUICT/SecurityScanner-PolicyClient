@@ -89,14 +89,17 @@ export function PolicyReadersSheet({
   onRemind,
 }: PolicyReadersSheetProps) {
   const isPhone = useIsMobile()
-  const version = report?.readConfirmationVersion ?? readConfirmationVersion(policy)
+  const currentVersion = readConfirmationVersion(policy)
+  const matchingReport = report && report.readConfirmationVersion === currentVersion ? report : undefined
+  const version = currentVersion
   const displayName = formatPolicyDisplayName(policy.name)
-  const pendingCount = report?.pending.length ?? 0
-  const confirmedCount = report?.confirmed.length ?? 0
-  const allRead = Boolean(report && report.totalCount > 0 && pendingCount === 0)
-  const lastConfirmed = allRead && report ? report.confirmed[0] ?? null : null
+  const pendingCount = matchingReport?.pending.length ?? 0
+  const confirmedCount = matchingReport?.confirmed.length ?? 0
+  const allRead = Boolean(matchingReport && matchingReport.totalCount > 0 && pendingCount === 0)
+  const lastConfirmed = allRead && matchingReport ? matchingReport.confirmed[0] ?? null : null
   const lastConfirmedDay = lastConfirmed ? formatLastConfirmedDay(lastConfirmed.confirmedAt) : ''
-  const showFooter = Boolean(report && report.required && report.status === 'active' && pendingCount > 0)
+  const showFooter = Boolean(matchingReport && matchingReport.required && matchingReport.status === 'active' && pendingCount > 0)
+  const showLoading = isLoading || Boolean(report && !matchingReport && !isError)
 
   async function handleRemind() {
     const outcome = await onRemind()
@@ -144,13 +147,13 @@ export function PolicyReadersSheet({
         </div>
 
         <div className="policy-readers-body">
-          {isLoading ? (
+          {showLoading ? (
             <LoadingStatus className="policy-readers-skeleton" label="Loading who has read this">
               {[0, 1, 2, 3, 4, 5].map((index) => (
                 <Skeleton key={index} className="h-8 w-full" />
               ))}
             </LoadingStatus>
-          ) : isError && !report ? (
+          ) : isError && !matchingReport ? (
             <div className="policy-readers-center">
               <StateView
                 kind="error"
@@ -160,7 +163,7 @@ export function PolicyReadersSheet({
                 action={{ label: 'Try again', onClick: onRetry }}
               />
             </div>
-          ) : report ? (
+          ) : matchingReport ? (
             <>
               {isError ? (
                 <StateNotice
@@ -175,11 +178,11 @@ export function PolicyReadersSheet({
                   <StateView
                     kind="done"
                     size="section"
-                    title={`Everyone has read version ${report.readConfirmationVersion}`}
+                    title={`Everyone has read version ${matchingReport.readConfirmationVersion}`}
                     description={
                       lastConfirmed && lastConfirmedDay
-                        ? `All ${formatPeople(report.totalCount)} confirmed. The last one was ${lastConfirmed.displayName}, ${lastConfirmedDay}.`
-                        : `All ${formatPeople(report.totalCount)} confirmed.`
+                        ? `All ${formatPeople(matchingReport.totalCount)} confirmed. The last one was ${lastConfirmed.displayName}, ${lastConfirmedDay}.`
+                        : `All ${formatPeople(matchingReport.totalCount)} confirmed.`
                     }
                   />
                 </div>
@@ -189,12 +192,12 @@ export function PolicyReadersSheet({
                     <Circle aria-hidden="true" />
                     Not yet <span>{pendingCount}</span>
                   </h3>
-                  {report.pending.map((entry) => (
+                  {matchingReport.pending.map((entry) => (
                     <ReaderRow
                       key={entry.userId}
                       entry={entry}
                       confirmed={false}
-                      currentVersion={report.readConfirmationVersion}
+                      currentVersion={matchingReport.readConfirmationVersion}
                     />
                   ))}
                 </>
@@ -204,12 +207,12 @@ export function PolicyReadersSheet({
                 <CircleCheck aria-hidden="true" />
                 Read <span>{confirmedCount}</span>
               </h3>
-              {report.confirmed.map((entry) => (
+              {matchingReport.confirmed.map((entry) => (
                 <ReaderRow
                   key={entry.userId}
                   entry={entry}
                   confirmed
-                  currentVersion={report.readConfirmationVersion}
+                  currentVersion={matchingReport.readConfirmationVersion}
                 />
               ))}
             </>

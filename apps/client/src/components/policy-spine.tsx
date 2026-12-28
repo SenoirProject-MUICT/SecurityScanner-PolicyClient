@@ -550,16 +550,16 @@ export function PolicySpine({
                   <div className="policy-facts-k">Read by</div>
                   {!isActivePolicy ? (
                     <p className="rd-fact-note">{READ_CONFIRMATION_COPY.notApproved}</p>
-                  ) : readReport ? (
+                  ) : matchingReadReport ? (
                     <div className="rd-fact">
-                      <span>{readReport.confirmedCount} of {formatPeople(readReport.totalCount)}</span>
+                      <span>{matchingReadReport.confirmedCount} of {formatPeople(matchingReadReport.totalCount)}</span>
                       {onOpenReaders && (
                         <button type="button" className="rd-link rd-fact-link" onClick={onOpenReaders}>
                           See who has not
                         </button>
                       )}
                     </div>
-                  ) : readReportLoading ? (
+                  ) : readReportLoading || (readReport && !readReportError) ? (
                     <Skeleton className="h-4 w-28" />
                   ) : readReportError && onOpenReaders ? (
                     <div className="rd-fact">

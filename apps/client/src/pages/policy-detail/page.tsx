@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { useWorkspaceNavigate } from '@/libs/workspaces/navigation'
 import { toast } from 'sonner'
 import { LoaderCircle, TriangleAlert } from 'lucide-react'
@@ -17,11 +18,13 @@ import { getPolicyStatusView } from '@/libs/policies/status-view'
 import { PolicyDuplicateDialog } from '@/components/policy-duplicate-dialog'
 import { PolicyEditorDialog } from '@/components/policy-editor-dialog'
 import { PolicyReadersSheet } from '@/components/policy-readers-sheet'
-import { usePolicies, usePolicyHistory, usePolicyReadConfirmations } from '@/libs/policies/hooks'
+import { refreshReadConfirmationsReport, usePolicies, usePolicyHistory, usePolicyReadConfirmations } from '@/libs/policies/hooks'
+import { readConfirmationVersion } from '@/libs/policies/read-confirmation'
 import { useWorkspaceMembers, useWorkspaceRole } from '@/libs/workspaces/hooks'
 import { canChangePolicyStatus, canCreatePolicy, canDeletePolicies, canWritePolicies } from '@/libs/workspaces/permissions'
 import { useWorkspaceSettings } from '@/libs/workspace-settings/hooks'
 import { useAuth } from '@/stores/auth-store'
+import { useWorkspaceStore } from '@/stores/workspace-store'
 import type { Policy, PolicyDraftInput, PolicyToggleStatus } from '@/libs/policies'
 
 type Decision = 'submit' | 'approve' | 'reject'
@@ -36,6 +39,8 @@ export function PolicyDetailPage() {
   const [searchParams] = useSearchParams()
   const navigate = useWorkspaceNavigate()
   const { user } = useAuth()
+  const queryClient = useQueryClient()
+  const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const { role } = useWorkspaceRole()
   const { members } = useWorkspaceMembers()
   const { policies, isLoading, error, update, remove, setStatus, isStatusUpdating, statusUpdatingPolicyId, publish, submit, approve, reject, confirmRead, setReadConfirmation, isReadSettingUpdating, readSettingPolicyId, refetchPolicies, isWorkflowUpdating } = usePolicies()
@@ -62,13 +67,24 @@ export function PolicyDetailPage() {
   const canReview = canChangePolicyStatus(role)
   const canCreate = canCreatePolicy(role)
   const canManageReadConfirmation = canReview
-  const readConfirmations = usePolicyReadConfirmations(policy?.id, Boolean(policy && canManageReadConfirmation))
+  const expectedReadVersion = policy ? readConfirmationVersion(policy) : undefined
+  const readConfirmations = usePolicyReadConfirmations(
+    policy?.id,
+    Boolean(policy && canManageReadConfirmation),
+    expectedReadVersion,
+  )
   const access = { canReview, canEdit, currentUserId: user?.id ?? '', activeWriterCount: members.filter((member) => canWritePolicies(member.role) && member.status === 'active').length }
   usePageBreadcrumb(policy ? [{ label: 'Policies', to: '/policies' }, { label: formatPolicyDisplayName(policy.name) }] : isLoading ? [{ label: 'Policies', to: '/policies' }, { label: '', pending: true }] : [{ label: 'Policies', to: '/policies' }])
   // Refetch only when the connection comes back, not on first mount, so a fresh cache is kept.
   const wasOffline = useRef(offline)
   useEffect(() => {
-    if (wasOffline.current && !offline) { void refetchPolicies(); void history.refetch() }
+    if (wasOffline.current && !offline) {
+      void refetchPolicies()
+      void history.refetch()
+      if (canManageReadConfirmation && policyId && workspaceId) {
+        void refreshReadConfirmationsReport(queryClient, workspaceId, policyId)
+      }
+    }
     wasOffline.current = offline
   }, [offline]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -99,6 +115,9 @@ export function PolicyDetailPage() {
   }
 
   async function refreshPolicies(): Promise<Policy[] | undefined> {
+    if (canManageReadConfirmation && policyId && workspaceId) {
+      void refreshReadConfirmationsReport(queryClient, workspaceId, policyId)
+    }
     const result = await refetchPolicies()
     if (result.isError) throw result.error ?? new Error('Could not check for changes.')
     return result.data
@@ -106,6 +125,9 @@ export function PolicyDetailPage() {
 
   async function reloadLatestPolicy(): Promise<Policy | undefined> {
     if (!policyId) return undefined
+    if (canManageReadConfirmation && workspaceId) {
+      void refreshReadConfirmationsReport(queryClient, workspaceId, policyId)
+    }
     const result = await refetchPolicies()
     if (result.isError) {
       toast.error('Could not load latest version', { description: getMessage(result.error) })

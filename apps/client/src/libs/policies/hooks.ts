@@ -13,7 +13,7 @@ import { approvePolicy, bulkChangePolicies, confirmPolicyRead, createPolicy, del
 const localToday = () => toDateKey(new Date())
 
 /** Cancel any in-flight report GET before invalidating so a stale initial fetch cannot overwrite newer state. */
-async function refreshReadConfirmationsReport(
+export async function refreshReadConfirmationsReport(
   queryClient: ReturnType<typeof useQueryClient>,
   workspaceId: string,
   policyId?: string,
@@ -62,6 +62,7 @@ export function usePolicies() {
     queryClient.invalidateQueries({ queryKey: policyQueryKeys.list(workspaceId) }),
     refreshActivity(),
     refreshSettings(),
+    refreshReadConfirmations(),
   ])
 
   const createMutation = useMutation({
@@ -242,6 +243,7 @@ export function usePolicies() {
       if (!workspaceId) throw new Error('Choose a workspace before changing this setting.')
       return setPolicyReadConfirmation(id, workspaceId, required)
     },
+    onError: refreshOnConflict,
     onSuccess: (result) => {
       // Update only after the server responds; the switch never flips optimistically.
       queryClient.setQueryData<Policy[]>(policyQueryKeys.list(workspaceId), (current) =>
@@ -334,14 +336,21 @@ export type PolicyReadRemindOutcome =
 const REMIND_FALLBACK_ERROR = 'Couldn’t send the reminder. Try again.'
 const REMINDED_TODAY_COPY = 'Reminded today. You can remind them again tomorrow.'
 
-export function usePolicyReadConfirmations(policyId: string | undefined, enabled: boolean) {
+export function usePolicyReadConfirmations(
+  policyId: string | undefined,
+  enabled: boolean,
+  expectedVersion?: number,
+) {
   const queryClient = useQueryClient()
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const [nextRemindByKey, setNextRemindByKey] = useState<Record<string, string>>({})
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [isReminding, setIsReminding] = useState(false)
+  const [mismatchSettledKey, setMismatchSettledKey] = useState('')
   const remindingRef = useRef(false)
+  const lastMismatchRefreshRef = useRef('')
   const scopeKey = workspaceId && policyId ? `${workspaceId}:${policyId}` : ''
+  const isEnabled = Boolean(workspaceId && policyId && enabled)
   const nextRemindAt = scopeKey ? (nextRemindByKey[scopeKey] ?? null) : null
   const remindedToday = Boolean(nextRemindAt && Date.parse(nextRemindAt) > nowMs)
 
@@ -357,8 +366,46 @@ export function usePolicyReadConfirmations(policyId: string | undefined, enabled
   const query = useQuery({
     queryKey: policyQueryKeys.readConfirmations(workspaceId, policyId ?? ''),
     queryFn: () => listPolicyReadConfirmations(policyId!, workspaceId),
-    enabled: Boolean(workspaceId && policyId && enabled),
+    enabled: isEnabled,
   })
+
+  const versionMismatch = Boolean(
+    isEnabled &&
+      expectedVersion !== undefined &&
+      query.data &&
+      query.data.readConfirmationVersion !== expectedVersion,
+  )
+  const mismatchKey = versionMismatch ? `${scopeKey}:${expectedVersion}` : ''
+  const matchingReport = versionMismatch ? undefined : query.data
+
+  // Automatically cancel and refetch once whenever a policy version bump leaves a cached report stale.
+  useEffect(() => {
+    if (!mismatchKey) {
+      if (query.data && expectedVersion !== undefined && query.data.readConfirmationVersion === expectedVersion) {
+        lastMismatchRefreshRef.current = ''
+      }
+      return
+    }
+    if (!policyId || !workspaceId || lastMismatchRefreshRef.current === mismatchKey) return
+    lastMismatchRefreshRef.current = mismatchKey
+    let cancelled = false
+    void refreshReadConfirmationsReport(queryClient, workspaceId, policyId).finally(() => {
+      if (!cancelled) setMismatchSettledKey(mismatchKey)
+    })
+    return () => { cancelled = true }
+  }, [expectedVersion, mismatchKey, policyId, query.data, queryClient, workspaceId])
+
+  const refetch = async () => {
+    if (mismatchKey) {
+      lastMismatchRefreshRef.current = mismatchKey
+      setMismatchSettledKey('')
+    }
+    const result = await query.refetch()
+    if (mismatchKey && result.data && expectedVersion !== undefined && result.data.readConfirmationVersion !== expectedVersion) {
+      setMismatchSettledKey(mismatchKey)
+    }
+    return result
+  }
 
   const remindMutation = useMutation({
     mutationKey: policyMutationKeys.remindReadConfirmations(workspaceId),
@@ -403,12 +450,16 @@ export function usePolicyReadConfirmations(policyId: string | undefined, enabled
   }
 
   return {
-    report: query.data,
-    isLoading: Boolean(workspaceId && policyId && enabled) && (query.isPending || (query.isFetching && !query.data)),
+    report: matchingReport,
+    isLoading:
+      isEnabled &&
+      (query.isPending ||
+        (query.isFetching && !matchingReport) ||
+        (versionMismatch && !query.isError && mismatchSettledKey !== mismatchKey)),
     isFetching: query.isFetching,
-    isError: query.isError,
+    isError: query.isError || Boolean(versionMismatch && !query.isFetching && mismatchSettledKey === mismatchKey),
     error: query.error instanceof Error ? query.error.message : '',
-    refetch: query.refetch,
+    refetch,
     remind,
     isReminding,
     nextRemindAt,

@@ -457,6 +457,117 @@ test.describe('policy read confirmation for the Owner', () => {
     await expect(sheet.getByRole('heading', { name: /Read\s+1/ })).toBeVisible()
     await expect(sheet.getByRole('heading', { name: /Not yet\s+2/ })).toBeVisible()
   })
+
+  test('conflict after another user publishes a new version never shows the old Read by count or Everyone sheet @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('owner', 'Access reviews every quarter', 'publish')
+    const page = await team.as('owner')
+    await setMockPolicy(page, id, {
+      description: 'Version 3 text.',
+      version: 3,
+      readConfirmationRequired: true,
+      readConfirmationVersion: 3,
+    })
+    const members = await getMockMemberIds(page, team.workspaceId)
+    for (const member of members) {
+      await seedMockReadConfirmation(page, {
+        workspaceId: team.workspaceId,
+        policyId: id,
+        userId: member.userId,
+        policyVersion: 3,
+        confirmedAt: '2026-12-20T10:00:00Z',
+      })
+    }
+
+    await openPolicy(page, team, id)
+    await expect(page.getByText('3 of 3 people')).toBeVisible()
+
+    // Simulate another user publishing version 4 while the owner edits version 3.
+    await page.getByRole('button', { name: 'Edit' }).click()
+    await setMockPolicy(page, id, {
+      description: 'Version 4 published by another admin.',
+      version: 4,
+      readConfirmationVersion: 4,
+    })
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:policy-read-list', '2000'))
+    await page.getByRole('textbox', { name: /Summary/i }).fill('Owner stale edit on v3.')
+    await page.getByRole('button', { name: /Save|Publish/i }).first().click()
+    await expect(page.getByRole('button', { name: 'Load latest' })).toBeVisible()
+
+    // Close the editor (discarding typed draft); conflict already refreshed policies to version 4.
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    const discard = page.getByRole('button', { name: /Discard/i })
+    if (await discard.isVisible().catch(() => false)) await discard.click()
+
+    await expect(page.getByText('Version 4 published by another admin.')).toBeVisible()
+    // Old v3 count must NEVER appear next to v4 text.
+    await expect(page.getByText('3 of 3 people')).toHaveCount(0)
+
+    // Once v4 report loads, spine and sheet show 0 of 3 and offer Remind 3 people.
+    await expect(page.getByText('0 of 3 people')).toBeVisible()
+    await page.getByRole('button', { name: 'See who has not' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Who has read this' })
+    await expect(sheet.getByText('Everyone has read version 3')).toHaveCount(0)
+    await expect(sheet.getByText('Access reviews every quarter, version 4')).toBeVisible()
+    await expect(sheet.getByRole('heading', { name: /Not yet\s+3/ })).toBeVisible()
+    await expect(sheet.getByRole('heading', { name: /Read\s+0/ })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Remind 3 people' })).toBeVisible()
+  })
+
+  test('readers sheet never shows stale Everyone state while a newer version report loads after Load latest @regression', async ({ team }) => {
+    await team.setReview(false)
+    const id = await team.createPolicy('owner', 'Access reviews every quarter', 'publish')
+    const page = await team.as('owner')
+    await setMockPolicy(page, id, {
+      description: 'Version 3 text.',
+      version: 3,
+      readConfirmationRequired: true,
+      readConfirmationVersion: 3,
+    })
+    const members = await getMockMemberIds(page, team.workspaceId)
+    for (const member of members) {
+      await seedMockReadConfirmation(page, {
+        workspaceId: team.workspaceId,
+        policyId: id,
+        userId: member.userId,
+        policyVersion: 3,
+        confirmedAt: '2026-12-20T10:00:00Z',
+      })
+    }
+
+    await openPolicy(page, team, id)
+    await expect(page.getByText('3 of 3 people')).toBeVisible()
+    await page.getByRole('button', { name: 'See who has not' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Who has read this' })
+    await expect(sheet.getByText('Everyone has read version 3')).toBeVisible()
+    await sheet.getByRole('button', { name: 'Close' }).click()
+
+    // Another admin publishes version 4; owner hits conflict and clicks Load latest while v4 report is delayed.
+    await page.getByRole('button', { name: 'Edit' }).click()
+    await setMockPolicy(page, id, {
+      description: 'Version 4 published by someone else.',
+      version: 4,
+      readConfirmationVersion: 4,
+    })
+    await page.getByRole('textbox', { name: /Summary/i }).fill('Conflicting edit.')
+    await page.getByRole('button', { name: /Save|Publish/i }).first().click()
+    await expect(page.getByRole('button', { name: 'Load latest' })).toBeVisible()
+    await page.evaluate(() => sessionStorage.setItem('mock-delay:policy-read-list', '2500'))
+    await page.getByRole('button', { name: 'Load latest' }).click()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    const discard = page.getByRole('button', { name: /Discard/i })
+    if (await discard.isVisible().catch(() => false)) await discard.click()
+
+    await expect(page.getByLabel('Policy text').getByText('Version 4 published by someone else.')).toBeVisible()
+    await expect(page.getByText('3 of 3 people')).toHaveCount(0)
+
+    // Sheet opens cleanly showing v4 (and never v3's Everyone state).
+    await expect(page.getByText('0 of 3 people')).toBeVisible()
+    await page.getByRole('button', { name: 'See who has not' }).click()
+    await expect(sheet.getByText('Everyone has read version 3')).toHaveCount(0)
+    await expect(sheet.getByText('Access reviews every quarter, version 4')).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Remind 3 people' })).toBeVisible()
+  })
 })
 
 test.describe('policy read confirmation for the Owner on phone and accessibility', () => {
