@@ -191,6 +191,53 @@ def test_workspace_lifecycle_audit_without_text_and_bell_notifications(team, db)
         assert forbidden not in serialized
     assert all(e["target_label"] == "" for e in audit)
 
+    # Audit log API accepts the announcements category and validates the page
+    audit_page = team.admin.get(
+        f"/workspaces/{team.workspace}/audit-log",
+        params={"category": "announcements"},
+    )
+    assert audit_page.status_code == 200, audit_page.text
+    assert [item["action"] for item in audit_page.json()["items"]] == [
+        "announcement.deleted",
+        "announcement.ended",
+        "announcement.edited",
+        "announcement.edited",
+        "announcement.created",
+    ]
+
+
+def test_promoting_normal_to_important_requires_fresh_confirmation(team):
+    created = _create_ws(team.admin, team.workspace, level="normal", headline="Heads up")
+    assert created.status_code == 201, created.text
+    ann_id = created.json()["id"]
+
+    # Member dismisses the normal announcement (version 1)
+    dismiss = team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1})
+    assert dismiss.status_code == 200, dismiss.text
+    assert dismiss.json()["action"] == "dismissed"
+
+    # Owner promotes normal -> important WITHOUT requireReconfirm
+    promoted = team.admin.patch(
+        f"/workspaces/{team.workspace}/announcements/{ann_id}",
+        json={"level": "important", "requireReconfirm": False},
+    )
+    assert promoted.status_code == 200, promoted.text
+    assert promoted.json()["version"] == 2
+
+    # Member's old dismissal must NOT count as confirmed
+    item = team.member.get(f"/me/announcements/{ann_id}").json()
+    assert item["needsAcknowledgement"] is True
+    assert item["acknowledgedVersion"] is None
+
+    stale = team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 1})
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["code"] == "announcement_version_conflict"
+
+    confirmed = team.member.post(f"/me/announcements/{ann_id}/acknowledge", json={"version": 2})
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["action"] == "confirmed"
+    assert confirmed.json()["alreadyAcknowledged"] is False
+
 
 def test_only_one_important_at_a_time_per_scope_including_concurrency(team, person):
     owner = person("Platform")

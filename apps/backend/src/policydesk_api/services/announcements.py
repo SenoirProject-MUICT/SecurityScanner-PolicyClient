@@ -354,24 +354,45 @@ def _apply_update(
         updates["starts_at"] = _iso(starts_at)
     if ends_at != _parse_dt(existing["ends_at"]):
         updates["ends_at"] = _iso(ends_at)
-    if payload.require_reconfirm:
+    promoted_to_important = existing["level"] != "important" and level == "important"
+    reconfirm = payload.require_reconfirm or promoted_to_important
+    if reconfirm:
         updates["version"] = int(existing["version"]) + 1
 
     if not updates:
         return existing
 
+    expected_version = int(existing["version"])
     updates["updated_by"] = user.id
     try:
         updated = repo.update_announcement(
-            admin, existing["id"], updates, workspace_id=workspace_id
+            admin,
+            existing["id"],
+            updates,
+            workspace_id=workspace_id,
+            only_if_not_ended=True,
+            expected_version=expected_version,
         )
     except APIError as error:
         _handle_db_error(error)
         raise  # pragma: no cover
 
     if updated is None:
-        raise HTTPException(status_code=404, detail=NOT_FOUND)
-    if payload.require_reconfirm:
+        refreshed = (
+            repo.get_platform_announcement(admin, existing["id"])
+            if workspace_id is None
+            else repo.get_workspace_announcement(admin, workspace_id, existing["id"])
+        )
+        if refreshed is None:
+            raise HTTPException(status_code=404, detail=NOT_FOUND)
+        if announcement_state(refreshed, _now()) == "ended":
+            raise CodedError(409, "announcement_ended", "Ended announcements cannot be edited.")
+        raise CodedError(
+            409,
+            "announcement_version_conflict",
+            "This announcement was updated. Refresh and try again.",
+        )
+    if reconfirm:
         _notify_announcement(updated, actor_id=user.id)
     return updated
 

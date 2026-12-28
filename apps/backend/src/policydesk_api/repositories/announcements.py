@@ -59,33 +59,33 @@ def list_active_announcements_for_user(
 ) -> list[dict]:
     """Active announcements visible to the caller: server-wide plus selected active workspaces."""
     rows: list[dict] = []
-    # Always fetch active platform announcements.
+    # Always fetch all active platform announcements without PostgREST's 1000-row cap.
     rows.extend(
-        client.table("announcements")
-        .select(COLUMNS)
-        .is_("workspace_id", "null")
-        .is_("ended_at", "null")
-        .lte("starts_at", now_iso)
-        .gt("ends_at", now_iso)
-        .order("starts_at", desc=True)
-        .execute()
-        .data
-        or []
+        fetch_all_rows_by_id(
+            lambda: (
+                client.table("announcements")
+                .select(COLUMNS)
+                .is_("workspace_id", "null")
+                .is_("ended_at", "null")
+                .lte("starts_at", now_iso)
+                .gt("ends_at", now_iso)
+            )
+        )
     )
     if workspace_ids:
         for offset in range(0, len(workspace_ids), ID_BATCH_SIZE):
             batch = workspace_ids[offset : offset + ID_BATCH_SIZE]
             rows.extend(
-                client.table("announcements")
-                .select(COLUMNS)
-                .in_("workspace_id", batch)
-                .is_("ended_at", "null")
-                .lte("starts_at", now_iso)
-                .gt("ends_at", now_iso)
-                .order("starts_at", desc=True)
-                .execute()
-                .data
-                or []
+                fetch_all_rows_by_id(
+                    lambda batch=batch: (
+                        client.table("announcements")
+                        .select(COLUMNS)
+                        .in_("workspace_id", batch)
+                        .is_("ended_at", "null")
+                        .lte("starts_at", now_iso)
+                        .gt("ends_at", now_iso)
+                    )
+                )
             )
     return rows
 
@@ -148,6 +148,7 @@ def update_announcement(
     *,
     workspace_id: str | None,
     only_if_not_ended: bool = False,
+    expected_version: int | None = None,
 ) -> dict | None:
     query = admin.table("announcements").update(values).eq("id", announcement_id)
     query = (
@@ -157,6 +158,8 @@ def update_announcement(
     )
     if only_if_not_ended:
         query = query.is_("ended_at", "null")
+    if expected_version is not None:
+        query = query.eq("version", expected_version)
     response = query.execute()
     rows = response.data or []
     return rows[0] if rows else None
@@ -181,13 +184,14 @@ def list_my_receipts(client: Any, user_id: str, announcement_ids: list[str]) -> 
     for offset in range(0, len(unique_ids), ID_BATCH_SIZE):
         batch = unique_ids[offset : offset + ID_BATCH_SIZE]
         rows.extend(
-            client.table("announcement_receipts")
-            .select("announcement_id,announcement_version,action,acknowledged_at")
-            .eq("user_id", user_id)
-            .in_("announcement_id", batch)
-            .execute()
-            .data
-            or []
+            fetch_all_rows_by_id(
+                lambda batch=batch: (
+                    client.table("announcement_receipts")
+                    .select("id,announcement_id,announcement_version,action,acknowledged_at")
+                    .eq("user_id", user_id)
+                    .in_("announcement_id", batch)
+                )
+            )
         )
     return rows
 

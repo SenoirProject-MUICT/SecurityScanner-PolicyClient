@@ -504,3 +504,195 @@ def test_create_uses_profile_display_name_not_email_prefix(fake_memberships, mon
     )
     assert "secret-person" not in captured["created_by_name"]
     assert captured["created_by_name"] == "Workspace owner"
+
+
+def test_audit_log_schema_accepts_announcements_category():
+    from policydesk_api.schemas.audit_log import AuditLogPage
+
+    page = AuditLogPage.model_validate(
+        {
+            "items": [
+                {
+                    "id": "1",
+                    "occurred_at": NOW.isoformat(),
+                    "actor": {"kind": "user", "id": OWNER_ID, "name": "Alex", "role": "owner"},
+                    "category": "announcements",
+                    "action": "announcement.created",
+                    "outcome": "succeeded",
+                    "target": {"type": "announcement", "id": ANN_ID, "label": ""},
+                    "details": {"scope": "workspace", "level": "normal", "version": 1},
+                }
+            ],
+            "next_cursor": None,
+        }
+    )
+    assert page.items[0].category == "announcements"
+
+
+def test_promoting_normal_to_important_advances_version_and_notifies(fake_memberships, monkeypatch):
+    captured: dict = {}
+    notified: list[dict] = []
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    monkeypatch.setattr(
+        service.repo,
+        "get_workspace_announcement",
+        lambda _client, _ws, _id: _row(
+            level="normal",
+            version=1,
+            starts_at=(datetime.now(UTC) - timedelta(hours=1)).isoformat(),
+            ends_at=(datetime.now(UTC) + timedelta(days=3)).isoformat(),
+        ),
+    )
+
+    def fake_update(_admin, _id, values, **_kwargs):
+        captured.update(values)
+        return {
+            **_row(
+                level="important",
+                version=values["version"],
+                starts_at=(datetime.now(UTC) - timedelta(hours=1)).isoformat(),
+                ends_at=(datetime.now(UTC) + timedelta(days=3)).isoformat(),
+            )
+        }
+
+    monkeypatch.setattr(service.repo, "update_announcement", fake_update)
+    monkeypatch.setattr(service.repo, "list_my_receipts", lambda *_args: [])
+    monkeypatch.setattr(
+        service,
+        "_notify_announcement",
+        lambda row, **_kwargs: notified.append(row) or 1,
+    )
+
+    result = service.update_workspace_announcement(
+        _user(OWNER_ID),
+        WS_A,
+        ANN_ID,
+        AnnouncementUpdateInput(level="important", requireReconfirm=False),
+    )
+    assert captured["version"] == 2
+    assert result["version"] == 2
+    assert len(notified) == 1
+
+
+def test_concurrent_update_stale_version_returns_conflict(fake_memberships, monkeypatch):
+    seen_kwargs: dict = {}
+    monkeypatch.setattr(service, "get_admin_client", lambda: object())
+    existing = _row(
+        version=1,
+        starts_at=(datetime.now(UTC) - timedelta(hours=1)).isoformat(),
+        ends_at=(datetime.now(UTC) + timedelta(days=3)).isoformat(),
+    )
+    monkeypatch.setattr(
+        service.repo,
+        "get_workspace_announcement",
+        lambda _client, _ws, _id: existing if not seen_kwargs else {**existing, "version": 2},
+    )
+
+    def fake_update(_admin, _id, _values, **kwargs):
+        seen_kwargs.update(kwargs)
+        return None
+
+    monkeypatch.setattr(service.repo, "update_announcement", fake_update)
+    with pytest.raises(CodedError) as exc:
+        service.update_workspace_announcement(
+            _user(OWNER_ID),
+            WS_A,
+            ANN_ID,
+            AnnouncementUpdateInput(headline="Edited", requireReconfirm=True),
+        )
+    assert seen_kwargs.get("expected_version") == 1
+    assert seen_kwargs.get("only_if_not_ended") is True
+    assert exc.value.status_code == 409
+    assert exc.value.code == "announcement_version_conflict"
+
+
+def test_repository_paginates_active_announcements_and_receipts():
+    from policydesk_api.repositories import announcements as repo
+
+    class FakeQuery:
+        def __init__(self, rows: list[dict]):
+            self._rows = rows
+            self._after: str | None = None
+            self._limit: int | None = None
+            self._ws_null: bool | None = None
+            self.selected = ""
+
+        def select(self, columns: str):
+            self.selected = columns
+            return self
+
+        def eq(self, *_args):
+            return self
+
+        def is_(self, col: str, val: str):
+            if col == "workspace_id" and val == "null":
+                self._ws_null = True
+            return self
+
+        def in_(self, col: str, _vals):
+            if col == "workspace_id":
+                self._ws_null = False
+            return self
+
+        def lte(self, *_args):
+            return self
+
+        def gt(self, col: str, val: str):
+            if col == "id":
+                self._after = val
+            return self
+
+        def order(self, *_args, **_kwargs):
+            return self
+
+        def limit(self, n: int):
+            self._limit = n
+            return self
+
+        def execute(self):
+            items = self._rows
+            if self._ws_null is True:
+                items = [r for r in items if r.get("workspace_id") is None]
+            elif self._ws_null is False:
+                items = [r for r in items if r.get("workspace_id") is not None]
+            items = sorted(items, key=lambda r: r["id"])
+            if self._after is not None:
+                items = [r for r in items if r["id"] > self._after]
+            if self._limit is not None:
+                items = items[: self._limit]
+            else:
+                items = items[:1000]  # PostgREST default cap
+            return SimpleNamespace(data=items)
+
+    class FakeClient:
+        def __init__(self, table_rows: dict[str, list[dict]]):
+            self._table_rows = table_rows
+            self.queries: list[FakeQuery] = []
+
+        def table(self, name: str):
+            q = FakeQuery(self._table_rows[name])
+            self.queries.append(q)
+            return q
+
+    ann_rows = [{"id": f"ann-{i:04d}", "workspace_id": WS_A} for i in range(1100)]
+    receipt_rows = [
+        {
+            "id": f"rec-{i:04d}",
+            "announcement_id": f"ann-{i:04d}",
+            "announcement_version": 1,
+            "action": "dismissed",
+            "acknowledged_at": NOW.isoformat(),
+        }
+        for i in range(1050)
+    ]
+    client = FakeClient({"announcements": ann_rows, "announcement_receipts": receipt_rows})
+    fetched = repo.list_active_announcements_for_user(
+        client, workspace_ids=[WS_A], now_iso=NOW.isoformat()
+    )
+    assert len(fetched) == 1100
+
+    receipts = repo.list_my_receipts(client, REVIEWER_ID, [f"ann-{i:04d}" for i in range(50)])
+    assert len(receipts) == 1050
+    assert any(
+        "id" in q.selected.split(",") for q in client.queries if "acknowledged_at" in q.selected
+    )

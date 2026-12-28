@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 ActorKind = Literal["user", "webhook", "system", "api_key", "unknown"]
 AuditCategory = Literal[
     "policies", "labels", "members", "join_codes", "api_keys", "github", "scanner",
-    "pull_requests", "reviews", "training", "workspace", "audit",
+    "pull_requests", "reviews", "training", "workspace", "announcements", "audit",
 ]  # fmt: skip
 AuditOutcome = Literal["started", "succeeded", "failed"]
 
