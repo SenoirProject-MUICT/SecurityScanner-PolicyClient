@@ -4,6 +4,7 @@ import {
   bumpApiSessionEpoch,
   captureApiSession,
   clearApiSession,
+  handleApiSessionStorageChange,
   isSameApiSession,
   notifyApiAuthChange,
   readApiSession,
@@ -115,8 +116,13 @@ export const apiAuthService: AuthService = {
     const handler = (event: Event) => listener((event as CustomEvent<AuthUser | null>).detail)
     const storageHandler = (event: StorageEvent) => {
       if (event.key !== null && event.key !== apiSessionStorageKey) return
-      bumpApiSessionEpoch()
-      if (!readApiSession()) listener(null)
+      if (event.key === null) {
+        bumpApiSessionEpoch()
+        if (!readApiSession()) listener(null)
+        return
+      }
+      const stayedSame = handleApiSessionStorageChange(event.oldValue, event.newValue)
+      if (!stayedSame && !readApiSession()) listener(null)
     }
     window.addEventListener('policy-desk:api-auth', handler)
     window.addEventListener('storage', storageHandler)
