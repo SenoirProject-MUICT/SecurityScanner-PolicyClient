@@ -52,6 +52,7 @@ const router = createBrowserRouter([
     { index: true, element: null },
     { path: ':workspaceId', element: <AppShell />, children: [
       { index: true, lazy: async () => ({ Component: (await import('@/pages/overview/page')).OverviewPage }) },
+      { path: 'scan-trends', lazy: async () => ({ Component: (await import('@/pages/scan-trends/page')).ScanTrendsPage }) },
       { path: 'policies', lazy: async () => ({ Component: (await import('@/pages/policies/page')).PoliciesPage }) },
       { path: 'policies/:policyId', lazy: async () => ({ Component: (await import('@/pages/policy-detail/page')).PolicyDetailPage }) },
       { path: 'labels', lazy: async () => ({ Component: (await import('@/pages/labels/page')).LabelsPage }) },
