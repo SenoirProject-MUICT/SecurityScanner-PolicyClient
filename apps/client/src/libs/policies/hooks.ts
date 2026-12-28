@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { rememberWorkspaceEmpty } from './empty-workspace'
 import { policyMutationKeys, policyQueryKeys } from './query-keys'
 import { toDateKey } from './status'
+import { compareText } from '../format/index.ts'
 import { ApiError, HttpStatus } from '@/libs/api/client'
 import { approvePolicy, bulkChangePolicies, confirmPolicyRead, createPolicy, deletePolicy, listPolicies, listPolicyActivity, listPolicyHistory, listPolicyReadConfirmations, publishPolicy, rejectPolicy, remindPolicyReadConfirmations, setPolicyReadConfirmation, setPolicyStatus, submitPolicy, updatePolicy, type Policy, type PolicyBulkRequest, type PolicyDraftInput, type PolicyReadRemindResult, type PolicyToggleStatus } from './index'
 
@@ -36,7 +37,7 @@ export function usePolicies() {
     queryKey: policyQueryKeys.list(workspaceId),
     queryFn: () => listPolicies(workspaceId),
     enabled: Boolean(workspaceId),
-    select: (policies) => [...policies].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    select: (policies) => [...policies].sort((a, b) => compareText(b.updatedAt, a.updatedAt)),
   })
   const activityQuery = useQuery({
     queryKey: policyQueryKeys.activity(workspaceId),

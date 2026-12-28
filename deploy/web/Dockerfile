@@ -13,7 +13,7 @@ COPY docs/help docs/help
 COPY deploy/web/csp.mjs deploy/web/
 ARG VERSION=""
 # Same origin as the page, so one image works at every address.
-RUN POLICYDESK_APP_VERSION="$VERSION" VITE_API_BASE_URL=/api/v1 VITE_DATA_MODE=production pnpm build \
+RUN POLICYDESK_APP_VERSION="$VERSION" VITE_API_BASE_URL=/api/v1 VITE_DATA_MODE=production VITE_COMPANY_SERVER=true pnpm build \
  && node deploy/web/csp.mjs apps/client/dist/index.html > /csp.caddy
 
 FROM docker.io/library/caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d

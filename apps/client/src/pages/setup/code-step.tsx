@@ -1,3 +1,6 @@
+import { ConnectionNotice } from '@/components/connection-notice'
+import { CopyTextField } from '@/components/ui/copy-text-field'
+import { isCompanyServer, setupNoAnswer, setupWrongCode } from '@/libs/setup/install'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -13,8 +16,8 @@ const LOOK_ALIKE_HINT = 'Codes never use 0, 1, I, L or O.'
 const FALLBACK_PAUSE_SECONDS = 15 * 60
 const MESSAGES = {
   short: 'Enter all 16 characters.',
-  wrong: 'That setup code is wrong or has expired. Check the terminal running pnpm start.',
-  network: "Couldn't reach the server. Check that pnpm start is still running, then try again.",
+  wrong: setupWrongCode,
+  network: setupNoAnswer,
 } as const
 
 type CodeStepProps = {
@@ -59,13 +62,14 @@ export function CodeStep({ code, onCodeChange, notice, limitedUntil, onLimited, 
   return <>
     <header className="setup-head">
       <h1 ref={heading} tabIndex={-1}>Enter your setup code</h1>
-      <p>Zentra printed a one-time code in the terminal running pnpm start.</p>
+      <p>{isCompanyServer ? 'The installer showed a one-time code on the server.' : 'Zentra printed a one-time code in the terminal running pnpm start.'}</p>
     </header>
     <form className="setup-stack" noValidate onSubmit={(event) => { event.preventDefault(); void submit() }}>
-      {notice && <p className="setup-message" role="status"><b className="setup-tone-warning">The setup code changed</b>The old code stopped working. Enter the new code from the terminal. You&apos;re still signed in as {notice.email}.</p>}
+      <ConnectionNotice before="code" />
+      {notice && <p className="setup-message" role="status"><b className="setup-tone-warning">The setup code changed</b>The old code stopped working. Enter the new code from the {isCompanyServer ? 'server' : 'terminal'}. You&apos;re still signed in as {notice.email}.</p>}
       <div className="setup-term" aria-hidden="true">
-        <div className="setup-term-bar">Terminal · pnpm start</div>
-        <pre><span className="dim">Setup needed: this installation has no Platform owner yet.</span>{'\n'}<span className="hi">Setup code:  XXXX-XXXX-XXXX-XXXX</span></pre>
+        <div className="setup-term-bar">{isCompanyServer ? 'On the server' : 'Terminal · pnpm start'}</div>
+        <pre><span className="dim">{isCompanyServer ? 'Zentra is ready.' : 'Setup needed: this installation has no Platform owner yet.'}</span>{'\n'}<span className="hi">{isCompanyServer ? 'Setup code   ' : 'Setup code:  '}XXXX-XXXX-XXXX-XXXX</span></pre>
       </div>
       {paused && <p className="setup-message" role="alert"><b className="setup-tone-danger">Too many wrong codes</b>Setup is paused for safety. Try again in <span aria-hidden="true" className="tnum">{formatCountdown(seconds)}</span><span className="sr-only">about {Math.max(1, Math.ceil(seconds / 60))} minutes</span>.</p>}
       {pauseEnded && <p className="setup-message" role="status">You can try again now.</p>}
@@ -82,11 +86,12 @@ export function CodeStep({ code, onCodeChange, notice, limitedUntil, onLimited, 
         <CollapsibleTrigger className="setup-link">I don&apos;t have a code<ChevronDown className="size-3.5" aria-hidden="true" /></CollapsibleTrigger>
         <CollapsibleContent>
           <div className="setup-help">
-            <p>Only someone with access to the server can finish setup, so there is no way around this screen.</p>
+            <p>{isCompanyServer ? 'Only someone with access to the server can finish setup.' : 'Only someone with access to the server can finish setup, so there is no way around this screen.'}</p>
             <ul>
               <li>Ask the person who installed Zentra for the code.</li>
-              <li>Codes expire after 24 hours. Restarting pnpm start prints a new one.</li>
+              {isCompanyServer ? <li>A code works for 24 hours. To make a new one, run this on the server:</li> : <li>Codes expire after 24 hours. Restarting pnpm start prints a new one.</li>}
             </ul>
+            {isCompanyServer && <div className="mt-2"><CopyTextField value="sudo zentra setup-code" label="command" /></div>}
           </div>
         </CollapsibleContent>
       </Collapsible>

@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCopyText } from '@/libs/hooks/use-copy-text'
+import { formatCount } from '@/libs/format'
+import { CopySelectionDialog } from '@/components/ui/copy-selection'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -24,7 +27,7 @@ const STATUS_NAMES: Record<number, string> = {
 const SHOWN_LINES = 200
 const PAGE_NAMES = { all: 'All policies', list: 'A page at a time' }
 
-const counted = (count: number, one: string, many: string) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`
+const counted = (count: number, one: string, many: string) => `${formatCount(count)} ${count === 1 ? one : many}`
 
 type Props = {
   reply: TryReply
@@ -73,13 +76,7 @@ export function TryReplyArea({ reply, blocked, curl, secondsLeft, onCancel, onRe
 }
 
 function NoAnswer({ timedOut, curl, onRetry }: { timedOut: boolean; curl: string; onRetry: () => void }) {
-  const [copied, setCopied] = useState<'no' | 'yes' | 'blocked'>('no')
-  const command = useRef<HTMLElement>(null)
-
-  // A refused copy shows the command selected, so one key press is enough.
-  useEffect(() => {
-    if (copied === 'blocked' && command.current) window.getSelection()?.selectAllChildren(command.current)
-  }, [copied])
+  const curlCopy = useCopyText({ delay: 0 })
 
   return <>
     <StateView
@@ -89,14 +86,11 @@ function NoAnswer({ timedOut, curl, onRetry }: { timedOut: boolean; curl: string
       description={`${timedOut ? 'Nothing came back in 30 seconds.' : 'The call did not get through.'} Check your connection and the server address, then try again.`}
       action={{ label: 'Try again', onClick: onRetry }}
       secondaryAction={{
-        label: copied === 'yes' ? 'Copied' : 'Copy as curl instead',
-        onClick: () => void (async () => navigator.clipboard.writeText(curl))().then(() => setCopied('yes'), () => setCopied('blocked')),
+        label: curlCopy.selectMode ? 'Select text' : curlCopy.copied ? 'Copied' : 'Copy as curl instead',
+        onClick: () => void curlCopy.copy(curl),
       }}
     />
-    {copied === 'blocked' && <div className="help-article try-code">
-      <p role="status">Your browser blocked copying. The command is selected, so press Ctrl C or ⌘ C.</p>
-      <figure className="codebox"><pre><code ref={command}>{curl}</code></pre></figure>
-    </div>}
+    {curlCopy.dialogValue !== null && <CopySelectionDialog value={curlCopy.dialogValue} label="command" title="curl command" onClose={curlCopy.closeDialog} />}
   </>
 }
 
@@ -198,7 +192,7 @@ function summarise(data: unknown, asked: Asked): { text: string; empty?: string 
     if (!Array.isArray(answer?.policies)) return null
     const inEffect = answer.policies.filter((policy) => policy?.enabled).length
     return {
-      text: `${counted(answer.policies.length, 'policy', 'policies')} as of ${String(answer.asOf)}. ${inEffect.toLocaleString('en-US')} ${inEffect === 1 ? 'is' : 'are'} in effect.`,
+      text: `${counted(answer.policies.length, 'policy', 'policies')} as of ${String(answer.asOf)}. ${formatCount(inEffect)} ${inEffect === 1 ? 'is' : 'are'} in effect.`,
       empty: answer.policies.length ? undefined : asked.enabledOnly
         ? 'No policy is in effect on this date. Turn off “Only policies in effect” to see the rest.'
         : 'This workspace has no active or inactive policies. Drafts and pending ones are never sent.',
@@ -208,7 +202,7 @@ function summarise(data: unknown, asked: Asked): { text: string; empty?: string 
   const { items, total = 0, offset = 0 } = answer
   return {
     text: items.length
-      ? `Showing ${(offset + 1).toLocaleString('en-US')}–${(offset + items.length).toLocaleString('en-US')} of ${total.toLocaleString('en-US')} ${asked.status} policies.`
+      ? `Showing ${formatCount(offset + 1)}–${formatCount(offset + items.length)} of ${formatCount(total)} ${asked.status} policies.`
       : `Nothing at this offset. There ${total === 1 ? 'is' : 'are'} ${counted(total, `${asked.status} policy`, `${asked.status} policies`)}.`,
     empty: total ? undefined : `This workspace has no ${asked.status} policies for these filters.`,
   }
@@ -245,7 +239,7 @@ function JsonBody({ lines, body, cut, onShowAll }: { lines: string[]; body: stri
       </code></pre>
       {lines.length > SHOWN_LINES && <div className="cut">
         {cut && <>
-          <span>{SHOWN_LINES} of {lines.length.toLocaleString('en-US')} lines</span>
+          <span>{SHOWN_LINES} of {formatCount(lines.length)} lines</span>
           <Button type="button" variant="link" className="textbtn" onClick={onShowAll}>Show all</Button>
         </>}
         <Button type="button" variant="link" className="textbtn" onClick={download}>Download .json</Button>

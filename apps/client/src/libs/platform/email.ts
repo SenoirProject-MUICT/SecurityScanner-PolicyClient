@@ -159,10 +159,10 @@ export function emailStatusTips(
   if (audience === 'member') {
     if (reason === 'https_required') {
       return {
-        email: 'Email needs HTTPS. Ask your platform owner to set up HTTPS.',
-        invitations: 'Email needs HTTPS. Ask your platform owner to set up HTTPS, or share an invite link instead.',
-        resets: 'Email needs HTTPS. Ask your platform owner for a one-time reset link.',
-        confirmations: 'Email needs HTTPS. Ask your platform owner to set up HTTPS. You can still sign in.',
+        email: 'Email needs encryption. Ask your platform owner to turn on encryption.',
+        invitations: 'Email needs encryption. Ask your platform owner to turn on encryption, or share an invite link instead.',
+        resets: 'Email needs encryption. Ask your platform owner for a one-time reset link.',
+        confirmations: 'Email needs encryption. Ask your platform owner to turn on encryption. You can still sign in.',
       }
     }
     if (reason === 'failing') {
@@ -184,10 +184,10 @@ export function emailStatusTips(
 
   if (reason === 'https_required') {
     return {
-      email: 'This Zentra uses http. Email needs HTTPS.',
-      invitations: 'Email needs HTTPS. Share an invite link instead.',
-      resets: 'Email needs HTTPS. Make a one-time reset link instead.',
-      confirmations: 'Email needs HTTPS. People can still sign in.',
+      email: 'This Zentra uses http. Email needs encryption.',
+      invitations: 'Email needs encryption. Share an invite link instead.',
+      resets: 'Email needs encryption. Make a one-time reset link instead.',
+      confirmations: 'Email needs encryption. People can still sign in.',
     }
   }
   if (reason === 'turned_off') {
@@ -335,18 +335,7 @@ export function validateEmailServiceDraft(draft: EmailServiceDraft): EmailFormEr
   return errors
 }
 
-/**
- * Matches the backend's `require_https()` loopback check: `localhost`, `::1`, or `127.x.x.x`
- * count as this computer, so plain HTTP is allowed there.
- */
-export function isLocalEmailHostname(hostname: string): boolean {
-  const clean = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
-  if (!clean) return false
-  if (clean === 'localhost' || clean === '::1') return true
-  const parts = clean.split('.')
-  if (parts.length !== 4 || parts[0] !== '127') return false
-  return parts.every((part) => /^[0-9]{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255)
-}
+export { isLoopbackHostname as isLocalEmailHostname } from './connection.ts'
 
 export type PollEmailTestOutcome = {
   result: EmailTestResult

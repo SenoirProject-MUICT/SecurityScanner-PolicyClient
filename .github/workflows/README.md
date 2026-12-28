@@ -16,7 +16,7 @@ Files: `ci.yml` (entry) · `ci-client|help|backend|database|e2e|workflows.yml` (
 | Job | What it does | Pull request | Push to main | Schedule | Manual | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | `workflows` | Workflow checks (actionlint, CI script tests, README table) | yes | yes | no | no | |
-| `client` | Client lint and build | if `client` changed | yes | yes | yes | |
+| `client` | Client lint, unit tests and build | if `client` changed | yes | yes | yes | |
 | `help` | Help pages (content check and client build) | if `help` changed | yes | yes | yes | |
 | `backend` | Backend checks (lint, typecheck, unit tests) | if `backend` or `database` changed | yes | yes | yes | |
 | `integration` | Backend integration tests (four shards) | if `backend` or `database` changed | no | yes | yes | Only when `backend` runs. Slow, so not on every push to main; the schedule covers it. |

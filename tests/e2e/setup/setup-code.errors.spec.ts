@@ -7,7 +7,7 @@ test('a wrong code shows the error, marks the field and selects it @regression',
   await openSetup(page)
   await enterSetupCode(page, 'AAAA-BBBB-CCCC-DDDD')
 
-  await expect(page.getByText('That setup code is wrong or has expired. Check the terminal running pnpm start.')).toBeVisible()
+  await expect(page.getByText('That setup code is wrong or has expired. You can make a new one on the server.')).toBeVisible()
   await expect(codeField(page)).toHaveAttribute('aria-invalid', 'true')
   await expect(codeField(page)).toBeFocused()
   await expect(codeField(page)).toHaveValue('AAAA-BBBB-CCCC-DDDD')

@@ -41,6 +41,6 @@ export function SetupProblem({ error, files, onRetry }: { error: unknown; files:
     </>}
     {onRetry && <Button type="button" variant="outline" className="mt-4 max-sm:h-11" onClick={onRetry}>Check again</Button>}
     {copy.fallback && files.length > 0 && <div className="mt-4"><p className="font-medium">Or add the files yourself</p>
-      <div className="mt-2 flex flex-wrap gap-2">{files.map((file) => <CopyButton key={file.path} size="sm" variant="outline" className="max-sm:h-11" content={file.content} aria-label={`Copy ${file.path}`}>{`Copy ${file.path}`}</CopyButton>)}</div></div>}
+      <div className="mt-2 flex flex-wrap gap-2">{files.map((file) => <CopyButton key={file.path} size="sm" variant="outline" className="max-sm:h-11" content={file.content} selectionLabel="code" selectionTitle={file.path} aria-label={`Copy ${file.path}`}>{`Copy ${file.path}`}</CopyButton>)}</div></div>}
   </section>
 }

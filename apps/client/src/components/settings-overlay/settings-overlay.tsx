@@ -1,8 +1,9 @@
+import { isUnencryptedPage } from '@/libs/platform/connection'
 import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useBlocker, useMatches, useNavigate } from 'react-router'
 import { Dialog } from '@base-ui/react/dialog'
 import { Tabs } from '@base-ui/react/tabs'
-import { ArrowLeft, X } from 'lucide-react'
+import { ArrowLeft, LockOpen, X } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Avatar } from '@/components/ui/avatar'
@@ -253,6 +254,9 @@ function useReturnFocus() {
 
 function NavTrailerBadge({ id, trailers }: { id: SectionId; trailers: NavTrailers }) {
   if (id === 'whats-new') return <UnreadLabel />
+  if (id === 'admin-server' && isUnencryptedPage()) {
+    return <span aria-hidden="true" title="Not encrypted" className="ml-auto text-[var(--warning-text)]"><LockOpen className="size-4" /></span>
+  }
   const trailer = trailers[id]
   if (!trailer) return null
   return <span className={`so-nav-end is-${trailer.tone}`}>{trailer.text}</span>

@@ -555,7 +555,7 @@
   align-self: stretch;
 }
 
-.api-key-secret-copy.is-copied {
+.api-key-secret-copy[data-copied] {
   color: var(--success-text);
   border-color: var(--success-border);
   background: var(--success-surface);

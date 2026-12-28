@@ -1,5 +1,6 @@
+import { CopySelectionHint } from '@/components/ui/copy-selection'
 import { useState } from 'react'
-import { Check, ChevronDown, ChevronUp, CircleHelp, Copy, Pencil, Send, Upload } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, CircleHelp, Copy, TextSelect, Pencil, Send, Upload } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
@@ -60,7 +61,10 @@ export type PolicySpineProps = {
   onReject: () => void
   onRetrySettings: () => void
   onRetryHistory: () => void
-  onCopy: (kind: 'link' | 'id') => void
+  onCopyId: () => void
+  policyIdTarget: React.RefObject<HTMLElement | null>
+  selectPolicyId: boolean
+  policyIdSelected: boolean
   /** Show workflow action buttons inside the spine nodes (desktop). Phone uses the bottom dock. */
   showNodeActions?: boolean
   /** Include the "now" block at the top (desktop). Phone renders a compact summary under the byline. */
@@ -117,11 +121,6 @@ function formatDayDistance(days: number): string {
   return `${Math.abs(days)} days ago`
 }
 
-function shortPolicyId(id: string): string {
-  if (id.length <= 14) return id
-  return `${id.slice(0, 8)}…${id.slice(-4)}`
-}
-
 export function PolicySpine({
   policy,
   view,
@@ -149,7 +148,10 @@ export function PolicySpine({
   onReject,
   onRetrySettings,
   onRetryHistory,
-  onCopy,
+  onCopyId,
+  policyIdTarget,
+  selectPolicyId,
+  policyIdSelected,
   showNodeActions = true,
   showNow = true,
   showFacts = true,
@@ -663,17 +665,19 @@ export function PolicySpine({
           <div>
             <div className="policy-facts-k">Policy ID</div>
             <div className="policy-facts-id">
-              <code title={policy.id}>{shortPolicyId(policy.id)}</code>
+              <code ref={policyIdTarget} title={policy.id} className="select-text [overflow-wrap:anywhere]">{policy.id}</code>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Copy policy ID"
-                onClick={() => onCopy('id')}
+                aria-label={selectPolicyId ? 'Select text' : 'Copy policy ID'}
+                title={selectPolicyId ? 'Select text' : undefined}
+                onClick={onCopyId}
               >
-                <Copy aria-hidden="true" />
+                {selectPolicyId ? <TextSelect aria-hidden="true" /> : <Copy aria-hidden="true" />}
               </Button>
             </div>
+            <CopySelectionHint label="policy ID" selected={policyIdSelected} />
           </div>
         </div>
       )}

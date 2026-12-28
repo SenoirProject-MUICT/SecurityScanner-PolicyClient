@@ -19,14 +19,14 @@ export function InviteDialogStatusRows({
     ? (failureTip ?? 'The email service didn’t take this email. Your platform owner can check why.')
     : mode === 'https_required'
       ? (isPlatformOwner
-          ? 'Email needs HTTPS. Make an invite link and send it yourself.'
-          : 'Email needs HTTPS. Ask your platform owner to set up HTTPS.')
+          ? 'Email needs encryption. Make an invite link and send it yourself.'
+          : 'Email needs encryption. Ask your platform owner to turn on encryption.')
       : (isPlatformOwner
           ? 'Email isn’t connected. Make an invite link and send it yourself.'
           : 'Email isn’t connected. Ask your platform owner to connect it.')
 
   const actionLabel = mode === 'https_required'
-    ? 'See how to set up HTTPS'
+    ? 'See how to turn on encryption'
     : 'Connect email'
 
   return (
@@ -68,14 +68,14 @@ export function InviteListEmailNotice({
 }) {
   const tip = mode === 'https_required'
     ? (isPlatformOwner
-        ? 'Email needs HTTPS. Copy a link and send it yourself.'
-        : 'Email needs HTTPS. Ask your platform owner to set up HTTPS.')
+        ? 'Email needs encryption. Copy a link and send it yourself.'
+        : 'Email needs encryption. Ask your platform owner to turn on encryption.')
     : (isPlatformOwner
         ? 'Email isn’t connected. Copy a link and send it yourself.'
         : 'Email isn’t connected. Ask your platform owner to connect it.')
 
   const actionLabel = mode === 'https_required'
-    ? 'See how to set up HTTPS'
+    ? 'See how to turn on encryption'
     : 'Connect email'
 
   return (

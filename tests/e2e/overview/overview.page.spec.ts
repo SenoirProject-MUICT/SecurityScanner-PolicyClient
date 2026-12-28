@@ -11,12 +11,12 @@ test.describe('Overview page', () => {
     await expect(page.getByRole('heading', { level: 1, name: /^Good / })).toBeVisible()
     await expect(page.locator('.ov-hd')).toContainText(/things? need(s)? you\./)
 
-    // No "AI checks" text anywhere on Overview, no Scan again row yet, and the Scan trends link lives in the Scans footer.
+    // No "AI checks" text anywhere on Overview, and the Scan trends link lives in the Scans footer.
     const overview = page.locator('.overview-page')
     await expect(overview).not.toContainText(/AI checks/i)
     await expect(overview.getByRole('link', { name: 'Scan trends', exact: true })).toHaveCount(1)
     await expect(overview.getByRole('button', { name: 'Scan again' })).toHaveCount(0)
-    await expect(overview.getByRole('link', { name: 'Scan again' })).toHaveCount(0)
+    await expect(overview.getByRole('link', { name: 'Scan again 1 scan error' })).toBeVisible()
 
     // Needs you shows first 5 rows with Show more for the rest, one line per item on desktop.
     const needs = page.locator('.ov-needs')
@@ -41,11 +41,34 @@ test.describe('Overview page', () => {
     expect(await needs.locator('.ov-nl > li').count()).toBeGreaterThan(5)
     await expect(needs.getByRole('button', { name: 'Show fewer' })).toBeVisible()
 
-    // Scan error opens the pull request.
+    // The scan error links to the pull request's Pipeline.
     const failedRow = needs.locator('.ov-nl > li[data-need="failed"]')
     await expect(failedRow).toBeVisible()
-    const failedLink = failedRow.getByRole('link', { name: /^Open/ })
-    await expect(failedLink).toHaveAttribute('href', new RegExp(`/${WORKSPACE_ID}/repositories/[^/]+/[^/]+$`))
+    const failedLink = failedRow.getByRole('link', { name: 'Scan again 1 scan error' })
+    await expect(failedLink).toHaveAttribute('href', new RegExp(`/${WORKSPACE_ID}/repositories/[^/?]+/[^/?]+\\?tab=pipeline$`))
+  })
+
+  test('opens the failed scan in Pipeline for a security admin @regression', async ({ page }) => {
+    await openOverview(page, { role: 'security_admin' })
+    await page.getByRole('link', { name: 'Scan again 1 scan error' }).click()
+
+    const pipeline = page.getByRole('tab', { name: /^Pipeline/ })
+    await expect(pipeline).toHaveAttribute('aria-selected', 'true')
+    const scan = page.getByRole('region', { name: 'Security scan' })
+    await expect(scan.getByRole('heading', { name: /Security scan.*Scan error/i })).toBeVisible()
+    await scan.getByRole('button', { name: 'Scan again' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Scan again?' })
+    await expect(dialog).toBeVisible()
+  })
+
+  test('offers reviewers the read-only scan link @regression', async ({ page }) => {
+    await openOverview(page, { role: 'reviewer' })
+    await expect(page.getByRole('link', { name: 'Scan again 1 scan error' })).toBeHidden()
+    await page.getByRole('link', { name: 'Open 1 scan error' }).click()
+
+    const scan = page.getByRole('region', { name: 'Security scan' })
+    await expect(scan.getByText('Only a security admin or the owner can scan again.')).toBeVisible()
+    await expect(scan.getByRole('button', { name: 'Scan again' })).toBeHidden()
   })
 
   test('renders Scans column chart with table toggle and comparison note @smoke', async ({ page }) => {

@@ -71,7 +71,7 @@ def _rows():
         (
             # Allowed roles get as far as finding that this pull request was never scanned.
             "POST /review-requests/{request}/scan-again",
-            ("post", "/review-requests/{request}/scan-again"),
+            ("post", "/review-requests/{request}/scan-again", {"headSha": "a" * 40}),
             {
                 OWNER: (409, "There is no scan to run again."),
                 SECURITY_ADMIN: (409, "There is no scan to run again."),

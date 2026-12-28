@@ -12,6 +12,7 @@ export { ApiRoute, HttpMethod, HttpStatus } from './routes'
 const OWNER_ONLY_QUERY_KEYS = [
   ['platform', 'update'],
   ['platform', 'github'],
+  ['platform', 'server'],
   ['platform', 'email'],
   ['platform', 'limits'],
   ['platform', 'flags'],
@@ -52,6 +53,7 @@ export class ApiError extends Error {
   /** The `code` of an error body shaped `{detail: {code, fix, ...}}`, plus that whole detail object. */
   readonly code?: string
   readonly body?: Record<string, unknown>
+  readonly url?: string
 
   constructor(
     message: string,
@@ -64,9 +66,10 @@ export class ApiError extends Error {
       backAt?: string | null
       code?: string
       body?: Record<string, unknown>
+      url?: string
     } = {},
   ) {
-    const { retryAfterSeconds, workspaceId, reason, fields, backAt, code, body, ...errorOptions } = options
+    const { retryAfterSeconds, workspaceId, reason, fields, backAt, code, body, url, ...errorOptions } = options
     super(message, errorOptions)
     this.name = 'ApiError'
     if (reason !== undefined) this.reason = reason
@@ -74,6 +77,7 @@ export class ApiError extends Error {
     if (backAt !== undefined) this.backAt = backAt
     if (code !== undefined) this.code = code
     if (body !== undefined) this.body = body
+    if (url !== undefined) this.url = url
     this.status = status
     if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds
     if (workspaceId !== undefined) this.workspaceId = workspaceId
@@ -153,6 +157,7 @@ function toApiError(error: unknown, redactCause = false): unknown {
       backAt,
       code: errorCode(data?.detail) ?? (typeof data?.code === 'string' ? data.code : undefined),
       body: errorBody(data?.detail),
+      url: typeof data?.url === 'string' ? data.url : undefined,
       retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : undefined,
       workspaceId: typeof data?.workspaceId === 'string' ? data.workspaceId : undefined,
     })
@@ -173,7 +178,9 @@ async function normalizeError(error: unknown, redactCause = false): Promise<unkn
   return toApiError(error, redactCause)
 }
 
-export async function apiResponse<T>(path: string, config: AxiosRequestConfig = {}, authenticate = true): Promise<{ data: T; headers: AxiosResponse['headers'] }> {
+type ApiRequestConfig = AxiosRequestConfig & { retryUnauthorized?: boolean }
+
+export async function apiResponse<T>(path: string, { retryUnauthorized = true, ...config }: ApiRequestConfig = {}, authenticate = true): Promise<{ data: T; headers: AxiosResponse['headers'] }> {
   const session: ApiSession | null = authenticate ? readApiSession() : null
   const multipartUpload = config.data instanceof FormData
   const requestConfig: AxiosRequestConfig = {
@@ -197,6 +204,7 @@ export async function apiResponse<T>(path: string, config: AxiosRequestConfig = 
       if (refreshToken) {
         const refreshed = await refreshSession(refreshToken)
         if (refreshed) {
+          if (!retryUnauthorized) throw await normalizeError(error, isCredentialPath(path))
           const retryConfig: AxiosRequestConfig = {
             ...requestConfig,
             headers: { ...requestConfig.headers, Authorization: `Bearer ${refreshed.accessToken}` },
@@ -225,7 +233,7 @@ export async function apiResponse<T>(path: string, config: AxiosRequestConfig = 
   }
 }
 
-export async function apiRequest<T>(path: string, config: AxiosRequestConfig = {}, authenticate = true): Promise<T> {
+export async function apiRequest<T>(path: string, config: ApiRequestConfig = {}, authenticate = true): Promise<T> {
   return (await apiResponse<T>(path, config, authenticate)).data
 }
 
@@ -245,6 +253,7 @@ type ErrorBody = {
   fields?: FieldErrorItem[]
   error?: string
   workspaceId?: string
+  url?: string
 }
 
 function topLevelFields(items: ErrorBody['fields']): Record<string, string> | undefined {
