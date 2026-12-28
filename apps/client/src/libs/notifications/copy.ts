@@ -12,6 +12,7 @@ export const eventCopy: Record<string, { label: string; tip: string }> = {
   'workspace.pr_opened': { label: 'A pull request is opened', tip: 'A new pull request appears in a connected repository. This can be busy, so it is off by default.' },
   'workspace.policy_changed': { label: 'A policy is changed', tip: 'Someone edits, publishes or deactivates a policy. This can be busy, so it is off by default.' },
   'workspace.policy_ending_soon': { label: 'A policy is about to end', tip: 'Sent 14 days and 1 day before a policy ends. The person who wrote it always gets it, unless they turned off workspace notifications.' },
+  'workspace.policy_read_required': { label: 'A policy needs to be read', tip: 'Sent when you are asked to read a policy and confirm it, and when an owner or security admin sends a reminder.' },
 }
 
 export const roleCopy: Record<RuleRole, { label: string; tip: string }> = {
@@ -28,3 +29,14 @@ export const categoryCopy = {
 } as const
 
 export const eventFallback = (type: string) => ({ label: type.split('.').pop()?.replaceAll('_', ' ') ?? type, tip: '' })
+
+function cleanPolicyName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ') || 'Untitled policy'
+}
+
+/** Word-for-word request and reminder copy matching the server's notification catalogue. */
+export const policyReadNotificationCopy = {
+  requestTitle: (policyName: string) => `Please read “${cleanPolicyName(policyName)}” and confirm`,
+  requestBody: 'Open the policy, read it, then choose “I have read this”.',
+  reminderTitle: (policyName: string) => `Reminder: please read “${cleanPolicyName(policyName)}”`,
+} as const
