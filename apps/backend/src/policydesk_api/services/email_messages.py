@@ -63,6 +63,13 @@ def compose(
             link,
             "If you did not expect this invitation, ignore this email.",
         )
+    elif purpose == "email_confirmation" and link:
+        subject = "Confirm your email address for Zentra"
+        paragraphs = (
+            "Open this link and confirm your email address within 30 minutes.",
+            link,
+            "If you did not request this, ignore this email.",
+        )
     else:
         subject, paragraphs = _TEMPLATES[purpose]
     if not _TOKEN.fullmatch(token):

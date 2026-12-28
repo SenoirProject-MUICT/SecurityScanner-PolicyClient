@@ -61,7 +61,7 @@ async def handle_validation_error(request: Request, exc: RequestValidationError)
     path = request.url.path.removeprefix(settings.api_prefix)
     if (
         "/email-invites" in path
-        or path.startswith("/auth/me/sessions")
+        or path.startswith(("/auth/me/sessions", "/auth/me/email-confirmation"))
         or path in ("/auth/sign-in", "/auth/refresh")
     ):
         return JSONResponse(

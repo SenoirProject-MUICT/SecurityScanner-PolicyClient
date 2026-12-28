@@ -85,14 +85,14 @@ def test_unknown_address_and_cancel(team):
 
 def test_disabled_cannot_rejoin(team, person, db):
     friend = person()
-    _, proof = issue(team, friend.email)
     assert friend.join(team.admin.join_code(team.workspace)["code"]).is_success
     db.update(
         "workspace_memberships",
-        {"status": "disabled"},
+        {"status": "disabled", "email": f"{uuid4()}@example.org"},
         workspace_id=team.workspace,
         user_id=friend.id,
     )
+    _, proof = issue(team, friend.email)
     response = friend.post(ACCEPT, json=proof)
     assert response.status_code == 403 and response.json()["code"] == "membership_disabled"
     assert team.admin.membership_in(team.workspace, friend)["status"] == "disabled"
@@ -215,13 +215,18 @@ def test_rolling_issue_limits(team, dimension, amount, age):
         )
         assert response.status_code == 429 and response.json()["code"] == "rate_limited"
         end = 1800 if age == "30 minutes" else 22 * 3600
-        assert end - 30 <= int(response.headers["Retry-After"]) <= end
+        if dimension == "destination":
+            # These count across workspaces: a calculated wait would show when another
+            # owner invited the address.
+            assert response.headers["Retry-After"] == "86400"
+        else:
+            assert end - 30 <= int(response.headers["Retry-After"]) <= end
     finally:
         sql(f"delete from zentra_invites.issues where peer='{marker}'")
 
 
-@pytest.mark.parametrize("leave", [False, True])
-def test_membership_end_closes_personal_links(team, person, db, leave):
+@pytest.mark.parametrize("end", ["remove", "leave", "disable"])
+def test_membership_end_closes_personal_links(team, person, db, end):
     friend = person("Friend")
     previous = f"{uuid4()}@example.org"
     _, current = issue(team, friend.email)
@@ -230,20 +235,24 @@ def test_membership_end_closes_personal_links(team, person, db, leave):
     assert friend.join(team.admin.join_code(team.workspace)["code"]).is_success
     row = team.admin.membership_in(team.workspace, friend)
     assert db.update("workspace_memberships", {"email": previous}, id=row["id"]).is_success
-    result = (
-        friend.members("leave-workspace", team.workspace)
-        if leave
-        else team.admin.members("remove", team.workspace, memberId=row["id"])
-    )
+    if end == "leave":
+        result = friend.members("leave-workspace", team.workspace)
+    elif end == "remove":
+        result = team.admin.members("remove", team.workspace, memberId=row["id"])
+    else:
+        result = team.admin.members(
+            "set-status", team.workspace, memberId=row["id"], status="disabled"
+        )
     assert result.json() == {"success": True}
     assert friend.post(ACCEPT, json=current).status_code == 404
     assert friend.post(INSPECT, json=stored).status_code == 404
     assert friend.post(INSPECT, json=unrelated).is_success
-    assert not db.select("workspace_memberships", workspace_id=team.workspace, user_id=friend.id)
+    left = db.select("workspace_memberships", workspace_id=team.workspace, user_id=friend.id)
+    assert [m["status"] for m in left] == (["disabled"] if end == "disable" else [])
 
 
-@pytest.mark.parametrize("leave", [False, True])
-def test_invitations_follow_inviter_membership(team, person, leave):
+@pytest.mark.parametrize("end", ["remove", "leave", "disable"])
+def test_invitations_follow_inviter_membership(team, person, end):
     recipient = person("Recipient")
     _, proof = issue(team, recipient.email)
     member = team.admin.membership_in(team.workspace, team.member)["id"]
@@ -253,11 +262,14 @@ def test_invitations_follow_inviter_membership(team, person, leave):
     ).is_success
     assert team.admin.members("transfer-ownership", team.workspace, memberId=member).is_success
     assert recipient.post(INSPECT, json=proof).is_success
-    result = (
-        team.admin.members("leave-workspace", team.workspace)
-        if leave
-        else team.member.members("remove", team.workspace, memberId=original)
-    )
+    if end == "leave":
+        result = team.admin.members("leave-workspace", team.workspace)
+    elif end == "remove":
+        result = team.member.members("remove", team.workspace, memberId=original)
+    else:
+        result = team.member.members(
+            "set-status", team.workspace, memberId=original, status="disabled"
+        )
     assert result.json() == {"success": True}
     assert recipient.post(INSPECT, json=proof).status_code == 404
     assert recipient.post(ACCEPT, json=proof).status_code == 404
@@ -284,6 +296,21 @@ def test_removal_and_acceptance_together(team, person, db):
     assert answer.status_code in (200, 404)
     assert friend.post(ACCEPT, json=proof).status_code == 404
     assert not db.select("workspace_memberships", workspace_id=team.workspace, user_id=friend.id)
+
+
+def test_each_accepted_invitation_is_reported(team, person, db):
+    friend = person("Sam")
+    for _ in range(2):
+        _, proof = issue(team, friend.email)
+        assert friend.post(ACCEPT, json=proof).is_success
+        assert friend.members("leave-workspace", team.workspace).is_success
+    rows = db.select(
+        "notifications",
+        user_id=team.admin.id,
+        workspace_id=team.workspace,
+        type="workspace.invitation_answered",
+    )
+    assert len(rows) == 2
 
 
 def test_owner_only_invitation_fields(team):

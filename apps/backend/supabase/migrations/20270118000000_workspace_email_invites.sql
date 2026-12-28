@@ -183,8 +183,8 @@ alter table public.workspace_email_invites enable row level security;
 revoke all on public.workspace_email_invites from public, anon, authenticated, service_role;
 grant select on public.workspace_email_invites to service_role;
 
--- Both removal and leaving delete the membership. A role transfer alone does not.
--- Retire outstanding links and their queued mail before the deletion commits.
+-- Removal and leaving delete the membership, disabling keeps it. A role transfer alone does neither.
+-- Retire outstanding links and their queued mail before that change commits.
 create function zentra_invites.end_membership()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
@@ -211,6 +211,9 @@ $$;
 revoke all on function zentra_invites.end_membership() from public, anon, authenticated;
 create trigger end_membership_invitations after delete on public.workspace_memberships
   for each row execute function zentra_invites.end_membership();
+create trigger disable_membership_invitations after update of status on public.workspace_memberships
+  for each row when (new.status = 'disabled' and old.status <> 'disabled')
+  execute function zentra_invites.end_membership();
 
 -- One bounded rolling window for successful copy and email issues across API processes.
 create table zentra_invites.issues (
@@ -299,7 +302,8 @@ begin
     perform set_config('zentra.invite_id','',true);
     update public.workspace_email_invites set consumed_at=now(),redeemer=p_actor where id=i.id;
     perform public.close_email(i.job_id,'cancelled','invite_finished');
-    return jsonb_build_object('success',true,'workspaceId',i.workspace_id,'joined',m.status is distinct from 'active');
+    return jsonb_build_object('success',true,'workspaceId',i.workspace_id,'inviteId',i.id,
+      'joined',m.status is distinct from 'active');
   end if;
 
   perform 1 from public.workspace_memberships where workspace_id=ws and user_id=p_actor
@@ -354,8 +358,11 @@ begin
   destination_key := encode(sha256(convert_to(v_email,'UTF8')),'hex');
   -- For each applicable window, the Nth most recent issue must age out before
   -- another is allowed. All windows must have room, so report the longest wait.
+  -- The address windows count across workspaces: they always report one day, so the
+  -- wait does not tell an owner when someone else invited that address.
   with ranked as (
     select x.issued + limits.span as clears_at, limits.quota,
+      limits.bucket,
       row_number() over (partition by limits.bucket order by x.issued desc) as position
     from zentra_invites.issues x
     cross join lateral (values
@@ -372,7 +379,8 @@ begin
     ) as limits(bucket,applies,quota,span)
     where limits.applies and x.issued>now()-limits.span
   )
-  select ceil(extract(epoch from max(clears_at)-now()))::integer into retry_seconds
+  select case when bool_or(bucket like 'address-%') then 86400
+      else ceil(extract(epoch from max(clears_at)-now()))::integer end into retry_seconds
     from ranked where position=quota;
   if retry_seconds is not null then
     return jsonb_build_object('status',429,'error','rate_limited','retry_after',retry_seconds);
