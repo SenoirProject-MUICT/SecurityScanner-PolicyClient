@@ -25,6 +25,20 @@ export type Policy = {
   version: number
   submittedBy: string | null
   submittedAt: string | null
+  /** Read confirmation fields attached by the policy list endpoint for the current user. */
+  readConfirmationRequired?: boolean
+  readConfirmationVersion?: number
+  readConfirmedVersion?: number | null
+  readConfirmedAt?: string | null
+  needsReadConfirmation?: boolean
+}
+
+export type PolicyReadConfirmResult = {
+  policyId: string
+  workspaceId: string
+  policyVersion: number
+  confirmedAt: string
+  alreadyConfirmed: boolean
 }
 
 /** A stored snapshot of one policy version, newest first from the versions endpoint. */
@@ -100,4 +114,5 @@ export type PolicyRepository = {
   listVersions(id: string, workspaceId: string): Promise<PolicyVersion[]>
   getVersion(id: string, version: number, workspaceId: string): Promise<PolicyVersion>
   export(workspaceId: string, input: PolicyExportRequest, signal?: AbortSignal): Promise<PolicyExportFile>
+  confirmRead(id: string, workspaceId: string, expectedVersion: number): Promise<PolicyReadConfirmResult>
 }

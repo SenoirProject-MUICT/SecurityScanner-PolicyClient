@@ -14,7 +14,7 @@ import {
   getAuthorDisplayName,
   getAuthorRoleLabel,
   getPolicyExcerpt,
-  getYourTurnReason,
+  getYourTurnReasons,
 } from '@/libs/policies/library'
 
 const NO_TEXT = 'No policy text yet.'
@@ -23,6 +23,7 @@ export function PolicyEntry({
   policy,
   reviewEnabled,
   showYourTurn,
+  canReview = true,
   canEdit,
   canDelete,
   canToggle = false,
@@ -41,6 +42,7 @@ export function PolicyEntry({
   policy: Policy
   reviewEnabled: boolean
   showYourTurn: boolean
+  canReview?: boolean
   canEdit: boolean
   canDelete: boolean
   canToggle?: boolean
@@ -60,12 +62,13 @@ export function PolicyEntry({
   const displayName = formatPolicyDisplayName(policy.name)
   const lifecycle = getPolicyLifecycle(policy, now)
   const excerpt = getPolicyExcerpt(policy.description)
-  const yourTurn = showYourTurn ? getYourTurnReason(policy, { reviewEnabled, now }) : null
+  const turnReasons = showYourTurn ? getYourTurnReasons(policy, { reviewEnabled, canReview, now }) : []
+  const yourTurn = turnReasons.length > 0
   const authorName = getAuthorDisplayName(policy)
   const authorRole = getAuthorRoleLabel(policy)
   const isFormer = policy.createdByRole === null
   const canManage = canEdit || canDelete || canToggle
-  const isPendingTurn = Boolean(yourTurn && policy.status === 'pending' && reviewEnabled)
+  const isPendingTurn = Boolean(yourTurn && canReview && policy.status === 'pending' && reviewEnabled)
   const visibleLabels = policy.labels.slice(0, isMobile ? 1 : 2)
   const hiddenLabels = policy.labels.slice(visibleLabels.length)
   const edited = formatEditedDate(policy.updatedAt, now)
@@ -139,7 +142,13 @@ export function PolicyEntry({
         )}
         {isMobile ? (
           <>
-            {yourTurn && <span className="policy-entry-turn">{yourTurn}</span>}
+            {yourTurn && (
+              <div className="policy-entry-turns">
+                {turnReasons.map((reason) => (
+                  <span key={reason.kind} className={`policy-entry-turn is-${reason.kind}`}>{reason.label}</span>
+                ))}
+              </div>
+            )}
             <div className="policy-entry-meta policy-entry-meta--mobile">
               <span className="policy-entry-state">
                 <PolicyStatusWord policy={policy} now={now} pendingStatus={pendingStatus} />
@@ -155,12 +164,12 @@ export function PolicyEntry({
           </>
         ) : (
           <div className="policy-entry-meta">
-            {yourTurn && (
-              <>
-                <span className="policy-entry-turn">{yourTurn}</span>
+            {turnReasons.map((reason) => (
+              <span key={reason.kind} className="policy-entry-turn-wrap">
+                <span className={`policy-entry-turn is-${reason.kind}`}>{reason.label}</span>
                 <span className="policy-entry-sep" aria-hidden="true" />
-              </>
-            )}
+              </span>
+            ))}
             {severityEl}
             {labelsEl && (
               <>

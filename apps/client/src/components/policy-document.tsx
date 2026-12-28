@@ -1,15 +1,23 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ChevronDown, ChevronUp, Copy } from 'lucide-react'
+import { ChevronDown, ChevronUp, CircleCheck, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PolicyStatusMark } from '@/components/policy-status-badge'
-import { PolicyVersionCompareTrigger } from '@/components/policy-version-compare'
-import { getPolicyLifecycle, type Policy } from '@/libs/policies'
+import { PolicyVersionCompareTrigger, VersionCompare } from '@/components/policy-version-compare'
+import { ApiError, HttpStatus } from '@/libs/api/client'
+import { getPolicyLifecycle, type Policy, type PolicyReadConfirmResult } from '@/libs/policies'
 import { formatPolicyDisplayName } from '@/libs/policies/display-name'
 import { getAuthorDisplayName, getAuthorRoleLabel } from '@/libs/policies/library'
+import {
+  formatReadDate,
+  getReadConfirmationState,
+  READ_CONFIRMATION_COPY,
+  readConfirmationVersion,
+  type ReadConfirmationConflict,
+} from '@/libs/policies/read-confirmation'
 import { formatDay, type PolicyStatusView } from '@/libs/policies/status-view'
 import { withWorkspaceId } from '@/libs/workspaces/navigation'
 import type { WorkspaceMember } from '@/libs/workspaces/types'
@@ -27,6 +35,8 @@ export type PolicyDocumentProps = {
   offline: boolean
   initialExpanded?: boolean
   onEdit: () => void
+  onConfirmRead?: (policyId: string, expectedVersion: number) => Promise<PolicyReadConfirmResult>
+  onRefreshPolicies?: () => Promise<Policy[] | undefined>
   /** Rendered below the document text on phone screens so document stays first. */
   mobileTimeline?: ReactNode
 }
@@ -50,6 +60,8 @@ export function PolicyDocument({
   offline,
   initialExpanded = false,
   onEdit,
+  onConfirmRead,
+  onRefreshPolicies,
   mobileTimeline,
 }: PolicyDocumentProps) {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
@@ -98,6 +110,16 @@ export function PolicyDocument({
           </p>
         )}
       </section>
+
+      {onConfirmRead && (
+        <PolicyReadConfirmation
+          key={policy.id}
+          policy={policy}
+          offline={offline}
+          onConfirmRead={onConfirmRead}
+          onRefreshPolicies={onRefreshPolicies}
+        />
+      )}
 
       {mobileTimeline && <div className="policy-phone-timeline">{mobileTimeline}</div>}
 
@@ -288,5 +310,221 @@ function ExpandableText({ text, initialExpanded }: { text: string; initialExpand
         </Button>
       </div>
     </div>
+  )
+}
+
+function PolicyReadConfirmation({
+  policy,
+  offline,
+  onConfirmRead,
+  onRefreshPolicies,
+}: {
+  policy: Policy
+  offline: boolean
+  onConfirmRead: (policyId: string, expectedVersion: number) => Promise<PolicyReadConfirmResult>
+  onRefreshPolicies?: () => Promise<Policy[] | undefined>
+}) {
+  const [saving, setSaving] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
+  const [staleVersion, setStaleVersion] = useState<number | null>(null)
+  const [staleReloadFailed, setStaleReloadFailed] = useState(false)
+  const [conflict, setConflict] = useState<ReadConfirmationConflict | null>(null)
+  const [compareOpen, setCompareOpen] = useState(false)
+  const focusDoneRef = useRef(false)
+  const doneRef = useRef<HTMLParagraphElement>(null)
+  const compareTriggerRef = useRef<HTMLButtonElement>(null)
+
+  const state = getReadConfirmationState(policy, { staleVersion, conflict })
+
+  useEffect(() => {
+    if (focusDoneRef.current && state.kind === 'confirmed') {
+      doneRef.current?.focus()
+      focusDoneRef.current = false
+    }
+  }, [state.kind])
+
+  if (state.kind === 'hidden') return null
+
+  if (state.kind === 'confirmed') {
+    return (
+      <p ref={doneRef} tabIndex={-1} className="rd-done">
+        <CircleCheck aria-hidden="true" />
+        <span>
+          You read version {state.version} on{' '}
+          <time dateTime={state.confirmedAt}>{formatReadDate(state.confirmedAt)}</time>.
+        </span>
+      </p>
+    )
+  }
+
+  if (state.kind === 'not_approved') {
+    return (
+      <section className="rd-ask" aria-label="Read confirmation">
+        <p className="rd-note">{READ_CONFIRMATION_COPY.notApproved}</p>
+      </section>
+    )
+  }
+
+  if (state.kind === 'turned_off') {
+    return (
+      <section className="rd-ask" aria-label="Read confirmation">
+        <p className="rd-note">{READ_CONFIRMATION_COPY.turnedOff}</p>
+      </section>
+    )
+  }
+
+  if (state.kind === 'not_required') {
+    return (
+      <section className="rd-ask" aria-label="Read confirmation">
+        <p className="rd-note">{READ_CONFIRMATION_COPY.notRequired}</p>
+      </section>
+    )
+  }
+
+  const version = state.version
+
+  async function reloadAfterStale(fallbackVersion: number) {
+    if (!onRefreshPolicies) {
+      setStaleReloadFailed(true)
+      setErrorMessage(READ_CONFIRMATION_COPY.staleLoadError)
+      return
+    }
+    try {
+      const latest = await onRefreshPolicies()
+      const fresh = latest?.find((item) => item.id === policy.id)
+      if (!fresh) {
+        setStaleReloadFailed(true)
+        setErrorMessage(READ_CONFIRMATION_COPY.staleLoadError)
+        return
+      }
+      setStaleReloadFailed(false)
+      setErrorMessage('')
+      if (!fresh.readConfirmationRequired) {
+        setConflict('not_required')
+        return
+      }
+      if (fresh.status !== 'active') {
+        setConflict('not_active')
+        return
+      }
+      setStaleVersion(readConfirmationVersion(fresh) || fallbackVersion)
+    } catch {
+      setStaleReloadFailed(true)
+      setErrorMessage(READ_CONFIRMATION_COPY.staleLoadError)
+    }
+  }
+
+  async function handleConfirm() {
+    if (saving || offline) return
+    if (staleReloadFailed) {
+      setSaving(true)
+      try {
+        await reloadAfterStale(staleVersion ?? version)
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
+    setSaving(true)
+    setErrorMessage('')
+    try {
+      const result = await onConfirmRead(policy.id, version)
+      setStaleVersion(null)
+      setStaleReloadFailed(false)
+      setConflict(null)
+      focusDoneRef.current = true
+      toast.success(READ_CONFIRMATION_COPY.savedToast(result.policyVersion))
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === HttpStatus.Conflict) {
+        if (cause.reason === 'not_active') {
+          setConflict('not_active')
+          void onRefreshPolicies?.()
+          return
+        }
+        if (cause.reason === 'not_required') {
+          setConflict('not_required')
+          void onRefreshPolicies?.()
+          return
+        }
+        if (cause.reason === 'version_changed') {
+          const serverVersion = typeof cause.body?.currentVersion === 'number' ? cause.body.currentVersion : version
+          await reloadAfterStale(serverVersion)
+          return
+        }
+      }
+      setErrorMessage(READ_CONFIRMATION_COPY.saveError)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const heading =
+    state.kind === 'new_version'
+      ? READ_CONFIRMATION_COPY.newVersionTitle
+      : state.kind === 'stale_conflict'
+        ? READ_CONFIRMATION_COPY.staleTitle
+        : READ_CONFIRMATION_COPY.askTitle
+
+  const body =
+    state.kind === 'new_version'
+      ? READ_CONFIRMATION_COPY.newVersionBody(
+          state.previousVersion,
+          state.previousConfirmedAt ? formatReadDate(state.previousConfirmedAt) : null,
+          state.version,
+        )
+      : state.kind === 'stale_conflict'
+        ? READ_CONFIRMATION_COPY.staleBody
+        : READ_CONFIRMATION_COPY.askBody(state.version)
+
+  const buttonLabel = saving
+    ? READ_CONFIRMATION_COPY.saving
+    : staleReloadFailed
+      ? READ_CONFIRMATION_COPY.reloadPolicy
+      : errorMessage
+        ? READ_CONFIRMATION_COPY.tryAgain
+        : state.kind === 'ask'
+          ? READ_CONFIRMATION_COPY.askButton
+          : READ_CONFIRMATION_COPY.confirmVersionButton(state.version)
+
+  return (
+    <section className="rd-ask" aria-labelledby="policy-read-heading">
+      <h2 id="policy-read-heading">{heading}</h2>
+      <p>{body}</p>
+      {errorMessage && (
+        <p className="rd-err" role="alert">
+          {errorMessage}
+        </p>
+      )}
+      <div className="rd-acts">
+        <Button
+          type="button"
+          className="primary-action"
+          disabled={saving || offline}
+          onClick={() => void handleConfirm()}
+        >
+          {buttonLabel}
+        </Button>
+        {state.kind === 'new_version' && (
+          <>
+            <button
+              ref={compareTriggerRef}
+              type="button"
+              className="rd-link"
+              onClick={() => setCompareOpen(true)}
+            >
+              {READ_CONFIRMATION_COPY.seeWhatChanged}
+            </button>
+            <VersionCompare
+              policy={policy}
+              open={compareOpen}
+              onOpenChange={setCompareOpen}
+              initialFromVersion={state.previousVersion}
+              initialToVersion={state.version}
+              returnFocus={() => compareTriggerRef.current}
+            />
+          </>
+        )}
+      </div>
+    </section>
   )
 }

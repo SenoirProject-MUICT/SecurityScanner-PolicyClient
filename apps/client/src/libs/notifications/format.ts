@@ -58,6 +58,9 @@ export function resolveLink(item: AppNotification, workspaceId: string, withWork
     if (typeof reviewId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(reviewId)) return withWorkspace(`/security-reviews/${reviewId}`, item.workspace?.id ?? workspaceId)
   }
   if (safe === '/') return safe // the workspace picker
+  if (item.workspace?.id && (safe === `/${item.workspace.id}` || safe.startsWith(`/${item.workspace.id}/`) || safe.startsWith(`/${item.workspace.id}?`))) {
+    return safe
+  }
   return WORKSPACE_PREFIX.test(safe) ? safe : withWorkspace(safe, workspaceId)
 }
 

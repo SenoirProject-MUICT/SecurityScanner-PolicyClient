@@ -125,6 +125,8 @@ const sentences = new Map<string, Sentence>([
   ['policy.moved_to_draft', about('moved ', ' back to draft')],
   ['policy.turned_on', about('turned on ')],
   ['policy.turned_off', about('turned off ')],
+  ['policy.read_confirmation_turned_on', about('turned on read confirmation for ')],
+  ['policy.read_confirmation_turned_off', about('turned off read confirmation for ')],
   ['policy.deleted', about('deleted the policy ')],
   ['policy.exported', (_, details) => {
     const exported = number(details.count)
@@ -333,10 +335,14 @@ const actionFields = new Map<string, Field[]>([
     ['selection', 'Which policies', exportSelection],
     ['missing', 'Deleted meanwhile', positiveCount],
   ]],
+  ['policy.read_confirmation_turned_on', [['read_confirmation_version', 'Version', count]]],
+  ['policy.read_confirmation_turned_off', [['read_confirmation_version', 'Version', count]]],
 ])
 
 /** On/off fields whose words depend on the action. */
 const switches = new Map<string, Field>([
+  ['policy.read_confirmation_turned_on', ['read_confirmation_required', 'Read confirmation', onOff]],
+  ['policy.read_confirmation_turned_off', ['read_confirmation_required', 'Read confirmation', onOff]],
   ['scanner.trust_changed', ['enabled', 'Trust only the main-branch workflow', onOff]],
   ['workspace.review_setting_changed', ['enabled', 'Policy approval', onOff]],
   ['workspace.self_approval_changed', ['enabled', 'Deciding on own pull requests', yesNo('Allowed', 'Not allowed')]],

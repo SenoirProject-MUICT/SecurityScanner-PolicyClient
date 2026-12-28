@@ -37,7 +37,7 @@ export function PolicyDetailPage() {
   const { user } = useAuth()
   const { role } = useWorkspaceRole()
   const { members } = useWorkspaceMembers()
-  const { policies, isLoading, error, update, remove, setStatus, isStatusUpdating, statusUpdatingPolicyId, publish, submit, approve, reject, refetchPolicies, isWorkflowUpdating } = usePolicies()
+  const { policies, isLoading, error, update, remove, setStatus, isStatusUpdating, statusUpdatingPolicyId, publish, submit, approve, reject, confirmRead, refetchPolicies, isWorkflowUpdating } = usePolicies()
   const { reviewStatus, reviewEnabled, refetch: refetchSettings } = useWorkspaceSettings()
   const history = usePolicyHistory(policyId)
   const offline = useOffline()
@@ -94,10 +94,16 @@ export function PolicyDetailPage() {
     }
   }
 
+  async function refreshPolicies(): Promise<Policy[] | undefined> {
+    const result = await refetchPolicies()
+    if (result.isError) throw result.error ?? new Error('Could not check for changes.')
+    return result.data
+  }
+
   async function reloadLatestPolicy(): Promise<Policy | undefined> {
     if (!policyId) return undefined
-    const result = await refetchPolicies()
-    return result.data?.find((candidate) => candidate.id === policyId)
+    const list = await refreshPolicies()
+    return list?.find((candidate) => candidate.id === policyId)
   }
 
   async function toggle(status: PolicyToggleStatus) {
@@ -195,7 +201,7 @@ export function PolicyDetailPage() {
     catch { toast.error('Couldn’t copy. Select the text and copy it yourself.') }
   }
   const copy = shownDecision ? decisionCopy[shownDecision] : null
-  return <><PolicyDetail policy={policy} policies={policies} members={members} view={view} events={history.events} historyLoading={history.isLoading} historyError={history.error} currentUserId={user?.id ?? ''} initialExpanded={initialExpanded} canEdit={canEdit} canDelete={canDelete} offline={offline} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} isBusy={isWorkflowUpdating} announcement={announcement} onEdit={() => setEditorOpen(true)} onDuplicate={canCreate ? () => setDuplicating(policy) : undefined} onDelete={() => { if (canDelete) setConfirmDelete(true) }} onToggle={(checked) => void toggle(checked ? 'active' : 'inactive')} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onRetrySettings={() => void refetchSettings()} onRetryHistory={() => void history.refetch()} onCopy={(kind) => void copyValue(kind)} />{duplicating && canCreate
+  return <><PolicyDetail policy={policy} policies={policies} members={members} view={view} events={history.events} historyLoading={history.isLoading} historyError={history.error} currentUserId={user?.id ?? ''} initialExpanded={initialExpanded} canEdit={canEdit} canDelete={canDelete} offline={offline} isStatusUpdating={isStatusUpdating && statusUpdatingPolicyId === policy.id} isBusy={isWorkflowUpdating} announcement={announcement} onEdit={() => setEditorOpen(true)} onDuplicate={canCreate ? () => setDuplicating(policy) : undefined} onDelete={() => { if (canDelete) setConfirmDelete(true) }} onToggle={(checked) => void toggle(checked ? 'active' : 'inactive')} onPublish={() => void publishCurrent()} onSubmit={() => openDecision('submit')} onApprove={() => openDecision('approve')} onReject={() => openDecision('reject')} onRetrySettings={() => void refetchSettings()} onRetryHistory={() => void history.refetch()} onCopy={(kind) => void copyValue(kind)} onConfirmRead={confirmRead} onRefreshPolicies={refreshPolicies} />{duplicating && canCreate
       ? <PolicyDuplicateDialog policy={duplicating} onClose={() => setDuplicating(null)} />
       : <PolicyEditorDialog open={editorOpen} policy={policy} onOpenChange={setEditorOpen} onSave={save} onReloadLatest={reloadLatestPolicy} />}
     <Dialog open={decision !== null && reviewEnabled === true} onOpenChange={(open) => { if (!open) { setDecision(null); setDecisionConflict('') } }}><DialogContent className="approval-dialog" finalFocus={() => decidedRef.current ? document.getElementById('policy-status') : true}>{copy && <form onSubmit={(event) => { event.preventDefault(); void confirmDecision() }} noValidate>

@@ -33,6 +33,8 @@ const sentences: [string, Record<string, unknown>, string][] = [
   ['policy.exported', { count: 12, total: 12, selection: 'all', missing: 0 }, 'Mina exported 12 policies'],
   ['policy.exported', { count: 1, total: 12, selection: 'picked', missing: 0 }, 'Mina exported 1 policy of 12'],
   ['policy.exported', { count: 11, total: 12, selection: 'picked', missing: 1 }, 'Mina exported 11 policies of 12'],
+  ['policy.read_confirmation_turned_on', { before: { read_confirmation_required: false }, after: { read_confirmation_required: true }, read_confirmation_version: 2 }, 'Mina turned on read confirmation for X'],
+  ['policy.read_confirmation_turned_off', { before: { read_confirmation_required: true }, after: { read_confirmation_required: false }, read_confirmation_version: 2 }, 'Mina turned off read confirmation for X'],
   ['label.created', {}, 'Mina created the label X'],
   ['label.edited', {}, 'Mina edited the label X'],
   ['label.deleted', { policy_count: 3 }, 'Mina deleted the label X, changing 3 policies'],

@@ -17,11 +17,13 @@ import { StateNotice, StateView } from '@/components/state-view/state-view'
 import { useIsMobile } from '@/libs/hooks/use-mobile'
 import { useLabels } from '@/libs/labels/hooks'
 import { POLICY_SEVERITIES } from '@/libs/policies'
+import { needsPolicyReadConfirmation } from '@/libs/policies/read-confirmation'
 import { severityLabel } from '@/libs/scan-reviews/format'
 import type { Policy, PolicyToggleStatus } from '@/libs/policies'
 import {
   computeFacetCounts,
   filterAndSortPolicies,
+  getYourTurnReasons,
   isYourTurn,
   parsePolicySort,
   POLICY_SORT_OPTIONS,
@@ -104,7 +106,12 @@ export function PoliciesSection({
 
   const query = searchParams.get('q') ?? ''
   const rawTab = searchParams.get('tab')
-  const tab: PolicyLibraryTab = canReview && rawTab === 'turn' ? 'turn' : 'all'
+  const hasPoliciesToRead = useMemo(
+    () => policies.some(needsPolicyReadConfirmation),
+    [policies],
+  )
+  const showYourTurnTab = canReview || hasPoliciesToRead || rawTab === 'turn'
+  const tab: PolicyLibraryTab = showYourTurnTab && rawTab === 'turn' ? 'turn' : 'all'
   const statusParam = searchParams.get('status')
   const selectedStatus =
     statusParam &&
@@ -123,10 +130,10 @@ export function PoliciesSection({
 
   const yourTurnCount = useMemo(
     () =>
-      canReview
-        ? policies.filter((policy) => isYourTurn(policy, { reviewEnabled: reviewOn, now })).length
+      showYourTurnTab
+        ? policies.filter((policy) => isYourTurn(policy, { reviewEnabled: reviewOn, canReview, now })).length
         : 0,
-    [canReview, now, policies, reviewOn],
+    [canReview, now, policies, reviewOn, showYourTurnTab],
   )
 
   const facets = useMemo(
@@ -150,15 +157,16 @@ export function PoliciesSection({
         severities: selectedSeverities,
         sort,
         reviewEnabled: reviewOn,
+        canReview,
         now,
       }),
-    [now, policies, query, reviewOn, selectedAuthors, selectedLabels, selectedSeverities, selectedStatus, sort, tab],
+    [canReview, now, policies, query, reviewOn, selectedAuthors, selectedLabels, selectedSeverities, selectedStatus, sort, tab],
   )
 
   // Keep rows in place after a toggle until the user reloads, sorts, or filters.
   const viewKey = useMemo(
-    () => viewKeyFromParams(searchParams, canReview),
-    [canReview, searchParams],
+    () => viewKeyFromParams(searchParams, showYourTurnTab),
+    [searchParams, showYourTurnTab],
   )
   const pinnedIds = pinned?.viewKey === viewKey ? pinned.ids : null
 
@@ -256,7 +264,7 @@ export function PoliciesSection({
   function updateParams(mutate: (next: URLSearchParams) => void) {
     const next = new URLSearchParams(searchParams)
     mutate(next)
-    if (viewKeyFromParams(next, canReview) !== viewKey) setPinned(null)
+    if (viewKeyFromParams(next, showYourTurnTab) !== viewKey) setPinned(null)
     setVisibleCount(INITIAL_FEED_COUNT)
     setSearchParams(next, { replace: true })
   }
@@ -405,7 +413,7 @@ export function PoliciesSection({
             >
               All policies
             </button>
-            {canReview && (
+            {showYourTurnTab && (
               <button
                 type="button"
                 className={`library-lens-tab is-turn${tab === 'turn' ? ' is-active' : ''}`}
@@ -592,28 +600,67 @@ export function PoliciesSection({
         />
       ) : visible.length > 0 ? (
         <div ref={feedRef} className="policy-feed" role="feed" aria-busy="false">
-          {visible.map((policy) => (
-            <PolicyEntry
-              key={policy.id}
-              policy={policy}
-              reviewEnabled={reviewOn}
-              showYourTurn={canReview}
-              canEdit={canEdit}
-              canDelete={canDelete}
-              canToggle={canToggle}
-              offline={offline}
-              pendingStatus={pendingStatusById?.[policy.id]}
-              isMobile={isMobile}
-              onOpen={onOpenPolicy}
-              onPreview={openPreview}
-              onEdit={onEdit}
-              onDuplicate={onDuplicate}
-              onDelete={onDelete}
-              onMore={(selected) => setActionsPolicyId(selected.id)}
-              onToggleStatus={handleToggleStatus}
-              now={now}
-            />
-          ))}
+          {(() => {
+            const groups = tab === 'turn' && canReview
+              ? groupTurnPolicies(visible, { reviewEnabled: reviewOn, canReview, now })
+              : null
+            if (groups) {
+              return groups.map((group) => (
+                <section key={group.key} className="policy-turn-group" aria-labelledby={`policy-turn-${group.key}`}>
+                  <h2 id={`policy-turn-${group.key}`} className="policy-turn-group-title">
+                    {group.title}
+                    <span>{group.items.length}</span>
+                  </h2>
+                  {group.items.map((policy) => (
+                    <PolicyEntry
+                      key={policy.id}
+                      policy={policy}
+                      reviewEnabled={reviewOn}
+                      showYourTurn={showYourTurnTab}
+                      canReview={canReview}
+                      canEdit={canEdit}
+                      canDelete={canDelete}
+                      canToggle={canToggle}
+                      offline={offline}
+                      pendingStatus={pendingStatusById?.[policy.id]}
+                      isMobile={isMobile}
+                      onOpen={onOpenPolicy}
+                      onPreview={openPreview}
+                      onEdit={onEdit}
+                      onDuplicate={onDuplicate}
+                      onDelete={onDelete}
+                      onMore={(selected) => setActionsPolicyId(selected.id)}
+                      onToggleStatus={handleToggleStatus}
+                      now={now}
+                    />
+                  ))}
+                </section>
+              ))
+            }
+            return visible.map((policy) => (
+              <PolicyEntry
+                key={policy.id}
+                policy={policy}
+                reviewEnabled={reviewOn}
+                showYourTurn={showYourTurnTab}
+                canReview={canReview}
+                canEdit={canEdit}
+                canDelete={canDelete}
+                canToggle={canToggle}
+                offline={offline}
+                pendingStatus={pendingStatusById?.[policy.id]}
+                isMobile={isMobile}
+                onOpen={onOpenPolicy}
+                onPreview={openPreview}
+                onEdit={onEdit}
+                onDuplicate={onDuplicate}
+                onDelete={onDelete}
+                onMore={(selected) => setActionsPolicyId(selected.id)}
+                onToggleStatus={handleToggleStatus}
+                now={now}
+              />
+            ))
+          })()}
           {hasMore && (
             <div ref={sentinelRef} className="policy-feed-more">
               <Button
@@ -645,7 +692,11 @@ export function PoliciesSection({
           kind="done"
           size="page"
           title="You’re all caught up"
-          description="Nothing is waiting for your approval, and nothing ends in the next 14 days."
+          description={
+            canReview
+              ? 'Nothing is waiting for your approval, nothing needs to be read, and nothing ends in the next 14 days.'
+              : 'There is nothing you need to read.'
+          }
           action={{ label: 'See all policies', onClick: () => updateTab('all') }}
         />
       ) : canCreate ? (
@@ -726,6 +777,27 @@ export function PoliciesSection({
       />
     </MainPage>
   )
+}
+
+function groupTurnPolicies(
+  visible: Policy[],
+  options: { reviewEnabled: boolean; canReview: boolean; now: Date },
+) {
+  const toApprove: Policy[] = []
+  const toRead: Policy[] = []
+  const endingSoon: Policy[] = []
+  for (const policy of visible) {
+    const reasons = getYourTurnReasons(policy, options)
+    if (reasons.some((reason) => reason.kind === 'review')) toApprove.push(policy)
+    else if (reasons.some((reason) => reason.kind === 'read')) toRead.push(policy)
+    else endingSoon.push(policy)
+  }
+  const groups = [
+    { key: 'approve', title: 'To approve', items: toApprove },
+    { key: 'read', title: 'To read', items: toRead },
+    { key: 'ending', title: 'Ending soon', items: endingSoon },
+  ].filter((group) => group.items.length > 0)
+  return groups.length > 1 ? groups : null
 }
 
 function viewKeyFromParams(params: URLSearchParams, canReview: boolean) {

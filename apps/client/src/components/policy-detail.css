@@ -220,3 +220,24 @@
 @media (prefers-reduced-motion: reduce) {
   .policy-now-copy h2, .policy-now-copy p, .policy-status-copy h2, .policy-status-copy p { animation: none; }
 }
+
+/* ---------- Read confirmation ("I have read this") ---------- */
+.rd-ask { max-width: 54ch; margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--border-default); }
+.rd-ask h2 { margin: 0; color: var(--text-primary); font-size: 17px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.35; }
+.rd-ask p { margin: 6px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 1.55; }
+.rd-ask .rd-note { margin: 0; color: var(--text-muted); }
+.rd-ask .rd-err { color: var(--danger-text); font-size: 13.5px; }
+.rd-ask .rd-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 16px; }
+.rd-ask .rd-acts > button:first-child { height: 38px; padding-inline: 16px; }
+.rd-link { padding: 0; border: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: 14px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rd-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: 3px; }
+.rd-done { display: flex; align-items: center; gap: 9px; max-width: 54ch; margin: 36px 0 0; padding-top: 22px; border-top: 1px solid var(--border-default); color: var(--text-primary); font-size: 14px; line-height: 1.5; }
+.rd-done:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 4px; }
+.rd-done svg { width: 17px; height: 17px; flex: none; color: var(--success-text); }
+
+@media (max-width: 767px) {
+  .rd-ask { max-width: none; margin-top: 28px; padding-top: 20px; }
+  .rd-ask .rd-acts > button:first-child { min-height: 44px; height: 44px; padding-inline: 18px; }
+  .rd-link { min-height: 44px; display: inline-flex; align-items: center; }
+  .rd-done { max-width: none; margin-top: 28px; padding-top: 18px; }
+}
