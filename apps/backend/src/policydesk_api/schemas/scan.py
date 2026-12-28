@@ -17,6 +17,22 @@ DisconnectedReason = Literal["account_disconnected", "repository_removed"]
 ReviewOutcomeFilter = Literal["open", "completed"]
 
 
+def advisory_text(reason: str | None, workflow_path: str) -> str | None:
+    """Why a result is advisory only, in the words the page shows."""
+    if reason == "workflow_changed":
+        return (
+            f"This PR changed the scanner workflow ({workflow_path}). "
+            "Future runs can be trusted after the workflow change is merged to the default branch."
+        )
+    if reason == "fork":
+        return "This PR comes from a fork. GitHub restricts access to the scanner's secret on fork PRs."
+    if reason == "workflow_only_on_branch":
+        return "The scanner workflow exists on the PR branch only. Add it to the default branch."
+    if reason == "workflow_unverified_dependencies":
+        return "The scanner workflow has dependencies that could not be verified."
+    return None
+
+
 class ScanRun(BaseModel):
     id: UUID
     repository_id: UUID
@@ -71,20 +87,18 @@ class ScanRun(BaseModel):
                 date = self.trust_changed_at.date().isoformat()
                 return f"Trust checks were turned off for this repository by {actor} on {date}."
             return "Trust checks were turned off for this repository."
-        if self.advisory_reason == "workflow_changed":
-            return (
-                f"This PR changed the scanner workflow ({self.workflow_path}). "
-                "Future runs can be trusted after the workflow change is merged to the default branch."
-            )
-        if self.advisory_reason == "fork":
-            return "This PR comes from a fork. GitHub restricts access to the scanner's secret on fork PRs."
-        if self.advisory_reason == "workflow_only_on_branch":
-            return (
-                "The scanner workflow exists on the PR branch only. Add it to the default branch."
-            )
-        if self.advisory_reason == "workflow_unverified_dependencies":
-            return "The scanner workflow has dependencies that could not be verified."
-        return None
+        return advisory_text(self.advisory_reason, self.workflow_path)
+
+
+class PullRequestScan(ScanRun):
+    """A scan as the pull request's page lists it."""
+
+    blocked_before: bool = Field(
+        default=False, description="An earlier scan of this same commit was blocked."
+    )
+    requested_by_name: str | None = Field(
+        default=None, description='Who asked for this attempt with "Scan again".'
+    )
 
 
 class ScanOutcome(BaseModel):

@@ -64,7 +64,7 @@ test.describe('Overview on a phone', () => {
 
     await page.getByRole('radio', { name: '30 days' }).click()
     await expect(page).toHaveURL(/[?&]period=30/)
-    await expect(page.locator('.ov-changes .ov-chart-day')).toHaveCount(30)
+    await expect(page.locator('.ov-changes .chart-column')).toHaveCount(30)
   })
 
   test('needs attention shows three rows first and reveals the rest @mobile @regression', async ({ page }) => {
@@ -88,18 +88,18 @@ test.describe('Overview on a phone', () => {
 
     const detail = page.getByTestId('chart-day-detail')
     await expect(detail).toBeHidden()
-    await page.locator(`.ov-chart-day[data-day="${dayKey(0)}"]`).click()
+    await page.locator(`.chart-column[data-key="${dayKey(0)}"]`).click()
     await expect(detail).toBeVisible()
     await expect(detail).toContainText(fullDayLabel(0))
     await expect(detail).toContainText('5 changes')
-    await expect(detail.locator('.ov-day-detail-row[data-category="active"]')).toContainText('2')
-    await expect(detail.locator('.ov-day-detail-row[data-category="draft"]')).toContainText('1')
-    await expect(detail.locator('.ov-day-detail-row[data-category="inactive"]')).toContainText('2')
-    await expect(detail.locator('.ov-day-detail-row[data-category="scheduled"]')).toContainText('0')
+    await expect(detail.locator('.chart-detail-row[data-category="active"]')).toContainText('2')
+    await expect(detail.locator('.chart-detail-row[data-category="draft"]')).toContainText('1')
+    await expect(detail.locator('.chart-detail-row[data-category="inactive"]')).toContainText('2')
+    await expect(detail.locator('.chart-detail-row[data-category="scheduled"]')).toContainText('0')
     // The desktop hover tooltip is not shown on a phone; the detail below replaces it.
     await expect(page.getByRole('tooltip')).toBeHidden()
 
-    await page.locator(`.ov-chart-day[data-day="${dayKey(-1)}"]`).click()
+    await page.locator(`.chart-column[data-key="${dayKey(-1)}"]`).click()
     await expect(detail).toContainText(fullDayLabel(-1))
     await expect(detail).toContainText('1 change')
   })

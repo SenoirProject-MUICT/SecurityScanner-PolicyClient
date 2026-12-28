@@ -826,3 +826,80 @@ def test_scan_trends_risk_type_buckets_match_capped_items(person, github, db):
     for bucket_counts in by_day.values():
         assert set(bucket_counts) <= item_keys
         assert "scanner" not in bucket_counts
+
+
+def test_scan_trends_counts_scan_again_reruns_once(person, github, db):
+    env = _setup_workspace(person, github, db, repos=("skills-repo",))
+    ws = env["workspace"]
+    repo = env["repo_ids"]["skills-repo"]
+
+    # Same workflow run (provider_run_id=800) and commit re-run via "Scan again":
+    # attempt 1 finished as block on Dec 4; attempt 2 finished as allow on Dec 7;
+    # attempt 3 is still pending. The commit must count ONCE on Dec 7 as allow.
+    _insert_scan(
+        db,
+        workspace_id=ws,
+        repository_id=repo,
+        run_id=800,
+        run_attempt=1,
+        head_sha=_sha(800),
+        completed_at=datetime(2026, 12, 4, 10, 0, tzinfo=UTC),
+        verdict="block",
+        severity_counts={"critical": 2},
+        category_counts={"dangerous-command": 2},
+        finding_count_total=2,
+    )
+    _insert_scan(
+        db,
+        workspace_id=ws,
+        repository_id=repo,
+        run_id=800,
+        run_attempt=2,
+        head_sha=_sha(800),
+        completed_at=datetime(2026, 12, 7, 15, 0, tzinfo=UTC),
+        verdict="allow",
+        severity_counts={"low": 1},
+        category_counts={"prompt-injection": 1},
+        finding_count_total=1,
+    )
+    _insert_scan(
+        db,
+        workspace_id=ws,
+        repository_id=repo,
+        run_id=800,
+        run_attempt=3,
+        head_sha=_sha(800),
+        completed_at=None,
+        status="pending",
+        verdict=None,
+    )
+
+    resp = env["owner"].get(
+        f"/workspaces/{ws}/scans/trends",
+        ws,
+        params={"from": "2026-12-01", "to": "2026-12-10", "time_zone": "UTC"},
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+
+    assert data["results"]["total"] == 1
+    assert data["results"]["counts"] == {
+        "allow": 1,
+        "review": 0,
+        "block": 0,
+        "error": 0,
+        "nothing_to_scan": 0,
+    }
+    by_day = {b["start"]: b for b in data["results"]["buckets"]}
+    assert by_day["2026-12-04"]["total"] == 0
+    assert by_day["2026-12-07"]["counts"]["allow"] == 1
+
+    assert data["severity"]["total"] == 1
+    assert data["severity"]["counts"] == {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 1,
+        "info": 0,
+    }
+    assert [item["key"] for item in data["risk_types"]["items"]] == ["prompt-injection"]

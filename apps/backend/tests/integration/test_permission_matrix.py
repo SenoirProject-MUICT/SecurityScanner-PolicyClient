@@ -18,6 +18,7 @@ NOT_A_MEMBER = "You are not an active member of this workspace."
 WRITE_POLICIES = "Only a security admin or the owner can change policies."
 WRITE_LABELS = "Only a security admin or the owner can manage labels."
 WRITE_PULL_REQUESTS = "Only a security admin or the owner can change pull requests."
+SCAN_AGAIN = "Only a security admin or the owner can scan again."
 PLATFORM_OWNER = "Only the Platform owner can do this."
 WRITE_DECISIONS = (
     "Only a security admin or the owner can approve, reject, or turn policies on and off."
@@ -66,6 +67,17 @@ def _rows():
             "GET /labels",
             ("get", "/labels"),
             {OWNER: 200, SECURITY_ADMIN: 200, REVIEWER: 200, STRANGER: (403, NOT_A_MEMBER)},
+        ),
+        (
+            # Allowed roles get as far as finding that this pull request was never scanned.
+            "POST /review-requests/{request}/scan-again",
+            ("post", "/review-requests/{request}/scan-again"),
+            {
+                OWNER: (409, "There is no scan to run again."),
+                SECURITY_ADMIN: (409, "There is no scan to run again."),
+                REVIEWER: (403, SCAN_AGAIN),
+                STRANGER: (403, NOT_A_MEMBER),
+            },
         ),
         (
             "GET /review-requests",
@@ -501,13 +513,12 @@ def _rows():
         ),
         (
             "invite",
-            ("members", None, {"action": "invite", "email": "{invitee}"}),
-            {
-                OWNER: 200,
-                SECURITY_ADMIN: (403, MANAGE_MEMBERS),
-                REVIEWER: (403, MANAGE_MEMBERS),
-                STRANGER: (403, NOT_A_MEMBER),
-            },
+            (
+                "post",
+                "/workspaces/{workspace}/email-invites",
+                {"delivery": "copy", "email": "{invitee}"},
+            ),
+            {OWNER: 201, SECURITY_ADMIN: 403, REVIEWER: 403, STRANGER: 403},
         ),
         (
             "set-role",
@@ -916,8 +927,11 @@ def test_external_policies_refuses_invited_and_disabled_members(world, db):
         200,
         204,
     )
-    invite = owner.members("invite", workspace, email=invitee_person.email)
-    assert invite.status_code == 200, invite.text
+    invite = owner.post(
+        f"/workspaces/{workspace}/email-invites",
+        json={"delivery": "copy", "email": invitee_person.email},
+    )
+    assert invite.status_code == 201, invite.text
 
     for actor in (extra_person, invitee_person):
         response = actor.get(f"/workspaces/{workspace}/policies", workspace)

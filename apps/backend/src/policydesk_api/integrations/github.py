@@ -371,6 +371,10 @@ class GitHubApp:
         permissions = {"checks": "write", **({"actions": "write"} if rerun else {})}
         return self._write_token(installation_id, repository_id, permissions)
 
+    def rerun_installation_token(self, installation_id: int, repository_id: int) -> str:
+        """A short-lived token for one repository that may only start workflow runs. Never cached."""
+        return self._write_token(installation_id, repository_id, {"actions": "write"})
+
     def _write_token(
         self, installation_id: int, repository_id: int, permissions: dict[str, str]
     ) -> str:

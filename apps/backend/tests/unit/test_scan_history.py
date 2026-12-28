@@ -3,12 +3,13 @@ from uuid import uuid4
 
 import pytest
 
+from policydesk_api.schemas.scan import ScanRun
 from policydesk_api.services import scan_history
 
 
 def _row(attempt, started, opened, reason="base_changed"):
     return {
-        **{name: None for name in scan_history.ScanRun.model_fields},
+        **{name: None for name in ScanRun.model_fields},
         "id": str(uuid4()),
         "repository_id": str(uuid4()),
         "provider_run_id": 10,
@@ -40,7 +41,7 @@ class _Query:
         return self
 
     def eq(self, column, value):
-        if column == "pr_number":
+        if column in ("pr_number", "verdict"):
             self.rows = [row for row in self.rows if row.get(column) == value]
         return self
 
@@ -74,6 +75,7 @@ def _user(rows):
 def _history(rows, number=None, limit=25):
     with (
         patch.object(scan_history, "require_reviewer_or_above"),
+        patch.object(scan_history, "get_admin_client"),
         patch.object(
             scan_history.integrations,
             "get_review_request_row",
@@ -164,3 +166,40 @@ def test_one_scan_takes_its_reason_from_the_first_attempts_start():
     ):
         shown = scan_history.get_scan(MagicMock(), "w", rerun["id"])
     assert shown.advisory_reason == "opened_after_scan"
+
+
+def test_a_block_is_earlier_by_when_it_finished_not_by_its_run_number():
+    def at(run, attempt, hour, verdict, status="completed"):
+        done = f"2026-12-23T{hour:02d}:00:00+00:00" if status == "completed" else None
+        return {
+            **_row(attempt, "2026-12-23T00:00:00+00:00", None, reason=None),
+            "provider_run_id": run,
+            "verdict": verdict,
+            "status": status,
+            "completed_at": done,
+        }
+
+    # Run 100 errored, run 101 was blocked, then run 100 was run again and passed.
+    rows = [
+        at(100, 1, 1, "error"),
+        at(101, 1, 2, "block"),
+        at(100, 2, 3, "allow"),
+        at(100, 3, 4, None, status="pending"),
+    ]
+    with (
+        patch.object(scan_history, "require_reviewer_or_above"),
+        patch.object(scan_history, "get_admin_client"),
+        patch.object(
+            scan_history.integrations,
+            "get_review_request_row",
+            return_value={"repository_id": "r", "number": None},
+        ),
+    ):
+        shown = scan_history.pull_request_scans(_user(rows), "w", "p", offset=0, limit=25)
+
+    assert {(run.provider_run_id, run.run_attempt): run.blocked_before for run in shown} == {
+        (100, 1): False,
+        (101, 1): False,
+        (100, 2): True,
+        (100, 3): True,
+    }

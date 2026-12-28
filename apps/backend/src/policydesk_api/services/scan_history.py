@@ -4,6 +4,7 @@ Every active member reads scans and findings. Reviews, and counts of them, are o
 admins and owners.
 """
 
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -28,6 +29,7 @@ from policydesk_api.schemas.overview import (
 from policydesk_api.schemas.scan import (
     DisconnectedRepository,
     PreviousSeverityTotals,
+    PullRequestScan,
     RepositoryScan,
     RepositoryScanCounts,
     RepositoryTrendItem,
@@ -37,7 +39,6 @@ from policydesk_api.schemas.scan import (
     RiskTypeBucket,
     RiskTypeTrendItem,
     ScanDetail,
-    ScanRun,
     ScanTrends,
     ScanTrendsReviews,
     ScanTrendsRiskTypes,
@@ -89,7 +90,7 @@ def repository_scans(
 
 def pull_request_scans(
     user: AuthenticatedUser, workspace_id: str, request_id: str, *, offset: int, limit: int
-) -> list[ScanRun]:
+) -> list[PullRequestScan]:
     require_reviewer_or_above(user.supabase, workspace_id, user.id)
     request = integrations.get_review_request_row(user.supabase, request_id, workspace_id)
     if not request:
@@ -103,7 +104,59 @@ def pull_request_scans(
         pr_number=request["number"],
     )
     started = _first_starts(user, request["repository_id"], rows)
-    return [ScanRun.model_validate(_run_row(row, started)) for row in rows]
+    if not rows:
+        return []
+    blocked = _first_blocks(user, request["repository_id"], rows)
+    asked = _who_asked(workspace_id, request_id, rows)
+    return [
+        PullRequestScan.model_validate(
+            {
+                **_run_row(row, started),
+                "blocked_before": row["head_sha"] in blocked
+                and blocked[row["head_sha"]] < _age(row),
+                "requested_by_name": asked.get((row["provider_run_id"], row["run_attempt"])),
+            }
+        )
+        for row in rows
+    ]
+
+
+def _who_asked(workspace_id: str, request_id: str, rows: list[dict]) -> dict[tuple, str]:
+    """Who pressed "Scan again" for each attempt. Only an attempt after the first can have one.
+
+    Read as the server: every member sees the name on the pull request, not the audit log itself.
+    """
+    if all(row["run_attempt"] == 1 for row in rows):
+        return {}
+    asked = repository.list_rerun_requesters(get_admin_client(), workspace_id, request_id)
+    return {(row["run_id"], row["attempt"]): row["actor_name"] for row in asked}
+
+
+def _first_blocks(
+    user: AuthenticatedUser, repository_id: str, rows: list[dict]
+) -> dict[str, tuple]:
+    """Each listed commit's first blocked attempt, which may be on another page."""
+    heads = sorted({row["head_sha"] for row in rows})
+    blocked = repository.list_blocked_attempts(user.supabase, repository_id, heads)
+    first: dict[str, tuple] = {}
+    for row in blocked:
+        age = _age(row)
+        first[row["head_sha"]] = min(age, first.get(row["head_sha"], age))
+    return first
+
+
+def _age(row: dict) -> tuple[datetime, int, int]:
+    """Orders attempts as ``update_scan_current`` does: by when they finished, then run and attempt.
+
+    One still scanning is newer than every finished one.
+    """
+    if row.get("status") == "pending":
+        finished = datetime.max.replace(tzinfo=UTC)
+    elif row["completed_at"]:
+        finished = datetime.fromisoformat(row["completed_at"])
+    else:
+        finished = datetime.min.replace(tzinfo=UTC)
+    return finished, row["provider_run_id"], row["run_attempt"]
 
 
 def scan_counts(

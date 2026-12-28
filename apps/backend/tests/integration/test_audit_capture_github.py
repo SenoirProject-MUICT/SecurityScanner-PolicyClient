@@ -77,6 +77,7 @@ EXEMPT = {
     "training_sample_events": "The history of training_samples, which is captured.",
     "training_sample_files": "Copies made by the background capture.",
     "workspace_audit_log": "The log itself.",
+    "workspace_email_invites": "Only the database functions write it, and they record each invite, renewal and cancellation; joining is captured on the membership.",
 }
 
 

@@ -9,6 +9,8 @@ export const ApiRoute = {
     otherSessions: '/auth/me/sessions/others',
     signOut: '/auth/sign-out',
     refresh: '/auth/refresh',
+    inspectEmailInvite: '/auth/email-invites/inspect',
+    acceptEmailInvite: '/auth/email-invites/accept',
   },
   setup: {
     state: '/setup',
@@ -44,6 +46,7 @@ export const ApiRoute = {
   policies: {
     collection: '/policies',
     activity: '/policies/activity',
+    bulk: '/policies/bulk',
     export: '/policies/export',
     item: (id: string) => `/policies/${encodeURIComponent(id)}`,
     status: (id: string) => `/policies/${encodeURIComponent(id)}/status`,
@@ -108,6 +111,9 @@ export const ApiRoute = {
     banner: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/banner`,
     notificationRules: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/notification-rules`,
     auditLog: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/audit-log`,
+    emailInvites: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/email-invites`,
+    rotateEmailInvite: (workspaceId: string, inviteId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/email-invites/${encodeURIComponent(inviteId)}/rotate`,
+    cancelEmailInvite: (workspaceId: string, inviteId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/email-invites/${encodeURIComponent(inviteId)}`,
   },
   updates: {
     collection: '/updates',

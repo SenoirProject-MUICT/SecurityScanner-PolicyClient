@@ -58,7 +58,7 @@ export const CHART_RANGE_PRESETS: readonly ChartPresetOption[] = [
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 const two = (value: number) => String(value).padStart(2, '0')
 const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/

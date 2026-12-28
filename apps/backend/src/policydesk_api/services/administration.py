@@ -195,6 +195,9 @@ AUDIT_SUMMARIES = {
     "email.turned_off": "Turned email off.",
     "email.test_sent": "Sent a test email.",
     "email.test_failed": "A test email could not be sent.",
+    "accounts.reset_link_used": "set a new password with a reset link.",
+    "accounts.reset_link_refused": "used a reset link, but the new password was refused.",
+    "accounts.reset_outcome_unknown": "used a reset link. The new password may not be saved.",
 }
 
 
@@ -207,6 +210,9 @@ def _audit_summary(row: dict) -> str:
         label = flag_display_name(after.get("key")) or "a feature flag"
         verb = "turned on" if action == "flag.enabled" else "turned off"
         return f"{verb} {label}"
+    if action == "accounts.reset_link_made":
+        after = row.get("after") if isinstance(row.get("after"), dict) else {}
+        return f"made a reset link for {after.get('email') or 'an account'}"
     return AUDIT_SUMMARIES.get(str(action), "Changed a platform setting.")
 
 

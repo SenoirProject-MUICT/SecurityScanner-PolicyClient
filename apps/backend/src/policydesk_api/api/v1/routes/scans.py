@@ -8,13 +8,13 @@ from policydesk_api.core.permissions import require_reviewer_or_above
 from policydesk_api.schemas.policy import ErrorResponse
 from policydesk_api.schemas.scan import (
     DisconnectedRepository,
+    PullRequestScan,
     RepositoryScan,
     RepositoryScanCounts,
     ReviewOutcomeFilter,
     ScanDetail,
     ScanFile,
     ScanFinding,
-    ScanRun,
     ScanTrends,
 )
 from policydesk_api.services import scan_history
@@ -132,7 +132,7 @@ def pull_request_scans(
     workspace_id: UUID,
     offset: int = Query(0, ge=0, le=100_000),
     limit: int = Query(25, ge=1, le=100),
-) -> list[ScanRun]:
+) -> list[PullRequestScan]:
     return scan_history.pull_request_scans(
         user, str(workspace_id), str(request_id), offset=offset, limit=limit
     )

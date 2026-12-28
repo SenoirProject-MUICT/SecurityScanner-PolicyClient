@@ -12,7 +12,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-export const SHARDS = { mock: 3, stack: 3 }
+export const SHARDS = { mock: 4, stack: 3 }
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const table = new URL('./e2e-seconds.json', import.meta.url)

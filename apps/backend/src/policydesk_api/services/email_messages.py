@@ -56,12 +56,29 @@ def compose(
     link: str | None = None,
 ) -> EmailMessage:
     """``token`` names the queued job, so that every attempt carries the same Message-ID."""
-    if purpose == "email_confirmation" and link:
+    if purpose == "invite" and link:
+        subject = "Join a workspace in Zentra"
+        paragraphs = (
+            "Use this private link to join as a Reviewer. It expires in seven days.",
+            link,
+            "If you did not expect this invitation, ignore this email.",
+        )
+    elif purpose == "email_confirmation" and link:
         subject = "Confirm your email address for Zentra"
         paragraphs = (
             "Open this link and confirm your email address within 30 minutes.",
             link,
             "If you did not request this, ignore this email.",
+        )
+    elif purpose == "password_reset" and link:
+        subject = "Reset your Zentra password"
+        paragraphs = (
+            f"Someone asked to reset the password for {to_email}. If it was you, use this link "
+            "to choose a new password.",
+            link,
+            "The link works once, for 1 hour. Saving a new password signs you out on every device.",
+            "It wasn’t you? You can ignore this email. Your password stays the same.",
+            f"Sent by Zentra at {link.split('/reset-password#')[0]}",
         )
     else:
         subject, paragraphs = _TEMPLATES[purpose]

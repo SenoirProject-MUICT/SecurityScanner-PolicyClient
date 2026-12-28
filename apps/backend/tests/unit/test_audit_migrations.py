@@ -29,6 +29,10 @@ REPLACES = re.compile(
     re.IGNORECASE,
 )
 ALLOWED = {
+    "20270118000000_workspace_email_invites.sql": (
+        {"audit_category", "audit_membership"},
+        "KAN-96 adds member.invite_rotated and identifies the invitation in member.joined.",
+    ),
     "20261230000000_audit_capture_workspace.sql": (
         {"audit_actor", "audit_actor_name", "audit_category"},
         "Step 3: adds the API key ID to the actor, member.renamed's earlier name and its category.",
@@ -40,6 +44,10 @@ ALLOWED = {
     "20270105120000_policy_read_confirmations.sql": (
         {"audit_category"},
         "KAN-79: adds policy.read_confirmation_turned_on and policy.read_confirmation_turned_off (built on PR #306).",
+    ),
+    "20270120000000_scan_again_audit.sql": (
+        {"audit_category", "record_audit_event"},
+        "KAN-102: adds scanner.rerun_requested: its category, and that the server may record it.",
     ),
 }
 

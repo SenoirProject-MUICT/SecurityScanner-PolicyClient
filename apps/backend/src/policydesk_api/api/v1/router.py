@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from policydesk_api.api.v1.routes.api_keys import router as api_keys_router
 from policydesk_api.api.v1.routes.audit_log import router as audit_log_router
 from policydesk_api.api.v1.routes.auth import router as auth_router
+from policydesk_api.api.v1.routes.email_invites import router as email_invites_router
 from policydesk_api.api.v1.routes.external_policies import router as external_policies_router
 from policydesk_api.api.v1.routes.features import router as features_router
 from policydesk_api.api.v1.routes.github_integration import health_router as github_health_router
@@ -15,6 +16,7 @@ from policydesk_api.api.v1.routes.me import router as me_router
 from policydesk_api.api.v1.routes.notifications import router as notifications_router
 from policydesk_api.api.v1.routes.notifications import workspace_router as notification_rules_router
 from policydesk_api.api.v1.routes.overview import router as overview_router
+from policydesk_api.api.v1.routes.password_resets import router as password_resets_router
 from policydesk_api.api.v1.routes.platform import router as platform_router
 from policydesk_api.api.v1.routes.platform_email import router as platform_email_router
 from policydesk_api.api.v1.routes.policies import router as policies_router
@@ -48,12 +50,14 @@ from policydesk_api.api.v1.routes.workspaces import router as workspaces_router
 api_router = APIRouter()
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
+api_router.include_router(password_resets_router)
 api_router.include_router(policies_router)
 api_router.include_router(external_policies_router)
 api_router.include_router(scanner_policies_router)
 api_router.include_router(scanner_policies_short_router)
 api_router.include_router(labels_router)
 api_router.include_router(workspace_members_router)
+api_router.include_router(email_invites_router)
 api_router.include_router(api_keys_router)
 api_router.include_router(workspace_settings_router)
 api_router.include_router(me_router)

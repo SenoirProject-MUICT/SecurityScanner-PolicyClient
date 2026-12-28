@@ -9,6 +9,10 @@ const root = new URL('../../', import.meta.url)
 const script = fileURLToPath(new URL('./e2e-shards.mjs', import.meta.url))
 const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' })
 
+test('the mock suite runs four shards and the stack suite three', () => {
+  assert.deepEqual(SHARDS, { mock: 4, stack: 3 })
+})
+
 test('every browser spec outside the packaging job runs in exactly one shard of each suite', () => {
   const onDisk = readdirSync(new URL('tests/e2e/', root), { recursive: true })
     .filter(name => /\.(spec|test)\.[cm]?[jt]sx?$/.test(name))
@@ -34,7 +38,10 @@ test('splits by time, and a file without a time counts as an average one', () =>
 })
 
 test('a wrong suite or shard fails instead of printing nothing, which would run everything', () => {
-  for (const args of [[], ['mock'], ['mock', '0/3'], ['mock', '4/3'], ['mock', '1/2'], ['other', '1/3']]) {
+  const wrong = Object.entries(SHARDS).flatMap(([suite, count]) => [
+    [suite], [suite, `0/${count}`], [suite, `${count + 1}/${count}`], [suite, `1/${count + 1}`],
+  ])
+  for (const args of [[], ...wrong, ['other', '1/3']]) {
     const result = run(...args)
     assert.notEqual(result.status, 0, args.join(' '))
     assert.equal(result.stdout, '', args.join(' '))
