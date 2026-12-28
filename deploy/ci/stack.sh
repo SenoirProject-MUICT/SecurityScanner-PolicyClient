@@ -21,13 +21,19 @@ sudo install -d -o 10001 -g 10001 -m 0750 "$ZENTRA_UPDATE_DIR"
 
 compose() { docker compose -f deploy/compose.yml -f deploy/compose.ports.yml "$@"; }
 # Logs with every secret of this run removed, also if a part ever printed one.
-redacted_logs() {
+redact_secrets() {
   local key expressions=()
   for key in DB_PASSWORD AUTH_DB_PASSWORD STORAGE_DB_PASSWORD REST_DB_PASSWORD JWT_SECRET \
     JOIN_CODE_ENCRYPTION_KEY EMAIL_ENCRYPTION_KEY ANON_KEY SERVICE_ROLE_KEY; do
-    expressions+=(-e "s|${!key}|<$key>|g")
+    [[ -n ${!key:-} ]] && expressions+=(-e "s|${!key}|<$key>|g")
   done
-  compose logs --no-color "$@" 2>&1 | sed "${expressions[@]}"
+  if [[ -n ${STACK_SETUP_CODE:-} ]]; then
+    expressions+=(-e "s|${STACK_SETUP_CODE}|<STACK_SETUP_CODE>|g")
+  fi
+  sed "${expressions[@]}"
+}
+redacted_logs() {
+  compose logs --no-color "$@" 2>&1 | redact_secrets
 }
 cleanup() {
   local status=$?
@@ -91,12 +97,14 @@ sudo rm "$ZENTRA_UPDATE_DIR/status.json"
 
 step 'Apply every migration and complete setup through Chromium'
 STACK_REST_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(compose ps -q rest)")
+[[ $STACK_REST_IP =~ ^[0-9]+(\.[0-9]+){3}$ ]] || fail 'REST IP missing'
 STACK_SETUP_CODE=$(compose exec -T api python -m policydesk_api.platform_cli setup-code | awk '/Setup code:/ {print $3}')
 [[ -n $STACK_SETUP_CODE ]] || fail 'Setup code not issued'
 export STACK_REST_IP STACK_SETUP_CODE
-# Browser errors can include field values. Only publish source locations.
+# Browser errors can include field values. Only publish source locations and explicit SAFE lines.
 if ! pnpm exec playwright test --config deploy/ci/playwright.config.ts migrations.apply.spec.ts stack.smoke.spec.ts >"$tmp/browser.log" 2>&1; then
-  grep -Eo '(stack.smoke|migrations.apply)\.spec\.ts:[0-9]+:[0-9]+' "$tmp/browser.log" | sort -u | head -20 || true
+  grep -Eo '(stack\.smoke|migrations\.apply)\.spec\.ts:[0-9]+:[0-9]+' "$tmp/browser.log" | sort -u | head -20 || true
+  grep -E 'SAFE: ' "$tmp/browser.log" | redact_secrets | head -n 40 || true
   fail 'Server tests failed'
 fi
 
@@ -155,7 +163,7 @@ check_logs
 step 'Reach the loopback port through a company HTTPS proxy'
 export ZENTRA_CONNECTION=proxy SITE_URL=https://zentra.test
 restart_site proxy
-[[ $(compose port web 8080) == 127.0.0.1:8080 ]] || fail 'Proxy binding'
+[[ $(docker compose -f deploy/compose.yml -f deploy/compose.proxy.yml port web 8080) == 127.0.0.1:8080 ]] || fail 'Proxy binding'
 printf '{
  admin off
  auto_https disable_redirects
