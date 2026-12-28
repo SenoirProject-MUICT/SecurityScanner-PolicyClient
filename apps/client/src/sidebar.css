@@ -237,8 +237,9 @@
   .app-sidebar [data-slot="sidebar-inner"] { padding: var(--space-2); }
   .shell-brand { height: 48px; }
   .app-sidebar-close { display: grid; width: 44px; height: 44px; place-items: center; color: var(--text-muted); border-radius: var(--radius-control); }
-  .shell-workspace-trigger { height: 48px; }
+  .shell-workspace-trigger { height: 56px; }
   .shell-tools { margin: 4px 0; }
+  .app-sidebar-content { padding-top: 0; }
   .shell-search { height: 44px; font-size: 15px; }
   .shell-tool-button { width: 44px; height: 44px; }
   /* No extra space between sections, so every destination stays on screen at 360px; each heading still separates them. */
