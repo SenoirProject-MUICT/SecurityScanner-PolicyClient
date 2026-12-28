@@ -105,6 +105,8 @@ export const ApiRoute = {
     ownershipOfferDecline: (id: string) => `/me/ownership-offer/${encodeURIComponent(id)}/decline`,
   },
   workspaces: {
+    overview: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/overview`,
+    overviewDates: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/overview/dates`,
     banner: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/banner`,
     notificationRules: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/notification-rules`,
     auditLog: (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/audit-log`,

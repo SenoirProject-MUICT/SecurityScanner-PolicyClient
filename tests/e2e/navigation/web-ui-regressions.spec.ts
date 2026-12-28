@@ -101,16 +101,16 @@ test.describe('load error states', () => {
 
     // Check Overview while policy load is still failing.
     await navLink(page, 'Overview').click()
-    await expect(page.getByRole('heading', { name: 'Could not load overview' })).toBeVisible()
-    await expect(page.getByText(/0 policies/i)).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1, name: /^Good / })).toBeVisible()
+    await expect(page.locator('.ov-policies')).toContainText('Policies could not load.')
     await expect(page.getByText('No policies yet')).toHaveCount(0)
-    const retryOverview = page.getByRole('button', { name: 'Try again' })
+    const retryOverview = page.locator('.ov-policies').getByRole('button', { name: 'Try again' })
     await expect(retryOverview).toBeVisible()
 
     await page.evaluate(() => { (window as unknown as { __failPoliciesSave?: boolean }).__failPoliciesSave = false })
     await retryOverview.click()
-    await expect(page.getByText(/^1 policy in Error Space\./)).toBeVisible()
-    await expect(page.getByText(/to AI checks right now\.$/)).toBeVisible()
+    await expect(page.locator('.ov-policies h2')).toContainText('1')
+    await expect(page.locator('.overview-page')).not.toContainText(/AI checks/i)
   })
 })
 
