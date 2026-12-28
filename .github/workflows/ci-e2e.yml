@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 jobs:
-  # No job names: GitHub appends the shard, giving "mock (1/2)", and shows plain "mock" when skipped.
+  # No job names: GitHub appends the shard, giving "mock (1/4)", and shows plain "mock" when skipped.
   mock:
     if: inputs.mock
     # Playwright 1.56 has no browsers for 26.04, which ubuntu-latest now is. Move on when upgrading it.
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1/3, 2/3, 3/3]
+        shard: [1/4, 2/4, 3/4, 4/4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
