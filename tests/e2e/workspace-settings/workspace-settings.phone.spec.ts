@@ -1,4 +1,5 @@
 import { expect, test } from '../support/fixtures'
+import { expectTouchHeight } from '../support/touch'
 import { settingsNav, settingsPath } from './support'
 
 test.describe('Workspace settings on a phone', () => {
@@ -21,15 +22,15 @@ test.describe('Workspace settings on a phone', () => {
     const page = await team.as('owner')
     await page.goto(settingsPath(team.workspaceId))
     for (const link of await settingsNav(page).getByRole('link').all()) {
-      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expectTouchHeight((await link.boundingBox())!.height)
     }
     await settingsNav(page).getByRole('link', { name: 'General', exact: true }).click()
     const back = page.locator('.ws-back')
-    expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
+    expectTouchHeight((await back.boundingBox())!.height)
     for (const radio of await page.getByRole('radiogroup', { name: 'Theme' }).locator('label').all()) {
-      expect((await radio.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expectTouchHeight((await radio.boundingBox())!.height)
     }
-    expect((await page.getByLabel('Workspace name').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expectTouchHeight((await page.getByLabel('Workspace name').boundingBox())!.height)
   })
 
   test('nothing scrolls sideways in any section @mobile @regression', async ({ team }) => {
