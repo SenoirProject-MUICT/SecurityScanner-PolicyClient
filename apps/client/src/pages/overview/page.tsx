@@ -1216,9 +1216,14 @@ function EndingSoonChart({
 }) {
   if (rows.length === 0) {
     return (
-      <p className="ov-none">
-        <StatusLabel kind="on">None</StatusLabel>
-      </p>
+      <>
+        <p className="ov-none">
+          <StatusLabel kind="on">None</StatusLabel>
+        </p>
+        <p className="ov-lks">
+          <Link className="ov-link" to={withWorkspaceId('/policies?view=calendar', workspaceId)}>Calendar</Link>
+        </p>
+      </>
     )
   }
 
