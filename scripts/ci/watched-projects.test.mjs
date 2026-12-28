@@ -32,6 +32,12 @@ test('a change to scripts makes the client affected, so its unit and script test
   assert.deepEqual(watchedProjects(rules, ['scripts-old/start.mjs']), [])
 })
 
+test('a change to the backend notification catalogue makes the client affected', () => {
+  // apps/client/src/libs/notifications/demo.test.mjs reads notification_catalogue.py.
+  assert.deepEqual(watchedProjects(rules, ['apps/backend/src/policydesk_api/services/notification_catalogue.py']), ['client'])
+  assert.deepEqual(watchedProjects(rules, ['apps/backend/src/policydesk_api/services/other.py']), [])
+})
+
 test('packaging watches both stacks and the comparison, without catching unrelated changes', () => {
   for (const file of [
     'deploy/compose.yml', 'deploy/database/roles.sql', '.github/workflows/ci-packaging.yml',

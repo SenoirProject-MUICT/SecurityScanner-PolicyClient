@@ -127,7 +127,7 @@ jobs:
 watch:
   packaging: deploy/,.dockerignore,.nvmrc,tests/e2e/company-install/,.github/workflows/ci-packaging.yml,.github/actions/setup-node/,apps/backend/supabase/migrations/,apps/backend/supabase/config.toml,apps/backend/package.json,scripts/ci/fresh-supabase.sh,scripts/ci/playwright-deps.mjs
   backend: apps/client/src/libs/labels/tone.ts
-  client: scripts/
+  client: scripts/,apps/backend/src/policydesk_api/services/notification_catalogue.py
 
 # When notify posts: always, changes (only on failure and on recovery) or never.
 notify:
