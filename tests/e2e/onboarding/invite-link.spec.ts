@@ -166,4 +166,92 @@ test.describe('invite link landing page', () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
     expect(overflow).toBe(false)
   })
+
+  test('opening a second link in the same tab replaces the invitation and clears the address bar @regression', async ({ page, mode }) => {
+    test.skip(mode !== 'mock', 'uses seeded mock invites')
+    const firstToken = 'C'.repeat(43)
+    const secondToken = 'D'.repeat(43)
+    const firstDigest = mockTokenDigest(firstToken)
+    const secondDigest = mockTokenDigest(secondToken)
+    const now = Date.now()
+
+    await page.goto('/login')
+    await page.evaluate(({ keys, firstDigest, secondDigest, now }) => {
+      const data = {
+        workspaces: [
+          { id: 'ws-alpha', name: 'Alpha Team', createdAt: new Date(now - 86_400_000).toISOString() },
+          { id: 'ws-beta', name: 'Beta Team', createdAt: new Date(now - 86_400_000).toISOString() },
+        ],
+        members: [],
+        joinCodes: [],
+        emailInvites: [
+          {
+            id: 'inv-alpha', workspaceId: 'ws-alpha', email: 'sam@example.com', role: 'reviewer', generation: 1,
+            createdAt: new Date(now - 3600_000).toISOString(), expiresAt: new Date(now + 6 * 86_400_000).toISOString(),
+            status: 'pending', delivery: { state: 'none', failureCode: null, updatedAt: null, service: null },
+            digest: firstDigest, creatorName: 'Alex Alpha',
+          },
+          {
+            id: 'inv-beta', workspaceId: 'ws-beta', email: 'pat@example.com', role: 'reviewer', generation: 1,
+            createdAt: new Date(now - 3600_000).toISOString(), expiresAt: new Date(now + 6 * 86_400_000).toISOString(),
+            status: 'pending', delivery: { state: 'none', failureCode: null, updatedAt: null, service: null },
+            digest: secondDigest, creatorName: 'Blake Beta',
+          },
+        ],
+      }
+      localStorage.setItem(keys.workspaces, JSON.stringify(data))
+      localStorage.setItem(keys.policies, '[]')
+      localStorage.removeItem(keys.auth)
+      sessionStorage.clear()
+    }, { keys: mockKeys, firstDigest, secondDigest, now })
+
+    await page.goto(`/invite#token=${firstToken}`)
+    await expect(page.getByRole('heading', { name: 'Sign in to join Alpha Team' })).toBeVisible()
+    expect(await page.evaluate((key) => sessionStorage.getItem(key), INVITE_SESSION_KEY)).toBe(firstToken)
+
+    // Simulate opening a second link in the same tab (fires hashchange without reloading).
+    await page.evaluate((token) => { window.location.hash = `token=${token}` }, secondToken)
+    await expect(page).toHaveURL(/\/invite$/)
+    await expect(page.getByRole('heading', { name: 'Sign in to join Beta Team' })).toBeVisible()
+    expect(await page.evaluate((key) => sessionStorage.getItem(key), INVITE_SESSION_KEY)).toBe(secondToken)
+
+    // A malformed second fragment clears the stored token and shows 3.13.
+    await page.evaluate(() => { window.location.hash = 'token=invalid' })
+    await expect(page).toHaveURL(/\/invite$/)
+    await expect(page.getByRole('heading', { name: 'This invite link doesn’t work' })).toBeVisible()
+    expect(await page.evaluate((key) => sessionStorage.getItem(key), INVITE_SESSION_KEY)).toBeNull()
+  })
+
+  test('clears the pending invite token on session expiry and account switch, keeping signed-out sign-in @regression', async ({ page, mode }) => {
+    test.skip(mode !== 'mock', 'uses seeded mock auth events')
+    const { token } = await seedMockInvite(page, { email: 'sam@example.com' })
+
+    // Signed in as Riley -> session expires -> pending token cleared.
+    await page.evaluate((key) => {
+      localStorage.setItem(key, JSON.stringify({ id: 'mock-riley', name: 'Riley Chen', email: 'riley@example.com' }))
+    }, mockKeys.auth)
+    await page.goto(`/invite#token=${token}`)
+    await expect(page.getByRole('heading', { name: 'This invitation is for another address' })).toBeVisible()
+    expect(await page.evaluate((key) => sessionStorage.getItem(key), INVITE_SESSION_KEY)).toBe(token)
+
+    await page.evaluate((key) => {
+      localStorage.removeItem(key)
+      window.dispatchEvent(new CustomEvent('policy-desk:auth', { detail: null }))
+    }, mockKeys.auth)
+    await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key), INVITE_SESSION_KEY)).toBeNull()
+
+    // Signed in as Riley -> switches straight to another account -> pending token cleared.
+    await page.evaluate(({ key, inviteKey, token }) => {
+      localStorage.setItem(key, JSON.stringify({ id: 'mock-riley', name: 'Riley Chen', email: 'riley@example.com' }))
+      sessionStorage.setItem(inviteKey, token)
+    }, { key: mockKeys.auth, inviteKey: INVITE_SESSION_KEY, token })
+    await page.goto('/')
+    await page.waitForLoadState('domcontentloaded')
+    await page.evaluate((key) => {
+      const nextUser = { id: 'mock-other', name: 'Other Person', email: 'other@example.com' }
+      localStorage.setItem(key, JSON.stringify(nextUser))
+      window.dispatchEvent(new CustomEvent('policy-desk:auth', { detail: nextUser }))
+    }, mockKeys.auth)
+    await expect.poll(() => page.evaluate((key) => sessionStorage.getItem(key), INVITE_SESSION_KEY)).toBeNull()
+  })
 })

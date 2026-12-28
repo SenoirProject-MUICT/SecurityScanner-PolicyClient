@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useForm, useFormState } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { useNavigate } from 'react-router'
+import { useNavigate, useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
 import { AuthSplitLayout } from '@/components/auth/auth-split-layout'
@@ -60,6 +60,22 @@ function captureInviteToken(): string | null {
 }
 
 export function InvitePage() {
+  const location = useLocation()
+  const [hashVersion, setHashVersion] = useState(0)
+
+  useEffect(() => {
+    const onHashChange = () => {
+      if (window.location.hash) setHashVersion((version) => version + 1)
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
+
+  // Remount whenever React Router navigates or a new fragment arrives in the same tab.
+  return <InvitePageInner key={`${location.key}:${hashVersion}`} />
+}
+
+function InvitePageInner() {
   const { user, isLoading: authLoading } = useAuth()
   const { signIn, signOut, isPending: authBusy } = useAuthMutations()
   const queryClient = useQueryClient()

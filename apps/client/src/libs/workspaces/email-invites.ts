@@ -11,11 +11,24 @@ export function readInviteTokenFromHash(hash: string): string | null {
   return INVITE_TOKEN_PATTERN.test(token) ? token : null
 }
 
+let preserveTokenOnNextAuthClear = false
+
+/** Lets "Sign out and continue" keep the pending invite token across the single auth transition. */
+export function preservePendingInviteTokenOnce(): void {
+  preserveTokenOnNextAuthClear = true
+}
+
+export function consumePreservedPendingInviteToken(): boolean {
+  const preserve = preserveTokenOnNextAuthClear
+  preserveTokenOnNextAuthClear = false
+  return preserve
+}
+
 /** Removes the URL fragment from the address bar without triggering a reload or navigation. */
 export function clearInviteHashFromUrl(): void {
   if (typeof window === 'undefined' || !window.location.hash) return
   try {
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
   } catch {
     // Ignore history API restrictions in unusual environments.
   }
@@ -40,6 +53,7 @@ export function readPendingInviteToken(): string | null {
 }
 
 export function clearPendingInviteToken(): void {
+  preserveTokenOnNextAuthClear = false
   if (typeof window === 'undefined') return
   try {
     window.sessionStorage.removeItem(INVITE_TOKEN_SESSION_KEY)

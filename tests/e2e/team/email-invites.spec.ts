@@ -244,4 +244,128 @@ test.describe('personal email invites', () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
     expect(overflow).toBe(false)
   })
+
+  test('loads past a page of finished invitations automatically and keeps Show more whenever a cursor remains @regression', async ({ team, mode }) => {
+    test.skip(mode !== 'mock', 'controls mock invite pagination')
+    const page = await team.as('owner')
+    await setEmailService(page, null)
+    const now = Date.now()
+    await page.evaluate(({ key, workspaceId, now }) => {
+      const data = JSON.parse(localStorage.getItem(key) ?? '{"workspaces":[],"members":[],"joinCodes":[],"emailInvites":[]}')
+      data.emailInvites = []
+      // 20 newest are accepted/cancelled (mock page size = 20), 1 older is pending on page 2.
+      for (let i = 0; i < 20; i += 1) {
+        data.emailInvites.push({
+          id: `inv-done-${String(i).padStart(2, '0')}`,
+          workspaceId,
+          email: `done-${i}@example.com`,
+          role: 'reviewer',
+          generation: 1,
+          createdAt: new Date(now - i * 60_000).toISOString(),
+          expiresAt: new Date(now + 6 * 86_400_000).toISOString(),
+          status: i % 2 === 0 ? 'accepted' : 'cancelled',
+          delivery: { state: 'none', failureCode: null, updatedAt: null, service: null },
+          digest: String(i).padStart(64, 'a'),
+          creatorName: 'Alex Admin',
+        })
+      }
+      data.emailInvites.push({
+        id: 'inv-older-open',
+        workspaceId,
+        email: 'older-open@example.com',
+        role: 'reviewer',
+        generation: 1,
+        createdAt: new Date(now - 30 * 60_000).toISOString(),
+        expiresAt: new Date(now + 6 * 86_400_000).toISOString(),
+        status: 'pending',
+        delivery: { state: 'none', failureCode: null, updatedAt: null, service: null },
+        digest: 'b'.repeat(64),
+        creatorName: 'Alex Admin',
+      })
+      localStorage.setItem(key, JSON.stringify(data))
+    }, { key: mockKeys.workspaces, workspaceId: team.workspaceId, now })
+
+    await openTeam(team)
+    const list = page.getByRole('list', { name: 'Invitations' })
+    await expect(list.getByText('older-open@example.com')).toBeVisible()
+    await expect(page.getByText('No open invitations yet')).toHaveCount(0)
+  })
+
+  test('keeps already loaded invitations visible after creating a new one following Show more @regression', async ({ team, mode }) => {
+    test.skip(mode !== 'mock', 'controls mock invite pagination')
+    const page = await team.as('owner')
+    await setEmailService(page, null)
+    const now = Date.now()
+    await page.evaluate(({ key, workspaceId, now }) => {
+      const data = JSON.parse(localStorage.getItem(key) ?? '{"workspaces":[],"members":[],"joinCodes":[],"emailInvites":[]}')
+      data.emailInvites = []
+      for (let i = 0; i < 21; i += 1) {
+        data.emailInvites.push({
+          id: `inv-open-${String(i).padStart(2, '0')}`,
+          workspaceId,
+          email: `open-${i}@example.com`,
+          role: 'reviewer',
+          generation: 1,
+          createdAt: new Date(now - i * 60_000).toISOString(),
+          expiresAt: new Date(now + 6 * 86_400_000).toISOString(),
+          status: 'pending',
+          delivery: { state: 'none', failureCode: null, updatedAt: null, service: null },
+          digest: String(i).padStart(64, 'c'),
+          creatorName: 'Alex Admin',
+        })
+      }
+      localStorage.setItem(key, JSON.stringify(data))
+    }, { key: mockKeys.workspaces, workspaceId: team.workspaceId, now })
+
+    await openTeam(team)
+    await page.getByRole('button', { name: 'Show more' }).click()
+    const list = page.getByRole('list', { name: 'Invitations' })
+    await expect(list.getByText('open-19@example.com')).toBeVisible()
+    await expect(list.getByText('open-20@example.com')).toBeVisible()
+
+    // Creating a new invitation shifts open-19 out of server page 1, but it must remain visible.
+    await page.getByRole('button', { name: 'Invite people' }).click()
+    const formDialog = page.getByRole('dialog', { name: 'Invite a member' })
+    await formDialog.getByLabel('Email address').fill('newest@example.com')
+    await formDialog.getByRole('button', { name: 'Create invite link' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+
+    await expect(list.getByText('newest@example.com')).toBeVisible()
+    await expect(list.getByText('open-19@example.com')).toBeVisible()
+    await expect(list.getByText('open-20@example.com')).toBeVisible()
+  })
+
+  test('shows older invitations from before personal links with cancel action only @regression', async ({ team, mode }) => {
+    test.skip(mode !== 'mock', 'seeds legacy invited membership row')
+    const page = await team.as('owner')
+    await setEmailService(page, null)
+    await page.evaluate(({ key, workspaceId }) => {
+      const data = JSON.parse(localStorage.getItem(key) ?? '{"workspaces":[],"members":[],"joinCodes":[],"emailInvites":[]}')
+      data.members.push({
+        id: 'legacy-invited-1',
+        workspaceId,
+        userId: 'mock-legacy-user',
+        email: 'legacy@example.com',
+        name: 'Legacy Invitee',
+        role: 'reviewer',
+        status: 'invited',
+        isDefault: false,
+        createdAt: new Date(Date.now() - 10 * 86_400_000).toISOString(),
+      })
+      localStorage.setItem(key, JSON.stringify(data))
+    }, { key: mockKeys.workspaces, workspaceId: team.workspaceId })
+
+    await openTeam(team)
+    const list = page.getByRole('list', { name: 'Invitations' })
+    const row = list.getByRole('listitem').filter({ hasText: 'legacy@example.com' })
+    await expect(row).toBeVisible()
+    await expect(row).toContainText('Older invitation')
+    await expect(row.getByRole('button', { name: 'Copy new link' })).toHaveCount(0)
+    await expect(row.getByRole('button', { name: 'Send a new email' })).toHaveCount(0)
+    await row.getByRole('button', { name: 'Cancel invitation' }).click()
+    const confirm = page.getByRole('dialog', { name: 'Cancel this invitation?' })
+    await expect(confirm).toContainText('older invitation')
+    await confirm.getByRole('button', { name: 'Cancel invitation' }).click()
+    await expect(list.getByText('legacy@example.com')).toHaveCount(0)
+  })
 })

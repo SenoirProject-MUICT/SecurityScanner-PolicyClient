@@ -4,7 +4,7 @@ import { authService, type AuthUser } from './index'
 import type { AvatarUploadOptions } from './types'
 import { useAuthStore } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
-import { clearPendingInviteToken } from '@/libs/workspaces/email-invites'
+import { clearPendingInviteToken, preservePendingInviteTokenOnce } from '@/libs/workspaces/email-invites'
 
 export function useAuthMutations() {
   const queryClient = useQueryClient()
@@ -25,7 +25,10 @@ export function useAuthMutations() {
   })
   const signOut = useMutation<void, Error, { keepInviteToken?: boolean } | undefined>({
     mutationKey: authMutationKeys.signOut(),
-    mutationFn: () => authService.signOut(),
+    mutationFn: (options) => {
+      if (options?.keepInviteToken) preservePendingInviteTokenOnce()
+      return authService.signOut()
+    },
     onSuccess: (_, options) => {
       if (!options?.keepInviteToken) clearPendingInviteToken()
       useAuthStore.setState({ user: null })

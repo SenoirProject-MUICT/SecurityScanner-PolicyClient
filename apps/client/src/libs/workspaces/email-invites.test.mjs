@@ -1,12 +1,17 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { URL } from 'node:url'
 import {
+  clearPendingInviteToken,
+  consumePreservedPendingInviteToken,
   formatMaskedEmail,
   inviteEmailFailureBadge,
   inviteEmailFailureCopy,
   inviteEmailServiceName,
   inviteRateLimitMessage,
   isMaskedEmailMismatch,
+  preservePendingInviteTokenOnce,
   readInviteTokenFromHash,
 } from './email-invites.ts'
 
@@ -81,5 +86,27 @@ describe('inviteRateLimitMessage', () => {
   it('falls back when Retry-After is missing', () => {
     assert.equal(inviteRateLimitMessage(undefined), 'Too many invitations. Try again later.')
     assert.equal(inviteRateLimitMessage(0), 'Too many invitations. Try again later.')
+  })
+})
+
+describe('pending invite token preservation flag', () => {
+  it('consumes the preserve flag only once', () => {
+    preservePendingInviteTokenOnce()
+    assert.equal(consumePreservedPendingInviteToken(), true)
+    assert.equal(consumePreservedPendingInviteToken(), false)
+  })
+
+  it('clears the preserve flag when clearing the pending token', () => {
+    preservePendingInviteTokenOnce()
+    clearPendingInviteToken()
+    assert.equal(consumePreservedPendingInviteToken(), false)
+  })
+})
+
+describe('invite creation and rotation bypass React Query MutationCache', () => {
+  it('does not wrap createEmailInvite or rotateEmailInvite in useMutation', () => {
+    const source = fs.readFileSync(new URL('./hooks.ts', import.meta.url), 'utf8')
+    assert.doesNotMatch(source, /useMutation\([\s\S]{0,220}createEmailInvite\(/)
+    assert.doesNotMatch(source, /useMutation\([\s\S]{0,220}rotateEmailInvite\(/)
   })
 })

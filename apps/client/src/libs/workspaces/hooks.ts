@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { policyQueryKeys } from '@/libs/policies/query-keys'
 import { workspaceMutationKeys, workspaceQueryKeys } from './query-keys'
@@ -135,16 +135,18 @@ export function useWorkspaceMembers() {
   const workspaceId = useWorkspaceStore((state) => state.selectedWorkspaceId)
   const membersQuery = useQuery({ queryKey: workspaceQueryKeys.members(workspaceId), queryFn: () => listWorkspaceMembers(workspaceId), enabled: Boolean(workspaceId) })
   const invalidate = () => queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.members(workspaceId) })
-  const createInviteMutation = useMutation({
-    mutationKey: workspaceMutationKeys.createEmailInvite(workspaceId),
-    mutationFn: ({ email, delivery }: { email: string; delivery: 'email' | 'copy' }) => createEmailInvite(workspaceId, email, delivery),
-    onSuccess: invalidate,
-  })
-  const rotateInviteMutation = useMutation({
-    mutationKey: workspaceMutationKeys.rotateEmailInvite(workspaceId),
-    mutationFn: ({ inviteId, delivery, expectedGeneration }: { inviteId: string; delivery: 'email' | 'copy'; expectedGeneration: number }) => rotateEmailInvite(workspaceId, inviteId, delivery, expectedGeneration),
-    onSuccess: invalidate,
-  })
+  const [pendingInviteWrites, setPendingInviteWrites] = useState(0)
+  // Run create/rotate OUTSIDE React Query's MutationCache so returned invite URLs are never cached.
+  async function runInviteWrite<T>(work: () => Promise<T>): Promise<T> {
+    setPendingInviteWrites((count) => count + 1)
+    try {
+      const issued = await work()
+      await invalidate()
+      return issued
+    } finally {
+      setPendingInviteWrites((count) => Math.max(0, count - 1))
+    }
+  }
   const cancelInviteMutation = useMutation({
     mutationKey: workspaceMutationKeys.cancelEmailInvite(workspaceId),
     mutationFn: (inviteId: string) => cancelEmailInvite(workspaceId, inviteId),
@@ -167,6 +169,10 @@ export function useWorkspaceMembers() {
   const emailInvites: EmailInvite[] = membersQuery.data?.emailInvites?.items ?? []
   const emailInvitesNextCursor = membersQuery.data?.emailInvites?.nextCursor ?? null
   const inviteEmail: InviteEmailAvailability = membersQuery.data?.inviteEmail ?? { state: 'off', service: null }
+  const loadMoreEmailInvites = useCallback(
+    (cursor: string) => listEmailInvites(workspaceId, { cursor, limit: 20 }),
+    [workspaceId],
+  )
   return {
     members: membersQuery.data?.members ?? [],
     canManage: membersQuery.data?.canManage ?? false,
@@ -176,15 +182,15 @@ export function useWorkspaceMembers() {
     isLoading: Boolean(workspaceId) && membersQuery.isPending,
     error: membersQuery.error instanceof Error ? membersQuery.error.message : '',
     refetch: membersQuery.refetch,
-    loadMoreEmailInvites: (cursor: string) => listEmailInvites(workspaceId, { cursor, limit: 20 }),
-    createEmailInvite: (email: string, delivery: 'email' | 'copy') => createInviteMutation.mutateAsync({ email, delivery }),
-    rotateEmailInvite: (inviteId: string, delivery: 'email' | 'copy', expectedGeneration: number) => rotateInviteMutation.mutateAsync({ inviteId, delivery, expectedGeneration }),
+    loadMoreEmailInvites,
+    createEmailInvite: (email: string, delivery: 'email' | 'copy') => runInviteWrite(() => createEmailInvite(workspaceId, email, delivery)),
+    rotateEmailInvite: (inviteId: string, delivery: 'email' | 'copy', expectedGeneration: number) => runInviteWrite(() => rotateEmailInvite(workspaceId, inviteId, delivery, expectedGeneration)),
     cancelEmailInvite: (inviteId: string) => cancelInviteMutation.mutateAsync(inviteId),
     changeRole: (memberId: string, role: AssignableRole) => roleMutation.mutateAsync({ memberId, role }),
     changeStatus: (memberId: string, status: Exclude<WorkspaceMemberStatus, 'invited'>) => statusMutation.mutateAsync({ memberId, status }),
     remove: removeMutation.mutateAsync,
     transferOwnership: (memberId: string) => transferMutation.mutateAsync({ memberId }),
-    isMutating: createInviteMutation.isPending || rotateInviteMutation.isPending || cancelInviteMutation.isPending || roleMutation.isPending || statusMutation.isPending || removeMutation.isPending || transferMutation.isPending,
+    isMutating: pendingInviteWrites > 0 || cancelInviteMutation.isPending || roleMutation.isPending || statusMutation.isPending || removeMutation.isPending || transferMutation.isPending,
   }
 }
 

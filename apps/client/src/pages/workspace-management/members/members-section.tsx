@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { useAuth } from '@/stores/auth-store'
 import { useWorkspaceMembers, useWorkspaces } from '@/libs/workspaces/hooks'
-import type { AssignableRole, WorkspaceMember } from '@/libs/workspaces'
+import type { AssignableRole, EmailInvite, WorkspaceMember } from '@/libs/workspaces'
 import { isOpenInvite } from '@/libs/workspaces/email-invites'
 import { InviteDialog, type InviteDialogResult } from '@/components/workspace/invite-dialog'
 import { SettingsSection } from '@/components/settings/settings-section'
@@ -56,6 +56,7 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
   // The confirmation stays rendered while it closes, so its text must outlive the state that opens it.
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [dialogResult, setDialogResult] = useState<InviteDialogResult | null>(null)
+  const [retainedInvites, setRetainedInvites] = useState<EmailInvite[]>([])
   const inviteButtonRef = useRef<HTMLButtonElement>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const dialogReturnFocusRef = useRef<HTMLElement | null>(null)
@@ -64,13 +65,27 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
   const workspaceName = selectedName ? displayWorkspaceName(selectedName) : 'this workspace'
   // Invited people live in their own Invitations section, never in the People list.
   const peopleMembers = members.filter((member) => member.status !== 'invited')
+  const openEmailInvites = emailInvites.filter(isOpenInvite)
+  const openEmailSet = new Set(openEmailInvites.map((invite) => invite.email.toLowerCase()))
+  const legacyInvites = members.filter((member) => member.status === 'invited' && !openEmailSet.has(member.email.toLowerCase()))
   const activeCount = peopleMembers.filter((member) => member.status === 'active').length
-  const openInviteCount = emailInvites.filter(isOpenInvite).length
+  const openInviteCount = openEmailInvites.length + legacyInvites.length
   const query = filter.trim().toLowerCase()
   const shown = query ? peopleMembers.filter((member) => `${member.name} ${member.email}`.toLowerCase().includes(query)) : peopleMembers
 
   const isSelf = (member: WorkspaceMember) => member.userId === user?.id
   const clearDialogResult = useCallback(() => { setDialogResult(null) }, [])
+  const forgetRetained = useCallback((inviteId: string) => {
+    setRetainedInvites((current) => current.filter((item) => item.id !== inviteId))
+  }, [])
+  const handleCreateEmailInvite = useCallback(async (email: string, delivery: 'email' | 'copy') => {
+    // Keep current page rows visible so adding a new invitation never pushes the last loaded row out of view.
+    setRetainedInvites((current) => {
+      const seen = new Set(current.map((item) => item.id))
+      return [...current, ...emailInvites.filter((item) => !seen.has(item.id))]
+    })
+    return createEmailInvite(email, delivery)
+  }, [createEmailInvite, emailInvites])
 
   async function run(work: () => Promise<unknown>, done: string, failed: string) {
     setActionError('')
@@ -157,6 +172,8 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
     {canManage && <SettingsSection id="invitations" title="Invitations" description="People who haven’t joined yet. “Copy new link” ends the old link." headingTabIndex={-1}>
       <InvitationsSection
         invites={emailInvites}
+        retainedInvites={retainedInvites}
+        legacyInvites={legacyInvites}
         nextCursor={emailInvitesNextCursor}
         inviteEmail={inviteEmail}
         isLoading={isLoading}
@@ -164,6 +181,8 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
         loadMore={loadMoreEmailInvites}
         rotateInvite={rotateEmailInvite}
         cancelInvite={cancelEmailInvite}
+        cancelLegacyInvite={remove}
+        onForgetRetained={forgetRetained}
         refetch={refetch}
         fallbackFocusRef={inviteButtonRef}
         onEmailUnavailable={() => { void refetch() }}
@@ -185,7 +204,7 @@ function MembersView({ inviteOpen, onInviteOpenChange: setInviteOpen }: MembersS
       workspaceName={workspaceName}
       busy={isMutating}
       inviteEmail={inviteEmail}
-      createInvite={createEmailInvite}
+      createInvite={handleCreateEmailInvite}
       rotateInvite={rotateEmailInvite}
       initialResult={dialogResult}
       onClearInitialResult={clearDialogResult}

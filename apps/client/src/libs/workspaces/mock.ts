@@ -482,7 +482,7 @@ function stripInviteSecret(invite: MockEmailInvite): EmailInvite {
 
 function paginateMockInvites(data: MockData, workspaceId: string, cursor: string | null, limit: number): EmailInvitePage {
   const sorted = data.emailInvites
-    .filter((item) => item.workspaceId === workspaceId && (item.status === 'pending' || item.status === 'expired'))
+    .filter((item) => item.workspaceId === workspaceId)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id))
   const startIndex = cursor ? Math.max(0, sorted.findIndex((item) => item.id === cursor) + 1) : 0
   const slice = sorted.slice(startIndex, startIndex + limit)
