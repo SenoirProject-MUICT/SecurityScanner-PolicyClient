@@ -108,7 +108,11 @@ const CREDENTIAL_PATHS = new Set<string>([
   ApiRoute.auth.signIn,
   ApiRoute.auth.signUp,
   ApiRoute.auth.changePassword,
+  ApiRoute.auth.emailConfirmationComplete,
+  ApiRoute.auth.passwordResets,
+  ApiRoute.auth.passwordResetsComplete,
   ApiRoute.platform.ownerTransfers,
+  ApiRoute.platform.passwordResetLinks,
 ])
 
 function isCredentialPath(path: string): boolean {

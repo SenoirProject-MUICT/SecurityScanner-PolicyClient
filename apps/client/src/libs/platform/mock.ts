@@ -5,12 +5,14 @@ import type {
   AuditArea,
   AuditEntry,
   AuditPage,
+  CreatePasswordResetLinkInput,
   EmailServiceItem,
   EmailSettings,
   EmailTestResult,
   FeatureKey,
   FeatureMap,
   NewEmailServiceInput,
+  PasswordResetLinkResult,
   PlatformFlag,
   PlatformMaintenance,
   PlatformService,
@@ -42,6 +44,8 @@ const MAINT_ERR_KEY = 'zentra.mock.platform.maintenance.error'
 const AUDIT_KEY = 'zentra.mock.platform.audit'
 const AUDIT_ERR_KEY = 'zentra.mock.platform.audit.error'
 const EMAIL_KEY = 'zentra.mock.platform.email'
+const RESET_LINK_ERR_KEY = 'zentra.mock.passwordResetLink.error'
+const issuedMockResetKeys = new Map<string, { email: string; id: string; expiresAt: string }>()
 
 function readEmailSettings(): EmailSettings {
   const fallback: EmailSettings = {
@@ -486,5 +490,60 @@ export const mockPlatformService: PlatformService = {
       null,
     )
     return next
+  },
+
+  async createPasswordResetLink(input: CreatePasswordResetLinkInput, idempotencyKey: string): Promise<PasswordResetLinkResult> {
+    await simulateMockLoading()
+    const owner = requireOwner()
+    const targetEmail = input.email.trim().toLowerCase()
+    const authUser = (() => {
+      try { return JSON.parse(read('policy-desk.mock-auth.v1') ?? 'null') as { email?: string } | null } catch { return null }
+    })()
+    const forced = read(RESET_LINK_ERR_KEY)
+    if (forced === 'current_password_incorrect' || input.currentPassword === 'wrong-password') {
+      throw new ApiError('That password isn’t right.', 400, { code: 'current_password_incorrect' })
+    }
+    if (forced === 'rate_limited') {
+      throw new ApiError('Try again later.', 429, { code: 'rate_limited', retryAfterSeconds: 300 })
+    }
+    if (forced === 'app_address_invalid') {
+      throw new ApiError('Zentra’s own address is not set up.', 409, { code: 'app_address_invalid' })
+    }
+    if (forced === 'recovery_in_progress') {
+      throw new ApiError('This password is already being changed. Try again in a few minutes.', 409, { code: 'recovery_in_progress' })
+    }
+    if (forced === 'idempotency_conflict') {
+      throw new ApiError('Start again and make a new link.', 409, { code: 'idempotency_conflict' })
+    }
+    if (authUser?.email && targetEmail === authUser.email.trim().toLowerCase()) {
+      throw new ApiError('You can’t make a link for your own account.', 403, { code: 'reset_target_forbidden' })
+    }
+    if (forced === 'account_not_found' || targetEmail === 'missing@example.com') {
+      throw new ApiError('No account uses this address.', 404, { code: 'account_not_found' })
+    }
+    if (forced === 'use_email_recovery') {
+      throw new ApiError('This person can get a link by email. Ask them to use “Forgot password?” on the sign-in page.', 409, { code: 'use_email_recovery' })
+    }
+    const existing = issuedMockResetKeys.get(idempotencyKey)
+    if (existing) {
+      if (existing.email !== targetEmail) {
+        throw new ApiError('Start again and make a new link.', 409, { code: 'idempotency_conflict' })
+      }
+      return { id: existing.id, resetUrl: null, expiresAt: existing.expiresAt }
+    }
+    const id = `mock-reset-${Date.now()}`
+    const expiresAt = new Date(Date.now() + 60 * 60_000).toISOString()
+    issuedMockResetKeys.set(idempotencyKey, { email: targetEmail, id, expiresAt })
+    const bytes = new Uint8Array(32)
+    crypto.getRandomValues(bytes)
+    const token = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+    // Never store the link or token in the audit log.
+    appendAudit('accounts', owner.name, `made a reset link for ${targetEmail}`, input.note ?? null)
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://zentra.example.com'
+    return {
+      id,
+      resetUrl: forced === 'replay' ? null : `${origin}/reset-password#token=${token}`,
+      expiresAt,
+    }
   },
 }

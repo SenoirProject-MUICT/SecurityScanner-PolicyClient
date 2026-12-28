@@ -6,6 +6,9 @@ import { DEFAULT_MAINTENANCE_MESSAGE, useMaintenanceStore } from '@/stores/maint
 
 const storageKey = 'policy-desk.mock-auth.v1'
 const devicesKey = 'zentra.mock.devices'
+const emailVerifiedKey = 'zentra.mock.auth.emailVerified'
+const passwordResetErrorKey = 'zentra.mock.passwordReset.error'
+const emailConfirmErrorKey = 'zentra.mock.emailConfirm.error'
 const DEVICE_PAGE_SIZE = 25
 /** One-way verifiers for the mock's password check. Kept in memory for this tab, never in storage. */
 const passwordVerifiers = new Map<string, string>()
@@ -124,6 +127,89 @@ export const mockAuthService: AuthService = {
     rememberPassword(current.id, newPassword)
     writeDevices(readDevices().filter((device) => device.isCurrent))
   },
+  async requestEmailConfirmation() {
+    const current = readSession()
+    if (!current) throw new ApiError('Sign in to continue.', 401)
+    await simulateMockLoading('email-confirmation-request')
+    const forced = window.localStorage.getItem(emailConfirmErrorKey)
+    if (forced === 'rate_limited') throw new ApiError('Try again later.', 429, { code: 'rate_limited', retryAfterSeconds: 3600 })
+    if (forced === 'email_unavailable') throw new ApiError('Email confirmation is off.', 409, { code: 'email_unavailable' })
+    const rawEmail = window.localStorage.getItem('zentra.mock.platform.email')
+    if (rawEmail) {
+      try {
+        const parsed = JSON.parse(rawEmail) as { activeServiceId?: string | null; emailLinkState?: string }
+        if (!parsed.activeServiceId || parsed.emailLinkState !== 'available') {
+          throw new ApiError('Email confirmation is off.', 409, { code: 'email_unavailable' })
+        }
+      } catch (cause) {
+        if (cause instanceof ApiError) throw cause
+      }
+    }
+  },
+  async completeEmailConfirmation(token) {
+    const current = readSession()
+    if (!current) throw new ApiError('Sign in to continue.', 401)
+    await simulateMockLoading('email-confirmation-complete')
+    const forced = window.localStorage.getItem(emailConfirmErrorKey)
+    if (forced === 'email_unavailable') throw new ApiError('Email confirmation is off.', 409, { code: 'email_unavailable' })
+    if (forced === 'rate_limited') throw new ApiError('Try again later.', 429, { code: 'rate_limited', retryAfterSeconds: 3600 })
+    if (forced === 'confirmation_unavailable' || !/^[0-9a-f]{64}$/.test(token) || token.startsWith('dead')) {
+      throw new ApiError('This link is unavailable.', 404, { code: 'confirmation_unavailable' })
+    }
+    const rawEmail = window.localStorage.getItem('zentra.mock.platform.email')
+    if (rawEmail) {
+      try {
+        const parsed = JSON.parse(rawEmail) as { activeServiceId?: string | null; emailLinkState?: string }
+        if (!parsed.activeServiceId || parsed.emailLinkState !== 'available') {
+          throw new ApiError('Email confirmation is off.', 409, { code: 'email_unavailable' })
+        }
+      } catch (cause) {
+        if (cause instanceof ApiError) throw cause
+      }
+    }
+    window.localStorage.setItem(emailVerifiedKey, '1')
+    const updated = { ...current, emailVerified: true }
+    writeSession(updated)
+    notify(updated)
+    return { emailVerified: true }
+  },
+  async requestPasswordReset() {
+    await simulateMockLoading('password-reset-request')
+    const forced = window.localStorage.getItem(passwordResetErrorKey)
+    if (forced === 'rate_limited') throw new ApiError('Try again later.', 429, { code: 'rate_limited', retryAfterSeconds: 3600 })
+    // Always returns the same success regardless of account existence or email state.
+  },
+  async completePasswordReset(token, newPassword) {
+    await simulateMockLoading('password-reset-complete')
+    const forced = window.localStorage.getItem(passwordResetErrorKey)
+    if (forced === 'reset_unavailable' || !/^[0-9a-f]{64}$/.test(token)) {
+      throw new ApiError('This reset link doesn’t work any more.', 404, { code: 'reset_unavailable' })
+    }
+    if (forced === 'recovery_in_progress') {
+      throw new ApiError('This password is already being changed. Try again in a few minutes.', 409, { code: 'recovery_in_progress' })
+    }
+    if (forced === 'rate_limited') {
+      throw new ApiError('Try again later.', 429, { code: 'rate_limited', retryAfterSeconds: 300 })
+    }
+    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+      throw new ApiError('Use at least 8 characters.', 422, { code: 'validation_error', fields: { newPassword: 'Use at least 8 characters.' } })
+    }
+    if (!isPasswordWithinByteLimit(newPassword)) {
+      throw new ApiError(PASSWORD_BYTE_LIMIT_MESSAGE, 422, { code: 'validation_error', fields: { newPassword: PASSWORD_BYTE_LIMIT_MESSAGE } })
+    }
+    if (forced === 'password_rejected') {
+      throw new ApiError('This password doesn’t meet the password rules. Ask for a new link and choose a different one.', 422, { code: 'password_rejected' })
+    }
+    if (forced === 'temporarily_unavailable') {
+      throw new ApiError('We couldn’t save your new password. Try again later with a new link.', 503, { code: 'temporarily_unavailable' })
+    }
+    if (forced === 'reset_outcome_unknown') {
+      throw new ApiError('We couldn’t check if your new password was saved. Try to sign in with it. If that doesn’t work, ask for a new link.', 503, { code: 'reset_outcome_unknown' })
+    }
+    writeDevices([])
+    writeSession(null)
+    notify(null)
+  },
   async signOut() { writeSession(null); notify(null) },
   async listDevices(after) {
     await simulateMockLoading('device-sessions')
@@ -180,7 +266,16 @@ function readFileAsDataUrl(file: File) {
 }
 
 function readSession(): AuthUser | null {
-  try { const stored = window.localStorage.getItem(storageKey); return stored ? JSON.parse(stored) as AuthUser : null } catch { return null }
+  try {
+    const stored = window.localStorage.getItem(storageKey)
+    if (!stored) return null
+    const parsed = JSON.parse(stored) as AuthUser
+    const verifiedFlag = window.localStorage.getItem(emailVerifiedKey)
+    if (verifiedFlag !== null && parsed.emailVerified === undefined) {
+      return { ...parsed, emailVerified: verifiedFlag === '1' }
+    }
+    return parsed
+  } catch { return null }
 }
 /** Until a test seeds others, the demo account is signed in here only. */
 function readDevices(): Device[] {

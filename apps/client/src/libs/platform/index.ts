@@ -41,4 +41,5 @@ export const platformService: PlatformService = {
   startEmailTest: (id, input, key) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).startEmailTest(id, input, key),
   getEmailTest: (testId) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).getEmailTest(testId),
   setActiveEmail: (input) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).setActiveEmail(input),
+  createPasswordResetLink: (input, idempotencyKey) => (isLocalMockPlatform() ? mockPlatformService : apiPlatformService).createPasswordResetLink(input, idempotencyKey),
 }

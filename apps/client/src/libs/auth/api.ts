@@ -2,14 +2,20 @@ import { apiRequest, ApiRoute, fileUploadForm, HttpMethod } from '@/libs/api/cli
 import { apiSessionStorageKey, clearApiSession, notifyApiAuthChange, readApiSession, saveApiSession } from './session'
 import type { AuthService, AuthUser, DevicePage } from './types'
 
-type AuthResult = { user: AuthUser; session: { accessToken: string; refreshToken: string; expiresAt: number } | null }
+type AuthResult = { user: AuthUser; emailVerified?: boolean; session: { accessToken: string; refreshToken: string; expiresAt: number } | null }
+type MeResult = { user: AuthUser; emailVerified?: boolean }
+
+function mergeEmailVerified(result: MeResult | AuthResult): AuthUser {
+  return result.emailVerified === undefined ? result.user : { ...result.user, emailVerified: result.emailVerified }
+}
 
 export const apiAuthService: AuthService = {
   hasStoredSession: () => readApiSession() !== null,
   async getCurrentUser() {
     if (!readApiSession()) return null
     // apiRequest handles a definitive refusal after attempting refresh.
-    const { user } = await apiRequest<{ user: AuthUser }>(ApiRoute.auth.me)
+    const data = await apiRequest<MeResult>(ApiRoute.auth.me)
+    const user = mergeEmailVerified(data)
     notifyApiAuthChange(user)
     return user
   },
@@ -56,6 +62,25 @@ export const apiAuthService: AuthService = {
   async changePassword(currentPassword, newPassword) {
     await apiRequest<void>(ApiRoute.auth.changePassword, { method: HttpMethod.Post, data: { currentPassword, newPassword } })
   },
+  async requestEmailConfirmation() {
+    await apiRequest<void>(ApiRoute.auth.emailConfirmation, { method: HttpMethod.Post })
+  },
+  async completeEmailConfirmation(token) {
+    const result = await apiRequest<{ emailVerified: boolean }>(ApiRoute.auth.emailConfirmationComplete, { method: HttpMethod.Post, data: { token } })
+    if (result.emailVerified && readApiSession()) {
+      await refreshCurrentUser()
+    }
+    return result
+  },
+  async requestPasswordReset(email) {
+    await apiRequest<{ accepted: boolean }>(ApiRoute.auth.passwordResets, { method: HttpMethod.Post, data: { email } }, false)
+  },
+  async completePasswordReset(token, newPassword) {
+    await apiRequest<void>(ApiRoute.auth.passwordResetsComplete, { method: HttpMethod.Post, data: { token, newPassword } }, false)
+    // Every device was signed out by the server, including this one.
+    clearApiSession()
+    notifyApiAuthChange(null)
+  },
   async signOut() {
     try { await apiRequest<void>(ApiRoute.auth.signOut, { method: HttpMethod.Post, timeout: 3000 }) }
     finally { clearApiSession(); notifyApiAuthChange(null) }
@@ -79,7 +104,8 @@ export const apiAuthService: AuthService = {
 
 /** The avatar endpoints answer with the stored URL only; the account itself is re-read from /auth/me. */
 async function refreshCurrentUser(): Promise<AuthUser> {
-  const { user } = await apiRequest<{ user: AuthUser }>(ApiRoute.auth.me)
+  const data = await apiRequest<MeResult>(ApiRoute.auth.me)
+  const user = mergeEmailVerified(data)
   notifyApiAuthChange(user)
   return user
 }

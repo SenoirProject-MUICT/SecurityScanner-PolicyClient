@@ -1,4 +1,4 @@
-export type AuthUser = { id: string; email: string; name: string; avatarUrl: string | null }
+export type AuthUser = { id: string; email: string; name: string; avatarUrl: string | null; emailVerified?: boolean }
 /** `signal` stops the upload; `onProgress` hears how much has been sent, from 0 to 1. */
 export type AvatarUploadOptions = { signal?: AbortSignal; onProgress?: (sent: number) => void }
 
@@ -17,6 +17,10 @@ export type AuthService = {
   uploadAvatar(file: File, options?: AvatarUploadOptions): Promise<AuthUser>
   deleteAvatar(): Promise<AuthUser>
   changePassword(currentPassword: string, newPassword: string): Promise<void>
+  requestEmailConfirmation(): Promise<void>
+  completeEmailConfirmation(token: string): Promise<{ emailVerified: boolean }>
+  requestPasswordReset(email: string): Promise<void>
+  completePasswordReset(token: string, newPassword: string): Promise<void>
   signOut(): Promise<void>
   listDevices(after: string | null): Promise<DevicePage>
   signOutDevice(sessionId: string): Promise<void>

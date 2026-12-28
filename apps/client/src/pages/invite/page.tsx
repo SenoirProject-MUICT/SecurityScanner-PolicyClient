@@ -305,8 +305,8 @@ function InviteSignInForm({
   signIn: (email: string, password: string) => Promise<unknown>
   onCreateAccount: () => void
 }) {
+  const navigate = useNavigate()
   const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
   const form = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
     defaultValues: { email: '', password: '' },
@@ -315,7 +315,6 @@ function InviteSignInForm({
 
   async function submit(values: SignInValues) {
     setError('')
-    setMessage('')
     try {
       await signIn(values.email, values.password)
     } catch (cause) {
@@ -332,7 +331,6 @@ function InviteSignInForm({
         <p>{inviterName} invited you. Use your account for {maskedEmail}. You’ll see the invitation next.</p>
       </div>
       {error && <div role="alert" className="login-alert">{error}</div>}
-      {message && <div role="status" className="login-success">{message}</div>}
       <form className="login-form" onSubmit={form.handleSubmit(submit)} noValidate>
         <Field className="login-field" data-invalid={Boolean(errors.email) || undefined}>
           <FieldLabel htmlFor="invite-login-email">Email address</FieldLabel>
@@ -364,7 +362,7 @@ function InviteSignInForm({
         <button
           type="button"
           className="forgot-link"
-          onClick={() => setMessage('Password recovery is not available yet. Contact your workspace administrator.')}
+          onClick={() => navigate('/forgot-password', { state: { email: form.getValues('email').trim() } })}
         >
           Forgot password?
         </button>
