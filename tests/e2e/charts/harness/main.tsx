@@ -63,6 +63,20 @@ function Scans() {
 }
 
 const STATUS_KINDS: StatusKind[] = ['on', 'wait', 'attn', 'bad', 'err', 'off', 'no', 'lock', 'draft', 'later', 'run', 'merged', 'open', 'first']
+// Rows with numbers of very different widths, to check that every bar uses one scale.
+const SCALES: Record<string, number[]> = { close: [1000, 999, 100, 0], wide: [1_000_000, 5, 100_000, 0] }
+
+function Scale({ values }: { values: number[] }) {
+  const rows = values.map((value, index) => ({ key: `r${index}`, name: `Row ${index}`, value, tone: 'later' }))
+  return <>
+    <section aria-label="Plain bars"><BarRows label="Plain bars" headings={['Row', 'Value']} rows={rows} /></section>
+    <section aria-label="Bars with before"><BarRows label="Bars with before" headings={['Row', 'Value']} beforeLabel="Before"
+      rows={rows.map((row, index) => ({ ...row, before: index === 1 ? 0 : row.value }))} /></section>
+    <section aria-label="Split rows"><SplitRows label="Split rows" nameHeading="Row" series={SEVERITY.slice(0, 2)}
+      rows={values.map((value, index) => ({ key: `r${index}`, name: `Row ${index}`, values: { critical: Math.floor(value / 2), high: Math.ceil(value / 2) } }))} /></section>
+  </>
+}
+
 const HUGE = view === 'huge'
 const LONG = view === 'long'
 const name = (short: string) => LONG ? `${short}-with-a-very-long-repository-name-that-keeps-going-and-going-without-any-break` : short
@@ -124,8 +138,10 @@ createRoot(document.getElementById('root')!).render(
   <ThemeProvider attribute="class" enableSystem={false} forcedTheme={theme}>
     <main style={{ minHeight: '100svh', maxWidth: 720, margin: '0 auto', padding: 20, background: 'var(--surface-panel)', color: 'var(--text-primary)', display: 'grid', alignContent: 'start', gap: 28, gridTemplateColumns: 'minmax(0, 1fr)' }}>
       <h1>Chart parts</h1>
-      <section aria-label="Scans"><Scans /></section>
-      <Rows />
+      {SCALES[view] ? <Scale values={SCALES[view]} /> : <>
+        <section aria-label="Scans"><Scans /></section>
+        <Rows />
+      </>}
     </main>
   </ThemeProvider>,
 )

@@ -106,7 +106,10 @@ export function ColumnChart({
     const next = { ArrowLeft: index - 1, ArrowUp: index - 1, ArrowRight: index + 1, ArrowDown: index + 1, Home: 0, End: columns.length - 1 }[event.key]
     if (next === undefined) return
     event.preventDefault()
-    refs.current[Math.min(columns.length - 1, Math.max(0, next))]?.focus()
+    const target = Math.min(columns.length - 1, Math.max(0, next))
+    // At an edge the focus does not move, so no focus event would bring the tooltip back after Escape.
+    setActiveKey(columns[target].key)
+    refs.current[target]?.focus()
   }
 
   function detail(column: ChartColumn) {

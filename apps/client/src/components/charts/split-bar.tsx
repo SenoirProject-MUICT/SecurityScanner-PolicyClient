@@ -1,11 +1,11 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type CSSProperties, type ReactNode } from 'react'
 import { StatusLabel, type StatusKind } from '@/components/status-label'
 import { cn } from '@/libs/utils'
 import { ChartLegend } from './chart-legend'
 import { ChartState, type ChartStateProps } from './chart-state'
 import { ChartTable, ChartTableToggle } from './chart-table'
 import { useTableView } from './use-table-view'
-import { formatCount } from './format'
+import { formatCount, widthFor } from './format'
 import './charts.css'
 
 type Part = { key: string; label: string; tone: string }
@@ -18,9 +18,9 @@ type TableProps = {
 }
 
 /** The coloured pieces. Its name says every value, so colour is never the only sign. */
-function Bar({ name, parts, values, width }: { name: string; parts: Part[]; values: Record<string, number>; width: string }) {
+function Bar({ name, parts, values, share }: { name: string; parts: Part[]; values: Record<string, number>; share?: number }) {
   const said = parts.map((part) => `${part.label} ${formatCount(values[part.key] ?? 0)}`).join(', ')
-  return <span className="chart-split" role="img" aria-label={`${name}: ${said}`} title={said} style={{ width }}>
+  return <span className="chart-split" role="img" aria-label={`${name}: ${said}`} title={said} style={{ '--share': share } as CSSProperties}>
     {parts.filter((part) => (values[part.key] ?? 0) > 0).map((part) => <span key={part.key} className={`chart-split-part chart-fill-${part.tone}`} style={{ flexGrow: values[part.key] }} />)}
   </span>
 }
@@ -41,7 +41,7 @@ export function SplitBar({ label, nameHeading, valueHeading, parts, loading, err
       {showTable
         ? <ChartTable id={`${id}-table`} label={label} headings={[nameHeading, valueHeading]} rows={parts.map((part) => ({ key: part.key, cells: [part.label, formatCount(part.value)] }))} />
         : <>
-          <Bar name={label} parts={parts} values={Object.fromEntries(parts.map((part) => [part.key, part.value]))} width="100%" />
+          <Bar name={label} parts={parts} values={Object.fromEntries(parts.map((part) => [part.key, part.value]))} />
           <ul className="chart-parts" aria-label={label}>
             {parts.map((part) => <li key={part.key} className={cn(part.value === 0 && 'is-zero')}>
               {/* The icon carries the colour; the word stays in ink, as in the design. */}
@@ -99,7 +99,7 @@ export function SplitRows({ label, nameHeading, series, rows, lead, legendCounts
           cells: [row.name, ...series.map((part) => formatCount(row.values?.[part.key] ?? 0)), formatCount(sum(row.values))],
           note: row.values ? undefined : row.emptyText,
         }))}
-      /> : <ul className="chart-split-rows" aria-label={label}>
+      /> : <ul className="chart-split-rows" style={{ '--chart-value': widthFor(rows.map((row) => formatCount(sum(row.values)))) } as CSSProperties} aria-label={label}>
         {rows.map((row) => {
           const total = sum(row.values)
           return <li key={row.key} data-row={row.key} className={cn(row.status !== undefined && 'has-status')}>
@@ -107,7 +107,7 @@ export function SplitRows({ label, nameHeading, series, rows, lead, legendCounts
             {row.status !== undefined && <span className="chart-row-status">{row.status}</span>}{' '}
             <span className="chart-track">
               {row.values === null ? <span className="chart-note">{row.emptyText}</span> : <>
-                {total > 0 && <span className="chart-bar-area"><Bar name={row.name} parts={series} values={row.values} width={`${(total / top) * 100}%`} /></span>}
+                {total > 0 && <Bar name={row.name} parts={series} values={row.values} share={total / top} />}
                 <span className="chart-row-value">{formatCount(total)}</span>
               </>}
             </span>

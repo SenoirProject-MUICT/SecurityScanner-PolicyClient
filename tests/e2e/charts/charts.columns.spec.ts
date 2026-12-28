@@ -75,3 +75,18 @@ test('dates from another year say the year @regression', async ({ page }) => {
   await expect(scans(page).getByRole('button', { name: '29 to 30 Dec 2025: Allowed 2', exact: true })).toBeVisible()
   await expect(scans(page).getByRole('button', { name: '31 Dec 2025: Allowed 1', exact: true })).toBeVisible()
 })
+
+test('after Escape, a key that stays on the first or last column shows the tooltip again @a11y', async ({ page }) => {
+  await open(page, 'day')
+  const tooltip = page.getByRole('tooltip')
+  for (const [column, keys] of [[columns(page).first(), ['ArrowLeft', 'ArrowUp', 'Home']], [columns(page).last(), ['ArrowRight', 'ArrowDown', 'End']]] as const) {
+    await column.focus()
+    for (const key of keys) {
+      await page.keyboard.press('Escape')
+      await expect(tooltip).toBeHidden()
+      await page.keyboard.press(key)
+      await expect(tooltip, key).toBeVisible()
+      await expect(column).toBeFocused()
+    }
+  }
+})

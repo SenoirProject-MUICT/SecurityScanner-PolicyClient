@@ -84,17 +84,19 @@
 /* Rows: bar rows and split rows. */
 .chart-rows, .chart-split-rows, .chart-parts { margin: 0; padding: 0; list-style: none; }
 .chart-rows li { display: grid; grid-template-columns: minmax(96px, 2fr) minmax(0, 5fr); gap: 4px 12px; align-items: center; min-height: 32px; }
-.chart-rows.has-before li { grid-template-columns: minmax(96px, 2fr) minmax(0, 5fr) minmax(36px, auto); }
+.chart-rows.has-before li { grid-template-columns: minmax(96px, 2fr) minmax(0, 5fr) max(36px, var(--chart-change)); }
 .chart-row-name { min-width: 0; color: var(--text-primary); overflow-wrap: anywhere; }
 a.chart-row-name:hover { text-decoration: underline; text-underline-offset: 3px; }
-.chart-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.chart-track { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+.chart-track .chart-note { font-weight: 400; }
 .chart-bar-area { position: relative; display: flex; flex: 1 1 0; align-items: center; min-width: 40px; }
-.chart-bar { display: block; height: 10px; min-width: 3px; border-radius: 0 4px 4px 0; }
-.chart-row-value { flex: 0 0 auto; font-weight: 500; font-variant-numeric: tabular-nums; }
-/* Without marks the number sits at the tip of its bar. A note such as "4 days" keeps to the right edge. */
+.chart-bar { display: block; flex: 0 0 auto; width: calc(var(--share) * 100%); height: 10px; min-width: 3px; border-radius: 0 4px 4px 0; }
+.chart-row-value { flex: 0 0 auto; width: calc(var(--chart-value) + var(--chart-icon, 0px)); white-space: nowrap; }
+/* Without marks the number sits at the tip of its bar. A full bar leaves the same room in every row. */
 .chart-rows:not(.has-before) .chart-bar-area { display: contents; }
-.chart-rows:not(.has-before) .chart-bar { flex: 0 1 auto; }
-.chart-row-value.is-end { margin-left: auto; }
+.chart-rows:not(.has-before) .chart-bar, .chart-split-rows .chart-split { width: calc((100% - var(--chart-value) - var(--chart-icon, 0px) - 8px) * var(--share)); }
+/* A note such as "4 days" keeps to the right edge. */
+.chart-row-value.is-end { margin-left: auto; text-align: right; }
 .chart-mark { position: absolute; top: 50%; width: 2px; height: 16px; margin-left: -1px; background: var(--text-primary); border-radius: 1px; transform: translateY(-50%); }
 .chart-before-key { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: 0; color: var(--text-muted); font-size: var(--type-xs); }
 .chart-before-key .chart-mark { position: static; height: 12px; margin: 0; transform: none; }
@@ -130,7 +132,7 @@ a.chart-row-name:hover { text-decoration: underline; text-underline-offset: 3px;
   .chart-skeleton.is-columns { height: 150px; }
   .chart-rows:not(.has-before) li, .chart-split-rows li:not(.has-status) { grid-template-columns: minmax(80px, 2fr) minmax(0, 3fr); }
   /* Name, number and change on one line; the bar under them. */
-  .chart-rows.has-before li { grid-template-columns: minmax(0, 1fr) auto minmax(32px, auto); padding: 4px 0; }
+  .chart-rows.has-before li { grid-template-columns: minmax(0, 1fr) auto max(32px, var(--chart-change)); padding: 4px 0; }
   .chart-rows.has-before .chart-track { display: contents; }
   .chart-rows.has-before .chart-row-name { grid-area: 1 / 1; }
   .chart-rows.has-before .chart-row-value { grid-area: 1 / 2; }
