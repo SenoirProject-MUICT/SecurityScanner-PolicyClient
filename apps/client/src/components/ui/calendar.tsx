@@ -36,7 +36,7 @@ export function Calendar({ className, classNames, showOutsideDays = true, ...pro
       today: 'today',
       outside: 'outside',
       disabled: 'disabled',
-      hidden: 'hidden',
+      hidden: 'rdp-hidden',
       focused: 'focused',
       ...classNames,
     }}
